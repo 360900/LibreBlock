@@ -56,6 +56,7 @@ class UpdateObjectiveS2CP(
 
         objective.displayName = displayName
         objective.unit = unit
+        objective.format = format
 
         session.events.fire(ScoreboardObjectiveUpdateEvent(session, objective))
     }

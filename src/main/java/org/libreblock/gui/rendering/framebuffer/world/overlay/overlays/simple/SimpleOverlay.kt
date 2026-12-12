@@ -32,6 +32,7 @@ abstract class SimpleOverlay(
     protected open val color: RGBAColor get() = ChatColors.WHITE
     protected open val uvStart get() = Vec2f.EMPTY
     protected open val uvEnd get() = Vec2f.ONE
+    protected open val extent get() = 1.0f
     protected var invalid = true
 
 
@@ -40,10 +41,11 @@ abstract class SimpleOverlay(
 
         val color = color
 
-        mesh.addVertex(-1.0f, -1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvEnd.y)), color)
-        mesh.addVertex(-1.0f, +1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvStart.y)), color)
-        mesh.addVertex(+1.0f, +1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvStart.y)), color)
-        mesh.addVertex(+1.0f, -1.0f, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvEnd.y)), color)
+        val e = extent
+        mesh.addVertex(-e, -e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvEnd.y)), color)
+        mesh.addVertex(-e, +e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvStart.x, uvStart.y)), color)
+        mesh.addVertex(+e, +e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvStart.y)), color)
+        mesh.addVertex(+e, -e, OVERLAY_Z, texture, texture.transformUV(Vec2f(uvEnd.x, uvEnd.y)), color)
         mesh.addIndexQuad()
 
         return mesh.bake()

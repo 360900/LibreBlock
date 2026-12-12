@@ -26,7 +26,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -96,7 +95,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         val names = players.map { it.value.tabDisplayName }
         val maxName = names.maxOfOrNull { canvas.width(it) } ?: 0
         val space = canvas.width(TextComponent(" "))
-        val scoreTexts = players.map { player -> objective?.scores?.get(player.value.name)?.let { score(it.value) } }
+        val scoreTexts = players.map { player -> objective?.scores?.get(player.value.name)?.let { HudSpec.scoreText(it.value, it.format, objective.format, HudSpec.TAB_LIST_FORMAT) } }
         val scoreWidth = when {
             objective == null -> 0
             heartsObjective -> 90
@@ -214,8 +213,6 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         if (this.uvStart != uvStart) this.uvStart = uvStart
         if (this.uvEnd != uvEnd) this.uvEnd = uvEnd
     }
-
-    private fun score(value: Int): ChatComponent = TextComponent(value).color(ChatColors.YELLOW)
 
     private fun lines(text: ChatComponent): List<ChatComponent> {
         if (text.message.isEmpty()) return emptyList()

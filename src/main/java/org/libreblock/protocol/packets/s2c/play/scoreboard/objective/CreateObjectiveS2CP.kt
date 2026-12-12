@@ -51,7 +51,7 @@ class CreateObjectiveS2CP(
     }
 
     override fun handle(session: PlaySession) {
-        val objective = ScoreboardObjective(name, displayName, unit)
+        val objective = ScoreboardObjective(name, displayName, unit, format)
 
         session.scoreboard.objectives[name] = objective
 

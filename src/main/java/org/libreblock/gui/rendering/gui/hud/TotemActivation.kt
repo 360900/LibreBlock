@@ -13,7 +13,10 @@
 
 package org.libreblock.gui.rendering.gui.hud
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.util.math.SineTable
@@ -93,6 +96,15 @@ class TotemActivation {
             val s3 = s2 * s
             return 10.25f * s3 * s2 - 24.95f * s2 * s2 + 25.5f * s3 - 13.8f * s2 + 4.0f * s
         }
+
+        /** Statement 72 of spec ui/hud: translate, scale, then rotate about y, x and z. */
+        fun matrix(transform: Transform): Mat4f = MMat4f().apply {
+            translateAssign(transform.translation)
+            scaleAssign(transform.scale, transform.scale, transform.scale)
+            rotateYAssign(transform.rotateYDeg.rad)
+            rotateXAssign(transform.rotateXDeg.rad)
+            rotateZAssign(transform.rotateZDeg.rad)
+        }.unsafe
 
         fun computeTransform(
             remainingTicks: Int,

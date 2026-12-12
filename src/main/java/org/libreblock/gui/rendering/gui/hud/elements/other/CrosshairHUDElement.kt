@@ -21,7 +21,6 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
@@ -30,6 +29,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.CustomHUDElement
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.AttackIndicator as Indicator
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -82,12 +82,9 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         if (profile.hud.attackIndicator != HudC.AttackIndicators.CROSSHAIR) return State(Indicator.NONE, 0, crosshair3d, yaw, pitch)
         val strength = player.attackStrength(0.0f)
         val entity = (target as? EntityTarget)?.entity as? LivingEntity
-        val delay = 20.0 / player.attributes[MinecraftAttributes.ATTACK_SPEED]
-        return when {
-            entity != null && strength >= 1.0f && delay > 5.0 && entity.health > 0.0 -> State(Indicator.FULL, 0, crosshair3d, yaw, pitch)
-            strength < 1.0f -> State(Indicator.PROGRESS, HudSpec.crosshairAttackProgress(strength), crosshair3d, yaw, pitch)
-            else -> State(Indicator.NONE, 0, crosshair3d, yaw, pitch)
-        }
+        val inRange = target is EntityTarget && session.camera.interactions.attack.inRange(target)
+        val indicator = HudSpec.crosshairAttackIndicator(strength, player.attackDelay, entity != null, entity != null && entity.health > 0.0, inRange)
+        return State(indicator, if (indicator == Indicator.PROGRESS) HudSpec.crosshairAttackProgress(strength) else 0, crosshair3d, yaw, pitch)
     }
 
     override fun apply() {
@@ -146,7 +143,6 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
 
     data class ProjectedAxis(val dx: Float, val dy: Float, val depth: Float, val color: Int)
 
-    private enum class Indicator { NONE, FULL, PROGRESS }
     private data class State(val indicator: Indicator, val progress: Int, val crosshair3d: Boolean, val yaw: Float, val pitch: Float)
 
 

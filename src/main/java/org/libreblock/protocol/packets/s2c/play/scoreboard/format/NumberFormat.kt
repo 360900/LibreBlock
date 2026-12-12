@@ -13,6 +13,9 @@
 
 package org.libreblock.protocol.packets.s2c.play.scoreboard.format
 
+import org.libreblock.data.text.ChatComponent
+
 interface NumberFormat {
-    // TODO: support number format
+
+    fun format(value: Int): ChatComponent
 }

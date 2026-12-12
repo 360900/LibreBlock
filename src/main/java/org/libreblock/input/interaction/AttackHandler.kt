@@ -78,7 +78,7 @@ class AttackHandler(
         return instant
     }
 
-    private fun inRange(target: EntityTarget): Boolean {
+    fun inRange(target: EntityTarget): Boolean {
         val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
         val range = InteractionComponents.map(stack, InteractionComponents.ATTACK_RANGE) ?: return true
         val (min, max) = interactions.camera.target.reach(player, range)

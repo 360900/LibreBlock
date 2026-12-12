@@ -13,10 +13,14 @@
 package org.libreblock.data.scoreboard
 
 import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
 
 data class ScoreboardScore(
     var team: Team?,
     var value: Int,
+    var display: ChatComponent? = null,
+    var format: NumberFormat? = null,
 ) : Comparable<ScoreboardScore> {
 
 

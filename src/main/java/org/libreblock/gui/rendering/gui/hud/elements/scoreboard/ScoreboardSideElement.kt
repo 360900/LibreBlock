@@ -19,7 +19,6 @@ import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.scoreboard.ScoreboardScore
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -61,13 +60,8 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
         objective.scores.lock.acquire()
         val scores = objective.scores.unsafe.entries.map { it.key to it.value }
         objective.scores.lock.release()
-        val sorted = scores
-            .filterNot { it.first.startsWith("#") }
-            .sortedWith(compareByDescending<Pair<String, ScoreboardScore>> { it.second.value }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.first })
-            .take(MAX_SCORES)
-        val entries = sorted.map { (owner, score) ->
-            val name = ChatComponent.of(owner)
-            Pair(score.team?.formatting?.decorate(name) ?: name, TextComponent(score.value).color(ChatColors.RED) as ChatComponent)
+        val entries = HudSpec.sidebarEntries(scores, ScoreboardScore::value).map { (owner, score) ->
+            Pair(HudSpec.ownerText(owner, score.display, session.scoreboard.getTeam(owner)?.formatting), HudSpec.scoreText(score.value, score.format, objective.format, HudSpec.SIDEBAR_FORMAT))
         }
         val title = objective.displayName ?: ChatComponent.of(objective.name)
         val titleWidth = canvas.width(title)
@@ -94,7 +88,6 @@ class ScoreboardSideElement(guiRenderer: GUIRenderer) : Element(guiRenderer), La
 
     companion object : HUDBuilder<LayoutedGUIElement<ScoreboardSideElement>> {
         override val identifier = libreblock("scoreboard")
-        const val MAX_SCORES = 15
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<ScoreboardSideElement> {
             return LayoutedGUIElement(ScoreboardSideElement(guiRenderer))

@@ -36,11 +36,8 @@ class PutScoreboardScoreS2CP(
     override fun handle(session: PlaySession) {
         check(objective != null) { "Can not update null objective!" }
         val objective = session.scoreboard.objectives[objective] ?: return
-        val score = ScoreboardScore(session.scoreboard.getTeam(entity), value)
+        val score = ScoreboardScore(session.scoreboard.getTeam(entity), value, display, format)
         objective.scores[entity] = score
-
-        // TODO: handle display and unit here
-
         session.events.fire(ScoreboardScorePutEvent(session, objective, entity, score))
     }
 

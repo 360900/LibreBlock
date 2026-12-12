@@ -15,12 +15,14 @@ package org.libreblock.data.scoreboard
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP
 
 class ScoreboardObjective(
     val name: String,
     var displayName: ChatComponent? = null,
     var unit: CreateObjectiveS2CP.ObjectiveUnits = CreateObjectiveS2CP.ObjectiveUnits.INTEGER,
+    var format: NumberFormat? = null,
 ) {
     val scores: LockMap<String, ScoreboardScore> = lockMapOf()
 

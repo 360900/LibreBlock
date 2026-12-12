@@ -23,6 +23,9 @@ object DefaultOverlays {
         SpyglassOverlay,
         PowderSnowOverlay,
         FireOverlay,
+        TotemOverlay,
         VignetteOverlay,
+        PortalOverlay,
+        NauseaOverlay,
     )
 }

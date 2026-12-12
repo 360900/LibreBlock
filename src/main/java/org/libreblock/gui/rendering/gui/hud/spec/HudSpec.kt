@@ -20,7 +20,11 @@ import de.bixilon.kmath.vec.vec3.i.Vec3i
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.validate
+import org.libreblock.data.scoreboard.team.TeamFormatting
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.packets.s2c.play.scoreboard.format.NumberFormat
+import org.libreblock.protocol.packets.s2c.play.scoreboard.format.StyledFormat
 import org.libreblock.util.math.SineTable
 import java.util.UUID
 import kotlin.math.PI
@@ -55,6 +59,15 @@ object HudSpec {
     }
 
     fun ceilDiv(value: Int, divisor: Int) = (value + divisor - 1) / divisor
+
+    enum class AttackIndicator { NONE, FULL, PROGRESS }
+
+    /** Statement 16: the crosshair indicator for strength [a], attack-strength [delay] and whether the pick is a [living], [alive] entity hit [inRange]. */
+    fun crosshairAttackIndicator(a: Float, delay: Float, living: Boolean, alive: Boolean, inRange: Boolean) = when {
+        living && a >= 1.0f && delay > 5.0f && alive && inRange -> AttackIndicator.FULL
+        a < 1.0f -> AttackIndicator.PROGRESS
+        else -> AttackIndicator.NONE
+    }
 
     fun crosshairAttackProgress(attackStrength: Float) = (attackStrength * 17).toInt()
     fun hotbarAttackProgress(attackStrength: Float) = (attackStrength * 19).toInt()
@@ -963,6 +976,24 @@ object HudSpec {
             width = max(width, owner + if (score > 0) spacer + score else 0.0f)
         }
         return width
+    }
+
+    val SIDEBAR_FORMAT = StyledFormat(mapOf("color" to "red"))
+    val TAB_LIST_FORMAT = StyledFormat(mapOf("color" to "yellow"))
+
+    /** Statement 49: owners not starting with `#`, by value descending then owner case-insensitively, at most 15. */
+    fun <T> sidebarEntries(scores: Collection<Pair<String, T>>, value: (T) -> Int) = scores
+        .filterNot { it.first.startsWith("#") }
+        .sortedWith(compareByDescending<Pair<String, T>> { value(it.second) }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.first })
+        .take(15)
+
+    /** Statements 49 and 56: the score's own number format, else the objective's, else [default]. */
+    fun scoreText(value: Int, own: NumberFormat?, objective: NumberFormat?, default: NumberFormat) = (own ?: objective ?: default).format(value)
+
+    /** Statement 49: the score entry's display name, else the owner, decorated by the owner's team. */
+    fun ownerText(owner: String, display: ChatComponent?, team: TeamFormatting?): ChatComponent {
+        val name = display ?: ChatComponent.of(owner)
+        return team?.decorate(name) ?: name
     }
 
     fun sidebarBottom(guiHeight: Int, count: Int) = guiHeight / 2 + count * 9 / 3

@@ -13,4 +13,8 @@
 
 package org.libreblock.protocol.packets.s2c.play.scoreboard.format
 
-object BlankFormat : NumberFormat
+import org.libreblock.data.text.ChatComponent
+
+object BlankFormat : NumberFormat {
+    override fun format(value: Int) = ChatComponent.EMPTY
+}

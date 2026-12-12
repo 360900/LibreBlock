@@ -13,8 +13,12 @@
 
 package org.libreblock.protocol.packets.s2c.play.scoreboard.format
 
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
-class FixedFormat(buffer: PlayInByteBuffer) : NumberFormat {
-    val text = buffer.readNbtChatComponent()
+class FixedFormat(val text: ChatComponent) : NumberFormat {
+
+    constructor(buffer: PlayInByteBuffer) : this(buffer.readNbtChatComponent())
+
+    override fun format(value: Int) = text
 }
