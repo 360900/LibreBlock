@@ -15,7 +15,6 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.container.Container
-import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
@@ -26,7 +25,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.block.AnvilItemNameC2SP
 
 /** crafting: result 0, the 3 by 3 grid, the player block. */
 class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
@@ -43,57 +41,6 @@ class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 
     override fun canTakeForPickAll(slot: MenuSlot) = slot.index != 0
-}
-
-/** anvil: input, addition, result and the cost data slot. */
-class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 1) {
-    /** The stored rename text, sent with the rename-item packet (null before first rename). */
-    var name: String? = null
-
-    init {
-        own(0, 27, 47, SlotSection.INPUT)
-        own(1, 76, 47, SlotSection.SECOND_INPUT)
-        add(object : ResultSlot(items, 2, 134, 47) {
-            override fun mayPickup() = takeable
-        })
-        playerBlock(8, 84)
-    }
-
-    val cost get() = data[0]
-    val takeable get() = (infiniteMaterials || (session.player.experienceCondition.level >= cost && cost < TOO_EXPENSIVE)) && cost > 0
-
-    /** Applies a rename change (spec Anvil); returns true when a rename packet was sent. */
-    fun rename(text: String): Boolean {
-        val stack = slots[0].stack ?: return false
-        val filtered = filter(text) ?: return false
-        val hasCustom = ItemRules.has(session, stack, CUSTOM_NAME) || stack.display.displayName != null
-        val hover = stack.getDisplayName(session.language).message
-        val normalized = if (!hasCustom && filtered == hover) "" else filtered
-        if (normalized == name) return false
-        name = normalized
-        session.connection.send(AnvilItemNameC2SP(normalized))
-        changed()
-        return true
-    }
-
-    override fun quickMove(index: Int): ItemStack? = when (index) {
-        2 -> move(index, 3, 39, true)
-        0, 1 -> move(index, 3, 39, false)
-        else -> move(index, 0, 2, false)
-    }
-
-    companion object {
-        const val MAX_NAME = 50
-        const val TOO_EXPENSIVE = 40
-        private val CUSTOM_NAME = minecraft("custom_name")
-
-        fun filter(text: String): String? {
-            val cleaned = buildString(text.length) {
-                for (c in text) if (c >= ' ' && c != '\u007f' && c != '§') append(c)
-            }
-            return if (cleaned.length <= MAX_NAME) cleaned else null
-        }
-    }
 }
 
 /** smithing: template, base, addition, result and the recipe-error data slot. */

@@ -1207,12 +1207,8 @@ object ItemTooltipGenerator {
         else -> null
     }
 
-    private fun isJavaBlank(s: String): Boolean {
-        for (i in 0 until s.length) {
-            if (!Character.isWhitespace(s[i])) return false
-        }
-        return true
-    }
+    /** Blank: every unit is in Zs, Zl or Zp, U+0009 to U+000D or U+001C to U+001F (inventory/anvil, Terms). */
+    private fun isJavaBlank(s: String) = s.isBlank()
 
     private fun dyeName(raw: Any?): String? = when (raw) {
         is Number -> DYE_NAMES.getOrNull(raw.toInt())

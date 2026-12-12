@@ -65,22 +65,29 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
             box.model.setFocused(value)
         }
     private var last: ItemStack? = null
+    private var changed = false
+
+    init {
+        menu.inputListener = ::reset
+    }
 
     val editable get() = menu.slots[0].stack != null
 
-    /** Follows a change of slot 0: the field becomes the hover name or empty through the change handler, and takes focus when slot 0 changes to a stack while the last input was the mouse. */
+    /** A change of slot 0 (inventory/anvil statement 3): the field becomes the hover-name text or empty through the change handler. */
+    private fun reset(stack: ItemStack?) {
+        last = stack
+        changed = true
+        box.model.editable = stack != null
+        set(stack?.let { menu.hoverText(it) } ?: "")
+    }
+
+    /** Catches up with slot 0 and takes focus when slot 0 changed to a stack while the last input was the mouse. */
     fun poll(keyboard: Boolean) {
         val current = menu.slots[0].stack
-        if (current == last) return
-        last = current
-        box.model.editable = current != null
-        if (current == null) {
-            set("")
-            focused = false
-            return
-        }
-        set(current.getDisplayName(menu.session.language).message)
-        if (!keyboard) focused = true
+        if (current != last) reset(current)
+        if (!changed) return
+        changed = false
+        if (current == null) focused = false else if (!keyboard) focused = true
     }
 
     fun set(value: String) = box.model.setValue(value)
