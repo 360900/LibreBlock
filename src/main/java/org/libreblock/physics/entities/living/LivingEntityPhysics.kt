@@ -16,9 +16,11 @@ package org.libreblock.physics.entities.living
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.primitive.d
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.FluidWalker
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
@@ -27,6 +29,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.world.audio.LandingSounds
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.flatten0
 import org.libreblock.physics.PhysicsConstants
@@ -189,6 +192,10 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         forceSetHeadYaw(yaw)
     }
 
+    override fun land(state: BlockState?, distance: Double) {
+        if (entity.clientControlled) LandingSounds.vehicle(entity, state, distance)
+    }
+
     protected open fun updateGliding() = Unit
     protected open fun push() = Unit
 
@@ -232,7 +239,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         updateGliding()
 
         travel(this.input)
-        if (deferInsideBlocks) applyInsideBlocks()
+        if (deferInsideBlocks && !(entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR)) applyInsideBlocks()
         entity.updateWalkAnimation()
         push()
 

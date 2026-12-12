@@ -13,7 +13,14 @@
 
 package org.libreblock.data.registries.blocks.types.bee
 
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.item.PrimedTNT
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.light.CustomLightProperties
@@ -28,6 +35,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.audio.LandingSounds
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.PhysicsConstants
 import org.libreblock.physics.entities.EntityPhysics
@@ -74,6 +82,9 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
         }
 
         slide(physics)
+        if (entity !is LivingEntity && entity !is AbstractMinecart && entity !is PrimedTNT && entity !is Boat) return
+        if (entity.session.world.random.nextInt(SLIDE_CHANCE) != 0 || entity !is LocalPlayerEntity || entity.isSilent) return
+        entity.localSound(LandingSounds.SLIDE, physics.position, 1.0f, 1.0f, SoundCategories.PLAYER)
     }
 
     companion object : BlockFactory<HoneyBlock> {
@@ -82,6 +93,7 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
         private val LIGHT_PROPERTIES = CustomLightProperties(true, false, true)
         const val MAX_Y = 0.9375
         const val SLIDE_GRAVITY = 0.05
+        const val SLIDE_CHANCE = 5
 
         override fun build(registries: Registries, settings: BlockSettings) = HoneyBlock(settings = settings)
     }

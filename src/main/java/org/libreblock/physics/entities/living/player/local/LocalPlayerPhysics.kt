@@ -37,6 +37,7 @@ import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.audio.LandingSounds
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.fog.FogCalculator
@@ -392,6 +393,10 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     override fun afterMove(movement: Vec3d, collision: Vec3d) {
         updateAutoJump(movement, collision)
     }
+
+    override fun stepped(movement: Vec3d) = entity.sounds.steps.move(movement)
+
+    override fun land(state: BlockState?, distance: Double) = LandingSounds.player(entity, state, distance)
 
     private fun calculatePose(): Poses {
         val pose = when {

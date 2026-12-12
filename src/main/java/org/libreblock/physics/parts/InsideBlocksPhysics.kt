@@ -76,10 +76,12 @@ object InsideBlocksPhysics {
 
     fun EntityPhysics<*>.applyInsideBlocks() {
         val world = entity.session.world
+        var below: BlockState? = null
         if (onGround) {
             val position = getOnPosition(EntityPhysics.FALL_OFFSET)
             val state = world[position]
             if (state != null && state.block is StepHandler && !entity.isSneaking) state.block.onEntityStep(entity, this, position, state)
+            below = state
         }
         val aabb = aabb ?: return
         val split = moves.isNotEmpty()
@@ -97,7 +99,10 @@ object InsideBlocksPhysics {
             else -> 1.0f
         }
         if (multiplier < 1.0f) fallDistance *= multiplier
-        if (onGround) fallDistance = 0.0f
+        if (onGround) {
+            if (fallDistance > 0.0f) land(below, fallDistance.toDouble())
+            fallDistance = 0.0f
+        }
         moves.clear()
         tickStart = position
     }

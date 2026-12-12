@@ -304,6 +304,32 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun afterMove(movement: Vec3d, collision: Vec3d) = Unit
 
+    /** Step check of a move with its resolved [movement], after the collision response and before the block speed factor (sound/step-fall 3). */
+    open fun stepped(movement: Vec3d) = Unit
+
+    /** Landing handler of the fall-effects block [state] with the fall [distance] (sound/step-fall 14). */
+    open fun land(state: BlockState?, distance: Double) = Unit
+
+    private var pistonTick = Long.MIN_VALUE
+    private val pistonMoved = DoubleArray(3)
+
+    /** A piston push: limited to 0.51 per axis per game tick, ending early when nothing is left (physics/movement 111, sound/step-fall 3). */
+    fun pistonMove(movement: Vec3d) {
+        if (movement.x.toRawBits() == 0L && movement.y.toRawBits() == 0L && movement.z.toRawBits() == 0L) return
+        if (movement.length2() <= 1.0E-7) return move(movement, pushed = true)
+        val age = entity.session.world.time.age
+        if (age != pistonTick) {
+            pistonTick = age
+            pistonMoved.fill(0.0)
+        }
+        val axis = if (movement.x != 0.0) 0 else if (movement.y != 0.0) 1 else 2
+        val requested = if (axis == 0) movement.x else if (axis == 1) movement.y else movement.z
+        val left = (pistonMoved[axis] + requested).coerceIn(-PISTON_LIMIT, PISTON_LIMIT) - pistonMoved[axis]
+        pistonMoved[axis] += left
+        if (abs(left) <= PISTON_EPSILON) return
+        move(Vec3d(if (axis == 0) left else 0.0, if (axis == 1) left else 0.0, if (axis == 2) left else 0.0), pushed = true)
+    }
+
     open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double = 0.0
 
     private fun isMinorCollision(collision: Vec3d): Boolean {
@@ -344,6 +370,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
                 (progress * getGravity(before) - before) * drag * restitution
             }
         }
+        stepped(collision)
         applyVelocityMultiplier()
         afterMove(requested, collision)
     }
@@ -443,6 +470,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun fall(movement: Double, onGround: Boolean, state: BlockState?, landingPosition: BlockPosition) {
         if (onGround) {
+            if (fallDistance > 0.0f) land(state, fallDistance.toDouble())
             this.fallDistance = 0.0f
         } else {
             this.fallDistance -= movement.toFloat()
@@ -460,5 +488,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         private const val COLLISION_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_EPSILON = 1.0E-5f.toDouble()
         private const val MINOR_ANGLE = 0.13962634f.toDouble()
+        private const val PISTON_LIMIT = 0.51
+        private const val PISTON_EPSILON = 1.0E-5f.toDouble()
     }
 }

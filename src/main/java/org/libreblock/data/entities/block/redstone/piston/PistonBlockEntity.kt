@@ -155,7 +155,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             }
             if (d <= 0.0) continue
             val move = minOf(d, delta.toDouble()) + 0.01
-            entity.physics.move(Vec3d(direction.x * move, direction.y * move, direction.z * move), pushed = true)
+            entity.physics.pistonMove(Vec3d(direction.x * move, direction.y * move, direction.z * move))
         }
     }
 
@@ -179,7 +179,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             val insideZ = aabb.min.z >= box.min.z && aabb.max.z <= box.max.z
             if (!insideX || !insideZ) continue
             val move = delta.toDouble()
-            entity.physics.move(Vec3d(direction.x * move, 0.0, direction.z * move), pushed = true)
+            entity.physics.pistonMove(Vec3d(direction.x * move, 0.0, direction.z * move))
         }
     }
 

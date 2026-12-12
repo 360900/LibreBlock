@@ -45,6 +45,7 @@ class PlayerSounds(val player: LocalPlayerEntity) {
     private var loop: ResourceLocation? = null
     private val loops: MutableMap<ResourceLocation, BiomeLoopSound> = LinkedHashMap()
     var moodiness = 0.0f
+    val steps = StepSounds(player)
     private val world get() = player.session.world
     private val spectator get() = player.gamemode == Gamemodes.SPECTATOR
 
