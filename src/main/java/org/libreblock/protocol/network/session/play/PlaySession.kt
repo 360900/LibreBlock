@@ -112,6 +112,8 @@ class PlaySession(
     val registries = Registries(version = version)
     var clocks = ClockManager()
     val world = World(this)
+    /** The connection's own random source (other/gaps-7 statement 24.3). */
+    val random = java.util.Random()
     val tabList = TabList()
     val social = SocialSession()
     val scoreboard = ScoreboardManager(this)

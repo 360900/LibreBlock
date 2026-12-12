@@ -22,6 +22,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.player.Arms
@@ -82,12 +83,17 @@ class LocalPlayerEntity(
             super.burningTime = if (abilities.invulnerable) minOf(value, 1) else value
         }
     var previousGamemode: Gamemodes? = null
-    /** The own player-list entry once found; kept until the next login or respawn (ui/spectator-menu statement 2a). */
-    var listEntry: PlayerAdditional.ListEntry? = null
+
+    /** The local game mode (other/gaps-7 statement 27), separate from the player-list entry's. */
+    override val gamemode: Gamemodes get() = additional.gamemode
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)
     var showDeathScreen = true
+    /** Set by game event 12 and the login packet; nothing reads it (other/gaps-7 statement 45). */
+    var limitedCrafting = false
+    var lastDeathLocation: GlobalPosition? = null
+    var portalCooldown = 0
     var postEffects: List<ResourceLocation> = emptyList()
     val itemUse = object : ItemUseState() {
         override var using by this@LocalPlayerEntity::using
@@ -236,6 +242,32 @@ class LocalPlayerEntity(
         }
     }
 
+    /** Turns this player into the new local player of a respawn (other/gaps-7 statements 17 to 20). */
+    fun respawn(modifiers: Boolean, entityData: Boolean) {
+        val physics = physics()
+        val sprinting = isSprinting
+        val velocity = Vec3d(physics.velocity)
+        val health = healthCondition.hp
+        session.util.prepareSpawn()
+        limitedCrafting = false
+        isSprinting = false
+        physics.sender.respawn(entityData && sprinting, entityData)
+        if (entityData) {
+            isSprinting = sprinting
+            physics.velocity.x = velocity.x; physics.velocity.y = velocity.y; physics.velocity.z = velocity.z
+            healthCondition = HealthCondition(hp = if (health == HEALTH_DEFAULT) MAX_HEALTH_DEFAULT else health)
+        } else {
+            data.clear()
+            pose = Poses.STANDING
+            healthCondition = HealthCondition(hp = MAX_HEALTH_DEFAULT)
+            forceRotate(EntityRotation(-180.0f, 0.0f))
+        }
+        if (!modifiers) attributes.clearModifiers()
+        input = PlayerMovementInput()
+    }
+
+    override val lastDeathPosition: GlobalPosition? get() = lastDeathLocation
+
     fun resetCombatStateForSpawn() {
         healthReceived = false
         hurtTime = 0
@@ -260,6 +292,8 @@ class LocalPlayerEntity(
     override fun updateSkinParts(flags: Int) = Unit // server can not update our own skin parts
 
     private companion object {
+        const val HEALTH_DEFAULT = 1.0f
+        const val MAX_HEALTH_DEFAULT = 20.0f
         val EXPERIENCE_SCREENS = setOf(minecraft("anvil"), minecraft("enchantment"))
         val PORTAL_TRIGGER = minecraft("block.portal.trigger")
     }

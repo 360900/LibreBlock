@@ -111,9 +111,15 @@ class MobTickGapsTest {
         return entity.unsafeCast()
     }
 
-    private fun PlaySession.remote(position: Vec3d, gamemode: Gamemodes = Gamemodes.SURVIVAL) = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), position, EntityRotation.EMPTY, PlayerAdditional("Dummy", gamemode = gamemode)).apply {
-        init()
-        world.entities.add(null, UUID.randomUUID(), this)
+    /** A remote player whose player-list entry has [gamemode]. */
+    private fun PlaySession.remote(position: Vec3d, gamemode: Gamemodes = Gamemodes.SURVIVAL): RemotePlayerEntity {
+        val additional = PlayerAdditional("Dummy", gamemode = gamemode)
+        val uuid = UUID.randomUUID()
+        tabList.uuid[uuid] = additional
+        return RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), position, EntityRotation.EMPTY, additional).apply {
+            init()
+            world.entities.add(null, uuid, this)
+        }
     }
 
     private fun PlaySession.local(position: Vec3d): LocalPlayerEntity {

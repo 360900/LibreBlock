@@ -22,7 +22,6 @@ enum class Gamemodes(
     val useTools: Boolean,
     val canInteract: InteractionAbilities,
     val survival: Boolean,
-    val abilities: Abilities,
 ) {
     SURVIVAL(
         canBuild = true,
@@ -30,7 +29,6 @@ enum class Gamemodes(
         useTools = true,
         canInteract = InteractionAbilities.EVERYTHING,
         survival = true,
-        Abilities(mayBuild = true),
     ),
     CREATIVE(
         canBuild = true,
@@ -38,7 +36,6 @@ enum class Gamemodes(
         useTools = true,
         canInteract = InteractionAbilities.EVERYTHING,
         survival = false,
-        Abilities(true, true, true, true),
     ),
     ADVENTURE(
         canBuild = false,
@@ -46,7 +43,6 @@ enum class Gamemodes(
         useTools = false,
         canInteract = InteractionAbilities.ONLY_ENTITIES,
         survival = true,
-        Abilities(mayBuild = false),
     ),
     SPECTATOR(
         canBuild = false,
@@ -54,9 +50,16 @@ enum class Gamemodes(
         useTools = false,
         canInteract = InteractionAbilities.ONLY_ENTITIES,
         survival = false,
-        Abilities(invulnerable = true, flying = true, allowFly = true, mayBuild = false),
     ),
     ;
+
+    /** The ability rewrite of other/gaps-7 statement 28; speeds are never touched and creative keeps flying. */
+    fun rewrite(abilities: Abilities): Abilities = when (this) {
+        SURVIVAL -> abilities.copy(allowFly = false, flying = false, infiniteMaterials = false, invulnerable = false, mayBuild = true)
+        CREATIVE -> abilities.copy(allowFly = true, infiniteMaterials = true, invulnerable = true, mayBuild = true)
+        ADVENTURE -> abilities.copy(allowFly = false, flying = false, infiniteMaterials = false, invulnerable = false, mayBuild = false)
+        SPECTATOR -> abilities.copy(allowFly = true, flying = true, infiniteMaterials = false, invulnerable = true, mayBuild = false)
+    }
 
     fun next(): Gamemodes {
         return VALUES.getOrNull(ordinal + 1) ?: VALUES[0]

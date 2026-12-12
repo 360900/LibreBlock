@@ -47,7 +47,7 @@ class PlayerAdditional(
     var listPriority by observed(listPriority)
     var hat by observed(hat)
 
-    /** The game mode of this player-list entry, set only by player info updates; re-adding the local player's entry replaces it (ui/spectator-menu statement 2a). */
+    /** The game mode of this player-list entry, set only by player info updates; re-adding the local player's entry replaces it (ui/spectator-menu statement 2a, other/gaps-7 statement 14). */
     var entry = ListEntry(gamemode)
 
     var tabDisplayName: ChatComponent = unsafeNull()
@@ -64,36 +64,24 @@ class PlayerAdditional(
         updateTabName()
     }
 
-    fun merge(data: AdditionalDataUpdate) {
-        spareMerge(data)
-        data.gamemode?.let { gamemode = it }
-        data.properties?.let { properties = it }
-    }
-
-    fun spareMerge(data: AdditionalDataUpdate) {
-        data.name?.let { name = it }
-        data.ping?.let { ping = it }
-
-        data.hasDisplayName?.let {
-            displayName = if (it) data.displayName!! else null
-        }
-
-        if (data.removeFromTeam) {
-            this.team = null
-        }
-        data.team?.let { team = it }
-        data.listed?.let { listed = it }
-        data.listPriority?.let { listPriority = it }
-        data.hat?.let { hat = it }
-        data.gamemode?.let { entry.gamemode = it }
+    /** Makes this the new player-list entry of statement 11 of other/gaps-7, keeping the local game mode. */
+    fun reset(name: String, properties: PlayerProperties?) {
+        this.name = name
+        this.properties = properties
+        ping = 0
+        displayName = null
+        listed = false
+        listPriority = 0
+        hat = true
+        entry = ListEntry()
     }
 
     override fun compareTo(other: PlayerAdditional): Int {
-        if (this.gamemode != other.gamemode) {
-            if (this.gamemode == Gamemodes.SPECTATOR) {
+        if (this.entry.gamemode != other.entry.gamemode) {
+            if (this.entry.gamemode == Gamemodes.SPECTATOR) {
                 return -1
             }
-            if (other.gamemode == Gamemodes.SPECTATOR) {
+            if (other.entry.gamemode == Gamemodes.SPECTATOR) {
                 return 1
             }
         }

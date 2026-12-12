@@ -15,6 +15,11 @@ package org.libreblock.data.registries.misc.event.game
 
 import org.libreblock.data.registries.factory.DefaultFactory
 import org.libreblock.data.registries.misc.event.game.handler.gamemode.GamemodeChangeHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.ArrowHitPlayerHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.ElderGuardianEffectHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.LimitedCraftingHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.NoRespawnBlockHandler
+import org.libreblock.data.registries.misc.event.game.handler.player.PufferfishStingHandler
 import org.libreblock.data.registries.misc.event.game.handler.gradients.RainGradientSetHandler
 import org.libreblock.data.registries.misc.event.game.handler.gradients.ThunderGradientSetHandler
 import org.libreblock.data.registries.misc.event.game.handler.rain.RainStartHandler
@@ -32,4 +37,9 @@ object DefaultGameEventHandlers : DefaultFactory<GameEventHandler>(
     WinGameHandler,
     ImmediateRespawnHandler,
     LevelChunksLoadStartHandler,
+    NoRespawnBlockHandler,
+    ArrowHitPlayerHandler,
+    PufferfishStingHandler,
+    ElderGuardianEffectHandler,
+    LimitedCraftingHandler,
 )

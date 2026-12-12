@@ -48,6 +48,13 @@ class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData,
             return types.ids?.contains(session.registries.damageType.getId(inFire)) == true
         }
 
+    /** This item entity's look at this moment, which the pickup animation flies (other/gaps-7 statement 25). */
+    fun copy() = ItemEntity(session, type, EntityData(session), physics.position, physics.rotation).also {
+        it.init()
+        it.data[ITEM_DATA] = stack
+        it.age = age
+    }
+
     override fun onAttack(attacker: Entity): Boolean {
         return false
     }

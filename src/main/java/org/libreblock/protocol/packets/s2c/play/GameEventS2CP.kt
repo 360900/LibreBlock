@@ -19,6 +19,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import kotlin.math.floor
 
 class GameEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val id = buffer.readUnsignedByte()
@@ -34,7 +35,10 @@ class GameEventS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Game event (id=$id, event=$event, data=$data)" }
     }
 
-    private companion object {
-        const val MAX_ID = 13
+    companion object {
+        private const val MAX_ID = 13
+
+        /** The rounded parameter of events 3 and 10 (other/gaps-7 statement 41). */
+        fun rounded(value: Float) = floor(value + 0.5f).toInt()
     }
 }

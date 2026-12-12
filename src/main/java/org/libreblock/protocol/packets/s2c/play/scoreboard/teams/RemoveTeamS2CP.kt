@@ -22,9 +22,9 @@ import org.libreblock.util.logging.LogMessageType
 class RemoveTeamS2CP(val name: String) : TeamsS2CP {
 
     override fun handle(session: PlaySession) {
-        val team = session.scoreboard.teams.remove(name) ?: return
-
-        session.scoreboard.updateScoreTeams(team, team.members, true)
+        val team = session.scoreboard.teams[name] ?: return
+        for (member in team.members.toList()) session.scoreboard.leave(team, member)
+        session.scoreboard.teams.remove(name)
 
         session.events.fire(ScoreboardTeamRemoveEvent(session, team))
     }

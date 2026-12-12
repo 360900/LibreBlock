@@ -72,6 +72,7 @@ object SessionTestUtil {
     private val VERSION = PlaySession::version.field
     private val REGISTRIES = PlaySession::registries.field
     private val WORLD = PlaySession::world.field
+    private val RANDOM = PlaySession::random.field
     private val CLOCKS = PlaySession::clocks.field
     private val PLAYER = PlaySession::player.field
     private val CONNECTION = PlaySession::connection.field
@@ -120,6 +121,7 @@ object SessionTestUtil {
         session.registries.parent = ITUtil.loadRegistries(version)
         CLOCKS.set(session, ClockManager())
         WORLD.set(session, createWorld(session, light, (worldSize * 2 + 1).pow(2), dimension))
+        RANDOM.set(session, java.util.Random())
         PLAYER.set(session, LocalPlayerEntity(session.account, session, SignatureKeyManagement(session, session.account)))
         session.player.startInit()
         CONNECTION.set(session, TestNetwork(session))

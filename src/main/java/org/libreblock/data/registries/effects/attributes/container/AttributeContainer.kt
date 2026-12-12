@@ -39,6 +39,8 @@ class AttributeContainer(
 
     operator fun plusAssign(modifier: AttributeModifier) = add(modifier)
 
+    fun clear() = lock.locked { modifier.clear() }
+
 
     fun update(update: AttributeContainerUpdate) = lock.locked {
         this.base = update.base

@@ -29,13 +29,7 @@ class AddTeamMemberS2CP(
 
     override fun handle(session: PlaySession) {
         val team = session.scoreboard.teams[name] ?: return
-        team.members += members
-
-        for (member in members) {
-            session.tabList.name[member]?.team = team
-        }
-
-        session.scoreboard.updateScoreTeams(team, members)
+        for (member in members) session.scoreboard.join(team, member)
         session.events.fire(TeamMemberAddEvent(session, team, members))
     }
 

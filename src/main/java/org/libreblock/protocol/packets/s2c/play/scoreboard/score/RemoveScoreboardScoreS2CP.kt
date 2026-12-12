@@ -30,15 +30,15 @@ class RemoveScoreboardScoreS2CP(
     constructor(buffer: PlayInByteBuffer) : this(buffer.readString(), buffer.readOptional { buffer.readString() }, buffer)
 
     override fun handle(session: PlaySession) {
-        val objective = session.scoreboard.objectives[objective] ?: let {
+        if (this.objective == null) {
             for ((_, objective) in session.scoreboard.objectives.toSynchronizedMap()) {
-                val score = objective.scores.remove(entity) ?: continue
-
+                objective.scores.remove(entity) ?: continue
                 session.events.fire(ScoreboardScoreRemoveEvent(session, objective, entity))
             }
             return
         }
-        val score = objective.scores.remove(entity) ?: return
+        val objective = session.scoreboard.objectives[this.objective] ?: return
+        objective.scores.remove(entity) ?: return
 
         session.events.fire(ScoreboardScoreRemoveEvent(session, objective, entity))
     }

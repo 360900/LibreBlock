@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.AttributeMap
@@ -139,10 +140,10 @@ class MusicManagerTest {
 
     @Test
     fun `creative needs instant build and may fly`() {
-        assertTrue(MusicManager.creative(Gamemodes.CREATIVE.abilities))
-        assertFalse(MusicManager.creative(Gamemodes.SPECTATOR.abilities))
-        assertFalse(MusicManager.creative(Gamemodes.SURVIVAL.abilities))
-        assertEquals(minecraft("music.game"), select(biome = "plains", creative = MusicManager.creative(Gamemodes.SPECTATOR.abilities)))
+        assertTrue(MusicManager.creative(Gamemodes.CREATIVE.rewrite(Abilities())))
+        assertFalse(MusicManager.creative(Gamemodes.SPECTATOR.rewrite(Abilities())))
+        assertFalse(MusicManager.creative(Gamemodes.SURVIVAL.rewrite(Abilities())))
+        assertEquals(minecraft("music.game"), select(biome = "plains", creative = MusicManager.creative(Gamemodes.SPECTATOR.rewrite(Abilities()))))
     }
 
     @Test

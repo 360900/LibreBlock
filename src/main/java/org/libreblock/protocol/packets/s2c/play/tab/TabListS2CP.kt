@@ -13,8 +13,7 @@
 package org.libreblock.protocol.packets.s2c.play.tab
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedMap
-import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
@@ -29,23 +28,20 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.*
 
 class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    val actions = buffer.readEnumSet(Actions)
+    val updates: List<Pair<UUID, AdditionalDataUpdate>>
     val entries: Map<UUID, AdditionalDataUpdate?>
 
 
     init {
-        val actions = buffer.readEnumSet(Actions).actions()
-        val entries: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
-
-        for (index in 0 until buffer.readVarInt()) {
+        val actions = actions.actions()
+        this.updates = List(buffer.readVarInt()) {
             val uuid = buffer.readUUID()
             val entry = AdditionalDataUpdate()
-
-            for (action in actions) {
-                action.read(buffer, entry)
-            }
-            entries[uuid] = if (entry.remove) null else entry
+            for (action in actions) action.read(buffer, entry)
+            Pair(uuid, entry)
         }
-        this.entries = entries
+        this.entries = updates.associate { it }
     }
 
     private fun Set<Actions>.actions(): Array<AbstractAction> {
@@ -56,51 +52,41 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         return array.unsafeCast()
     }
 
+    /** other/gaps-7 statements 12 and 13. */
     override fun handle(session: PlaySession) {
-        for ((uuid, data) in entries) {
-            if (data == null) {
-                session.tabList.remove(uuid)
-                continue
-            }
-
-            val entity = session.world.entities[uuid]
-
-            var item = session.tabList.uuid[uuid]
-
-            if (item == null) {
-                val name = data.name ?: continue // player not added, only contains data. ignore it
-
-                item = if (entity === session.player) session.player.additional.apply { entry = PlayerAdditional.ListEntry() } else PlayerAdditional(name)
-                session.secureChat.reset(item)
-
-                session.tabList.uuid[uuid] = item
-                session.tabList.name[name] = item
-                session.tabList.seen[name] = uuid
-
-                for (team in session.scoreboard.teams.toSynchronizedMap().values) {
-                    if (team.members.contains(data.name)) {
-                        item.team = team
-                        break
-                    }
-                }
-            }
-
-            if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)
-
-            if (entity === session.player) {
-                // we can not change specific values (e.g. gamemode) for the local player with this packet
-                entity.additional.spareMerge(data)
-            } else {
-                item.merge(data)
-                if (entity !is PlayerEntity) {
-                    continue
-                }
-
-                // ToDo: entity.additional = item
-            }
+        val tabList = session.tabList
+        val added: MutableMap<UUID, AdditionalDataUpdate?> = mutableMapOf()
+        if (Actions.INITIALIZE in actions) for ((uuid, data) in updates) {
+            if (uuid in tabList.uuid) continue
+            val name = data.name!!
+            val item = if (uuid == session.player.uuid) session.player.additional.apply { reset(name, data.properties) } else PlayerAdditional(name, ping = 0, properties = data.properties, listed = false)
+            session.secureChat.reset(item)
+            tabList.uuid[uuid] = item
+            tabList.name[name] = item
+            tabList.seen[name] = uuid
+            item.team = session.scoreboard.getTeam(name)
+            added[uuid] = data
         }
 
-        session.events.fire(TabListEntryChangeEvent(session, this))
+        for ((uuid, data) in updates) {
+            val item = tabList.uuid[uuid]
+            if (item == null) {
+                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Ignoring player info update for unknown player $uuid" }
+                continue
+            }
+            if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)
+            data.gamemode?.let {
+                if (it != item.entry.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
+                item.entry.gamemode = it
+            }
+            data.listed?.let { item.listed = it }
+            data.ping?.let { item.ping = it }
+            data.hasDisplayName?.let { item.displayName = data.displayName }
+            data.listPriority?.let { item.listPriority = it }
+            data.hat?.let { item.hat = it }
+        }
+
+        if (added.isNotEmpty()) session.events.fire(TabListEntryChangeEvent(session, added))
     }
 
     override fun log(reducedLog: Boolean) {

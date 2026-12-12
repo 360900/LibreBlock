@@ -15,7 +15,6 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.SessionCamera
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.swing.SwingTypes
@@ -60,7 +59,7 @@ class InteractionManager(val camera: SessionCamera) {
     fun init() {
         spectate.init()
         use.init()
-        session.player.additional::gamemode.observe(this) { session.player.abilities = session.player.abilities.copy(infiniteMaterials = it == Gamemodes.CREATIVE, mayBuild = it.abilities.mayBuild) }
+        session.player.additional::gamemode.observe(this) { session.player.abilities = it.rewrite(session.player.abilities).let { rewritten -> session.player.abilities.copy(infiniteMaterials = rewritten.infiniteMaterials, mayBuild = rewritten.mayBuild) } }
     }
 
     fun press(key: Keys) {

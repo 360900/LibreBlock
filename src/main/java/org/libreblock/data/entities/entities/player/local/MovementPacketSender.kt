@@ -36,8 +36,10 @@ class MovementPacketSender(
     private val session = player.session
 
     var flying = false
-    private var sprinting = false
-    private var inputFlags = 0
+    var sprinting = false
+        private set
+    var inputFlags = 0
+        private set
 
     private var position = Vec3d.EMPTY
     private var rotation = EntityRotation.EMPTY
@@ -46,6 +48,12 @@ class MovementPacketSender(
 
     private var lastPacket = 0
 
+
+    /** The last-sent state of a new local player (other/gaps-7 statements 18.1 and 19). */
+    fun respawn(sprinting: Boolean, keepInput: Boolean) {
+        this.sprinting = sprinting
+        if (!keepInput) inputFlags = 0
+    }
 
     private fun sendSprinting(sprinting: Boolean) {
         if (this.sprinting == sprinting) {

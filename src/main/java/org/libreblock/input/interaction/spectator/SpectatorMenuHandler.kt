@@ -31,8 +31,7 @@ class SpectatorMenuHandler(interactions: InteractionManager) {
     val active: Boolean
         get() {
             val player = session.player
-            val entry = player.listEntry ?: session.tabList.uuid[player.uuid]?.entry?.also { player.listEntry = it }
-            return entry?.gamemode == Gamemodes.SPECTATOR
+            return player.listEntry()?.gamemode == Gamemodes.SPECTATOR
         }
 
     /** Hotbar key [slot] (statement 3); false when the key selects an inventory slot instead. */

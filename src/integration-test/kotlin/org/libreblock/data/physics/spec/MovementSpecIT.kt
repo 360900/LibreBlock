@@ -954,7 +954,7 @@ class MovementSpecIT {
         player.tick()
         player.velocity(0.0, -0.0784, 0.0)
         player.additional.gamemode = Gamemodes.SPECTATOR
-        player.abilities = Gamemodes.SPECTATOR.abilities
+        player.abilities = Gamemodes.SPECTATOR.rewrite(player.abilities)
         player.tick()
         player.position(0.5, FLOOR - 0.0784, 0.5)
         player.velocity(0.0, -0.0784 * 0.6, 0.0)

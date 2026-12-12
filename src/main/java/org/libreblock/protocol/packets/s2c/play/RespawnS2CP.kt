@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -57,13 +58,15 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
-        session.util.prepareSpawn()
+        session.player.respawn(keepAttributes, keepEntityData)
+        session.player.lastDeathLocation = lastDeathPosition
+        session.player.portalCooldown = portalCooldown
         session.player.healthReceived = false
         session.player.permissionLevel = 0
+        session.player.abilities = session.player.gamemode.rewrite(Abilities())
         session.player.additional.gamemode = gamemode
-        session.player.abilities = gamemode.abilities
         session.player.previousGamemode = previousGamemode
-        session.player.permissionLevel = 0
+        session.player.abilities = gamemode.rewrite(session.player.abilities)
 
         val changed = this.dimension != session.world.dimension || this.world != session.world.name
         if (changed) {

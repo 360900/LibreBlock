@@ -28,8 +28,14 @@ class TabList {
     var footer by observed(ChatComponent.EMPTY)
 
 
+    /** Each play phase starts with an empty list; the seen players stay (other/gaps-7 statement 10). */
+    fun clear() {
+        uuid.clear()
+        name.clear()
+    }
+
     fun remove(uuid: UUID) {
         val entry = this.uuid.remove(uuid) ?: return
-        name.remove(entry.name)
+        name.remove(entry.name, entry)
     }
 }

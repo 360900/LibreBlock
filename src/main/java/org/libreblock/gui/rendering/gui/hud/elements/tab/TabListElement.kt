@@ -85,7 +85,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val players = session.tabList.uuid.entries.filter { it.value.listed }
             .sortedWith(compareByDescending<Map.Entry<UUID, PlayerAdditional>> { it.value.listPriority }
-                .thenBy { it.value.gamemode == Gamemodes.SPECTATOR }
+                .thenBy { it.value.entry.gamemode == Gamemodes.SPECTATOR }
                 .thenBy { it.value.team?.name ?: "" }
                 .thenBy(String.CASE_INSENSITIVE_ORDER) { it.value.name })
             .take(MAX_ENTRIES)
@@ -136,7 +136,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
                 if (player.hat) hat.render(offset + Vec2f(x, y), consumer, options)
                 x += 9
             }
-            val spectator = player.gamemode == Gamemodes.SPECTATOR
+            val spectator = player.entry.gamemode == Gamemodes.SPECTATOR
             canvas.text(if (spectator) names[index].copy().italic() else names[index], x, y, if (spectator) SPECTATOR else HudCanvas.WHITE)
             if (objective != null && !spectator && scoreWidth > 5) {
                 val areaLeft = x + maxName + 1

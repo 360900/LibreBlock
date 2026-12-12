@@ -1,0 +1,161 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.protocol.packets.s2c.play.tab
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.modding.event.events.TabListEntryChangeEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.*
+
+/** The player list entries of other/gaps-7 Part 2. */
+@Test(groups = ["protocol"])
+class PlayerInfoEntriesTest {
+    private val u = UUID(1, 1)
+    private val v = UUID(2, 2)
+
+    private fun session() = PlayPacketTestUtil.session()
+    private fun str(value: String) = varInt(value.length) + " " + value.toByteArray().joinToString(" ") { "%02x".format(it) }
+    private fun uuid(uuid: UUID) = "%016x%016x".format(uuid.mostSignificantBits, uuid.leastSignificantBits)
+
+    private fun PlaySession.update(actions: Int, vararg entries: Pair<UUID, String>) {
+        val body = "%02x ${varInt(entries.size)} ".format(actions) + entries.joinToString(" ") { uuid(it.first) + " " + it.second }
+        PlayPacketTestUtil.read(this, body, ::TabListS2CP).handle(this)
+    }
+
+    private fun PlaySession.remove(vararg uuids: UUID) = PlayPacketTestUtil.read(this, "${varInt(uuids.size)} " + uuids.joinToString(" ") { uuid(it) }, ::TabListRemoveS2CP).handle(this)
+
+    private fun add(name: String) = "${str(name)} 00"
+
+    private fun PlaySession.remote(uuid: UUID): RemotePlayerEntity {
+        val player = RemotePlayerEntity.build(this, registries.entityType[PlayerEntity]!!, EntityData(this), Vec3d.EMPTY, EntityRotation.EMPTY, uuid)!!
+        player.init()
+        world.entities.add(7, uuid, player)
+        return player
+    }
+
+    fun `add and listed make a listed default entry`() {
+        val session = session()
+        session.update(0x09, u to "${add("Al")} 01")
+        val entry = session.tabList.uuid[u]!!
+        assertEquals(entry.name, "Al")
+        assertEquals(entry.entry.gamemode, Gamemodes.SURVIVAL)
+        assertEquals(entry.ping, 0)
+        assertNull(entry.displayName)
+        assertTrue(entry.hat)
+        assertEquals(entry.listPriority, 0)
+        assertTrue(entry.listed)
+    }
+
+    fun `new entries are not listed`() {
+        val session = session()
+        session.update(0x01, u to add("Al"))
+        assertFalse(session.tabList.uuid[u]!!.listed)
+    }
+
+    fun `a second add keeps the profile and applies the other actions`() {
+        val session = session()
+        val joined = mutableListOf<UUID>()
+        session.events.listen<TabListEntryChangeEvent> { event -> joined += event.entries.filter { it.value?.name != null }.keys }
+        session.update(0x01, u to add("Al"))
+        session.update(0x11, u to "${add("Bo")} ${varInt(80)}")
+        val entry = session.tabList.uuid[u]!!
+        assertEquals(entry.name, "Al")
+        assertEquals(entry.ping, 80)
+        assertEquals(joined, listOf(u))
+    }
+
+    fun `updates for unknown entries are skipped`() {
+        val session = session()
+        session.update(0x10, v to varInt(80))
+        assertTrue(session.tabList.uuid.isEmpty())
+    }
+
+    fun `absent display name clears it`() {
+        val session = session()
+        session.update(0x21, u to "${add("Al")} 01 ${text("X")}")
+        assertEquals(session.tabList.uuid[u]!!.displayName?.message, "X")
+        session.update(0x20, u to "00")
+        assertNull(session.tabList.uuid[u]!!.displayName)
+    }
+
+    fun `negative latency and any list order are kept`() {
+        val session = session()
+        session.update(0x51, u to "${add("Al")} ${varInt(-1)} ${varInt(-5)}")
+        assertEquals(session.tabList.uuid[u]!!.ping, -1)
+        assertEquals(session.tabList.uuid[u]!!.listPriority, -5)
+    }
+
+    fun `local player turning spectator stops vertically`() {
+        val session = session()
+        val local = session.player.uuid
+        session.update(0x01, local to add("Me"))
+        session.player.physics.velocity.y = -0.5
+        session.update(0x04, local to varInt(3))
+        assertEquals(session.player.physics.velocity.y, 0.0)
+        assertEquals(session.tabList.uuid[local]!!.entry.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(session.player.gamemode, Gamemodes.SURVIVAL)
+
+        session.player.physics.velocity.y = -0.5
+        session.update(0x04, local to varInt(3))
+        assertEquals(session.player.physics.velocity.y, -0.5)
+    }
+
+    fun `a looked up entry is kept after removal`() {
+        val session = session()
+        session.update(0x09, u to "${add("Al")} 01")
+        session.update(0x04, u to varInt(1))
+        val player = session.remote(u)
+        assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        session.remove(u)
+        assertNull(session.tabList.uuid[u])
+        assertSame(session.world.entities[u], player)
+        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
+        assertEquals(player.gamemode, Gamemodes.CREATIVE)
+    }
+
+    fun `an entity that never looked its entry up finds none after removal`() {
+        val session = session()
+        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
+        val player = session.remote(u)
+        session.remove(u)
+        assertNull(player.listEntry())
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        assertNotNull(session.world.entities[u])
+    }
+
+    fun `removing an unknown entry tells the social manager`() {
+        val session = session()
+        val left = mutableListOf<UUID>()
+        session.events.listen<TabListEntryChangeEvent> { event -> left += event.entries.filter { it.value == null }.keys }
+        session.remove(v)
+        assertEquals(left, listOf(v))
+        assertTrue(session.tabList.uuid.isEmpty())
+    }
+}

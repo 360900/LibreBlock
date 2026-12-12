@@ -51,8 +51,8 @@ class CreateObjectiveS2CP(
     }
 
     override fun handle(session: PlaySession) {
+        if (name in session.scoreboard.objectives) throw IllegalStateException("Objective $name already exists")
         val objective = ScoreboardObjective(name, displayName, unit, format)
-
         session.scoreboard.objectives[name] = objective
 
         session.events.fire(ScoreboardObjectiveCreateEvent(session, objective))

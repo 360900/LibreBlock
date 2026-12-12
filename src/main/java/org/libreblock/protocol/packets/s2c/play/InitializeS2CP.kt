@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -43,6 +44,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val viewDistance: Int
     val reducedDebugScreen: Boolean
     val respawnScreen: Boolean
+    val limitedCrafting: Boolean
     val simulationDistance: Int
     val previousGamemode: Gamemodes?
     val isFlat: Boolean
@@ -61,7 +63,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         simulationDistance = buffer.readVarInt()
         reducedDebugScreen = buffer.readBoolean()
         respawnScreen = buffer.readBoolean()
-        buffer.readBoolean() // limited crafting
+        limitedCrafting = buffer.readBoolean()
         val spawnInfo = buffer.readSpawnInfo()
         dimension = spawnInfo.dimension
         world = spawnInfo.dimensionName
@@ -84,6 +86,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.maps.clearRecords()
         session.totemActivation.reset()
         session.advancements.reset()
+        session.scoreboard.clear()
+        session.tabList.clear()
         session.player.statistics = StatisticsCounter()
         session.world.view.serverViewDistance = viewDistance
         session.world.view.serverSimulationDistance = simulationDistance
@@ -92,14 +96,15 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val playerEntity = session.player
         playerEntity.healthReceived = false
         playerEntity.reducedDebugInfo = reducedDebugScreen
+        playerEntity.limitedCrafting = limitedCrafting
+        playerEntity.lastDeathLocation = lastDeathPosition
+        playerEntity.portalCooldown = portalCooldown
         playerEntity.recipeBook = ClientRecipeBook()
-        val previousGamemode = playerEntity.additional.gamemode
-
-        if (previousGamemode != gamemode) {
-            playerEntity.additional.gamemode = gamemode
-            playerEntity.abilities = gamemode.abilities
-        }
-        playerEntity.previousGamemode = this.previousGamemode
+        playerEntity.additional.gamemode = Gamemodes.SURVIVAL
+        playerEntity.abilities = Gamemodes.SURVIVAL.rewrite(Abilities())
+        playerEntity.additional.gamemode = gamemode
+        playerEntity.previousGamemode = previousGamemode
+        playerEntity.abilities = gamemode.rewrite(playerEntity.abilities)
 
         session.world.hardcore = isHardcore
 

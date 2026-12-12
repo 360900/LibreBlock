@@ -45,6 +45,13 @@ class EntityData(
         lock.unlock()
     }
 
+    /** Every field goes back to its default, running its observers. */
+    fun clear() {
+        lock.lock()
+        for (index in data.keys.toIntArray()) set(index, null)
+        lock.unlock()
+    }
+
     operator fun set(field: EntityDataField, value: Any?) {
         val index = session.registries.getEntityDataIndex(field) ?: return
         lock.lock()

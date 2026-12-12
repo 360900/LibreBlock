@@ -24,23 +24,13 @@ class RemoveTeamMemberS2CP(
     val name: String,
     buffer: PlayInByteBuffer,
 ) : TeamsS2CP {
-    val members: Set<String> = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toSet()
+    val members: List<String> = buffer.readArray(buffer.readVarInt()) { buffer.readString() }.toList()
 
 
     override fun handle(session: PlaySession) {
         val team = session.scoreboard.teams[name] ?: return
-        team.members -= members
-
-        for (member in members) {
-            val item = session.tabList.name[member] ?: continue
-            if (item.team != team) {
-                continue
-            }
-            item.team = team
-        }
-
-        session.scoreboard.updateScoreTeams(team, members, true)
-        session.events.fire(TeamMemberRemoveEvent(session, team, members))
+        for (member in members) check(session.scoreboard.leave(team, member)) { "$member is not in team $name" }
+        session.events.fire(TeamMemberRemoveEvent(session, team, members.toSet()))
     }
 
     override fun log(reducedLog: Boolean) {

@@ -16,6 +16,7 @@ package org.libreblock.data.registries.effects.attributes
 import org.libreblock.data.registries.identified.ResourceLocation
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.math.simple.DoubleMath.clamp
 import org.libreblock.data.registries.effects.attributes.container.AttributeContainer
 import org.libreblock.data.registries.effects.attributes.container.AttributeContainerUpdate
@@ -37,6 +38,9 @@ class EntityAttributes(
             getOrCreate(type, update.base).update(update)
         }
     }
+
+    /** Keeps every base value and drops every modifier. */
+    fun clearModifiers() = attributes.lock.acquired { for (container in attributes.unsafe.values) container.clear() }
 
     fun add(type: AttributeType, modifier: AttributeModifier) {
         getOrCreate(type).add(modifier)

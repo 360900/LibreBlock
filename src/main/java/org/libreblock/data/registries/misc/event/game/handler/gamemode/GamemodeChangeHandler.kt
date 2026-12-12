@@ -14,21 +14,20 @@
 package org.libreblock.data.registries.misc.event.game.handler.gamemode
 
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.protocol.packets.s2c.play.GameEventS2CP
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 
+/** Game event 3 (other/gaps-7 statement 32). */
 object GamemodeChangeHandler : GameEventHandler {
     override val identifier = minecraft("gamemode_change")
 
     override fun handle(data: Float, session: PlaySession) {
         val previous = session.player.additional.gamemode
-        val next = Gamemodes[data.toInt()]
-        if (previous == next) {
-            return
-        }
-        session.player.previousGamemode = previous
+        val next = Gamemodes.VALUES.getOrNull(GameEventS2CP.rounded(data)) ?: Gamemodes.SURVIVAL
+        if (previous != next) session.player.previousGamemode = previous
         session.player.additional.gamemode = next
-        session.player.abilities = next.abilities
+        session.player.abilities = next.rewrite(session.player.abilities)
     }
 }

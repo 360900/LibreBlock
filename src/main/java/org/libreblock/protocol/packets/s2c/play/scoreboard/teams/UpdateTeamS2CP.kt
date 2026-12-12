@@ -42,15 +42,7 @@ class UpdateTeamS2CP(
 
     override fun handle(session: PlaySession) {
         val team = session.scoreboard.teams[name] ?: return
-
-        val formatting = team.formatting
-        formatting.name = displayName; formatting.prefix = prefix; formatting.suffix = suffix; formatting.color = color
-
-        val visibility = team.visibility
-        visibility.invisibleTeam = canSeeInvisibleTeam; visibility.name = nameTagVisibility
-
-        team.friendlyFire = friendlyFire
-        team.collisions = collisionRule
+        team.update(displayName, prefix, suffix, color, friendlyFire, canSeeInvisibleTeam, nameTagVisibility, collisionRule)
 
         session.events.fire(TeamUpdateEvent(session, team))
     }

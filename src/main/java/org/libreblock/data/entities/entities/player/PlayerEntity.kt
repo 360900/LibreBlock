@@ -74,9 +74,15 @@ abstract class PlayerEntity(
 
     override val canRaycast: Boolean get() = super.canRaycast && gamemode != Gamemodes.SPECTATOR
 
+    /** The own player-list entry, looked up when first asked and then kept (other/gaps-7 statement 14). */
+    var listEntry: PlayerAdditional.ListEntry? = null
+
+    fun listEntry(): PlayerAdditional.ListEntry? = listEntry ?: uuid?.let { session.tabList.uuid[it]?.entry }?.also { listEntry = it }
+
+    /** The entry's game mode; survival, which is neither spectator nor creative, without an entry. */
     @get:SynchronizedEntityData
-    val gamemode: Gamemodes
-        get() = additional.gamemode
+    open val gamemode: Gamemodes
+        get() = listEntry()?.gamemode ?: Gamemodes.SURVIVAL
 
     @get:SynchronizedEntityData
     val playerAbsorptionHearts: Float
@@ -108,7 +114,7 @@ abstract class PlayerEntity(
         get() = data.get(RIGHT_SHOULDER_DATA_DATA, null)
 
     @get:SynchronizedEntityData
-    val lastDeathPosition: GlobalPosition?
+    open val lastDeathPosition: GlobalPosition?
         get() = data.get(LAST_DEATH_POSITION_DATA, null)
 
     override val hitboxColor: RGBAColor

@@ -12,7 +12,11 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity
 
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.modding.event.events.CollectItemAnimationEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -26,16 +30,38 @@ class EntityCollectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     var collectorEntityId: Int = buffer.readVarInt()
     var count = buffer.readVarInt()
 
+    /** other/gaps-7 Part 4. */
     override fun handle(session: PlaySession) {
+        val collector = session.world.entities[collectorEntityId]
+        check(collector == null || collector is LivingEntity) { "Item collector $collectorEntityId is not living" } // entity/interpolation-tracking, edge case 1
         val entity = session.world.entities[itemEntityId] ?: return
-        val collector = session.world.entities[collectorEntityId] ?: return
-        check(collector is LivingEntity) { "Item collector $collectorEntityId is not living" } // entity/interpolation-tracking, edge case 1
-        if (session.events.fire(CollectItemAnimationEvent(session, entity, collector, count))) {
-            return
+        if (!entity.isSilent && collector?.isSilent != true) {
+            val orb = entity is ExperienceOrb
+            val pitch = pitch(orb, session.random.nextFloat(), session.random.nextFloat())
+            val seed = session.world.random.nextLong()
+            session.world.audio?.playLevel(if (orb) ORB_PICKUP else ITEM_PICKUP, entity.physics.position, SoundCategories.PLAYER, if (orb) 0.1f else 0.2f, pitch, seed = seed)
+        }
+        if (collector != null) session.events.fire(CollectItemAnimationEvent(session, (entity as? ItemEntity)?.copy() ?: entity, collector, count))
+        when (entity) {
+            is ItemEntity -> {
+                val stack = entity.stack
+                val remaining = if (stack == null || stack.count <= 0) 0 else stack.count - count
+                if (remaining <= 0) session.world.entities.remove(entity) else entity.data[ItemEntity.ITEM_DATA] = stack!!.with(count = remaining)
+            }
+            is ExperienceOrb -> Unit
+            else -> session.world.entities.remove(entity)
         }
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Entity collect animation (itemEntityId=$itemEntityId, collectorEntityId=$collectorEntityId, count=$count)" }
+    }
+
+    companion object {
+        private val ITEM_PICKUP = minecraft("entity.item.pickup")
+        private val ORB_PICKUP = minecraft("entity.experience_orb.pickup")
+
+        /** Statement 24, in single precision before the engine's clamp. */
+        fun pitch(orb: Boolean, u1: Float, u2: Float) = if (orb) (u1 - u2) * 0.35f + 0.9f else (u1 - u2) * 1.4f + 2.0f
     }
 }

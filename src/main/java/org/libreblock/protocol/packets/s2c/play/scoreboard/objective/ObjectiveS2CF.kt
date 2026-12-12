@@ -23,10 +23,11 @@ object ObjectiveS2CF : PlayPacketFactory {
     override fun create(buffer: PlayInByteBuffer): ObjectiveS2CP {
         val objective = buffer.readString()
         val displayName = null
-        return when (ScoreboardScoreActions[buffer.readUnsignedByte()]) {
+        return when (ScoreboardScoreActions.VALUES.getOrNull(buffer.readUnsignedByte())) {
             ScoreboardScoreActions.CREATE -> CreateObjectiveS2CP(objective, displayName, buffer)
             ScoreboardScoreActions.REMOVE -> RemoveObjectiveS2CP(objective, buffer)
             ScoreboardScoreActions.UPDATE -> UpdateObjectiveS2CP(objective, displayName, buffer)
+            null -> UnknownObjectiveActionS2CP(objective)
         }
     }
 

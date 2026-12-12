@@ -14,10 +14,8 @@
 package org.libreblock.protocol.packets.s2c.play.scoreboard.teams
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
-import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedSet
+import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import org.libreblock.data.scoreboard.team.Team
-import org.libreblock.data.scoreboard.team.TeamFormatting
-import org.libreblock.data.scoreboard.team.TeamVisibility
 import org.libreblock.protocol.protocol.buffers.play.readNameTagVisibility
 import org.libreblock.protocol.protocol.buffers.play.readTeamColor
 import org.libreblock.protocol.protocol.buffers.play.readTeamCollisionRule
@@ -46,23 +44,10 @@ class CreateTeamS2CP(
 
 
     override fun handle(session: PlaySession) {
-        val visibility = TeamVisibility(canSeeInvisibleTeam, nameTagVisibility)
-        val formatting = TeamFormatting(displayName, prefix, suffix, color)
-        val team = Team(
-            name = name,
-            formatting = formatting,
-            friendlyFire = friendlyFire,
-            collisions = collisionRule,
-            visibility = visibility,
-            members = members.toSynchronizedSet(),
-        )
-        session.scoreboard.teams[name] = team
-
-        for (member in members) {
-            session.tabList.name[member]?.team = team
-        }
-
-        session.scoreboard.updateScoreTeams(team, members)
+        val scoreboard = session.scoreboard
+        val team = scoreboard.teams[name] ?: Team(name, members = synchronizedSetOf()).also { scoreboard.teams[name] = it }
+        team.update(displayName, prefix, suffix, color, friendlyFire, canSeeInvisibleTeam, nameTagVisibility, collisionRule)
+        for (member in members) scoreboard.join(team, member)
 
         session.events.fire(TeamCreateEvent(session, team))
     }
