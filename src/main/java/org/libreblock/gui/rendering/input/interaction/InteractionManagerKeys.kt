@@ -42,38 +42,31 @@ class InteractionManagerKeys(
     private fun registerAttack() {
         input.bindings.register(ATTACK, KeyBinding(
             KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_LEFT),
-        )) {
-            interactions.attackDown = it
-            if (it) interactions.press(InteractionManager.Keys.ATTACK)
-        }
+        )) { interactions.attackDown = it }
     }
 
     private fun registerInteraction() {
         input.bindings.register(USE_ITEM, KeyBinding(
             KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_RIGHT),
-        )) {
-            interactions.useDown = it
-            if (it) interactions.press(InteractionManager.Keys.USE)
-        }
+        )) { interactions.useDown = it }
     }
 
     private fun registerPick() {
         input.bindings.register(PICK, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE),
-        )
-        ) { interactions.press(InteractionManager.Keys.PICK) }
+        )) {}
     }
 
     private fun registerSpectatorHotbar() {
         input.bindings.register(SPECTATOR_HOTBAR, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE),
-        )) { interactions.press(InteractionManager.Keys.SPECTATOR_HOTBAR) }
+        )) {}
     }
 
     private fun registerDrop() {
         input.bindings.register(DROP_ITEM, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_Q),
-        )) { interactions.press(if (input.isKeyDown(KeyCodes.KEY_LEFT_CONTROL, KeyCodes.KEY_RIGHT_CONTROL)) InteractionManager.Keys.DROP_STACK else InteractionManager.Keys.DROP) }
+        )) {}
     }
 
     private fun registerSpectate() {
@@ -111,7 +104,7 @@ class InteractionManagerKeys(
 
         input.bindings.register(SWAP, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.KEY_F),
-        )) { interactions.press(InteractionManager.Keys.SWAP) }
+        )) {}
     }
 
 
@@ -136,6 +129,7 @@ class InteractionManagerKeys(
         interactions.screen = { input.handler.handler != null }
         interactions.mouseGrabbed = { input.context.window.cursorMode == CursorModes.DISABLED }
         interactions.control = { input.isKeyDown(ModifierKeys.CONTROL) }
+        interactions.takePress = { key -> BINDINGS[key]?.let { input.bindings.consumePress(it) } ?: false }
         interactions.saveOrLoad = ::saveOrLoadHotbar
         interactions.spectatorMenu.menu = input.context.spectatorMenu
         registerAttack()
@@ -165,5 +159,10 @@ class InteractionManagerKeys(
         private val DROP_ITEM = libreblock("drop_item")
 
         private val STOP_SPECTATING = libreblock("stop_spectating")
+
+        private val BINDINGS = mapOf(
+            InteractionManager.Keys.ATTACK to ATTACK, InteractionManager.Keys.USE to USE_ITEM, InteractionManager.Keys.PICK to PICK,
+            InteractionManager.Keys.SPECTATOR_HOTBAR to SPECTATOR_HOTBAR, InteractionManager.Keys.DROP to DROP_ITEM, InteractionManager.Keys.SWAP to SWAP,
+        )
     }
 }

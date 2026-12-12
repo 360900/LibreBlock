@@ -1,0 +1,197 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.LibreBlockSIT
+import org.libreblock.config.key.InputKey
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.events.input.MouseMoveEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** Controls, Mouse Settings and Key Binds (spec ui/screens statements 43 and 44, ui/controls statements 75 to 77, ui/gaps A3, A6 and A8). */
+@Test(groups = ["rendering"])
+class ControlsScreensTest {
+
+    private fun run(test: (RenderContext, GUIRenderer) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            val guiRenderer = client.context.renderer[GUIRenderer]!!
+            awaitFrames(client.context, 2)
+            test(client.context, guiRenderer)
+        } finally {
+            client.stop()
+            for (option in GameOptionsManager.options.keys.values) option.reset()
+        }
+    }
+
+    fun `child screens are new objects and return to the same controls screen`() = run { context, gui ->
+        fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
+        awaitFrames(context, 2)
+        val controls = screen<ControlsSettingsMenu>(gui)!!
+        assertNull(controls.focusedElement)
+        click(context, gui, controls, controls.mouseSettings)
+        val m1 = screen<MouseSettingsMenu>(gui)!!
+        key(context, KeyCodes.KEY_ESCAPE)
+        assertSame(screen<ControlsSettingsMenu>(gui), controls)
+        assertSame(controls.focusedElement, controls.mouseSettings)
+        click(context, gui, controls, controls.mouseSettings)
+        assertNotSame(screen<MouseSettingsMenu>(gui), m1)
+        key(context, KeyCodes.KEY_ESCAPE)
+        click(context, gui, controls, controls.keyBinds)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        click(context, gui, binds, binds.done)
+        assertSame(screen<ControlsSettingsMenu>(gui), controls)
+        assertSame(controls.focusedElement, controls.keyBinds)
+    }
+
+    fun `keyboard mode focuses mouse settings first`() = run { context, gui ->
+        fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
+        awaitFrames(context, 2)
+        key(context, KeyCodes.KEY_TAB)
+        fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
+        awaitFrames(context, 2)
+        val controls = screen<ControlsSettingsMenu>(gui)!!
+        assertSame(controls.focusedElement, controls.mouseSettings)
+        assertTrue((controls.mouseSettings as AbstractButtonElement).hovered)
+    }
+
+    fun `defaults mark no row and a rebound forward marks forward and drop`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val rows = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>()
+        assertTrue(rows.all { binds.tooltip(it) == null })
+        assertTrue(rows.all { it.reset.disabled })
+        val forward = rows.first { it.entry.id == "key.forward" }
+        val drop = rows.first { it.entry.id == "key.drop" }
+        fire(context) { binds.set("key.forward", "key.keyboard.q") }
+        assertEquals(binds.tooltip(forward)!!.message, ScreenText.tr(context, "controls.keybinds.duplicateKeybinds", ScreenText.tr(context, "key.drop").message).message)
+        assertNotNull(binds.tooltip(drop))
+        val label = forward.change.textElement.chatComponent.message
+        assertTrue(label.startsWith("[ ") && label.endsWith(" ]"), label)
+        assertFalse(forward.reset.disabled)
+        assertTrue(drop.reset.disabled)
+        click(context, gui, binds, forward.reset)
+        assertEquals(binds.key("key.forward"), "key.keyboard.w")
+        assertTrue(rows.all { binds.tooltip(it) == null })
+    }
+
+    fun `the waiting binding shows arrows, escape unbinds it and a mouse button binds it`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val jump = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first { it.entry.id == "key.jump" }
+        click(context, gui, binds, jump.change)
+        assertSame(binds.selected, jump)
+        assertEquals(jump.change.textElement.chatComponent.message, "> ${KeyDisplayNames.of(context, InputKey.parse("key.keyboard.space"))} <")
+        key(context, KeyCodes.KEY_ESCAPE)
+        assertSame(screen<KeyBindsScreen>(gui), binds)
+        assertNull(binds.selected)
+        assertEquals(binds.key("key.jump"), "key.keyboard.unknown")
+        click(context, gui, binds, jump.change)
+        key(context, KeyCodes.MOUSE_BUTTON_4)
+        assertEquals(binds.key("key.jump"), "key.mouse.4")
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS)) }
+        click(context, gui, binds, jump.change)
+        key(context, KeyCodes.KEY_F2)
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)) }
+        assertEquals(binds.key("key.jump"), "key.keyboard.f2")
+        fire(context) { binds.set("key.jump", "key.keyboard.space") }
+    }
+
+    fun `a rebound key drives the live binding`() = run { context, gui ->
+        var down = false
+        fire(context) { context.input.bindings.register(libreblock("move_jump"), KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_SPACE), ignoreConsumer = true)) { down = it } }
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        fire(context) { binds.set("key.jump", "key.keyboard.k") }
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_SPACE, KeyChangeTypes.PRESS)) }
+        assertFalse(down)
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_SPACE, KeyChangeTypes.RELEASE)) }
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_K, KeyChangeTypes.PRESS)) }
+        assertTrue(down)
+        fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_K, KeyChangeTypes.RELEASE)) }
+        assertFalse(down)
+        fire(context) { binds.set("key.jump", "key.keyboard.space") }
+    }
+
+    private fun click(context: RenderContext, gui: GUIRenderer, screen: SpecScreen, element: Element) {
+        val local = screen.position(element)!! + element.size / 2.0f
+        val size = Vec2f(context.window.size)
+        fire(context) { context.events.fire(MouseMoveEvent(context, position = Vec2f(local.x * size.x / gui.scaledSize.x, local.y * size.y / gui.scaledSize.y), delta = Vec2f.EMPTY)) }
+        awaitFrames(context, 1)
+        key(context, KeyCodes.MOUSE_BUTTON_LEFT)
+        awaitFrames(context, 1)
+    }
+
+    private fun key(context: RenderContext, code: KeyCodes) {
+        fire(context) {
+            context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.PRESS))
+            context.events.fire(KeyInputEvent(context, code, KeyChangeTypes.RELEASE))
+        }
+        awaitFrames(context, 1)
+    }
+
+    private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
+        return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
+    }
+
+    private fun awaitFrames(context: RenderContext, frames: Int) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+}

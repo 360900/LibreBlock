@@ -50,6 +50,8 @@ class InteractionManager(val camera: SessionCamera) {
     var overlay: () -> Boolean = { false }
     var mouseGrabbed: () -> Boolean = { true }
     var control: () -> Boolean = { false }
+    /** Takes one pending press of the binding behind [Keys] (ui/controls statements 7 and 50 to 51). */
+    var takePress: (Keys) -> Boolean = { false }
     /** Creative hotbar save or load for a hotbar key; true when it acted. */
     var saveOrLoad: (Int) -> Boolean = { false }
 
@@ -83,6 +85,7 @@ class InteractionManager(val camera: SessionCamera) {
         for (slot in hotbarPresses.indices) if (takeHotbar(slot)) hotbar.key(slot)
         val keys = ArrayList<Keys>()
         while (true) keys += queue.poll() ?: break
+        for (key in BOUND) while (takePress(key)) keys += if (key == Keys.DROP && control()) Keys.DROP_STACK else key
         spectatorPresses += keys.count { it == Keys.SPECTATOR_HOTBAR }
         for (key in keys) when (key) {
             Keys.SWAP -> hotbar.swap()
@@ -122,5 +125,9 @@ class InteractionManager(val camera: SessionCamera) {
 
     fun punch() {
         session.connection.send(PunchC2SP())
+    }
+
+    private companion object {
+        val BOUND = arrayOf(Keys.SWAP, Keys.DROP, Keys.ATTACK, Keys.USE, Keys.PICK, Keys.SPECTATOR_HOTBAR)
     }
 }

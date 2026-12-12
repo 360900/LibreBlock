@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -142,7 +143,7 @@ class ChunkRenderer(
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
             world.biomes.clearTints()
             sections.requestReset()
-            session.util.sendDebugMessage("Chunk cache invalidated!")
+            session.debugFeedback("debug.reload_chunks.message")
         }
 
         profile.rendering::antiMoirePattern.observe(this) { sections.requestReset() }

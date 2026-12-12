@@ -21,7 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
-import org.libreblock.util.KUtil.format
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 
 class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -42,7 +42,7 @@ class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, O
         )) {
             if (renderer.context.debugShortcuts?.crashSuppressing() == true) return@register
             if (renderer.context.reducedDebugInfo) return@register
-            renderer.session.util.sendDebugMessage("Entity hit boxes: ${renderer.context.debug.toggle(DebugEntries.ENTITY_HITBOXES).format()}")
+            renderer.session.debugFeedback(if (renderer.context.debug.toggle(DebugEntries.ENTITY_HITBOXES)) "debug.show_hitboxes.on" else "debug.show_hitboxes.off")
         }
     }
 

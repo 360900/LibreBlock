@@ -42,13 +42,13 @@ class BindingsManager(
 
     init {
         profile::bindings.observeMap(this) {
-            for ((key, value) in it.adds) {
-                val binding = bindings[key] ?: continue
-                binding.binding = value
-            }
-            for ((key, value) in it.removes) {
+            for ((key, _) in it.removes) {
                 val binding = bindings[key] ?: continue
                 binding.binding = binding.default
+            }
+            for ((key, value) in it.adds) { // a replaced entry is reported as removed and added
+                val binding = bindings[key] ?: continue
+                binding.binding = value
             }
         }
     }
@@ -81,6 +81,7 @@ class BindingsManager(
         }
         for ((name, pair) in bindings) {
             if (name in TOGGLE_CAPABLE) continue
+            synchronized(pair) { pair.presses = 0 }
             val down = name in pressed
             if (!down || pair.pressed) {
                 continue
@@ -138,7 +139,9 @@ class BindingsManager(
         if (binding.action.isEmpty()) return
 
         if (isToggle(name) && binding.action[KeyActions.CHANGE]?.contains(code) == true) {
-            if (pressed) set(name, state, name !in this.pressed)
+            if (!pressed) return
+            synchronized(state) { state.presses++ }
+            set(name, state, name !in this.pressed)
             return
         }
 
@@ -147,6 +150,7 @@ class BindingsManager(
             filter.check(filterState, keys, input, name, state, code, pressed, time)
         }
         if (!filterState.satisfied) return
+        if (pressed && filterState.result) synchronized(state) { state.presses++ }
 
         val previous = name in this
         if (previous == filterState.result) {
@@ -154,10 +158,10 @@ class BindingsManager(
             return
         }
 
+        if (pressed && binding.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) == true) input.debugModifierUsed = true
         for (callback in state.callback) {
             callback(filterState.result)
         }
-        if (pressed && binding.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) == true) input.debugModifierUsed = true
 
         state.lastChange = time
 
@@ -317,6 +321,18 @@ class BindingsManager(
     }
 
     operator fun contains(name: ResourceLocation) = isDown(name)
+
+    /** Takes one pending press of [name]; false when none is pending (ui/controls statement 7). */
+    fun consumePress(name: ResourceLocation): Boolean {
+        val state = bindings[name] ?: return false
+        synchronized(state) {
+            if (state.presses <= 0) return false
+            state.presses--
+            return true
+        }
+    }
+
+    fun presses(name: ResourceLocation) = bindings[name]?.presses ?: 0
 
     fun unregister(name: ResourceLocation) {
         bindings.remove(name)

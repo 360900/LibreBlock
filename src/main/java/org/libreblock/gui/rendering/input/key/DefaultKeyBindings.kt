@@ -21,7 +21,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.util.KUtil.format
 import org.libreblock.util.MonotonicClock
 
@@ -29,9 +29,12 @@ object DefaultKeyBindings {
     val SCREENSHOT = libreblock("take_screenshot")
     val FULLSCREEN = libreblock("toggle_fullscreen")
 
+    /** The global keys LibreBlock has (ui/controls statement 56); friends needs a friends service the client lacks. */
+    val GLOBAL = listOf("key.fullscreen", "key.screenshot")
+
     private fun canTriggerGlobal(context: RenderContext): Boolean {
         val top = context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull()
-        val controlsOpen = (top as? LayoutedGUIElement<*>)?.element is ControlsSettingsMenu
+        val controlsOpen = (top as? LayoutedGUIElement<*>)?.layout is KeyBindsScreen
         val isMouse = GlobalHotkeyGuard.isMouseKey(context.input.lastKeyCode)
         return GlobalHotkeyGuard.canTrigger(
             f3Down = context.input.isKeyDown(KeyCodes.KEY_F3),

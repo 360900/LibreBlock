@@ -48,6 +48,7 @@ class WindowLifecycleTest {
         // Within 20 ms grace window (lastSelectionMs > nowMs - 20)
         assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1019L))
         assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1020L))
+        assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1019L, isMouse = true))
 
         // Mouse-bound hotkeys blocked while overlay is open
         assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = false, lastSelectionMs = 0L, nowMs = 100L, isMouse = true, overlayOpen = true))

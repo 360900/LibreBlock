@@ -142,6 +142,44 @@ class ToggleBindingTest {
         assertEquals(drops, 3)
     }
 
+    fun `every press is counted once, also the toggle press that sets the binding up`() {
+        val input = create()
+        input.profile.toggle.use = true
+        input.bindings.registerCheck(BindingsManager.USE to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_U)))
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+        assertFalse(BindingsManager.USE in input.bindings)
+        assertEquals(input.bindings.presses(BindingsManager.USE), 2)
+        assertTrue(input.bindings.consumePress(BindingsManager.USE))
+        assertTrue(input.bindings.consumePress(BindingsManager.USE))
+        assertFalse(input.bindings.consumePress(BindingsManager.USE))
+    }
+
+    fun `presses and repeats between ticks add up until taken`() {
+        val input = create()
+        input.bindings.registerCheck(InputTestUtil.dummy to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_Q)))
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.REPEAT)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.PRESS)
+        assertEquals(input.bindings.presses(InputTestUtil.dummy), 3)
+    }
+
+    fun `a screen clears pending presses except those of toggle-capable bindings and sees no new ones`() {
+        val input = create()
+        input.bindings.registerCheck(BindingsManager.USE to KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_U)), InputTestUtil.dummy to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_Q)))
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.RELEASE)
+        input.handler.handler = InputTestUtil.Handler
+        assertEquals(input.bindings.presses(BindingsManager.USE), 1)
+        assertEquals(input.bindings.presses(InputTestUtil.dummy), 0)
+        input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.PRESS)
+        assertEquals(input.bindings.presses(InputTestUtil.dummy), 0)
+    }
+
     fun `key repeat of a held use counts as a press`() {
         val input = create()
         var presses = 0

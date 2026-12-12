@@ -152,6 +152,8 @@ object GameOptionsManager : ObserverOwner {
             bind(toggleAttack, profiles.controls.toggle::attack)
             bind(toggleUse, profiles.controls.toggle::use)
             bind(pauseOnLostFocus, profiles.controls::pauseOnLostFocus)
+            bind(autoJump, profiles.controls::autoJump)
+            bind(sprintWindow, profiles.controls::sprintWindow)
             bind(operatorItemsTab, profiles.controls.interaction::operatorItemsTab)
             bind(allowCursorChanges, gui::allowCursorChanges)
             bind(advancedItemTooltips, gui.hud::advancedItemTooltips)

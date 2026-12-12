@@ -14,6 +14,8 @@
 package org.libreblock.data.language
 
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -29,5 +31,15 @@ object IntegratedLanguage {
         Log.log(LogMessageType.LOADING, LogLevels.VERBOSE) { "Loading language files (${name})" }
         val language = LanguageUtil.load(name, null, IntegratedAssets.DEFAULT, libreblock("language/"), integrated = false)
         LANGUAGE.translators[Namespaces.LIBREBLOCK] = language
+        defaults(name.lowercase())?.let { LANGUAGE.translators[Namespaces.MINECRAFT] = it }
+    }
+
+    /** LibreBlock's bundled game strings, for screens shown without a session. */
+    private fun defaults(name: String): LanguageFile? {
+        for (code in listOf(name, LanguageUtil.FALLBACK_LANGUAGE)) {
+            val stream = IntegratedLanguage::class.java.getResourceAsStream("/assets_defaults/minecraft/lang/$code.json") ?: continue
+            return LanguageFile(code, Namespaces.MINECRAFT, LanguageUtil.loadJsonLanguage(stream.readJsonObject()))
+        }
+        return null
     }
 }

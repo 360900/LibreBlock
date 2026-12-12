@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.input.key
 
 import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.InputKey.Companion.displayName
+import org.libreblock.config.key.InputKey.Companion.toCode
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
@@ -40,6 +41,9 @@ object KeyDisplayNames {
     fun of(session: PlaySession, binding: ResourceLocation): String = of(session.profiles.controls.bindings[binding], Rendering.current?.window, session.languageOrNull)
 
     fun of(context: RenderContext, code: KeyCodes): String = of(code, context.window, context.session?.languageOrNull)
+
+    /** The name of a saved key, also for keys that have no key code. */
+    fun of(context: RenderContext, key: InputKey): String = of(key, key.toCode()?.let { context.window.keyName(it) }, context.session?.languageOrNull)
 
     fun of(context: RenderContext, binding: ResourceLocation): String = of(context.environment.profiles.controls.bindings[binding], context.window, context.session?.languageOrNull)
 

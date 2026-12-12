@@ -18,7 +18,9 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.primitive.d
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
@@ -77,6 +79,14 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     var autoJumpRequest = false
     private var sprintTriggerTime = 0
     private var jumpTriggerTime = 0
+
+    init {
+        @Suppress("USELESS_CAST")
+        (entity.session.profiles as SelectedProfiles?)?.controls?.let {
+            it::autoJump.observe(this, true) { value -> autoJump = value }
+            it::sprintWindow.observe(this, true) { value -> sprintWindow = value }
+        }
+    }
 
     val hasForwardImpulse get() = moveVector.y > 1.0E-5f
     val eyeInWater get() = submersion.eye is WaterFluid

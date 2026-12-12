@@ -118,6 +118,18 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `auto jump and sprint window lines reach the controls`() {
+        val options = attach("autoJump:true", "sprintWindow:3")
+        assertEquals(true, profiles.controls.autoJump)
+        assertEquals(3, profiles.controls.sprintWindow)
+        profiles.controls.sprintWindow = 0
+        profiles.controls.autoJump = false
+        assertEquals(0, options.sprintWindow.value)
+        assertFalse(options.autoJump.value)
+        assertEquals(listOf("autoJump:false", "sprintWindow:0"), options.lines().filter { it.startsWith("autoJump:") || it.startsWith("sprintWindow:") })
+    }
+
+    @Test
     fun `fabulous preset selects anisotropic filtering at 4x`() {
         attach("graphicsPreset:\"fabulous\"").applyPreset()
         assertEquals(1, profiles.rendering.performance.chunkUpdatePriority)

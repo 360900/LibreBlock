@@ -17,6 +17,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.delegate.types.map.MapDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.controls.interaction.InteractionC
@@ -47,6 +48,12 @@ class ControlsProfile(
      * Pause the game when the window has been unfocused for more than 500 ms
      */
     var pauseOnLostFocus by BooleanDelegate(this, true)
+
+    /** Jump automatically onto one block high steps (options line `autoJump`) */
+    var autoJump by BooleanDelegate(this, false)
+
+    /** Ticks after a forward tap in which a second tap starts sprinting, 0 disables it (options line `sprintWindow`) */
+    var sprintWindow by IntDelegate(this, 7, arrayOf(0..10))
 
 
     override fun toString(): String {

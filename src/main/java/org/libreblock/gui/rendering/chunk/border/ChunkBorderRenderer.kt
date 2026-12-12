@@ -26,6 +26,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 import org.libreblock.gui.rendering.renderer.MeshSwapper
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
@@ -36,7 +37,6 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.format
 
 class ChunkBorderRenderer(
     val session: PlaySession,
@@ -70,7 +70,7 @@ class ChunkBorderRenderer(
         ) {
             if (context.debugShortcuts?.crashSuppressing() == true) return@register
             if (context.reducedDebugInfo) return@register
-            session.util.sendDebugMessage("Chunk borders: ${context.debug.toggle(DebugEntries.CHUNK_BORDERS).format()}")
+            session.debugFeedback(if (context.debug.toggle(DebugEntries.CHUNK_BORDERS)) "debug.chunk_boundaries.on" else "debug.chunk_boundaries.off")
         }
     }
 

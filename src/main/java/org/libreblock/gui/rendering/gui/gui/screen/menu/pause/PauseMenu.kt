@@ -60,7 +60,7 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                 button(tr("gui.stats"), 98) { StatisticsScreen.open(guiRenderer) },
             )
             rows[Pause.Row.ICONS] = listOf(
-                add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {}),
+                add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer, tooltip = if (multiplayer) null else tr("menu.other_players.no_players")) { SocialInteractionsScreen.open(guiRenderer, false) }),
                 add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13, disabled = true) {}),
                 add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20, disabled = true) {}),

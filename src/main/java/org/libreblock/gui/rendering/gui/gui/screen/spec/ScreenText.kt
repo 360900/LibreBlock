@@ -33,6 +33,6 @@ object ScreenText {
         } catch (_: UninitializedPropertyAccessException) {
             null
         }
-        return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data)
+        return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), null, false, *data)
     }
 }

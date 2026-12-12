@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElem
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.FontSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -41,7 +41,6 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -213,18 +212,20 @@ class ScreenReuseTest {
     }
 
     fun `a key binding waiting for a key stays waiting across a resize`() = run { context, gui ->
-        fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
         awaitFrames(context, 2)
-        val controls = screen<ControlsSettingsMenu>(gui)!!
-        val entries = ControlsSettingsMenu::class.java.getDeclaredField("keyBindingEntries").apply { isAccessible = true }.get(controls) as List<*>
-        val entry = entries.first() as ControlsSettingsMenu.KeyBindingEntry
-        fire(context) { controls.startEditing(entry) }
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val row = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first { it.entry.id == "key.smoothCamera" }
+        click(context, gui, binds, binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first().change)
+        assertSame(binds.selected, binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first())
         fire(context) { context.window.size = Vec2i(1000, 600) }
         awaitFrames(context, 2)
-        assertTrue(entry.isEditing)
+        assertSame(screen<KeyBindsScreen>(gui), binds)
+        assertSame(binds.selected, binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first())
         key(context, KeyCodes.KEY_K)
-        assertFalse(entry.isEditing)
-        assertTrue(entry.getCurrentBinding().action.values.any { KeyCodes.KEY_K in it })
+        assertNull(binds.selected)
+        assertEquals(binds.key(binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first().entry.id), "key.keyboard.k")
+        assertEquals(binds.key(row.entry.id), "key.keyboard.unknown")
     }
 
     private class TextScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {

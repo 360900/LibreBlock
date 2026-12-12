@@ -29,12 +29,9 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.window.CursorModes
-import org.libreblock.input.controls.DebugActions
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 import org.libreblock.util.KUtil.format
-import org.libreblock.util.system.SystemUtil
 
 object DebugKeyBindings {
     val DEBUG_POLYGON = libreblock("debug_polygon")
@@ -49,10 +46,6 @@ object DebugKeyBindings {
         bindings.registerRendering(context)
     }
 
-    val COPY_LOCATION = libreblock("debug_copy_location")
-    val SPECTATE = libreblock("debug_spectate")
-    val FOCUS_PAUSE = libreblock("debug_focus_pause")
-
     fun registerPlay(context: RenderContext) {
         val bindings = context.input.bindings
 
@@ -62,29 +55,8 @@ object DebugKeyBindings {
     /** Debug feedback: a chat line with the bold [debug.prefix] in yellow, or red for warnings */
     fun PlaySession.debugFeedback(key: String, warning: Boolean = false, vararg data: Any?) {
         val prefix = TextComponent(language.forceTranslate(minecraft("debug.prefix")).message, color = if (warning) ChatColors.RED else ChatColors.YELLOW).bold()
-        chat.client(SimpleChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), registries.messageType[DefaultMessageTypes.CHAT]!!))
-    }
-
-    private fun f3(key: KeyCodes) = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))
-
-    private fun BindingsManager.registerDebug(context: RenderContext, session: PlaySession) {
-        register(COPY_LOCATION, f3(KeyCodes.KEY_C)) {
-            val player = session.player
-            val position = player.physics.position
-            val rotation = player.physics.rotation
-            val dimension = session.world.name?.toString() ?: return@register
-            SystemUtil.api?.setClipboard(DebugActions.copyLocation(dimension, position.x, position.y, position.z, rotation.yaw, rotation.pitch))
-            session.debugFeedback("debug.copy_location.message")
-        }
-        register(SPECTATE, f3(KeyCodes.KEY_N)) {
-            val player = session.player
-            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(player.gamemode, player.previousGamemode)))
-        }
-        register(FOCUS_PAUSE, f3(KeyCodes.KEY_P)) {
-            val profile = context.environment.profiles.controls
-            profile.pauseOnLostFocus = !profile.pauseOnLostFocus
-            session.debugFeedback(if (profile.pauseOnLostFocus) "debug.pause_focus.on" else "debug.pause_focus.off")
-        }
+        val type = registries.messageType[DefaultMessageTypes.CHAT] ?: return
+        chat.client(SimpleChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), type))
     }
 
     private fun BindingsManager.registerNetwork(session: PlaySession) {
