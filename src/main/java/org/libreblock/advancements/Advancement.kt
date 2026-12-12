@@ -14,6 +14,7 @@
 
 package org.libreblock.advancements
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.ResourceLocation
 
 data class Advancement(
@@ -21,5 +22,6 @@ data class Advancement(
     val display: AdvancementDisplay?,
     val criteria: Set<String>,
     val requirements: List<List<String>>,
+    val position: Vec2f = Vec2f.EMPTY,
     val sendsTelemetryEvent: Boolean = false,
 )

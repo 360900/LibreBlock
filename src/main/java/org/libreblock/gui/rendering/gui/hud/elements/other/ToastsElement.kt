@@ -15,8 +15,8 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.advancements.Advancement
 import org.libreblock.advancements.AdvancementFrames
+import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -40,7 +40,6 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.modding.event.events.AdvancementsUpdateEvent
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -49,6 +48,7 @@ import org.libreblock.protocol.protocol.buffers.play.CompositeSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemStackSlotDisplay
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.RecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ShapedRecipeDisplay
 import org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay
@@ -78,8 +78,6 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private val queue = ArrayList<Toast>()
     private val visible = ArrayList<Visible>()
     private val occupied = BooleanArray(ToastSpec.SLOTS)
-    private val advancements = HashMap<ResourceLocation, Advancement>()
-    private val progress = HashMap<ResourceLocation, MutableMap<String, Long?>>()
     private val multiplier get() = guiRenderer.environment.profiles.gui.hud.notificationDisplayTime.toDouble()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -93,7 +91,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         context.narrator.toast = { title, message -> add(SystemToast(Kinds.NARRATOR, tr(title), message.firstOrNull()?.let { tr(it) })) }
         val session = context.session ?: return
         tutorial(session)
-        session.events.listen<AdvancementsUpdateEvent> { event -> pending += { update(event) } }
+        session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
         session.events.listen<SystemToastEvent> { system(it) }
         session.secureChat.toast?.let { system(it) }
     }
@@ -135,34 +133,9 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         queue += toast
     }
 
-    private fun update(event: AdvancementsUpdateEvent) {
-        if (event.reset) {
-            advancements.clear()
-            progress.clear()
-        }
-        for (id in event.removed) {
-            advancements -= id
-            progress -= id
-        }
-        advancements += event.added
-        val done = HashSet<ResourceLocation>()
-        for ((id, criteria) in event.progress) {
-            val before = completed(id)
-            progress.getOrPut(id) { HashMap() } += criteria
-            if (!before && completed(id)) done += id
-        }
-        if (event.reset || !event.show) return
-        for (id in done) {
-            val display = advancements[id]?.display ?: continue
-            if (!display.toast) continue
-            enqueue(AdvancementToast(display.title, display.frame, stack(display.icon.item, display.icon.count)))
-        }
-    }
-
-    private fun completed(id: ResourceLocation): Boolean {
-        val requirements = advancements[id]?.requirements ?: return false
-        val criteria = progress[id] ?: return false
-        return requirements.isNotEmpty() && requirements.all { group -> group.any { criteria[it] != null } }
+    private fun icon(session: PlaySession, template: ItemStackTemplate): ItemStack? {
+        val item = session.registries.item.getOrNull(template.item) ?: return null
+        return ItemStackUtil.of(item, 1, session, template.components)
     }
 
     private fun stack(item: Int, count: Int): ItemStack? {
@@ -216,18 +189,10 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
                 iterator.remove()
             }
         }
-        val sounds = HashSet<ResourceLocation>()
-        for ((toast, slot) in ToastSpec.place(queue, occupied) { it.height }) {
-            visible += Visible(toast, slot)
-            toast.sound?.let { sounds += it }
-        }
+        val placed = ToastSpec.place(queue, occupied) { it.height }
+        for ((toast, slot) in placed) visible += Visible(toast, slot)
         val audio = context.session?.world?.audio
-        for (sound in sounds) audio?.play2D(sound)
-        when (flipped) {
-            Visibility.SHOW -> audio?.play2D(IN)
-            Visibility.HIDE -> audio?.play2D(OUT)
-            null -> Unit
-        }
+        for (sound in ToastSpec.sounds(placed.map { it.first.sound }, flipped, IN, OUT)) audio?.play2D(sound)
     }
 
     override fun drawAsync() {
@@ -237,6 +202,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val now = System.currentTimeMillis()
         frame(now)
+        if (guiRenderer.hud?.enabled == false) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         for (entry in visible) {
             val toast = entry.toast
@@ -261,8 +227,8 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     inner class AdvancementToast(val title: ChatComponent, val frame: AdvancementFrames, val icon: ItemStack?) : Toast() {
         override val width get() = ToastSpec.WIDTH
         override val height get() = ToastSpec.SLOT_HEIGHT
-        override val sound get() = if (frame == AdvancementFrames.CHALLENGE) CHALLENGE else null
-        private val color = if (frame == AdvancementFrames.CHALLENGE) ToastSpec.Advancement.CHALLENGE else ToastSpec.Advancement.OTHER
+        override val sound get() = if (ToastSpec.Advancement.challenge(frame)) CHALLENGE else null
+        private val color = ToastSpec.Advancement.color(frame)
         private val heading = ScreenText.tr(context, "advancements.toast.${frame.name.lowercase()}")
         private val wrapped = text(title, 1.0f, ToastSpec.Advancement.TITLE_WIDTH)
 
@@ -271,13 +237,15 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         override fun draw(canvas: HudCanvas, x: Float, y: Float, time: Long) {
             canvas.sprite(ScreenSprites[guiRenderer, "toast/advancement"], x, y, width.toFloat(), height.toFloat())
             val lines = lines(wrapped)
-            if (lines <= 1) {
+            if (lines == 1) {
                 canvas.text(heading, x + 30, y + 7, color, shadow = false)
                 canvas.text(title, x + 30, y + 18, HudCanvas.WHITE, shadow = false)
             } else if (time < 1500) {
-                canvas.text(heading, x + 30, y + 11, HudCanvas.alpha(ToastSpec.Advancement.headingAlpha(time), color), shadow = false)
+                val alpha = ToastSpec.Advancement.headingAlpha(time)
+                if (alpha > 0) canvas.text(heading, x + 30, y + 11, HudCanvas.alpha(alpha, color), shadow = false)
             } else {
-                canvas.element(colored(wrapped, HudCanvas.WHITE), x + 30, y + ToastSpec.Advancement.titleTop(lines), ToastSpec.Advancement.titleAlpha(time) / 255.0f)
+                val alpha = ToastSpec.Advancement.titleAlpha(time)
+                if (alpha > 0 && lines > 0) canvas.element(colored(wrapped, HudCanvas.WHITE), x + 30, y + ToastSpec.Advancement.titleTop(lines), alpha / 255.0f)
             }
             item(canvas, icon, x + 8, y + 8)
         }

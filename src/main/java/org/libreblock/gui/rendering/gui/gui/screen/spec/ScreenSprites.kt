@@ -14,7 +14,10 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 
@@ -50,7 +53,7 @@ object ScreenSprites {
     private val SPRITES: List<String> = buildList {
         for (name in listOf("button", "button_highlighted", "button_disabled", "text_field", "text_field_highlighted")) add("widget/$name")
         for (name in listOf("page_forward", "page_forward_highlighted", "page_backward", "page_backward_highlighted")) add("widget/$name")
-        for (name in listOf("tab", "tab_selected", "tab_highlighted", "tab_selected_highlighted")) add("widget/$name")
+        for (name in listOf("tab", "tab_selected", "tab_highlighted", "tab_selected_highlighted", "scroller", "scroller_background")) add("widget/$name")
         add("friends/friends")
         for (name in listOf("1", "2", "3", "4", "5", "more")) add("notification/$name")
         for (name in listOf("language", "accessibility", "draft_report", "music_notes")) add("icon/$name")
@@ -64,15 +67,34 @@ object ScreenSprites {
         add("container/slot")
     }
 
+    private val scaling: MutableMap<String, NineSlice> = HashMap()
+
+    /** Nine-slice scaling of a sprite from its `.png.mcmeta` (ui/widgets statement 26). */
+    data class NineSlice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean)
+
     private fun element(texture: String, resolution: Pair<Int, Int>, end: Pair<Int, Int> = resolution) = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(resolution.first, resolution.second), "end" to listOf(end.first, end.second)))
 
     fun register(gui: GUIRenderer) {
         val data: MutableMap<String, Any> = HashMap()
-        for (path in SPRITES) data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
+        val assets = gui.context.environment.assets
+        for (path in SPRITES) {
+            data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
+            assets.getOrNull(ResourceLocation.of("minecraft:textures/gui/sprites/$path.png.mcmeta"))?.let { stream -> runCatching { nineSlice(stream.readJsonObject()) }.getOrNull() }?.let { scaling[path] = it }
+        }
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
         for (icon in listOf(LIBREBLOCK_ICON, LIBREBLOCK_PIXEL_ICON)) data[icon] = element(icon, WHOLE.first)
         gui.atlas.load(ATLAS, data)
     }
 
+    private fun nineSlice(json: Map<String, Any>): NineSlice? {
+        val scaling: Map<String, Any> = json["gui"]?.unsafeCast<Map<String, Any>>()?.get("scaling")?.unsafeCast() ?: return null
+        if (scaling["type"] != "nine_slice") return null
+        val border = scaling["border"]
+        fun side(name: String) = if (border is Map<*, *>) (border[name] as Number).toInt() else (border as Number).toInt()
+        return NineSlice((scaling["width"] as Number).toInt(), (scaling["height"] as Number).toInt(), side("left"), side("top"), side("right"), side("bottom"), scaling["stretch_inner"] == true)
+    }
+
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
+
+    fun scaling(path: String) = scaling[path]
 }

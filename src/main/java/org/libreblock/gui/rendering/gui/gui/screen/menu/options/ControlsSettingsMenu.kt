@@ -534,6 +534,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 libreblock("drop_item") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_Q)),
                 libreblock("swap_items") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_F)),
                 libreblock("local_inventory") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_E)),
+                libreblock("advancements") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_L)),
                 libreblock("stop_spectating") to KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_LEFT_SHIFT)),
             ),
             

@@ -19,6 +19,7 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
@@ -82,6 +83,8 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.util.resetWorld()
         session.world.maps.clearRecords()
         session.totemActivation.reset()
+        session.advancements.reset()
+        session.player.statistics = StatisticsCounter()
         session.world.view.serverViewDistance = viewDistance
         session.world.view.serverSimulationDistance = simulationDistance
         session.world.chunks.setRadius(viewDistance)

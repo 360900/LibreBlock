@@ -490,6 +490,7 @@ libreblock:key.pick_item=Pick Block
 libreblock:key.drop_item=Drop Item
 libreblock:key.swap_items=Swap Item in Hands
 libreblock:key.local_inventory=Open/Close Inventory
+libreblock:key.advancements=Advancements
 libreblock:key.stop_spectating=Stop Spectating
 
 # Hotbar

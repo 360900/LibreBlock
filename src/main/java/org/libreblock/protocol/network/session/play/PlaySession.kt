@@ -24,7 +24,7 @@ import de.bixilon.kutil.latch.AbstractLatch.Companion.child
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import org.libreblock.advancements.Advancement
+import org.libreblock.advancements.ClientAdvancements
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
@@ -127,14 +127,14 @@ class PlaySession(
     val predictions get() = world.predictions
     val deferred = DeferredPackets { connection.send(it) }
     val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup) }
-    val advancements: MutableMap<ResourceLocation, Advancement> = mutableMapOf()
+    val advancements = ClientAdvancements { if (connection.active) connection.send(it) }
     val telemetry = WorldTelemetrySession(
         TelemetryManager(
             sessionUuid = sessionId,
             gameVersion = version.name,
             extraTelemetryOptIn = { GameOptionsManager.options.telemetryOptInExtra.value },
         )
-    )
+    ).apply { advancements.completed = { onAdvancementCompleted(it.id, it.advancement.sendsTelemetryEvent) } }
 
 
     lateinit var assets: SessionAssetsManager

@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
+import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
@@ -104,6 +105,7 @@ class GUIManager(
         TerrainScreen.register(guiRenderer)
         CreditsRollScreen.register(guiRenderer)
         DialogScreens.register(guiRenderer)
+        AdvancementsScreen.register(guiRenderer)
     }
 
     fun unloadPlay() {

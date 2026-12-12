@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play
 import de.bixilon.kmath.number.IntUtil.pow
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import org.libreblock.advancements.ClientAdvancements
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
@@ -85,7 +86,6 @@ object SessionTestUtil {
     private val SCOREBOARD = PlaySession::scoreboard.field
     private val TICKER = PlaySession::ticker.field
     private val SERVER_INFO = PlaySession::serverInfo.field
-    private val ADVANCEMENTS = PlaySession::advancements.field
     private val TELEMETRY = PlaySession::telemetry.field
     private val TAB_LIST = PlaySession::tabList.field
     private val SOCIAL = PlaySession::social.field
@@ -103,6 +103,7 @@ object SessionTestUtil {
     private val TOTEM_ACTIVATION = PlaySession::totemActivation.field
     private val LOAD = PlaySession::load.field
     private val CONNECT_STATUS = PlaySession::connectStatus.field
+    private val ADVANCEMENTS = PlaySession::advancements.field
 
     private val language = LanguageManager()
 
@@ -132,7 +133,6 @@ object SessionTestUtil {
         SCOREBOARD.set(session, ScoreboardManager(session))
         TICKER.set(session, SessionTicker(session))
         SERVER_INFO.set(session, ServerInfo())
-        ADVANCEMENTS.set(session, mutableMapOf<Any, Any>())
         TELEMETRY.set(session, WorldTelemetrySession(TelemetryManager()))
         TAB_LIST.set(session, TabList())
         SOCIAL.set(session, SocialSession(SocialManager()))
@@ -151,6 +151,7 @@ object SessionTestUtil {
         LOAD.set(session, ClientLoad(session))
         session.features = setOf(minecraft("vanilla"))
         CONNECT_STATUS.set(session, DataObserver<String?>(null))
+        ADVANCEMENTS.set(session, ClientAdvancements { session.connection.send(it) })
 
         session.camera.init()
         if (worldSize > 0) {

@@ -150,7 +150,7 @@ class HUDManager(
 
 
     companion object {
-        private val UNHIDDEN = setOf(SleepOverlayElement.identifier)
+        private val UNHIDDEN = setOf(SleepOverlayElement.identifier, ToastsElement.identifier)
         private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
         val ATLASES = listOf(
             minecraft("hud/hud"),

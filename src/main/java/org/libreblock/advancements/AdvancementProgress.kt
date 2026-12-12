@@ -13,7 +13,30 @@
 
 package org.libreblock.advancements
 
-data class AdvancementProgress(
-    val criterion: String,
-    val archiveTime: Long?,
-)
+/** Progress reconciled against an advancement's requirements (spec ui/advancements-stats statements 2e and 3); a criterion is obtained when it has a timestamp. */
+class AdvancementProgress(
+    val requirements: List<List<String>>,
+    val criteria: Map<String, Long?>,
+) {
+    val groups get() = requirements.size
+    val obtained = requirements.count { group -> group.any { criteria[it] != null } }
+    val done = requirements.isNotEmpty() && obtained == requirements.size
+    val fraction = if (criteria.isEmpty()) 0.0f else obtained.toFloat() / requirements.size.toFloat()
+
+    /** Arguments of `advancements.progress` (obtained groups, total groups), or null when no progress text shows. */
+    val text: Pair<Int, Int>? = if (criteria.isEmpty() || requirements.size <= 1) null else Pair(obtained, requirements.size)
+
+    companion object {
+
+        fun reconcile(requirements: List<List<String>>, incoming: Map<String, Long?>): AdvancementProgress {
+            val criteria = LinkedHashMap<String, Long?>()
+            for ((name, time) in incoming) {
+                if (requirements.any { name in it }) criteria[name] = time
+            }
+            for (group in requirements) {
+                for (name in group) if (name !in criteria) criteria[name] = null
+            }
+            return AdvancementProgress(requirements, criteria)
+        }
+    }
+}

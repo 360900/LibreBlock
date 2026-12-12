@@ -38,6 +38,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.AttackStrengthTracker
 import org.libreblock.data.registries.item.behavior.ItemUseState
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.EntityModelFactory
 import org.libreblock.gui.rendering.entities.renderer.living.player.LocalPlayerRenderer
@@ -83,6 +84,8 @@ class LocalPlayerEntity(
     var autoSpinAttackTicks = 0
     var autoSpinAttackDamage = 0.0f
 
+    /** Created on login and kept across respawns; null before the first login. */
+    var statistics: StatisticsCounter? = null
 
     val items = PlayerItemManager(this)
     var recipeBook = ClientRecipeBook()

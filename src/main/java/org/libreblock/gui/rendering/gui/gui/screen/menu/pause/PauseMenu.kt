@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.statistics.StatisticsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.logging.Log
@@ -43,8 +45,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         if (showMenu) {
             rows[Pause.Row.BACK] = listOf(button(tr("menu.returnToGame"), 204) { guiRenderer.gui.pop() })
             rows[Pause.Row.ADVANCEMENTS] = listOf(
-                button(tr("gui.advancements"), 98) { PlaceholderScreen.open(guiRenderer, tr("gui.advancements")) },
-                button(tr("gui.stats"), 98) { PlaceholderScreen.open(guiRenderer, tr("gui.stats")) },
+                button(tr("gui.advancements"), 98) { AdvancementsScreen.open(guiRenderer) },
+                button(tr("gui.stats"), 98) { StatisticsScreen.open(guiRenderer) },
             )
             rows[Pause.Row.ICONS] = listOf(
                 add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true) {}),

@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.play.advancement
 
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -22,6 +23,9 @@ import org.libreblock.util.logging.LogMessageType
 class AdvancementTabS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val tab = buffer.readOptional { buffer.readResourceLocation() }
 
+    override fun handle(session: PlaySession) {
+        session.advancements.selectFromServer(tab)
+    }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Advancement tab (tab=$tab)" }

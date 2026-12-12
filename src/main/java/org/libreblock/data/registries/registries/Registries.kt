@@ -99,7 +99,8 @@ class Registries(
     val enchantment: Registry<Enchantment> = register("enchantment", Registry(codec = PixLyzerEnchantment, integrated = IntegratedEnchantments))
     val particleType: Registry<ParticleType> = register("particle_type", Registry(codec = ParticleType))
     val statusEffect: Registry<StatusEffectType> = register("mob_effect", Registry(codec = PixlyzerStatusEffectType, integrated = IntegratedStatusEffects))
-    val statistic: Registry<Statistic> = register("custom_stat", Registry(codec = Statistic))
+    val statistic: Registry<Statistic> = register("stat_type", Registry(codec = Statistic))
+    val customStatistic: ResourceLocationRegistry = register("custom_stat", ResourceLocationRegistry())
     val biome: Registry<Biome> = register("biome", Registry(codec = Biome))
     val dimension: Registry<Dimension> = register("dimension", Registry(codec = Dimension))
 
@@ -246,6 +247,7 @@ class Registries(
         worker += TreeTask(this::frogVariants.i) { frogVariants.updatePixlyzer(pixlyzerData["variant/frog"]?.toJsonObject(), version, this) }
 
         worker += TreeTask(this::statistic.i) { statistic.updatePixlyzer(pixlyzerData["statistics"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::customStatistic.i) { customStatistic.updatePixlyzer(pixlyzerData["custom_statistics"]?.toJsonObject(), version, null) }
         worker += TreeTask(this::misc.i, dependencies = arrayOf(this::item.i)) { misc.rawUpdate(pixlyzerData["misc"]?.toJsonObject(), this) }
 
         val inner = ParentLatch(1, latch)

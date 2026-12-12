@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.colors.DyeColors
 import kotlin.math.floor
 
@@ -60,7 +61,7 @@ object ToastSpec {
             return true
         }
 
-        fun finished(now: Long) = state == Visibility.HIDE && start >= 0 && now - start >= SLIDE_MS
+        fun finished(now: Long) = state == Visibility.HIDE && start >= 0 && now - start > SLIDE_MS
     }
 
     fun x(width: Int, toastWidth: Int, portion: Float) = width - toastWidth * portion
@@ -91,6 +92,15 @@ object ToastSpec {
         return placed
     }
 
+    /** Sounds of one frame: each distinct sound of the toasts entering slots, then at most one visibility sound (statement 65 and 66). */
+    fun <T> sounds(entering: List<T?>, flipped: Visibility?, show: T, hide: T): List<T> = entering.filterNotNull().distinct() + listOfNotNull(
+        when (flipped) {
+            Visibility.SHOW -> show
+            Visibility.HIDE -> hide
+            null -> null
+        },
+    )
+
     fun duration(multiplier: Double, long: Boolean = false) = ((if (long) LONG_DURATION_MS else DURATION_MS) * multiplier).toLong()
 
     /** The other players tutorial toast (ui/social-accessibility 1.1 and 3.10). */
@@ -100,6 +110,9 @@ object ToastSpec {
         const val CHALLENGE = 0xFFFF88FF.toInt()
         const val OTHER = 0xFFFFFF00.toInt()
         const val TITLE_WIDTH = 125
+
+        fun challenge(frame: AdvancementFrames) = frame == AdvancementFrames.CHALLENGE
+        fun color(frame: AdvancementFrames) = if (challenge(frame)) CHALLENGE else OTHER
 
         fun headingAlpha(time: Long) = floor(((1500 - time) / 300.0f).coerceIn(0.0f, 1.0f) * 255.0f).toInt()
         fun titleAlpha(time: Long) = floor(((time - 1500) / 300.0f).coerceIn(0.0f, 1.0f) * 252.0f).toInt()

@@ -40,17 +40,7 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val showAdvancements: Boolean = buffer.readBoolean()
 
     override fun handle(session: PlaySession) {
-        if (reset) session.advancements.clear()
-        for (id in remove) session.advancements.remove(id)
-        for ((id, advancement) in advancements) session.advancements[id] = advancement
-        if (!reset) {
-            for ((id, criteria) in progress) {
-                val advancement = session.advancements[id] ?: continue
-                if (advancement.requirements.isNotEmpty() && advancement.requirements.all { group -> group.any { criteria[it] != null } }) {
-                    session.telemetry.onAdvancementCompleted(id, advancement.sendsTelemetryEvent)
-                }
-            }
-        }
+        session.advancements.update(reset, advancements, remove, progress, showAdvancements)
         session.events.fire(AdvancementsUpdateEvent(session, reset, advancements.toMap(), remove, progress, showAdvancements))
     }
 
@@ -76,6 +66,7 @@ class AdvancementsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             criteria = emptySet(),
             requirements = requirements,
             sendsTelemetryEvent = sendsTelemetry,
+            position = Vec2f(x, y),
         )
     }
 

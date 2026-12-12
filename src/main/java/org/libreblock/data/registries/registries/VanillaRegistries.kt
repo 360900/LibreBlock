@@ -45,6 +45,12 @@ object VanillaRegistries {
         "QUATERNIONF", "RESOLVABLE_PROFILE", "MAIN_ARM", "DYE_COLOR",
     )
 
+    /** Statistic types by the registry their keys come from (spec ui/advancements-stats, `minecraft:stat_type`). */
+    private val STAT_UNITS = mapOf(
+        "minecraft:mined" to "BLOCK", "minecraft:crafted" to "ITEM", "minecraft:used" to "ITEM", "minecraft:broken" to "ITEM", "minecraft:picked_up" to "ITEM",
+        "minecraft:dropped" to "ITEM", "minecraft:killed" to "ENTITY_TYPE", "minecraft:killed_by" to "ENTITY_TYPE", "minecraft:custom" to "CUSTOM",
+    )
+
     fun load(version: Version, latch: AbstractLatch): Registries {
         val registries = Registries(version = version)
         registries.load(VanillaRelease(version.name).data.entries(), latch)
@@ -76,6 +82,8 @@ object VanillaRegistries {
             "data_component_types" to ids("data_component_type"),
             "potions" to ids("potion"),
             "entity_data_data_types" to ENTITY_DATA_TYPES,
+            "statistics" to registries["minecraft:stat_type"]!!.filterKeys { it in STAT_UNITS }.mapValues { (id, protocolId) -> mapOf("id" to protocolId, "unit" to STAT_UNITS[id]!!) },
+            "custom_statistics" to ids("custom_stat"),
             "misc" to mapOf(
                 "fuel_time" to items.mapNotNull { (id, components) -> components["minecraft:cooking_fuel"]?.let { id to it.asInt() } }.toMap(),
                 "item_components" to items.mapValues { (_, components) -> Jackson.MAPPER.convertValue(components, Map::class.java) },

@@ -36,8 +36,8 @@ class ToastSpecTest {
         assertTrue(animation.update(1300) { Visibility.HIDE })
         assertEquals(1300L - 450L, animation.start)
         assertEquals(1.0f - 0.5625f, animation.portion(1300), 1.0e-6f)
-        assertFalse(animation.finished(1300 + 149))
-        assertTrue(animation.finished(1300 + 150))
+        assertFalse(animation.finished(1300 + 150))
+        assertTrue(animation.finished(1300 + 151))
     }
 
     @Test

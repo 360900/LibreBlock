@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.data.registries.statistics.Statistic
 import org.libreblock.data.registries.statistics.StatisticUnits
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -43,6 +44,11 @@ class StatisticsS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         }
 
         this.statistics = statistics
+    }
+
+    override fun handle(session: PlaySession) {
+        val statistics = session.player.statistics ?: throw IllegalStateException("Statistics before login")
+        statistics.update(this.statistics)
     }
 
     override fun log(reducedLog: Boolean) {
