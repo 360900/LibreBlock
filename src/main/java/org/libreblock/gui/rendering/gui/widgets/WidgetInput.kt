@@ -235,14 +235,18 @@ class WidgetInputTracker(
     }
 
     fun checkAndRecordClick(screen: Any, button: Int, consumed: Boolean): Boolean {
-        val now = clockMs()
-        val isDouble = lastClickScreen === screen && lastClickButton == button && (now - lastClickMs) < DOUBLE_CLICK_WINDOW_MS
-        if (consumed) {
-            lastClickMs = now
-            lastClickScreen = screen
-            lastClickButton = button
-        }
+        val isDouble = isDoubleClick(screen, button)
+        if (consumed) recordClick(screen, button)
         return isDouble
+    }
+
+    /** A press less than 250 ms after the last accepted press on the same screen with the same button (ui/controls statement 20). */
+    fun isDoubleClick(screen: Any, button: Int) = lastClickScreen === screen && lastClickButton == button && (clockMs() - lastClickMs) < DOUBLE_CLICK_WINDOW_MS
+
+    fun recordClick(screen: Any, button: Int) {
+        lastClickMs = clockMs()
+        lastClickScreen = screen
+        lastClickButton = button
     }
 
     fun isHighlighted(hovered: Boolean, focused: Boolean): Boolean = when (inputType) {

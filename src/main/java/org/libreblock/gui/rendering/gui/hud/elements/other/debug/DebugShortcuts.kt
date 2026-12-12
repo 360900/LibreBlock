@@ -19,24 +19,27 @@ import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileOptions
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.chat.message.internal.DebugChatMessage
-import org.libreblock.data.language.translate.Translated
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.input.key.DebugKeyBindings
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
+import org.libreblock.input.controls.DebugActions
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
@@ -130,60 +133,53 @@ class DebugShortcuts(private val context: RenderContext) {
             val physics = session.player.physics
             val position = physics.position
             SystemUtil.api?.setClipboard(DebugFormat.copyLocation(session.world.name.toString(), position.x, position.y, position.z, physics.rotation.yaw, physics.rotation.pitch))
-            message(Translated(minecraft("debug.copy_location.message")))
+            feedback("debug.copy_location.message")
         }
         chord("debug_advanced_tooltips", KeyCodes.KEY_H) {
-            val hud = context.environment.profiles.gui.hud
-            hud.advancedItemTooltips = !hud.advancedItemTooltips
-            message(if (hud.advancedItemTooltips) "Advanced tooltips: shown" else "Advanced tooltips: hidden")
+            ContainerGUIManager.advancedTooltips = !ContainerGUIManager.advancedTooltips
+            feedback(if (ContainerGUIManager.advancedTooltips) "debug.advanced_tooltips.on" else "debug.advanced_tooltips.off")
         }
         chord("debug_inspect", KeyCodes.KEY_I) { inspect() }
         chord("debug_profiling", KeyCodes.KEY_L) { toggleProfiling() }
         chord("debug_spectate", KeyCodes.KEY_N) {
-            if (session.player.permissionLevel < 2) {
-                message("Unable to switch gamemode, no permission")
-                return@chord
-            }
-            val gamemode = session.player.gamemode
-            val next = if (gamemode == Gamemodes.SPECTATOR) session.player.previousGamemode ?: Gamemodes.CREATIVE else Gamemodes.SPECTATOR
-            if (next == Gamemodes.SPECTATOR) session.player.previousGamemode = gamemode
-            session.connection.send(ChangeGameModeC2SP(next))
+            if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.creative_spectator.error")
+            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(session.player.gamemode, session.player.previousGamemode)))
         }
         chord("debug_focus_pause", KeyCodes.KEY_P) {
             val controls = context.environment.profiles.controls
             controls.pauseOnLostFocus = !controls.pauseOnLostFocus
             context.environment.profiles.gui.hud.pauseOnLostFocus = controls.pauseOnLostFocus
-            message(Translated(minecraft(if (controls.pauseOnLostFocus) "debug.pause_focus.on" else "debug.pause_focus.off")))
+            GameOptionsManager.save()
+            feedback(if (controls.pauseOnLostFocus) "debug.pause_focus.on" else "debug.pause_focus.off")
         }
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
-            message(Translated(minecraft("debug.reload_resourcepacks.message")))
+            feedback("debug.reload_resourcepacks.message")
             context.renderer[GUIRenderer]?.reloadAtlas()
             context.reloadManager.requestReload(ResourceReloadManager.ReloadReason.MANUAL)
         }
-        chord("debug_version", KeyCodes.KEY_V) { message("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})") }
+        chord("debug_version", KeyCodes.KEY_V) {
+            feedback("debug.version.header")
+            message("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")
+        }
         chord("debug_oit", KeyCodes.KEY_X) {
-            val hud = context.environment.profiles.gui.hud
-            hud.oit = !hud.oit
-            message(if (hud.oit) "Order-independent transparency: enabled" else "Order-independent transparency: disabled")
+            val option = GameOptionsManager.options.improvedTransparency
+            option.set(!option.value)
+            GameOptionsManager.save()
+            feedback(if (option.value) "debug.improvedTransparency.on" else "debug.improvedTransparency.off")
         }
         chord("debug_gamemode_switcher", KeyCodes.KEY_F4) {
             val gui = context.renderer[GUIRenderer]?.gui ?: return@chord
             if (gui.elementOrder.isNotEmpty()) return@chord
-            if (session.player.permissionLevel < 2) {
-                message("Unable to open game mode switcher, no permission")
-                return@chord
-            }
+            if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
             gui.push(GameModeSwitcherScreen)
         }
         chord("debug_options", KeyCodes.KEY_F6, ignoreConsumer = true) {
             val gui = context.renderer[GUIRenderer]?.gui ?: return@chord
             val top = gui.elementOrder.firstOrNull()
-            if (top is LayoutedGUIElement<*> && top.element is DebugOptionsScreen) {
-                gui.pop()
-            } else {
-                gui.push(DebugOptionsScreen)
-            }
+            if (top is LayoutedGUIElement<*> && top.element is DebugOptionsScreen) return@chord gui.pop()
+            if (top != null && !top.canPop && (top as? LayoutedGUIElement<*>)?.layout !is ContainerScreen<*>) return@chord
+            gui.open(DebugOptionsScreen)
         }
         chord("debug_environment_attributes", KeyCodes.KEY_5) {
             if (!context.debug.restricted || blocked()) return@chord
@@ -207,12 +203,12 @@ class DebugShortcuts(private val context: RenderContext) {
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         val tag = (nbt as? Map<*, *>)?.let { Jackson.MAPPER.writeValueAsString(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props, tag))
-                        message("Copied server-side block data to clipboard")
+                        feedback("debug.inspect.server.block")
                     }
                     session.connection.send(BlockNbtC2SP(tx, pos))
                 } else {
                     SystemUtil.api?.setClipboard(DebugFormat.setblockCommand(pos.x, pos.y, pos.z, id, props))
-                    message("Copied client-side block data to clipboard")
+                    feedback("debug.inspect.client.block")
                 }
             }
 
@@ -227,12 +223,12 @@ class DebugShortcuts(private val context: RenderContext) {
                         val stripped = (nbt as? Map<String, Any?>)?.let { DebugFormat.stripEntityNbt(it) }
                         val tag = stripped?.takeIf { it.isNotEmpty() }?.let { Jackson.MAPPER.writeValueAsString(it) }
                         SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z, tag))
-                        message("Copied server-side entity data to clipboard")
+                        feedback("debug.inspect.server.entity")
                     }
                     session.connection.send(EntityNbtC2SP(tx, entityId))
                 } else {
                     SystemUtil.api?.setClipboard(DebugFormat.summonCommand(id, pos.x, pos.y, pos.z))
-                    message("Copied client-side entity data to clipboard")
+                    feedback("debug.inspect.client.entity")
                 }
             }
         }
@@ -246,7 +242,7 @@ class DebugShortcuts(private val context: RenderContext) {
         synchronized(profilingFrames) { profilingFrames.clear() }
         profilingStart = now()
         profiling = true
-        message("Profiling started for 10 seconds")
+        feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_L))
     }
 
     fun recordProfilerFrame(snapshot: Map<String, Long>) {
@@ -268,7 +264,7 @@ class DebugShortcuts(private val context: RenderContext) {
                 zip.write(lines.toByteArray())
                 zip.closeEntry()
             }
-            message("Profiling saved to ${archive.name}")
+            feedback("debug.profiling.stop", archive.absolutePath)
         } catch (error: Throwable) {
             message("Failed to save profiling archive: $error")
         }
@@ -277,7 +273,7 @@ class DebugShortcuts(private val context: RenderContext) {
     private fun dumpTextures() {
         val dir = File(ProfileOptions.path.toFile(), "screenshots/debug")
         dir.mkdirs()
-        message("Dumped dynamic textures to ${dir.absolutePath}")
+        feedback("debug.dump_dynamic_textures", TextComponent(dir.absolutePath).underline().clickEvent(OpenFileClickEvent(dir.absolutePath)))
     }
 
     private fun blocked() = context.reducedDebugInfo
@@ -301,8 +297,8 @@ class DebugShortcuts(private val context: RenderContext) {
             return
         }
         when (val action = crash.tick(now())) {
-            DebugCrashHold.Action.Warning -> message(Translated(minecraft("debug.crash.message")))
-            is DebugCrashHold.Action.Countdown -> message(TextComponent(action.seconds).color(ChatColors.RED), true)
+            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_C))
+            is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
             DebugCrashHold.Action.Crash -> {
                 val error = IllegalStateException("Manually triggered debug crash")
                 if (input.isKeyDown(ModifierKeys.CONTROL)) throw error else error.crash()
@@ -310,6 +306,9 @@ class DebugShortcuts(private val context: RenderContext) {
             null -> Unit
         }
     }
+
+    /** A chat line with the bold `debug.prefix`, yellow for feedback and red for warnings (ui/controls statement 60). */
+    private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) = with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
 
     private fun message(text: Any, warning: Boolean = false) {
         session.events.fire(ChatMessageEvent(session, DebugChatMessage(ChatComponent.of(text, translator = session.language), warning)))

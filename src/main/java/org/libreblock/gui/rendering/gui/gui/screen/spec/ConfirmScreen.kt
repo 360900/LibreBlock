@@ -78,7 +78,7 @@ open class ConfirmScreen(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (key == KeyCodes.KEY_ESCAPE && type == KeyChangeTypes.RELEASE) {
+        if (key == KeyCodes.KEY_ESCAPE && type == KeyChangeTypes.PRESS) {
             if (ticks >= delay) onEscape?.invoke() ?: onAnswer(false)
             return true
         }

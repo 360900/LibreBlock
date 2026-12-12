@@ -16,78 +16,98 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.debug
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
-import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 
-/** Game Mode Switcher (F3+F4) of spec ui/debug-overlay, Behavior 6.5. */
+/** Game mode switcher of ui/controls statement 66, opened by F3+F4. */
 class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
     override val menuBlur get() = false
     private val session = guiRenderer.context.requireSession()
     var selected: Gamemodes = defaultSelection(session.player.gamemode, session.player.previousGamemode)
         private set
+    private var anchor: Vec2f? = null
+    private var pointer: Vec2f? = null
+    private val icons = ICONS.map { id -> session.registries.item[minecraft(id)]?.let { ScreenCanvas.item(guiRenderer, ItemStack(it)) } }
 
     override fun onOpen() {
         super.onOpen()
         selected = defaultSelection(session.player.gamemode, session.player.previousGamemode)
+        anchor = null
         cacheUpToDate = false
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        pointer = position
+        val anchor = anchor ?: position.also { anchor = it }
+        if (position == anchor) return true
+        val slot = slotAt(position.x.toInt(), position.y.toInt(), size.x.toInt(), size.y.toInt()) ?: return true
+        if (ORDER[slot] != selected) {
+            selected = ORDER[slot]
+            cacheUpToDate = false
+        }
+        return true
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (key == KeyCodes.KEY_F4 && type == KeyChangeTypes.PRESS) {
             selected = nextMode(selected)
+            anchor = pointer
             cacheUpToDate = false
             return true
         }
         if (key == KeyCodes.KEY_F3 && type == KeyChangeTypes.RELEASE) {
-            applySelection()
+            switch()
             return true
         }
-        return super.onKey(key, type)
+        return true
     }
 
-    private fun applySelection() {
-        val current = session.player.gamemode
-        if (selected != current) {
-            session.player.previousGamemode = current
-            session.connection.send(ChangeGameModeC2SP(selected))
-        }
+    private fun switch() {
+        if (selected != session.player.gamemode && session.player.permissionLevel >= GAME_MASTER) session.connection.send(ChangeGameModeC2SP(selected))
         guiRenderer.gui.pop()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        val width = 128
-        val height = 74
-        val left = (canvas.width - width) / 2
-        val top = (canvas.height - height) / 2
-        canvas.fill(left, top, left + width, top + height, 0xC0101010.toInt())
-        val title = TextComponent(label(selected))
-        canvas.text(title, left + (width - canvas.width(title)) / 2, top + 8, HudCanvas.WHITE)
-        val slotStart = left + (width - ORDER.size * 28 + 4) / 2
+        val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
+        val width = size.x.toInt()
+        val height = size.y.toInt()
+        canvas.texture(BACKGROUND, width / 2 - 62, height / 2 - 58, 125, 75)
         for ((index, mode) in ORDER.withIndex()) {
-            val sx = slotStart + index * 28
-            val sy = top + 24
-            val border = if (mode == selected) 0xFFFFFFFF.toInt() else 0xFF606060.toInt()
-            canvas.fill(sx - 1, sy - 1, sx + 25, sy + 25, border)
-            canvas.fill(sx, sy, sx + 24, sy + 24, if (mode == selected) 0xFF385070.toInt() else 0xFF202020.toInt())
-            val icon = TextComponent(label(mode).take(2))
-            canvas.text(icon, sx + (24 - canvas.width(icon)) / 2, sy + 8, HudCanvas.WHITE)
+            val x = slotX(width, index)
+            val y = slotY(height)
+            canvas.sprite(SLOT, x, y, SLOT_SIZE, SLOT_SIZE)
+            canvas.item(icons[index], x + 5, y + 5)
+            if (mode == selected) canvas.sprite(SELECTION, x, y, SLOT_SIZE, SLOT_SIZE)
         }
-        val hint = TextComponent("[F4] Next").color(ChatColors.GRAY)
-        canvas.text(hint, left + (width - canvas.width(hint)) / 2, top + height - 15, HudCanvas.WHITE)
+        val name = ScreenText.tr(context, "gameMode.${selected.name.lowercase()}")
+        canvas.text(name, ScreenSpec.centeredLeft(width / 2, canvas.width(name)), height / 2 - 51)
+        val hint = ScreenText.tr(context, "debug.gamemodes.select_next", TextComponent(KeyDisplayNames.of(context, KeyCodes.KEY_F4)).color(ChatColors.AQUA))
+        canvas.text(hint, ScreenSpec.centeredLeft(width / 2, canvas.width(hint)), height / 2 + 5)
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<GameModeSwitcherScreen>> {
         val ORDER = listOf(Gamemodes.CREATIVE, Gamemodes.SURVIVAL, Gamemodes.ADVENTURE, Gamemodes.SPECTATOR)
+        private val ICONS = listOf("grass_block", "iron_sword", "buried_treasure_map", "ender_eye")
+        const val BACKGROUND = "textures/gui/container/gamemode_switcher"
+        const val SLOT = "gamemode_switcher/slot"
+        const val SELECTION = "gamemode_switcher/selection"
+        const val SLOT_SIZE = 26
+        const val GAME_MASTER = 2
 
         fun defaultSelection(current: Gamemodes, previous: Gamemodes?): Gamemodes {
             if (previous != null) return previous
@@ -99,11 +119,14 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer) {
             return ORDER[(index + 1) % ORDER.size]
         }
 
-        private fun label(mode: Gamemodes) = when (mode) {
-            Gamemodes.CREATIVE -> "Creative"
-            Gamemodes.SURVIVAL -> "Survival"
-            Gamemodes.ADVENTURE -> "Adventure"
-            Gamemodes.SPECTATOR -> "Spectator"
+        fun slotX(width: Int, index: Int) = width / 2 - 59 + 31 * index
+
+        fun slotY(height: Int) = height / 2 - 31
+
+        /** The slot under the pointer at (x, y) on a GUI of [width] by [height]. */
+        fun slotAt(x: Int, y: Int, width: Int, height: Int): Int? {
+            if (y < slotY(height) || y >= slotY(height) + SLOT_SIZE) return null
+            return ORDER.indices.firstOrNull { x >= slotX(width, it) && x < slotX(width, it) + SLOT_SIZE }
         }
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<GameModeSwitcherScreen> {

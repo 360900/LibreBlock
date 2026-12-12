@@ -17,11 +17,13 @@ package org.libreblock.config.options
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.terminal.RunConfiguration
@@ -145,6 +147,10 @@ object GameOptionsManager : ObserverOwner {
             bind(toggleAttack, profiles.controls.toggle::attack)
             bind(toggleUse, profiles.controls.toggle::use)
             bind(pauseOnLostFocus, profiles.controls::pauseOnLostFocus)
+            bind(operatorItemsTab, profiles.controls.interaction::operatorItemsTab)
+            bind(allowCursorChanges, gui::allowCursorChanges)
+            bind(advancedItemTooltips, gui.hud::advancedItemTooltips)
+            bind(improvedTransparency, gui.hud::oit)
             bind(mainHand, session::mainArm, { if (it == "left") Arms.LEFT else Arms.RIGHT }, { it.name.lowercase() })
             bind(allowServerListing, session::playerListing)
             bind(lang, profiles.eros.general::language, { it }, { it.lowercase() })
@@ -203,6 +209,25 @@ object GameOptionsManager : ObserverOwner {
             }
         }
         if (option.cycle) save()
+    }
+
+    /**
+     * A binding was registered: its options file line sets its key, unless the line still holds the default,
+     * in which case the binding (possibly changed in the profile) is written to the line (ui/controls statement 79).
+     */
+    fun syncKey(name: ResourceLocation, binding: KeyBinding): Boolean {
+        if (!enabled) return false
+        val option = options.keys[OptionKeys.id(name) ?: return false] ?: return false
+        if (option.value != option.initial) return OptionKeys.rebind(binding, option.value)
+        option.set(OptionKeys.name(binding))
+        return false
+    }
+
+    /** A binding was changed in the key binds screen: its line follows and the options are saved. */
+    fun keyChanged(name: ResourceLocation, binding: KeyBinding) {
+        if (!enabled) return
+        val option = options.keys[OptionKeys.id(name) ?: return] ?: return
+        option.set(OptionKeys.name(binding))
     }
 
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */

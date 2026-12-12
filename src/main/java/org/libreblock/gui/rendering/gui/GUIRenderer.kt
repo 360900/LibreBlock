@@ -215,7 +215,11 @@ class GUIRenderer(
             widgetInput.onKeyEvent(WidgetKeys.fromKeyCode(code, repeat = change == KeyChangeTypes.REPEAT), true, gui.capturesTextInput)
         }
         updateCursorVisibility()
-        return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
+        if (code != KeyCodes.KEY_ESCAPE || change != KeyChangeTypes.PRESS) return popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
+        val top = gui.elementOrder.firstOrNull()
+        val taken = popper.onKey(code, change) || dragged.onKey(code, change) || gui.onKey(code, change)
+        gui.escapeTaken = gui.elementOrder.firstOrNull() !== top
+        return taken
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {

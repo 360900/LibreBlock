@@ -72,7 +72,10 @@ class TitleScreenInputTest {
             awaitFrames(context, 2)
             assertNotNull(screen<MultiplayerWarningScreen>(guiRenderer))
 
-            fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE)) }
+            fire(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE))
+            }
             awaitFrames(context, 2)
             assertNotNull(screen<TitleScreen>(guiRenderer))
         } finally {
@@ -139,6 +142,7 @@ class TitleScreenInputTest {
             awaitFrames(context, 2)
             assertNotNull(screen<MultiplayerScreen>(guiRenderer))
 
+            window.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS))
             window.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE))
             awaitFrames(context, 2)
             assertNotNull(screen<TitleScreen>(guiRenderer))

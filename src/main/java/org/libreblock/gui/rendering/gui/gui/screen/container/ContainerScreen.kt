@@ -92,7 +92,6 @@ abstract class ContainerScreen<C : Container>(
     private var carriedX = Double.NaN
     private var carriedY = Double.NaN
     private var lastFrameMs = 0L
-    private var closeOnEscape = false
     private var closed = false
     private var initialized = false
     private var overlays: MutableList<() -> Unit>? = null
@@ -556,11 +555,6 @@ abstract class ContainerScreen<C : Container>(
                     cacheUpToDate = false
                     return true
                 }
-                closeOnEscape = true
-                return true
-            }
-            if (type == KeyChangeTypes.RELEASE && closeOnEscape) {
-                closeOnEscape = false
                 if (lastHoveredBundle >= 0) {
                     ContainerClicks.deselectBundle(container, lastHoveredBundle)
                     lastHoveredBundle = -1

@@ -18,6 +18,8 @@ import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
@@ -60,7 +62,7 @@ object DebugKeyBindings {
     /** Debug feedback: a chat line with the bold [debug.prefix] in yellow, or red for warnings */
     fun PlaySession.debugFeedback(key: String, warning: Boolean = false, vararg data: Any?) {
         val prefix = TextComponent(language.forceTranslate(minecraft("debug.prefix")).message, color = if (warning) ChatColors.RED else ChatColors.YELLOW).bold()
-        util.sendInternal(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)))
+        chat.client(SimpleChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), registries.messageType[DefaultMessageTypes.CHAT]!!))
     }
 
     private fun f3(key: KeyCodes) = KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key))

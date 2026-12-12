@@ -147,8 +147,13 @@ open class GUIMeshElement<T : Element>(
         val position = (lastPosition ?: return false)
 
         val mouseAction = MouseActions[change] ?: return false
+        if (mouseAction != MouseActions.PRESS) return element.onMouseAction(position, mouseButton, mouseAction, 1)
 
-        return element.onMouseAction(position, mouseButton, mouseAction, clickCounter.getClicks(mouseButton, mouseAction, position, now()))
+        val clicks = guiRenderer.widgetInput
+        val double = clicks.isDoubleClick(this, mouseButton.ordinal)
+        val accepted = element.onMouseAction(position, mouseButton, mouseAction, if (double) 2 else 1)
+        if (accepted) clicks.recordClick(this, mouseButton.ordinal)
+        return accepted
     }
 
     override fun onScroll(scrollOffset: Vec2f): Boolean {

@@ -195,4 +195,19 @@ class UseIT {
         player.items.cooldown[minecraft("ender_pearl")] = 0
         assertTrue(stack !in player.items.cooldown)
     }
+
+    fun `a use press queued before a screen opened acts after it closes`() {
+        val player = create(pitch = 90.0f)
+        val interactions = player.session.camera.interactions
+        player.hold("stick")
+        player.press(Keys.USE)
+        player.press(Keys.DROP)
+        var screen = true
+        interactions.screen = { screen }
+        interactions.useDown = false
+        interactions.screenOpened()
+        assertTrue(player.clientTick().isEmpty())
+        screen = false
+        assertTrue(player.clientTick().single() is UseItemC2SP)
+    }
 }

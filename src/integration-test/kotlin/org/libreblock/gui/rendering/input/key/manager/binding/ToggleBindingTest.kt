@@ -141,4 +141,17 @@ class ToggleBindingTest {
         input.simulate(KeyCodes.KEY_Q, KeyChangeTypes.REPEAT)
         assertEquals(drops, 3)
     }
+
+    fun `key repeat of a held use counts as a press`() {
+        val input = create()
+        var presses = 0
+        input.bindings.register(BindingsManager.USE, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_U))) { if (it) presses++ }
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.REPEAT)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.REPEAT)
+        assertEquals(presses, 3)
+        assertTrue(BindingsManager.USE in input.bindings)
+        input.simulate(KeyCodes.KEY_U, KeyChangeTypes.RELEASE)
+        assertFalse(BindingsManager.USE in input.bindings)
+    }
 }

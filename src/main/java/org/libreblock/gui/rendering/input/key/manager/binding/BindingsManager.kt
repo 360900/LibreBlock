@@ -21,6 +21,7 @@ import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.input.InputHandler
@@ -129,7 +130,7 @@ class BindingsManager(
         }
     }
 
-    private fun onKey(name: ResourceLocation, state: KeyBindingState, pressed: Boolean, code: KeyCodes, time: ValueTimeMark) {
+    private fun onKey(name: ResourceLocation, state: KeyBindingState, pressed: Boolean, code: KeyCodes, time: ValueTimeMark, repeat: Boolean) {
         val filterState = KeyBindingFilterState(pressed)
 
         val binding = state.binding
@@ -148,7 +149,10 @@ class BindingsManager(
         if (!filterState.satisfied) return
 
         val previous = name in this
-        if (previous == filterState.result) return
+        if (previous == filterState.result) {
+            if (repeat && previous && (name == ATTACK || name == USE)) for (callback in state.callback) callback(true) // a key repeat counts as a press (ui/controls statement 8)
+            return
+        }
 
         for (callback in state.callback) {
             callback(filterState.result)
@@ -276,12 +280,13 @@ class BindingsManager(
                 }
             }
             
-            onKey(name, state, pressed, code, time)
+            onKey(name, state, pressed, code, time, repeat)
         }
     }
 
     fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, callback: KeyBindingCallback) {
         val keyBinding = profile.bindings.getOrPut(name) { default }
+        if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
         val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(keyBinding, default, pressed) }
         callbackPair.callback += callback
 
@@ -292,7 +297,7 @@ class BindingsManager(
 
     fun registerCheck(vararg checks: Pair<ResourceLocation, KeyBinding>) {
         for ((name, binding) in checks) {
-            bindings.synchronizedGetOrPut(name) { KeyBindingState(profile.bindings.getOrPut(name) { binding }, binding) }
+            bindings.synchronizedGetOrPut(name) { KeyBindingState(profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }, binding) }
         }
     }
 

@@ -141,10 +141,34 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         }
     }
 
+    private fun maxScroll() = maxOf(0, contentHeight + 4 - OptionsSpec.listHeight(height))
+
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        val max = maxOf(0, contentHeight + 4 - OptionsSpec.listHeight(height))
-        scroll = (scroll - (scrollOffset.y * OptionsSpec.WHEEL_STEP).toInt()).coerceIn(0, max)
+        scroll = (scroll - (scrollOffset.y * OptionsSpec.WHEEL_STEP).toInt()).coerceIn(0, maxScroll())
         forceSilentApply()
         return true
+    }
+
+    /** List rows, scrolled out or not, come before the footer. */
+    override fun focusOrder(): List<Placed> {
+        val listed = rows.flatMap { when (it) { is Header -> emptyList(); is Big -> listOf(it.element); is Small -> listOfNotNull(it.left, it.right) } }.toSet()
+        return placed.filter { it.element in listed } + placed.filter { it.visible && it.element !in listed }
+    }
+
+    /** A row focused by keyboard is scrolled into view (ui/widgets statement 75). */
+    override fun onNavigated(element: Element) {
+        if (element === done) return
+        val entry = placed.find { it.element === element } ?: return
+        var top = entry.y - 2
+        var scroll = scroll
+        val above = top - ScreenSpec.HEADER - 2
+        if (above < 0) {
+            scroll += above
+            top -= above
+        }
+        val below = height - ScreenSpec.FOOTER - (top + OptionsSpec.ROW_HEIGHT) - 2
+        if (below < 0) scroll -= below
+        this.scroll = scroll.coerceIn(0, maxScroll())
+        forceSilentApply()
     }
 }

@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.language.translate.Translator
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -50,7 +52,7 @@ import org.libreblock.util.MonotonicClock
 import kotlin.math.roundToInt
 import kotlin.reflect.KMutableProperty0
 
-class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
+class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH), EscapeHandler {
     private val controlsProfile = guiRenderer.context.environment.profiles.controls
     private val listItems: MutableList<ListItem> = mutableListOf()
     private val keyBindingEntries: MutableList<KeyBindingEntry> = mutableListOf()
@@ -189,6 +191,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
             } else {
                 entry.updateBinding(entry.defaultBinding)
             }
+            GameOptionsManager.keyChanged(entry.bindingName, entry.getCurrentBinding())
         }
         controlsProfile.storage?.invalidate()
         guiRenderer.context.input.bindings.clear()
@@ -246,6 +249,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 entry.updateBinding(newBinding)
             }
             
+            GameOptionsManager.keyChanged(entry.bindingName, entry.getCurrentBinding())
             controlsProfile.storage?.invalidate()
             guiRenderer.context.input.lastKeybindSelectionMs = MonotonicClock.millis
             guiRenderer.context.input.bindings.clear()
@@ -265,12 +269,15 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
         return true
     }
 
+    /** Escape unbinds while a binding is selected (ui/controls statement 76), else closes the screen. */
+    override fun onEscape() {
+        if (editingEntry != null) return stopEditing(emptyList())
+        guiRenderer.gui.pop()
+    }
+
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (editingEntry == null) return super.onKey(key, type)
-        if (key == KeyCodes.KEY_ESCAPE && type == KeyChangeTypes.PRESS) {
-            stopEditing(emptyList())
-            return true
-        }
+        if (key == KeyCodes.KEY_ESCAPE) return true
         when (type) {
             KeyChangeTypes.PRESS -> {
                 pressedKeys += key

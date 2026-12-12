@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -32,7 +33,13 @@ import org.libreblock.util.logging.LogMessageType
 
 /** Opens and closes container screens for the active Play session (spec inventory/containers, Screens and menu ids). */
 object ContainerGUIManager {
-    var advancedTooltips = false
+    /** The advanced item tooltips option (F3+H, `advancedItemTooltips` in the options file); saved on change. */
+    var advancedTooltips: Boolean
+        get() = GameOptionsManager.options.advancedItemTooltips.value
+        set(value) {
+            GameOptionsManager.options.advancedItemTooltips.set(value)
+            GameOptionsManager.save()
+        }
     var lastInputKeyboard = false
 
     private fun registerLocalContainerEvent(guiRenderer: GUIRenderer) {

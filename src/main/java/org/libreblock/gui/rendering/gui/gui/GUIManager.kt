@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementsScre
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreens
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
@@ -135,10 +136,14 @@ class GUIManager(
         context.input.bindings.register(
             libreblock("back"),
             KeyBinding(
-                KeyActions.RELEASE to setOf(KeyCodes.KEY_ESCAPE),
+                KeyActions.PRESS to setOf(KeyCodes.KEY_ESCAPE),
                 ignoreConsumer = true,
             )
         ) {
+            if (escapeTaken) {
+                escapeTaken = false
+                return@register
+            }
             if (context.input.isKeyDown(KeyCodes.KEY_F3)) context.input.debugModifierUsed = true
             popOrPause()
         }
@@ -261,10 +266,19 @@ class GUIManager(
     val capturesTextInput: Boolean
         get() = (elementOrder.firstOrNull() as? GUIMeshElement<*>)?.element?.capturesTextInput == true
 
+    /** Set when the open screen closed or replaced itself on an Escape press, so the press does not close the next screen too. */
+    var escapeTaken = false
+
+    /** Escape on these screens pauses the game instead of closing them (ui/controls statement 17 step 3). */
+    private fun GUIElement.pausesOnEscape(): Boolean {
+        val screen = (this as? LayoutedGUIElement<*>)?.layout
+        return screen is GameModeSwitcherScreen || (screen is PauseMenu && !screen.showMenu)
+    }
+
     fun pause() {
         val session = context.session ?: return
         session.camera.interactions.use.cancel()
-        if (elementOrder.isNotEmpty()) return
+        if (elementOrder.firstOrNull()?.pausesOnEscape() == false) return
         clear()
         push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
     }
@@ -340,10 +354,8 @@ class GUIManager(
     }
 
     fun popOrPause() {
-        if (elementOrder.isEmpty()) {
-            return pause()
-        }
         val top = elementOrder.firstOrNull()
+        if (top == null || top.pausesOnEscape()) return pause()
         if (guiRenderer.dragged.element == null && top is LayoutedGUIElement<*>) {
             (top.layout as? EscapeHandler)?.let { return it.onEscape() }
         }

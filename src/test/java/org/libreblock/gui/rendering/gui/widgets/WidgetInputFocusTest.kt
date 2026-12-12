@@ -251,4 +251,19 @@ class WidgetInputFocusTest {
         assertEquals(0.25f, WidgetSound.VOLUME)
         assertEquals(1.0f, WidgetSound.PITCH)
     }
+
+    @Test
+    fun `double click needs an accepted press on the same screen within 250 ms`() {
+        var now = 1000L
+        val tracker = WidgetInputTracker { now }
+        val screen = Any()
+        assertFalse(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_LEFT))
+        tracker.recordClick(screen, WidgetKeys.MOUSE_LEFT)
+        now = 1200L
+        assertTrue(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_LEFT))
+        assertFalse(tracker.isDoubleClick(Any(), WidgetKeys.MOUSE_LEFT))
+        assertFalse(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_RIGHT))
+        now = 1250L
+        assertFalse(tracker.isDoubleClick(screen, WidgetKeys.MOUSE_LEFT))
+    }
 }

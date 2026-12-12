@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 
 /** Sprites and whole textures of the non-container screens (spec ui/screens, Data and identifiers). */
 object ScreenSprites {
@@ -48,6 +49,7 @@ object ScreenSprites {
         BOOK to Pair(Pair(256, 256), Pair(192, 192)),
         ADVANCEMENT_WINDOW to Pair(Pair(256, 256), Pair(252, 140)),
         CREDITS_VIGNETTE to WHOLE,
+        GameModeSwitcherScreen.BACKGROUND to Pair(Pair(128, 128), Pair(125, 75)),
     ) + List(6) { "$PANORAMA$it" to WHOLE } + ("${PANORAMA}overlay" to WHOLE) + BookSignSpec.WOODS.flatMap { listOf(BookSignSpec.signTexture(it, false) to WHOLE, BookSignSpec.signTexture(it, true) to WHOLE) }
 
     private val SPRITES: List<String> = buildList {
@@ -65,6 +67,8 @@ object ScreenSprites {
         for (side in listOf("left", "right")) for (position in listOf("top", "middle", "bottom")) for (selected in listOf("", "_selected")) add("advancements/tab_${side}_$position$selected")
         for (name in listOf("header", "sort_up", "sort_down", "block_mined", "item_broken", "item_crafted", "item_used", "item_picked_up", "item_dropped")) add("statistics/$name")
         add("container/slot")
+        add(GameModeSwitcherScreen.SLOT)
+        add(GameModeSwitcherScreen.SELECTION)
     }
 
     private val scaling: MutableMap<String, NineSlice> = HashMap()

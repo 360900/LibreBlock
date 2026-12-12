@@ -28,10 +28,17 @@ import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.FocusDirection
+import org.libreblock.gui.rendering.gui.widgets.FocusNavigationEvent
+import org.libreblock.gui.rendering.gui.widgets.FocusPath
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.WidgetNode
+import org.libreblock.gui.rendering.gui.widgets.WidgetScreen
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
@@ -159,23 +166,49 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return true
     }
 
-    /** Focus navigation with Tab and Shift+Tab (statement 6). */
+    /** Keys go to the focused widget first; Tab, Shift+Tab and the arrow keys then move focus (ui/widgets statement 14, ui/controls statement 72). */
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type != KeyChangeTypes.RELEASE && key == KeyCodes.KEY_TAB) {
-            val focusable = placed.filter { it.visible && it.element.canFocus }.map { it.element }
-            if (focusable.isEmpty()) return true
-            val back = context.input.isKeyDown(KeyCodes.KEY_LEFT_SHIFT, KeyCodes.KEY_RIGHT_SHIFT)
-            val index = focusable.indexOf(focused)
-            val next = when {
-                index < 0 -> if (back) focusable.last() else focusable.first()
-                back -> focusable[(index - 1 + focusable.size) % focusable.size]
-                else -> focusable[(index + 1) % focusable.size]
-            }
-            focus(next)
-            return true
-        }
-        (focused ?: activeElement)?.onKey(key, type)
+        if (focused?.onKey(key, type) == true || type == KeyChangeTypes.RELEASE) return true
+        navigate(when (key) {
+            KeyCodes.KEY_TAB -> FocusNavigationEvent.Tab(!context.input.isKeyDown(ModifierKeys.SHIFT))
+            KeyCodes.KEY_RIGHT -> FocusNavigationEvent.Arrow(FocusDirection.RIGHT)
+            KeyCodes.KEY_LEFT -> FocusNavigationEvent.Arrow(FocusDirection.LEFT)
+            KeyCodes.KEY_DOWN -> FocusNavigationEvent.Arrow(FocusDirection.DOWN)
+            KeyCodes.KEY_UP -> FocusNavigationEvent.Arrow(FocusDirection.UP)
+            else -> return true
+        })
         return true
+    }
+
+    private class FocusNode(val element: Element, override var rect: Rect) : WidgetNode {
+        override var visible = true
+        override var enabled = element.canFocus
+        override var tabOrderGroup = 0
+        private var focused = false
+        override fun isFocused() = focused
+        override fun setFocused(focused: Boolean) { this.focused = focused }
+    }
+
+    /** The widgets keyboard navigation may reach, in tab order. */
+    protected open fun focusOrder(): List<Placed> = placed.filter { it.visible }
+
+    /** A widget gained focus by keyboard navigation. */
+    protected open fun onNavigated(element: Element) = Unit
+
+    private fun navigate(event: FocusNavigationEvent) {
+        relayout()
+        val screen = WidgetScreen(Rect(0, 0, width, height))
+        val nodes = focusOrder().map { FocusNode(it.element, Rect(it.x, it.y, it.element.size.x.toInt(), it.element.size.y.toInt())) }
+        screen.children += nodes
+        nodes.find { it.element === focused }?.let { screen.changeFocus(FocusPath.Path(screen, FocusPath.Leaf(it))) }
+        var path = screen.nextFocusPath(event)
+        if (path == null && event is FocusNavigationEvent.Tab) {
+            screen.changeFocus(null)
+            path = screen.nextFocusPath(event)
+        }
+        val leaf = path?.leaf() as? FocusNode ?: return
+        focus(leaf.element)
+        onNavigated(leaf.element)
     }
 
     fun focus(element: Element?) {
@@ -214,6 +247,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         super.onOpen()
         reset()
         forceSilentApply()
+        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
     override fun onHide() {

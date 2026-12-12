@@ -65,12 +65,9 @@ class InteractionManager(val camera: SessionCamera) {
         camera.target.update()
         val screen = screen()
         if (screen) missTime = 10000
-        if (!screen && !overlay()) {
-            handleKeys()
-            if (missTime > 0) missTime--
-        } else {
-            queue.clear()
-        }
+        if (screen || overlay()) return@synchronized
+        handleKeys()
+        if (missTime > 0) missTime--
     }
 
     private fun handleKeys() {
@@ -94,8 +91,11 @@ class InteractionManager(val camera: SessionCamera) {
         attack.continueAttack(!screen() && !instant && attackDown && mouseGrabbed())
     }
 
-    /** A screen opened while none was: stops breaking (block/client-prediction 17). */
-    fun screenOpened() = synchronized(this) { breaking.stop() }
+    /** A screen opened while none was: stops breaking (block/client-prediction 17) and drops pending presses except attack and use (ui/controls statements 9 and 68). */
+    fun screenOpened() = synchronized(this) {
+        breaking.stop()
+        queue.removeIf { it != Keys.ATTACK && it != Keys.USE }
+    }
 
     fun swing(hand: Hands, animation: ResourceLocation, stack: ItemStack?) {
         val (type, duration) = InteractionComponents.animation(stack, animation)
