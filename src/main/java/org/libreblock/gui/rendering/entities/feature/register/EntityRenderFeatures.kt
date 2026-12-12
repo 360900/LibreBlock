@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockRegister
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxManager
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextRegister
 import org.libreblock.gui.rendering.entities.feature.text.score.ScoreRegister
+import org.libreblock.gui.rendering.entities.renderer.decoration.LightningRegister
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRegister
 import org.libreblock.util.Initializable
 
@@ -29,6 +30,7 @@ class EntityRenderFeatures(renderer: EntitiesRenderer) : Initializable {
     val text = BillboardTextRegister(renderer).register()
     val score = ScoreRegister(renderer).register()
     val block = BlockRegister(renderer).register()
+    val lightning = LightningRegister(renderer).register()
 
 
     override fun init() {

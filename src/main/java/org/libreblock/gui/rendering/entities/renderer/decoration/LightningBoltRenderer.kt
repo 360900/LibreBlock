@@ -13,8 +13,8 @@
 package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.entities.entities.LightningBolt
-import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
@@ -23,11 +23,17 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.SpriteEntityLogic.Lightning
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import kotlin.time.Duration
 
-/** Behavior 84: the lightning bolt, untextured additive quads shaped by the client-side seed, which the bolt redraws on every re-flash. */
+/**
+ * Behavior 84: the lightning bolt, untextured additive quads shaped by the client-side seed, which the bolt redraws on every re-flash.
+ * This is the only drawing of the bolt; the sky only takes the flash counter (rendering/sky rules 6 and 56).
+ */
 class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) : EntityRenderer<LightningBolt>(renderer, entity) {
     private val bolt = BoltFeature(this).register()
 
@@ -43,26 +49,32 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
             if (mesh != null && offset == this.offset && seed == this.seed) return
             this.offset = offset
             this.seed = seed
-            val quads = Lightning.quads(seed)
             val origin = Vec3f(renderer.entity.renderInfo.position - offset)
-            val mesh = GenericColorMeshBuilder(renderer.renderer.context, quads.size * 4)
-            for (quad in quads) {
-                for (vertex in quad) mesh.addVertex(origin.x + vertex.x, origin.y + vertex.y, origin.z + vertex.z, COLOUR)
-                mesh.addIndexQuad(front = true, reverse = false)
+            val quads = Lightning.quads(seed)
+            val mesh = object : MeshBuilder(renderer.renderer.context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, quads.size * 6) {}
+            for (quad in quads) for (index in QUAD_TRIANGLES) {
+                val vertex = quad[index]
+                mesh.data.add(origin.x + vertex.x, origin.y + vertex.y, origin.z + vertex.z)
             }
             this.mesh = mesh.bake()
         }
 
         override fun draw(mesh: Mesh) {
             val context = renderer.renderer.context
-            context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE)
-            context.shaders.genericColorShader.use()
+            context.system.set(SETTINGS)
+            val shader = renderer.renderer.features.lightning.shader
+            shader.use()
+            shader.color = Vec4f(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
             super.draw(mesh)
         }
     }
 
     companion object : RegisteredEntityModelFactory<LightningBolt> {
-        val COLOUR = RGBAColor(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
+        /** Each quad lists bottom right, top right, top left, bottom left, which faces outwards. */
+        val QUAD_TRIANGLES = intArrayOf(0, 1, 2, 2, 3, 0)
+
+        /** Additive blending with source alpha on colour and alpha, back-face culling, normal depth test and write (rendering/sky rule 56 and its draw state table). */
+        val SETTINGS = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE)
         override val identifier = LightningBolt.identifier
 
         override fun create(renderer: EntitiesRenderer, entity: LightningBolt) = LightningBoltRenderer(renderer, entity)

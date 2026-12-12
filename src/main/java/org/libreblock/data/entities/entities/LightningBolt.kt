@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -28,6 +29,8 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
     val flashes = Flashes(LegacyRandom(random.nextLong()))
     override val defaultAABB get() = null
     private var removing = false
+
+    override fun rendersAt(distance2: Double, viewScale: Double) = visible(distance2, viewScale)
 
     override fun tick() {
         super.tick()
@@ -81,6 +84,9 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
         override val identifier = minecraft("lightning_bolt")
         private val THUNDER = minecraft("entity.lightning_bolt.thunder")
         private val IMPACT = minecraft("entity.lightning_bolt.impact")
+
+        /** Rendering/sky rule 56: drawn while the squared distance is below the square of 64 blocks times the view scale, whatever the 0 by 0 box. */
+        fun visible(distance2: Double, viewScale: Double) = OptionsSpec.entityVisible(distance2, 1.0, viewScale)
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): LightningBolt {
             return LightningBolt(session, entityType, data, position)
