@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.string.StringUtil.codePointAtOrNull
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -64,6 +65,15 @@ open class TextInputElement(
             forceApply()
         }
     private var textUpToDate = false
+
+    /** The value is an unedited restored draft, drawn gray italic (ui/chat statement 24). */
+    var draft = false
+        set(value) {
+            if (field == value) return
+            field = value
+            textUpToDate = false
+            forceApply()
+        }
     var _pointer = 0
     private var cursorTick = 0
 
@@ -126,7 +136,7 @@ open class TextInputElement(
         }
     }
 
-    protected open fun formatText(value: String): org.libreblock.data.text.ChatComponent = TextComponent(value)
+    protected open fun formatText(value: String): org.libreblock.data.text.ChatComponent = if (draft) TextComponent(value).color(ChatColors.GRAY).italic() else TextComponent(value)
 
     override fun forceSilentApply() {
         if (!textUpToDate) {

@@ -28,6 +28,7 @@ import java.util.*
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Test vectors of data/nbt-text-components. */
@@ -178,6 +179,21 @@ class NbtTextComponentsTest {
         assertEquals("§chello bob!", decode(mapOf("translate" to "§chello %s!", "with" to listOf("bob"))).plain)
         assertEquals("plain", decode("plain").plain)
         assertEquals("", ChatComponent.EMPTY.plain)
+    }
+
+    /** Statement 8: a piece made only of codes draws nothing but keeps its raw characters; an empty piece stays empty. */
+    @Test
+    fun `plain text extraction keeps a piece made only of legacy codes`() {
+        for (codes in listOf("§a", "§c§l", "§z", "§", "§r§")) {
+            val text = decode(codes)
+            assertEquals(codes, text.plain)
+            assertEquals("", text.message)
+        }
+        assertEquals("§a", ChatComponent.of("§a").plain)
+        assertEquals("a§c§lb§r", decode(mapOf("text" to "a", "extra" to listOf("§c§l", "b", mapOf("text" to "§r")))).plain)
+        assertEquals("§6 says hi", decode(mapOf("translate" to "%s says %s", "with" to listOf("§6", "hi"))).plain)
+        assertEquals("", decode("").plain)
+        assertSame(ChatComponent.EMPTY, ChatComponent.plain("", null, false, VisitBudget()))
     }
 
     @Test

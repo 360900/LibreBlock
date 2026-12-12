@@ -194,7 +194,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     operator fun plusAssign(component: ChatComponent) {
-        if (component.length == 0) {
+        if (component.length == 0 && component.plain.isEmpty()) {
             return
         }
         parts += component

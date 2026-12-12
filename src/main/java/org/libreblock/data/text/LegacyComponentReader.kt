@@ -135,7 +135,10 @@ object LegacyComponentReader {
         }
 
         parts.push(sequence, parent, restricted)
-        if (sequence.raw.isNotEmpty()) parts.lastOrNull()?.unsafeCast<TextComponent>()?.let { it.raw = (it.raw ?: it.message) + sequence.raw }
+        if (sequence.raw.isNotEmpty()) {
+            if (parts.isEmpty()) parts += sequence.component("", parent, parent?.clickEvent).apply { rawParent = parent }
+            parts.last().unsafeCast<TextComponent>().let { it.raw = (it.raw ?: it.message) + sequence.raw }
+        }
 
         return when {
             parts.isEmpty() -> EmptyComponent

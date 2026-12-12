@@ -192,7 +192,7 @@ open class TextComponent(
     }
 
     override fun trim(): ChatComponent? {
-        if (message.isEmpty()) return null
+        if (message.isEmpty() && raw.isNullOrEmpty()) return null
         return this
     }
 }

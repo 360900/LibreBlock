@@ -52,13 +52,23 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
         private set
     var searchText = ""
 
+    /** The tab buttons as built on the last init (open or resize): a content rebuild leaves them until the next one (ui/creative-inventory rules 2 and 12). */
+    var shownTabs: List<CreativeTabs> = emptyList()
+        private set
+
     init {
         creative.update(operatorItemsTab)
         selectTab(creative.contents?.let { CreativeInventory.init(it) } ?: CreativeTabs.DEFAULT)
+        shownTabs = contents.shown
     }
 
     val contents get() = creative.contents!!
-    val shownTabs: List<CreativeTabs> get() = contents.shown
+
+    /** Init on a resize (rule 2): the tab buttons are rebuilt and a selected tab that is not shown falls back to building blocks. */
+    fun initTabs() {
+        shownTabs = contents.shown
+        if (tab !in shownTabs) selectTab(CreativeInventory.init(contents))
+    }
 
     val canScroll: Boolean get() = tab.canScroll && entries.size > 45
 
@@ -320,6 +330,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         val prev = container.entries
         super.onResize()
         container.refreshEntriesInPlace(prev)
+        container.initTabs()
+        rebuildTabOrder()
     }
 
     override fun onTick() {

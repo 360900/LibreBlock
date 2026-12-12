@@ -22,6 +22,7 @@ import org.libreblock.data.container.creative.CreativeTestUtil.sync
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -95,6 +96,28 @@ class CreativeContentsTest {
         creative.update(option)
         assertFalse(creative.update(option))
         assertFalse(creative.contents!!.isShown(CreativeTabs.OP_BLOCKS))
+    }
+
+    /** Rules 2 and 12: a rebuild switches away from a tab that is no longer shown, but the tab buttons stay as built until the next init. */
+    fun `tab buttons are rebuilt on init only`() {
+        val session = CreativeTestUtil.session()
+        session.player.permissionLevel = 1
+        val menu = CreativeMenu(session, session.player.items.inventory, operatorItemsTab = true)
+        assertFalse(CreativeTabs.OP_BLOCKS in menu.shownTabs)
+        session.player.permissionLevel = 2
+        menu.update(true)
+        assertTrue(menu.contents.isShown(CreativeTabs.OP_BLOCKS))
+        assertFalse(CreativeTabs.OP_BLOCKS in menu.shownTabs)
+        menu.initTabs()
+        assertTrue(CreativeTabs.OP_BLOCKS in menu.shownTabs)
+        menu.selectTab(CreativeTabs.OP_BLOCKS)
+        session.player.permissionLevel = 1
+        menu.update(true)
+        assertEquals(menu.tab, CreativeTabs.BUILDING_BLOCKS)
+        assertTrue(CreativeTabs.OP_BLOCKS in menu.shownTabs)
+        menu.initTabs()
+        assertEquals(menu.shownTabs, CreativeTabs.entries - CreativeTabs.OP_BLOCKS)
+        assertEquals(menu.tab, CreativeTabs.BUILDING_BLOCKS)
     }
 
     fun `new registry data, features and infinite materials rebuild`() {

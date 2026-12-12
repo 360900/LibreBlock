@@ -16,6 +16,15 @@ package org.libreblock.data.entities.entities.player.properties.textures
 import de.bixilon.kutil.url.URLUtil.toURL
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.io.IOException
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.ServerSocket
+import java.net.SocketAddress
+import java.net.URI
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 
 
@@ -31,6 +40,37 @@ class PlayerTextureTest {
     fun testLeading0Hash() {
         val texture = PlayerTexture("https://textures.minecraft.net/texture/f4639b3bb2b47f0e567e7a1ca094d38dfa57ce80d79b8cf507479d619ae67b7".toURL())
         assertEquals("0f4639b3bb2b47f0e567e7a1ca094d38dfa57ce80d79b8cf507479d619ae67b7", texture.getHash())
+    }
+
+    /** rendering/skins-capes statement 12: the texture request goes through the configured proxy, here the proxy selector of the runtime. */
+    @Test
+    fun `download goes through the configured proxy`() {
+        val previous = ProxySelector.getDefault()
+        val selected = mutableListOf<URI>()
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val request = CompletableFuture<String>()
+            Thread {
+                runCatching {
+                    server.accept().use {
+                        request.complete(it.getInputStream().bufferedReader().readLine())
+                        it.getOutputStream().apply { write("HTTP/1.1 502 Bad Gateway\r\n\r\n".toByteArray()); flush() }
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+            ProxySelector.setDefault(object : ProxySelector() {
+                override fun select(uri: URI): List<Proxy> = listOf(Proxy(Proxy.Type.HTTP, server.localSocketAddress)).also { selected += uri }
+                override fun connectFailed(uri: URI, address: SocketAddress, exception: IOException) = Unit
+            })
+            try {
+                val hash = "ab".repeat(30) + java.lang.Long.toHexString(System.nanoTime()).padStart(16, '0').takeLast(4)
+                val texture = PlayerTexture("https://textures.minecraft.net/texture/$hash".toURL())
+                assertThrows<IOException> { texture.read() }
+                assertEquals("CONNECT textures.minecraft.net:443 HTTP/1.1", request.get(10, TimeUnit.SECONDS))
+                assertEquals(listOf("textures.minecraft.net"), selected.map { it.host }.distinct())
+            } finally {
+                ProxySelector.setDefault(previous)
+            }
+        }
     }
 
     @Test

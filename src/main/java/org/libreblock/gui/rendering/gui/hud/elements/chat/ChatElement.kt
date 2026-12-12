@@ -139,7 +139,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         chatProfile::chatMode.observeRendering(this, context = context) { log.rebuild(visibility(it)); cacheUpToDate = false }
         log.rebuild(visibility(chatProfile.chatMode))
         forceSilentApply()
-        input.onChangeCallback = { if (!setting) restored = false }
+        input.onChangeCallback = { if (!setting) edited() }
     }
 
     private fun refresh(resetScroll: Boolean) {
@@ -456,6 +456,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         input.value = text
         setting = false
         this.restored = restored
+        input.draft = restored
+    }
+
+    /** The first edit ends the draft styling (statement 24). */
+    private fun edited() {
+        restored = false
+        input.draft = false
     }
 
     override fun onOpen() {

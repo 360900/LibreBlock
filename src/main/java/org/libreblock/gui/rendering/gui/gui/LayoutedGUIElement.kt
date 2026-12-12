@@ -15,9 +15,11 @@ package org.libreblock.gui.rendering.gui.gui
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.dragged.Dragged
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isGreater
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2Util.isSmaller
 
@@ -42,9 +44,12 @@ open class LayoutedGUIElement<T : LayoutedElement>(
         return offset
     }
 
+    /** The left button was pressed over the element and is still down: the pointer stays with the element beyond its bounds, also outside the window, until the release (ui/widgets statements 11 and 12). */
+    private var held = false
+
     override fun onMouseMove(position: Vec2f): Boolean {
         val lastPosition = lastPosition
-        val offset = getOffset(position)
+        val offset = getOffset(position) ?: if (held && lastPosition != null) position - layout.layoutOffset else null
         if (offset == null) {
             if (lastPosition == null) {
                 return false
@@ -62,6 +67,27 @@ open class LayoutedGUIElement<T : LayoutedElement>(
         }
 
         return element.onMouseMove(offset, position)
+    }
+
+    override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
+        if (code != KeyCodes.MOUSE_BUTTON_LEFT) return super.onKey(code, change)
+        if (change == KeyChangeTypes.PRESS) held = lastPosition != null
+        val consumed = super.onKey(code, change)
+        if (change == KeyChangeTypes.RELEASE && held) {
+            held = false
+            if (state == ElementStates.OPENED) onMouseMove(guiRenderer.currentMousePosition)
+        }
+        return consumed
+    }
+
+    override fun onClose() {
+        held = false
+        super.onClose()
+    }
+
+    override fun onHide() {
+        held = false
+        super.onHide()
     }
 
     override fun onDragMove(position: Vec2f, dragged: Dragged): Element? {

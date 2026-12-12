@@ -97,11 +97,11 @@ class NodeTextInputElement(
     }
 
     override fun formatText(value: String): ChatComponent {
-        val parse = if (value.startsWith("/")) cachedController?.currentParse else null
+        val parse = if (value.startsWith("/") && !draft) cachedController?.currentParse else null
         if (parse != null) {
             return CommandInputStyler.toComponent(value, parse)
         }
-        return TextComponent(value)
+        return super.formatText(value)
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
