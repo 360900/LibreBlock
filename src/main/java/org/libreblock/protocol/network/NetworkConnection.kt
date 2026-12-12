@@ -43,8 +43,16 @@ class NetworkConnection(
         private set
     var state: ProtocolStates? by DataObserver(null, RWLock.rwlock())
 
+    /** The state before the connection closed: a transfer is handled after its server hung up (ui/multiplayer-realms 2, protocol/cookies-transfers-links 2). */
+    @Volatile
+    var lastState: ProtocolStates? = null
+        private set
+
     init {
-        this::state.observe(this) { active = it != null }
+        this::state.observe(this) {
+            if (it != null) lastState = it
+            active = it != null
+        }
     }
 
     override fun connect(session: Session) {

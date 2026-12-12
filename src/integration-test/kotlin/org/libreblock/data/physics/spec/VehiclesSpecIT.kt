@@ -963,6 +963,74 @@ class VehiclesSpecIT {
         assertTrue(overlays.last().contains("mount.sit"), overlays.toString())
     }
 
+    private fun PlaySession.riddenHorse(y: Double): Horse {
+        val player = spawn()
+        val horse = spawnEntity("horse", Vec3d(0.5, y, 0.5)) as Horse
+        horse.equipment[EquipmentSlots.SADDLE] = saddleStack()
+        player.attachment.vehicle = horse
+        return horse
+    }
+
+    /** physics/movement 115 and 116, sound/step-fall 14 and 18: a controlled mount takes its fall distance from the inside-block pass. */
+    fun `controlled mount fall distance in air, water, lava and on landing`() {
+        val air = world(floor = false).riddenHorse(80.0)
+        air.physics().velocity.put(Vec3d(0.0, -0.5, 0.0))
+        air.forceTick()
+        assertEquals(air.physics().position.y, 79.5, 1.0E-9)
+        assertEquals(air.physics().fallDistance, 0.5f)
+        air.forceTick()
+        assertEquals(air.physics().fallDistance, 0.5f + (79.5 - air.physics().position.y).toFloat())
+
+        val water = world(floor = false)
+        water.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 65, 3), water.state("water"))
+        val wet = water.riddenHorse(66.2)
+        wet.physics().fallDistance = 5.0f
+        wet.physics().velocity.put(Vec3d(0.0, -0.5, 0.0))
+        wet.forceTick()
+        assertEquals(wet.physics().position.y, 65.7, 1.0E-9)
+        assertEquals(wet.physics().fallDistance, 0.0f)
+
+        val lava = world(floor = false)
+        lava.world.fill(BlockPosition(-3, 60, -3), BlockPosition(3, 65, 3), lava.state("lava"))
+        val hot = lava.riddenHorse(64.5)
+        hot.physics().fallDistance = 4.0f
+        hot.physics().velocity.put(Vec3d(0.0, -0.1, 0.0))
+        hot.forceTick()
+        val descent = 64.5 - hot.physics().position.y
+        assertTrue(descent > 0.0, "descent $descent")
+        assertEquals(hot.physics().fallDistance, (4.0f + descent.toFloat()) * 0.5f)
+
+        val ground = world().riddenHorse(64.3)
+        ground.physics().fallDistance = 2.0f
+        ground.physics().velocity.put(Vec3d(0.0, -0.5, 0.0))
+        ground.forceTick()
+        assertTrue(ground.physics().onGround)
+        assertEquals(ground.physics().position.y, 64.0, 1.0E-9)
+        assertEquals(ground.physics().fallDistance, 0.0f)
+
+        val sky = world(floor = false)
+        val rider = sky.spawn()
+        val ghast = sky.spawnEntity("happy_ghast", Vec3d(0.5, 100.0, 0.5)) as HappyGhast
+        ghast.equipment[EquipmentSlots.BODY] = sky.harnessStack()
+        rider.attachment.vehicle = ghast
+        assertTrue(ghast.clientControlled)
+        ghast.physics().velocity.put(Vec3d(0.0, -0.5, 0.0))
+        ghast.forceTick()
+        assertTrue(ghast.physics().position.y < 100.0)
+        assertEquals(ghast.physics().fallDistance, 0.0f)
+    }
+
+    /** physics/movement 75 and 76: a controlled mount bounces with the block restitution. */
+    fun `controlled mount bounces on a bed`() {
+        val session = world(floor = false)
+        session.world.fill(BlockPosition(-2, 63, -2), BlockPosition(2, 63, 2), session.state("red_bed"))
+        val horse = session.riddenHorse(63.5625)
+        horse.physics().velocity.put(Vec3d(0.0, -1.0, 0.0))
+        horse.forceTick()
+        assertEquals(horse.physics().position.y, 63.5625, 1.0E-9)
+        assertEquals(horse.physics().velocity.y, 0.6566, 1.0E-6)
+    }
+
     fun `additional edge cases happy ghast collidability strider bob nautilus bubbles dismount and non-authoritative move_vehicle`() {
         val session = world(floor = false)
         val player = session.spawn(0.0, 104.0, 0.0)

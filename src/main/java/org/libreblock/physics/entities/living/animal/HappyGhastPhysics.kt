@@ -18,11 +18,9 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -33,9 +31,10 @@ class HappyGhastPhysics(entity: HappyGhast) : LivingEntityPhysics<HappyGhast>(en
     override fun canClimb() = false
     override val skipsFluidStepOut: Boolean get() = true
 
-    override fun fall(movement: Double, onGround: Boolean, state: BlockState?, landingPosition: BlockPosition) {
-        fallDistance = 0.0f
-    }
+    /** Takes no fall damage, on either move path (physics/vehicles 35). */
+    override var fallDistance: Float
+        get() = 0.0f
+        set(value) = Unit
 
     fun getFlyingTravelSpeed(): Float = entity.attributes[MinecraftAttributes.FLYING_SPEED].toFloat() * 5.0f / 3.0f
 

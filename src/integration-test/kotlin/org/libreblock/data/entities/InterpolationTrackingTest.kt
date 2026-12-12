@@ -758,6 +758,30 @@ class InterpolationTrackingTest {
         assertEquals(boat.attachment.passengers.toList(), listOf(second))
     }
 
+    /** entity/interpolation-tracking 19a to 19c and 35: nothing is kept for an unknown vehicle; the packet sent again after its spawn seats the rider. */
+    fun `passengers before the vehicle spawn are ignored and the packet sent again seats the rider`() {
+        val session = createSession()
+        val rider = spawn<LivingEntity>(session, "zombie", Vec3d(3.0, 70.0, 3.0), id = 2)
+        session.passengers(7, 2)
+        assertNull(rider.attachment.vehicle)
+        val boat = spawn<Entity>(session, BOAT, Vec3d(10.0, 64.0, 20.0), id = 7)
+        assertNull(rider.attachment.vehicle)
+        assertTrue(boat.attachment.passengers.isEmpty())
+        rider.assertPosition(3.0, 70.0, 3.0)
+
+        session.passengers(7, 2)
+        assertSame(rider.attachment.vehicle, boat)
+        rider.tickRiding()
+        rider.assertPosition(10.0, 64.0, 20.0, 1.0)
+
+        val replacement = spawn<Entity>(session, BOAT, Vec3d(30.0, 64.0, 20.0), id = 7)
+        assertNull(rider.attachment.vehicle)
+        session.passengers(7, 2)
+        assertSame(rider.attachment.vehicle, replacement)
+        rider.tickRiding()
+        rider.assertPosition(30.0, 64.0, 20.0, 1.0)
+    }
+
     fun `same id replaces and removal unlinks`() {
         val session = createSession()
         val vehicle = spawn<Entity>(session, BOAT, id = 1)

@@ -36,12 +36,12 @@ import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
+import org.libreblock.singleplayer.SingleplayerSessions
 import java.time.Instant
 import java.util.*
 
@@ -58,7 +58,7 @@ class SessionChat(private val session: PlaySession) {
     var acknowledge: (signature: ByteArray?, shown: Boolean) -> Unit = { signature, shown -> session.secureChat.track(signature, shown) }
 
     val delay get() = ChatDelayQueue.millis(profile.delay)
-    private val integrated get() = session.connection !is NetworkConnection
+    private val integrated get() = SingleplayerSessions.manager(session) != null
     val receivesPlayer get() = profile.chatMode == ChatModes.EVERYTHING
     val receivesSystem get() = profile.chatMode != ChatModes.NOTHING
 

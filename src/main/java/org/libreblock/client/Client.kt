@@ -319,7 +319,6 @@ class Client(
             val resolved = DNSUtil.resolve(address).first()
             val native = (session.connection as? NetworkConnection)?.native ?: false
             val next = PlaySession(NetworkConnection(resolved, native, host, properties, transfer = true, transferPort = port), session.account, session.version, session.profiles, cookies)
-            next.secureChat.toastShown = session.secureChat.toastShown
             next.server = session.server
             connect(next, quickPlay = quickPlay)
         } catch (error: Throwable) {
@@ -452,7 +451,7 @@ class Client(
     /** Ends [session]: it stops ticking and handling packets before the renderer lets go of it, so no session work runs against a detached render context */
     private fun release(session: PlaySession?, transfer: Boolean = false) {
         if (session == null) return
-        PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.state == ProtocolStates.PLAY)
+        PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.lastState == ProtocolStates.PLAY)
         session.transferHandler = null
         kickListener?.let { session.events.unregister(it) }
         kickListener = null

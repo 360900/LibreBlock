@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
@@ -303,6 +304,27 @@ class MovementSpecIT {
         val player = session.spawn(y = 63.5625, velocity = Vec3d(0.0, -1.0, 0.0), onGround = true)
         player.tick()
         player.velocity(0.0, 0.6566, 0.0)
+    }
+
+    private fun vanilla(name: String) = CreativeTestUtil.vanilla.block[minecraft(name)]!!.states.default
+
+    /** physics/movement 75 and block/properties, Movement factors: the restitution is the block property. */
+    fun `75 shelf mushroom landing`() {
+        val session = world(null)
+        session[0, 63, 0] = vanilla("shelf_mushroom")
+        val player = session.spawn(y = 63.6875, z = 0.78125, velocity = Vec3d(0.0, -1.0, 0.0), onGround = true)
+        player.tick()
+        player.position(0.5, 63.6875, 0.78125)
+        player.velocity(0.0, 0.6566, 0.0)
+    }
+
+    fun `75 and 78 straw bed landing`() {
+        val session = world(null)
+        session[0, 63, 0] = vanilla("straw_bed")
+        val player = session.spawn(y = 63.3125, velocity = Vec3d(0.0, -1.0, 0.0), onGround = true)
+        player.tick()
+        player.velocity(0.0, -0.0784, 0.0)
+        player.ground(true)
     }
 
     fun `23 honey slide`() {

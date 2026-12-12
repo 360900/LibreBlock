@@ -46,6 +46,9 @@ import org.libreblock.protocol.packets.s2c.play.chat.UnsignedChatMessageS2CP
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -118,6 +121,19 @@ class SessionChatTest {
         assertEquals(message.text.message, "<Steve> hi")
         assertEquals(message.trust, ChatTrust.NOT_SECURE)
         assertEquals(spoken, listOf("Steve says hi"))
+    }
+
+    /** ui/chat 4b, protocol/secure-chat 31 and ui/hud 64a: the local player's own chat is trusted, and so carries no tag, only on the integrated server. */
+    fun `own chat is evaluated on a remote server and secure on the integrated one`() = setup {
+        val own = session.player.uuid
+        session.tabList.uuid[own] = PlayerAdditional("Steve")
+        player(own, "hi")
+        assertEquals((shown.single() as SignedChatMessage).trust, ChatTrust.NOT_SECURE)
+        SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate())
+        player(own, "hi")
+        assertEquals((shown.last() as SignedChatMessage).trust, ChatTrust.SECURE)
+        player(steve, "hi")
+        assertEquals((shown.last() as SignedChatMessage).trust, ChatTrust.NOT_SECURE)
     }
 
     fun `unknown sender becomes a chat validation error`() = setup {

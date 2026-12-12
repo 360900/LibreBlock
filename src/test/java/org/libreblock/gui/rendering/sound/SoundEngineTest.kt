@@ -459,6 +459,24 @@ class SoundEngineTest {
         assertEquals(0.25f, voice().gain)
     }
 
+    /** sound/engine 1.1, 1.2, 10.1 and 12.5: a pack applied by a resource reload brings its subtitle. */
+    @Test
+    fun `resource reload rebuilds the definitions and restarts`() {
+        val loud = positioned(minecraft("loud"))
+        engine.play(loud)
+        assertTrue(captions.captions.isEmpty())
+        engine.restart {
+            definitions.add("minecraft", mapOf("loud" to mapOf("replace" to true, "subtitle" to "subtitles.loud", "sounds" to listOf("b")), "half" to mapOf("subtitle" to "subtitles.half"))) { true }
+        }
+        assertEquals(1, backend.restarts)
+        assertFalse(engine.isActive(loud))
+        val voices = backend.voices.size
+        engine.play(positioned(minecraft("loud")))
+        engine.play(positioned(minecraft("half")))
+        assertEquals(voices + 2, backend.voices.size)
+        assertEquals(listOf(ResourceLocation.of("subtitles.loud")), captions.captions.map { it.text })
+    }
+
     @Test
     fun `listener orientation`() {
         fun check(yaw: Float, pitch: Float, forward: List<Double>, up: List<Double>) {

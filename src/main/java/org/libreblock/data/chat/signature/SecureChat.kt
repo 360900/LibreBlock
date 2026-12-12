@@ -58,7 +58,7 @@ class SecureChat(private val session: PlaySession) {
         private set
     var cache = SignatureCache()
         private set
-    var toastShown = false
+    private var toastShown = false
 
     /** The insecure-server toast of this connection, for a toast layer created after login. */
     var toast: SystemToastEvent? = null

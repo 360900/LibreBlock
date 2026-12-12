@@ -73,6 +73,9 @@ interface AbstractAudioPlayer {
     /** The category gain K of sound/engine 4.1, only set by the music player. */
     fun setCategoryGain(category: SoundCategories, gain: Float) = Unit
 
+    /** Resource reload (sound/engine 1.1 and 12.5). */
+    fun reload() = Unit
+
     /** One engine tick, after the level's entities (sound/engine 5.1). */
     fun tick() = Unit
 

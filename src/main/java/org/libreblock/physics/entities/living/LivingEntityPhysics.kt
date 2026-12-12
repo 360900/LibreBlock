@@ -40,7 +40,6 @@ import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.elytra.ElytraPhysics.travelElytra
 import org.libreblock.physics.parts.input.InputPhysics.travelNormal
-import org.libreblock.data.registries.blocks.handler.entity.landing.BouncingHandler
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
@@ -75,7 +74,14 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     val swimHeight: Double get() = if (getEyeHeight(Poses.STANDING) < 0.4) 0.0 else 0.4
 
 
+    private var controlled = false
+
+    /** A mount the local player controls moves as the local player does (physics/movement 5, 75, 76, 115 and 116; physics/vehicles 1). */
+    override val deferInsideBlocks get() = controlled
+    override val localFluids get() = false
+
     override fun tick() {
+        controlled = entity.clientControlled
         entity.bedPosition?.let { updateSleepPosition(it) }
         super.tick()
         // TODO: tick active item
@@ -126,7 +132,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         if (state == null) return if (entity.isSneaking) 0.0 else bounciness
         if (!landing) return bounciness
         if (-before <= getEffectiveGravity(before) || entity.isSneaking || state.isIn(entity.session.tags, SUPPRESSES_BOUNCE)) return 0.0
-        return maxOf(bounciness, state.block.nullCast<BouncingHandler>()?.restitution ?: 0.0)
+        return maxOf(bounciness, state.block.base.bounce.toDouble())
     }
 
     override fun getVelocityMultiplier(): Float {

@@ -250,10 +250,11 @@ class SoundEngine(
         preview = SoundInstance.preview(sound, category, value).also { play(it) }
     }
 
-    /** Engine restart, followed by an interface click when an option changed (sound/engine 12.5). */
+    /** Engine restart, followed by an interface click when an option changed; a resource reload first rebuilds the definitions with [rebuild] (sound/engine 1.1 and 12.5). */
     @Synchronized
-    fun restart(click: Boolean = false) {
+    fun restart(click: Boolean = false, rebuild: () -> Unit = {}) {
         stopAll()
+        rebuild()
         backend.restart()
         reload()
         if (click) play(SoundInstance.ui(SoundInstance.CLICK))

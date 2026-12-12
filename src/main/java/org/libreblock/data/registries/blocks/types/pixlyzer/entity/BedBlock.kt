@@ -21,7 +21,6 @@ import org.libreblock.data.registries.registries.Registries
 
 open class BedBlock(identifier: ResourceLocation, registries: Registries, data: Map<String, Any>) : PixLyzerBlockWithEntity<BlockEntity>(identifier, registries, data), BouncingHandler {
     override val bounceStrength: Double get() = 0.66f.toDouble()
-    override val restitution: Double get() = 0.75
 
     companion object : PixLyzerBlockFactory<BedBlock> {
 

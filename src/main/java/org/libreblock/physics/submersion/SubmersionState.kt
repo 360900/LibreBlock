@@ -322,7 +322,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     }
 
     override fun tick() {
-        if (physics.deferInsideBlocks) return updateLocal()
+        if (physics.localFluids) return updateLocal()
         update()
         updateWaterSubmersion()
     }

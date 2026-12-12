@@ -93,6 +93,7 @@ class RenderContext(
                 reloadFonts()
                 tints.reload()
             }
+            session?.world?.audio?.reload()
         },
     )
     val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay

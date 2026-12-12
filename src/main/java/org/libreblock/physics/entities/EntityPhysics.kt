@@ -295,6 +295,10 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     }
 
     open val deferInsideBlocks: Boolean get() = false
+
+    /** Whether the fluid update is the local player's (physics/movement 39a and 49). */
+    open val localFluids: Boolean get() = deferInsideBlocks
+
     var verticalCollision = false
         private set
     var minorHorizontalCollision = false
@@ -448,6 +452,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     }
 
     fun checkBlockCollisions() {
+        if (deferInsideBlocks) return
         val aabb = this.aabb ?: return
         val burning = InsideBlocksPhysics.BurningStep(entity)
         for ((position, state) in WorldIterator(aabb.innerPositions(AABBIterator.IterationOrder.NATURAL), entity.session.world, positionInfo.chunk)) {

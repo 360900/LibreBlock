@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -59,6 +60,7 @@ class AudioPlayer(
 
     @Volatile
     private var running = true
+    private val reloadListener = ::reload
 
     fun cacheStats(): Pair<Int, Long> = backend.cacheStats()
 
@@ -91,11 +93,19 @@ class AudioPlayer(
         }
 
         DefaultAudioBehavior.register(session, rendering.context.events)
+        PackService.reloadListeners += reloadListener
 
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL loaded!" }
         initialized = true
         session.world.audio = this
         latch.dec()
+    }
+
+    /** Resource reload: rebuilds the definitions and restarts the engine (sound/engine 1.1, 1.6 and 12.5). */
+    override fun reload() {
+        if (!initialized || !running) return
+        engine.restart { definitions.load(session.assets) }
+        backend.preload(definitions.preload())
     }
 
     override fun tick() = engine.clientTick(credits, false)
@@ -150,6 +160,7 @@ class AudioPlayer(
     }
 
     fun exit() {
+        PackService.reloadListeners -= reloadListener
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Unloading OpenAL..." }
         queue.clear()
         backend.shutdown()
