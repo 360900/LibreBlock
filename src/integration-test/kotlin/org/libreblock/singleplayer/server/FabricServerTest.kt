@@ -17,6 +17,7 @@ import org.libreblock.singleplayer.PortAllocator
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerStartException
+import org.libreblock.singleplayer.runtime.InstalledLibrary
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeAsset
 import org.libreblock.singleplayer.runtime.RuntimeManifest
@@ -47,12 +48,18 @@ class FabricServerTest {
             gameVersion = "26.4",
             java = 25,
             server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
-            fabric = RuntimeManifest.Fabric("0.20.1", "1.1.2", RuntimeAsset("launcher.jar", "https://example.org/launcher.jar")),
+            fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
         )
+        val unpacked = runtimes.resolve("server/26.4/unpacked")
+        Files.createDirectories(unpacked.resolve("libraries/com/example"))
+        Files.writeString(unpacked.resolve("libraries/com/example/lib.jar"), "game library")
+        Files.createDirectories(unpacked.resolve("versions/26.4"))
+        Files.writeString(unpacked.resolve("versions/26.4/server-26.4.jar"), "game")
         runtime = InstalledRuntime(
             manifest,
             Files.writeString(runtimes.resolve("server.jar"), "server"),
-            Files.writeString(runtimes.resolve("launcher.jar"), "launcher"),
+            unpacked,
+            listOf(InstalledLibrary("net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar", Files.writeString(runtimes.resolve("loader.jar"), "loader"))),
             listOf(Files.writeString(runtimes.resolve("lithium.jar"), "lithium")),
         )
     }
@@ -68,7 +75,7 @@ class FabricServerTest {
         root.resolve("world"),
         ServerConfig(port = port, managementPort = PortAllocator.allocate(excluded = setOf(port)), player = "Player", allowCommands = allowCommands),
         runtime,
-        command(*options),
+        command = command(*options),
         readyTimeout = 30.seconds,
     )
 
@@ -84,6 +91,8 @@ class FabricServerTest {
     fun `prepares the world folder, waits for the ready line and stops on stdin`() {
         val server = server()
         val directory = root.resolve("world")
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve(ServerFiles.LEFTOVERS), "[old]")
         try {
             server.start()
 
@@ -94,6 +103,11 @@ class FabricServerTest {
             assertTrue(Files.readString(directory.resolve("ops.json")).contains("\"level\" : 4"))
             assertEquals("lithium", Files.readString(directory.resolve("mods/lithium.jar")))
             assertEquals("server", Files.readString(directory.resolve(".fabric/server/26.4-server.jar")))
+            assertTrue(Files.isSameFile(runtime.unpacked.resolve("libraries/com/example/lib.jar"), directory.resolve("libraries/com/example/lib.jar")))
+            assertTrue(Files.isSameFile(runtime.unpacked.resolve("versions/26.4/server-26.4.jar"), directory.resolve("versions/26.4/server-26.4.jar")))
+            assertTrue(Files.isSameFile(runtime.libraries.single().file, directory.resolve("libraries/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar")))
+            assertFalse(Files.exists(directory.resolve(ServerFiles.LEFTOVERS)))
+            assertEquals(null, server.management)
             Socket().use { it.connect(InetSocketAddress("127.0.0.1", server.port), 1000) }
             assertTrue(server.logTail.any { it.contains("Done (") })
 
@@ -156,7 +170,7 @@ class FabricServerTest {
             root.resolve("world"),
             ServerConfig(port = port, managementPort = PortAllocator.allocate(excluded = setOf(port)), player = "Player"),
             runtime,
-            command("--silent"),
+            command = command("--silent"),
             readyTimeout = 500.milliseconds,
         )
         try {
@@ -170,9 +184,40 @@ class FabricServerTest {
         assertFalse(server.isAlive)
     }
 
-    fun `builds the launcher command with the client's java`() {
-        val command = FabricServer.command(Path.of("/runtimes/fabric/launcher.jar"), Path.of("/java/bin/java"))
+    fun `starts and stops through the management api`() {
+        val server = server(options = arrayOf("--management"))
+        try {
+            server.start()
 
-        assertEquals(listOf("/java/bin/java", FabricServer.MAX_MEMORY, "-jar", "/runtimes/fabric/launcher.jar", "nogui"), command)
+            assertTrue(server.management!!.client.isOpen)
+            assertTrue(server.management!!.status().started)
+
+            server.stop()
+
+            assertFalse(server.isAlive)
+            assertEquals(0, server.exitCode)
+            assertTrue(server.logTail.any { it.contains("Management minecraft:server/stop") })
+            assertFalse(server.logTail.any { it.contains("Console: ") })
+        } finally {
+            server.close()
+        }
+    }
+
+    fun `falls back to the console when the api refuses the secret`() {
+        val server = server(options = arrayOf("--management=reject"))
+        try {
+            server.start()
+
+            assertEquals(null, server.management)
+            server.console("say hello")
+            server.stop()
+
+            assertFalse(server.isAlive)
+            assertTrue(server.logTail.any { it.contains("Console: say hello") })
+            assertTrue(server.logTail.any { it.contains("Stopping the server") })
+            assertFalse(server.logTail.any { it.contains("Management minecraft:server/stop") })
+        } finally {
+            server.close()
+        }
     }
 }

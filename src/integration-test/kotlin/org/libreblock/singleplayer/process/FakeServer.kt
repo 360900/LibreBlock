@@ -21,8 +21,11 @@ import java.nio.file.Path
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
-/** Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop". */
+/** Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API. */
 object FakeServer {
+    @Volatile
+    private var started = false
+
     @JvmStatic
     fun main(args: Array<String>) {
         val options = args.toSet()
@@ -41,6 +44,8 @@ object FakeServer {
             Files.writeString(Path.of("world/level.dat"), "fake level")
         }
 
+        val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject") }
+
         val socket = try {
             ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
         } catch (error: IOException) {
@@ -51,7 +56,11 @@ object FakeServer {
             while (true) socket.accept().close()
         }
 
-        if ("--silent" !in options) println("[00:00:01] [Server thread/INFO]: Done (0.100s)! For help, type \"help\"")
+        if ("--silent" !in options) {
+            println("[00:00:01] [Server thread/INFO]: Done (0.100s)! For help, type \"help\"")
+            started = true
+            management?.push("""{"jsonrpc":"2.0","method":"minecraft:notification/server/started"}""")
+        }
 
         crashAfter?.let {
             thread(isDaemon = true) {
@@ -70,7 +79,10 @@ object FakeServer {
 
         while (true) {
             val line = readlnOrNull() ?: break
-            if (line.trim() != "stop") continue
+            if (line.trim() != "stop") {
+                println("Console: $line")
+                continue
+            }
             if ("--ignore-stop" in options) {
                 println("Ignoring stop")
                 continue
@@ -79,6 +91,32 @@ object FakeServer {
             exitProcess(0)
         }
         Thread.sleep(Long.MAX_VALUE)
+    }
+
+    private fun management(reject: Boolean): FakeManagement {
+        val properties = properties()
+        val port = properties["management-server-port"]!!.toInt()
+        println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
+        val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, output ->
+            fun answer(result: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":$result}""")
+            when (method) {
+                "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
+                "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
+                "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
+                "minecraft:gamerules/update" -> answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
+                "minecraft:server/save" -> answer("true")
+                "minecraft:server/stop" -> {
+                    answer("true")
+                    for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")
+                    println("[00:00:03] [Server thread/INFO]: Stopping the server")
+                    exitProcess(0)
+                }
+
+                else -> FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32601,"message":"Method not found"}}""")
+            }
+        }
+        println("[00:00:01] [main/INFO]: Json-RPC Management connection listening on 127.0.0.1:$port")
+        return management
     }
 
     private fun properties(): Map<String, String> {

@@ -1,0 +1,30 @@
+{
+  "id": "fabric-loader-0.20.1-26.4",
+  "inheritsFrom": "26.4",
+  "releaseTime": "2026-12-12T16:04:41+0000",
+  "time": "2026-12-12T16:04:41+0000",
+  "type": "release",
+  "mainClass": "net.fabricmc.loader.impl.launch.knot.KnotServer",
+  "arguments": {
+    "game": [],
+    "jvm": [
+      "-XX:+UnlockDiagnosticVMOptions",
+      "-XX:-UseBASE64Intrinsics"
+    ]
+  },
+  "libraries": [
+    {
+      "name": "org.ow2.asm:asm:9.10.1",
+      "url": "{{base}}/maven/",
+      "md5": "9cb72080438acf27f2607002e1444a7b",
+      "sha1": "{{asm_sha1}}",
+      "sha256": "{{asm_sha256}}",
+      "sha512": "{{asm_sha512}}",
+      "size": {{asm_size}}
+    },
+    {
+      "name": "net.fabricmc:fabric-loader:0.20.1",
+      "url": "{{base}}/maven/"
+    }
+  ]
+}

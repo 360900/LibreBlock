@@ -17,6 +17,7 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.singleplayer.process.DownloadLock
+import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
 import java.io.OutputStream
@@ -26,27 +27,68 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.DigestInputStream
+import java.util.concurrent.TimeUnit
 
 data class InstalledRuntime(
     val manifest: RuntimeManifest,
     val server: Path,
-    val launcher: Path,
+    val unpacked: Path,
+    val libraries: List<InstalledLibrary>,
     val mods: List<Path>,
 )
+
+/** A launch classpath entry: the shared [file] and its [path] below a world's `libraries/`. */
+data class InstalledLibrary(
+    val path: String,
+    val file: Path,
+)
+
+fun interface ServerUnpacker {
+    /** Lets the server jar unpack its libraries and the game into `libraries/` and `versions/` of [target]. */
+    fun unpack(server: Path, target: Path)
+}
 
 class RuntimeInstaller(
     private val root: Path = RunConfiguration.home / "singleplayer",
     private val http: RuntimeHttp = RuntimeHttp(),
+    private val unpacker: ServerUnpacker = BundledServerUnpacker,
 ) {
     fun install(manifest: RuntimeManifest, progress: (String) -> Unit = {}): InstalledRuntime {
         val server = install(manifest.server, "server", manifest.gameVersion, progress)
-        val launcher = install(manifest.fabric.launcher, "fabric", manifest.fabric.loader, progress) { FabricSource.verifyLauncher(it, manifest.gameVersion, manifest.fabric.loader) }
+        val libraries = manifest.fabric.libraries.map { InstalledLibrary(it.path, install(it.file, root / "runtimes" / LIBRARIES / it.path.substringBeforeLast('/'), progress)) }
         val mods = manifest.mods.map { install(it.file, it.project, it.version, progress) }
-        return InstalledRuntime(manifest, server, launcher, mods)
+        val unpacked = unpack(server, manifest, progress)
+        return InstalledRuntime(manifest, server, unpacked, libraries, mods)
     }
 
-    fun install(asset: RuntimeAsset, component: String, version: String, progress: (String) -> Unit = {}, check: (Path) -> Unit = {}): Path {
-        val directory = root / "runtimes" / directoryName(component) / directoryName(version)
+    /** Unpacks the server once into the shared runtime folder; worlds hard-link its files. */
+    fun unpack(server: Path, manifest: RuntimeManifest, progress: (String) -> Unit = {}): Path {
+        val directory = root / "runtimes" / "server" / directoryName(manifest.gameVersion) / UNPACKED
+        val marker = directory / ".complete"
+        val expected = manifest.server.hash ?: digest(server, HashTypes.SHA256)
+        if (unpacked(marker, expected)) return directory
+        Files.createDirectories(directory.parent)
+        DownloadLock.acquire(directory.resolveSibling(".$UNPACKED.lock")).use {
+            if (unpacked(marker, expected)) return directory
+            progress("Unpacking the server")
+            directory.toFile().deleteRecursively()
+            Files.createDirectories(directory)
+            unpacker.unpack(server, directory)
+            if (!Files.isDirectory(directory / LIBRARIES) || !Files.isDirectory(directory / "versions")) throw RuntimeVerificationException("The server did not unpack its libraries")
+            Files.writeString(marker, expected)
+        }
+        return directory
+    }
+
+    private fun unpacked(marker: Path, expected: String) = try {
+        Files.readString(marker).trim() == expected
+    } catch (_: IOException) {
+        false
+    }
+
+    fun install(asset: RuntimeAsset, component: String, version: String, progress: (String) -> Unit = {}): Path = install(asset, root / "runtimes" / directoryName(component) / directoryName(version), progress)
+
+    fun install(asset: RuntimeAsset, directory: Path, progress: (String) -> Unit = {}): Path {
         val file = directory / asset.name
         if (verified(file, asset)) return file
 
@@ -58,10 +100,7 @@ class RuntimeInstaller(
             progress("Downloading ${asset.name}")
             val part = directory / "${asset.name}.part"
             try {
-                val digest = http.download(URI.create(asset.url), part, asset.hashType ?: HashTypes.SHA256) {
-                    verify(asset, part, it)
-                    check(part)
-                }
+                val digest = http.download(URI.create(asset.url), part, asset.hashType ?: HashTypes.SHA256) { verify(asset, part, it) }
                 if (asset.hash == null) Files.writeString(marker(file), digest)
                 move(part, file)
                 return file
@@ -94,6 +133,8 @@ class RuntimeInstaller(
     private fun marker(file: Path): Path = file.resolveSibling("${file.fileName}.sha256")
 
     companion object {
+        const val LIBRARIES = "libraries"
+        private const val UNPACKED = "unpacked"
         private val INVALID = Regex("[^A-Za-z0-9._+-]")
 
         fun directoryName(value: String): String = value.replace(INVALID, "_").takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "_"
@@ -103,5 +144,22 @@ class RuntimeInstaller(
             DigestInputStream(Files.newInputStream(file), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
             return digest.digest().toHex()
         }
+    }
+}
+
+object BundledServerUnpacker : ServerUnpacker {
+    private const val TIMEOUT_MINUTES = 5L
+
+    override fun unpack(server: Path, target: Path) {
+        val process = ProcessBuilder(FabricServer.java().toString(), "-Xmx512M", "-jar", server.toAbsolutePath().toString(), "--help")
+            .directory(target.toFile())
+            .redirectErrorStream(true)
+            .redirectOutput((target / "unpack.log").toFile())
+            .start()
+        if (!process.waitFor(TIMEOUT_MINUTES, TimeUnit.MINUTES)) {
+            process.destroyForcibly()
+            throw RuntimeVerificationException("Unpacking the server took longer than $TIMEOUT_MINUTES minutes")
+        }
+        if (process.exitValue() != 0) throw RuntimeVerificationException("Unpacking the server failed with exit code ${process.exitValue()}")
     }
 }

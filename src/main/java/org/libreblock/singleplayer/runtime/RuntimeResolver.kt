@@ -29,10 +29,24 @@ class RuntimeResolver(
         val release = GameServerSource.release(http.text(URI.create(version.url), version.hash))
         val loader = FabricSource.newestLoader(http.text(FabricSource.loaders(fabricMeta, gameVersion)))
             ?: throw RuntimeDownloadException("Fabric Loader has no stable release for $gameVersion")
-        val installer = FabricSource.newestInstaller(http.text(FabricSource.installers(fabricMeta)))
-            ?: throw RuntimeDownloadException("The Fabric installer has no stable release")
+        val fabric = FabricSource.profile(http.text(FabricSource.profile(fabricMeta, gameVersion, loader)), loader)
+        val (mods, missing) = mods(gameVersion, projects)
 
+        return RuntimeManifest(
+            gameVersion = gameVersion,
+            java = release.java,
+            server = release.server,
+            fabric = fabric,
+            mods = mods,
+            missing = missing,
+            checked = clock(),
+        )
+    }
+
+    /** The newest release of each project with its required dependencies, and the projects that have none for [gameVersion]. */
+    fun mods(gameVersion: String, projects: List<String>, known: Collection<RuntimeManifest.Mod> = emptyList()): Pair<List<RuntimeManifest.Mod>, List<String>> {
         val mods = LinkedHashMap<String, RuntimeManifest.Mod>()
+        known.forEach { mods[it.id] = it }
         val missing = mutableListOf<String>()
         for (project in projects) {
             val root = ModrinthSource.select(http.text(ModrinthSource.versions(modrinth, project, gameVersion)), gameVersion)
@@ -45,16 +59,7 @@ class RuntimeResolver(
                 mods.getOrPut(mod.project) { RuntimeManifest.Mod(if (index == 0) project else mod.project, mod.number, mod.file, mod.project) }
             }
         }
-
-        return RuntimeManifest(
-            gameVersion = gameVersion,
-            java = release.java,
-            server = release.server,
-            fabric = RuntimeManifest.Fabric(loader, installer, FabricSource.launcher(fabricMeta, gameVersion, loader, installer)),
-            mods = mods.values.toList(),
-            missing = missing,
-            checked = clock(),
-        )
+        return mods.values.toList() to missing
     }
 
     private fun closure(root: ModrinthVersion, game: String): List<ModrinthVersion>? {

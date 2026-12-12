@@ -18,6 +18,7 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerMemory
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -41,12 +42,24 @@ class FabricRuntime(
 
     override fun resolve(gameVersion: String): RuntimeManifest {
         val installed = RuntimeManifest.load(root, gameVersion)
-        if (installed != null && (!updates() || clock() - installed.checked in 0 until DAY)) return installed
+        if (installed != null && (!updates() || clock() - installed.checked in 0 until DAY)) return recheck(installed)
         return try {
             resolver.resolve(gameVersion)
         } catch (error: Exception) {
             if (installed == null) throw error
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: runtime update check failed, keeping ${installed.serverVersion}: ${error.message}" }
+            installed
+        }
+    }
+
+    /** Looks again for the mods that had no release for the game version; offline the installed runtime stays. */
+    private fun recheck(installed: RuntimeManifest): RuntimeManifest {
+        if (installed.missing.isEmpty()) return installed
+        return try {
+            val (mods, missing) = resolver.mods(installed.gameVersion, installed.missing, installed.mods)
+            if (missing == installed.missing) installed else installed.copy(mods = mods, missing = missing)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { "Singleplayer: could not check ${installed.missing.joinToString()} again: ${error.message}" }
             installed
         }
     }
@@ -67,7 +80,7 @@ class FabricRuntime(
         return runtime
     }
 
-    override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = FabricServer(directory, config, runtime)
+    override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = FabricServer(directory, config, runtime, ServerMemory.heap())
 
     private companion object {
         const val DAY = 24L * 60 * 60 * 1000

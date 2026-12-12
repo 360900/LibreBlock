@@ -13,11 +13,12 @@
 
 package org.libreblock.singleplayer.server
 
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.JsonNodeFactory
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
-import org.libreblock.util.json.Jackson
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -30,6 +31,7 @@ object ServerFiles {
     const val OPERATORS = "ops.json"
     const val MODS = "mods"
     const val MANAGED_MODS = ".libreblock-managed"
+    const val LEFTOVERS = "pumpkin.toml"
 
     fun eula(directory: Path) = write(directory.resolve(EULA), "eula=true\n")
 
@@ -44,28 +46,48 @@ object ServerFiles {
         write(file, merged.joinToString("\n", postfix = "\n"))
     }
 
+    /** Reads `server.properties` as the server does: UTF-8, ISO-8859-1 when not valid UTF-8 (statement 1). */
     fun read(directory: Path): Map<String, String> {
         val file = directory.resolve(PROPERTIES)
         if (!Files.isRegularFile(file)) return emptyMap()
+        val bytes = Files.readAllBytes(file)
+        val text = try {
+            UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: CharacterCodingException) {
+            String(bytes, ISO_8859_1)
+        }
         val properties = java.util.Properties()
-        Files.newBufferedReader(file, UTF_8).use { properties.load(it) }
+        properties.load(text.reader())
         return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
     }
 
+    /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read. */
     fun operators(directory: Path, player: String, operator: Boolean) {
         val file = directory.resolve(OPERATORS)
-        val uuid = ResolvableProfile.offline(player).toString()
+        val uuid = ResolvableProfile.offline(player)
         val existing = try {
-            Jackson.MAPPER.readTree(file.toFile()) as? ArrayNode
+            OperatorFile.read(Files.readString(file))
         } catch (_: IOException) {
-            null
+            emptyList()
         }
-        val entries = JsonNodeFactory.instance.arrayNode()
-        existing?.filter { it["uuid"]?.asText() != uuid }?.forEach { entries.add(it) }
-        if (operator) {
-            entries.addObject().put("uuid", uuid).put("name", player).put("level", 4).put("bypassesPlayerLimit", false)
+        val entries = existing.filter { it.uuid != uuid }.toMutableList()
+        if (operator) entries += OperatorEntry(uuid, player, 4, false)
+        write(file, OperatorFile.write(entries))
+    }
+
+    fun cleanup(directory: Path) {
+        Files.deleteIfExists(directory.resolve(LEFTOVERS))
+    }
+
+    /** Hard-links every file below [source] into the same place below [target]. */
+    fun linkTree(source: Path, target: Path) {
+        if (!Files.isDirectory(source)) return
+        Files.walk(source).use { files ->
+            for (file in files) {
+                if (!Files.isRegularFile(file)) continue
+                link(file, target.resolve(source.relativize(file).toString()))
+            }
         }
-        write(file, Jackson.MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(entries) + "\n")
     }
 
     fun mods(directory: Path, mods: List<Path>) {

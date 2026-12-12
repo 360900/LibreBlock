@@ -15,6 +15,8 @@ package org.libreblock.singleplayer
 
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.singleplayer.management.TypedGameRule
 import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.ServerHandle
@@ -23,6 +25,7 @@ import org.libreblock.singleplayer.runtime.RuntimeAsset
 import org.libreblock.singleplayer.runtime.RuntimeManifest
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerFiles
 import org.testng.Assert.assertEquals
@@ -38,6 +41,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.zip.GZIPOutputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -140,6 +144,93 @@ class SingleplayerManagerTest {
         assertTrue(runtime.server!!.logTail.any { it.contains("Stopping the server") })
         assertTrue(StaleProcesses.read(store.directory(world)).isEmpty())
         WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `copies the save's game mode and difficulty into the properties and the world list`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Saved", gameMode = "Creative", difficulty = "Peaceful", seed = "42"))
+        val level = Files.createDirectories(store.directory(world).resolve(ServerConfig.WORLD))
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("GameType" to 2, "difficulty_settings" to mapOf("difficulty" to "hard", "hardcore" to 0.toByte(), "locked" to 1.toByte()))), false, true)
+        GZIPOutputStream(Files.newOutputStream(LevelData.file(level))).use { it.write(buffer.toArray()) }
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+
+            val properties = ServerFiles.read(store.directory(world))
+            assertEquals("adventure", properties["gamemode"])
+            assertEquals("hard", properties["difficulty"])
+            assertNull(properties["level-seed"])
+            assertNull(properties["level-name"])
+            assertEquals("Adventure", world.gameMode)
+            assertEquals("Hard", world.difficulty)
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `writes the creation values on the first start`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "New", gameMode = "Creative", difficulty = "Peaceful", hardcore = true))
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+
+            val properties = ServerFiles.read(store.directory(world))
+            assertEquals("creative", properties["gamemode"])
+            assertEquals("peaceful", properties["difficulty"])
+            assertEquals("New", properties["level-name"])
+            assertEquals("true", properties["hardcore"])
+        } finally {
+            manager.stop()
+        }
+    }
+
+    fun `changes difficulty and game rules through the api`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Api"))
+        val runtime = TestRuntime { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.difficulty("hard")
+            manager.gameRule("keep_inventory", true)
+            manager.save()
+
+            assertEquals(listOf(TypedGameRule("minecraft:keep_inventory", true, "boolean")), manager.gameRules())
+            val log = runtime.server!!.logTail
+            assertTrue(log.any { it.contains("""Management minecraft:serversettings/difficulty/set {"difficulty":"hard"}""") })
+            assertTrue(log.any { it.contains("""Management minecraft:gamerules/update {"gamerule":{"key":"keep_inventory","value":true}}""") })
+            assertTrue(log.any { it.contains("""Management minecraft:server/save {"flush":true}""") })
+        } finally {
+            manager.stop()
+        }
+        assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:server/stop") })
+        assertFalse(alive(runtime.server!!.pid))
+    }
+
+    fun `uses the console without the api`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Console"))
+        val runtime = TestRuntime { fake("--management=reject") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.difficulty("easy")
+            manager.gameRule("random_tick_speed", 7)
+            manager.save()
+
+            assertNull(manager.gameRules())
+            assertTrue(await { runtime.server!!.logTail.any { it.contains("Console: save-all flush") } })
+            val log = runtime.server!!.logTail
+            assertTrue(log.any { it.contains("Console: difficulty easy") })
+            assertTrue(log.any { it.contains("Console: gamerule random_tick_speed 7") })
+        } finally {
+            manager.stop()
+        }
+        assertTrue(runtime.server!!.logTail.any { it.contains("Stopping the server") })
     }
 
     fun `uses new ports and secrets for every start`() {
@@ -357,7 +448,7 @@ class SingleplayerManagerTest {
                 gameVersion = gameVersion,
                 java = 25,
                 server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
-                fabric = RuntimeManifest.Fabric("0.20.1", "1.1.2", RuntimeAsset("launcher.jar", "https://example.org/launcher.jar")),
+                fabric = RuntimeManifest.Fabric("0.20.1", "net.fabricmc.loader.impl.launch.knot.KnotServer"),
             )
         }
 
@@ -366,13 +457,13 @@ class SingleplayerManagerTest {
             installFailure?.let { throw it }
             progress("Downloading server.jar")
             val directory = Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "libreblock-test-runtime"))
-            return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.writeString(directory.resolve("launcher.jar"), "launcher"), emptyList())
+            return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.createDirectories(directory.resolve("unpacked")), emptyList(), emptyList())
         }
 
         override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
             attempts++
             this.config = config
-            return FabricServer(directory, config, runtime, command(), readyTimeout = 30.seconds).also { server = it }
+            return FabricServer(directory, config, runtime, command = command(), readyTimeout = 30.seconds).also { server = it }
         }
     }
 }

@@ -13,12 +13,23 @@
 
 package org.libreblock.singleplayer.server
 
+import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.singleplayer.management.ManagementClient
+import org.libreblock.singleplayer.management.ManagementMessage
+import org.libreblock.singleplayer.management.ManagementSchema.Notification
+import org.libreblock.singleplayer.management.ServerManagement
 import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
+import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.runtime.InstalledRuntime
+import org.libreblock.singleplayer.runtime.RuntimeInstaller
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.io.File
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -27,10 +38,27 @@ class FabricServer(
     val directory: Path,
     val config: ServerConfig,
     val runtime: InstalledRuntime,
-    command: List<String> = command(runtime.launcher),
+    memory: Int = ServerMemory.heap(0),
+    command: List<String> = command(runtime, config, memory),
     readyTimeout: Duration = 5.minutes,
 ) : ServerHandle {
-    private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout)
+    private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout, onLine = ::line)
+
+    @Volatile
+    private var listening: Int? = null
+
+    @Volatile
+    private var started = false
+
+    @Volatile
+    private var progress: (String) -> Unit = {}
+
+    @Volatile
+    private var upgradeFailure: String? = null
+
+    @Volatile
+    override var management: ServerManagement? = null
+        private set
 
     override val port: Int get() = config.port
     override val pid: Long get() = process.pid
@@ -41,34 +69,128 @@ class FabricServer(
     override val logTail: List<String> get() = process.logTail
 
     fun prepare() {
+        ServerFiles.cleanup(directory)
         ServerFiles.eula(directory)
         ServerFiles.properties(directory, config.properties())
         ServerFiles.operators(directory, config.player, config.allowCommands)
         ServerFiles.mods(directory, runtime.mods)
-        ServerFiles.link(runtime.server, directory.resolve(".fabric").resolve("server").resolve("${runtime.manifest.gameVersion}-server.jar"))
+        val libraries = directory.resolve(RuntimeInstaller.LIBRARIES)
+        ServerFiles.linkTree(runtime.unpacked.resolve(RuntimeInstaller.LIBRARIES), libraries)
+        ServerFiles.linkTree(runtime.unpacked.resolve(VERSIONS), directory.resolve(VERSIONS))
+        for (library in runtime.libraries) ServerFiles.link(library.file, libraries.resolve(library.path))
+        ServerFiles.link(runtime.server, directory.resolve(gameJar(runtime)))
     }
 
-    override fun start() {
+    /** Starts the server; ready at `server/started` through the management API, or at the console's ready line without it (statements 7 and 8). */
+    override fun start(progress: (String) -> Unit) {
+        this.progress = progress
         prepare()
-        process.start()
+        process.start(await = false)
+        process.await { listening != null || process.isReady }
+        val management = listening?.let { connect(it) }
+        this.management = management
+        if (management == null) return process.awaitReady()
+        try {
+            awaitStarted(management)
+        } catch (failure: ServerStartException) {
+            val reason = upgradeFailure ?: throw failure
+            throw ServerStartException(failure.server, failure.exitCode, failure.logTail, "could not upgrade the world: $reason", failure)
+        }
     }
+
+    private fun awaitStarted(management: ServerManagement) {
+        var next = 0L
+        process.await {
+            if (started) return@await true
+            if (!management.client.isOpen) return@await process.isReady
+            if (System.nanoTime() - next >= 0) {
+                next = System.nanoTime() + STATUS_POLL_NANOS
+                started = try {
+                    management.status().started
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            started
+        }
+    }
+
+    private fun connect(port: Int): ServerManagement? = try {
+        ServerManagement(ManagementClient.connect(ServerConfig.HOST, port, config.managementSecret, notifications = ::notification))
+    } catch (error: Exception) {
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: management API unavailable, using the console: ${error.message}" }
+        null
+    }
+
+    private fun line(line: String) {
+        if (listening != null) return
+        listening(line, ServerConfig.HOST)?.let { listening = it }
+    }
+
+    private fun notification(notification: ManagementMessage.Notification) {
+        when (Notification[notification.name]) {
+            Notification.SERVER_STARTED -> started = true
+            Notification.WORLD_UPGRADE_STARTED -> progress("Upgrading the world")
+            Notification.WORLD_UPGRADE_PROGRESS -> progress("Upgrading the world: ${upgrade(notification.params?.asDouble() ?: 0.0)}")
+            Notification.WORLD_UPGRADE_FINISHED -> progress("Loading the world")
+            Notification.WORLD_UPGRADE_FAILED -> upgradeFailure = notification.params?.asText()
+            else -> Unit
+        }
+    }
+
+    override fun console(line: String) = process.writeLine(line)
 
     override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout)
 
+    /** Stops through `server/stop`, or with `stop` on the console when the API fails (statement 44, 65). */
     override fun stop(graceful: Duration, terminate: Duration, force: Duration) {
-        process.stop(ServerProcess.STOP, graceful, terminate, force)
+        val management = management
+        val requested = management != null && try {
+            management.stop()
+        } catch (error: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: server/stop failed, using the console: ${error.message}" }
+            false
+        }
+        process.stop(if (requested) null else ServerProcess.STOP, graceful, terminate, force)
+        management?.let { ignoreAll { it.close() } }
     }
 
     override fun close() {
+        management?.let { ignoreAll { it.close() } }
         process.close()
     }
 
     companion object {
         const val NAME = "server"
-        const val MAX_MEMORY = "-Xmx2G"
+        const val VERSIONS = "versions"
+        const val LISTENING = "Json-RPC Management connection listening on "
+
+        private const val STATUS_POLL_NANOS = 250_000_000L
 
         fun java(): Path = Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java")
 
-        fun command(launcher: Path, java: Path = java()): List<String> = listOf(java.toString(), MAX_MEMORY, "-jar", launcher.toString(), "nogui")
+        fun gameJar(runtime: InstalledRuntime) = ".fabric/server/${runtime.manifest.gameVersion}-server.jar"
+
+        /** The port of the confirmation line of statement 7 item 2 when it names [host]. */
+        fun listening(line: String, host: String): Int? {
+            val index = line.indexOf(LISTENING)
+            if (index < 0) return null
+            val address = line.substring(index + LISTENING.length).trim()
+            if (address.substringBeforeLast(':') != host) return null
+            return address.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65535 }
+        }
+
+        fun upgrade(progress: Double): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
+
+        fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java()): List<String> = buildList {
+            add(java.toString())
+            add("-Xmx${memory}M")
+            addAll(runtime.manifest.fabric.jvm)
+            add("-Dfabric.gameJarPath=${gameJar(runtime)}")
+            add("-cp")
+            add(runtime.libraries.joinToString(File.pathSeparator) { "${RuntimeInstaller.LIBRARIES}/${it.path}" })
+            add(runtime.manifest.fabric.mainClass)
+            addAll(config.arguments())
+        }
     }
 }

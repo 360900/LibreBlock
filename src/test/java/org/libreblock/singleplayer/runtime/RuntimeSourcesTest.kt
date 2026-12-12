@@ -16,7 +16,6 @@ package org.libreblock.singleplayer.runtime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.util.HashTypes
-import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -64,40 +63,31 @@ class RuntimeSourcesTest {
     }
 
     @Test
-    fun `picks the newest stable fabric loader and installer`() {
+    fun `picks the newest stable fabric loader`() {
         assertEquals("0.20.1", FabricSource.newestLoader(text("fabric_loader.json")))
-        assertEquals("1.1.2", FabricSource.newestInstaller(text("fabric_installer.json")))
         assertNull(FabricSource.newestLoader("[]"))
-        assertNull(FabricSource.newestInstaller("""[{"version":"1.2.0-beta.1","stable":false}]"""))
     }
 
     @Test
-    fun `builds the fabric server jar endpoint`() {
-        val launcher = FabricSource.launcher("https://meta.fabricmc.net", "26.4", "0.20.1", "1.1.2")
+    fun `builds the launch classpath from the fabric profile and its published hashes`() {
+        val sha512 = "e".repeat(128)
+        val profile = FabricSource.profile(text("fabric_profile.json", mapOf("asm_sha1" to "a".repeat(40), "asm_sha256" to "b".repeat(64), "asm_sha512" to sha512, "asm_size" to "126151")), "0.20.1")
 
-        assertEquals("https://meta.fabricmc.net/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar", launcher.url)
-        assertEquals("fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar", launcher.name)
-        assertNull(launcher.hash)
+        assertEquals("https://meta.fabricmc.net/v2/versions/loader/26.4/0.20.1/server/json", FabricSource.profile("https://meta.fabricmc.net", "26.4", "0.20.1").toString())
         assertEquals("https://meta.fabricmc.net/v2/versions/loader/26.4", FabricSource.loaders("https://meta.fabricmc.net", "26.4").toString())
-        assertEquals("https://meta.fabricmc.net/v2/versions/installer", FabricSource.installers("https://meta.fabricmc.net").toString())
-    }
-
-    @Test
-    fun `verifies the launcher's install properties`() {
-        val jar = Files.createTempFile("libreblock-launcher", ".jar")
-        try {
-            Files.write(jar, FixtureServer.launcherJar())
-            FabricSource.verifyLauncher(jar, "26.4", "0.20.1")
-
-            assertFailsWith<RuntimeVerificationException> { FabricSource.verifyLauncher(jar, "26.3", "0.20.1") }
-            assertFailsWith<RuntimeVerificationException> { FabricSource.verifyLauncher(jar, "26.4", "0.20.0") }
-            Files.write(jar, FixtureServer.launcherJar(mainClass = false))
-            assertFailsWith<RuntimeVerificationException> { FabricSource.verifyLauncher(jar, "26.4", "0.20.1") }
-            Files.writeString(jar, "<html>not a jar</html>")
-            assertFailsWith<RuntimeVerificationException> { FabricSource.verifyLauncher(jar, "26.4", "0.20.1") }
-        } finally {
-            Files.deleteIfExists(jar)
-        }
+        assertEquals("0.20.1", profile.loader)
+        assertEquals("net.fabricmc.loader.impl.launch.knot.KnotServer", profile.mainClass)
+        assertEquals(listOf("-XX:+UnlockDiagnosticVMOptions", "-XX:-UseBASE64Intrinsics"), profile.jvm)
+        val (asm, loader) = profile.libraries
+        assertEquals("org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", asm.path)
+        assertEquals("${server.base}/maven/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", asm.file.url)
+        assertEquals(sha512, asm.file.hash)
+        assertEquals(126151, asm.file.size)
+        assertEquals("net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar", loader.path)
+        assertNull(loader.file.hash)
+        assertEquals("org/lwjgl/lwjgl/3.4.0/lwjgl-3.4.0-natives-linux.jar", FabricSource.profile("""{"mainClass":"x","libraries":[{"name":"org.lwjgl:lwjgl:3.4.0:natives-linux","url":"https://maven.example/"}]}""", "1").libraries.single().path)
+        assertFailsWith<RuntimeDownloadException> { FabricSource.profile("""{"mainClass":"x","libraries":[{"name":"a:..:1","url":"https://maven.example/"}]}""", "1") }
+        assertFailsWith<RuntimeDownloadException> { FabricSource.profile("""{"mainClass":"x"}""", "1") }
     }
 
     @Test

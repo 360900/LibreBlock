@@ -27,13 +27,17 @@ class ServerProcess(
     command: List<String>,
     private val ready: (String) -> Boolean = { READY in it },
     private val readyTimeout: Duration = 5.minutes,
+    private val onLine: (String) -> Unit = {},
 ) : AutoCloseable {
     private val logFile = directory.resolve("logs").resolve("$name.log")
 
     @Volatile
     var isReady = false
         private set
-    private val managed = ManagedProcess(name, command, directory, logFile, onLine = { if (!isReady && ready(it)) isReady = true })
+    private val managed = ManagedProcess(name, command, directory, logFile, onLine = {
+        if (!isReady && ready(it)) isReady = true
+        onLine(it)
+    })
 
     val pid: Long get() = managed.pid
     val isAlive: Boolean get() = managed.isAlive
@@ -43,19 +47,22 @@ class ServerProcess(
     val logPath: Path get() = logFile
     val logTail: List<String> get() = managed.lines()
 
-    fun start() {
+    fun start(await: Boolean = true) {
         Files.createDirectories(directory)
         managed.start()
-        awaitReady()
+        if (await) awaitReady()
     }
 
-    fun awaitReady() {
+    fun awaitReady() = await { isReady }
+
+    /** Waits until [condition] holds, failing when the process ends first or the ready timeout passes. */
+    fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + readyTimeout.inWholeNanoseconds
         while (System.nanoTime() < deadline) {
-            if (isReady) return
+            if (condition()) return
             if (!managed.isAlive) {
                 managed.awaitOutput()
-                if (isReady) return
+                if (condition()) return
                 throw ServerStartException(name, managed.exitCode, managed.lines(), "exited before becoming ready")
             }
             Thread.sleep(POLL_MILLIS)
@@ -69,7 +76,7 @@ class ServerProcess(
     fun awaitExit(timeout: Duration = 30.seconds): Boolean = managed.awaitExit(timeout)
 
     fun stop(
-        input: String = STOP,
+        input: String? = STOP,
         graceful: Duration = 60.seconds,
         terminate: Duration = 5.seconds,
         force: Duration = 5.seconds,

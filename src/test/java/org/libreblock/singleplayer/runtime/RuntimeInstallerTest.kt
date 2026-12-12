@@ -31,8 +31,10 @@ class RuntimeInstallerTest {
     private val server = FixtureServer()
     private lateinit var root: Path
     private val serverJar = "server jar".encodeToByteArray()
-    private val launcherJar = FixtureServer.launcherJar()
+    private val asm = "asm jar".encodeToByteArray()
+    private val loader = "loader jar".encodeToByteArray()
     private val mod = "mod jar".encodeToByteArray()
+    private val unpacks = AtomicInteger()
 
     @BeforeEach
     fun setup() {
@@ -45,19 +47,34 @@ class RuntimeInstallerTest {
         root.toFile().deleteRecursively()
     }
 
-    private fun installer() = RuntimeInstaller(root, RuntimeHttp(retryDelay = Duration.ZERO))
+    private fun installer() = RuntimeInstaller(root, RuntimeHttp(retryDelay = Duration.ZERO)) { server, target ->
+        unpacks.incrementAndGet()
+        Files.createDirectories(target / "libraries" / "com" / "example")
+        Files.write(target / "libraries" / "com" / "example" / "lib.jar", Files.readAllBytes(server))
+        Files.createDirectories(target / "versions" / "26.4")
+        Files.writeString(target / "versions" / "26.4" / "server-26.4.jar", "game")
+    }
 
-    private fun manifest(serverHash: String = FixtureServer.sha1(serverJar), modHash: String = FixtureServer.sha512(mod)) = RuntimeManifest(
+    private fun manifest(serverHash: String = FixtureServer.sha1(serverJar), modHash: String = FixtureServer.sha512(mod), asmHash: String = FixtureServer.sha512(asm)) = RuntimeManifest(
         gameVersion = "26.4",
         java = 25,
         server = RuntimeAsset("server.jar", "${server.base}/server.jar", serverHash, serverJar.size.toLong()),
-        fabric = RuntimeManifest.Fabric("0.20.1", "1.1.2", RuntimeAsset("fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar", "${server.base}/launcher.jar")),
+        fabric = RuntimeManifest.Fabric(
+            "0.20.1",
+            "net.fabricmc.loader.impl.launch.knot.KnotServer",
+            listOf("-XX:+UnlockDiagnosticVMOptions"),
+            listOf(
+                RuntimeManifest.Library("org.ow2.asm:asm:9.10.1", "org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", RuntimeAsset("asm-9.10.1.jar", "${server.base}/maven/asm.jar", asmHash, asm.size.toLong())),
+                RuntimeManifest.Library("net.fabricmc:fabric-loader:0.20.1", "net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar", RuntimeAsset("fabric-loader-0.20.1.jar", "${server.base}/maven/loader.jar")),
+            ),
+        ),
         mods = listOf(RuntimeManifest.Mod("lithium", "mc26.4-0.27.0-fabric", RuntimeAsset("lithium-fabric-0.27.0+mc26.4.jar", "${server.base}/lithium.jar", modHash, mod.size.toLong()), "gvQqBUqZ")),
     )
 
     private fun serveAll() {
         server.serve("/server.jar", serverJar)
-        server.serve("/launcher.jar", launcherJar)
+        server.serve("/maven/asm.jar", asm)
+        server.serve("/maven/loader.jar", loader)
         server.serve("/lithium.jar", mod)
     }
 
@@ -72,12 +89,22 @@ class RuntimeInstallerTest {
         val runtime = installer().install(manifest())
 
         assertEquals(root / "runtimes" / "server" / "26.4" / "server.jar", runtime.server)
-        assertEquals(root / "runtimes" / "fabric" / "0.20.1" / "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar", runtime.launcher)
+        assertEquals(
+            listOf(
+                InstalledLibrary("org/ow2/asm/asm/9.10.1/asm-9.10.1.jar", root / "runtimes" / "libraries" / "org" / "ow2" / "asm" / "asm" / "9.10.1" / "asm-9.10.1.jar"),
+                InstalledLibrary("net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar", root / "runtimes" / "libraries" / "net" / "fabricmc" / "fabric-loader" / "0.20.1" / "fabric-loader-0.20.1.jar"),
+            ),
+            runtime.libraries,
+        )
         assertEquals(listOf(root / "runtimes" / "lithium" / "mc26.4-0.27.0-fabric" / "lithium-fabric-0.27.0+mc26.4.jar"), runtime.mods)
+        assertEquals(root / "runtimes" / "server" / "26.4" / "unpacked", runtime.unpacked)
         assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
-        assertContentEquals(launcherJar, Files.readAllBytes(runtime.launcher))
+        assertContentEquals(asm, Files.readAllBytes(runtime.libraries[0].file))
+        assertContentEquals(loader, Files.readAllBytes(runtime.libraries[1].file))
         assertContentEquals(mod, Files.readAllBytes(runtime.mods.single()))
-        assertEquals(RuntimeInstaller.digest(runtime.launcher, org.libreblock.assets.util.HashTypes.SHA256), Files.readString(runtime.launcher.resolveSibling("${runtime.launcher.fileName}.sha256")))
+        assertContentEquals(serverJar, Files.readAllBytes(runtime.unpacked / "libraries" / "com" / "example" / "lib.jar"))
+        assertFalse(Files.exists(runtime.libraries[0].file.resolveSibling("asm-9.10.1.jar.sha256")))
+        assertEquals(RuntimeInstaller.digest(runtime.libraries[1].file, org.libreblock.assets.util.HashTypes.SHA256), Files.readString(runtime.libraries[1].file.resolveSibling("fabric-loader-0.20.1.jar.sha256")))
         assertNoPartialDownloads()
     }
 
@@ -90,7 +117,8 @@ class RuntimeInstallerTest {
         val second = installer.install(manifest())
 
         assertEquals(first, second)
-        assertEquals(3, server.requests.size)
+        assertEquals(4, server.requests.size)
+        assertEquals(1, unpacks.get())
     }
 
     @Test
@@ -99,14 +127,17 @@ class RuntimeInstallerTest {
         val installer = installer()
         val runtime = installer.install(manifest())
         Files.writeString(runtime.server, "tampered!!")
-        Files.writeString(runtime.launcher, "tampered")
+        Files.writeString(runtime.libraries[0].file, "tampered")
+        Files.writeString(runtime.libraries[1].file, "tampered")
 
         installer.install(manifest())
 
         assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
-        assertContentEquals(launcherJar, Files.readAllBytes(runtime.launcher))
+        assertContentEquals(asm, Files.readAllBytes(runtime.libraries[0].file))
+        assertContentEquals(loader, Files.readAllBytes(runtime.libraries[1].file))
         assertEquals(2, server.requests("/server.jar"))
-        assertEquals(2, server.requests("/launcher.jar"))
+        assertEquals(2, server.requests("/maven/asm.jar"))
+        assertEquals(2, server.requests("/maven/loader.jar"))
     }
 
     @Test
@@ -131,14 +162,29 @@ class RuntimeInstallerTest {
     }
 
     @Test
-    fun `rejects a launcher for another game version`() {
+    fun `rejects a library with the wrong published hash`() {
         serveAll()
-        server.serve("/launcher.jar", FixtureServer.launcherJar(game = "26.3"))
 
-        assertFailsWith<RuntimeDownloadException> { installer().install(manifest()) }
+        assertFailsWith<RuntimeDownloadException> { installer().install(manifest(asmHash = FixtureServer.sha512("other".encodeToByteArray()))) }
 
-        assertEquals(3, server.requests("/launcher.jar"))
-        assertFalse(Files.exists(root / "runtimes" / "fabric" / "0.20.1" / "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar"))
+        assertEquals(3, server.requests("/maven/asm.jar"))
+        assertFalse(Files.exists(root / "runtimes" / "libraries" / "org" / "ow2" / "asm" / "asm" / "9.10.1" / "asm-9.10.1.jar"))
+    }
+
+    @Test
+    fun `unpacks the server once per server jar`() {
+        serveAll()
+        val installer = installer()
+        val runtime = installer.install(manifest())
+        Files.delete(runtime.unpacked / ".complete")
+
+        installer.install(manifest())
+
+        assertEquals(2, unpacks.get())
+        assertEquals(FixtureServer.sha1(serverJar), Files.readString(runtime.unpacked / ".complete"))
+        assertFailsWith<RuntimeVerificationException> {
+            RuntimeInstaller(root / "other", RuntimeHttp(retryDelay = Duration.ZERO)) { _, _ -> }.unpack(runtime.server, manifest())
+        }
     }
 
     @Test
@@ -192,5 +238,6 @@ class RuntimeInstallerTest {
         assertFailsWith<IllegalArgumentException> { RuntimeAsset("server.jar", "http://example.org/server.jar") }
         assertFailsWith<IllegalArgumentException> { RuntimeAsset("../server.jar", "https://example.org/server.jar") }
         assertFailsWith<IllegalArgumentException> { RuntimeAsset("server.jar", "https://example.org/server.jar", "abc") }
+        assertFailsWith<IllegalArgumentException> { RuntimeManifest.Library("a:b:1", "a/../b.jar", RuntimeAsset("b.jar", "https://example.org/b.jar")) }
     }
 }

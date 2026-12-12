@@ -15,27 +15,34 @@ package org.libreblock.singleplayer.server
 
 import java.security.SecureRandom
 
+/** The keys written into `server.properties` before each start (spec protocol/server-management 6, 69, 70 item 5). */
 data class ServerConfig(
     val port: Int,
     val managementPort: Int,
     val player: String,
     val managementSecret: String = secret(),
-    val seed: String = "",
-    val gameMode: String = "Survival",
-    val difficulty: String = "Normal",
-    val hardcore: Boolean = false,
+    val gameMode: String? = LevelData.GAME_TYPES[0],
+    val difficulty: String? = LevelData.NORMAL,
     val allowCommands: Boolean = false,
+    val creation: Creation? = null,
     val viewDistance: Int = 8,
     val simulationDistance: Int = 8,
     val motd: String = "LibreBlock local world",
 ) {
+    /** Creation keys, read by the server only when the folder holds no world (statement 69). */
+    data class Creation(
+        val name: String,
+        val seed: String = "",
+        val hardcore: Boolean = false,
+    )
+
     init {
         require(port in 1..65535) { "Invalid port: $port" }
         require(managementPort in 1..65535 && managementPort != port) { "Invalid management port: $managementPort" }
         require(player.isNotBlank()) { "Player name must not be blank" }
-        require(managementSecret.length >= 32 && managementSecret.all { it.isLetterOrDigit() && it.code < 0x80 }) { "Invalid management secret" }
-        require(gameMode in GAME_MODES) { "Invalid game mode: $gameMode" }
-        require(difficulty in DIFFICULTIES) { "Invalid difficulty: $difficulty" }
+        require(isSecret(managementSecret)) { "Invalid management secret" }
+        require(gameMode == null || gameMode in LevelData.GAME_TYPES) { "Invalid game mode: $gameMode" }
+        require(difficulty == null || difficulty in LevelData.DIFFICULTIES) { "Invalid difficulty: $difficulty" }
         require(viewDistance in 3..32) { "Invalid view distance: $viewDistance" }
         require(simulationDistance in 3..32) { "Invalid simulation distance: $simulationDistance" }
     }
@@ -53,27 +60,34 @@ data class ServerConfig(
         "management-server-port" to managementPort.toString(),
         "management-server-secret" to managementSecret,
         "management-server-tls-enabled" to "false",
-        "level-name" to LEVEL,
-        "level-seed" to seed,
-        "gamemode" to gameMode.lowercase(),
-        "difficulty" to difficulty.lowercase(),
-        "hardcore" to hardcore.toString(),
         "view-distance" to viewDistance.toString(),
         "simulation-distance" to simulationDistance.toString(),
         "motd" to motd,
-    )
+    ).apply {
+        gameMode?.let { put("gamemode", it) }
+        difficulty?.let { put("difficulty", it) }
+        creation?.let {
+            put("level-name", it.name)
+            put("level-seed", it.seed)
+            put("hardcore", it.hardcore.toString())
+        }
+    }
+
+    /** Launch options after the main class: no console window, the world folder named separately from its name (statement 68). */
+    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD)
 
     override fun toString() = "ServerConfig(port=$port, managementPort=$managementPort, player=$player)"
 
     companion object {
         const val HOST = "127.0.0.1"
-        const val LEVEL = "world"
-        private const val SECRET_LENGTH = 40
+        const val WORLD = "world"
+        const val SECRET_LENGTH = 40
         private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
         private val RANDOM = SecureRandom()
-        private val GAME_MODES = setOf("Survival", "Creative", "Adventure", "Spectator")
-        private val DIFFICULTIES = setOf("Peaceful", "Easy", "Normal", "Hard")
 
         fun secret(): String = String(CharArray(SECRET_LENGTH) { ALPHABET[RANDOM.nextInt(ALPHABET.length)] })
+
+        /** The server's check of statement 3 item 1: exactly 40 ASCII letters or digits. */
+        fun isSecret(secret: String) = secret.length == SECRET_LENGTH && secret.all { it in ALPHABET }
     }
 }

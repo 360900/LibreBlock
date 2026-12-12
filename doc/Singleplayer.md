@@ -11,12 +11,12 @@ The client then downloads, verifies and keeps:
 | Runtime | Source | Check |
 |---------|--------|-------|
 | Dedicated server | [version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), the version's JSON, its `downloads.server` | SHA-1 of the version JSON and of the jar |
-| Fabric server launcher | [Fabric meta](https://meta.fabricmc.net) `v2/versions/loader/<game>`, `v2/versions/installer`, `.../server/jar`; newest stable loader and installer | jar with a main class and `install.properties` naming the game and loader version; its SHA-256 is recorded and checked on reuse |
+| Fabric Loader and its libraries | [Fabric meta](https://meta.fabricmc.net) `v2/versions/loader/<game>` (newest stable loader), then `v2/versions/loader/<game>/<loader>/server/json`: main class, JVM options and the library list | each library against the SHA-512, SHA-256 or SHA-1 the meta publishes; a library without a published hash (the loader itself) gets its SHA-256 recorded at the first download and checked on reuse |
 | Lithium, FerriteCore and their required dependencies | [Modrinth](https://api.modrinth.com) `v2/project/<slug>/version` with `loaders=["fabric"]` and the game version; newest release | SHA-512 and size from Modrinth |
 
-A failed download or check is deleted and retried (3 attempts). Every later start re-hashes the files and reuses them without network access. A mod without a release for the game version is left out and named in the log. The server runs on the client's own Java; when its feature version is below the version JSON's `javaVersion.majorVersion`, the world does not start and the error names the needed version.
+A failed download or check is deleted and retried (3 attempts). Every later start re-hashes the files and reuses them without network access. A mod without a release for the game version is left out and named in the log; it is looked up again at each start while the network is available. The server runs on the client's own Java; when its feature version is below the version JSON's `javaVersion.majorVersion`, the world does not start and the error names the needed version.
 
-On a world's first start the Fabric launcher fetches its own libraries from Fabric's maven and unpacks the server's libraries into the world folder, so that start needs network access and about 140 MB of disk.
+Once per server jar the server is run with `--help` in `runtimes/server/<game>/unpacked/`, which unpacks its libraries and the game into `libraries/` and `versions/` there. Before each start these files and the Fabric libraries are hard-linked into the world folder (copied where the file system has no hard links), so a world adds only its own data and a new world's first start needs no network once the runtime exists.
 
 | Platform | Data directory |
 |----------|----------------|
@@ -28,14 +28,19 @@ On a world's first start the Fabric launcher fetches its own libraries from Fabr
 Inside `singleplayer`:
 
 - `runtimes/server/<game version>/server.jar`
-- `runtimes/fabric/<loader version>/fabric-server-mc.<game>-loader.<loader>-launcher.<installer>.jar`
+- `runtimes/server/<game version>/unpacked/`: the server's unpacked `libraries/` and `versions/`.
+- `runtimes/libraries/<maven path>`: Fabric Loader and its libraries.
 - `runtimes/<mod>/<mod version>/<file>.jar`
 - `runtimes/manifest.json`: the selected versions, URLs and hashes.
-- `worlds/<world>/`: the server's working directory: `server.properties`, `eula.txt`, `ops.json`, `world/`, `logs/` (`logs/server.log` is the captured console), `crash/`, `mods/` (LibreBlock's mods are linked in and listed in `mods/.libreblock-managed`; other jars are left alone).
+- `worlds/<world>/`: the server's working directory: `server.properties`, `eula.txt`, `ops.json`, `world/`, `logs/` (`logs/server.log` is the captured console), `crash/`, `mods/` (LibreBlock's mods are linked in and listed in `mods/.libreblock-managed`; other jars are left alone), and the hard-linked `libraries/`, `versions/` and `.fabric/server/<game>-server.jar`. A leftover `pumpkin.toml` from older versions is deleted when the world is opened.
 
 ## Start and stop
 
-Each start writes into `server.properties`: `server-ip=127.0.0.1`, a free loopback port, `online-mode=false`, `enforce-secure-profile=false`, `white-list=false`, `spawn-protection=0`, the management server on a second free loopback port with a new random secret (`management-server-enabled`, `-host`, `-port`, `-secret`, TLS off), and the world's seed, game mode, difficulty, hardcore flag, view and simulation distance. Other keys are kept. `ops.json` gets the local player's offline UUID at level 4 when the world allows commands. The world is ready at the server's `Done (` log line. Stopping sends `stop` on stdin, waits up to 60 seconds, then ends that process.
+The server is launched as `java -Xmx<heap> <Fabric JVM options> -Dfabric.gameJarPath=.fabric/server/<game>-server.jar -cp <Fabric libraries> <Fabric main class> --nogui --world world`. The heap is a quarter of the system memory, rounded down to 256 MiB, within 1 to 4 GiB; `singleplayer.memory` in the `other` profile (MiB, 0 for automatic) overrides it.
+
+Each start writes into `server.properties` (protocol/server-management 70): `server-ip=127.0.0.1`, a free loopback port, `online-mode=false`, `enforce-secure-profile=false`, `white-list=false`, `spawn-protection=0`, the management API on a second free loopback port with a new 40-character secret (`management-server-enabled`, `-host`, `-port`, `-secret`, TLS off), view and simulation distance. `gamemode` and `difficulty` come from the save's `level.dat` (`GameType`, `difficulty_settings`), so changes made in the game (`/difficulty`, `/defaultgamemode`) survive the start's overwrite; the world list entry is updated from the save before each start and after each stop. Only the first start, while `world/level.dat` does not exist, writes the creation keys `level-name` (the world's name), `level-seed` and `hardcore`. Other keys are kept. `ops.json` keeps the entries the server would read and gets the local player's offline UUID at level 4 when the world allows commands.
+
+When the server logs `Json-RPC Management connection listening on 127.0.0.1:<port>`, the client connects to `ws://127.0.0.1:<port>/` with `Authorization: Bearer <secret>` and the world is ready at `server/started` (or `server/status` reporting `started`); world upgrade notifications show as progress. Without the API it falls back to the `Done (` log line. Difficulty, game rules and saving use the API (`serversettings/difficulty/set`, `gamerules`, `gamerules/update`, `server/save`) with the console commands as fallback. Stopping calls `server/stop`, or sends `stop` on stdin when the API fails, waits up to 60 seconds, then ends that process.
 
 ## Updates
 

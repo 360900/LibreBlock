@@ -21,15 +21,22 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.singleplayer.management.ManagementProtocolException
+import org.libreblock.singleplayer.management.ManagementSchema.Setting
+import org.libreblock.singleplayer.management.ServerManagement
+import org.libreblock.singleplayer.management.TypedGameRule
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerStartException
 import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
+import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
+import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -159,10 +166,62 @@ class SingleplayerManager(
         lock?.close()
         lock = null
         world?.let {
+            directory?.let { directory -> readLevel(it, directory) }
             it.lastExit = ExitRecord(server?.exitCode, expected = true)
             ignoreAll { store.save(it) }
         }
         set(SingleplayerState.STOPPED, "Stopped")
+    }
+
+    /** Sets the world's difficulty through the management API, or with `/difficulty` on the console (spec protocol/server-management 66). */
+    fun difficulty(difficulty: String) {
+        require(difficulty in LevelData.DIFFICULTIES) { "Invalid difficulty: $difficulty" }
+        api(Setting.DIFFICULTY.setter) { it.set(Setting.DIFFICULTY, difficulty) } ?: console("difficulty $difficulty")
+    }
+
+    /** The world's game rules, or null without the management API (statement 51). */
+    fun gameRules(): List<TypedGameRule>? = api("gamerules") { it.gameRules() }
+
+    /** Sets a game rule through the management API, or with `/gamerule` on the console (statement 52). */
+    fun gameRule(key: String, value: Any) {
+        require(value is Boolean || value is Int) { "Invalid game rule value: $value" }
+        api("gamerules/update") { it.updateGameRule(key, value) } ?: console("gamerule $key $value")
+    }
+
+    /** Saves the world through the management API, or with `/save-all flush` on the console (statement 43). */
+    fun save() {
+        api("server/save") { it.save(true) } ?: console("save-all flush")
+    }
+
+    private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
+        val management = server?.management?.takeIf { it.client.isOpen } ?: return null
+        return try {
+            call(management)
+        } catch (error: ManagementProtocolException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: $method failed, using the console: ${error.message}" }
+            null
+        }
+    }
+
+    private fun console(line: String) {
+        val server = server ?: throw IllegalStateException("The world is not running")
+        server.console(line)
+    }
+
+    /** Copies the save's game mode, difficulty and hardcore flag into the world list entry; null when the save is unreadable. */
+    private fun readLevel(world: SingleplayerWorld, directory: Path): LevelData? {
+        val file = LevelData.file(directory.resolve(ServerConfig.WORLD))
+        if (!Files.exists(file)) return null
+        val level = try {
+            LevelData.read(file)
+        } catch (error: IOException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: ${error.message}" }
+            return null
+        }
+        world.gameMode = level.gameType.replaceFirstChar { it.uppercase() }
+        world.difficulty = level.difficulty.replaceFirstChar { it.uppercase() }
+        world.hardcore = level.hardcore
+        return level
     }
 
     fun attach(session: PlaySession) {
@@ -242,15 +301,16 @@ class SingleplayerManager(
     private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
         val world = world!!
         val directory = directory!!
+        val existing = Files.exists(LevelData.file(directory.resolve(ServerConfig.WORLD)))
+        val level = if (existing) readLevel(world, directory) else null
         val config = ServerConfig(
             port = ports.server,
             managementPort = ports.management,
             player = player,
-            seed = world.seed,
-            gameMode = world.gameMode,
-            difficulty = world.difficulty,
-            hardcore = world.hardcore,
+            gameMode = if (existing) level?.gameType else world.gameMode.lowercase(),
+            difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
+            creation = if (existing) null else ServerConfig.Creation(world.name, world.seed, world.hardcore),
             viewDistance = world.viewDistance.coerceIn(3, 32),
             simulationDistance = world.simulationDistance.coerceIn(3, 32),
             motd = world.name,
@@ -261,7 +321,7 @@ class SingleplayerManager(
         this.server = server
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
-        startServer(server, COMPONENT)
+        startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
         recordProcesses()
 
         world.serverVersion = installed.manifest.serverVersion
@@ -272,9 +332,9 @@ class SingleplayerManager(
         return SingleplayerEndpoint(HOST, server.port)
     }
 
-    private fun startServer(handle: ServerHandle, component: String) {
+    private fun startServer(handle: ServerHandle, component: String, progress: (String) -> Unit) {
         try {
-            handle.start()
+            handle.start(progress)
         } catch (failure: ServerStartException) {
             throw StartupFailure(component, failure.exitCode, failure.logTail, handle.logPath, failure)
         }
@@ -338,6 +398,7 @@ class SingleplayerManager(
         crash = report
         val retryable = report.kind.retryable && retries.nextDelay() != null
         if (retryable) retries.record()
+        readLevel(world, directory)
         world.lastExit = ExitRecord(handle.exitCode, expected = false, log = report.logFile.toString())
         ignoreAll { store.save(world) }
         fail(report.summary, report.hint, retryable = retryable, report = report, state = SingleplayerState.CRASHED)

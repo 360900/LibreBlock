@@ -35,9 +35,21 @@ data class RuntimeManifest(
 ) {
     data class Fabric(
         val loader: String,
-        val installer: String,
-        val launcher: RuntimeAsset,
+        val mainClass: String,
+        val jvm: List<String> = emptyList(),
+        val libraries: List<Library> = emptyList(),
     )
+
+    /** A library of the launch classpath at its maven [path] below `libraries/`. */
+    data class Library(
+        val name: String,
+        val path: String,
+        val file: RuntimeAsset,
+    ) {
+        init {
+            require(path.split('/').none { it.isEmpty() || it == "." || it == ".." } && '\\' !in path) { "Invalid library path: $path" }
+        }
+    }
 
     data class Mod(
         val project: String,
@@ -50,7 +62,7 @@ data class RuntimeManifest(
     val serverVersion: String get() = "$gameVersion+fabric.${fabric.loader}"
 
     companion object {
-        const val SCHEMA = 2
+        const val SCHEMA = 3
         private const val FILE = "manifest.json"
 
         fun load(root: Path, gameVersion: String): RuntimeManifest? {

@@ -17,10 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode
 import org.libreblock.util.json.Jackson
 import java.net.URI
 import java.net.URLEncoder
-import java.nio.file.Path
 import java.time.Instant
-import java.util.Properties
-import java.util.jar.JarFile
 
 data class ServerRelease(
     val version: String,
@@ -52,36 +49,36 @@ object GameServerSource {
 
 object FabricSource {
     const val META = "https://meta.fabricmc.net"
+    private val HASHES = listOf("sha512", "sha256", "sha1")
 
     fun loaders(meta: String, game: String): URI = URI.create("$meta/v2/versions/loader/${encode(game)}")
 
-    fun installers(meta: String): URI = URI.create("$meta/v2/versions/installer")
+    fun profile(meta: String, game: String, loader: String): URI = URI.create("$meta/v2/versions/loader/${encode(game)}/${encode(loader)}/server/json")
 
     fun newestLoader(json: String): String? = Jackson.MAPPER.readTree(json).firstOrNull { it["loader"]?.get("stable")?.asBoolean() == true }?.get("loader")?.text("version")
 
-    fun newestInstaller(json: String): String? = Jackson.MAPPER.readTree(json).firstOrNull { it["stable"]?.asBoolean() == true }?.text("version")
+    /** The server launch profile: main class, JVM options and the libraries with the hashes the meta publishes, if any. */
+    fun profile(json: String, loader: String): RuntimeManifest.Fabric {
+        val node = Jackson.MAPPER.readTree(json)
+        val libraries = node["libraries"]?.map(::library) ?: throw RuntimeDownloadException("The Fabric profile lists no libraries")
+        val jvm = node["arguments"]?.get("jvm")?.mapNotNull { it.takeIf(JsonNode::isTextual)?.asText() } ?: emptyList()
+        return RuntimeManifest.Fabric(loader, node.field("mainClass"), jvm, libraries)
+    }
 
-    fun launcher(meta: String, game: String, loader: String, installer: String) = RuntimeAsset(
-        "fabric-server-mc.$game-loader.$loader-launcher.$installer.jar",
-        "$meta/v2/versions/loader/${encode(game)}/${encode(loader)}/${encode(installer)}/server/jar",
-    )
-
-    fun verifyLauncher(jar: Path, game: String, loader: String) {
-        val install = Properties()
-        try {
-            JarFile(jar.toFile()).use { file ->
-                if (file.manifest?.mainAttributes?.getValue("Main-Class").isNullOrBlank()) throw RuntimeVerificationException("The Fabric launcher has no main class")
-                val entry = file.getJarEntry("install.properties") ?: throw RuntimeVerificationException("The Fabric launcher has no install.properties")
-                file.getInputStream(entry).use { install.load(it) }
-            }
-        } catch (error: RuntimeVerificationException) {
-            throw error
-        } catch (error: Exception) {
-            throw RuntimeVerificationException("The Fabric launcher is not a jar: ${error.message}")
+    private fun library(node: JsonNode): RuntimeManifest.Library {
+        val name = node.field("name")
+        val parts = name.split(':')
+        if (parts.size !in 3..4 || parts.any { it.isEmpty() || '/' in it || '\\' in it || it == "." || it == ".." }) throw RuntimeDownloadException("Invalid library name: $name")
+        val (group, artifact, version) = parts
+        val file = "$artifact-$version${parts.getOrNull(3)?.let { "-$it" } ?: ""}.jar"
+        val path = "${group.replace('.', '/')}/$artifact/$version/$file"
+        val hash = HASHES.firstNotNullOfOrNull { node.text(it)?.lowercase() }
+        val asset = try {
+            RuntimeAsset(file, node.field("url").trimEnd('/') + "/" + path, hash, node["size"]?.takeIf { it.canConvertToLong() }?.asLong() ?: -1)
+        } catch (error: IllegalArgumentException) {
+            throw RuntimeDownloadException("Invalid library $name: ${error.message}")
         }
-        if (install.getProperty("game-version") != game || install.getProperty("fabric-loader-version") != loader) {
-            throw RuntimeVerificationException("The Fabric launcher is for ${install.getProperty("game-version")} with loader ${install.getProperty("fabric-loader-version")}, expected $game with $loader")
-        }
+        return RuntimeManifest.Library(name, path, asset)
     }
 }
 

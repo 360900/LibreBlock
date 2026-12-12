@@ -21,6 +21,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -38,7 +39,7 @@ class ServerFilesTest {
         root.toFile().deleteRecursively()
     }
 
-    private fun config(allowCommands: Boolean = false) = ServerConfig(port = 25601, managementPort = 25602, player = "Player", seed = "42", allowCommands = allowCommands, motd = "My World")
+    private fun config(allowCommands: Boolean = false) = ServerConfig(port = 25601, managementPort = 25602, player = "Player", creation = ServerConfig.Creation("My World", "42"), allowCommands = allowCommands, motd = "My World")
 
     @Test
     fun `writes the server properties`() {
@@ -58,9 +59,79 @@ class ServerFilesTest {
         assertEquals(config.managementSecret, values["management-server-secret"])
         assertEquals("false", values["management-server-tls-enabled"])
         assertEquals("42", values["level-seed"])
+        assertEquals("My World", values["level-name"])
+        assertEquals("false", values["hardcore"])
         assertEquals("survival", values["gamemode"])
         assertEquals("normal", values["difficulty"])
         assertEquals("My World", values["motd"])
+        assertEquals(listOf("--nogui", "--world", "world"), config.arguments())
+    }
+
+    @Test
+    fun `writes the save's game mode and difficulty and no creation keys for an existing world`() {
+        val config = ServerConfig(port = 25601, managementPort = 25602, player = "Player", gameMode = "creative", difficulty = "hard")
+        ServerFiles.properties(root, config.properties())
+
+        val values = ServerFiles.read(root)
+        assertEquals("creative", values["gamemode"])
+        assertEquals("hard", values["difficulty"])
+        assertFalse("level-name" in values || "level-seed" in values || "hardcore" in values)
+
+        val unreadable = ServerConfig(port = 25601, managementPort = 25602, player = "Player", gameMode = null, difficulty = null).properties()
+        assertFalse("gamemode" in unreadable || "difficulty" in unreadable)
+        assertFailsWith<IllegalArgumentException> { ServerConfig(port = 25601, managementPort = 25602, player = "Player", difficulty = "Hard") }
+    }
+
+    @Test
+    fun `escapes a backslash in the new world's name`() {
+        ServerFiles.properties(root, ServerConfig(port = 25601, managementPort = 25602, player = "Player", creation = ServerConfig.Creation("My\\World")).properties())
+
+        assertTrue(Files.readString(root.resolve(ServerFiles.PROPERTIES)).contains("level-name=My\\\\World\n"))
+        assertEquals("My\\World", ServerFiles.read(root)["level-name"])
+    }
+
+    @Test
+    fun `reads properties that are not utf-8 as iso-8859-1`() {
+        Files.write(root.resolve(ServerFiles.PROPERTIES), "motd=caf\u00e9\n".toByteArray(Charsets.ISO_8859_1))
+        assertEquals("caf\u00e9", ServerFiles.read(root)["motd"])
+        Files.write(root.resolve(ServerFiles.PROPERTIES), "motd=caf\u00e9\nmotd=later\n".toByteArray(Charsets.UTF_8))
+        assertEquals("later", ServerFiles.read(root)["motd"])
+    }
+
+    @Test
+    fun `checks the management secret like the server`() {
+        assertTrue(ServerConfig.isSecret("abcdefghij0123456789abcdefghij0123456789"))
+        assertFalse(ServerConfig.isSecret("abcdefghij0123456789abcdefghij012345678"))
+        assertFalse(ServerConfig.isSecret("abcdefghij0123456789abcdefghij012345678-"))
+        assertFalse(ServerConfig.isSecret("abcdefghij0123456789abcdefghij012345678\u00e9"))
+        repeat(100) { assertTrue(ServerConfig.isSecret(ServerConfig.secret())) }
+        assertFailsWith<IllegalArgumentException> { ServerConfig(port = 25601, managementPort = 25602, player = "Player", managementSecret = "a".repeat(39)) }
+    }
+
+    @Test
+    fun `removes a leftover pumpkin configuration`() {
+        Files.writeString(root.resolve(ServerFiles.LEFTOVERS), "[server]")
+
+        ServerFiles.cleanup(root)
+        ServerFiles.cleanup(root)
+
+        assertFalse(Files.exists(root.resolve(ServerFiles.LEFTOVERS)))
+    }
+
+    @Test
+    fun `hard-links the shared runtime tree into a world`() {
+        val shared = root.resolve("runtime/libraries/org/example/1.0")
+        Files.createDirectories(shared)
+        val jar = Files.writeString(shared.resolve("example-1.0.jar"), "library")
+        val world = root.resolve("world")
+
+        ServerFiles.linkTree(root.resolve("runtime/libraries"), world.resolve("libraries"))
+        ServerFiles.linkTree(root.resolve("runtime/libraries"), world.resolve("libraries"))
+        ServerFiles.linkTree(root.resolve("runtime/missing"), world.resolve("missing"))
+
+        val linked = world.resolve("libraries/org/example/1.0/example-1.0.jar")
+        assertTrue(Files.isSameFile(jar, linked))
+        assertFalse(Files.exists(world.resolve("missing")))
     }
 
     @Test
@@ -98,6 +169,16 @@ class ServerFilesTest {
         assertNotEquals(first, second)
         assertEquals(40, first.length)
         assertTrue(first.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' })
+    }
+
+    @Test
+    fun `keeps the server's reading of other entries when writing operators`() {
+        Files.writeString(root.resolve(ServerFiles.OPERATORS), """[{"uuid":"00000000-0000-3000-8000-000000000001","name":"Friend","level":9},{"name":"Nobody"},5,{"uuid":"00000000-0000-3000-8000-000000000002","name":"Lost"}]""")
+
+        ServerFiles.operators(root, "Player", true)
+
+        val ops = OperatorFile.read(Files.readString(root.resolve(ServerFiles.OPERATORS)))
+        assertEquals(listOf("Friend" to 4, "Player" to 4), ops.map { it.name to it.level })
     }
 
     @Test

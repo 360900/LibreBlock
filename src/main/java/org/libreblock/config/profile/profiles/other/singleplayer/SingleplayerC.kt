@@ -14,6 +14,7 @@
 package org.libreblock.config.profile.profiles.other.singleplayer
 
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
+import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.profiles.other.OtherProfile
 
 class SingleplayerC(profile: OtherProfile) {
@@ -22,4 +23,9 @@ class SingleplayerC(profile: OtherProfile) {
      * The player accepted downloading the singleplayer server and its licence terms
      */
     var eula by BooleanDelegate(profile, false)
+
+    /**
+     * Maximum heap of the singleplayer server in MiB; 0 chooses it from the system memory
+     */
+    var memory by IntDelegate(profile, 0, arrayOf(0..0, 512..65536))
 }

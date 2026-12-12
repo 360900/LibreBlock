@@ -38,7 +38,7 @@ class RuntimeResolverTest {
         server.serve("/mc/game/version_manifest_v2.json", server.fixture("version_manifest_v2.json", mapOf("version_sha1" to versionSha1)))
         server.serve("/v1/packages/$versionSha1/26.4.json", version)
         server.serve("/v2/versions/loader/26.4", server.fixture("fabric_loader.json"))
-        server.serve("/v2/versions/installer", server.fixture("fabric_installer.json"))
+        server.serve("/v2/versions/loader/26.4/0.20.1/server/json", server.fixture("fabric_profile.json", ASM))
         server.serve("/modrinth/project/lithium/version", server.fixture("modrinth_lithium.json"))
         server.serve("/modrinth/project/DepProj1/version", server.fixture("modrinth_dependency.json"))
         server.serve("/modrinth/version/PinVer01", server.fixture("modrinth_pinned.json"))
@@ -68,8 +68,8 @@ class RuntimeResolverTest {
         assertEquals(25, manifest.java)
         assertEquals(FixtureServer.sha1(serverJar), manifest.server.hash)
         assertEquals("0.20.1", manifest.fabric.loader)
-        assertEquals("1.1.2", manifest.fabric.installer)
-        assertEquals("${server.base}/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar", manifest.fabric.launcher.url)
+        assertEquals("net.fabricmc.loader.impl.launch.knot.KnotServer", manifest.fabric.mainClass)
+        assertEquals(listOf("org.ow2.asm:asm:9.10.1", "net.fabricmc:fabric-loader:0.20.1"), manifest.fabric.libraries.map { it.name })
         assertEquals(listOf("lithium", "DepProj1", "PinProj1"), manifest.mods.map { it.project })
         assertEquals(listOf("mc26.4-0.27.0-fabric", "2.1.0", "1.0.0"), manifest.mods.map { it.version })
         assertEquals(listOf("gvQqBUqZ", "DepProj1", "PinProj1"), manifest.mods.map { it.id })
@@ -78,7 +78,7 @@ class RuntimeResolverTest {
         assertEquals("26.4+fabric.0.20.1", manifest.serverVersion)
         val query = server.requests.first { it.path == "/modrinth/project/lithium/version" }.query
         assertTrue("loaders=[\"fabric\"]" in query && "game_versions=[\"26.4\"]" in query, query)
-        assertEquals(0, server.requests("/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar"))
+        assertEquals(0, server.requests("/maven/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar"))
     }
 
     @Test
@@ -117,12 +117,13 @@ class RuntimeResolverTest {
         server.requests.clear()
 
         assertEquals(manifest, runtime.resolve("26.4"))
-        assertEquals(0, server.requests.size)
+        assertEquals(listOf("/modrinth/project/ferrite-core/version"), server.requests.map { it.path })
+        server.requests.clear()
 
         updates = true
         now += 60_000
         assertEquals(manifest, runtime.resolve("26.4"))
-        assertEquals(0, server.requests.size)
+        assertEquals(listOf("/modrinth/project/ferrite-core/version"), server.requests.map { it.path })
 
         now += 25L * 60 * 60 * 1000
         server.routes.clear()
@@ -130,5 +131,36 @@ class RuntimeResolverTest {
         assertTrue(server.requests.isNotEmpty())
         assertNotEquals(null, RuntimeManifest.load(root, "26.4"))
         assertEquals(null, RuntimeManifest.load(root, "26.3"))
+    }
+
+    @Test
+    fun `checks a missing mod again at each start`() {
+        val runtime = FabricRuntime(root, http, RuntimeInstaller(root, http), resolver(), { false }, { 1234L })
+        val manifest = runtime.resolve("26.4")
+        RuntimeManifest.save(manifest, root)
+
+        server.routes.clear()
+        assertEquals(manifest, runtime.resolve("26.4"))
+
+        server.serve("/modrinth/project/ferrite-core/version", server.fixture("modrinth_dependency.json"))
+        val found = runtime.resolve("26.4")
+        assertEquals(emptyList(), found.missing)
+        assertEquals(manifest.mods, found.mods)
+        assertEquals(manifest.checked, found.checked)
+
+        RuntimeManifest.save(manifest.copy(missing = emptyList()), root)
+        server.requests.clear()
+        runtime.resolve("26.4")
+        assertEquals(0, server.requests.size)
+    }
+
+    private companion object {
+        val ASM_JAR = "asm jar".encodeToByteArray()
+        val ASM = mapOf(
+            "asm_sha1" to FixtureServer.sha1(ASM_JAR),
+            "asm_sha256" to FixtureServer.sha256(ASM_JAR),
+            "asm_sha512" to FixtureServer.sha512(ASM_JAR),
+            "asm_size" to ASM_JAR.size.toString(),
+        )
     }
 }
