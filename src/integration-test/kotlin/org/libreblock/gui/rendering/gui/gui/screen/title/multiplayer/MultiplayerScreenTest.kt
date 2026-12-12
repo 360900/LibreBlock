@@ -37,6 +37,8 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScreen
@@ -61,6 +63,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.net.URI
 import java.nio.file.Files
 
 @Test(groups = ["rendering", "gui"])
@@ -234,8 +237,36 @@ class MultiplayerScreenTest {
     }
 
     private fun menuButtons(menu: Menu): List<AbstractButtonElement> {
+        if (menu is ChatConfirmScreen) return menu.buttons
+        return menuElements(menu).filterIsInstance<AbstractButtonElement>()
+    }
+
+    private fun menuElements(menu: Menu): List<Any?> {
         val rows = Menu::class.java.getDeclaredField("rows").apply { isAccessible = true }.get(menu) as List<*>
-        return rows.flatMap { it as List<*> }.filterIsInstance<AbstractButtonElement>()
+        return rows.flatMap { it as List<*> }
+    }
+
+    private fun assertWrapped(guiRenderer: GUIRenderer, menu: Menu, message: String) {
+        val lines = menuElements(menu).filterIsInstance<TextElement>().single { it.chatComponent.message == message }.info.lines
+        assertTrue(lines.size in 2..15, "${lines.size} lines")
+        for (line in lines) assertTrue(line.width <= guiRenderer.scaledSize.x - 50, "line width ${line.width}")
+    }
+
+    fun `dialog warning, command and link confirmations wrap the message at GUI width minus 50`() = withRendering(environment()) { guiRenderer, context ->
+        val url = URI("https://example.org/" + "segment/".repeat(30)).toURL()
+        URLConfirmationDialog(guiRenderer, url).show()
+        render(context)
+        val link = top<URLConfirmationDialog>(guiRenderer)!!
+        assertWrapped(guiRenderer, link, url.toString())
+        assertEquals(link.buttons.map { it.size.x }, listOf(100.0f, 100.0f, 100.0f))
+        link.close()
+
+        val message = "word ".repeat(100).trim()
+        DialogConfirmScreen(guiRenderer, TextComponent("Title"), TextComponent(message), listOf(TextComponent("A") to {}, TextComponent("B") to {}), onEscape = {}).show()
+        render(context)
+        val confirm = top<DialogConfirmScreen>(guiRenderer)!!
+        assertWrapped(guiRenderer, confirm, message)
+        assertEquals(confirm.buttons.map { it.size.x }, listOf(150.0f, 150.0f))
     }
 
     private fun text(key: String, vararg data: Any?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message

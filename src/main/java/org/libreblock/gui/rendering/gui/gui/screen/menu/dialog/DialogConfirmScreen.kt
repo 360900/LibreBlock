@@ -12,18 +12,12 @@
  */
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
 
-/** A title, a message and a row of buttons; Escape runs [onEscape]. [warning] marks the dialog warning screen. */
+/** A confirmation screen (spec ui/screens statement 27) with two 150-wide buttons; Escape runs [onEscape]. [warning] marks the dialog warning screen. */
 class DialogConfirmScreen(
     guiRenderer: GUIRenderer,
     title: ChatComponent,
@@ -31,14 +25,7 @@ class DialogConfirmScreen(
     buttons: List<Pair<ChatComponent, () -> Unit>>,
     val warning: Boolean = false,
     private val onEscape: () -> Unit,
-) : Menu(guiRenderer, preferredElementWidth = 310.0f), EscapeHandler {
-
-    init {
-        this += TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += SpacerElement(guiRenderer, Vec2f(0, 10))
-        add(*buttons.map { (label, action) -> ButtonElement(guiRenderer, label) { action() } }.toTypedArray())
-    }
+) : ChatConfirmScreen(guiRenderer, title, message, null, ChatConfirmScreen.COMMAND_BUTTON_WIDTH, buttons), EscapeHandler {
 
     override fun onEscape() = onEscape.invoke()
 }

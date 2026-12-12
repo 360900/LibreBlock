@@ -13,55 +13,39 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.system.SystemUtil
 import java.net.URL
 
-/** The untrusted link confirmation (spec ui/multiplayer-realms section 8.6). */
+/** The untrusted link confirmation (spec ui/chat statement 35, ui/multiplayer-realms section 8.6). */
 class URLConfirmationDialog(
     guiRenderer: GUIRenderer,
     val url: URL,
     private val onDone: () -> Unit = {},
-) : Menu(guiRenderer, 3 * 100.0f + 2 * 4.0f, columnMargin = 4.0f), EscapeHandler {
+) : ChatConfirmScreen(
+    guiRenderer,
+    ScreenText.tr(guiRenderer.context, "chat.link.confirm"),
+    TextComponent(url.toString()),
+    ScreenText.tr(guiRenderer.context, "chat.link.warning"),
+    ChatConfirmScreen.LINK_BUTTON_WIDTH,
+    listOf(
+        ScreenText.tr(guiRenderer.context, "gui.yes") to { SystemUtil.api?.openURL(url); close(guiRenderer, onDone) },
+        ScreenText.tr(guiRenderer.context, "chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); close(guiRenderer, onDone) },
+        ScreenText.tr(guiRenderer.context, "gui.no") to { close(guiRenderer, onDone) },
+    ),
+), EscapeHandler {
 
-    init {
-        this += TextElement(guiRenderer, "chat.link.confirm".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, TextComponent(url.toString()), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, TextComponent(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("chat.link.warning")).message, color = WARNING), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        add(
-            ButtonElement(guiRenderer, "gui.yes".i18n()) {
-                SystemUtil.api?.openURL(url)
-                close()
-            },
-            ButtonElement(guiRenderer, "chat.copy".i18n()) {
-                SystemUtil.api?.setClipboard(url.toString())
-                close()
-            },
-            ButtonElement(guiRenderer, "gui.no".i18n()) { close() },
-        )
-    }
-
-    fun close() {
-        guiRenderer.gui.pop()
-        onDone()
-    }
+    fun close() = close(guiRenderer, onDone)
 
     override fun onEscape() = close()
 
-    fun show() = guiRenderer.gui.push(this)
-
     private companion object {
-        val WARNING = RGBAColor(0xFF, 0xCC, 0xCC, 0xFF)
+        fun close(guiRenderer: GUIRenderer, onDone: () -> Unit) {
+            guiRenderer.gui.pop()
+            onDone()
+        }
     }
 }

@@ -29,8 +29,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
-/** Confirmation screen opened from chat clicks (spec ui/chat statements 35 and 36): rows 8 apart, 16 extra above the buttons, message wrapped at GUI width - 50. */
-class ChatConfirmScreen(
+/** Confirmation screen (spec ui/chat statements 35 and 36, ui/screens statement 27): rows 8 apart, 16 extra above the buttons, message wrapped at GUI width - 50. */
+open class ChatConfirmScreen(
     guiRenderer: GUIRenderer,
     title: ChatComponent,
     message: ChatComponent,
@@ -39,12 +39,14 @@ class ChatConfirmScreen(
     buttons: List<Pair<ChatComponent, () -> Unit>>,
 ) : Menu(guiRenderer, guiRenderer.scaledSize.x - MESSAGE_MARGIN, BUTTON_GAP, ROW_GAP) {
 
+    val buttons = buttons.map { (text, action) -> ButtonElement(guiRenderer, text) { action() } }
+
     init {
         add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
         add(TextElement(guiRenderer, message, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - MESSAGE_MARGIN, MAX_LINES * 9.0f) })
         if (warning != null) add(TextElement(guiRenderer, warning, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, fallbackColor = WARNING_COLOR)))
         add(SpacerElement(guiRenderer, Vec2f(0.0f, BUTTON_SPACING - ROW_GAP)))
-        add(ButtonRow(guiRenderer, buttons.map { (text, action) -> ButtonElement(guiRenderer, text) { action() } }, buttonWidth))
+        add(ButtonRow(guiRenderer, this.buttons, buttonWidth))
     }
 
     fun show() = guiRenderer.gui.push(this)
