@@ -35,6 +35,8 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
 import org.libreblock.client.ShutdownWatchdog
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
 import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -42,7 +44,6 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.eros.crash.CrashReportState
-import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.main.BootTasks
 import org.libreblock.main.LibreBlockBoot
@@ -74,9 +75,15 @@ object LibreBlock {
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { IntegratedAssets.DEFAULT.load(); assets.dec() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { Jackson.init(); LibreBlockPropertiesLoader.init() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
-        CommandLineArguments.parse(args)
+        try {
+            CommandLineArguments.parse(args)
+        } catch (error: Throwable) {
+            error.printStackTrace()
+            exitProcess(-5)
+        }
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true
+        ClientCrashes.enabled = true
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 
@@ -100,6 +107,8 @@ object LibreBlock {
     }
 
     private fun boot() {
+        stage = "Bootstrap"
+        CrashReport.recordVersion()
         val builder = TaskTreeBuilder()
 
         LibreBlockBoot.register(builder)
@@ -127,7 +136,7 @@ object LibreBlock {
             TreeWorker(builder.build(), forcePool = true).work(LibreBlockBoot.LATCH)
         } catch (error: Throwable) {
             error.printStackTrace()
-            error.crash()
+            ClientCrashes.startup(stage, error)
         }
 
         LibreBlockBoot.LATCH.dec() // initial count
@@ -136,6 +145,7 @@ object LibreBlock {
 
     private fun startClient() {
         if (!titleScreen()) return
+        stage = "Initializing game"
         Client.obtain(boot = LibreBlockBoot.LATCH)
         Log.log(LogMessageType.GENERAL, LogLevels.INFO) { "Starting the in-game title screen!" }
     }
@@ -151,6 +161,7 @@ object LibreBlock {
         if (CommandLineArguments.connect.requested) {
             CommandLineArguments.connect.connect()
         } else if (titleScreen() && Client.active == null) {
+            stage = "Initializing game"
             Client.obtain()
         }
     }
@@ -183,13 +194,16 @@ object LibreBlock {
         postBoot()
     }
 
+    /** The startup stage of spec other/gaps-9 statement 8.4, the title of a startup report. */
+    @Volatile private var stage = "Pre-bootstrap"
+
     @JvmStatic
     fun main(args: Array<String>) {
         try {
             _main(args)
         } catch (error: Throwable) {
             error.printStackTrace()
-            exitProcess(1) // no shutdown manager, not sure what went wrong
+            ClientCrashes.startup(stage, error)
         }
     }
 

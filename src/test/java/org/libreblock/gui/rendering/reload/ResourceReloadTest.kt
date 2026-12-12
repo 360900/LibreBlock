@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.reload
 
 import org.junit.jupiter.api.Test
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ServerPackEntry
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ServerPackState
@@ -180,9 +181,11 @@ class ResourceReloadTest {
     fun `single pack failure rethrows and recovery failure aborts cleanly`() {
         val singleManager = ResourceReloadManager(getSelectedPacks = { listOf("vanilla") })
         singleManager.requestReload(ReloadReason.INITIAL)
-        assertFailsWith<IllegalStateException> {
+        val fatal = assertFailsWith<ReportedException> {
             singleManager.tick(nowMs = 100L, actualProgress = 1.0, realtimeDelta = 1.0f, done = true, error = IllegalStateException("fatal"))
         }
+        assertEquals("fatal", fatal.report.title)
+        assertTrue(fatal.report.error is IllegalStateException)
 
         val statuses = mutableListOf<Pair<UUID, ResourcePackStates>>()
         val toasts = mutableListOf<String>()

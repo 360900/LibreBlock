@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderConstants.UV_PRECISION_CORRECTION
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -33,6 +34,7 @@ object RenderUtil {
             try {
                 runnable.invoke()
             } catch (error: Throwable) {
+                if (ClientCrashes.enabled) return@ThreadPoolRunnable ClientCrashes.relayWorker(Thread.currentThread(), error)
                 window.cursorMode = CursorModes.NORMAL
                 error.printStackTrace()
                 val session = this.session

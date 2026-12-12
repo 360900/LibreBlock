@@ -125,7 +125,7 @@ class DebugOverlayTest {
         val file = File(directory, "debug-profile.json")
         val options = DebugEntryOptions(file)
         options.load("performance")
-        assertEquals(mapOf("profile" to "performance"), options.json())
+        assertEquals(mapOf("DataVersion" to 5136, "profile" to "performance"), options.json())
         assertEquals("performance", DebugEntryOptions(file).profile)
 
         options[DebugEntries.FPS] = DebugEntryStatus.NEVER
@@ -287,20 +287,20 @@ class DebugOverlayTest {
     @Test
     fun `crash hold`() {
         val hold = DebugCrashHold()
-        hold.press(0)
-        assertFalse(hold.suppressing(100))
-        assertTrue(hold.suppressing(101))
-        assertNull(hold.tick(999))
-        assertEquals(DebugCrashHold.Action.Warning, hold.tick(1000))
-        assertNull(hold.tick(1500))
-        assertEquals(DebugCrashHold.Action.Countdown(8), hold.tick(2000))
-        assertEquals(DebugCrashHold.Action.Countdown(7), hold.tick(3050))
-        assertEquals(DebugCrashHold.Action.Countdown(0), hold.tick(10000))
-        assertEquals(DebugCrashHold.Action.Crash, hold.tick(10001))
-        assertNull(hold.tick(10002))
-        hold.press(0)
+        hold.press(1000)
+        assertFalse(hold.suppressing(1100))
+        assertTrue(hold.suppressing(1101))
+        assertNull(hold.tick(1999))
+        assertEquals(DebugCrashHold.Action.Warning, hold.tick(2000))
+        assertNull(hold.tick(2500))
+        assertEquals(DebugCrashHold.Action.Countdown(8), hold.tick(3000))
+        assertEquals(DebugCrashHold.Action.Countdown(7), hold.tick(4050))
+        assertEquals(DebugCrashHold.Action.Countdown(0), hold.tick(11000))
+        assertEquals(DebugCrashHold.Action.Crash, hold.tick(11001))
+        assertNull(hold.tick(11002))
+        hold.press(1000)
         hold.release()
-        assertNull(hold.tick(20000))
+        assertNull(hold.tick(21000))
     }
 
     @Test

@@ -17,6 +17,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.Client
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.OptionKeys
@@ -89,6 +90,7 @@ class Rendering(
                 audioPlayer.startLoop()
             } catch (exception: Throwable) {
                 exception.printStackTrace()
+                if (ClientCrashes.enabled) ClientCrashes.record("Uncaught exception on thread: ${Thread.currentThread().name}", exception)
             } finally {
                 ignoreAll { audioPlayer.exit() }
             }

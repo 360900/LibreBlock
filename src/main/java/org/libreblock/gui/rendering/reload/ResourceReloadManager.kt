@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.rendering.reload
 
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP.ResourcePackStates
 import java.util.Locale
 import java.util.UUID
@@ -66,6 +69,7 @@ class ResourceReloadManager(
     private var pendingToast: String? = null
     private var pendingRequest: PendingRequest? = null
     private var runtimeRecoveryTriggered = false
+    private var failure: Throwable? = null
 
     val serverPacks: MutableList<ServerPackEntry> = mutableListOf()
     var serverPackReloadPending = false
@@ -100,6 +104,7 @@ class ResourceReloadManager(
         activeHandle = handle
         runtimeRecoveryTriggered = false
         if (serverPackInitiated) serverPackReloadPending = true
+        ClientCrashes.reloadStarted(crashReason(reason), getSelectedPacks(), if (reason == ReloadReason.RECOVERY) failure else null)
 
         overlay = LoadingOverlayState(
             fadeIn = fadesIn(reason),
@@ -130,6 +135,7 @@ class ResourceReloadManager(
         val loadedServerIds = activeLoadedServerPacks
 
         if (error == null) {
+            ClientCrashes.reloadFinished()
             if (reason != ReloadReason.INITIAL) {
                 onMarkTerrainDirty()
                 if (serverInitiated) {
@@ -170,8 +176,9 @@ class ResourceReloadManager(
         val selected = getSelectedPacks()
         if (selected.size <= 1) {
             handle?.completeExceptionally(error)
-            throw error
+            throw fatal(error)
         }
+        failure = error
         runErrorRecovery(TOAST_LOAD_FAIL, handle)
     }
 
@@ -184,7 +191,7 @@ class ResourceReloadManager(
             return
         }
         if (getSelectedPacks().size <= 1) {
-            throw error
+            throw fatal(error)
         }
         abortRecovery(activeHandle, error)
     }
@@ -232,6 +239,16 @@ class ResourceReloadManager(
 
         /** Startup and recovery reloads show the loading overlay without fade-in (other/client-lifecycle-telemetry rule 39). */
         fun fadesIn(reason: ReloadReason) = reason != ReloadReason.INITIAL && reason != ReloadReason.RECOVERY
+
+        /** A failure that cannot be recovered, titled with its message (spec other/gaps-9 statement 1.6). */
+        fun fatal(error: Throwable) = ReportedException(CrashReport(error.message.toString(), error))
+
+        /** The `Reload reason` of a crash report's `Last reload` section (spec other/gaps-9 statement 4.4). */
+        fun crashReason(reason: ReloadReason) = when (reason) {
+            ReloadReason.INITIAL -> "initial"
+            ReloadReason.MANUAL -> "manual"
+            else -> "unknown"
+        }
 
         fun isPirateSpeakTrigger(query: String): Boolean = query.lowercase(Locale.ROOT) == "excitedze"
     }

@@ -16,7 +16,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.time.TimeUtil.now
 import kotlin.time.Duration
 
-class Queue(initialCapacity: Int = 100) {
+class Queue(initialCapacity: Int = 100, private val runner: (Runnable) -> Unit = { ignoreAll { it.run() } }) {
     private val queue: MutableList<Runnable> = ArrayList(initialCapacity)
     private val lock = Object()
     private val waker = Waker(lock)
@@ -43,7 +43,7 @@ class Queue(initialCapacity: Int = 100) {
                 if (queue.size <= 0) return
                 item = queue.removeFirst()
             }
-            ignoreAll { item.run() }
+            runner(item)
 
             if (++done >= maxJobs) {
                 break
@@ -63,7 +63,7 @@ class Queue(initialCapacity: Int = 100) {
                 if (queue.size <= 0) return
                 item = queue.removeFirst()
             }
-            ignoreAll { item.run() }
+            runner(item)
 
             if (now() - start >= time) {
                 break
@@ -85,7 +85,7 @@ class Queue(initialCapacity: Int = 100) {
                 if (queue.size <= 0) return
                 item = queue.removeFirst()
             }
-            ignoreAll { item.run() }
+            runner(item)
         }
     }
 

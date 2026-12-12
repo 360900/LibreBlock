@@ -15,7 +15,8 @@ package org.libreblock.terminal.arguments
 
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.PrintMessage
-import com.github.ajalt.clikt.core.main
+import com.github.ajalt.clikt.core.CliktError
+import com.github.ajalt.clikt.core.parse as cliktParse
 import com.github.ajalt.clikt.parameters.groups.groupSwitch
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import com.github.ajalt.clikt.parameters.options.eagerOption
@@ -33,6 +34,7 @@ import org.libreblock.terminal.arguments.ui.ClientArgument
 import org.libreblock.terminal.arguments.ui.RenderingArgument
 import org.libreblock.terminal.arguments.ui.UiArgument
 import org.libreblock.terminal.commands.AboutCommand.printAbout
+import kotlin.system.exitProcess
 
 object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), AppliedArgument {
     val log by LogArgument()
@@ -64,7 +66,12 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     fun parse(args: Array<String>) {
         val list = args.toList()
         raw = list
-        main(args)
+        try {
+            cliktParse(args)
+        } catch (error: CliktError) {
+            echoFormattedHelp(error)
+            exitProcess(if (error.statusCode == 0) 0 else -5)
+        }
     }
 
     override fun apply() {

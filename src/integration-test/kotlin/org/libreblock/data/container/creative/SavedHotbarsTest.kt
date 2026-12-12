@@ -81,7 +81,7 @@ class SavedHotbarsTest {
     fun `count defaults to 1 and a stack that fails to parse is empty`() {
         val path = file()
         val empty = emptyMap<String, Any>()
-        write(path, mapOf("0" to listOf(mapOf("id" to "minecraft:stone"), mapOf("id" to "minecraft:unknown_item", "count" to 1), mapOf("id" to "minecraft:stone", "count" to 2, "components" to mapOf("minecraft:unknown" to 1))) + List(6) { empty }))
+        write(path, mapOf("DataVersion" to 5136, "0" to listOf(mapOf("id" to "minecraft:stone"), mapOf("id" to "minecraft:unknown_item", "count" to 1), mapOf("id" to "minecraft:stone", "count" to 2, "components" to mapOf("minecraft:unknown" to 1))) + List(6) { empty }))
         val stacks = SavedHotbars(path).get(0, registries)
         assertEquals(stacks[0]!!.count, 1)
         assertNull(stacks[1])

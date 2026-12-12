@@ -15,6 +15,8 @@ package org.libreblock.gui
 
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.client.ShutdownWatchdog
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
@@ -104,7 +106,10 @@ class RenderLoop(
         }
 
         val frameStart = System.nanoTime()
-        context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive) StackedProfiler() else null
+        ClientCrashes.phase = ClientCrashes.PRE_RENDER
+        ClientCrashes.check()
+        context.debugShortcuts?.profilingFrameStart(frameStart)
+        context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive || context.debugShortcuts?.capture != null) StackedProfiler() else null
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
@@ -112,6 +117,7 @@ class RenderLoop(
         realtime.advanceReal(nowMs)
         if (context.session?.ticker?.driving != true) {
             val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
+            ClientCrashes.ticks += ticks
             context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick() } }
         }
         val reloaded = context.reloadDone
@@ -133,8 +139,11 @@ class RenderLoop(
         context.profiler("glint") { context.glint.draw() }
 
         val drawStart = System.nanoTime()
-        context.profiler("draw") { context.renderer.draw() }
+        ClientCrashes.phase = ClientCrashes.RENDER
+        context.profiler("draw") { render() }
+        ClientCrashes.phase = ClientCrashes.POST_RENDER
         val drawNanos = System.nanoTime() - drawStart
+        if (context.session != null) context.debugShortcuts?.profilingExtract()
 
 
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }
@@ -173,16 +182,24 @@ class RenderLoop(
 
 
 
-        context.profiler?.let {
+        val segment = context.profiler?.let {
             context.profiler = null
             val segment = it.finish()
-            if (context.profilerPieActive) {
-                context.profilerSnapshot = flattenProfiler(segment)
-                context.debugShortcuts?.recordProfilerFrame(context.profilerSnapshot)
-            }
+            if (context.profilerPieActive) context.profilerSnapshot = flattenProfiler(segment)
             if (RenderingOptions.profileFrames && segment.duration > 20.milliseconds) {
                 FileOutputStream("libreblock.perf").use { out -> out.write(segment.toPerf().toByteArray()) }
             }
+            segment
+        }
+        context.debugShortcuts?.profilingFrameEnd(System.nanoTime(), segment)
+    }
+
+    /** The render step of spec other/gaps-9 statement 1.7.1: ordinary exceptions become a `Render Frame` report. */
+    private fun render() {
+        try {
+            context.renderer.draw()
+        } catch (error: Exception) {
+            throw ReportedException(ClientCrashes.renderFrame(error, context.framebuffer.post.effects?.applied?.map { it.id } ?: emptyList()))
         }
     }
 
@@ -215,11 +232,19 @@ class RenderLoop(
             try {
                 loop()
             } catch (error: OutOfMemoryError) {
-                if (recovering) throw error
+                if (recovering) crash(error)
                 recovering = true
                 recover(error)
+            } catch (error: Throwable) {
+                crash(error)
             }
         }
+    }
+
+    /** Statement 1.1 of spec other/gaps-9: a reported error keeps its report, anything else is an `Unexpected error`. */
+    private fun crash(error: Throwable) {
+        if (!ClientCrashes.enabled) throw error
+        ClientCrashes.crash(ClientCrashes.mainLoop(error))
     }
 
     /** The emergency steps of other/client-lifecycle-telemetry 8, then the out-of-memory screen (other/gaps-8 statement 1); a second error crashes. */

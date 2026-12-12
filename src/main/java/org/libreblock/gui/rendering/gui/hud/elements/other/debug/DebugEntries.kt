@@ -175,8 +175,8 @@ class DebugEntryOptions(private val file: File? = null) {
     }
 
     fun json(): Map<String, Any> {
-        profile?.let { return mapOf("profile" to it) }
-        return mapOf("custom" to statuses.entries.sortedBy { it.key.toString() }.associate { it.key.toString() to it.value.serialized })
+        profile?.let { return mapOf(DebugProfileFixer.DATA_VERSION to DebugProfileFixer.VERSION, "profile" to it) }
+        return mapOf(DebugProfileFixer.DATA_VERSION to DebugProfileFixer.VERSION, "custom" to statuses.entries.sortedBy { it.key.toString() }.associate { it.key.toString() to it.value.serialized })
     }
 
     fun read(json: Map<String, Any?>) {
@@ -196,7 +196,7 @@ class DebugEntryOptions(private val file: File? = null) {
     private fun read(file: File): Boolean {
         if (!file.isFile) return false
         try {
-            read(Jackson.MAPPER.readValue(file, Map::class.java).mapKeys { it.key.toString() })
+            read(Jackson.MAPPER.readValue(file, Map::class.java).entries.associateTo(LinkedHashMap<String, Any?>()) { it.key.toString() to it.value }.also { DebugProfileFixer.upgrade(it) })
             return true
         } catch (error: Throwable) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read $file: $error" }

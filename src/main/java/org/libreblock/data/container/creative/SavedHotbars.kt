@@ -28,6 +28,8 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import kotlin.math.floor
 
 /** The saved hotbars in `hotbar.nbt` (ui/creative-inventory rules 40 to 42), loaded once on first use. */
 class SavedHotbars(val path: Path) {
@@ -41,9 +43,17 @@ class SavedHotbars(val path: Path) {
             try {
                 @Suppress("UNCHECKED_CAST")
                 val root = InByteBuffer(Files.readAllBytes(path)).readNBTTag(false, true) as Map<String, Any>
-                for (index in 0 until HOTBARS) loaded[index] = read(root[index.toString()])
+                val version = version(root[DATA_VERSION])
+                if (version < HotbarFixer.MINIMUM) {
+                    Files.move(path, path.resolveSibling("${path.fileName}.old"), StandardCopyOption.REPLACE_EXISTING)
+                    Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Saved hotbars are from data version $version, before item components; moved them aside and starting empty" }
+                } else {
+                    if (version > VERSION) Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Saved hotbars are from a newer version ($version), reading them without upgrade" }
+                    for (index in 0 until HOTBARS) loaded[index] = read(HotbarFixer.upgrade(root[index.toString()], version))
+                }
             } catch (error: Throwable) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not load saved hotbars: $error" }
+                loaded.fill(EMPTY)
             }
         }
         hotbars = loaded
@@ -81,6 +91,17 @@ class SavedHotbars(val path: Path) {
         private val EMPTY = List(SLOTS) { emptyMap<String, Any>() }
 
         val DEFAULT by lazy { SavedHotbars(RunConfiguration.home / "hotbar.nbt") }
+
+        const val DEFAULT_VERSION = 1343
+
+        /** The root's data version (spec other/gaps-9 statement 13.2): any number, floored and saturated, else 1343. */
+        fun version(value: Any?): Int = when (value) {
+            is Double -> floor(value).toInt()
+            is Float -> floor(value).toInt()
+            is Long -> value.toInt()
+            is Number -> value.toInt()
+            else -> DEFAULT_VERSION
+        }
 
         /** A missing key or a list whose size is not 9 gives an empty hotbar (rule 41). */
         @Suppress("UNCHECKED_CAST")

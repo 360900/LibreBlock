@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
+import org.libreblock.client.crash.ClientCrashes
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -95,6 +96,7 @@ class RenderContext(
                     system.shader.reload()
                     reloadFonts()
                     tints.reload()
+                    rendering.client?.reloadNotifications() ?: Unit
                 } finally {
                     reloadDone = true
                 }
@@ -115,7 +117,7 @@ class RenderContext(
     val glint = GlintManager(this)
     val textures = system.createTextureManager()
 
-    val queue = Queue() // TODO: kutil 1.32: catch=false
+    val queue = Queue(runner = ClientCrashes::runTask)
 
     val shaders = ShaderManager(this)
     val framebuffer = FramebufferManager(this)

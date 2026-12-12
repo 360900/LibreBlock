@@ -17,6 +17,9 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
@@ -63,8 +66,21 @@ class PacketReceiver(
         } catch (exception: PacketHandleException) {
             handleError(type, exception)
         } catch (error: Throwable) {
+            if (ClientCrashes.enabled && crash(type, error)) return
             handleError(type, PacketHandleException(error))
         }
+    }
+
+    /** Statements 1.8.2 and 1.8.3 of spec other/gaps-9: an out-of-memory report or a fatal error crashes the client instead of disconnecting. */
+    private fun crash(type: PacketType, error: Throwable): Boolean {
+        if (error is ReportedException && error.report.error is OutOfMemoryError) {
+            ClientCrashes.packet(error.report, type.name, network.connection.state)
+            ClientCrashes.store(error.report)
+            return true
+        }
+        if (error is Exception) return false
+        ClientCrashes.store(CrashReport("Unexpected error", error))
+        return true
     }
 
     private fun PacketType.handleAsync(): Boolean {

@@ -1,0 +1,81 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.system.opengl
+
+import java.util.ArrayDeque
+import java.util.Locale
+
+/** The 10 most recent OpenGL debug messages for crash reports (spec other/gaps-9 statement 6.3, `GL debug messages`). */
+class GlDebugMessages {
+    private class Message(val id: Int, val source: Int, val type: Int, val severity: Int, val text: String) {
+        var count = 1
+
+        fun same(id: Int, source: Int, type: Int, severity: Int, text: String) = this.id == id && this.source == source && this.type == type && this.severity == severity && this.text == text
+
+        override fun toString() = "id=$id, source=${source(source)}, type=${type(type)}, severity=${severity(severity)}, message='$text' x $count"
+    }
+
+    private val messages = ArrayDeque<Message>()
+
+    @Synchronized
+    fun add(source: Int, type: Int, id: Int, severity: Int, text: String) {
+        val last = messages.peekLast()
+        if (last != null && last.same(id, source, type, severity, text)) {
+            last.count++
+            return
+        }
+        messages.addLast(Message(id, source, type, severity, text))
+        if (messages.size > LIMIT) messages.removeFirst()
+    }
+
+    @Synchronized
+    fun text() = messages.joinToString("\n")
+
+    companion object {
+        const val LIMIT = 10
+        @Volatile var active: GlDebugMessages? = null
+
+        private fun unknown(value: Int) = "Unknown (0x${String.format(Locale.ROOT, "%08X", value)})"
+
+        fun source(value: Int) = when (value) {
+            0x8246 -> "API"
+            0x8247 -> "WINDOW SYSTEM"
+            0x8248 -> "SHADER COMPILER"
+            0x8249 -> "THIRD PARTY"
+            0x824A -> "APPLICATION"
+            0x824B -> "OTHER"
+            else -> unknown(value)
+        }
+
+        fun type(value: Int) = when (value) {
+            0x824C -> "ERROR"
+            0x824D -> "DEPRECATED BEHAVIOR"
+            0x824E -> "UNDEFINED BEHAVIOR"
+            0x824F -> "PORTABILITY"
+            0x8250 -> "PERFORMANCE"
+            0x8251 -> "OTHER"
+            0x8268 -> "MARKER"
+            else -> unknown(value)
+        }
+
+        fun severity(value: Int) = when (value) {
+            0x9146 -> "HIGH"
+            0x9147 -> "MEDIUM"
+            0x9148 -> "LOW"
+            0x826B -> "NOTIFICATION"
+            else -> unknown(value)
+        }
+    }
+}

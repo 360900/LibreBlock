@@ -20,6 +20,7 @@ import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler.runLater
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.DebugOptions
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.world.ambient.AmbientDisplay
@@ -37,6 +38,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Runs the client ticks at the timer's target interval, at most 10 per run (world/time-weather-sync, rules 18 to 20). */
 class SessionTicker(private val session: PlaySession) {
     private val tasks: MutableList<Runnable> = CopyOnWriteArrayList()
+    private val level: MutableSet<Runnable> = HashSet()
     private val lock = Lock.lock()
     private val running = AtomicBoolean(false)
     private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
@@ -60,16 +62,16 @@ class SessionTicker(private val session: PlaySession) {
 
     private fun addDefault() {
         tasks += Runnable { session.secureChat.tick() }
-        tasks += Runnable {
+        tasks += level(Runnable {
             session.world.entities.tick()
             session.world.music.tick()
             session.world.audio?.tick()
-        }
+        })
         tasks += Runnable { TutorialHost.tick(session) }
-        tasks += Runnable {
+        tasks += level(Runnable {
             session.world.tick()
             AmbientDisplay.tick(session)
-        }
+        })
         tasks += Runnable {
             session.debugSamples.connectionTick()
             session.debugSubscriber.tick()
@@ -93,8 +95,10 @@ class SessionTicker(private val session: PlaySession) {
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
             tasks += Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }
         }
-        tasks += Runnable { session.world.environment.tick() }
+        tasks += level(Runnable { session.world.environment.tick() })
     }
+
+    private fun level(runnable: Runnable) = runnable.also { level += it }
 
     private fun run() {
         if (!running.compareAndSet(false, true)) return
@@ -109,14 +113,22 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private fun tick() {
+        ClientCrashes.ticks++
         if (session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
             try {
                 task.run()
             } catch (error: Throwable) {
+                if (task in level && ClientCrashes.enabled) return worldTickCrash(error)
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
+    }
+
+    /** The level tick wrapper of spec other/gaps-9 statement 1.7.2, thrown on the main thread at its next frame. */
+    private fun worldTickCrash(error: Throwable) {
+        ClientCrashes.store(ClientCrashes.worldTick(error, session.takeIf { it.world.loaded }))
+        unregister()
     }
 
 

@@ -62,6 +62,7 @@ import org.lwjgl.opengl.GL32
 import org.lwjgl.opengl.GL33
 import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
+import org.lwjgl.opengl.GLDebugMessageCallback
 import org.lwjgl.opengl.GL45
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
@@ -150,8 +151,10 @@ class OpenGlRenderSystem(
 
         if (OpenGlOptions.DEBUG_OUTPUT) {
             gl { glEnable(GL_DEBUG_OUTPUT) }
+            val messages = GlDebugMessages().also { GlDebugMessages.active = it }
             gl {
                 glDebugMessageCallback({ source, type, id, severity, length, message, userParameter ->
+                    messages.add(source, type, id, severity, GLDebugMessageCallback.getMessage(length, message))
                     Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "OpenGL error: source=$source, type=$type, id=$id, severity=$severity, length=$length, message=$message, userParameter=$userParameter" }
                 }, 0)
             }

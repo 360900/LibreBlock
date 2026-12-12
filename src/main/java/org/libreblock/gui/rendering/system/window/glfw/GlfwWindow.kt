@@ -101,6 +101,16 @@ class GlfwWindow(
             if (released) onMouseMove(window, _size.x / 2.0, _size.y / 2.0)
         }
     private val standardCursors = mutableMapOf<CursorShapes, Long>()
+    override val platform: String?
+        get() = when (glfwGetPlatform()) {
+            GLFW_PLATFORM_WIN32 -> "win32"
+            GLFW_PLATFORM_COCOA -> "cocoa"
+            GLFW_PLATFORM_WAYLAND -> "wayland"
+            GLFW_PLATFORM_X11 -> "x11"
+            GLFW_PLATFORM_NULL -> "null"
+            else -> null
+        }
+
     override var cursorShape: CursorShapes = CursorShapes.ARROW
         set(value) {
             if (field == value) {

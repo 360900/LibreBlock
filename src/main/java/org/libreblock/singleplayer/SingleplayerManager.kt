@@ -61,6 +61,7 @@ class SingleplayerManager(
         private set
 
     private var world: SingleplayerWorld? = null
+    val worldName: String? get() = world?.name
     var directory: Path? = null
         private set
     private var lock: WorldLock? = null

@@ -14,21 +14,29 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.profiler.stack.StackedSegment
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.client.Client
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.crash.CrashSystemDetails
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
-import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
-import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
@@ -36,26 +44,29 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.profiling.ProfilingCapture
+import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.system.SystemUtil
+import oshi.SystemInfo
 import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
+import java.nio.file.Path
+import java.time.LocalDateTime
+import java.util.concurrent.CompletableFuture
+import kotlin.math.ceil
 
-/** Hold-to-crash timer of spec ui/debug-overlay, Behavior 6.3. */
+/** Hold-to-crash timer of spec ui/debug-overlay, Behavior 6.3, timed per other/gaps-9 statement 10. */
 class DebugCrashHold {
-    private var start = -1L
-    private var printed = 0
+    private var start = 0L
+    private var last = 0L
+    private var reports = 0
 
     sealed interface Action {
         data object Warning : Action
@@ -64,24 +75,26 @@ class DebugCrashHold {
     }
 
     fun press(now: Long) {
+        if (start > 0) return
         start = now
-        printed = 0
+        last = now
+        reports = 0
     }
 
     fun release() {
-        start = -1L
+        start = 0L
     }
 
-    fun suppressing(now: Long) = start >= 0 && now - start > 100
+    fun suppressing(now: Long) = start > 0 && now - start > 100
 
     fun tick(now: Long): Action? {
-        if (start < 0) return null
-        val elapsed = now - start
-        if (elapsed > 10000) return Action.Crash.also { release() }
-        if (elapsed < 1000L * (printed + 1)) return null
-        printed = (elapsed / 1000).toInt()
-        if (printed == 1) return Action.Warning
-        return Action.Countdown((10000 - elapsed + 999) / 1000)
+        if (start <= 0) return null
+        val remaining = 10000 - (now - start)
+        if (remaining < 0) return Action.Crash.also { release() }
+        if (now - last < 1000) return null
+        last = now
+        if (++reports == 1) return Action.Warning
+        return Action.Countdown(ceil(remaining.toFloat() / 1000.0f).toLong())
     }
 }
 
@@ -116,10 +129,13 @@ class DebugOverlayToggle(
 class DebugShortcuts(private val context: RenderContext) {
     private val session = context.requireSession()
     val crash = DebugCrashHold()
-    @Volatile var profiling = false
+    @Volatile var capture: ProfilingCapture? = null
         private set
-    private var profilingStart = 0L
-    private val profilingFrames = mutableListOf<Map<String, Long>>()
+    val profiling get() = capture != null
+    private val processor by lazy { SystemInfo().hardware.processor }
+    private var cpuTicks: Array<LongArray>? = null
+    private var cpuLoad = DoubleArray(0)
+    private var cpuRead = 0L
 
     fun crashSuppressing() = crash.suppressing(now())
 
@@ -223,46 +239,96 @@ class DebugShortcuts(private val context: RenderContext) {
         }
     }
 
+    /** Spec other/gaps-9 statement 30: a press while a capture runs asks it to stop at the end of the frame. */
     private fun toggleProfiling() {
-        if (profiling) {
-            finishProfiling()
-            return
+        capture?.let { it.stopRequested = true; return }
+        val system = CompletableFuture.supplyAsync {
+            val report = CrashReport("Profiling", Throwable())
+            CrashSystemDetails.fill(report.system)
+            ClientCrashes.clientDetails(report.system, Client.active)
+            report.system.entries.toList()
         }
-        synchronized(profilingFrames) { profilingFrames.clear() }
-        profilingStart = now()
-        profiling = true
+        val capture = ProfilingCapture(System.nanoTime(), { system.get() }, if (GameOptionsManager.enabled) GameOptionsManager.options.profilingDump() else emptyList())
+        for (sampler in listOf(ProfilingCapture.TICKTIME to ProfilingCapture.TICKING, HEAP to ProfilingCapture.JVM, PENDING_TASKS to ProfilingCapture.EVENT_LOOPS, "totalChunks" to ProfilingCapture.CHUNK_RENDERING, "renderedChunks" to ProfilingCapture.CHUNK_RENDERING, "lastViewDistance" to ProfilingCapture.CHUNK_RENDERING, "gpuUtilization" to ProfilingCapture.GPU)) capture.register(sampler.first, sampler.second)
+        if (context.renderer[ChunkRenderer] != null) capture.register("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING)
+        for (cpu in 0 until Runtime.getRuntime().availableProcessors()) capture.register("cpu#$cpu", ProfilingCapture.CPU)
+        this.capture = capture
         feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_L))
     }
 
-    fun recordProfilerFrame(snapshot: Map<String, Long>) {
-        if (!profiling) return
-        synchronized(profilingFrames) { profilingFrames += snapshot }
+    /** Statements 31 and 33: a new frame, or a cancel once the level is gone. */
+    fun profilingFrameStart(now: Long) {
+        val capture = capture ?: return
+        if (context.session !== session || !session.world.loaded) {
+            this.capture = null
+            return
+        }
+        capture.startFrame(now)
     }
 
-    private fun finishProfiling() {
-        profiling = false
-        val frames = synchronized(profilingFrames) { profilingFrames.toList().also { profilingFrames.clear() } }
-        val dir = File(ProfileOptions.path.toFile(), "debug")
-        dir.mkdirs()
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HH.mm.ss", Locale.ROOT).format(Date())
-        val archive = File(dir, "profile-$stamp.zip")
-        try {
-            ZipOutputStream(FileOutputStream(archive)).use { zip ->
-                zip.putNextEntry(ZipEntry("client/profile.txt"))
-                val lines = frames.flatMap { it.entries.map { (k, v) -> "$k $v" } }.joinToString("\n")
-                zip.write(lines.toByteArray())
-                zip.closeEntry()
+    /** The extract samplers of statement 35.5. */
+    fun profilingExtract() {
+        val capture = capture ?: return
+        val renderer = context.renderer[ChunkRenderer]
+        if (renderer != null) {
+            capture.sample("totalChunks", ProfilingCapture.CHUNK_RENDERING, renderer.loaded.sections.toDouble())
+            capture.sample("renderedChunks", ProfilingCapture.CHUNK_RENDERING, renderer.meshes.meshes.maxOf { it.size }.toDouble())
+            capture.sample("lastViewDistance", ProfilingCapture.CHUNK_RENDERING, session.world.view.viewDistance.toDouble())
+            capture.sample("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING, renderer.sections.queue.size.toDouble())
+        }
+        capture.sample("gpuUtilization", ProfilingCapture.GPU, context.gpuUtilization.value)
+    }
+
+    /** The end samplers of statement 35, then the stop of statement 32. */
+    fun profilingFrameEnd(now: Long, segment: StackedSegment?) {
+        val capture = capture ?: return
+        val wall = System.currentTimeMillis()
+        if (cpuTicks == null || wall - cpuRead > 501) {
+            val ticks = processor.processorCpuLoadTicks
+            cpuLoad = cpuTicks?.let { processor.getProcessorCpuLoadBetweenTicks(it) }?.map { it * 100.0 }?.toDoubleArray() ?: DoubleArray(ticks.size)
+            cpuTicks = ticks
+            cpuRead = wall
+        }
+        for ((index, load) in cpuLoad.withIndex()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
+        val runtime = Runtime.getRuntime()
+        capture.sample(HEAP, ProfilingCapture.JVM, ((runtime.totalMemory() - runtime.freeMemory()) / 1048576.0f).toDouble())
+        capture.sample(PENDING_TASKS, ProfilingCapture.EVENT_LOOPS, context.queue.size.toDouble())
+        if (!capture.endFrame(now, segment)) return
+        this.capture = null
+        stopProfiling(capture, now)
+    }
+
+    /** Statements 34 and 36. */
+    private fun stopProfiling(capture: ProfilingCapture, now: Long) {
+        val nanos = now - capture.start
+        context.queue += { feedback("commands.debug.stopped", *ProfilingCapture.stopped(nanos, capture.frame)) }
+        val manager = SingleplayerSessions.manager(session)
+        val level = ProfilingCapture.level(manager?.worldName, session.server?.name)
+        val time = LocalDateTime.now()
+        DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+            try {
+                val archive = ProfilingCapture.write(Path.of(ProfilingCapture.FOLDER), { exists -> ProfilingCapture.archiveName(time, level, ProfilingCapture.VERSION, exists) }, capture.entries(nanos))
+                val shown = Path.of(ProfilingCapture.FOLDER, archive.name).toString()
+                context.queue += { feedback("debug.profiling.stop", TextComponent(shown).underline().clickEvent(OpenFileClickEvent(archive.parentFile.absolutePath))) }
+            } catch (error: ProfilingCapture.ArchiveFailure) {
+                if (manager == null) profilingFailed(error.cause ?: error)
+            } catch (error: Exception) {
+                profilingFailed(error)
             }
-            feedback("debug.profiling.stop", archive.absolutePath)
-        } catch (error: Throwable) {
-            message("Failed to save profiling archive: $error")
         }
     }
 
+    private fun profilingFailed(error: Throwable) {
+        if (ClientCrashes.enabled) ClientCrashes.relayWorker(Thread.currentThread(), error) else message("Failed to save profiling archive: $error")
+    }
+
+    /** Spec other/gaps-9 Part 4. */
     private fun dumpTextures() {
-        val dir = File(ProfileOptions.path.toFile(), "screenshots/debug")
-        dir.mkdirs()
-        feedback("debug.dump_dynamic_textures", TextComponent(dir.absolutePath).underline().clickEvent(OpenFileClickEvent(dir.absolutePath)))
+        val home = RunConfiguration.home.toFile()
+        val dir = File(home, TextureDump.FOLDER)
+        val created = dir.mkdirs() || dir.isDirectory
+        feedback("debug.dump_dynamic_textures", TextComponent(home.toPath().relativize(dir.toPath()).toString()).underline().clickEvent(OpenFileClickEvent(dir.absolutePath)))
+        context.textures.atlases?.let { TextureDump.dump(it, dir, created) }
     }
 
     private fun blocked() = context.reducedDebugInfo
@@ -271,15 +337,12 @@ class DebugShortcuts(private val context: RenderContext) {
 
     private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, action: () -> Unit) {
         context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer)) {
-            if (key != KeyCodes.KEY_C && crash.suppressing(now())) return@register
+            if (crash.suppressing(now())) return@register
             action()
         }
     }
 
     fun tick() {
-        if (profiling && now() - profilingStart >= PROFILING_DURATION_MS) {
-            finishProfiling()
-        }
         val input = context.input
         if (!input.isKeyDown(KeyCodes.KEY_F3) || !input.isKeyDown(KeyCodes.KEY_C)) {
             crash.release()
@@ -289,8 +352,10 @@ class DebugShortcuts(private val context: RenderContext) {
             DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_C))
             is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
             DebugCrashHold.Action.Crash -> {
-                val error = IllegalStateException("Manually triggered debug crash")
-                if (input.isKeyDown(ModifierKeys.CONTROL)) throw error else error.crash()
+                if (input.isKeyDown(ModifierKeys.CONTROL)) UnsafeUtil.hardCrash()
+                val report = CrashReport(MANUAL_CRASH, Throwable(MANUAL_CRASH))
+                report.section("Manual crash details")["Modules"] = ""
+                if (ClientCrashes.enabled) ClientCrashes.store(report) else throw ReportedException(report)
             }
             null -> Unit
         }
@@ -305,5 +370,8 @@ class DebugShortcuts(private val context: RenderContext) {
 
     private companion object {
         const val PROFILING_DURATION_MS = 10_000L
+        const val MANUAL_CRASH = "Manually triggered debug crash"
+        const val HEAP = "heap MiB"
+        const val PENDING_TASKS = "Client-pending-tasks"
     }
 }

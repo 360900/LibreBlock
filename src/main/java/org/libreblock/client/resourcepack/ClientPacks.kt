@@ -60,6 +60,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
 
     private fun onReload() {
         ScreenText.invalidate()
+        client.reloadNotifications()
         val session = client.session
         if (session != null) {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }

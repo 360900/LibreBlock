@@ -219,7 +219,12 @@ class GameOptions(
             }
             raw[line.substring(0, colon)] = line.substring(colon + 1)
         }
-        OptionsFixer.upgrade(raw, raw[VERSION]?.toIntOrNull() ?: 0)
+        try {
+            OptionsFixer.upgrade(raw, OptionsFixer.version(raw))
+        } catch (exception: Exception) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to upgrade options: $exception" }
+            return false
+        }
         try {
             for (option in ordered) option.read(raw[option.key] ?: continue)
         } catch (exception: OptionsSyntaxException) {
@@ -227,6 +232,13 @@ class GameOptions(
             return false
         }
         return true
+    }
+
+    /** The options of a profiling capture's `client/options.txt` (spec other/gaps-9, Data and identifiers), sorted by name. */
+    fun profilingDump(): List<Pair<String, String>> {
+        val dumped = ordered.take(REPORTED) + listOf(fullscreenResolution, glDebugVerbosity, overrideHeight, overrideWidth, syncChunkWrites, useNativeTransport)
+        val entries = dumped.map { it.key to if (it === fullscreenResolution) fullscreenResolution.value.toString() else it.write() }
+        return (entries + (resourcePacks.key to resourcePacks.value.joinToString(", ", "[", "]"))).sortedBy { it.first }
     }
 
     fun lines(): List<String> {
@@ -274,6 +286,7 @@ class GameOptions(
 
     companion object {
         const val VERSION = "version"
+        const val REPORTED = 42
         const val DATA_VERSION = 5136
         const val FAST = "fast"
         const val FANCY = "fancy"

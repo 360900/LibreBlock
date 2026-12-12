@@ -22,6 +22,8 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.notifications.PeriodicNotifications
 import org.libreblock.client.quickplay.QuickPlay
 import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.quickplay.QuickPlayLog
@@ -46,6 +48,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
@@ -108,11 +111,17 @@ class Client(
     @Volatile
     private var serverList = false
 
+    /** Spec other/gaps-9 Part 3. */
+    val notifications = PeriodicNotifications({ title, message, argument ->
+        context.queue += { gui()?.systemToast(ScreenText.tr(context, title, argument), ScreenText.tr(context, message, argument)) }
+    })
+
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
 
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         MonotonicClock.unfreeze()
+        ClientCrashes.created = System.currentTimeMillis()
         state = ClientStates.BOOTING
         AccountAccess.of(profiles.account.selected)
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
@@ -146,6 +155,7 @@ class Client(
                 if (environment != null) {
                     applyEnvironment(environment)
                 }
+                reloadNotifications()
                 GameOptionsManager.finishStartup()
             } finally {
                 progress.finish()
@@ -202,6 +212,11 @@ class Client(
             }
             if (!applied) environment.assets.unload()
         }
+    }
+
+    /** Reads the notifications for the host region from the client's resources (statement 21). */
+    fun reloadNotifications() {
+        notifications.reload(PeriodicNotifications.list(PeriodicNotifications.load(environment.assets)))
     }
 
     private fun applyPendingEnvironment() {
@@ -500,6 +515,7 @@ class Client(
         release(active)
         packs?.uninstall()
         packs = null
+        notifications.stop()
         rendering.stop()
         MonotonicClock.freeze()
         environment.assets.unload()

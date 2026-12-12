@@ -57,6 +57,9 @@ interface Window : ObserverOwner {
     val iconified: Boolean
     val focused: Boolean
 
+    /** The windowing library's platform name, null when unknown. */
+    val platform: String? get() = null
+
     fun init(profile: RenderingProfile) {
         resizable = true
         profile.advanced::swapInterval.observeRendering(this, true) { swapInterval = it }

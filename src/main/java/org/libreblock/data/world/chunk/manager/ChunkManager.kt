@@ -50,6 +50,7 @@ class ChunkManager(
     @Volatile private var storage: Storage? = null
     private var distance: Int? = null
     val radius get() = storage?.radius ?: Int.MAX_VALUE
+    val capacity get() = storage?.slots?.size ?: 0
     @Volatile var center = ChunkPosition.EMPTY
         private set
 

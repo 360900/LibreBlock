@@ -39,7 +39,8 @@ object Log {
     private val TIME_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS")
     private val QUEUE = LinkedBlockingQueue<QueuedMessage>()
     private val SYSTEM_ERR_STREAM = System.err
-    private val SYSTEM_OUT_STREAM = System.out
+    /** The process's standard output, before it is replaced by the log stream. */
+    val SYSTEM_OUT_STREAM: PrintStream = System.out
     private var levels: Map<LogMessageType, LogLevels>? = null
 
     val FATAL_PRINT_STREAM: PrintStream = LogPrintStream(LogMessageType.OTHER, LogLevels.FATAL)
