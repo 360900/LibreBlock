@@ -28,7 +28,6 @@ import org.libreblock.data.world.chunk.light.section.ChunkLight
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbours
 import org.libreblock.data.world.chunk.update.block.ChunkLocalBlockUpdate
 import org.libreblock.data.world.chunk.update.block.ProposedBlockChange
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate.Causes
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.SectionHeight
@@ -94,10 +93,13 @@ class Chunk(
             if (state == null && section == null) continue
 
             section = this.sections.create(sectionHeight) ?: continue
+            val empty = section.blocks.isEmpty
+            if (state == null && empty) continue
 
             val previous = section.blocks.set(position.inSectionPosition, state)
 
             if (previous == update.state) continue
+            light.onBlockChange(position, empty, section.blocks.isEmpty, previous, state)
             if (previous?.block != state?.block) {
                 val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
                 if (!keep) {
@@ -124,29 +126,13 @@ class Chunk(
             executed = unsafeApply(*updates)
 
             if (executed.isEmpty()) return
-
-            light.heightmap.recalculate() // TODO: Only changed ones
-            light.recalculate(fireEvent = false, cause = Causes.INITIAL)
-        }
-
-        if (neighbours.complete) {
-            val sections: HashSet<ChunkSection> = hashSetOf()
-
-            for (change in executed) {
-                sections += this[change.position.sectionHeight] ?: continue
-            }
-
-            for (section in sections) {
-                light.fireLightChange(section, Causes.BLOCK_CHANGE)
-            }
-            light.fireLightChange(Causes.PROPAGATION)
         }
 
         ChunkLocalBlockUpdate(this, executed).fire(world.session)
     }
 
     @Deprecated("sections.create")
-    fun getOrPut(height: Int, light: Boolean = true) = sections.create(height, light)
+    fun getOrPut(height: Int) = sections.create(height)
 
     override fun tick() {
         if (!neighbours.complete) return

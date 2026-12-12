@@ -29,6 +29,7 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.LightTaskQueue
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.entities.WorldEntities
@@ -51,6 +52,7 @@ object WorldTestUtil {
         world::occlusion.forceSet(DataObserver(0))
         world::lock.forceSet(RWLock.rwlock())
         world::chunks.forceSet(ChunkManager(world, maxOf(0, capacity)))
+        world::light.forceSet(LightEngine(world))
         world::lightTasks.forceSet(LightTaskQueue(world))
         world::border.forceSet(WorldBorder())
         world::breaking.forceSet(BlockBreakingProgress())
@@ -80,7 +82,20 @@ object WorldTestUtil {
             for (z in -size..size) {
                 val position = ChunkPosition(x, z)
                 chunks[position] = ChunkData(biomeSource = biome.invoke(position))
+                if (dimension.light) light.setLit(position, true)
             }
+        }
+    }
+
+    /** What the client does for blocks it sets itself: light status of the sections, sky source heights and light checks (spec `light/engine` 3.1, 7.1). */
+    private fun World.updateLight(start: BlockPosition, end: BlockPosition) {
+        for (cx in (start.x shr 4)..(end.x shr 4)) for (cz in (start.z shr 4)..(end.z shr 4)) {
+            val chunk = chunks[ChunkPosition(cx, cz)] ?: continue
+            chunk.light.sources.recalculate()
+            for (height in (start.y shr 4)..(end.y shr 4)) light.setEmpty(cx, height, cz, chunk[height]?.blocks?.isEmpty != false)
+        }
+        for (x in start.x..end.x) for (y in start.y..end.y) for (z in start.z..end.z) {
+            if (chunks[ChunkPosition(x shr 4, z shr 4)] != null) light.check(x, y, z)
         }
     }
 
@@ -132,8 +147,7 @@ object WorldTestUtil {
                 }
             }
         }
-        if (!dimension.light && !dimension.skyLight) return // no need for light when it is ignored
-        recalculateLight(heightmap = true) // yah, might break the result, don't use fill if you want to test light
+        if (dimension.light) updateLight(start, end)
     }
 
     private val DATA = SectionDataProvider::class.java.getFieldOrNull("data")!!

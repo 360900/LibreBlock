@@ -182,13 +182,17 @@ class BlockLightBreakIT {
 
     fun lightUpdate() {
         val world = SessionTestUtil.createSession(3, light = true).world
+        for (x in -1..1) for (y in 0..2) for (z in -1..1) world.chunks[ChunkPosition(x, z)]!!.sections.create(y)
         world[BlockPosition(8, 24, 8)] = TestBlockStates.TORCH14
+        world.light.run()
         val events: MutableList<SVec3i> = synchronizedListOf()
         world.session.events.listen<WorldUpdateEvent> {
             if (it.update !is ChunkLightUpdate) return@listen
             events += SVec3i(it.update.chunk.position.x, (it.update as ChunkLightUpdate).section.height, it.update.chunk.position.z)
         }
         world[BlockPosition(8, 24, 8)] = null
+        assertEquals(events.size, 0)
+        world.light.run()
 
         assertEquals(events.toSet(), setOf(
             SVec3i(+0, 1, +0),

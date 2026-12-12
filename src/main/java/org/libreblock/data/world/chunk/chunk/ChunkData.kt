@@ -59,7 +59,7 @@ class ChunkData(
             }
 
             if (section == null) {
-                section = this.sections.create(height, false) ?: continue
+                section = this.sections.create(height) ?: continue
             }
             section.blocks.clear()
             section.entities.clear()
@@ -69,7 +69,7 @@ class ChunkData(
             affected?.add(section)
         }
 
-        this.light.heightmap.recalculate()
+        this.light.sources.recalculate()
     }
 
     private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) {
@@ -78,7 +78,7 @@ class ChunkData(
             val height = index + minSection
             var section = this.sections[height]
             if (section == null) {
-                section = this.sections.create(height, false) ?: continue
+                section = this.sections.create(height) ?: continue
             }
             section.blocks.clear()
             section.entities.clear()
@@ -89,7 +89,7 @@ class ChunkData(
             affected?.add(section)
         }
 
-        this.light.heightmap.recalculate()
+        this.light.sources.recalculate()
     }
 
     private fun Chunk.updateBiomes(sections: Array<ChunkSectionData>?, source: BiomeSource?, affected: MutableSet<ChunkSection>?) {

@@ -26,6 +26,7 @@ import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.modding.event.master.EventMaster
@@ -42,6 +43,7 @@ class ChunkDataTest {
         val world = World::class.java.allocate()
         world::dimension.forceSet(DataObserver(DimensionProperties()))
         world::biomes.forceSet(WorldBiomes(world))
+        world::light.forceSet(LightEngine(world))
 
         val session = PlaySession::class.java.allocate()
         session::events.forceSet(EventMaster())

@@ -19,36 +19,27 @@ import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
 import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
 import org.libreblock.data.world.positions.ChunkPosition
 
-/** Queued light work; runs in packet order, a bounded number per client frame, before the light engine. */
+/** Queued light work; runs in packet order, a bounded number per client frame, then the light engine runs. */
 class LightTaskQueue(private val world: World) {
     private val tasks = ArrayDeque<LightTask>()
-    private val pending = HashMap<ChunkPosition, PendingLightLayers>()
-    private val enabled = HashSet<ChunkPosition>()
     @Volatile private var frames = false
 
     fun reset() {
         synchronized(tasks) { tasks.clear() }
-        pending.clear()
-        enabled.clear()
+        world.light.reset()
     }
 
     fun chunk(position: ChunkPosition, data: LightData) = add(ChunkLightTask(position, data))
 
     fun update(position: ChunkPosition, data: LightData) = add(UpdateLightTask(position, data))
 
-    fun forget(position: ChunkPosition, chunk: Chunk?) = add(ForgetLightTask(position, chunk))
-
-    /** A chunk that just entered storage takes over layers handed over while it did not exist. */
-    fun adopt(position: ChunkPosition, chunk: Chunk) {
-        pending.remove(position)?.let { chunk.light.handoff(it) }
-        if (enabled.remove(position)) chunk.light.enabled = true
-    }
+    fun forget(position: ChunkPosition) = add(ForgetLightTask(position))
 
     private fun add(task: LightTask) {
         synchronized(tasks) { tasks += task }
     }
 
-    /** Runs one client frame's share of tasks. */
+    /** Runs one client frame's share of tasks, then the light engine. */
     fun frame() {
         frames = true
         run()
@@ -61,33 +52,17 @@ class LightTaskQueue(private val world: World) {
 
     private fun run() {
         val queued = synchronized(tasks) { tasks.size }
-        if (queued == 0) return
         val count = if (queued >= 1000) queued else maxOf(10, queued / 10)
         repeat(minOf(count, queued)) {
             val task = synchronized(tasks) { tasks.removeFirst() }
             task.run()
         }
+        world.light.run()
     }
 
-    private fun handoff(position: ChunkPosition, data: LightData): Chunk? {
+    private fun handoff(position: ChunkPosition, data: LightData) {
         val dimension = world.dimension
-        val layers = data.handoff(dimension.sections, dimension.hasSkyLight())
-        val chunk = world.chunks.stored(position)
-
-        if (chunk != null) {
-            chunk.light.handoff(layers)
-        } else {
-            pending.getOrPut(position) { PendingLightLayers(dimension.sections) }.merge(layers)
-            enabled += position
-        }
-        return chunk
-    }
-
-    private fun PendingLightLayers.merge(other: PendingLightLayers) {
-        for (index in sky.indices) {
-            other.sky[index]?.let { sky[index] = it }
-            other.block[index]?.let { block[index] = it }
-        }
+        world.light.handoff(position, data.handoff(dimension.sections, dimension.hasSkyLight()))
     }
 
     /** Fires re-render marks for the given section heights of the chunk and its eight neighbours. */
@@ -105,46 +80,42 @@ class LightTaskQueue(private val world: World) {
         ChunkDataUpdate(chunk, sections).fire(world.session)
     }
 
-    private fun markLoaded(position: ChunkPosition, chunk: Chunk, heights: Collection<Int>) {
-        if (world.chunks[position] !== chunk) return
-        mark(chunk, heights)
-    }
-
     private inner class ChunkLightTask(private val position: ChunkPosition, private val data: LightData) : LightTask {
         override fun run() {
-            val chunk = handoff(position, data) ?: return
-            if (world.chunks[position] !== chunk) return
-            for (section in chunk.sections.sections) {
-                if (section == null) continue
-                section.light.empty = section.blocks.count == 0
+            handoff(position, data)
+            world.light.setLit(position, true)
+            val chunk = world.chunks[position] ?: return
+            val dimension = world.dimension
+            for (height in dimension.minSection..dimension.maxSection) {
+                world.light.setEmpty(position.x, height, position.z, chunk[height]?.blocks?.isEmpty != false)
             }
-            markLoaded(position, chunk, chunk.sections.sections.filterNotNull().map { it.height })
+            mark(chunk, chunk.sections.sections.filterNotNull().map { it.height })
         }
     }
 
     private inner class UpdateLightTask(private val position: ChunkPosition, private val data: LightData) : LightTask {
         override fun run() {
-            val chunk = handoff(position, data) ?: return
-            val minSection = world.dimension.minSection
-            val heights = HashSet<Int>()
-            for (i in 0..world.dimension.sections + 1) {
-                if (!data.skyMask[i] && !data.blockMask[i] && !data.emptySkyMask[i] && !data.emptyBlockMask[i]) continue
-                heights += minSection - 1 + i
+            handoff(position, data)
+            world.chunks[position]?.let { chunk ->
+                val minSection = world.dimension.minSection
+                val heights = HashSet<Int>()
+                for (i in 0..world.dimension.sections + 1) {
+                    if (!data.skyMask[i] && !data.blockMask[i] && !data.emptySkyMask[i] && !data.emptyBlockMask[i]) continue
+                    heights += minSection - 1 + i
+                }
+                mark(chunk, heights)
             }
-            markLoaded(position, chunk, heights)
+            world.light.setLit(position, true)
         }
     }
 
-    private inner class ForgetLightTask(private val position: ChunkPosition, private val storedChunk: Chunk?) : LightTask {
+    private inner class ForgetLightTask(private val position: ChunkPosition) : LightTask {
         override fun run() {
-            pending.remove(position)
-            enabled.remove(position)
-            val chunk = storedChunk ?: world.chunks.stored(position) ?: return
-            chunk.light.enabled = false
-            chunk.light.pending = null
-            for (section in chunk.sections.sections) {
-                if (section == null) continue
-                section.light.empty = true
+            world.light.setLit(position, false)
+            world.light.forget(position)
+            val dimension = world.dimension
+            for (height in dimension.minSection..dimension.maxSection) {
+                world.light.setEmpty(position.x, height, position.z, true)
             }
         }
     }

@@ -36,7 +36,7 @@ class HeightmapBreakTest {
         val chunk: Chunk = createChunkWithNeighbours()
         chunk[InChunkPosition(0, 0, 0)] = IT.BLOCK_1
         chunk[InChunkPosition(0, 0, 0)] = null
-        assertTrue(chunk.light.heightmap[0, 0] < 0)
+        assertTrue(chunk.light.sources[0, 0] < 0)
     }
 
     fun testCobweb() {
@@ -45,7 +45,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = CobwebTest0.state
         chunk[InChunkPosition(0, 2, 0)] = CobwebTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 2)
+        assertEquals(chunk.light.sources[0, 0], 2)
     }
 
     fun testGlass() {
@@ -54,7 +54,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = GlassTest0.state
         chunk[InChunkPosition(0, 2, 0)] = GlassTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertTrue(chunk.light.heightmap[0, 0] < 0)
+        assertTrue(chunk.light.sources[0, 0] < 0)
     }
 
     fun testLeaves() {
@@ -63,7 +63,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = LeavesTest0.state
         chunk[InChunkPosition(0, 2, 0)] = LeavesTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 2)
+        assertEquals(chunk.light.sources[0, 0], 2)
     }
 
     fun testSlime() {
@@ -72,7 +72,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = SlimeTest0.state
         chunk[InChunkPosition(0, 2, 0)] = SlimeTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 2)
+        assertEquals(chunk.light.sources[0, 0], 2)
     }
 
     fun testStairs() {
@@ -81,7 +81,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = IT.REGISTRIES.block[Oak.Stairs]!!.states.default
         chunk[InChunkPosition(0, 2, 0)] = IT.REGISTRIES.block[Oak.Stairs]!!.states.default
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 1)
+        assertEquals(chunk.light.sources[0, 0], 1)
     }
 
     fun testStone() {
@@ -90,7 +90,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = IT.BLOCK_1
         chunk[InChunkPosition(0, 2, 0)] = IT.BLOCK_1
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 2)
+        assertEquals(chunk.light.sources[0, 0], 2)
     }
 
     fun testTorch() {
@@ -99,7 +99,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = TestBlockStates.TORCH14
         chunk[InChunkPosition(0, 2, 0)] = TestBlockStates.TORCH14
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertTrue(chunk.light.heightmap[0, 0] < 0)
+        assertTrue(chunk.light.sources[0, 0] < 0)
     }
 
     fun testGlassLeaves() {
@@ -108,7 +108,7 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = GlassTest0.state
         chunk[InChunkPosition(0, 2, 0)] = GlassTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 1)
+        assertEquals(chunk.light.sources[0, 0], 1)
     }
 
     fun testWater() {
@@ -117,6 +117,6 @@ class HeightmapBreakTest {
         chunk[InChunkPosition(0, 1, 0)] = WaterTest0.state
         chunk[InChunkPosition(0, 2, 0)] = WaterTest0.state
         chunk[InChunkPosition(0, 2, 0)] = null
-        assertEquals(chunk.light.heightmap[0, 0], 2)
+        assertEquals(chunk.light.sources[0, 0], 2)
     }
 }

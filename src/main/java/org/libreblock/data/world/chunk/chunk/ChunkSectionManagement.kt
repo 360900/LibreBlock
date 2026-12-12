@@ -32,7 +32,7 @@ class ChunkSectionManagement(val chunk: Chunk) {
 
     operator fun get(height: SectionHeight) = sections.getOrNull(height - minSection)
 
-    fun unsafeCreate(height: SectionHeight, light: Boolean = true): ChunkSection {
+    fun unsafeCreate(height: SectionHeight): ChunkSection {
         val index = height - minSection
         sections[index]?.let { return it }
 
@@ -45,19 +45,14 @@ class ChunkSectionManagement(val chunk: Chunk) {
         chunk.neighbours.updateNeighbours(section)
         chunk.neighbours.updateNeighbourNeighbours(section.height, section)
 
-        // check light of neighbours to check if their light needs to be traced into our own chunk
-        if (light) {
-            section.light.propagateFromNeighbours()
-        }
-
         return section
     }
 
-    fun create(height: SectionHeight, light: Boolean = true): ChunkSection? {
+    fun create(height: SectionHeight): ChunkSection? {
         this[height]?.let { return it }
         if (height !in minSection..maxSection) return null
 
-        return chunk.lock.locked { unsafeCreate(height, light) }
+        return chunk.lock.locked { unsafeCreate(height) }
     }
 
     inline fun forEach(consumer: (section: ChunkSection) -> Unit) {

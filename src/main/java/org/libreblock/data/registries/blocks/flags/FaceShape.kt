@@ -35,6 +35,13 @@ class FaceShape(private val rectangles: List<Rect>) {
 
     fun covers(u1: Double, v1: Double, u2: Double, v2: Double) = !empty && covers(Rect(u1, v1, u2, v2))
 
+    /** Whether this face and [other] together cover the whole face. */
+    fun fullWith(other: FaceShape): Boolean {
+        if (isFull || other.isFull) return true
+        if (empty || other.empty) return false
+        return FaceShape(rectangles + other.rectangles).isFull
+    }
+
     private fun covers(target: Rect): Boolean {
         val us = (rectangles.map { it.u1 } + rectangles.map { it.u2 } + target.u1 + target.u2).distinct().sorted()
         val vs = (rectangles.map { it.v1 } + rectangles.map { it.v2 } + target.v1 + target.v2).distinct().sorted()

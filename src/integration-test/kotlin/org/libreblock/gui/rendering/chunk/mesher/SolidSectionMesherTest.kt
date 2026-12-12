@@ -30,7 +30,8 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
-import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.chunk.light.engine.LightLayer
+import org.libreblock.data.world.chunk.light.engine.LightStorage
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
@@ -291,16 +292,19 @@ class SolidSectionMesherTest {
         val session = createSession(emptyMap())
         session.world.dimension = DimensionProperties()
         session.world[BlockPosition(6, 7, 9)] = stone
-        val chunk = session.world.chunks[0, 0]!!
-        val section = chunk.sections[0]!!
-        section.light.light[InSectionPosition(6, 6, 9)] = LightLevel(block = 1, sky = 0)
-        section.light.light[InSectionPosition(6, 8, 9)] = LightLevel(block = 2, sky = 0)
-        section.light.light[InSectionPosition(6, 7, 8)] = LightLevel(block = 3, sky = 0)
-        section.light.light[InSectionPosition(6, 7, 10)] = LightLevel(block = 4, sky = 0)
-        section.light.light[InSectionPosition(5, 7, 9)] = LightLevel(block = 5, sky = 0)
-        section.light.light[InSectionPosition(7, 7, 9)] = LightLevel(block = 6, sky = 0)
+        val block = LightLayer()
+        block[InSectionPosition(6, 6, 9).index] = 1
+        block[InSectionPosition(6, 8, 9).index] = 2
+        block[InSectionPosition(6, 7, 8).index] = 3
+        block[InSectionPosition(6, 7, 10).index] = 4
+        block[InSectionPosition(5, 7, 9).index] = 5
+        block[InSectionPosition(7, 7, 9).index] = 6
 
-        section.light.light[InSectionPosition(6, 7, 9)] = LightLevel(block = 7, sky = 0)
+        block[InSectionPosition(6, 7, 9).index] = 7
+        val light = session.world.light
+        light.block.published[LightStorage.key(0, 0, 0)] = block
+        light.sky.published[LightStorage.key(0, 0, 0)] = LightLayer()
+        light.sky.publishedTops[LightStorage.column(0, 0)] = 1
 
         session.mesh()
     }

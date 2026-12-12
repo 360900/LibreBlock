@@ -24,6 +24,7 @@ import org.libreblock.data.world.biome.WorldBiomes
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.heightmap.ChunkHeightmaps
 import org.libreblock.data.world.chunk.chunk.ChunkSectionManagement
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.light.section.ChunkLight
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbours
 import org.libreblock.data.world.positions.ChunkPosition
@@ -52,6 +53,7 @@ object LightTestingUtil {
         world::dimension.forceSet(DataObserver(DimensionProperties(skyLight = true)))
         world::session.forceSet(createSession())
         world::biomes.forceSet(WorldBiomes(world))
+        world::light.forceSet(LightEngine(world))
 
         return world
     }

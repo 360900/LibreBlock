@@ -581,7 +581,6 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 libreblock("debug_copy_location") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_C)),
                 libreblock("debug_spectate") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_N)),
                 libreblock("debug_focus_pause") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_P)),
-                libreblock("recalculate_light") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_A)),
                 libreblock("fullbright") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_C)),
                 libreblock("switch_fun_effects") to KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4), KeyActions.PRESS to setOf(KeyCodes.KEY_J)),
             ),

@@ -56,8 +56,8 @@ class ChunkPacketFormatTest {
 
         session.world.lightTasks.tick()
         assertTrue(chunk.light.enabled)
-        assertTrue(chunk.light.pending!!.sky.all { it == null })
-        assertTrue(chunk.light.pending!!.block.all { it == null })
+        assertTrue(session.world.light.sky.pending.isEmpty())
+        assertTrue(session.world.light.block.pending.isEmpty())
     }
 
     fun `level chunk with light vectors`() {

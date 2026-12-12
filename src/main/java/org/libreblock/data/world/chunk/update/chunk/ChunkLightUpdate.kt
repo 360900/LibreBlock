@@ -1,6 +1,6 @@
 /*
  * LibreBlock
- * Copyright (C) 2020-2025 Moritz Zwerger
+ * Copyright (C) 2020-2026 Moritz Zwerger
  *
  * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
  *
@@ -17,18 +17,8 @@ import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 
+/** Re-mesh mark of the light engine for one section, spec `light/engine` section 12. */
 data class ChunkLightUpdate(
     override val chunk: Chunk,
     val section: ChunkSection,
-    val cause: Causes,
-) : AbstractWorldUpdate {
-
-    enum class Causes {
-        INITIAL,
-        RECALCULATE,
-        BLOCK_CHANGE,
-        PROPAGATION,
-        HEIGHTMAP,
-        ;
-    }
-}
+) : AbstractWorldUpdate

@@ -13,7 +13,6 @@
 
 package org.libreblock.data.world.chunk.light
 
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.GlassTest0
 import org.libreblock.data.registries.blocks.types.wood.Oak
 import org.libreblock.data.world.chunk.LightTestingUtil.createChunkWithNeighbours
@@ -27,42 +26,22 @@ import org.testng.annotations.Test
 @Test(groups = ["light"], dependsOnGroups = ["block"])
 class GeneralHeightmapTest {
 
-    fun testMinHeightEast() {
-        val chunk: Chunk = createChunkWithNeighbours()
-        chunk[InChunkPosition(2, 10, 3)] = IT.BLOCK_1
-        chunk[InChunkPosition(3, 11, 2)] = IT.BLOCK_1
-        chunk[InChunkPosition(3, 12, 4)] = IT.BLOCK_1
-        chunk[InChunkPosition(4, 13, 3)] = IT.BLOCK_1
-        assertEquals(chunk.light.sky.getNeighbourMinHeight(chunk.neighbours, 3, 3), 11)
-    }
-
-    fun testMinHeightNeighbourEast() {
-        val chunk: Chunk = createChunkWithNeighbours()
-        val neighbours = chunk.neighbours
-        chunk[InChunkPosition(14, 11, 3)] = IT.BLOCK_1
-        chunk[InChunkPosition(15, 12, 2)] = IT.BLOCK_1
-        chunk[InChunkPosition(15, 13, 4)] = IT.BLOCK_1
-        neighbours[Directions.EAST]?.set(InChunkPosition(0, 10, 3), IT.BLOCK_1)
-        assertEquals(chunk.light.sky.getNeighbourMinHeight(neighbours, 15, 3), 11)
-    }
-    // TODO: Test other directions
-
     fun `top of the world and not passing`() {
         val chunk: Chunk = createChunkWithNeighbours()
         chunk[InChunkPosition(2, 255, 3)] = IT.BLOCK_1
-        assertEquals(chunk.light.heightmap[2, 3], 256)
+        assertEquals(chunk.light.sources[2, 3], 256)
     }
 
     fun `top of the world and entering`() {
         val chunk: Chunk = createChunkWithNeighbours()
         chunk[InChunkPosition(2, 255, 3)] = IT.REGISTRIES.block[Oak.Stairs]!!.states.default
-        assertEquals(chunk.light.heightmap[2, 3], 255)
+        assertEquals(chunk.light.sources[2, 3], 255)
     }
 
     fun `top of the world and passing`() {
         val chunk: Chunk = createChunkWithNeighbours()
         chunk[InChunkPosition(2, 255, 3)] = GlassTest0.state
-        assertEquals(chunk.light.heightmap[2, 3], Int.MIN_VALUE)
+        assertEquals(chunk.light.sources[2, 3], Int.MIN_VALUE)
     }
 
 }

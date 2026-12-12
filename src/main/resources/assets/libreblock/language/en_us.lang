@@ -529,7 +529,6 @@ libreblock:key.debug_clear_chat=Clear Chat
 libreblock:key.debug_copy_location=Copy Location
 libreblock:key.debug_spectate=Switch to Spectator
 libreblock:key.debug_focus_pause=Toggle Pause on Lost Focus
-libreblock:key.recalculate_light=Recalculate Light
 libreblock:key.fullbright=Toggle Fullbright
 libreblock:key.switch_fun_effects=Switch Fun Effects
 libreblock:menu.options.chat=Chat Settings...

@@ -38,6 +38,9 @@ value class LightLevel(val raw: Byte) {
 
     inline fun max(other: LightLevel) = LightLevel(maxOf(block, other.block), maxOf(sky, other.sky))
 
+    /** Combined brightness with sky darkening [darkening], spec `light/engine` 6.4. */
+    fun brightness(darkening: Int) = maxOf(block, sky - darkening)
+
     override fun toString() = (raw.toInt() and 0xFF).toHex(2)
 
     companion object {

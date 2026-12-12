@@ -167,23 +167,22 @@ class BlockLightPlaceIT {
 
     fun lightUpdate() {
         val world = SessionTestUtil.createSession(3, light = true).world
+        val sections = HashSet<SVec3i>()
+        for (x in -1..1) for (y in 0..2) for (z in -1..1) {
+            world.chunks[ChunkPosition(x, z)]!!.sections.create(y)
+            sections += SVec3i(x, y, z)
+        }
         val events: MutableList<SVec3i> = synchronizedListOf()
         world.session.events.listen<WorldUpdateEvent> {
             if (it.update !is ChunkLightUpdate) return@listen
             events += SVec3i(it.update.chunk.position.x, (it.update as ChunkLightUpdate).section.height, it.update.chunk.position.z)
         }
         world[BlockPosition(8, 24, 8)] = TestBlockStates.TORCH14
+        assertEquals(events.size, 0)
+        world.light.run()
 
-        assertEquals(events.toSet(), setOf(
-            SVec3i(+0, 1, +0),
-            SVec3i(+0, 0, +0),
-            SVec3i(+0, 2, +0),
-            SVec3i(+0, 1, -1),
-            SVec3i(+0, 1, +1),
-            SVec3i(-1, 1, +0),
-            SVec3i(+1, 1, +0),
-        ))
-        assertEquals(events.size, 7)
+        assertEquals(events.toSet(), sections)
+        assertEquals(events.size, sections.size)
     }
 
 

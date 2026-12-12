@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.light
 
-import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -28,16 +27,6 @@ class RenderLight(val context: RenderContext) {
     fun init() {
         map.init()
 
-        context.input.bindings.register(RECALCULATE, KeyBinding(
-            KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
-            KeyActions.PRESS to setOf(KeyCodes.KEY_A),
-        )
-        ) {
-            DefaultThreadPool += {
-                session.world.recalculateLight()
-                session.util.sendDebugMessage("Light recalculated and chunk cache cleared!")
-            }
-        }
         context.input.bindings.register(
             FULLBRIGHT,
             KeyBinding(
@@ -64,7 +53,6 @@ class RenderLight(val context: RenderContext) {
     }
 
     private companion object {
-        val RECALCULATE = libreblock("recalculate_light")
         val FULLBRIGHT = libreblock("fullbright")
     }
 }

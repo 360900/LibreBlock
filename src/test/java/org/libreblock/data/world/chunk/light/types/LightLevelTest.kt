@@ -62,4 +62,14 @@ class LightLevelTest {
         assertEquals(max.block, 4)
         assertEquals(max.sky, 3)
     }
+
+    @Test
+    fun `combined brightness uses the darkened sky light`() {
+        assertEquals(LightLevel(block = 3, sky = 15).brightness(11), 4)
+    }
+
+    @Test
+    fun `combined brightness falls back to block light`() {
+        assertEquals(LightLevel(block = 3, sky = 5).brightness(11), 3)
+    }
 }

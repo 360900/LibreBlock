@@ -13,6 +13,7 @@
 
 package org.libreblock.data.world.chunk
 
+import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
@@ -32,7 +33,9 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkSectionManagement
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.light.section.ChunkLight
+import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.chunk.neighbours.ChunkNeighbours
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
@@ -60,6 +63,9 @@ object LightTestingUtil {
         val world = objenesis.newInstance(World::class.java)
         world::dimension.forceSet(DataObserver(DimensionProperties(skyLight = true)))
         world::session.forceSet(createSession())
+        world::lock.forceSet(RWLock.rwlock())
+        world::chunks.forceSet(ChunkManager(world))
+        world::light.forceSet(LightEngine(world))
 
         return world
     }
@@ -74,6 +80,8 @@ object LightTestingUtil {
         chunk::light.forceSet(ChunkLight(chunk))
         chunk::neighbours.forceSet(ChunkNeighbours(chunk))
         chunk::sections.forceSet(ChunkSectionManagement(chunk))
+        world.chunks.chunks.unsafe[position] = chunk
+        world.light.setLit(position, true)
 
         return chunk
     }
@@ -100,7 +108,7 @@ object LightTestingUtil {
     }
 
     fun Chunk.fillBottom(state: BlockState) {
-        getOrPut(0, false)!!.fill(state)
+        getOrPut(0)!!.fill(state)
     }
 
     @Test

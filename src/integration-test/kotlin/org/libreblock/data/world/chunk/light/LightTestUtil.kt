@@ -25,6 +25,7 @@ object LightTestUtil {
     fun Chunk.assertLight(x: Int, y: Int, z: Int, expected: Int) = assertLight(x, y, z, LightLevel(expected.toByte()))
     fun Chunk.assertLight(x: Int, y: Int, z: Int, expected: LightLevel) = assertLight(InChunkPosition(x, y, z), expected)
     fun Chunk.assertLight(position: InChunkPosition, expected: LightLevel) {
+        world.light.run()
         val light = this.light[position]
         Assert.assertEquals(light.toString(), expected.toString())
     }
@@ -32,6 +33,7 @@ object LightTestUtil {
     fun World.assertLight(x: Int, y: Int, z: Int, expected: Int) = assertLight(x, y, z, LightLevel(expected.toByte()))
     fun World.assertLight(x: Int, y: Int, z: Int, expected: LightLevel) = assertLight(BlockPosition(x, y, z), expected)
     fun World.assertLight(position: BlockPosition, expected: LightLevel) {
+        light.run()
         val light = this.getLight(position)
         Assert.assertEquals(light.toString(), expected.toString())
     }

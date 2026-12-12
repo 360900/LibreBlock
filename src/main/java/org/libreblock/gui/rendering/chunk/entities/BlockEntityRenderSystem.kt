@@ -75,13 +75,10 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         return Vec3f(position.x - offset.x, position.y - offset.y, position.z - offset.z)
     }
 
-    /** Block and sky light at [position], with full sky light above the heightmap. */
     fun light(position: BlockPosition): LightLevel {
         val world = context.session?.world ?: return LightLevel.MAX
         val chunk = world.chunks[position.chunkPosition] ?: return LightLevel.MAX
-        var light = chunk.light[position.inChunkPosition]
-        if (position.y >= chunk.light.heightmap[position.inChunkPosition]) light = light.with(sky = LightLevel.MAX_LEVEL)
-        return light
+        return chunk.light[position.inChunkPosition]
     }
 
     fun color(light: LightLevel) = context.light.map.buffer[light.index]

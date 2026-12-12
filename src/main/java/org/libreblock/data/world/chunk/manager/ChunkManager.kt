@@ -24,7 +24,6 @@ import org.libreblock.data.world.chunk.neighbours.ChunkNeighbourUtil
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.chunk.ChunkDataUpdate
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.chunk.NeighbourSetUpdate
 import org.libreblock.data.world.positions.ChunkPosition
@@ -155,7 +154,6 @@ class ChunkManager(
         }
 
         this.chunks.unsafe[position] = chunk
-        world.lightTasks.adopt(position, chunk)
 
         return chunk
     }
@@ -187,23 +185,6 @@ class ChunkManager(
 
         size.onCreate(chunk.position)
         world.view.updateServerDistance()
-
-        if (created || affected.isNotEmpty()) {
-            if (!created) chunk.light.reset()
-            chunk.light.calculate(false, ChunkLightUpdate.Causes.INITIAL)
-            chunk.light.propagateFromNeighbours(fireEvent = false, ChunkLightUpdate.Causes.INITIAL)
-
-            for (neighbour in chunk.neighbours.array) {
-                if (neighbour == null || !neighbour.neighbours.complete) continue
-                if (created && neighbour.light.initial) continue
-                neighbour.light.initial = false
-
-
-                neighbour.light.reset()
-                neighbour.light.calculate(false, ChunkLightUpdate.Causes.INITIAL)
-                neighbour.light.propagateFromNeighbours(true, ChunkLightUpdate.Causes.INITIAL)
-            }
-        }
 
         revision++
 

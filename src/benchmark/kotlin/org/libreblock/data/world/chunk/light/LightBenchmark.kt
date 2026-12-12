@@ -19,8 +19,6 @@ import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.LightTestingUtil.createChunkWithNeighbours
 import org.libreblock.data.world.chunk.LightTestingUtil.createOpaqueLight
 import org.libreblock.data.world.chunk.LightTestingUtil.createSolidBlock
-import org.libreblock.data.world.chunk.LightTestingUtil.fillBottom
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.testng.annotations.Test
@@ -29,23 +27,6 @@ import kotlin.time.measureTime
 
 
 internal class LightBenchmark {
-
-    @Test
-    fun calculateEmptyLight() {
-        val chunk = createChunkWithNeighbours()
-        BenchmarkUtil.benchmark(100000) {
-            chunk.light.recalculate(true, ChunkLightUpdate.Causes.RECALCULATE)
-        }.println()
-    }
-
-    @Test
-    fun calculateWithSolidBottom() {
-        val chunk = createChunkWithNeighbours()
-        chunk.fillBottom(createSolidBlock().states.default)
-        BenchmarkUtil.benchmark(100000) {
-            chunk.light.recalculate(true, ChunkLightUpdate.Causes.RECALCULATE)
-        }.println()
-    }
 
     // same tests like https://github.com/PaperMC/Starlight
     @Test
@@ -69,8 +50,8 @@ internal class LightBenchmark {
         var totalPlace = Duration.ZERO
         var totalBreak = Duration.ZERO
         val benchmark = BenchmarkUtil.benchmark(10000) {
-            totalPlace += measureTime { chunk[InChunkPosition(7, 1, 7)] = light }
-            totalBreak += measureTime { chunk[InChunkPosition(7, 1, 7)] = null }
+            totalPlace += measureTime { chunk[InChunkPosition(7, 1, 7)] = light; chunk.world.light.run() }
+            totalBreak += measureTime { chunk[InChunkPosition(7, 1, 7)] = null; chunk.world.light.run() }
         }
 
         println("Placing light took ${totalPlace.format()}, avg=${(totalPlace / benchmark.iterations).format()}, runs=${benchmark.iterations}")
@@ -97,8 +78,8 @@ internal class LightBenchmark {
         var totalPlace = Duration.ZERO
         var totalBreak = Duration.ZERO
         val benchmark = BenchmarkUtil.benchmark(100000) {
-            totalBreak += measureTime { chunk[InChunkPosition(7, 255, 7)] = null }
-            totalPlace += measureTime { chunk[InChunkPosition(7, 255, 7)] = solid }
+            totalBreak += measureTime { chunk[InChunkPosition(7, 255, 7)] = null; chunk.world.light.run() }
+            totalPlace += measureTime { chunk[InChunkPosition(7, 255, 7)] = solid; chunk.world.light.run() }
         }
 
         println("Placing block took ${totalPlace.format()}, avg=${(totalPlace / benchmark.iterations).format()}, runs=${benchmark.iterations}")
@@ -120,8 +101,8 @@ internal class LightBenchmark {
         var totalPlace = Duration.ZERO
         var totalBreak = Duration.ZERO
         val benchmark = BenchmarkUtil.benchmark(10000) {
-            totalPlace += measureTime { chunk[InChunkPosition(8, 0, 8)] = light }
-            totalBreak += measureTime { chunk[InChunkPosition(8, 0, 8)] = null }
+            totalPlace += measureTime { chunk[InChunkPosition(8, 0, 8)] = light; chunk.world.light.run() }
+            totalBreak += measureTime { chunk[InChunkPosition(8, 0, 8)] = null; chunk.world.light.run() }
         }
 
         println("Placing block took ${totalPlace.format()}, avg=${(totalPlace / benchmark.iterations).format()}, runs=${benchmark.iterations}")

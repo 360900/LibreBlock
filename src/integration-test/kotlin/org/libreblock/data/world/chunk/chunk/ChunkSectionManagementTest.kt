@@ -19,6 +19,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
 import org.libreblock.data.world.biome.WorldBiomes
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.test.ITUtil.allocate
@@ -32,6 +33,7 @@ class ChunkSectionManagementTest {
         val world = World::class.java.allocate()
         world::dimension.forceSet(DataObserver(DimensionProperties(minY = minSection shl 4)))
         world::biomes.forceSet(WorldBiomes(world))
+        world::light.forceSet(LightEngine(world))
 
         world::session.forceSet(PlaySession::class.java.allocate())
 

@@ -35,7 +35,7 @@ class ChunkSection(
     val biomes = BiomeSectionDataProvider(chunk.lock, this)
     val entities = BlockEntityDataProvider(chunk.lock, this)
 
-    val light = SectionLight(this)
+    val light: SectionLight get() = chunk.light.section(height)!!
     val neighbours = arrayOfNulls<ChunkSection>(Directions.SIZE)
 
     override fun tick() {
@@ -49,6 +49,8 @@ class ChunkSection(
     }
 
     operator fun set(position: InSectionPosition, state: BlockState?) {
+        val empty = blocks.isEmpty
+        if (state == null && empty) return
         val previous = blocks.set(position, state)
         if (previous == state) return
 
@@ -61,9 +63,7 @@ class ChunkSection(
         }
         entities.update(position)
 
-        if (chunk.world.dimension.light) {
-            chunk.light.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z), this, previous, state)
-        }
+        chunk.light.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z), empty, blocks.isEmpty, previous, state)
         chunk.heightmaps?.onBlockChange(InChunkPosition(position.x, this.height * ChunkSize.SECTION_HEIGHT_Y + position.y, position.z))
 
         SingleBlockUpdate(chunk, BlockPosition.of(chunk.position, height, position), previous, state).fire(chunk.world.session)

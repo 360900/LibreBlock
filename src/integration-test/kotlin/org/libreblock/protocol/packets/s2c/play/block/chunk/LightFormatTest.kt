@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.play.block.chunk
 
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.LightData
+import org.libreblock.data.world.chunk.light.engine.LightStorage
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
@@ -121,7 +122,9 @@ class LightFormatTest {
         ChunkLightS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session)
         session.world.lightTasks.tick()
 
-        assertEquals(chunk.light.pending!!.block[0], LightData.EMPTY_LAYER)
+        val pending = session.world.light.block.pending[LightStorage.key(1, session.world.dimension.minSection - 1, -1)]!!
+        assertTrue(pending.byteless)
+        assertEquals(pending.value, 0)
         assertTrue(chunk.light.enabled)
     }
 }

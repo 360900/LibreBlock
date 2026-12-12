@@ -15,7 +15,6 @@ package org.libreblock.data.world
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.math.simple.DoubleMath.floor
-import de.bixilon.kutil.concurrent.worker.unconditional.UnconditionalWorker
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.block.BlockEntity
@@ -35,10 +34,10 @@ import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.light.LightTaskQueue
+import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.light.section.ChunkLightUtil.hasSkyLight
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.chunk.manager.ChunkManager
-import org.libreblock.data.world.chunk.update.chunk.ChunkLightUpdate
 import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.iterator.WorldIterator
@@ -69,6 +68,7 @@ class World(
     val random: Random = ParticleRandom()
     val biomes = WorldBiomes(this)
     val chunks = ChunkManager(this, 1000)
+    val light = LightEngine(this)
     val lightTasks = LightTaskQueue(this)
     val entities = WorldEntities()
     var hardcore by observed(false)
@@ -304,35 +304,10 @@ class World(
         return false
     }
 
-    fun getLight(position: BlockPosition): LightLevel {
-        return chunks[position.chunkPosition]?.light?.get(position.inChunkPosition) ?: LightLevel.EMPTY
-    }
+    fun getLight(position: BlockPosition): LightLevel = light[position]
 
     fun getBrightness(position: BlockPosition): Float {
-        val level = getLight(position)
-        var max = level.block
-        if (dimension.hasSkyLight()) {
-            max = maxOf(max, level.sky - environment.skyDarkening)
-        }
-        return dimension.ambientLight[max]
-    }
-
-    fun recalculateLight(heightmap: Boolean = false) {
-        val reset = UnconditionalWorker()
-        val calculate = UnconditionalWorker()
-        lock.acquire()
-        for (chunk in chunks.chunks.unsafe.values) {
-            reset += { chunk.light.reset() }
-            calculate += {
-                if (heightmap) {
-                    chunk.light.heightmap.recalculate()
-                }
-                chunk.light.calculate(true, ChunkLightUpdate.Causes.RECALCULATE)
-            }
-        }
-        lock.release()
-        reset.work()
-        calculate.work()
+        return dimension.ambientLight[getLight(position).brightness(environment.skyDarkening)]
     }
 
     companion object {
