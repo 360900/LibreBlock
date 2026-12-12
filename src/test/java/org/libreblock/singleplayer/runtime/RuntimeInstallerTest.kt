@@ -13,22 +13,13 @@
 
 package org.libreblock.singleplayer.runtime
 
-import com.sun.net.httpserver.HttpServer
-import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.PathUtil.div
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.libreblock.assets.util.AssetsOptions
-import org.libreblock.assets.util.FileAssetsTypes
-import org.libreblock.assets.util.HashTypes
-import org.libreblock.assets.util.PathUtil
-import org.libreblock.terminal.RunConfiguration
-import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -37,160 +28,169 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class RuntimeInstallerTest {
-    private lateinit var previousAssets: Path
-    private lateinit var previousTemp: Path
+    private val server = FixtureServer()
     private lateinit var root: Path
-    private val servers = mutableListOf<Server>()
+    private val serverJar = "server jar".encodeToByteArray()
+    private val launcherJar = FixtureServer.launcherJar()
+    private val mod = "mod jar".encodeToByteArray()
 
     @BeforeEach
     fun setup() {
-        previousAssets = AssetsOptions.path
-        previousTemp = RunConfiguration.temp
         root = Files.createTempDirectory("libreblock-installer")
-        AssetsOptions.path = root / "assets"
-        RunConfiguration.temp = root / "tmp"
-        Files.createDirectories(RunConfiguration.temp)
     }
 
     @AfterEach
     fun teardown() {
-        servers.forEach { it.close() }
-        AssetsOptions.path = previousAssets
-        RunConfiguration.temp = previousTemp
+        server.close()
         root.toFile().deleteRecursively()
     }
 
-    private fun sha256(data: ByteArray) = HashTypes.SHA256.createDigest().digest(data).toHex()
+    private fun installer() = RuntimeInstaller(root, RuntimeHttp(retryDelay = Duration.ZERO))
 
-    private fun asset(payload: ByteArray, url: String, hash: String = sha256(payload)) =
-        RuntimeAsset("pumpkin-X64-Linux", url, payload.size.toLong(), hash)
-
-    private fun manifest(asset: RuntimeAsset) = RuntimeManifest(
-        1,
-        RuntimeManifest.Pumpkin("0.2.2+26.4-26.70", 778, "2026-12-10", mapOf(PlatformTarget.LINUX_X86_64.id to asset)),
-        RuntimeManifest.ViaProxy("3.4.14", 777, "2026-09-27", emptyMap()),
+    private fun manifest(serverHash: String = FixtureServer.sha1(serverJar), modHash: String = FixtureServer.sha512(mod)) = RuntimeManifest(
+        gameVersion = "26.4",
+        java = 25,
+        server = RuntimeAsset("server.jar", "${server.base}/server.jar", serverHash, serverJar.size.toLong()),
+        fabric = RuntimeManifest.Fabric("0.20.1", "1.1.2", RuntimeAsset("fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar", "${server.base}/launcher.jar")),
+        mods = listOf(RuntimeManifest.Mod("lithium", "mc26.4-0.27.0-fabric", RuntimeAsset("lithium-fabric-0.27.0+mc26.4.jar", "${server.base}/lithium.jar", modHash, mod.size.toLong()), "gvQqBUqZ")),
     )
 
-    private fun installer() = RuntimeInstaller(root)
-
-    private fun server(payload: ByteArray, status: Int = 200, failures: Int = 0) = Server(payload, status, failures).also { servers += it }
-
-    private fun runtimeFile() = root / "runtimes" / "pumpkin" / "0.2.2+26.4-26.70" / "linux-x86_64" / "pumpkin-X64-Linux"
+    private fun serveAll() {
+        server.serve("/server.jar", serverJar)
+        server.serve("/launcher.jar", launcherJar)
+        server.serve("/lithium.jar", mod)
+    }
 
     private fun assertNoPartialDownloads() {
-        val downloads = root / "downloads"
-        if (!Files.isDirectory(downloads)) return
-        Files.list(downloads).use { files ->
-            assertTrue(files.noneMatch { it.fileName.toString().endsWith(".part") })
-        }
+        Files.walk(root).use { files -> assertTrue(files.noneMatch { it.fileName.toString().endsWith(".part") }) }
     }
 
     @Test
-    fun `installs a verified runtime`() {
-        val payload = "pumpkin binary".toByteArray()
-        val server = server(payload)
+    fun `installs verified runtimes into the data layout`() {
+        serveAll()
 
-        val file = installer().pumpkin(PlatformTarget.LINUX_X86_64, manifest(asset(payload, server.url)))
+        val runtime = installer().install(manifest())
 
-        assertEquals(runtimeFile(), file)
-        assertContentEquals(payload, Files.readAllBytes(file))
-        assertTrue(Files.isRegularFile(file.resolveSibling(".ok")))
-        assertEquals(1, server.requests.get())
-        if (PlatformInfo.OS != OSTypes.WINDOWS) assertTrue(Files.isExecutable(file))
+        assertEquals(root / "runtimes" / "server" / "26.4" / "server.jar", runtime.server)
+        assertEquals(root / "runtimes" / "fabric" / "0.20.1" / "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar", runtime.launcher)
+        assertEquals(listOf(root / "runtimes" / "lithium" / "mc26.4-0.27.0-fabric" / "lithium-fabric-0.27.0+mc26.4.jar"), runtime.mods)
+        assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
+        assertContentEquals(launcherJar, Files.readAllBytes(runtime.launcher))
+        assertContentEquals(mod, Files.readAllBytes(runtime.mods.single()))
+        assertEquals(RuntimeInstaller.digest(runtime.launcher, org.libreblock.assets.util.HashTypes.SHA256), Files.readString(runtime.launcher.resolveSibling("${runtime.launcher.fileName}.sha256")))
         assertNoPartialDownloads()
     }
 
     @Test
-    fun `reuses an installed runtime`() {
-        val payload = "pumpkin binary".toByteArray()
-        val server = server(payload)
+    fun `reuses installed runtimes without downloading again`() {
+        serveAll()
         val installer = installer()
-        val manifest = manifest(asset(payload, server.url))
 
-        val first = installer.pumpkin(PlatformTarget.LINUX_X86_64, manifest)
-        val second = installer.pumpkin(PlatformTarget.LINUX_X86_64, manifest)
+        val first = installer.install(manifest())
+        val second = installer.install(manifest())
 
         assertEquals(first, second)
-        assertEquals(1, server.requests.get())
+        assertEquals(3, server.requests.size)
     }
 
     @Test
-    fun `rejects a corrupted download`() {
-        val payload = "corrupted".toByteArray()
-        val expected = "expected".toByteArray()
-        val server = server(payload)
-        val asset = asset(payload, server.url, sha256(expected))
+    fun `downloads a file again when it changed on disk`() {
+        serveAll()
+        val installer = installer()
+        val runtime = installer.install(manifest())
+        Files.writeString(runtime.server, "tampered!!")
+        Files.writeString(runtime.launcher, "tampered")
 
-        assertFailsWith<RuntimeDownloadException> { installer().pumpkin(PlatformTarget.LINUX_X86_64, manifest(asset)) }
+        installer.install(manifest())
 
-        assertEquals(1, server.requests.get())
-        assertFalse(Files.exists(runtimeFile()))
-        assertFalse(Files.exists(runtimeFile().resolveSibling(".ok")))
-        assertFalse(Files.exists(PathUtil.getAssetsPath(asset.sha256, FileAssetsTypes.RUNTIME)))
+        assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
+        assertContentEquals(launcherJar, Files.readAllBytes(runtime.launcher))
+        assertEquals(2, server.requests("/server.jar"))
+        assertEquals(2, server.requests("/launcher.jar"))
+    }
+
+    @Test
+    fun `deletes and retries a download with the wrong hash`() {
+        serveAll()
+
+        assertFailsWith<RuntimeDownloadException> { installer().install(manifest(serverHash = FixtureServer.sha1("other".encodeToByteArray()))) }
+
+        assertEquals(3, server.requests("/server.jar"))
+        assertFalse(Files.exists(root / "runtimes" / "server" / "26.4" / "server.jar"))
         assertNoPartialDownloads()
+    }
+
+    @Test
+    fun `rejects a mod with the wrong sha512`() {
+        serveAll()
+
+        assertFailsWith<RuntimeDownloadException> { installer().install(manifest(modHash = FixtureServer.sha512("other".encodeToByteArray()))) }
+
+        assertEquals(3, server.requests("/lithium.jar"))
+        assertNoPartialDownloads()
+    }
+
+    @Test
+    fun `rejects a launcher for another game version`() {
+        serveAll()
+        server.serve("/launcher.jar", FixtureServer.launcherJar(game = "26.3"))
+
+        assertFailsWith<RuntimeDownloadException> { installer().install(manifest()) }
+
+        assertEquals(3, server.requests("/launcher.jar"))
+        assertFalse(Files.exists(root / "runtimes" / "fabric" / "0.20.1" / "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar"))
+    }
+
+    @Test
+    fun `succeeds when a retry gets the right file`() {
+        serveAll()
+        val calls = AtomicInteger()
+        server.routes["/server.jar"] = { FixtureServer.Response(200, if (calls.incrementAndGet() == 1) "corrupt!!!".encodeToByteArray() else serverJar) }
+
+        val runtime = installer().install(manifest())
+
+        assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
+        assertEquals(2, server.requests("/server.jar"))
     }
 
     @Test
     fun `retries transient http errors`() {
-        val payload = "retry me".toByteArray()
-        val server = server(payload, failures = 1)
+        serveAll()
+        val calls = AtomicInteger()
+        server.routes["/server.jar"] = { if (calls.incrementAndGet() == 1) FixtureServer.Response(503) else FixtureServer.Response(200, serverJar) }
 
-        val file = installer().pumpkin(PlatformTarget.LINUX_X86_64, manifest(asset(payload, server.url)))
+        installer().install(manifest())
 
-        assertContentEquals(payload, Files.readAllBytes(file))
-        assertEquals(2, server.requests.get())
+        assertEquals(2, server.requests("/server.jar"))
     }
 
     @Test
     fun `does not retry permanent http errors`() {
-        val payload = "missing".toByteArray()
-        val server = server(payload, status = 404)
+        serveAll()
+        server.routes["/server.jar"] = { FixtureServer.Response(404) }
 
-        assertFailsWith<RuntimeDownloadException> { installer().pumpkin(PlatformTarget.LINUX_X86_64, manifest(asset(payload, server.url))) }
+        assertFailsWith<RuntimeDownloadException> { installer().install(manifest()) }
 
-        assertEquals(1, server.requests.get())
-        assertFalse(Files.exists(runtimeFile()))
+        assertEquals(1, server.requests("/server.jar"))
+        assertFalse(Files.exists(root / "runtimes" / "server" / "26.4" / "server.jar"))
     }
 
     @Test
-    fun `installs the bridge jar`() {
-        val payload = "jar".toByteArray()
-        val server = server(payload)
-        val asset = RuntimeAsset("ViaProxy-3.4.14.jar", server.url, payload.size.toLong(), sha256(payload))
-        val manifest = RuntimeManifest(
-            1,
-            RuntimeManifest.Pumpkin("0.2.2+26.4-26.70", 778, "2026-12-10", emptyMap()),
-            RuntimeManifest.ViaProxy("3.4.14", 777, "2026-09-27", mapOf("universal" to asset)),
-        )
-
-        val file = installer().bridge(manifest)
-
-        assertContentEquals(payload, Files.readAllBytes(file))
-        assertTrue(file.startsWith(root / "runtimes" / "viaproxy" / "3.4.14" / "universal"))
+    fun `keeps directory names inside the runtime folder`() {
+        assertEquals("_", RuntimeInstaller.directoryName(".."))
+        assertEquals("a_b", RuntimeInstaller.directoryName("a/b"))
+        assertEquals("mc26.4-0.27.0+fabric", RuntimeInstaller.directoryName("mc26.4-0.27.0+fabric"))
     }
 
-    private class Server(payload: ByteArray, private val status: Int = 200, private val failures: Int = 0) : AutoCloseable {
-        val requests = AtomicInteger()
-        private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/runtime") { exchange ->
-                val request = requests.incrementAndGet()
-                try {
-                    when {
-                        request <= failures -> exchange.sendResponseHeaders(503, -1)
-                        status != 200 -> exchange.sendResponseHeaders(status, -1)
-                        else -> {
-                            exchange.sendResponseHeaders(200, payload.size.toLong())
-                            exchange.responseBody.use { it.write(payload) }
-                        }
-                    }
-                } finally {
-                    exchange.close()
-                }
-            }
-            start()
-        }
-        val url get() = "http://127.0.0.1:${http.address.port}/runtime"
+    @Test
+    fun `saves and loads the manifest`() {
+        val manifest = manifest()
+        RuntimeManifest.save(manifest, root)
 
-        override fun close() = http.stop(0)
+        assertEquals(manifest, RuntimeManifest.load(root, "26.4"))
+        assertEquals(null, RuntimeManifest.load(root, "26.5"))
+        assertFailsWith<IllegalArgumentException> { RuntimeAsset("server.jar", "http://example.org/server.jar") }
+        assertFailsWith<IllegalArgumentException> { RuntimeAsset("../server.jar", "https://example.org/server.jar") }
+        assertFailsWith<IllegalArgumentException> { RuntimeAsset("server.jar", "https://example.org/server.jar", "abc") }
     }
 }

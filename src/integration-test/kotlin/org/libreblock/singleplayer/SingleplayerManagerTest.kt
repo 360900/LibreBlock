@@ -13,20 +13,18 @@
 
 package org.libreblock.singleplayer
 
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.storage.StorageProfileManager
-import org.libreblock.singleplayer.bridge.ViaProxyConfig
-import org.libreblock.singleplayer.bridge.ViaProxyServer
-import org.libreblock.singleplayer.process.FakeStatusServer
+import org.libreblock.singleplayer.process.FakeServer
 import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.ServerHandle
-import org.libreblock.singleplayer.process.StatusProbe
-import org.libreblock.singleplayer.pumpkin.PumpkinConfig
-import org.libreblock.singleplayer.pumpkin.PumpkinServer
-import org.libreblock.singleplayer.runtime.Compatibility
+import org.libreblock.singleplayer.runtime.InstalledRuntime
+import org.libreblock.singleplayer.runtime.RuntimeAsset
+import org.libreblock.singleplayer.runtime.RuntimeManifest
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
+import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.singleplayer.server.ServerFiles
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -35,7 +33,9 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
+import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration
@@ -71,7 +71,7 @@ class SingleplayerManagerTest {
         data.toFile().deleteRecursively()
     }
 
-    private fun java(): Path = Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java")
+    private fun java(): Path = FabricServer.java()
 
     private fun store(): WorldStore {
         val manager = object : StorageProfileManager<SingleplayerProfile>() {
@@ -81,19 +81,12 @@ class SingleplayerManagerTest {
         return WorldStore(data, manager).also { it.load() }
     }
 
-    private fun fake(port: Int, motd: String, vararg options: String): List<String> {
-        return listOf(
-            java().toString(), "-cp", System.getProperty("java.class.path"),
-            FakeStatusServer::class.java.name, port.toString(), "777", motd, *options,
-        )
+    private fun fake(vararg options: String): List<String> {
+        return listOf(java().toString(), "-cp", System.getProperty("java.class.path"), FakeServer::class.java.name, *options)
     }
 
-    private fun fake264(port: Int, motd: String): List<String> {
-        return listOf(
-            java().toString(), "-cp", System.getProperty("java.class.path"),
-            FakeStatusServer::class.java.name, port.toString(), "778", motd,
-        )
-    }
+    private fun manager(store: WorldStore, runtime: TestRuntime, retries: RetryPolicy = RetryPolicy(), accepted: Boolean = true, java: Int = 25) =
+        SingleplayerManager(store, runtime, retries = retries, accepted = { accepted }, javaVersion = java, gameVersion = "26.4")
 
     private fun await(timeout: Duration = 10.seconds, condition: () -> Boolean): Boolean {
         val deadline = System.nanoTime() + timeout.inWholeNanoseconds
@@ -106,122 +99,145 @@ class SingleplayerManagerTest {
 
     private fun alive(pid: Long): Boolean = ProcessHandle.of(pid).map { it.isAlive }.orElse(false)
 
-    fun `starts the direct stack and stops without leaving children`() {
+    private fun listening(port: Int): Boolean = try {
+        Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 1000) }
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    fun `starts the server and stops it without leaving processes`() {
         val store = store()
-        val world = store.create(SingleplayerWorld(name = "Direct", seed = "42"))
-        val runtime = TestRuntime({ port -> fake(port, "Direct world", "--level") }, { port -> fake(port, "Bridge") })
-        val manager = SingleplayerManager(store, runtime)
+        val world = store.create(SingleplayerWorld(name = "Direct", seed = "42", allowCommands = true))
+        val runtime = TestRuntime { fake("--level") }
+        val manager = manager(store, runtime)
         try {
-            val endpoint = manager.start(world, 777)
+            val endpoint = manager.start(world, "Player")
 
             assertEquals(SingleplayerState.CONNECTING, manager.state)
-            assertEquals(1, runtime.pumpkinInstalls)
-            assertEquals(0, runtime.bridgeInstalls)
-            assertNull(runtime.bridge)
-            assertEquals(runtime.pumpkinConfig!!.port, endpoint.port)
-            assertEquals("Direct world", StatusProbe.ping(endpoint.port, 777).motd)
-            assertTrue(Files.isRegularFile(store.directory(world).resolve("world/level.dat")))
-            assertTrue(alive(runtime.pumpkin!!.pid))
-            assertEquals("test-pumpkin", world.pumpkinVersion)
-            assertNull(world.bridgeVersion)
-            assertEquals(777, world.clientProtocol)
+            assertEquals(listOf("resolve 26.4", "install"), runtime.calls)
+            assertEquals(runtime.config!!.port, endpoint.port)
+            assertEquals("127.0.0.1", endpoint.host)
+            assertTrue(listening(endpoint.port))
+            val directory = store.directory(world)
+            assertTrue(Files.isRegularFile(directory.resolve("world/level.dat")))
+            assertEquals("42", ServerFiles.read(directory)["level-seed"])
+            assertEquals("Player", runtime.config!!.player)
+            assertTrue(runtime.config!!.allowCommands)
+            assertTrue(alive(runtime.server!!.pid))
+            assertEquals("26.4+fabric.0.20.1", world.serverVersion)
             assertNotNull(world.lastPlayed)
-            assertEquals(1, StaleProcesses.read(store.directory(world)).size)
+            assertEquals(1, StaleProcesses.read(directory).size)
+            assertTrue(manager.progress.detail!!.isNotEmpty())
         } finally {
             manager.stop()
         }
 
         assertEquals(SingleplayerState.STOPPED, manager.state)
-        assertFalse(alive(runtime.pumpkin!!.pid))
+        assertFalse(alive(runtime.server!!.pid))
         assertEquals(true, world.lastExit?.expected)
+        assertEquals(0, world.lastExit?.code)
+        assertTrue(runtime.server!!.logTail.any { it.contains("Stopping the server") })
         assertTrue(StaleProcesses.read(store.directory(world)).isEmpty())
         WorldLock.acquire(store.directory(world)).close()
     }
 
-    fun `starts a 26_4 runtime directly without the bridge`() {
+    fun `uses new ports and secrets for every start`() {
         val store = store()
-        val world = store.create(SingleplayerWorld(name = "Direct 26.4"))
-        val runtime = TestRuntime({ port -> fake264(port, "Pumpkin 26.4") }, { port -> fake(port, "Unused") }, protocol = 778)
-        val manager = SingleplayerManager(store, runtime)
-        try {
-            val endpoint = manager.start(world)
-
-            assertEquals(SingleplayerState.CONNECTING, manager.state)
-            assertEquals(1, runtime.pumpkinInstalls)
-            assertEquals(0, runtime.bridgeInstalls)
-            assertNull(runtime.bridge)
-            assertEquals(778, StatusProbe.ping(endpoint.port, 778).protocol)
-            assertEquals(778, world.clientProtocol)
+        val world = store.create(SingleplayerWorld(name = "Twice"))
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime)
+        val first = try {
+            manager.start(world, "Player")
+            runtime.config!!
         } finally {
             manager.stop()
         }
-    }
-
-    fun `starts the bridge when the protocols differ`() {
-        val store = store()
-        val world = store.create(SingleplayerWorld(name = "Bridged"))
-        val runtime = TestRuntime({ port -> fake(port, "Pumpkin world") }, { port -> fake(port, "Bridge world", "--echo") })
-        val manager = SingleplayerManager(store, runtime, compatibilityCheck = { Compatibility(it, 777, 778) })
-        try {
-            val endpoint = manager.start(world, 778)
-
-            assertEquals(1, runtime.pumpkinInstalls)
-            assertEquals(1, runtime.bridgeInstalls)
-            assertEquals(runtime.pumpkinConfig!!.port, runtime.bridgeConfig!!.targetPort)
-            assertEquals(runtime.bridgeConfig!!.bindPort, endpoint.port)
-            assertEquals(778, StatusProbe.ping(endpoint.port, 778).protocol)
-            assertEquals("test-bridge", world.bridgeVersion)
-            assertTrue(alive(runtime.pumpkin!!.pid))
-            assertTrue(alive(runtime.bridge!!.pid))
+        val second = try {
+            manager.start(world, "Player")
+            runtime.config!!
         } finally {
             manager.stop()
         }
 
-        assertFalse(alive(runtime.pumpkin!!.pid))
-        assertFalse(alive(runtime.bridge!!.pid))
+        assertTrue(first.managementSecret != second.managementSecret)
+        assertTrue(first.port != first.managementPort)
+        assertEquals(second.managementSecret, ServerFiles.read(store.directory(world))["management-server-secret"])
     }
 
-    fun `rejects an unsupported client before starting anything`() {
+    fun `refuses to start before the download was accepted`() {
         val store = store()
-        val world = store.create(SingleplayerWorld(name = "Unsupported"))
-        val runtime = TestRuntime({ port -> fake(port, "Unused") }, { port -> fake(port, "Unused") })
-        val manager = SingleplayerManager(store, runtime)
+        val world = store.create(SingleplayerWorld(name = "Not accepted"))
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime, accepted = false)
 
-        val failure = try {
-            manager.start(world)
-            throw AssertionError("The unsupported world started")
-        } catch (error: SingleplayerUnsupportedException) {
-            error
+        try {
+            manager.start(world, "Player")
+            throw AssertionError("The world started without consent")
+        } catch (_: SingleplayerEulaException) {
         }
 
         assertEquals(SingleplayerState.FAILED, manager.state)
-        assertTrue(failure.message!!.contains("778"))
-        assertTrue(failure.hint!!.contains("778"))
-        assertEquals(failure.message, manager.error?.message)
-        assertEquals(false, manager.error?.retryable)
-        assertEquals(0, runtime.pumpkinInstalls)
-        assertEquals(0, runtime.bridgeInstalls)
-        assertNull(runtime.pumpkin)
+        assertTrue(runtime.calls.isEmpty())
+        assertFalse(Files.exists(store.directory(world).resolve(ServerFiles.EULA)))
         assertFalse(Files.exists(store.directory(world).resolve(WorldLock.FILE)))
-        assertFalse(Files.exists(store.directory(world).resolve(StaleProcesses.FILE)))
+    }
+
+    fun `names the needed java version before downloading`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Old java"))
+        val runtime = TestRuntime { fake() }
+        val manager = manager(store, runtime, java = 21)
+
+        val failure = try {
+            manager.start(world, "Player")
+            throw AssertionError("The world started on an old java")
+        } catch (error: SingleplayerJavaException) {
+            error
+        }
+
+        assertEquals(25, failure.required)
+        assertEquals(21, failure.current)
+        assertTrue(manager.error!!.message.contains("Java 25"))
+        assertEquals(SingleplayerState.FAILED, manager.state)
+        assertEquals(listOf("resolve 26.4"), runtime.calls)
+        assertNull(runtime.server)
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `reports a failed download`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Offline"))
+        val runtime = TestRuntime(installFailure = IllegalStateException("network down")) { fake() }
+        val manager = manager(store, runtime)
+
+        try {
+            manager.start(world, "Player")
+            throw AssertionError("The world started without a runtime")
+        } catch (error: SingleplayerException) {
+            assertTrue(error.message!!.contains("network down"))
+        }
+        assertEquals(SingleplayerState.FAILED, manager.state)
+        WorldLock.acquire(store.directory(world)).close()
     }
 
     fun `classifies a startup crash and retries once`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Crash"))
-        val runtime = TestRuntime({ port -> fake(port, "Crash", "--crash") }, { port -> fake(port, "Unused") })
-        val manager = SingleplayerManager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+        val runtime = TestRuntime { fake("--crash") }
+        val manager = manager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
 
         val failure = try {
-            manager.start(world, 777)
+            manager.start(world, "Player")
             throw AssertionError("The crashing world started")
         } catch (error: SingleplayerCrashException) {
             error
         }
 
         assertEquals(CrashKind.PANIC, failure.crashReport.kind)
+        assertEquals("server", failure.crashReport.component)
         assertEquals(SingleplayerState.CRASHED, manager.state)
-        assertEquals(2, runtime.pumpkinAttempts)
+        assertEquals(2, runtime.attempts)
         assertEquals(false, manager.error?.retryable)
         assertTrue(Files.isRegularFile(failure.crashReport.logFile))
         WorldLock.acquire(store.directory(world)).close()
@@ -231,17 +247,17 @@ class SingleplayerManagerTest {
     fun `detects a crash after readiness`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Crash later"))
-        val runtime = TestRuntime({ port -> fake(port, "Crash later", "--crash-after=300") }, { port -> fake(port, "Unused") })
-        val manager = SingleplayerManager(store, runtime)
+        val runtime = TestRuntime { fake("--crash-after=300") }
+        val manager = manager(store, runtime)
         try {
-            manager.start(world, 777)
+            manager.start(world, "Player")
             assertTrue(await { manager.state == SingleplayerState.CRASHED })
 
             assertEquals(CrashKind.PANIC, manager.crash?.kind)
             assertEquals(true, manager.error?.retryable)
             assertEquals(false, world.lastExit?.expected)
             assertNotNull(world.lastExit?.log)
-            assertFalse(alive(runtime.pumpkin!!.pid))
+            assertFalse(alive(runtime.server!!.pid))
         } finally {
             manager.stop()
         }
@@ -251,10 +267,10 @@ class SingleplayerManagerTest {
     fun `classifies a clean unexpected exit`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Clean exit"))
-        val runtime = TestRuntime({ port -> fake(port, "Clean exit", "--exit-after=300") }, { port -> fake(port, "Unused") })
-        val manager = SingleplayerManager(store, runtime)
+        val runtime = TestRuntime { fake("--exit-after=300") }
+        val manager = manager(store, runtime)
         try {
-            manager.start(world, 777)
+            manager.start(world, "Player")
             assertTrue(await { manager.state == SingleplayerState.CRASHED })
 
             assertEquals(CrashKind.EXIT_WITHOUT_STOP, manager.crash?.kind)
@@ -278,7 +294,7 @@ class SingleplayerManagerTest {
                 store.directory(world),
                 listOf(
                     RecordedProcess(
-                        component = "pumpkin",
+                        component = "server",
                         pid = stale.pid(),
                         port = 0,
                         command = info.command().orElseThrow(),
@@ -287,10 +303,10 @@ class SingleplayerManagerTest {
                 ),
             )
 
-            val runtime = TestRuntime({ port -> fake(port, "Fresh") }, { port -> fake(port, "Unused") })
-            val manager = SingleplayerManager(store, runtime)
+            val runtime = TestRuntime { fake() }
+            val manager = manager(store, runtime)
             try {
-                manager.start(world, 777)
+                manager.start(world, "Player")
                 assertTrue(await { !stale.isAlive })
             } finally {
                 manager.stop()
@@ -306,23 +322,20 @@ class SingleplayerManagerTest {
         val world = store.create(SingleplayerWorld(name = "Bind conflict"))
         ServerSocket(0, 1, PortAllocator.LOOPBACK).use { occupied ->
             var first = true
-            val runtime = TestRuntime(
-                { port ->
-                    if (first) {
-                        first = false
-                        fake(occupied.localPort, "Occupied")
-                    } else {
-                        fake(port, "Recovered")
-                    }
-                },
-                { port -> fake(port, "Unused") },
-            )
-            val manager = SingleplayerManager(store, runtime, retries = RetryPolicy(delays = listOf(Duration.ZERO, Duration.ZERO)))
+            val runtime = TestRuntime {
+                if (first) {
+                    first = false
+                    fake("--port=${occupied.localPort}")
+                } else {
+                    fake()
+                }
+            }
+            val manager = manager(store, runtime, retries = RetryPolicy(delays = listOf(Duration.ZERO, Duration.ZERO)))
             try {
-                val endpoint = manager.start(world, 777)
+                val endpoint = manager.start(world, "Player")
 
-                assertEquals(2, runtime.pumpkinAttempts)
-                assertEquals("Recovered", StatusProbe.ping(endpoint.port, 777).motd)
+                assertEquals(2, runtime.attempts)
+                assertTrue(listening(endpoint.port))
             } finally {
                 manager.stop()
             }
@@ -330,37 +343,36 @@ class SingleplayerManagerTest {
     }
 
     private class TestRuntime(
-        private val pumpkinCommand: (Int) -> List<String>,
-        private val bridgeCommand: (Int) -> List<String>,
-        override val protocol: Int = 777,
+        private val installFailure: Throwable? = null,
+        private val command: () -> List<String>,
     ) : SingleplayerRuntime {
-        override val pumpkinVersion = "test-pumpkin"
-        override val bridgeVersion = "test-bridge"
-        var pumpkinInstalls = 0
-        var bridgeInstalls = 0
-        var pumpkinAttempts = 0
-        var pumpkinConfig: PumpkinConfig? = null
-        var bridgeConfig: ViaProxyConfig? = null
-        var pumpkin: ServerHandle? = null
-        var bridge: ServerHandle? = null
+        val calls = mutableListOf<String>()
+        var attempts = 0
+        var config: ServerConfig? = null
+        var server: ServerHandle? = null
 
-        override fun installPumpkin() {
-            pumpkinInstalls++
+        override fun resolve(gameVersion: String): RuntimeManifest {
+            calls += "resolve $gameVersion"
+            return RuntimeManifest(
+                gameVersion = gameVersion,
+                java = 25,
+                server = RuntimeAsset("server.jar", "https://example.org/server.jar"),
+                fabric = RuntimeManifest.Fabric("0.20.1", "1.1.2", RuntimeAsset("launcher.jar", "https://example.org/launcher.jar")),
+            )
         }
 
-        override fun installBridge() {
-            bridgeInstalls++
+        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+            calls += "install"
+            installFailure?.let { throw it }
+            progress("Downloading server.jar")
+            val directory = Files.createDirectories(Path.of(System.getProperty("java.io.tmpdir"), "libreblock-test-runtime"))
+            return InstalledRuntime(manifest, Files.writeString(directory.resolve("server.jar"), "server"), Files.writeString(directory.resolve("launcher.jar"), "launcher"), emptyList())
         }
 
-        override fun pumpkin(directory: Path, config: PumpkinConfig): ServerHandle {
-            pumpkinAttempts++
-            pumpkinConfig = config
-            return PumpkinServer(directory, config, pumpkinCommand(config.port)).also { pumpkin = it }
-        }
-
-        override fun bridge(directory: Path, config: ViaProxyConfig): ServerHandle {
-            bridgeConfig = config
-            return ViaProxyServer(directory, config, bridgeCommand(config.bindPort)).also { bridge = it }
+        override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
+            attempts++
+            this.config = config
+            return FabricServer(directory, config, runtime, command(), readyTimeout = 30.seconds).also { server = it }
         }
     }
 }

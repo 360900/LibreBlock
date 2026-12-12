@@ -1,0 +1,43 @@
+{
+  "game_versions": [
+    "26.4"
+  ],
+  "loaders": [
+    "fabric"
+  ],
+  "id": "PinVer01",
+  "project_id": "PinProj1",
+  "author_id": "author01",
+  "featured": false,
+  "name": "1.0.0",
+  "version_number": "1.0.0",
+  "changelog": "Changes.",
+  "changelog_url": null,
+  "date_published": "2026-10-01T08:00:00.000000Z",
+  "downloads": 1000,
+  "version_type": "release",
+  "status": "listed",
+  "requested_status": null,
+  "files": [
+    {
+      "hashes": {
+        "sha1": "0000000000000000000000000000000000000000",
+        "sha512": "33333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "url": "{{base}}/data/pinned-1.0.0.jar",
+      "filename": "pinned-1.0.0.jar",
+      "primary": true,
+      "size": 4321,
+      "file_type": null
+    }
+  ],
+  "dependencies": [
+    {
+      "version_id": null,
+      "project_id": "gvQqBUqZ",
+      "file_name": null,
+      "dependency_type": "required"
+    }
+  ],
+  "environment": "server_only_client_optional"
+}

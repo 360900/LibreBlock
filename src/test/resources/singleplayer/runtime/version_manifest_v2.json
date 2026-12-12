@@ -1,0 +1,35 @@
+{
+  "latest": {
+    "release": "26.4",
+    "snapshot": "26.4.1-rc-1"
+  },
+  "versions": [
+    {
+      "id": "26.4.1-rc-1",
+      "type": "snapshot",
+      "url": "{{base}}/v1/packages/0000000000000000000000000000000000000001/26.4.1-rc-1.json",
+      "time": "2026-12-11T09:00:00+00:00",
+      "releaseTime": "2026-12-11T09:00:00+00:00",
+      "sha1": "0000000000000000000000000000000000000001",
+      "complianceLevel": 1
+    },
+    {
+      "id": "26.4",
+      "type": "release",
+      "url": "{{base}}/v1/packages/{{version_sha1}}/26.4.json",
+      "time": "2026-12-10T07:00:46+00:00",
+      "releaseTime": "2026-12-08T09:55:40+00:00",
+      "sha1": "{{version_sha1}}",
+      "complianceLevel": 1
+    },
+    {
+      "id": "26.3",
+      "type": "release",
+      "url": "{{base}}/v1/packages/0000000000000000000000000000000000000002/26.3.json",
+      "time": "2026-09-01T07:00:00+00:00",
+      "releaseTime": "2026-09-01T07:00:00+00:00",
+      "sha1": "0000000000000000000000000000000000000002",
+      "complianceLevel": 1
+    }
+  ]
+}

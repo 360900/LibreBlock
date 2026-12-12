@@ -1,10 +1,22 @@
 # Singleplayer
 
-Singleplayer runs [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) as a local server and connects the client to it. When the client and Pumpkin protocols differ, [ViaProxy](https://github.com/ViaVersion/ViaProxy) runs between them. Both are separate GPL-3.0 projects, downloaded unmodified from their upstream releases.
+Singleplayer runs the game publisher's dedicated server with [Fabric Loader](https://github.com/FabricMC/fabric-loader), [Lithium](https://github.com/CaffeineMC/lithium-fabric) and [FerriteCore](https://github.com/malte0811/FerriteCore) as a child process, one per open world, and connects the client to it on `127.0.0.1`.
 
 ## First launch
 
-Nothing is bundled. The first launch downloads the pinned runtime into the app data directory and verifies its SHA-256 before use. A failed download is deleted and retried. Later launches reuse the verified files.
+Nothing is bundled. Before the first download a screen asks the player to accept downloading the server (about 70 MB) and its licence terms (EULA). The answer is stored in the `other` profile (`singleplayer.eula`); only after it does LibreBlock write `eula=true` into a world's folder. `--singleplayer` fails until it has been accepted in the GUI.
+
+The client then downloads, verifies and keeps:
+
+| Runtime | Source | Check |
+|---------|--------|-------|
+| Dedicated server | [version manifest](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json), the version's JSON, its `downloads.server` | SHA-1 of the version JSON and of the jar |
+| Fabric server launcher | [Fabric meta](https://meta.fabricmc.net) `v2/versions/loader/<game>`, `v2/versions/installer`, `.../server/jar`; newest stable loader and installer | jar with a main class and `install.properties` naming the game and loader version; its SHA-256 is recorded and checked on reuse |
+| Lithium, FerriteCore and their required dependencies | [Modrinth](https://api.modrinth.com) `v2/project/<slug>/version` with `loaders=["fabric"]` and the game version; newest release | SHA-512 and size from Modrinth |
+
+A failed download or check is deleted and retried (3 attempts). Every later start re-hashes the files and reuses them without network access. A mod without a release for the game version is left out and named in the log. The server runs on the client's own Java; when its feature version is below the version JSON's `javaVersion.majorVersion`, the world does not start and the error names the needed version.
+
+On a world's first start the Fabric launcher fetches its own libraries from Fabric's maven and unpacks the server's libraries into the world folder, so that start needs network access and about 140 MB of disk.
 
 | Platform | Data directory |
 |----------|----------------|
@@ -15,20 +27,22 @@ Nothing is bundled. The first launch downloads the pinned runtime into the app d
 
 Inside `singleplayer`:
 
-- `runtimes/pumpkin/<version>/<platform>/`: one directory per Pumpkin version.
-- `runtimes/viaproxy/<version>/universal/`: one directory per ViaProxy version.
-- `runtimes/manifest.json`: the runtime versions in use.
-- `runtimes/update.json`: the last update check and its result.
-- `worlds/<world-id>/`: the Pumpkin working directory, its `world/`, `logs/`, and the ViaProxy configuration.
+- `runtimes/server/<game version>/server.jar`
+- `runtimes/fabric/<loader version>/fabric-server-mc.<game>-loader.<loader>-launcher.<installer>.jar`
+- `runtimes/<mod>/<mod version>/<file>.jar`
+- `runtimes/manifest.json`: the selected versions, URLs and hashes.
+- `worlds/<world>/`: the server's working directory: `server.properties`, `eula.txt`, `ops.json`, `world/`, `logs/` (`logs/server.log` is the captured console), `crash/`, `mods/` (LibreBlock's mods are linked in and listed in `mods/.libreblock-managed`; other jars are left alone).
 
-Pumpkin and ViaProxy run from the data directory, so the Linux packages need no extra sandbox permissions.
+## Start and stop
 
-## Runtime updates
+Each start writes into `server.properties`: `server-ip=127.0.0.1`, a free loopback port, `online-mode=false`, `enforce-secure-profile=false`, `white-list=false`, `spawn-protection=0`, the management server on a second free loopback port with a new random secret (`management-server-enabled`, `-host`, `-port`, `-secret`, TLS off), and the world's seed, game mode, difficulty, hardcore flag, view and simulation distance. Other keys are kept. `ops.json` gets the local player's offline UUID at level 4 when the world allows commands. The world is ready at the server's `Done (` log line. Stopping sends `stop` on stdin, waits up to 60 seconds, then ends that process.
 
-Runtime update checks are off by default. When enabled, LibreBlock checks for new stable Pumpkin and ViaProxy releases at most once a day. A new version is downloaded next to the old one, verified against the release's published SHA-256, and used only if it is compatible with the running client. The previous version is kept, and a running server is never replaced.
+## Updates
+
+Runtime update checks are off by default (`updater.runtimes` in the `other` profile). When enabled, LibreBlock resolves the newest versions at most once a day and downloads them next to the old ones; a failed check or download keeps the previous runtime.
 
 ## Version support
 
-Singleplayer needs a Pumpkin or ViaProxy release that supports the client's Minecraft version. The client uses 26.4 (protocol 778). No Pumpkin release supports 26.4 yet, so LibreBlock pins its own build of Pumpkin's 26.4 branch from [360900/Pumpkin](https://github.com/360900/Pumpkin) and connects to it directly. The update check switches to an upstream Pumpkin release once one supports 26.4. ViaProxy 3.4.14 supports up to 26.3 (protocol 777) and is only used when the runtime's protocol differs from the client's.
+The client uses 26.4 (protocol 778) and asks for the server, Fabric Loader and mods of that version. A new client version picks its own runtime the same way.
 
 See [Credits](../Credits.md) for licenses and source links.

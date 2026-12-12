@@ -76,15 +76,16 @@
         "discipline": "Singleplayer",
         "titles": [
           {
-            "title": "Server",
+            "title": "Server loader",
             "names": [
-              "Pumpkin"
+              "Fabric Loader"
             ]
           },
           {
-            "title": "Protocol bridge",
+            "title": "Server mods",
             "names": [
-              "ViaProxy"
+              "Lithium",
+              "FerriteCore"
             ]
           }
         ]

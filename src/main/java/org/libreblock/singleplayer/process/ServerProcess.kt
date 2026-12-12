@@ -18,19 +18,22 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class ServerProcess(
     private val name: String,
     private val directory: Path,
     command: List<String>,
-    private val port: Int,
-    private val protocol: Int,
-    private val readyTimeout: Duration = 30.seconds,
-    private val probeTimeout: Duration = 1.seconds,
+    private val ready: (String) -> Boolean = { READY in it },
+    private val readyTimeout: Duration = 5.minutes,
 ) : AutoCloseable {
     private val logFile = directory.resolve("logs").resolve("$name.log")
-    private val managed = ManagedProcess(name, command, directory, logFile)
+
+    @Volatile
+    var isReady = false
+        private set
+    private val managed = ManagedProcess(name, command, directory, logFile, onLine = { if (!isReady && ready(it)) isReady = true })
 
     val pid: Long get() = managed.pid
     val isAlive: Boolean get() = managed.isAlive
@@ -40,36 +43,34 @@ class ServerProcess(
     val logPath: Path get() = logFile
     val logTail: List<String> get() = managed.lines()
 
-    fun start(): StatusResponse {
+    fun start() {
         Files.createDirectories(directory)
         managed.start()
-        return awaitReady()
+        awaitReady()
     }
 
-    fun awaitReady(): StatusResponse {
+    fun awaitReady() {
         val deadline = System.nanoTime() + readyTimeout.inWholeNanoseconds
-        var last: IOException? = null
         while (System.nanoTime() < deadline) {
+            if (isReady) return
             if (!managed.isAlive) {
                 managed.awaitOutput()
+                if (isReady) return
                 throw ServerStartException(name, managed.exitCode, managed.lines(), "exited before becoming ready")
-            }
-            try {
-                return StatusProbe.ping(port, protocol, probeTimeout)
-            } catch (error: IOException) {
-                last = error
             }
             Thread.sleep(POLL_MILLIS)
         }
         managed.awaitOutput(100.milliseconds)
-        throw ServerStartException(name, managed.exitCode, managed.lines(), "did not answer a status ping within $readyTimeout", last)
+        throw ServerStartException(name, managed.exitCode, managed.lines(), "did not become ready within $readyTimeout")
     }
+
+    fun writeLine(line: String) = managed.writeLine(line)
 
     fun awaitExit(timeout: Duration = 30.seconds): Boolean = managed.awaitExit(timeout)
 
     fun stop(
         input: String = STOP,
-        graceful: Duration = 10.seconds,
+        graceful: Duration = 60.seconds,
         terminate: Duration = 5.seconds,
         force: Duration = 5.seconds,
     ) {
@@ -82,6 +83,7 @@ class ServerProcess(
 
     companion object {
         const val STOP = "stop"
+        const val READY = "Done ("
         private const val POLL_MILLIS = 20L
     }
 }

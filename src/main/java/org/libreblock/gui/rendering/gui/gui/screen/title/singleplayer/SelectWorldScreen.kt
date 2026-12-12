@@ -83,7 +83,7 @@ class SelectWorldScreen(
 
     private fun play(entry: WorldEntryElement) {
         setSelected(entry)
-        StartingWorldScreen.open(guiRenderer, entry.world, store)
+        ServerDownloadScreen.open(guiRenderer) { StartingWorldScreen.open(guiRenderer, entry.world, store) }
     }
 
     private fun edit(entry: WorldEntryElement) {

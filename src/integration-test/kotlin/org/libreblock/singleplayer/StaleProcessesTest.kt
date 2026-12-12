@@ -52,7 +52,7 @@ class StaleProcessesTest {
     }
 
     private fun record(command: String = this.command, started: Instant = this.started): RecordedProcess {
-        return RecordedProcess("pumpkin", victim.pid(), port = 0, command = command, started = started)
+        return RecordedProcess("server", victim.pid(), port = 0, command = command, started = started)
     }
 
     private fun assertUnrelated(record: RecordedProcess) {
@@ -72,14 +72,14 @@ class StaleProcessesTest {
     }
 
     fun `does not kill a record missing its start time`() {
-        Files.writeString(directory.resolve(StaleProcesses.FILE), "pumpkin.pid=${victim.pid()}\npumpkin.port=0\npumpkin.command=$command\n")
+        Files.writeString(directory.resolve(StaleProcesses.FILE), "server.pid=${victim.pid()}\nserver.port=0\nserver.command=$command\n")
         assertTrue(StaleProcesses.read(directory).isEmpty())
         assertTrue(StaleProcesses.detect(directory).isEmpty())
         assertTrue(victim.isAlive)
     }
 
     fun `does not kill a record missing its command`() {
-        Files.writeString(directory.resolve(StaleProcesses.FILE), "pumpkin.pid=${victim.pid()}\npumpkin.port=0\npumpkin.started=${started.toEpochMilliseconds()}\n")
+        Files.writeString(directory.resolve(StaleProcesses.FILE), "server.pid=${victim.pid()}\nserver.port=0\nserver.started=${started.toEpochMilliseconds()}\n")
         assertTrue(StaleProcesses.read(directory).isEmpty())
         assertTrue(StaleProcesses.detect(directory).isEmpty())
         assertTrue(victim.isAlive)
@@ -90,8 +90,8 @@ class StaleProcessesTest {
         StaleProcesses.write(directory, listOf(value))
 
         val text = Files.readString(directory.resolve(StaleProcesses.FILE))
-        assertTrue(text.contains("pumpkin.command=$command"))
-        assertTrue(text.contains("pumpkin.started=${started.toEpochMilliseconds()}"))
+        assertTrue(text.contains("server.command=$command"))
+        assertTrue(text.contains("server.started=${started.toEpochMilliseconds()}"))
         assertEquals(StaleProcesses.read(directory), listOf(value))
         assertTrue(StaleProcesses.alive(value))
     }

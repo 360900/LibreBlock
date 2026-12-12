@@ -101,11 +101,12 @@ class CrashHandler(
     companion object {
         const val CRASH_DIR = "crash"
         const val MAX_LINES = 200
+        private val PANIC = listOf("Exception in thread", "/FATAL]", "Crash Report")
 
         fun classify(lines: List<String>, exitCode: Int?): CrashKind {
             if (lines.any { it.contains("Address already in use", ignoreCase = true) }) return CrashKind.BIND_CONFLICT
             if (lines.any { it.contains("OutOfMemoryError", ignoreCase = true) }) return CrashKind.OUT_OF_MEMORY
-            if (lines.any { it.contains("panicked at", ignoreCase = true) }) return CrashKind.PANIC
+            if (lines.any { line -> PANIC.any { line.contains(it) } }) return CrashKind.PANIC
             if (exitCode == 0) return CrashKind.EXIT_WITHOUT_STOP
             return CrashKind.UNKNOWN
         }

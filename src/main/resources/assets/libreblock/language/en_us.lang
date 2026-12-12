@@ -312,6 +312,13 @@ libreblock:editWorld.done=Done
 libreblock:singleplayer.starting.title=Starting Integrated Server
 libreblock:singleplayer.starting=Preparing the world...
 libreblock:singleplayer.error.title=Could not start the world
+libreblock:singleplayer.error.java=Singleplayer needs Java %1$s or newer.\nLibreBlock runs on Java %2$s.
+libreblock:singleplayer.error.eula=Accept the server download on the world list first.
+libreblock:singleplayer.download.title=Download Server
+libreblock:singleplayer.download.text=Singleplayer needs the official server software and the Fabric loader.\nThey are downloaded once from their publishers (about 70 MB).
+libreblock:singleplayer.download.eula=The server's licence terms (EULA) apply.
+libreblock:singleplayer.download.eula.open=Read the EULA
+libreblock:singleplayer.download.accept=Accept and Download
 
 ### Mods & Packs
 

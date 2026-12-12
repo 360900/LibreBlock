@@ -18,8 +18,8 @@ import java.net.InetAddress
 import java.net.ServerSocket
 
 data class PortPair(
-    val pumpkin: Int,
-    val proxy: Int,
+    val server: Int,
+    val management: Int,
 )
 
 object PortAllocator {
@@ -48,8 +48,8 @@ object PortAllocator {
         preferred: Pair<Int?, Int?> = Pair(null, null),
         excluded: Set<Int> = emptySet(),
     ): PortPair {
-        val pumpkin = allocate(preferred.first, excluded)
-        val proxy = allocate(preferred.second, excluded + pumpkin)
-        return PortPair(pumpkin, proxy)
+        val server = allocate(preferred.first, excluded)
+        val management = allocate(preferred.second, excluded + server)
+        return PortPair(server, management)
     }
 }

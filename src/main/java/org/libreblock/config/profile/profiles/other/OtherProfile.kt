@@ -18,6 +18,7 @@ import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.primitive.BooleanDelegate
 import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.other.log.LogC
+import org.libreblock.config.profile.profiles.other.singleplayer.SingleplayerC
 import org.libreblock.config.profile.profiles.other.updater.UpdaterC
 import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -44,6 +45,7 @@ class OtherProfile(
 
     val log = LogC(this)
     val updater = UpdaterC(this)
+    val singleplayer = SingleplayerC(this)
 
 
     override fun toString(): String {

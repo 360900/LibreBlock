@@ -25,9 +25,9 @@ class PortAllocatorTest {
     fun `allocate pair returns two distinct free loopback ports`() {
         val pair = PortAllocator.allocatePair()
 
-        assertNotEquals(pair.pumpkin, pair.proxy)
-        assertTrue(PortAllocator.isFree(pair.pumpkin))
-        assertTrue(PortAllocator.isFree(pair.proxy))
+        assertNotEquals(pair.server, pair.management)
+        assertTrue(PortAllocator.isFree(pair.server))
+        assertTrue(PortAllocator.isFree(pair.management))
     }
 
     @Test
@@ -53,18 +53,18 @@ class PortAllocatorTest {
     @Test
     fun `excluded ports are not returned`() {
         val excluded = PortAllocator.allocatePair()
-        val pair = PortAllocator.allocatePair(excluded = setOf(excluded.pumpkin, excluded.proxy))
+        val pair = PortAllocator.allocatePair(excluded = setOf(excluded.server, excluded.management))
 
-        assertNotEquals(excluded.pumpkin, pair.pumpkin)
-        assertNotEquals(excluded.proxy, pair.pumpkin)
-        assertNotEquals(excluded.pumpkin, pair.proxy)
-        assertNotEquals(excluded.proxy, pair.proxy)
+        assertNotEquals(excluded.server, pair.server)
+        assertNotEquals(excluded.management, pair.server)
+        assertNotEquals(excluded.server, pair.management)
+        assertNotEquals(excluded.management, pair.management)
     }
 
     @Test
     fun `pair never returns the same port twice`() {
         val pair = PortAllocator.allocatePair(preferred = Pair(25565, 25565))
 
-        assertNotEquals(pair.pumpkin, pair.proxy)
+        assertNotEquals(pair.server, pair.management)
     }
 }

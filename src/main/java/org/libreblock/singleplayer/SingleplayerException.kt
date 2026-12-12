@@ -20,6 +20,8 @@ open class SingleplayerException(
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
 
-class SingleplayerUnsupportedException(reason: String, action: String?) : SingleplayerException(reason, action)
+class SingleplayerEulaException : SingleplayerException("The singleplayer server download was not accepted", "Accept it on the singleplayer screen first.")
+
+class SingleplayerJavaException(val required: Int, val current: Int) : SingleplayerException("The singleplayer server needs Java $required, LibreBlock runs on Java $current", "Run LibreBlock with Java $required or newer.")
 
 class SingleplayerCrashException(val crashReport: CrashReport) : SingleplayerException(crashReport.summary, crashReport.hint, crashReport)

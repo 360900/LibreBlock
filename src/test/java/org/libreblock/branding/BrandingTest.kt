@@ -59,7 +59,9 @@ class BrandingTest {
         assertTrue(text.contains("Minosoft"))
         assertTrue(text.contains("Pixel Perfection Legacy"))
         assertTrue(text.contains("Galmuri7"))
-        assertTrue(text.contains("Pumpkin"))
+        assertTrue(text.contains("Fabric Loader"))
+        assertTrue(text.contains("Lithium"))
+        assertTrue(text.contains("FerriteCore"))
         assertTrue(text.contains("GNU General Public License"))
     }
 

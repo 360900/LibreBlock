@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -31,6 +33,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerCrashException
+import org.libreblock.singleplayer.SingleplayerEulaException
+import org.libreblock.singleplayer.SingleplayerJavaException
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
@@ -75,14 +79,11 @@ class StartingWorldScreen(
 
     private fun start() {
         try {
-            val endpoint = manager.start(world)
+            val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
+            val endpoint = manager.start(world, account.username)
             if (cancelled) {
                 manager.stop()
                 return
-            }
-            val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: run {
-                manager.stop()
-                throw IllegalStateException("No account selected")
             }
             val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
             val session = PlaySession(
@@ -122,10 +123,14 @@ class StartingWorldScreen(
 
     private fun showError(failure: Throwable) {
         val error = manager.error
-        val message = error?.message ?: failure.message ?: failure.toString()
+        val message = when (failure) {
+            is SingleplayerJavaException -> translated("singleplayer.error.java", failure.required, failure.current)
+            is SingleplayerEulaException -> translated("singleplayer.error.eula")
+            else -> error?.message ?: failure.message ?: failure.toString()
+        }
         val reason = buildString {
             append(message)
-            error?.hint?.let { append('\n').append(it) }
+            if (failure !is SingleplayerJavaException && failure !is SingleplayerEulaException) error?.hint?.let { append('\n').append(it) }
             (error?.crash ?: (failure as? SingleplayerCrashException)?.crashReport)?.let { append("\nCrash log: ").append(it.logFile) }
         }
         DisconnectedScreen.open(
@@ -147,3 +152,5 @@ class StartingWorldScreen(
         }
     }
 }
+
+private fun translated(key: String, vararg data: Any?): String = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data).message

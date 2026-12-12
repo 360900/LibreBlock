@@ -1,0 +1,38 @@
+{
+  "arguments": {
+    "game": [],
+    "jvm": []
+  },
+  "assetIndex": {
+    "id": "30",
+    "sha1": "0000000000000000000000000000000000000003",
+    "size": 1,
+    "totalSize": 1,
+    "url": "{{base}}/assets.json"
+  },
+  "assets": "30",
+  "complianceLevel": 1,
+  "downloads": {
+    "client": {
+      "sha1": "0000000000000000000000000000000000000004",
+      "size": 1,
+      "url": "{{base}}/client.jar"
+    },
+    "server": {
+      "sha1": "{{server_sha1}}",
+      "size": {{server_size}},
+      "url": "{{base}}/v1/objects/{{server_sha1}}/server.jar"
+    }
+  },
+  "id": "26.4",
+  "javaVersion": {
+    "component": "java-runtime-epsilon",
+    "majorVersion": 25
+  },
+  "libraries": [],
+  "mainClass": "net.example.Main",
+  "minimumLauncherVersion": 21,
+  "releaseTime": "2026-12-08T09:55:40+00:00",
+  "time": "2026-12-10T07:00:46+00:00",
+  "type": "release"
+}

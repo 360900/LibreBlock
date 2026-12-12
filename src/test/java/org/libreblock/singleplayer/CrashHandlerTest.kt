@@ -26,7 +26,8 @@ class CrashHandlerTest {
     fun `classifies known failure logs`() {
         assertEquals(CrashKind.BIND_CONFLICT, CrashHandler.classify(listOf("Address already in use"), 1))
         assertEquals(CrashKind.OUT_OF_MEMORY, CrashHandler.classify(listOf("java.lang.OutOfMemoryError: Java heap space"), 1))
-        assertEquals(CrashKind.PANIC, CrashHandler.classify(listOf("panicked at src/main.rs"), 1))
+        assertEquals(CrashKind.PANIC, CrashHandler.classify(listOf("[12:00:00] [Server thread/FATAL]: Encountered an unexpected exception"), 1))
+        assertEquals(CrashKind.PANIC, CrashHandler.classify(listOf("Exception in thread \"main\" java.lang.RuntimeException: Failed to setup fabric server"), 1))
         assertEquals(CrashKind.EXIT_WITHOUT_STOP, CrashHandler.classify(emptyList(), 0))
         assertEquals(CrashKind.UNKNOWN, CrashHandler.classify(emptyList(), 1))
     }
@@ -42,10 +43,10 @@ class CrashHandlerTest {
             val report = handler.capture(
                 directory = root,
                 world = WORLD,
-                component = "pumpkin",
+                component = "server",
                 exitCode = 7,
                 uptime = 12.seconds,
-                sourceLog = root.resolve("logs/pumpkin.log"),
+                sourceLog = root.resolve("logs/server.log"),
                 lines = lines,
                 kind = CrashKind.PANIC,
             )
@@ -73,7 +74,7 @@ class CrashHandlerTest {
             var now = 1700000000000
             val handler = CrashHandler(clock = { Instant.fromEpochMilliseconds(now) }, retain = 2)
             repeat(4) {
-                handler.capture(root, WORLD, "pumpkin", 1, 1.seconds, null, emptyList(), CrashKind.PANIC)
+                handler.capture(root, WORLD, "server", 1, 1.seconds, null, emptyList(), CrashKind.PANIC)
                 now += 1000
             }
 

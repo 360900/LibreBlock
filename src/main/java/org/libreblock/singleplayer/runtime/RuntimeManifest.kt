@@ -13,8 +13,9 @@
 
 package org.libreblock.singleplayer.runtime
 
-import com.fasterxml.jackson.annotation.JsonProperty
-import org.libreblock.terminal.RunConfiguration
+import com.fasterxml.jackson.annotation.JsonIgnore
+import org.libreblock.assets.util.HashTypes
+import org.libreblock.assets.util.HashTypes.Companion.hashType
 import org.libreblock.util.json.Jackson
 import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
@@ -23,56 +24,52 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 data class RuntimeManifest(
-    val schema: Int,
-    val pumpkin: Pumpkin,
-    @get:JsonProperty("viaproxy") val viaProxy: ViaProxy,
+    val schema: Int = SCHEMA,
+    val gameVersion: String,
+    val java: Int,
+    val server: RuntimeAsset,
+    val fabric: Fabric,
+    val mods: List<Mod> = emptyList(),
+    val missing: List<String> = emptyList(),
+    val checked: Long = 0,
 ) {
-    data class Pumpkin(
-        val version: String,
-        val protocol: Int,
-        val released: String,
-        val assets: Map<String, RuntimeAsset>,
-    ) {
-        val gameVersion: String get() = version.substringAfter('+', "").substringBefore('-')
-    }
-
-    data class ViaProxy(
-        val version: String,
-        val maxProtocol: Int,
-        val released: String,
-        val assets: Map<String, RuntimeAsset>,
+    data class Fabric(
+        val loader: String,
+        val installer: String,
+        val launcher: RuntimeAsset,
     )
 
-    fun pumpkinAsset(platform: PlatformTarget): RuntimeAsset = pumpkin.assets[platform.id]
-        ?: throw UnsupportedOperationException("No Pumpkin ${pumpkin.version} binary for ${platform.id}")
+    data class Mod(
+        val project: String,
+        val version: String,
+        val file: RuntimeAsset,
+        val id: String = project,
+    )
+
+    @get:JsonIgnore
+    val serverVersion: String get() = "$gameVersion+fabric.${fabric.loader}"
 
     companion object {
-        private const val RESOURCE = "/assets/libreblock/singleplayer/runtime.json"
-        private const val INSTALLED = "manifest.json"
+        const val SCHEMA = 2
+        private const val FILE = "manifest.json"
 
-        val PINNED by lazy {
-            val stream = RuntimeManifest::class.java.getResourceAsStream(RESOURCE)
-                ?: throw IllegalStateException("Missing runtime manifest $RESOURCE")
-            Jackson.MAPPER.readValue(stream, RuntimeManifest::class.java)
-        }
-
-        fun installed(root: Path = RunConfiguration.home.resolve("singleplayer")): RuntimeManifest {
-            val file = root.resolve("runtimes").resolve(INSTALLED)
-            if (!Files.isRegularFile(file)) return PINNED
+        fun load(root: Path, gameVersion: String): RuntimeManifest? {
+            val file = root.resolve("runtimes").resolve(FILE)
+            if (!Files.isRegularFile(file)) return null
             return try {
-                Jackson.MAPPER.readValue(file.toFile(), RuntimeManifest::class.java)
+                Jackson.MAPPER.readValue(file.toFile(), RuntimeManifest::class.java).takeIf { it.schema == SCHEMA && it.gameVersion == gameVersion }
             } catch (_: Exception) {
-                PINNED
+                null
             }
         }
 
-        fun save(manifest: RuntimeManifest, root: Path = RunConfiguration.home.resolve("singleplayer")) {
+        fun save(manifest: RuntimeManifest, root: Path) {
             val directory = root.resolve("runtimes")
             Files.createDirectories(directory)
             val part = Files.createTempFile(directory, "manifest", ".tmp")
             try {
                 Jackson.MAPPER.writeValue(part.toFile(), manifest)
-                val target = directory.resolve(INSTALLED)
+                val target = directory.resolve(FILE)
                 try {
                     Files.move(part, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 } catch (_: AtomicMoveNotSupportedException) {
@@ -88,16 +85,18 @@ data class RuntimeManifest(
 data class RuntimeAsset(
     val name: String,
     val url: String,
-    val size: Long,
-    val sha256: String,
+    val hash: String? = null,
+    val size: Long = -1,
 ) {
     init {
         require(name.isNotBlank() && '/' !in name && '\\' !in name && name != "." && name != "..") { "Invalid runtime asset name: $name" }
-        require(size > 0) { "Invalid size for runtime asset $name: $size" }
-        require(sha256.length == 64 && sha256.all { it in '0'..'9' || it in 'a'..'f' }) { "Invalid sha256 for runtime asset $name: $sha256" }
+        require(hash == null || hash.all { it in '0'..'9' || it in 'a'..'f' } && HashTypes.entries.any { it.length == hash.length }) { "Invalid hash for runtime asset $name: $hash" }
         val uri = URI.create(url)
         require(uri.scheme == "https" || uri.scheme == "http" && uri.host in LOOPBACK_HOSTS) { "Insecure runtime asset url: $url" }
     }
+
+    @get:JsonIgnore
+    val hashType: HashTypes? get() = hash?.hashType
 
     companion object {
         private val LOOPBACK_HOSTS = setOf("127.0.0.1", "localhost", "[::1]")

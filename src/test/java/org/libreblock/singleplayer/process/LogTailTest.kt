@@ -24,13 +24,13 @@ class LogTailTest {
         val root = Files.createTempDirectory("libreblock-log-tail")
         try {
             val file = root.resolve("session.log")
-            val log = LogTail("pumpkin", file, capacity = 3)
+            val log = LogTail("server", file, capacity = 3)
             try {
                 for (line in listOf("one", "two", "three", "four", "five")) log.append(line)
 
-                assertEquals(listOf("[pumpkin] three", "[pumpkin] four", "[pumpkin] five"), log.lines())
+                assertEquals(listOf("[server] three", "[server] four", "[server] five"), log.lines())
                 assertEquals(
-                    listOf("[pumpkin] one", "[pumpkin] two", "[pumpkin] three", "[pumpkin] four", "[pumpkin] five"),
+                    listOf("[server] one", "[server] two", "[server] three", "[server] four", "[server] five"),
                     Files.readAllLines(file),
                 )
             } finally {
@@ -46,11 +46,11 @@ class LogTailTest {
         val root = Files.createTempDirectory("libreblock-log-tail")
         try {
             val file = root.resolve("nested").resolve("session.log")
-            val log = LogTail("viaproxy", file)
+            val log = LogTail("launcher", file)
             log.append("ready")
             log.close()
 
-            assertTrue(Files.readString(file).contains("[viaproxy] ready"))
+            assertTrue(Files.readString(file).contains("[launcher] ready"))
         } finally {
             root.toFile().deleteRecursively()
         }

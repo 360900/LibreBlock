@@ -11,49 +11,51 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.singleplayer.pumpkin
+package org.libreblock.singleplayer.server
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
-import org.libreblock.singleplayer.process.StatusResponse
-import org.libreblock.singleplayer.runtime.RuntimeCompatibility
+import org.libreblock.singleplayer.runtime.InstalledRuntime
 import java.nio.file.Path
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Duration.Companion.minutes
 
-class PumpkinServer(
+class FabricServer(
     val directory: Path,
-    val config: PumpkinConfig,
-    command: List<String>,
-    protocol: Int = RuntimeCompatibility.PUMPKIN_PROTOCOL,
-    readyTimeout: Duration = 30.seconds,
+    val config: ServerConfig,
+    val runtime: InstalledRuntime,
+    command: List<String> = command(runtime.launcher),
+    readyTimeout: Duration = 5.minutes,
 ) : ServerHandle {
-    private val process = ServerProcess(NAME, directory, command, config.port, protocol, readyTimeout)
+    private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout)
 
     override val port: Int get() = config.port
     override val pid: Long get() = process.pid
     override val isAlive: Boolean get() = process.isAlive
     override val state: ProcessState get() = process.state
     override val exitCode: Int? get() = process.exitCode
-    val isCrashed: Boolean get() = process.isCrashed
     override val logPath: Path get() = process.logPath
     override val logTail: List<String> get() = process.logTail
 
-    fun prepare(): Path = config.write(directory)
+    fun prepare() {
+        ServerFiles.eula(directory)
+        ServerFiles.properties(directory, config.properties())
+        ServerFiles.operators(directory, config.player, config.allowCommands)
+        ServerFiles.mods(directory, runtime.mods)
+        ServerFiles.link(runtime.server, directory.resolve(".fabric").resolve("server").resolve("${runtime.manifest.gameVersion}-server.jar"))
+    }
 
-    override fun start(): StatusResponse {
+    override fun start() {
         prepare()
-        return process.start()
+        process.start()
     }
 
     override fun awaitExit(timeout: Duration): Boolean = process.awaitExit(timeout)
 
-    override fun stop(
-        graceful: Duration,
-        terminate: Duration,
-        force: Duration,
-    ) {
+    override fun stop(graceful: Duration, terminate: Duration, force: Duration) {
         process.stop(ServerProcess.STOP, graceful, terminate, force)
     }
 
@@ -62,8 +64,11 @@ class PumpkinServer(
     }
 
     companion object {
-        const val NAME = "pumpkin"
+        const val NAME = "server"
+        const val MAX_MEMORY = "-Xmx2G"
 
-        fun command(binary: Path, vararg arguments: String): List<String> = listOf(binary.toString(), *arguments)
+        fun java(): Path = Path.of(System.getProperty("java.home"), "bin", if (PlatformInfo.OS == OSTypes.WINDOWS) "java.exe" else "java")
+
+        fun command(launcher: Path, java: Path = java()): List<String> = listOf(java.toString(), MAX_MEMORY, "-jar", launcher.toString(), "nogui")
     }
 }

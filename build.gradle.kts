@@ -723,7 +723,7 @@ val fatJar = tasks.register("fatJar", fun Jar.() {
 })
 
 
-// Trimmed runtime for self-contained packages: jdeps --print-module-deps, plus providers only loaded at runtime (tls, locales, charsets, zipfs, management); java.instrument is loaded by ViaProxy's launch agent
+// Trimmed runtime for self-contained packages: jdeps --print-module-deps, plus providers only loaded at runtime (tls, locales, charsets, zipfs, management) and java.instrument
 val JLINK_MODULES = listOf(
     "java.base", "java.desktop", "java.instrument", "java.management", "java.naming", "java.net.http", "java.scripting", "java.sql", "jdk.httpserver", "jdk.jfr", "jdk.unsupported",
     "jdk.crypto.ec", "jdk.localedata", "jdk.charsets", "jdk.zipfs", "jdk.management",

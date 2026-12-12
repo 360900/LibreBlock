@@ -26,7 +26,7 @@ interface ServerHandle : AutoCloseable {
     val logTail: List<String>
     val logPath: Path
 
-    fun start(): StatusResponse
+    fun start()
     fun awaitExit(timeout: Duration = 30.seconds): Boolean
-    fun stop(graceful: Duration = 10.seconds, terminate: Duration = 5.seconds, force: Duration = 5.seconds)
+    fun stop(graceful: Duration = 60.seconds, terminate: Duration = 5.seconds, force: Duration = 5.seconds)
 }

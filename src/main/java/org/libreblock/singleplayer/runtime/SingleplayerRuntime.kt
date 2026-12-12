@@ -13,51 +13,63 @@
 
 package org.libreblock.singleplayer.runtime
 
-import org.libreblock.singleplayer.bridge.ViaProxyConfig
-import org.libreblock.singleplayer.bridge.ViaProxyServer
+import de.bixilon.kutil.file.PathUtil.div
+import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.singleplayer.process.ServerHandle
-import org.libreblock.singleplayer.pumpkin.PumpkinConfig
-import org.libreblock.singleplayer.pumpkin.PumpkinServer
+import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Path
 
 interface SingleplayerRuntime {
-    val pumpkinVersion: String
-    val bridgeVersion: String
-    val protocol: Int get() = RuntimeCompatibility.PUMPKIN_PROTOCOL
-    val bridgeProtocol: Int get() = RuntimeCompatibility.BRIDGE_PROTOCOL
-
-    fun compatibility(clientProtocol: Int): Compatibility = RuntimeCompatibility.check(clientProtocol, protocol, bridgeProtocol)
-
-    fun installPumpkin()
-    fun installBridge()
-    fun pumpkin(directory: Path, config: PumpkinConfig): ServerHandle
-    fun bridge(directory: Path, config: ViaProxyConfig): ServerHandle
+    fun resolve(gameVersion: String): RuntimeManifest
+    fun install(manifest: RuntimeManifest, progress: (String) -> Unit = {}): InstalledRuntime
+    fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle
 }
 
-class InstalledRuntime(
-    private val installer: RuntimeInstaller = RuntimeInstaller(),
-    private val manifest: RuntimeManifest = RuntimeManifest.installed(),
-    private val local: LocalPumpkin? = LocalPumpkin.fromEnvironment(),
+class FabricRuntime(
+    private val root: Path = RunConfiguration.home / "singleplayer",
+    private val http: RuntimeHttp = RuntimeHttp(),
+    private val installer: RuntimeInstaller = RuntimeInstaller(root, http),
+    private val resolver: RuntimeResolver = RuntimeResolver(http),
+    private val updates: () -> Boolean = { OtherProfileManager.selected.updater.runtimes },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : SingleplayerRuntime {
-    override val pumpkinVersion: String get() = local?.version ?: manifest.pumpkin.version
-    override val bridgeVersion: String get() = manifest.viaProxy.version
-    override val protocol: Int get() = local?.protocol ?: manifest.pumpkin.protocol
-    override val bridgeProtocol: Int get() = manifest.viaProxy.maxProtocol
 
-    override fun installPumpkin() {
-        if (local == null) installer.pumpkin(manifest = manifest)
+    override fun resolve(gameVersion: String): RuntimeManifest {
+        val installed = RuntimeManifest.load(root, gameVersion)
+        if (installed != null && (!updates() || clock() - installed.checked in 0 until DAY)) return installed
+        return try {
+            resolver.resolve(gameVersion)
+        } catch (error: Exception) {
+            if (installed == null) throw error
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: runtime update check failed, keeping ${installed.serverVersion}: ${error.message}" }
+            installed
+        }
     }
 
-    override fun installBridge() {
-        installer.bridge(manifest)
+    override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime {
+        val installed = RuntimeManifest.load(root, manifest.gameVersion)
+        val runtime = try {
+            installer.install(manifest, progress)
+        } catch (error: Exception) {
+            if (installed == null || installed == manifest) throw error
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: runtime update failed, keeping ${installed.serverVersion}: ${error.message}" }
+            installer.install(installed, progress)
+        }
+        if (runtime.manifest != installed) RuntimeManifest.save(runtime.manifest, root)
+        for (project in runtime.manifest.missing) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: $project has no Fabric release for ${manifest.gameVersion}, starting without it" }
+        }
+        return runtime
     }
 
-    override fun pumpkin(directory: Path, config: PumpkinConfig): ServerHandle {
-        val binary = local?.binary ?: installer.pumpkin(manifest = manifest)
-        return PumpkinServer(directory, config, PumpkinServer.command(binary), protocol = protocol)
-    }
+    override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = FabricServer(directory, config, runtime)
 
-    override fun bridge(directory: Path, config: ViaProxyConfig): ServerHandle {
-        return ViaProxyServer(directory, config, ViaProxyServer.command(installer.bridge(manifest), config), protocol = protocol)
+    private companion object {
+        const val DAY = 24L * 60 * 60 * 1000
     }
 }

@@ -1,0 +1,83 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.singleplayer.runtime
+
+import java.net.URI
+
+class RuntimeResolver(
+    private val http: RuntimeHttp = RuntimeHttp(),
+    private val projects: List<String> = MODS,
+    private val versionManifest: String = GameServerSource.MANIFEST,
+    private val fabricMeta: String = FabricSource.META,
+    private val modrinth: String = ModrinthSource.API,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+
+    fun resolve(gameVersion: String): RuntimeManifest {
+        val version = GameServerSource.version(http.text(URI.create(versionManifest)), gameVersion)
+        val release = GameServerSource.release(http.text(URI.create(version.url), version.hash))
+        val loader = FabricSource.newestLoader(http.text(FabricSource.loaders(fabricMeta, gameVersion)))
+            ?: throw RuntimeDownloadException("Fabric Loader has no stable release for $gameVersion")
+        val installer = FabricSource.newestInstaller(http.text(FabricSource.installers(fabricMeta)))
+            ?: throw RuntimeDownloadException("The Fabric installer has no stable release")
+
+        val mods = LinkedHashMap<String, RuntimeManifest.Mod>()
+        val missing = mutableListOf<String>()
+        for (project in projects) {
+            val root = ModrinthSource.select(http.text(ModrinthSource.versions(modrinth, project, gameVersion)), gameVersion)
+            val closure = root?.let { closure(it, gameVersion) }
+            if (closure == null) {
+                missing += project
+                continue
+            }
+            for ((index, mod) in closure.withIndex()) {
+                mods.getOrPut(mod.project) { RuntimeManifest.Mod(if (index == 0) project else mod.project, mod.number, mod.file, mod.project) }
+            }
+        }
+
+        return RuntimeManifest(
+            gameVersion = gameVersion,
+            java = release.java,
+            server = release.server,
+            fabric = RuntimeManifest.Fabric(loader, installer, FabricSource.launcher(fabricMeta, gameVersion, loader, installer)),
+            mods = mods.values.toList(),
+            missing = missing,
+            checked = clock(),
+        )
+    }
+
+    private fun closure(root: ModrinthVersion, game: String): List<ModrinthVersion>? {
+        val result = LinkedHashMap<String, ModrinthVersion>()
+        val queue = ArrayDeque(listOf(root))
+        while (queue.isNotEmpty()) {
+            val version = queue.removeFirst()
+            if (result.putIfAbsent(version.project, version) != null) continue
+            for (dependency in version.dependencies) {
+                if (dependency.project != null && dependency.project in result) continue
+                queue += dependency(dependency, game) ?: return null
+            }
+        }
+        return result.values.toList()
+    }
+
+    private fun dependency(dependency: ModrinthVersion.Dependency, game: String): ModrinthVersion? = when {
+        dependency.version != null -> ModrinthSource.parse(http.text(ModrinthSource.version(modrinth, dependency.version)))
+        dependency.project != null -> ModrinthSource.select(http.text(ModrinthSource.versions(modrinth, dependency.project, game)), game)
+        else -> null
+    }
+
+    companion object {
+        val MODS = listOf("lithium", "ferrite-core")
+    }
+}

@@ -49,7 +49,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
 
         val manager = SingleplayerManager(store)
         val endpoint = try {
-            manager.start(world)
+            manager.start(world, account.username)
         } catch (failure: SingleplayerException) {
             Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) {
                 buildString {

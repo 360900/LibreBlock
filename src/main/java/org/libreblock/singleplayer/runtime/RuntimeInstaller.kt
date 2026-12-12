@@ -13,148 +13,95 @@
 
 package org.libreblock.singleplayer.runtime
 
+import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.PathUtil.div
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
-import org.libreblock.assets.resource.ResourcePackDownload
-import org.libreblock.assets.util.FileAssetsTypes
+import org.libreblock.assets.util.HashTypes
 import org.libreblock.singleplayer.process.DownloadLock
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
 import java.io.OutputStream
 import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.PosixFilePermissions
-import java.time.Duration
+import java.security.DigestInputStream
+
+data class InstalledRuntime(
+    val manifest: RuntimeManifest,
+    val server: Path,
+    val launcher: Path,
+    val mods: List<Path>,
+)
 
 class RuntimeInstaller(
     private val root: Path = RunConfiguration.home / "singleplayer",
-    private val client: HttpClient = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(30))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build(),
+    private val http: RuntimeHttp = RuntimeHttp(),
 ) {
-    fun pumpkin(
-        platform: PlatformTarget = PlatformTarget.current() ?: throw UnsupportedOperationException("Singleplayer is not supported on this platform"),
-        manifest: RuntimeManifest = RuntimeManifest.PINNED,
-    ): Path = install(manifest.pumpkinAsset(platform), "pumpkin", manifest.pumpkin.version, platform.id)
-
-    fun bridge(manifest: RuntimeManifest = RuntimeManifest.PINNED): Path {
-        val asset = manifest.viaProxy.assets["universal"] ?: throw IllegalStateException("No ViaProxy jar in the runtime manifest")
-        return install(asset, "viaproxy", manifest.viaProxy.version, "universal")
+    fun install(manifest: RuntimeManifest, progress: (String) -> Unit = {}): InstalledRuntime {
+        val server = install(manifest.server, "server", manifest.gameVersion, progress)
+        val launcher = install(manifest.fabric.launcher, "fabric", manifest.fabric.loader, progress) { FabricSource.verifyLauncher(it, manifest.gameVersion, manifest.fabric.loader) }
+        val mods = manifest.mods.map { install(it.file, it.project, it.version, progress) }
+        return InstalledRuntime(manifest, server, launcher, mods)
     }
 
-    private fun install(asset: RuntimeAsset, component: String, version: String, platform: String): Path {
-        val directory = root / "runtimes" / component / version / platform
+    fun install(asset: RuntimeAsset, component: String, version: String, progress: (String) -> Unit = {}, check: (Path) -> Unit = {}): Path {
+        val directory = root / "runtimes" / directoryName(component) / directoryName(version)
         val file = directory / asset.name
-        require(file.parent == directory) { "Refusing path traversal in runtime asset name ${asset.name}" }
-        val marker = directory / MARKER
-        if (isInstalled(file, marker, asset)) return file
+        if (verified(file, asset)) return file
 
         Files.createDirectories(directory)
-        DownloadLock.acquire(root / "downloads" / "${asset.sha256}.lock").use {
-            if (isInstalled(file, marker, asset)) return file
-            link(download(asset), file)
-            executable(file)
-            Files.writeString(marker, "${asset.sha256}\n${asset.size}\n${System.currentTimeMillis()}\n")
-            return file
-        }
-    }
-
-    private fun download(asset: RuntimeAsset): Path {
-        val part = root / "downloads" / "${asset.sha256}.part"
-        Files.createDirectories(part.parent)
-        var failure: IOException? = null
-        try {
-            for (attempt in 1..ATTEMPTS) {
-                try {
-                    Files.newOutputStream(part, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE).use {
-                        fetch(URI.create(asset.url), it)
-                    }
-                    return ResourcePackDownload(asset.size, asset.sha256, FileAssetsTypes.RUNTIME).path { Files.newInputStream(part) }
-                        ?: throw RuntimeDownloadException("Verification of ${asset.name} failed")
-                } catch (error: HttpStatusException) {
-                    failure = error
-                    if (!error.transient) throw RuntimeDownloadException("Download of ${asset.url} failed: ${error.message}", error)
-                } catch (error: IOException) {
-                    failure = error
+        DownloadLock.acquire(directory / ".${asset.name}.lock").use {
+            if (verified(file, asset)) return file
+            Files.deleteIfExists(file)
+            Files.deleteIfExists(marker(file))
+            progress("Downloading ${asset.name}")
+            val part = directory / "${asset.name}.part"
+            try {
+                val digest = http.download(URI.create(asset.url), part, asset.hashType ?: HashTypes.SHA256) {
+                    verify(asset, part, it)
+                    check(part)
                 }
-                if (attempt < ATTEMPTS) Thread.sleep(RETRY_DELAY.toMillis() * attempt)
+                if (asset.hash == null) Files.writeString(marker(file), digest)
+                move(part, file)
+                return file
+            } finally {
+                Files.deleteIfExists(part)
             }
-            throw RuntimeDownloadException("Download of ${asset.url} failed after $ATTEMPTS attempts", failure)
-        } finally {
-            Files.deleteIfExists(part)
         }
     }
 
-    private fun fetch(uri: URI, output: OutputStream) {
-        val response = client.send(HttpRequest.newBuilder(uri).timeout(REQUEST_TIMEOUT).GET().build(), HttpResponse.BodyHandlers.ofInputStream())
-        response.body().use {
-            if (response.statusCode() != 200) throw HttpStatusException(response.statusCode(), uri)
-            it.copyTo(output)
-        }
+    private fun verify(asset: RuntimeAsset, part: Path, digest: String) {
+        if (asset.size >= 0 && Files.size(part) != asset.size) throw RuntimeVerificationException("${asset.name} has ${Files.size(part)} bytes, expected ${asset.size}")
+        if (asset.hash != null && digest != asset.hash) throw RuntimeVerificationException("${asset.hashType!!.digestName} of ${asset.name} is $digest, expected ${asset.hash}")
     }
 
-    private fun link(source: Path, target: Path) {
-        Files.deleteIfExists(target)
+    private fun verified(file: Path, asset: RuntimeAsset): Boolean = try {
+        val expected = asset.hash ?: Files.readString(marker(file)).trim()
+        Files.isRegularFile(file) && (asset.size < 0 || Files.size(file) == asset.size) && digest(file, asset.hashType ?: HashTypes.SHA256) == expected
+    } catch (_: IOException) {
+        false
+    }
+
+    private fun move(source: Path, target: Path) {
         try {
-            Files.createLink(target, source)
-        } catch (_: IOException) {
-            copy(source, target)
-        } catch (_: UnsupportedOperationException) {
-            copy(source, target)
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
-    private fun copy(source: Path, target: Path) {
-        val part = target.resolveSibling("${target.fileName}.part")
-        try {
-            Files.copy(source, part, StandardCopyOption.REPLACE_EXISTING)
-            Files.move(part, target, StandardCopyOption.ATOMIC_MOVE)
-        } finally {
-            Files.deleteIfExists(part)
-        }
-    }
+    private fun marker(file: Path): Path = file.resolveSibling("${file.fileName}.sha256")
 
-    private fun executable(file: Path) {
-        if (PlatformInfo.OS == OSTypes.WINDOWS) return
-        try {
-            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-x---"))
-        } catch (_: UnsupportedOperationException) {
-        }
-    }
+    companion object {
+        private val INVALID = Regex("[^A-Za-z0-9._+-]")
 
-    private fun isInstalled(file: Path, marker: Path, asset: RuntimeAsset): Boolean {
-        return try {
-            Files.isRegularFile(file) && Files.size(file) == asset.size && validMarker(marker, asset)
-        } catch (_: IOException) {
-            false
-        }
-    }
+        fun directoryName(value: String): String = value.replace(INVALID, "_").takeIf { it.isNotEmpty() && it != "." && it != ".." } ?: "_"
 
-    private fun validMarker(marker: Path, asset: RuntimeAsset): Boolean {
-        val lines = try {
-            Files.readAllLines(marker)
-        } catch (_: IOException) {
-            return false
+        fun digest(file: Path, type: HashTypes): String {
+            val digest = type.createDigest()
+            DigestInputStream(Files.newInputStream(file), digest).use { it.transferTo(OutputStream.nullOutputStream()) }
+            return digest.digest().toHex()
         }
-        return lines.size >= 2 && lines[0] == asset.sha256 && lines[1] == asset.size.toString()
     }
 }
-
-class RuntimeDownloadException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
-
-private class HttpStatusException(val code: Int, uri: URI) : IOException("HTTP $code for $uri") {
-    val transient = code == 408 || code == 425 || code == 429 || code in 500..599
-}
-
-private const val MARKER = ".ok"
-private const val ATTEMPTS = 3
-private val RETRY_DELAY = Duration.ofMillis(250)
-private val REQUEST_TIMEOUT = Duration.ofMinutes(10)

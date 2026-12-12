@@ -1,0 +1,222 @@
+[
+  {
+    "game_versions": [
+      "26.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "id": "LiBeta01",
+    "project_id": "gvQqBUqZ",
+    "author_id": "author01",
+    "featured": false,
+    "name": "mc26.4-0.28.0-beta.1-fabric",
+    "version_number": "mc26.4-0.28.0-beta.1-fabric",
+    "changelog": "Changes.",
+    "changelog_url": null,
+    "date_published": "2026-12-11T10:00:00.000000Z",
+    "downloads": 1000,
+    "version_type": "beta",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "url": "{{base}}/data/lithium-fabric-0.28.0-beta.1+mc26.4.jar",
+        "filename": "lithium-fabric-0.28.0-beta.1+mc26.4.jar",
+        "primary": true,
+        "size": 950000,
+        "file_type": null
+      }
+    ],
+    "dependencies": [],
+    "environment": "server_only_client_optional"
+  },
+  {
+    "game_versions": [
+      "26.4"
+    ],
+    "loaders": [
+      "neoforge"
+    ],
+    "id": "LiNeo001",
+    "project_id": "gvQqBUqZ",
+    "author_id": "author01",
+    "featured": false,
+    "name": "mc26.4-0.27.1-neoforge",
+    "version_number": "mc26.4-0.27.1-neoforge",
+    "changelog": "Changes.",
+    "changelog_url": null,
+    "date_published": "2026-12-10T10:00:00.000000Z",
+    "downloads": 1000,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        "url": "{{base}}/data/lithium-neoforge-0.27.1+mc26.4.jar",
+        "filename": "lithium-neoforge-0.27.1+mc26.4.jar",
+        "primary": true,
+        "size": 930000,
+        "file_type": null
+      }
+    ],
+    "dependencies": [],
+    "environment": "server_only_client_optional"
+  },
+  {
+    "game_versions": [
+      "26.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "id": "LiRel002",
+    "project_id": "gvQqBUqZ",
+    "author_id": "author01",
+    "featured": false,
+    "name": "mc26.4-0.27.0-fabric",
+    "version_number": "mc26.4-0.27.0-fabric",
+    "changelog": "Changes.",
+    "changelog_url": null,
+    "date_published": "2026-12-08T16:30:23.991630Z",
+    "downloads": 1000,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "url": "{{base}}/data/lithium-fabric-0.27.0+mc26.4-sources.jar",
+        "filename": "lithium-fabric-0.27.0+mc26.4-sources.jar",
+        "primary": false,
+        "size": 500000,
+        "file_type": null
+      },
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "url": "{{base}}/data/lithium-fabric-0.27.0+mc26.4.jar",
+        "filename": "lithium-fabric-0.27.0+mc26.4.jar",
+        "primary": true,
+        "size": 922379,
+        "file_type": null
+      }
+    ],
+    "dependencies": [
+      {
+        "version_id": null,
+        "project_id": "DepProj1",
+        "file_name": null,
+        "dependency_type": "required"
+      },
+      {
+        "version_id": "PinVer01",
+        "project_id": "PinProj1",
+        "file_name": null,
+        "dependency_type": "required"
+      },
+      {
+        "version_id": null,
+        "project_id": "OptProj1",
+        "file_name": null,
+        "dependency_type": "optional"
+      },
+      {
+        "version_id": null,
+        "project_id": "EmbProj1",
+        "file_name": null,
+        "dependency_type": "embedded"
+      }
+    ],
+    "environment": "server_only_client_optional"
+  },
+  {
+    "game_versions": [
+      "26.3",
+      "26.4"
+    ],
+    "loaders": [
+      "fabric",
+      "quilt"
+    ],
+    "id": "LiRel001",
+    "project_id": "gvQqBUqZ",
+    "author_id": "author01",
+    "featured": false,
+    "name": "mc26.4-0.26.9-fabric",
+    "version_number": "mc26.4-0.26.9-fabric",
+    "changelog": "Changes.",
+    "changelog_url": null,
+    "date_published": "2026-12-01T12:00:00.000000Z",
+    "downloads": 1000,
+    "version_type": "release",
+    "status": "listed",
+    "requested_status": null,
+    "files": [
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "url": "{{base}}/data/lithium-fabric-0.26.9+mc26.4.jar",
+        "filename": "lithium-fabric-0.26.9+mc26.4.jar",
+        "primary": true,
+        "size": 920000,
+        "file_type": null
+      }
+    ],
+    "dependencies": [],
+    "environment": "server_only_client_optional"
+  },
+  {
+    "game_versions": [
+      "26.4"
+    ],
+    "loaders": [
+      "fabric"
+    ],
+    "id": "LiUnlist",
+    "project_id": "gvQqBUqZ",
+    "author_id": "author01",
+    "featured": false,
+    "name": "mc26.4-0.27.2-fabric",
+    "version_number": "mc26.4-0.27.2-fabric",
+    "changelog": "Changes.",
+    "changelog_url": null,
+    "date_published": "2026-12-12T12:00:00.000000Z",
+    "downloads": 1000,
+    "version_type": "release",
+    "status": "unlisted",
+    "requested_status": null,
+    "files": [
+      {
+        "hashes": {
+          "sha1": "0000000000000000000000000000000000000000",
+          "sha512": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "url": "{{base}}/data/lithium-fabric-0.27.2+mc26.4.jar",
+        "filename": "lithium-fabric-0.27.2+mc26.4.jar",
+        "primary": true,
+        "size": 920000,
+        "file_type": null
+      }
+    ],
+    "dependencies": [],
+    "environment": "server_only_client_optional"
+  }
+]

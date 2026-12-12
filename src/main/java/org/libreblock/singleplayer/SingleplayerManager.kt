@@ -19,14 +19,14 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
-import org.libreblock.singleplayer.bridge.ViaProxyConfig
+import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerStartException
-import org.libreblock.singleplayer.pumpkin.PumpkinConfig
-import org.libreblock.singleplayer.runtime.Compatibility
+import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
-import org.libreblock.singleplayer.runtime.RuntimeCompatibility
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -37,10 +37,12 @@ import kotlin.time.Instant
 
 class SingleplayerManager(
     private val store: WorldStore = WorldStore(),
-    private val runtime: SingleplayerRuntime = InstalledRuntime(),
+    private val runtime: SingleplayerRuntime = FabricRuntime(store.root),
     private val crashes: CrashHandler = CrashHandler(),
     private val retries: RetryPolicy = RetryPolicy(),
-    private val compatibilityCheck: (Int) -> Compatibility = { runtime.compatibility(it) },
+    private val accepted: () -> Boolean = { OtherProfileManager.selected.singleplayer.eula },
+    private val javaVersion: Int = Runtime.version().feature(),
+    private val gameVersion: String = VersionLoader.VANILLA,
 ) {
     var state by observed(SingleplayerState.IDLE)
         private set
@@ -55,8 +57,8 @@ class SingleplayerManager(
     var directory: Path? = null
         private set
     private var lock: WorldLock? = null
-    private var pumpkin: ServerHandle? = null
-    private var bridge: ServerHandle? = null
+    private var player = ""
+    private var server: ServerHandle? = null
     private var watchdog: Thread? = null
     private var hook: Thread? = null
     private var startedAt = 0L
@@ -66,14 +68,14 @@ class SingleplayerManager(
     private var stopping = false
 
     @Synchronized
-    fun start(world: SingleplayerWorld, clientProtocol: Int = RuntimeCompatibility.CLIENT_PROTOCOL): SingleplayerEndpoint {
+    fun start(world: SingleplayerWorld, player: String): SingleplayerEndpoint {
         check(state == SingleplayerState.IDLE || state.isTerminal) { "Singleplayer is already ${state.name.lowercase()}" }
 
         this.world = world
         this.directory = null
         this.lock = null
-        this.pumpkin = null
-        this.bridge = null
+        this.player = player
+        this.server = null
         this.error = null
         this.crash = null
         this.stopping = false
@@ -81,9 +83,8 @@ class SingleplayerManager(
         this.usedPorts = mutableSetOf()
         this.retries.reset()
 
-        val compatibility = compatibilityCheck(clientProtocol)
-        if (!compatibility.isSupported) {
-            val failure = SingleplayerUnsupportedException(compatibility.reason!!, compatibility.recommendedAction)
+        if (!accepted()) {
+            val failure = SingleplayerEulaException()
             fail(failure.message!!, failure.hint)
             throw failure
         }
@@ -120,11 +121,12 @@ class SingleplayerManager(
             }
             StaleProcesses.clear(directory)
 
-            set(SingleplayerState.INSTALLING, "Installing the server runtime")
-            runtime.installPumpkin()
-            if (compatibility.requiresBridge) runtime.installBridge()
+            set(SingleplayerState.INSTALLING, "Checking the server runtime")
+            val manifest = runtime.resolve(gameVersion)
+            if (javaVersion < manifest.java) throw SingleplayerJavaException(manifest.java, javaVersion)
+            val installed = runtime.install(manifest) { set(SingleplayerState.INSTALLING, it) }
 
-            return launch(compatibility)
+            return launch(installed)
         } catch (failure: SingleplayerCrashException) {
             throw failure
         } catch (failure: IllegalArgumentException) {
@@ -152,12 +154,12 @@ class SingleplayerManager(
         stopping = true
         watchdog?.interrupt()
         set(SingleplayerState.STOPPING, "Stopping the world")
-        val exitCode = pumpkin?.exitCode
+        val server = server
         cleanup(keepLock = true)
         lock?.close()
         lock = null
         world?.let {
-            it.lastExit = ExitRecord(exitCode, expected = true)
+            it.lastExit = ExitRecord(server?.exitCode, expected = true)
             ignoreAll { store.save(it) }
         }
         set(SingleplayerState.STOPPED, "Stopped")
@@ -185,15 +187,15 @@ class SingleplayerManager(
         }
     }
 
-    private fun launch(compatibility: Compatibility): SingleplayerEndpoint {
+    private fun launch(installed: InstalledRuntime): SingleplayerEndpoint {
         var bindRetries = 0
         var panicRetries = 0
         while (true) {
             val ports = PortAllocator.allocatePair(excluded = usedPorts)
-            usedPorts += ports.pumpkin
-            usedPorts += ports.proxy
+            usedPorts += ports.server
+            usedPorts += ports.management
             try {
-                val endpoint = launchOnce(ports, compatibility)
+                val endpoint = launchOnce(ports, installed)
                 crash = null
                 error = null
                 return endpoint
@@ -237,54 +239,37 @@ class SingleplayerManager(
         }
     }
 
-    private fun launchOnce(ports: PortPair, compatibility: Compatibility): SingleplayerEndpoint {
+    private fun launchOnce(ports: PortPair, installed: InstalledRuntime): SingleplayerEndpoint {
         val world = world!!
         val directory = directory!!
-        val config = PumpkinConfig(
-            port = ports.pumpkin,
+        val config = ServerConfig(
+            port = ports.server,
+            managementPort = ports.management,
+            player = player,
             seed = world.seed,
-            difficulty = world.difficulty,
             gameMode = world.gameMode,
+            difficulty = world.difficulty,
             hardcore = world.hardcore,
             allowCommands = world.allowCommands,
-            allowNether = world.allowNether,
-            allowEnd = world.allowEnd,
-            viewDistance = world.viewDistance,
-            simulationDistance = world.simulationDistance,
-            chunkFormat = world.chunkFormat,
+            viewDistance = world.viewDistance.coerceIn(3, 32),
+            simulationDistance = world.simulationDistance.coerceIn(3, 32),
             motd = world.name,
         )
 
-        set(SingleplayerState.STARTING_PUMPKIN, "Starting Pumpkin")
-        val pumpkin = runtime.pumpkin(directory, config)
-        this.pumpkin = pumpkin
-        set(SingleplayerState.WAITING_PUMPKIN, "Waiting for Pumpkin")
+        set(SingleplayerState.STARTING_SERVER, "Starting the server")
+        val server = runtime.server(directory, config, installed)
+        this.server = server
+        set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
-        startServer(pumpkin, "pumpkin")
+        startServer(server, COMPONENT)
         recordProcesses()
 
-        var bridge: ServerHandle? = null
-        if (compatibility.requiresBridge) {
-            val bridgeConfig = ViaProxyConfig(
-                bindPort = ports.proxy,
-                targetPort = ports.pumpkin,
-                targetVersion = compatibility.pumpkinVersion,
-            )
-            set(SingleplayerState.STARTING_BRIDGE, "Starting ViaProxy")
-            bridge = runtime.bridge(directory.resolve("viaproxy"), bridgeConfig)
-            this.bridge = bridge
-            set(SingleplayerState.WAITING_BRIDGE, "Waiting for ViaProxy")
-            startServer(bridge, "viaproxy")
-            recordProcesses()
-        }
-
-        world.pumpkinVersion = runtime.pumpkinVersion
-        world.bridgeVersion = if (bridge != null) runtime.bridgeVersion else null
-        world.clientProtocol = compatibility.clientProtocol
+        world.serverVersion = installed.manifest.serverVersion
+        world.clientProtocol = VersionLoader.PROTOCOL
         store.markPlayed(world)
         startWatchdog()
-        set(SingleplayerState.CONNECTING, "Servers ready")
-        return SingleplayerEndpoint(HOST, bridge?.port ?: pumpkin.port)
+        set(SingleplayerState.CONNECTING, "Server ready")
+        return SingleplayerEndpoint(HOST, server.port)
     }
 
     private fun startServer(handle: ServerHandle, component: String) {
@@ -297,10 +282,7 @@ class SingleplayerManager(
 
     private fun recordProcesses() {
         val directory = directory ?: return
-        val records = listOfNotNull(
-            pumpkin?.let { recorded("pumpkin", it) },
-            bridge?.let { recorded("bridge", it) },
-        )
+        val records = listOfNotNull(server?.let { recorded(COMPONENT, it) })
         StaleProcesses.write(directory, records)
     }
 
@@ -322,9 +304,9 @@ class SingleplayerManager(
         watchdog = Thread({
             while (!Thread.currentThread().isInterrupted) {
                 if (stopping) return@Thread
-                val dead = listOfNotNull(pumpkin, bridge).firstOrNull { !it.isAlive }
-                if (dead != null) {
-                    unexpectedExit(dead)
+                val server = server
+                if (server != null && !server.isAlive) {
+                    unexpectedExit(server)
                     return@Thread
                 }
                 try {
@@ -344,11 +326,10 @@ class SingleplayerManager(
         if (stopping) return
         val world = world ?: return
         val directory = directory ?: return
-        val component = if (handle === pumpkin) "pumpkin" else "viaproxy"
         val report = crashes.capture(
             directory = directory,
             world = world.id,
-            component = component,
+            component = COMPONENT,
             exitCode = handle.exitCode,
             uptime = uptime(),
             sourceLog = handle.logPath,
@@ -377,15 +358,9 @@ class SingleplayerManager(
     }
 
     private fun cleanupServers() {
-        val bridge = bridge
-        this.bridge = null
-        val pumpkin = pumpkin
-        this.pumpkin = null
-        bridge?.let {
-            ignoreAll { it.stop() }
-            ignoreAll { it.close() }
-        }
-        pumpkin?.let {
+        val server = server
+        this.server = null
+        server?.let {
             ignoreAll { it.stop() }
             ignoreAll { it.close() }
         }
@@ -442,7 +417,8 @@ class SingleplayerManager(
     ) : RuntimeException(cause.message, cause)
 
     companion object {
-        const val HOST = "127.0.0.1"
+        const val HOST = ServerConfig.HOST
+        const val COMPONENT = "server"
         private const val WATCHDOG_MILLIS = 100L
     }
 }

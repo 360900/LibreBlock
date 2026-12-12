@@ -34,6 +34,7 @@ class ManagedProcess(
     private val logFile: Path,
     private val environment: Map<String, String> = emptyMap(),
     private val capacity: Int = 200,
+    private val onLine: (String) -> Unit = {},
 ) : AutoCloseable {
     @Volatile
     var state: ProcessState = ProcessState.NEW
@@ -184,6 +185,7 @@ class ManagedProcess(
                     while (true) {
                         val line = reader.readLine() ?: break
                         log?.append(line)
+                        onLine(line)
                     }
                 }
             } catch (_: Throwable) {

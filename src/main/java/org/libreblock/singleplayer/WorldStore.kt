@@ -78,8 +78,7 @@ class WorldStore(
             created = Clock.System.now(),
             lastPlayed = null,
             lastExit = null,
-            pumpkinVersion = "",
-            bridgeVersion = null,
+            serverVersion = "",
             iconPath = null,
             directory = null,
         )
