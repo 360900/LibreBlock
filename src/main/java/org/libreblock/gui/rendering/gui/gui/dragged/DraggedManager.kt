@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.dragged
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -26,7 +25,7 @@ import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 
 class DraggedManager(
     private val guiRenderer: GUIRenderer,
@@ -51,7 +50,7 @@ class DraggedManager(
             }
             applyCursor()
         }
-    private var lastTickTime = TimeUtil.NULL
+    private val ticks = FrameTicks()
 
     fun onScreenChange() {
         element?.element?.forceSilentApply()
@@ -67,17 +66,11 @@ class DraggedManager(
 
     override fun drawAsync() {
         val element = element ?: return
-        val time = now()
-        val tick = time - lastTickTime > TickUtil.INTERVAL
-        if (tick) {
-            lastTickTime = time
-        }
+        val due = ticks.due()
         if (!element.enabled) {
             return
         }
-        if (tick) {
-            element.tick()
-        }
+        repeat(due) { element.tick() }
 
         if (!element.skip) {
             element.draw()

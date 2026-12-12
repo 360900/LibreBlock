@@ -33,7 +33,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class WorldBorderRenderer(
     override val context: RenderContext,
@@ -49,7 +49,7 @@ class WorldBorderRenderer(
     @Volatile
     private var tick = now()
 
-    private val partial: Float get() = ((now() - tick) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+    private val partial: Float get() = ((now() - tick) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
 
     override fun registerLayers() {
         layers.register(WorldBorderLayer, shader, this::draw)

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.camera
 
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.camera.fov.FieldOfView
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 /** Renderer tick state of spec rendering/camera, rules 7 and 21: both start at 0 and are never reset. */
 class CameraTicker {
@@ -30,7 +30,7 @@ class CameraTicker {
         private set
     private var last = now()
 
-    val partial: Float get() = ((now() - last) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+    val partial: Float get() = ((now() - last) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
 
     fun tick(eyeHeight: Float, fovTarget: Float) {
         eye0 = eye

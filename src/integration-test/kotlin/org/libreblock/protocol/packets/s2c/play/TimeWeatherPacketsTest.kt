@@ -22,6 +22,7 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.WorldClock
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readError
 import org.libreblock.protocol.packets.s2c.play.tick.TickRateS2CP
@@ -29,6 +30,7 @@ import org.libreblock.protocol.packets.s2c.play.tick.TickStepS2CP
 import org.libreblock.protocol.packets.s2c.play.world.TimeS2CP
 import org.testng.Assert.*
 import org.testng.annotations.Test
+import java.util.*
 
 /** Packet test vectors of world/time-weather-sync. */
 @Test(groups = ["protocol"])
@@ -144,6 +146,22 @@ class TimeWeatherPacketsTest {
         assertTrue(ticks.isFrozen(pig))
         assertFalse(ticks.isFrozen(player))
         assertFalse(ticks.isFrozen(vehicle))
+    }
+
+    fun `entities tick on every client tick`() {
+        val session = createSession(1)
+        val player = createPlayer(session)
+        val type = session.registries.entityType[Pig]!!
+        val pig = Pig.build(session, type, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(1, UUID.randomUUID(), pig)
+        repeat(3) { session.world.entities.tick() }
+        assertEquals(pig.age, 3)
+        session.world.ticks.state(20.0f, true)
+        session.world.ticks.tick()
+        val age = player.age
+        repeat(2) { session.world.entities.tick() }
+        assertEquals(pig.age, 3)
+        assertEquals(player.age, age + 2)
     }
 
     private fun event(session: PlaySession, hex: String) = read(session, hex, ::GameEventS2CP).handle(session)

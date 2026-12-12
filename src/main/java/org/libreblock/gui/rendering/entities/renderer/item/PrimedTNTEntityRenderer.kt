@@ -21,7 +21,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -31,7 +31,7 @@ class PrimedTNTEntityRenderer(renderer: EntitiesRenderer, entity: PrimedTNT) : E
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        val partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         val fuse = fuseRemaining(entity.fuseTime, partial)
         block.transform = MMat4f(matrix).apply { TNTRenderLogic.transform(this, fuse) }
         block.flash = if (TNTRenderLogic.flashes(fuse)) TNTRenderLogic.FLASH else 0.0f

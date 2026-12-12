@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRendere
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -67,7 +67,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
             if (walkAge >= 0) walkPosition += speed.value * (age - walkAge).coerceAtMost(20)
             walkAge = age
         }
-        val partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         state.extract(entity, partial, walkPosition + speed.value * partial, speed.value, entity.isFlipped())
         portrait?.let { state.portrait(it) }
         state.light = light

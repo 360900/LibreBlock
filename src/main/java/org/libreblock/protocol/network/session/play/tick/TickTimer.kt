@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.util.MonotonicClock
+import kotlin.time.Duration.Companion.milliseconds
 
 /** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync, rules 19 to 21). */
 class TickTimer {
@@ -29,6 +30,7 @@ class TickTimer {
     private var last = 0L
     var delta = 0.0f
         private set
+    val interval get() = target.toDouble().milliseconds
     var pausedResidual = 0.0f
         private set
     var paused = false

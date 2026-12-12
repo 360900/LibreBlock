@@ -17,8 +17,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -72,7 +70,7 @@ import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.interaction.InteractionManager
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
 import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
@@ -85,7 +83,7 @@ class GUIManager(
     private var orderLock = ReentrantRWLock()
     var elementOrder: MutableList<GUIElement> = mutableListOf()
     private val context = guiRenderer.context
-    private var lastTickTime = TimeUtil.NULL
+    private val ticks = FrameTicks()
 
     private var order: Collection<GUIElement> = emptyList()
     private val panoramaData = lazy { FloatListUtil.direct(512, false) }
@@ -191,11 +189,7 @@ class GUIManager(
         this.order = elementOrder.reversed()
         orderLock.release()
 
-        val time = now()
-        val tick = time - lastTickTime > TickUtil.INTERVAL
-        if (tick) {
-            lastTickTime = time
-        }
+        val due = ticks.due()
         val latch = SimpleLatch(1)
         for ((index, element) in order.withIndex()) {
             if (!element.enabled) {
@@ -204,15 +198,13 @@ class GUIManager(
             if (index != order.size - 1 && !element.activeWhenHidden) {
                 continue
             }
-            if (tick) {
+            repeat(due) {
                 element.tick()
                 if (element is Pollable) {
                     if (element.poll()) {
                         element.apply()
                     }
                 }
-
-                lastTickTime = time
             }
 
             if (element is AsyncDrawable && !element.skip) {

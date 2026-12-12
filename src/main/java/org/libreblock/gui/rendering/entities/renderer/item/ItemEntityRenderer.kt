@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.math.PI
 import kotlin.random.Random
 import kotlin.time.Duration
@@ -47,7 +47,7 @@ class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : Entit
     }
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         super.update(time, delta)
     }
 

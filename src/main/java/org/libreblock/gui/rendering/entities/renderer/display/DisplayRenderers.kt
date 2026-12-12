@@ -29,7 +29,7 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -59,7 +59,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     override val shadowStrength get() = state?.shadowStrength ?: 0.0f
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         super.update(time, delta)
     }
 

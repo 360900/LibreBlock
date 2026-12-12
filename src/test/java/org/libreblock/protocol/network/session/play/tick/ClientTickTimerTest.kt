@@ -15,9 +15,13 @@ package org.libreblock.protocol.network.session.play.tick
 
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.time.TickRateManager
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 class ClientTickTimerTest {
 
@@ -140,5 +144,39 @@ class ClientTickTimerTest {
         val timer = TickTimer()
         timer.advanceReal(351L)
         assertEquals(0.5f, timer.realtimeDelta)
+    }
+
+    private fun guiTicks(target: Float, frames: Int, frame: Double): Int {
+        val start = TimeSource.Monotonic.markNow()
+        val ticks = FrameTicks().apply { due(start, target) }
+        return (1..frames).sumOf { ticks.due(start + (it * frame).milliseconds, target) }
+    }
+
+    @Test
+    fun `gui ticks follow the client tick rate at any frame rate`() {
+        assertEquals(20, guiTicks(TickTimer.BASE, 60, 1000.0 / 60.0))
+        assertEquals(20, guiTicks(TickTimer.BASE, 144, 1000.0 / 144.0))
+        assertEquals(20, guiTicks(TickTimer.BASE, 10, 100.0))
+        assertEquals(10, guiTicks(target(level(10.0f).apply { tick() }), 60, 1000.0 / 60.0))
+        assertEquals(20, guiTicks(target(level(30.0f).apply { tick() }), 60, 1000.0 / 60.0))
+    }
+
+    @Test
+    fun `gui ticks after a stall`() {
+        val start = TimeSource.Monotonic.markNow()
+        val ticks = FrameTicks()
+        assertEquals(1, ticks.due(start, TickTimer.BASE))
+        assertEquals(0, ticks.due(start + 49.milliseconds, TickTimer.BASE))
+        assertEquals(10, ticks.due(start + 1000.milliseconds, TickTimer.BASE))
+        assertEquals(0, ticks.due(start + 1040.milliseconds, TickTimer.BASE))
+        assertEquals(1, ticks.due(start + 1050.milliseconds, TickTimer.BASE))
+    }
+
+    @Test
+    fun `the client ticks while the local player is dead`() {
+        assertTrue(PlaySessionStates.PLAYING.ticking)
+        assertTrue(PlaySessionStates.DEAD.ticking)
+        assertFalse(PlaySessionStates.SPAWNING.ticking)
+        assertFalse(PlaySessionStates.DISCONNECTED.ticking)
     }
 }

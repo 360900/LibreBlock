@@ -26,7 +26,7 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -46,7 +46,7 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         age = entity.age + partial
         packedLight = light
         if (!entity.isInvisible) submit(MMat4f(matrix))

@@ -18,7 +18,6 @@ import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedMap
 import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -47,6 +46,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.title.TitleElement
 import org.libreblock.gui.rendering.gui.hud.elements.wawla.WawlaHUDElement
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
 
 class HUDManager(
@@ -55,7 +55,7 @@ class HUDManager(
     val context = guiRenderer.context
     private val hudElements: LockMap<ResourceLocation, HUDElement> = lockMapOf()
 
-    override var lastTickTime = TimeUtil.NULL
+    override val ticks = FrameTicks()
 
     var enabled: Boolean = true
 

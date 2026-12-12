@@ -52,5 +52,9 @@ enum class PlaySessionStates : Translatable {
 
         val PlaySessionStates.disconnected
             get() = this == DISCONNECTED || this == KICKED || this == ERROR
+
+        /** The client ticks the level while playing and while the local player is dead (other/client-lifecycle-telemetry, rule 11). */
+        val PlaySessionStates.ticking
+            get() = this == PLAYING || this == DEAD
     }
 }

@@ -14,23 +14,20 @@
 package org.libreblock.gui.rendering.gui
 
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
-import org.libreblock.protocol.network.session.play.tick.TickUtil
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 
 interface GUIElementDrawer {
     val guiRenderer: GUIRenderer
-    var lastTickTime: ValueTimeMark
+    val ticks: FrameTicks
 
     fun tickElements(elements: Collection<GUIElement>) {
-        val time = now()
-        val latch = SimpleLatch(1)
-        if (time - lastTickTime > TickUtil.INTERVAL) {
+        repeat(ticks.due()) {
+            val latch = SimpleLatch(1)
             for (element in elements) {
                 if (!element.enabled) {
                     continue
@@ -46,11 +43,9 @@ interface GUIElementDrawer {
                     latch.dec()
                 }
             }
-
-            lastTickTime = time
+            latch.dec()
+            latch.await()
         }
-        latch.dec()
-        latch.await()
     }
 
     fun prepareElements(elements: Collection<GUIElement>) {

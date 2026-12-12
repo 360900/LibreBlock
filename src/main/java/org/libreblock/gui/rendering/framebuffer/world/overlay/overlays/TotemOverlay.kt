@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.TimeSource
 
 /** The totem item activation of spec ui/hud statements 5a, 5e and 72 (entity/combat-visuals 29), drawn in 3D after the fire overlay. */
@@ -56,7 +56,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         }
         val mesh = mesh ?: return
         val world = session.world
-        val live = ((TimeSource.Monotonic.markNow() - session.player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val live = ((TimeSource.Monotonic.markNow() - session.player.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         val size = Vec2f(context.window.size)
         val transform = totem.transform(TotemActivation.worldPartialTick(world.ticks.frozen, world.ticks.steps, false, live, live), size.x, size.y) ?: return
 

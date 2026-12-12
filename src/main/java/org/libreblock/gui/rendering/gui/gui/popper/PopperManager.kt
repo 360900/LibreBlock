@@ -15,8 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.popper
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -24,14 +22,14 @@ import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
 
 class PopperManager(
     private val guiRenderer: GUIRenderer,
 ) : Initializable, InputHandler, AsyncDrawable, Drawable {
     private val poppers: MutableList<PopperGUIElement> = mutableListOf()
-    private var lastTickTime = TimeUtil.NULL
+    private val ticks = FrameTicks()
 
 
     fun onScreenChange() {
@@ -42,11 +40,7 @@ class PopperManager(
 
     override fun drawAsync() {
         val toRemove: MutableSet<PopperGUIElement> = mutableSetOf()
-        val time = now()
-        val tick = time - lastTickTime > TickUtil.INTERVAL
-        if (tick) {
-            lastTickTime = time
-        }
+        val due = ticks.due()
 
         val latch = SimpleLatch(1)
         for (popper in poppers) {
@@ -56,9 +50,7 @@ class PopperManager(
                 popper.unload()
                 continue
             }
-            if (tick) {
-                popper.tick()
-            }
+            repeat(due) { popper.tick() }
 
             if (!popper.skip) {
                 popper.drawAsync()

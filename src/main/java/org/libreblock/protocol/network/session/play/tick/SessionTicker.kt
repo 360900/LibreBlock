@@ -26,7 +26,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
+import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -50,7 +51,7 @@ class SessionTicker(private val session: PlaySession) {
     fun init() {
         addDefault()
         session::state.observe(this) {
-            if (it != PlaySessionStates.PLAYING) {
+            if (!it.ticking) {
                 unregister()
             } else {
                 // Ticks are postponed 10 ticks
@@ -123,6 +124,7 @@ class SessionTicker(private val session: PlaySession) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
+        if (session.world.loaded) session.connection.send(ClientTickEndC2SP())
     }
 
     /** The level tick wrapper of spec other/gaps-9 statement 1.7.2, thrown on the main thread at its next frame. */
@@ -137,7 +139,7 @@ class SessionTicker(private val session: PlaySession) {
             return
         }
         lock.lock()
-        if (registered || session.state != PlaySessionStates.PLAYING) {
+        if (registered || !session.state.ticking) {
             lock.unlock()
             return
         }

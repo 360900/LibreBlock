@@ -19,7 +19,6 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
-import org.libreblock.protocol.packets.c2s.play.ClientTickEndC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.GroundChangeC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
@@ -139,7 +138,6 @@ class MovementPacketSender(
         } else {
             sendAll()
         }
-        session.connection.send(ClientTickEndC2SP())
     }
 
     companion object {

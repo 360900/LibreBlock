@@ -23,7 +23,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.physics.entities.living.player.PlayerPhysics
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
@@ -48,7 +48,7 @@ class CameraShaking(
     fun draw() {
         val session = camera.context.requireSession()
         val entity = session.camera.entity
-        val partial = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         val matrix = MMat4f()
         var shaking = false
         if (entity is LivingEntity) {

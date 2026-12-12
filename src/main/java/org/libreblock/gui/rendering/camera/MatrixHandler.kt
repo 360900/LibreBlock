@@ -34,7 +34,7 @@ import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class MatrixHandler(
     private val context: RenderContext,
@@ -88,7 +88,7 @@ class MatrixHandler(
     fun updateFov() {
         val entity = session.camera.entity
         val effects = profile.fovEffects
-        val partial = ((now() - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = ((now() - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         val death = (entity as? LivingEntity)?.takeIf { it.isDeadOrDying }?.let { it.deathTime + partial }
         val fluid = camera.fog.state.type == FogType.WATER || camera.fog.state.type == FogType.LAVA
         fov = FieldOfView.world(profile.fov, camera.ticker.fov(camera.ticker.partial), effects, death, fluid) / (zoom + 1.0f)
