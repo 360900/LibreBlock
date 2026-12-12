@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.border
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.latch.AbstractLatch
@@ -20,10 +21,10 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
-import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
@@ -32,10 +33,11 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class ChunkBorderRenderer(
@@ -54,10 +56,15 @@ class ChunkBorderRenderer(
 
     override var nextMesh: Mesh? = null
     override var unload = false
+    private val shader = context.system.shader.create(libreblock("generic/line"), ::LineShader)
 
     override fun registerLayers() {
-        layers.register(ChunkBorderLayer, context.shaders.genericColorShader, this::draw) { mesh == null || !enabled }
-        layers.register(ChunkBorderTopLayer, context.shaders.genericColorShader, this::drawTop) { top == null || !enabled }
+        layers.register(ChunkBorderLayer, shader, this::draw) { mesh == null || !enabled }
+        layers.register(ChunkBorderTopLayer, shader, this::drawTop) { top == null || !enabled }
+    }
+
+    override fun postInit(latch: AbstractLatch) {
+        shader.load()
     }
 
     override fun init(latch: AbstractLatch) {
@@ -91,12 +98,12 @@ class ChunkBorderRenderer(
         }
         unload = true
         val dimension = context.requireSession().world.dimension
-        val mesh = LineMeshBuilder(context)
-        val top = LineMeshBuilder(context)
+        val mesh = ScreenLineMeshBuilder(context)
+        val top = ScreenLineMeshBuilder(context)
         for ((from, to, width, color) in lines(chunkPosition.x * 16, sectionHeight * 16, chunkPosition.z * 16, dimension.minY, dimension.maxY + 1, dimension.minY <= sectionHeight * 16 && sectionHeight * 16 <= dimension.maxY)) {
             val start = Vec3f(from.x - offset.x, from.y - offset.y, from.z - offset.z)
             val end = Vec3f(to.x - offset.x, to.y - offset.y, to.z - offset.z)
-            (if (width < 0.0f) top else mesh).drawLine(start, end, kotlin.math.abs(width) * PIXEL, RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24))
+            (if (width < 0.0f) top else mesh).addLine(start, end, kotlin.math.abs(width), RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24))
         }
 
         this.chunkPosition = chunkPosition
@@ -128,11 +135,22 @@ class ChunkBorderRenderer(
         nextTop = null
     }
 
+    private fun uniforms() {
+        val size = context.window.size
+        shader.viewMatrix = context.camera.matrix.viewMatrix
+        shader.projectionMatrix = context.camera.matrix.projectionMatrix
+        shader.screenSize = Vec2f(size.x.toFloat(), size.y.toFloat())
+        shader.lineWidth = 1.0f
+        shader.color = ChatColors.WHITE
+    }
+
     private fun draw() {
+        uniforms()
         mesh?.draw()
     }
 
     private fun drawTop() {
+        uniforms()
         top?.draw()
     }
 
@@ -141,6 +159,7 @@ class ChunkBorderRenderer(
     private object ChunkBorderLayer : RenderLayer {
         override val settings = RenderSettings(
             blending = true,
+            faceCulling = false,
             polygonOffset = true,
             polygonOffsetFactor = 1.0f,
             polygonOffsetUnit = 2.0f,
@@ -150,19 +169,18 @@ class ChunkBorderRenderer(
 
 
     private object ChunkBorderTopLayer : RenderLayer {
-        override val settings = RenderSettings(depthTest = false)
+        override val settings = RenderSettings(depthTest = false, faceCulling = false)
         override val priority get() = 1501
     }
 
     companion object : RendererBuilder<ChunkBorderRenderer> {
         private val CHUNK_BORDER_TOGGLE_KEY_COMBINATION = libreblock("toggle_chunk_borders")
-        private const val PIXEL = RenderConstants.DEFAULT_LINE_WIDTH * 1.5f
         private const val OUTER = 0x7FFF0000
         private const val MAJOR = 0xFF3F3FFF.toInt()
         private const val CYAN = 0xFF009B9B.toInt()
         private const val YELLOW = 0xFFFFFF00.toInt()
 
-        /** Chunk border lines of spec ui/debug-overlay, Behavior 8.2, for the chunk at ([x], [z]) and the section at [y]; a negative width is drawn on top. */
+        /** Chunk border lines of spec ui/debug-overlay, Behavior 8.2, for the chunk at ([x], [z]) and the section at [y]; widths are in pixels and a negative width is drawn on top. */
         fun lines(x: Int, y: Int, z: Int, minY: Int, maxY: Int, section: Boolean): List<Line> {
             val lines = mutableListOf<Line>()
             for (dx in intArrayOf(-16, 0, 16, 32)) for (dz in intArrayOf(-16, 0, 16, 32)) {

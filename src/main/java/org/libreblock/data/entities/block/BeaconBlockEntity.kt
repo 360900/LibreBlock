@@ -40,6 +40,9 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     val working = mutableListOf<Section>()
     var published: List<Section> = emptyList()
 
+    /** Drawn sections: empty while levels is 0 (block/entities, Beacon). */
+    val beam: List<Section> get() = if (levels == 0) emptyList() else published
+
     override fun setBlockActionData(type: Int, data: Int) = Unit
 
     override fun read(nbt: JsonObject) {

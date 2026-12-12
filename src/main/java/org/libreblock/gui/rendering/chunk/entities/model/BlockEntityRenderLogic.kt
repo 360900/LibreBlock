@@ -162,6 +162,9 @@ object BlockEntityRenderLogic {
 
     fun bannerWallAngle(facing: Directions) = Math.toRadians(chestFacingY(facing).toDouble()).toFloat()
 
+    /** Base color of a banner block from its id, such as `red_banner` or `red_wall_banner` (behavior 20). */
+    fun bannerColor(path: String) = DyeColors.NAME_MAP[path.removeSuffix("_wall_banner").removeSuffix("_banner")]
+
     fun bannerPhase(blockX: Int, blockY: Int, blockZ: Int, gameTime: Long, partial: Float): Float {
         val sum = Math.floorMod(blockX * 7L + blockY * 9L + blockZ * 13L + gameTime, 100L)
         return (sum + partial) / 100.0f

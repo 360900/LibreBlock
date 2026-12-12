@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.feature.hitbox
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.EntityRotation
@@ -20,7 +21,6 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import kotlin.time.Duration
 
 /** Debug entity hitboxes of spec rendering/camera, rules 63 to 70. */
@@ -71,18 +71,18 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
 
     private fun Vec3d.f() = Vec3f((x - offset.x).toFloat(), (y - offset.y).toFloat(), (z - offset.z).toFloat())
 
-    private fun LineMeshBuilder.box(aabb: AABB, color: RGBAColor) = drawShape(AABB(aabb.min - offset, aabb.max - offset), color = color)
+    private fun ScreenLineMeshBuilder.box(aabb: AABB, color: RGBAColor) = addBox(aabb.min.f(), aabb.max.f(), 1.0f, color)
 
     private fun createMesh() {
         val entity = renderer.entity
         val info = entity.renderInfo
         val interpolation = position - current
         val aabb = entity.physics.aabb?.let { it + interpolation } ?: return
-        val mesh = LineMeshBuilder(renderer.renderer.context)
+        val mesh = ScreenLineMeshBuilder(renderer.renderer.context)
 
         mesh.box(aabb, HitboxGeometry.WHITE)
-        val point = RenderConstants.DEFAULT_LINE_WIDTH.toDouble()
-        mesh.box(AABB(position - point, position + point), HitboxGeometry.WHITE)
+        val point = position.f()
+        mesh.addBox(point - POINT, point + POINT, POINT_WIDTH, HitboxGeometry.WHITE)
 
         val vehicle = entity.attachment.vehicle
         if (vehicle != null) {
@@ -93,7 +93,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         if (entity is EnderDragon) for (part in entity.parts) mesh.box(HitboxGeometry.part(part.physics.aabb ?: continue, part.oldPosition, part.position, info.partial), HitboxGeometry.DRAGON)
 
         for ((start, end) in HitboxGeometry.arrow(position.plus(y = entity.eyeHeight.toDouble()), Vec3d(rotation.front))) {
-            mesh.drawLine(start.f(), end.f(), color = HitboxGeometry.BLUE)
+            mesh.addLine(start.f(), end.f(), 1.0f, HitboxGeometry.BLUE)
         }
 
         this.mesh = mesh.bake()
@@ -108,13 +108,20 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
     }
 
     override fun draw(mesh: Mesh) {
-        val system = renderer.renderer.context.system
+        val context = renderer.renderer.context
+        val system = context.system
         if (manager.profile.showThroughWalls) {
-            system.reset(depth = DepthFunctions.ALWAYS)
+            system.reset(faceCulling = false, depth = DepthFunctions.ALWAYS)
         } else {
-            system.reset()
+            system.reset(faceCulling = false)
         }
-        manager.shader.use()
+        val shader = manager.shader
+        shader.use()
+        shader.viewMatrix = context.camera.matrix.viewMatrix
+        shader.projectionMatrix = context.camera.matrix.projectionMatrix
+        shader.screenSize = Vec2f(context.window.size.x.toFloat(), context.window.size.y.toFloat())
+        shader.lineWidth = LINE_WIDTH
+        shader.color = HitboxGeometry.WHITE
         super.draw(mesh)
     }
 
@@ -122,6 +129,11 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         const val LOOK_LENGTH = 2.0f
         const val WING = 0.70710677f
         const val PASSENGER_BOX_HEIGHT = 0.0625
+        /** Rule 70: lines are 2.5 pixels wide. */
+        const val LINE_WIDTH = 2.5f
+        /** Rule 65: the feet point, about 2 pixels wide, as a tiny box of 2-pixel strokes. */
+        private const val POINT_WIDTH = 2.0f / LINE_WIDTH
+        private const val POINT = 0.01f
         private const val FEET_POINT = 0.02
 
         /** Entity hitbox exclusion of Behavior 8.3 and Edge case 7. */

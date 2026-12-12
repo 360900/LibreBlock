@@ -119,7 +119,7 @@ object BlockStateForms {
 
     private fun banner(state: BlockState, path: String): Form? {
         val wall = path.endsWith("_wall_banner")
-        val color = DyeColors.NAME_MAP[path.removeSuffix("_wall_banner").removeSuffix("_banner")] ?: return null
+        val color = BlockEntityRenderLogic.bannerColor(path) ?: return null
         val angle = if (wall) BlockEntityRenderLogic.bannerWallAngle(state.facing()) else BlockEntityRenderLogic.bannerAngle(state.getOrNull(BlockProperties.ROTATION) ?: 0)
         val matrix = MMat4f().apply {
             translateAssign(Vec3f(0.5f, 0.0f, 0.5f))

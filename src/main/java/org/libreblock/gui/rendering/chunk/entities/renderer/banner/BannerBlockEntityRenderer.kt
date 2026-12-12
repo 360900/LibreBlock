@@ -19,7 +19,6 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.blocks.types.properties.DyedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -73,7 +72,7 @@ class BannerBlockEntityRenderer(
 
         draw(body, matrix, emptyMap(), ChatColors.WHITE.rgb())
         draw(flag, matrix, poses, ChatColors.WHITE.rgb())
-        val baseColor = (entity.state.block as? DyedBlock)?.color ?: DyeColors.WHITE
+        val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
         draw(baseLayer, matrix, poses, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(baseColor)))
         for (layer in layers) {
             draw(layer.pass, matrix, poses, layer.tint)

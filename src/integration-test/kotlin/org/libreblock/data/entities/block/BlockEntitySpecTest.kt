@@ -626,6 +626,19 @@ class BlockEntitySpecTest {
         assertEquals(entity.published.last().color, RGBAColor(0xd4, 0x96, 0x92, 255))
     }
 
+    fun `beacon beam empty while levels is 0`() {
+        val session = session()
+        val position = BlockPosition(1, 0, 1)
+        session.block(position, state("beacon"))
+        val entity = session.world.getBlockEntity(position) as BeaconBlockEntity
+        entity.tick()
+        assertEquals(entity.published.size, 1)
+        assertEquals(entity.levels, 0)
+        assertTrue(entity.beam.isEmpty())
+        entity.levels = 1
+        assertEquals(entity.beam, entity.published)
+    }
+
     fun `45 sign allow op features`() {
         val session = session()
         val entity = SignBlockEntity(session, BlockPosition(3, 64, 3), state("oak_sign"))

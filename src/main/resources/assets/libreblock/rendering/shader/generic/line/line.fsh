@@ -17,9 +17,11 @@ out lowp vec4 foutColor;
 
 uniform vec4 uColor;
 
+in vec4 finColor;
+
 #include "libreblock:fog"
 
 void main() {
-    foutColor = uColor;
+    foutColor = uColor * finColor;
     fog_set();
 }

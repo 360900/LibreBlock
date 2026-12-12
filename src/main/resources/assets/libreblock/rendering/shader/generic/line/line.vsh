@@ -16,6 +16,8 @@
 layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in vec3 vinDirection;
 layout (location = 2) in float vinSide;
+layout (location = 3) in float vinWidth;
+layout (location = 4) in float vinColor;
 
 uniform mat4 uViewMatrix;
 uniform mat4 uProjectionMatrix;
@@ -24,6 +26,9 @@ uniform float uLineWidth;
 uniform float uViewScale;
 
 out vec3 finFragmentPosition;
+out vec4 finColor;
+
+#include "libreblock:color"
 
 void main() {
     vec4 viewStart = uViewMatrix * vec4(vinPosition, 1.0f);
@@ -37,8 +42,9 @@ void main() {
     vec2 screenDir = (ndc2.xy - ndc1.xy) * uScreenSize;
     float len = length(screenDir);
     vec2 direction = len > 0.0f ? screenDir / len : vec2(1.0f, 0.0f);
-    vec2 offset = vec2(-direction.y, direction.x) * uLineWidth / uScreenSize;
+    vec2 offset = vec2(-direction.y, direction.x) * uLineWidth * vinWidth / uScreenSize;
     if (offset.x < 0.0f) offset = -offset;
     gl_Position = vec4((ndc1 + vec3(offset * vinSide, 0.0f)) * start.w, start.w);
     finFragmentPosition = vinPosition;
+    finColor = getRGBAColor(floatBitsToUint(vinColor));
 }

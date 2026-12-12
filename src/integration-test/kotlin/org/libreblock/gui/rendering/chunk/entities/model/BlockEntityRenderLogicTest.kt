@@ -67,6 +67,13 @@ class BlockEntityRenderLogicTest {
         assertEquals(BlockEntityRenderLogic.dyeTint(DyeColors.RED), -5231066)
     }
 
+    fun `banner base color comes from the block`() {
+        assertEquals(BlockEntityRenderLogic.bannerColor("red_banner"), DyeColors.RED)
+        assertEquals(BlockEntityRenderLogic.bannerColor("light_blue_wall_banner"), DyeColors.LIGHT_BLUE)
+        assertEquals(BlockEntityRenderLogic.bannerColor("white_banner"), DyeColors.WHITE)
+        assertNull(BlockEntityRenderLogic.bannerColor("oak_sign"))
+    }
+
     fun `sign line positions and dark color`() {
         assertEquals(BlockEntityRenderLogic.signLineY(1, false), -10.0f)
         assertEquals(BlockEntityRenderLogic.signLineY(1, true), -9.0f)

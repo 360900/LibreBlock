@@ -16,32 +16,52 @@ package org.libreblock.gui.rendering.util.mesh.integrated
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import kotlin.math.sqrt
 
-/** Lines for the line shader: each endpoint is stored twice, once per side, and both become one screen-space quad. */
+/** Lines for the line shader: each endpoint is stored twice, once per side, and both become one screen-space quad. [width] multiplies the shader's line width and [color] its color. */
 class ScreenLineMeshBuilder(context: RenderContext, estimate: Int = 48) : QuadMeshBuilder(context, Struct, estimate) {
 
-    fun addLine(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float, dx: Float, dy: Float, dz: Float) {
+    fun addLine(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float, dx: Float, dy: Float, dz: Float, width: Float = 1.0f, color: RGBAColor = ChatColors.WHITE) {
         val length = sqrt(dx * dx + dy * dy + dz * dz)
         if (length == 0.0f) return
         ensureSize(1)
         val nx = dx / length
         val ny = dy / length
         val nz = dz / length
-        data.add(x1, y1, z1, nx, ny, nz, 1.0f)
-        data.add(x1, y1, z1, nx, ny, nz, -1.0f)
-        data.add(x2, y2, z2, nx, ny, nz, -1.0f)
-        data.add(x2, y2, z2, nx, ny, nz, 1.0f)
+        val packed = color.rgba.buffer()
+        data.add(x1, y1, z1, nx, ny, nz, 1.0f, width, packed)
+        data.add(x1, y1, z1, nx, ny, nz, -1.0f, width, packed)
+        data.add(x2, y2, z2, nx, ny, nz, -1.0f, width, packed)
+        data.add(x2, y2, z2, nx, ny, nz, 1.0f, width, packed)
         addIndexQuad()
+    }
+
+    fun addLine(start: Vec3f, end: Vec3f, width: Float, color: RGBAColor) = addLine(start.x, start.y, start.z, end.x, end.y, end.z, end.x - start.x, end.y - start.y, end.z - start.z, width, color)
+
+    /** The twelve edges of the box from [min] to [max]. */
+    fun addBox(min: Vec3f, max: Vec3f, width: Float, color: RGBAColor) {
+        for (y in floatArrayOf(min.y, max.y)) {
+            addLine(Vec3f(min.x, y, min.z), Vec3f(max.x, y, min.z), width, color)
+            addLine(Vec3f(max.x, y, min.z), Vec3f(max.x, y, max.z), width, color)
+            addLine(Vec3f(max.x, y, max.z), Vec3f(min.x, y, max.z), width, color)
+            addLine(Vec3f(min.x, y, max.z), Vec3f(min.x, y, min.z), width, color)
+        }
+        for (x in floatArrayOf(min.x, max.x)) for (z in floatArrayOf(min.z, max.z)) addLine(Vec3f(x, min.y, z), Vec3f(x, max.y, z), width, color)
     }
 
     data class Struct(
         val position: Vec3f,
         val direction: Vec3f,
         val side: Float,
+        val width: Float,
+        val color: RGBColor,
     ) {
         companion object : MeshStruct(Struct::class)
     }

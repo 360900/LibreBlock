@@ -22,17 +22,22 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
+import org.libreblock.gui.rendering.shader.generic.LineShader
 
 class HitboxManager(private val renderer: EntitiesRenderer) : FeatureRegister, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     val profile = renderer.profile.features.hitbox
-    val shader = renderer.context.shaders.genericColorShader
+    val shader = renderer.context.system.shader.create(libreblock("generic/line"), ::LineShader)
 
     val enabled get() = profile.enabled && renderer.context.debug.isEnabled(DebugEntries.ENTITY_HITBOXES)
 
 
     override fun init() {
         registerKeybinding()
+    }
+
+    override fun postInit() {
+        shader.load()
     }
 
     private fun registerKeybinding() {

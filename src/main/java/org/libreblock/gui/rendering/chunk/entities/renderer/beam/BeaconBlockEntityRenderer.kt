@@ -21,7 +21,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRende
 class BeaconBlockEntityRenderer(entity: BeaconBlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BeaconBlockEntity>(entity, context) {
 
     override fun draw(system: BlockEntityRenderSystem) {
-        val sections = entity.published
+        val sections = entity.beam
         if (sections.isEmpty()) return
         val time = BlockEntityRenderLogic.beaconTime(system.gameTime, system.partial)
         val scale = BeamDrawer.radiusScale(context, entity.position)
