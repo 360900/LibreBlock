@@ -71,4 +71,10 @@ abstract class Account(
 
     /** The account services' profile key response, null when the services return nothing. */
     open fun fetchKey(): Map<String, Any>? = null
+
+    /** The account property set; an account without account services has the offline one (other/gaps-5 statement 35). */
+    open fun fetchProperties(): AccountProperties = AccountProperties.OFFLINE
+
+    /** The actions the account profile reply lists, none without account services (other/gaps-5 statement 37). */
+    open fun fetchProfileActions(): Set<String> = emptySet()
 }

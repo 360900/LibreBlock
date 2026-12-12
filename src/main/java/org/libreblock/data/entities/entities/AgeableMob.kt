@@ -26,6 +26,21 @@ abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: En
 
     override val isBabyForSize: Boolean get() = isBaby
 
+    @get:SynchronizedEntityData
+    var ageLocked: Boolean
+        get() = data.getBoolean(AGE_LOCKED, false)
+        set(value) {
+            data[AGE_LOCKED] = value
+        }
+
+    /** Ticks until a golden dandelion toggles the age lock again, client-local (other/gaps-5 statement 17.2). */
+    var dandelionCooldown = 0
+
+    override fun movementStep() {
+        if (dandelionCooldown > 0) dandelionCooldown--
+        super.movementStep()
+    }
+
 
     init {
         data.observe<Any>(BABY) { refreshDimensions() }
@@ -33,5 +48,6 @@ abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: En
 
     companion object {
         val BABY = EntityDataField("AGEABLE_IS_BABY")
+        val AGE_LOCKED = EntityDataField("AGEABLE_AGE_LOCKED")
     }
 }

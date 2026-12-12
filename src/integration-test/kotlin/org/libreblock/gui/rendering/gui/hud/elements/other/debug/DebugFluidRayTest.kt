@@ -1,0 +1,98 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.other.debug
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
+import org.libreblock.data.registries.blocks.flags.FluidContent
+import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.annotations.Test
+
+/** other/gaps-5 statement 29: what the fluid entries read of the ray. */
+@Test(groups = ["gui"])
+class DebugFluidRayTest {
+
+    private fun session(): PlaySession {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        createPlayer(session)
+        return session
+    }
+
+    private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
+        var state = CreativeTestUtil.vanilla.block[minecraft(name)]!!.states.default
+        for ((key, value) in properties) {
+            val property = state.properties.keys.first { it.name == key }
+            state = state.withProperties(property to (state.block.states as PropertyStateManager).value(property, value)!!)
+        }
+        return state
+    }
+
+    private fun PlaySession.down(): BlockTarget? = camera.target.raycastBlock(Vec3d(0.5, 70.0, 0.5), Vec3d(0.0, -1.0, 0.0)).second
+
+    private fun BlockTarget.fluid() = state.stateFlags?.fluid ?: FluidContent.EMPTY
+
+    private fun facts(hit: BlockTarget): List<String> {
+        val builder = DebugGroupBuilder()
+        DebugFluid.state(builder, hit.blockPosition, hit.fluid())
+        return builder.build(null).single().facts.map { "${it.name}: ${it.value.message}" }
+    }
+
+    fun `a dry block is hit and shows the empty fluid`() {
+        val session = session()
+        session.world[BlockPosition(0, 64, 0)] = s("stone")
+        val hit = session.down()!!
+        assertEquals(hit.blockPosition, BlockPosition(0, 64, 0))
+        assertEquals(facts(hit), listOf("Coordinates: 0, 64, 0", "Type: minecraft:empty"))
+    }
+
+    fun `the first fluid stops the ray`() {
+        val session = session()
+        session.world[BlockPosition(0, 64, 0)] = s("stone")
+        session.world[BlockPosition(0, 66, 0)] = s("water")
+        val hit = session.down()!!
+        assertEquals(hit.blockPosition, BlockPosition(0, 66, 0))
+        assertEquals(facts(hit), listOf("Coordinates: 0, 66, 0", "Type: minecraft:water", "level: 8", "source: true"))
+        session.world[BlockPosition(0, 66, 0)] = s("water", "level" to "8")
+        assertEquals(facts(session.down()!!).drop(2), listOf("level: 8", "source: false"))
+        session.world[BlockPosition(0, 66, 0)] = s("lava", "level" to "5")
+        assertEquals(facts(session.down()!!).drop(1), listOf("Type: minecraft:lava", "level: 3", "source: false"))
+    }
+
+    fun `a waterlogged block hit on its shape reports water`() {
+        val session = session()
+        session.world[BlockPosition(0, 64, 0)] = s("oak_stairs", "waterlogged" to "true")
+        val hit = session.down()!!
+        assertEquals(hit.fluid().kind, FluidKind.WATER)
+        assertEquals(facts(hit).drop(1), listOf("Type: minecraft:water", "level: 8", "source: true"))
+    }
+
+    fun `nothing within 20 blocks`() {
+        val session = session()
+        session.world[BlockPosition(0, 48, 0)] = s("stone")
+        assertNull(session.down())
+        session.world[BlockPosition(0, 50, 0)] = s("stone")
+        assertEquals(session.down()!!.blockPosition, BlockPosition(0, 50, 0))
+    }
+}

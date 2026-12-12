@@ -18,7 +18,6 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.camera.SessionCamera
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
-import org.libreblock.camera.target.targets.FluidTarget
 import org.libreblock.camera.target.targets.GenericTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.abilities.Gamemodes
@@ -144,19 +143,10 @@ class TargetHandler(
         return Ray(BlockTarget(point, sqrt(distance2(start, point)), InteractionMath.approximate(ray.point - start), state, session.world.getBlockEntity(position), position, false, true))
     }
 
-    fun raycastBlock(origin: Vec3d, front: Vec3d, maxDistance: Double = 20.0): Pair<BlockTarget?, FluidTarget?> {
+    /** The first block hit ignoring fluids, and the first block outline shape or non-empty fluid hit (ui/debug-overlay 4.7 and 4.8). */
+    fun raycastBlock(origin: Vec3d, front: Vec3d, maxDistance: Double = 20.0): Pair<BlockTarget?, BlockTarget?> {
         val end = origin + front * maxDistance
-        val block = traverse(origin, end, FluidModes.NONE).target as? BlockTarget
-        val any = traverse(origin, end, FluidModes.ANY).target as? BlockTarget
-        val fluid = any?.let { hit ->
-            val fluid = when {
-                BlockStateFlags.WATERLOGGED in hit.state.flags -> session.registries.fluid[WaterFluid]
-                BlockStateFlags.FLUID in hit.state.flags && hit.state.block is FluidHolder -> hit.state.block.fluid
-                else -> null
-            } ?: return@let null
-            FluidTarget(hit.position, hit.distance, hit.direction, hit.state, hit.blockPosition, fluid)
-        }
-        return Pair(block, fluid)
+        return Pair(traverse(origin, end, FluidModes.NONE).target as? BlockTarget, traverse(origin, end, FluidModes.ANY).target as? BlockTarget)
     }
 
     private fun traverse(start: Vec3d, end: Vec3d, mode: FluidModes): Ray {

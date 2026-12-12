@@ -14,6 +14,7 @@
 package org.libreblock.util.account
 
 import de.bixilon.kutil.uuid.UUIDUtil.trim
+import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.libreblock.util.account.microsoft.minecraft.MinecraftNotPurchasedError
 import org.libreblock.util.account.microsoft.minecraft.MinecraftProfile
@@ -30,6 +31,8 @@ object AccountUtil {
     private const val GET_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile"
     private const val MOJANG_URL_JOIN = "https://sessionserver.mojang.com/session/minecraft/join"
     private const val CERTIFICATE_URL = "https://api.minecraftservices.com/player/certificates"
+    private const val ATTRIBUTES_URL = "https://api.minecraftservices.com/player/attributes"
+    private const val SESSION_PROFILE_URL = "https://sessionserver.mojang.com/session/minecraft/profile/"
 
     fun fetchMinecraftProfile(token: MinecraftTokens): MinecraftProfile {
         val response = GET_PROFILE_URL.getJson(mapOf(
@@ -68,5 +71,21 @@ object AccountUtil {
         }
 
         return response.body
+    }
+
+    /** The account property set (other/gaps-5 statement 33). */
+    fun fetchProperties(token: MinecraftTokens): AccountProperties {
+        val response = ATTRIBUTES_URL.getJson(mapOf(
+            "Authorization" to "Bearer ${token.accessToken}",
+        ))
+        if (response.statusCode != 200) throw MinecraftAPIException(response)
+        return AccountProperties.of(response.body ?: emptyMap())
+    }
+
+    /** The actions of the account profile reply; an empty reply lists none (other/gaps-5 statement 37). */
+    fun fetchProfileActions(profile: UUID): Set<String> {
+        val response = (SESSION_PROFILE_URL + profile.trim()).getJson()
+        if (response.statusCode != 200 && response.statusCode != 204) throw MinecraftAPIException(response)
+        return (response.body?.get("profileActions") as? Collection<*>)?.map { it.toString() }?.toSet() ?: emptySet()
     }
 }

@@ -21,7 +21,9 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Strider
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.horse.CamelHusk
 import org.libreblock.data.entities.entities.animal.horse.Donkey
 import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.horse.Llama
@@ -31,6 +33,8 @@ import org.libreblock.data.entities.entities.animal.horse.ZombieHorse
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.MinecraftTagTypes
 
@@ -84,19 +88,43 @@ object VehicleEquipment {
 
     fun canTurnInBoats(entity: Entity): Boolean = isInEntityTag(entity, CAN_TURN_IN_BOATS, DEFAULT_CAN_TURN_IN_BOATS)
 
+    /** The mounts of other/gaps-5 Part 2. */
+    fun mount(entity: Entity) = entity is AbstractHorse || entity is Pig || entity is Strider || entity is AbstractNautilus || entity is HappyGhast
+
+    /** other/gaps-5, Slot table. */
     fun canUseSaddleSlot(entity: LivingEntity): Boolean = when (entity) {
-        is Donkey, is Mule -> entity.health > 0.0 && !entity.isBaby && entity.isTame
-        is AbstractNautilus -> entity.health > 0.0 && !entity.isBaby && entity.isTamed
-        is Camel -> entity.health > 0.0 && !entity.isBaby
-        is Pig, is Strider -> entity.health > 0.0 && !entity.isBaby
-        is Horse, is SkeletonHorse, is ZombieHorse, is Llama -> true
+        is Donkey, is Mule -> entity.isAlive && !entity.isBaby && entity.isTame
+        is AbstractNautilus -> entity.isAlive && !entity.isBaby && entity.isTamed
+        is CamelHusk -> entity.isAlive
+        is Camel, is Pig, is Strider -> entity.isAlive && !entity.isBaby
+        is Horse, is SkeletonHorse, is ZombieHorse, is Llama, is HappyGhast -> true
         else -> false
     }
 
+    /** other/gaps-5, Slot table. */
     fun canUseBodySlot(entity: LivingEntity): Boolean = when (entity) {
-        is HappyGhast -> entity.health > 0.0 && !entity.isBaby
+        is HappyGhast -> entity.isAlive && !entity.isBaby
+        is AbstractNautilus -> entity.isAlive && !entity.isBaby && entity.isTamed
+        is AbstractHorse, is Pig, is Strider -> true
         else -> false
     }
+
+    /** Whether [entity] can use [slot]; only the mounts' rules are specified, every other slot counts as usable. */
+    fun canUse(entity: LivingEntity, slot: EquipmentSlots) = when {
+        !mount(entity) -> true
+        slot == EquipmentSlots.SADDLE -> canUseSaddleSlot(entity)
+        slot == EquipmentSlots.BODY -> canUseBodySlot(entity)
+        else -> true
+    }
+
+    /** Whether [stack] is wearable in [slot] by [entity] (other/gaps-5 statement 14). */
+    fun wearable(entity: LivingEntity, stack: ItemStack, slot: EquipmentSlots): Boolean {
+        val equippable = ItemData.equippable(stack) ?: return false
+        return equippable.slot == slot && canUse(entity, slot) && PerItemPredictions.isEntityAllowed(equippable.allowedEntities, entity.type.identifier, entity.session.registries, entity.session.tags)
+    }
+
+    /** Saddled or armored: [slot] holds a stack wearable there. */
+    fun wears(entity: LivingEntity, slot: EquipmentSlots) = entity.equipment[slot]?.let { wearable(entity, it, slot) } == true
 
     fun hasValidSaddle(entity: LivingEntity): Boolean {
         if (!canUseSaddleSlot(entity)) return false

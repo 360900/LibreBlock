@@ -15,4 +15,10 @@ package org.libreblock.client
 
 object ClientOptions {
     var skipTitle = false
+
+    /** The launch flag that disables multiplayer on the title screen (other/gaps-5 statement 33.1). */
+    var disableMultiplayer = false
+
+    /** The offline developer launch option: no account service is asked for the account property set or profile (other/gaps-5 statement 40). */
+    var offlineDeveloperMode = false
 }

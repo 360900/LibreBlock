@@ -27,6 +27,7 @@ uniform vec4 uTintColor;
 uniform uint uSkinParts;
 
 uniform mat4 uTransform;
+uniform mat4 uFogTransform;
 
 flat out uint finAllowTransparency;
 
@@ -43,7 +44,7 @@ void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), uTransform);
 
     finTintColor = vec4(vec3(getShade(normal)), 1.0f);
-    finFragmentPosition = position.xyz;
+    finFragmentPosition = (uFogTransform * vec4(inPosition, 1.0f)).xyz;
 }
 
 

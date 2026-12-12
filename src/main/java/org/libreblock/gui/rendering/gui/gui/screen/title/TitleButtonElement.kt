@@ -16,10 +16,13 @@ package org.libreblock.gui.rendering.gui.gui.screen.title
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.Atlas
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 
 class TitleButtonElement(
     guiRenderer: GUIRenderer,
@@ -27,8 +30,24 @@ class TitleButtonElement(
     disabled: Boolean = false,
     private val submitAction: () -> Unit,
 ) : AbstractButtonElement(guiRenderer, text, disabled) {
+    /** Shown while the pointer is over the button, as the disabled Multiplayer button's reason (ui/title-loading 10). */
+    var tooltip: ChatComponent? = null
+    private var popper: TextPopper? = null
+
     init {
         size = Vec2f(WIDTH, HEIGHT)
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        val tooltip = tooltip
+        if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
+        return super.onMouseEnter(position, absolute)
+    }
+
+    override fun onMouseLeave(): Boolean {
+        popper?.let { guiRenderer.popper -= it }
+        popper = null
+        return super.onMouseLeave()
     }
 
     private val atlas: Atlas?

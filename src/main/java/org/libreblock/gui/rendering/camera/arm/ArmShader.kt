@@ -14,17 +14,26 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.shader.types.TintedShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-class ArmShader(native: NativeShader) : Shader(native), TintedShader, TextureShader {
+/** Fogged by the offset from the eye on world axes, not by a world position (other/gaps-5 statement 26). */
+class ArmShader(native: NativeShader) : Shader(native), TintedShader, TextureShader, FogShader {
     override var textures: TextureManager by textureManager()
     var texture by uniform("uTexture", 0x00, NativeShader::setUInt)
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
     var skinParts by uniform("uSkinParts", 0xFF, NativeShader::setUInt)
     var transform by uniform("uTransform", Mat4f.EMPTY)
+    var fogTransform by uniform("uFogTransform", Mat4f.EMPTY)
+    override var fog: FogManager by fog()
+    override var cameraPosition: Vec3f
+        get() = Vec3f.EMPTY
+        set(value) = Unit
 }

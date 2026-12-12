@@ -146,6 +146,10 @@ class MicrosoftAccount(
 
     override fun fetchKey() = AccountUtil.fetchPrivateKey(minecraft)
 
+    override fun fetchProperties() = AccountUtil.fetchProperties(minecraft)
+
+    override fun fetchProfileActions() = AccountUtil.fetchProfileActions(uuid)
+
     override fun toString(): String {
         return "MicrosoftAccount{$username}"
     }

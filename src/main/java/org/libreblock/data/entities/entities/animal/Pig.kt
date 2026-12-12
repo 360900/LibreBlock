@@ -49,6 +49,15 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val variant: MobVariant?
         get() = session.registries.pigVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
 
+    /** Whether the synced sound variant, `minecraft:classic` while it is unknown, has an eat sound for this pig's age (data/core-pack-variants). */
+    val hasEatSound: Boolean
+        get() {
+            val variants = session.registries.synced[SOUND_VARIANT]
+            val id = (data.get<Any?>(SOUND_VARIANT_DATA, null) as? Number)?.let { variants?.getOrNull(it.toInt())?.first } ?: minecraft("classic")
+            val sounds = (session.registries.syncedData[SOUND_VARIANT]?.get(id) as? Map<*, *>)?.get(if (isBaby) "baby_sounds" else "adult_sounds") as? Map<*, *>
+            return sounds?.get("eat_sound") != null
+        }
+
     override fun init() {
         super.init()
         data.observe<Int>(BOOST_TIME_DATA) { value ->
@@ -79,6 +88,8 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
         val SADDLED = EntityDataField("PIG_HAS_SADDLE")
         val BOOST_TIME_DATA = EntityDataField("PIG_BOOST_TIME")
         private val VARIANT_DATA = EntityDataField("PIG_VARIANT")
+        private val SOUND_VARIANT_DATA = EntityDataField("PIG_SOUND_VARIANT")
+        private val SOUND_VARIANT = minecraft("pig_sound_variant")
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Pig {

@@ -18,11 +18,13 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.math.ceil
@@ -67,6 +69,17 @@ data class JukeboxSong(
         fun playable(stack: ItemStack): Boolean {
             if (stack.components[PLAYABLE] != null) return true
             return PLAYABLE !in stack.components.removed && defaultSong(stack.item.identifier) != null
+        }
+
+        /** The `comparator_output` of the song [stack] names with `minecraft:jukebox_playable`, 0 without one. */
+        fun comparatorOutput(stack: ItemStack, registries: Registries): Int {
+            val song = when (val playable = ItemData[stack, "minecraft:jukebox_playable"]) {
+                is Codecs.IdOr<*> -> if (playable.id >= 0) registries.jukeboxSong.getOrNull(playable.id) else return ((playable.value as? Map<*, *>)?.get("comparator_output") as? Number)?.toInt() ?: 0
+                is String -> registries.jukeboxSong[playable.toResourceLocation()]
+                null -> if (PLAYABLE in stack.components.removed) null else defaultSong(stack.item.identifier)?.let { registries.jukeboxSong[it] }
+                else -> null
+            }
+            return song?.comparatorOutput ?: 0
         }
 
         fun lengthTicks(seconds: Float) = ceil(seconds * 20.0f).toInt()

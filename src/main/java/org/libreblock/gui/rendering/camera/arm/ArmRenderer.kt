@@ -58,7 +58,7 @@ import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
-/** First-person hands and held items of spec rendering/camera, rules 40 to 62. */
+/** First-person hands and held items of spec rendering/camera, rules 40 to 62; every pose is on world axes around the eye, which is the fog position of other/gaps-5 Part 3. */
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     override val framebuffer get() = context.framebuffer.world
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
@@ -122,10 +122,11 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
 
         val size = Vec2f(context.window.size)
-        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * context.camera.matrix.shaking.hand
+        val view = HandFog.rotation(context.camera.matrix.viewMatrix)
+        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * view
         val hands = player.hands
         val rotation = player.physics.rotation
-        val pose = MMat4f().apply {
+        val pose = MMat4f(HandFog.pose(view, context.camera.matrix.shaking.hand)).apply {
             rotateXAssign(((rotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
             rotateYAssign(((rotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
         }
@@ -280,6 +281,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
 
         shader.transform = projection * matrix.unsafe
+        shader.fogTransform = matrix.unsafe
         model.mesh.draw()
     }
 

@@ -25,6 +25,7 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.chat.signature.ChatDisconnectException
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -105,6 +106,7 @@ class Client(
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         MonotonicClock.unfreeze()
         state = ClientStates.BOOTING
+        AccountAccess.of(profiles.account.selected)
         GameOptionsManager.boot(profiles) { session?.settingsManager?.sendClientSettings() }
         context.bootProgress = boot
         rendering.start(SimpleLatch(1), audio = audio)

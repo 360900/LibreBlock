@@ -23,8 +23,11 @@ import org.libreblock.protocol.network.session.play.PlaySession
 abstract class AbstractChestedHorse(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
-    val hasChest: Boolean
+    var hasChest: Boolean
         get() = data.getBoolean(HAS_CHEST_DATA, false)
+        set(value) {
+            data[HAS_CHEST_DATA] = value
+        }
 
     companion object {
         private val HAS_CHEST_DATA = EntityDataField("ABSTRACT_CHESTED_HORSE_HAS_CHEST")

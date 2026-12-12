@@ -19,6 +19,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.properties.version.AssetsVersionProperties
+import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.i18n
@@ -58,12 +59,16 @@ import org.libreblock.protocol.versions.Versions
 import java.time.LocalDate
 import kotlin.random.asKotlinRandom
 
-/** The title screen (spec ui/screens statements 13 to 20, ui/title-loading statements 1 and 5 to 12). LibreBlock keeps Mods & Packs in the Realms slot and its account and download labels. */
+/**
+ * The title screen (spec ui/screens statements 13 to 20, ui/title-loading statements 1 and 5 to 12, other/gaps-5 Part 5).
+ * LibreBlock keeps Mods & Packs in the Realms slot, which multiplayer bans do not disable, and its account and download labels.
+ */
 class TitleScreen(
     guiRenderer: GUIRenderer,
     account: Any,
     versionName: String,
     private val progress: AssetsProgress? = null,
+    private val access: AccountAccess = AccountAccess.of(guiRenderer.context.environmentOrNull?.profiles?.account?.selected),
 ) : SpecScreen(guiRenderer, Backgrounds.NONE) {
     val singleplayer = add(TitleButtonElement(guiRenderer, "menu.singleplayer".i18n()) { SelectWorldScreen.open(guiRenderer) })
     val multiplayer = add(TitleButtonElement(guiRenderer, "menu.multiplayer".i18n()) { MultiplayerWarningScreen.openMultiplayer(guiRenderer) })
@@ -122,7 +127,15 @@ class TitleScreen(
 
     override val menuBlur get() = false
 
+    /** other/gaps-5 statements 34 and 39: read at every layout and not in between. */
+    private fun gateMultiplayer() {
+        val tooltip = access.tooltip()
+        multiplayer.disabled = tooltip != null
+        multiplayer.tooltip = tooltip?.let { tr(it) }
+    }
+
     override fun layout(width: Int, height: Int) {
+        gateMultiplayer()
         val layout = Title.buttons(width, height)
         move(singleplayer, layout.first.x, layout.first.y)
         move(multiplayer, layout.second.x, layout.second.y)

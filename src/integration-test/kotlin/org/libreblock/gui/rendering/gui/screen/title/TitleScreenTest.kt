@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.gui.screen.title
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.ClientOptions
+import org.libreblock.data.accounts.AccountAccess
+import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
@@ -170,5 +173,59 @@ class TitleScreenTest {
         val screen = CreditsAndAttributionScreen(GuiRenderTestUtil.create())
         assertEquals(listOf(screen.credits, screen.attribution, screen.licenses).map { it.textElement.chatComponent.message }, listOf("Credits", "Attribution", "Licenses"))
         assertEquals(screen.credits.size, Vec2f(210, 20))
+    }
+
+    private fun gated(properties: AccountProperties, actions: () -> Set<String> = { emptySet() }): TitleScreen {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        return TitleScreen(GuiRenderTestUtil.create(), "Player", "26.4", null, AccountAccess({ properties }, actions, { it.run() }))
+    }
+
+    /** other/gaps-5 Part 5. */
+    fun `multiplayer button follows the account at layout`() {
+        val allowed = gated(AccountProperties(serversAllowed = true))
+        allowed.forceSilentApply()
+        assertFalse(allowed.multiplayer.disabled)
+        assertEquals(allowed.multiplayer.tooltip, null)
+        assertFalse(allowed.modsPacks.disabled)
+
+        val denied = gated(AccountProperties(serversAllowed = false))
+        denied.forceSilentApply()
+        assertTrue(denied.multiplayer.disabled)
+        assertEquals(denied.multiplayer.tooltip?.message, "Multiplayer is unavailable")
+        assertFalse(denied.modsPacks.disabled)
+        assertFalse(denied.singleplayer.disabled)
+
+        val ban = AccountProperties.Ban(expires = true)
+        val temporary = gated(AccountProperties(true, mapOf(AccountProperties.MULTIPLAYER to ban)))
+        temporary.forceSilentApply()
+        assertTrue(temporary.multiplayer.disabled)
+        assertEquals(temporary.multiplayer.tooltip?.message, "You're temporarily banned from online play")
+        temporary.forceSilentApply()
+        assertEquals(temporary.multiplayer.tooltip?.message, "You're temporarily banned from online play")
+
+        val permanent = gated(AccountProperties(true, mapOf(AccountProperties.MULTIPLAYER to ban.copy(expires = false))))
+        permanent.forceSilentApply()
+        assertEquals(permanent.multiplayer.tooltip?.message, "You're banned from online play")
+
+        val name = gated(AccountProperties(true, mapOf(AccountProperties.MULTIPLAYER to ban))) { setOf(AccountProperties.FORCED_NAME_CHANGE) }
+        name.forceSilentApply()
+        assertTrue(name.multiplayer.disabled)
+        assertEquals(name.multiplayer.tooltip?.message, "You can't play online with this name")
+    }
+
+    fun `multiplayer launch flag disables the button at the next layout`() {
+        val screen = gated(AccountProperties(serversAllowed = true))
+        screen.forceSilentApply()
+        assertFalse(screen.multiplayer.disabled)
+        try {
+            ClientOptions.disableMultiplayer = true
+            assertFalse(screen.multiplayer.disabled)
+            screen.forceSilentApply()
+            assertTrue(screen.multiplayer.disabled)
+            assertEquals(screen.multiplayer.tooltip?.message, "Multiplayer is unavailable")
+        } finally {
+            ClientOptions.disableMultiplayer = false
+        }
     }
 }

@@ -24,6 +24,7 @@ import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -156,11 +157,19 @@ class LecternBlockEntity(session: PlaySession, position: BlockPosition, state: B
         lootTableSeed = 0
         items[0] = null
         book = itemStack(session, nbt["Book"])
-        page = nbt.int("Page", 0).coerceAtLeast(0)
+        page = nbt.int("Page", 0).coerceIn(0, maxOf(pages - 1, 0))
     }
+
+    private fun content(type: String) = book?.let { ItemData[it, type] as? Map<*, *> }
+
+    /** The book's written pages, else its writable pages, else 0. */
+    val pages: Int get() = ((content(WRITTEN) ?: content(WRITABLE))?.get("pages") as? List<*>)?.size ?: 0
+    val readable: Boolean get() = content(WRITABLE) != null || content(WRITTEN) != null
 
     companion object : BlockEntityFactory<LecternBlockEntity> {
         override val identifier = minecraft("lectern")
+        private const val WRITABLE = "minecraft:writable_book_content"
+        private const val WRITTEN = "minecraft:written_book_content"
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = LecternBlockEntity(session, position, state)
     }
 }

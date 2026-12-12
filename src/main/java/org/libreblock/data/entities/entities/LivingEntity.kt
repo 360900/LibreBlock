@@ -147,6 +147,14 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     open val health: Double
         get() = _health?.toDouble() ?: attributes[MinecraftAttributes.MAX_HEALTH]
 
+    /** Healable (other/gaps-5 Part 2). */
+    val healable: Boolean get() = health > 0.0 && health < attributes[MinecraftAttributes.MAX_HEALTH]
+
+    /** A local write of the health value, replaced by the next received one. */
+    fun heal(amount: Float) {
+        data[HEALTH_DATA] = minOf(health.toFloat() + amount, attributes[MinecraftAttributes.MAX_HEALTH].toFloat())
+    }
+
     @get:SynchronizedEntityData
     val effectParticles: List<ParticleData>
         get() = data.get(EFFECT_PARTICLES_DATA, emptyList())

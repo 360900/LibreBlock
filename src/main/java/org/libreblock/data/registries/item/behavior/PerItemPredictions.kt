@@ -615,7 +615,7 @@ object PerItemPredictions {
         return ItemUseOutcome.PASS
     }
 
-    private fun isEntityAllowed(allowed: Any?, targetType: ResourceLocation, registries: Registries?, tags: TagManager?): Boolean {
+    fun isEntityAllowed(allowed: Any?, targetType: ResourceLocation, registries: Registries?, tags: TagManager?): Boolean {
         if (allowed == null) return true
         return when (allowed) {
             is Codecs.IdSet -> {

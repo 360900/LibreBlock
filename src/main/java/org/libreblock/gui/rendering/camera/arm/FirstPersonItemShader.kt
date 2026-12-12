@@ -15,19 +15,27 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.LightShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-class FirstPersonItemShader(native: NativeShader) : Shader(native), TextureShader, LightShader, GlintShader {
+/** The matrix places vertices on world axes around the eye, so the fog position is their offset from the eye (other/gaps-5 statement 26). */
+class FirstPersonItemShader(native: NativeShader) : Shader(native), TextureShader, LightShader, GlintShader, FogShader {
     override var textures: TextureManager by textureManager()
     var projection: Mat4f by uniform("uViewProjectionMatrix", Mat4f())
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
     override val lightmap: LightmapBuffer by lightmap()
+    override var fog: FogManager by fog()
+    override var cameraPosition: Vec3f
+        get() = Vec3f.EMPTY
+        set(value) = Unit
 
     /** The packed light index of the first-person pass, raised per vertex by its light emission (rendering/first-person-light 10.2). */
     var light by uniform("uLight", 0xFF, NativeShader::setUInt)

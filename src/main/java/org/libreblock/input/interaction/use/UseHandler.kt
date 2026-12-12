@@ -24,7 +24,6 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
@@ -60,6 +59,7 @@ class UseHandler(
     private val player = session.player
     private val inventory get() = player.items.inventory
     val predictions = ItemUsePredictions(this)
+    private val mounts = MountInteractions(this)
     var delay = 0
         private set
 
@@ -149,7 +149,7 @@ class UseHandler(
             return Results.SUCCESS
         }
         if (stack in player.items.cooldown) return Results.PASS
-        (target.entity as? AbstractHorse)?.let { if (stack == null && it.reachesRidingStep(player)) it.resetRearing() }
+        mounts.interact(target.entity, hand, stack)?.let { if (it.success) return it }
         val item = stack?.item
         if (stack == null || target.entity !is LivingEntity) return Results.PASS
         if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, stack).result.let { if (it.success) return it }
@@ -233,7 +233,7 @@ class UseHandler(
     }
 
     /** `minecraft:use_remainder` of the pre-use [stack] once its count shrank (block/client-prediction 20.4 and 21.4). */
-    private fun remainder(hand: Hands, stack: ItemStack) {
+    internal fun remainder(hand: Hands, stack: ItemStack) {
         if (player.abilities.infiniteMaterials) return
         val template = InteractionComponents[stack, InteractionComponents.USE_REMAINDER] as ItemStackTemplate? ?: return
         val current = inventory[hand]

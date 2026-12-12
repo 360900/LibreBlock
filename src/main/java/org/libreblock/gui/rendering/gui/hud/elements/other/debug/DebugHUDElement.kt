@@ -20,6 +20,7 @@ import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -209,15 +210,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.LOOKING_AT_FLUID_STATE, DebugEntries.LOOKING_AT_FLUID_TAGS -> {
-                val (block, fluid) = raycast()
-                val hit = fluid?.takeIf { block == null || it.distance <= block.distance } ?: return
-                if (entry == DebugEntries.LOOKING_AT_FLUID_TAGS) {
-                    tags(MinecraftTagTypes.FLUID, hit.fluid).forEach { builder.line(DebugGroups.LOOKING_AT_FLUID, it) }
-                    return
-                }
-                builder.fact(DebugGroups.LOOKING_AT_FLUID, "Coordinates", hit.blockPosition.coordinates())
-                builder.fact(DebugGroups.LOOKING_AT_FLUID, "Type", hit.fluid.identifier.toString())
-                properties(hit.state.properties, builder, DebugGroups.LOOKING_AT_FLUID)
+                val hit = raycast().second ?: return
+                val fluid = hit.state.stateFlags?.fluid ?: FluidContent.EMPTY
+                if (entry == DebugEntries.LOOKING_AT_FLUID_STATE) return DebugFluid.state(builder, hit.blockPosition, fluid)
+                val tags = session.tags[MinecraftTagTypes.FLUID] ?: return
+                val item = session.registries.fluid[DebugFluid.id(fluid)] ?: return
+                DebugFluid.tags(builder, tags.identifiers.filter { tags.isIn(it, item) }.sortedBy { it.toString() })
             }
 
             DebugEntries.LOOKING_AT_ENTITY, DebugEntries.LOOKING_AT_ENTITY_TAGS -> {
@@ -322,7 +320,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         }
     }
 
-    private fun raycast(): Pair<BlockTarget?, org.libreblock.camera.target.targets.FluidTarget?> {
+    private fun raycast(): Pair<BlockTarget?, BlockTarget?> {
         val entity = session.camera.entity
         val (block, fluid) = session.camera.target.raycastBlock(entity.physics.position + Vec3d(0.0, entity.eyeHeight.toDouble(), 0.0), Vec3d(entity.physics.rotation.front))
         return Pair(block?.takeIf { it.distance <= RAYCAST }, fluid?.takeIf { it.distance <= RAYCAST })

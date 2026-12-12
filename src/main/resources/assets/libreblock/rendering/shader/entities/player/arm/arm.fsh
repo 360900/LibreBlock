@@ -36,4 +36,5 @@ void main() {
         if (foutColor.a < 0.5f) discard;
     }
     foutColor.a = 1.0f;
+    fog_set();
 }

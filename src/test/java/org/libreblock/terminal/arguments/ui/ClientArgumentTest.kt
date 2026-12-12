@@ -63,4 +63,24 @@ class ClientArgumentTest {
         assertFalse(command.client.noTitle)
         assertTrue(ClientOptions.skipTitle)
     }
+
+    /** other/gaps-5 statements 33.1 and 40. */
+    @Test
+    fun `multiplayer launch flags`() {
+        try {
+            TestCommand().test()
+            assertFalse(ClientOptions.disableMultiplayer)
+            assertFalse(ClientOptions.offlineDeveloperMode)
+            TestCommand().test("--disableMultiplayer")
+            assertTrue(ClientOptions.disableMultiplayer)
+            assertFalse(ClientOptions.offlineDeveloperMode)
+            ClientOptions.disableMultiplayer = false
+            TestCommand().test("--offlineDeveloperMode")
+            assertFalse(ClientOptions.disableMultiplayer)
+            assertTrue(ClientOptions.offlineDeveloperMode)
+        } finally {
+            ClientOptions.disableMultiplayer = false
+            ClientOptions.offlineDeveloperMode = false
+        }
+    }
 }
