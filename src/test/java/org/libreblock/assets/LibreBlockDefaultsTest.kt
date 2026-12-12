@@ -15,6 +15,7 @@ package org.libreblock.assets
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
@@ -90,6 +91,14 @@ class LibreBlockDefaultsTest {
         val assets = load(default = pack(mapOf("addServer.add" to "Default text"), "Default font"))
         assertEquals(font(IntegratedAssets.DEFAULTS), font(assets))
         assertEquals(ours()["addServer.add"], translate(assets).text("addServer.add"))
+    }
+
+    /** data/resource-packs rule 51: declining a required pack closes the connection with this text as the reason, so it reads as one and not as the Disconnect button. */
+    @Test
+    fun `required pack decline reason is a reason`() {
+        val language = translate(load())
+        assertEquals("This server requires its resource pack", language.text("multiplayer.requiredTexturePrompt.disconnect"))
+        assertNotEquals(language.text("menu.disconnect"), language.text("multiplayer.requiredTexturePrompt.disconnect"))
     }
 
     @Test

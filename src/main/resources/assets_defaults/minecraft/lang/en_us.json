@@ -6308,7 +6308,7 @@
   "multiplayer.player.left": "%1$s went offline",
   "multiplayer.player.list.hp": "%1$s HP",
   "multiplayer.player.list.narration": "Players: %1$s",
-  "multiplayer.requiredTexturePrompt.disconnect": "Disconnect",
+  "multiplayer.requiredTexturePrompt.disconnect": "This server requires its resource pack",
   "multiplayer.requiredTexturePrompt.line1": "This server needs a resource pack you don't have.",
   "multiplayer.requiredTexturePrompt.line2": "Get the pack from the server and join again, or disconnect.",
   "multiplayer.socialInteractions.not_available": "Social interactions aren't available on this server",

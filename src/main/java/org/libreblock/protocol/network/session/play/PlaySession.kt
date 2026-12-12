@@ -98,6 +98,8 @@ import org.libreblock.util.MonotonicClock
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.Collections
+import java.util.WeakHashMap
 
 
 class PlaySession(
@@ -366,9 +368,10 @@ class PlaySession(
     }
 
     companion object {
-        // TODO: heavy memory leak
         val ACTIVE_CONNECTIONS: MutableSet<PlaySession> = synchronizedSetOf()
-        val ERRORED_CONNECTIONS: MutableSet<PlaySession> = synchronizedSetOf()
+
+        /** Errored sessions for crash reports, held weakly: a strong set kept each one's whole world alive after it ended. */
+        val ERRORED_CONNECTIONS: MutableSet<PlaySession> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
 
         fun collectSessions(): Array<PlaySession> {
             val result = ACTIVE_CONNECTIONS.toSynchronizedSet()
@@ -377,10 +380,12 @@ class PlaySession(
             return result.toTypedArray()
         }
 
-        private fun cleanupErrors() {
-            while (ERRORED_CONNECTIONS.size > 5) {
+        private fun cleanupErrors() = synchronized(ERRORED_CONNECTIONS) {
+            val iterator = ERRORED_CONNECTIONS.iterator()
+            while (ERRORED_CONNECTIONS.size > 5 && iterator.hasNext()) {
                 // we just keep 5 connections here, they are for crash reports
-                ERRORED_CONNECTIONS.iterator().remove()
+                iterator.next()
+                iterator.remove()
             }
         }
     }
