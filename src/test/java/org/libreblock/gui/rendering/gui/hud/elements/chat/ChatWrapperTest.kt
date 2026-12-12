@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.commands.CommandCheck
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -25,6 +27,7 @@ import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.chat.ChatHistory
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 import org.libreblock.util.KUtil.toResourceLocation
@@ -156,6 +159,17 @@ class ChatWrapperTest {
         assertEquals(Pair("multiplayer.confirm_command.signature_required", "chat.copy"), ChatLayout.commandConfirmation(CommandCheck.Results.SIGNATURE_REQUIRED))
         assertEquals(Pair("multiplayer.confirm_command.parse_errors", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PARSE_ERRORS))
         assertEquals(Pair("multiplayer.confirm_command.permissions_required", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PERMISSIONS_REQUIRED))
+    }
+
+    @Test
+    fun `run command confirmations offer to run in their english text`() {
+        if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
+        val lang = IntegratedAssets.DEFAULTS[minecraft("lang/en_us.json")].readJsonObject()
+        for (result in listOf(CommandCheck.Results.PARSE_ERRORS, CommandCheck.Results.PERMISSIONS_REQUIRED)) {
+            val message = lang[ChatLayout.commandConfirmation(result)!!.first].toString()
+            assertFalse(message.contains("can't run"), message)
+            assertTrue(message.contains("Run it anyway?"), message)
+        }
     }
 
     private fun log() = ChatLog<String, String> { entry -> entry.message.split('\n') }.apply { perPage = 20 }

@@ -14,27 +14,23 @@
 package org.libreblock.data.registries.blocks.settings
 
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.registries.sound.SoundGroup
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
 
 class BlockSettings(
     val version: Version,
-    val soundGroup: SoundGroup? = null,
     val translationKey: ResourceLocation? = null,
 ) {
 
     companion object {
 
         fun of(version: Version, registries: Registries, data: JsonObject): BlockSettings {
-            val soundGroup = data["sound_group"]?.toInt()?.let { registries.soundGroup[it] }
             val translationKey = data["translation_key"]?.toResourceLocation()
 
 
-            return BlockSettings(version, soundGroup = soundGroup, translationKey = translationKey)
+            return BlockSettings(version, translationKey = translationKey)
         }
     }
 }

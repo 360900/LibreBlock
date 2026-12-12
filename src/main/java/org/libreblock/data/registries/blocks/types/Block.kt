@@ -50,8 +50,6 @@ abstract class Block(
 
     override val translationKey = settings.translationKey ?: identifier.translation("block")
 
-    val soundGroup = settings.soundGroup
-
     open val flags get() = BlockStateFlags.of(this)
 
     companion object {

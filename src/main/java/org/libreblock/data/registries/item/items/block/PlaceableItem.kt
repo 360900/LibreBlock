@@ -33,6 +33,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionMath
@@ -73,9 +74,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
             val block = placed.block
             if (block is BlockPlaceHandler) block.onPlace(session, position, placed, world.getBlockEntity(position))
         }
-        placed?.block?.soundGroup?.let { group ->
-            group.place?.let { world.audio?.play(it, position, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
-        }
+        placed?.let { BlockSoundSet.of(session.registries, it).place() }?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
         if (!player.abilities.instantBreak) {
             player.items.inventory[hand] = stack.with(count = stack.count - 1)
         }

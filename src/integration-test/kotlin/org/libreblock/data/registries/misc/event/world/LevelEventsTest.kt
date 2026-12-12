@@ -442,6 +442,7 @@ class LevelEventsTest {
     fun `2001 block destroyed`() {
         val session = util.session()
         val (particles, audio) = util.setup(session)
+        util.soundSets(session, "anvil" to mapOf("volume" to 0.3f, "break_sound" to "minecraft:block.anvil.break"), "fire" to mapOf("break_sound" to "minecraft:block.fire.extinguish"))
         sound(session, 2001, data = 0)
         assertEquals(particles.counts.size, 0)
         val anvil = util.state(session, "anvil")
@@ -453,11 +454,16 @@ class LevelEventsTest {
         assertTrue(particles.counts[minecraft("block")]!! > 0)
         particles.counts.clear(); particles.spawns.clear()
         val water = util.state(session, "water")
+        val played = audio.played.size
         sound(session, 2001, data = util.stateId(session, water))
         assertEquals(particles.counts.size, 0)
+        assertEquals(audio.played.size, played)
         val fire = util.state(session, "fire")
         sound(session, 2001, data = util.stateId(session, fire))
         assertEquals(particles.counts.size, 0)
+        assertEquals(audio.played.last().sound, minecraft("block.fire.extinguish"))
+        assertEquals(audio.played.last().volume, 1.0f)
+        assertEquals(audio.played.last().pitch, 0.8f)
     }
 
     fun `2002 and 2007 potions`() {
@@ -629,6 +635,7 @@ class LevelEventsTest {
     fun `2019 and 2020 block faces`() {
         val session = util.session()
         val (particles, audio) = util.setup(session)
+        util.soundSets(session, "stone" to mapOf("hit_sound" to "minecraft:block.stone.hit"), "fire" to mapOf("hit_sound" to "minecraft:block.wool.hit"))
         session.block(BlockPosition(0, 64, 0), "stone")
         util.setRandom(session, Constant(0, 0.5))
         sound(session, 2019, data = 1)

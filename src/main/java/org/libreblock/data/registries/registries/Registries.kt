@@ -59,11 +59,9 @@ import org.libreblock.data.registries.misc.MiscData
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.registries.registry.*
 import org.libreblock.data.registries.registries.registry.enums.EnumRegistry
-import org.libreblock.data.registries.registries.registry.enums.FakeEnumRegistry
 import org.libreblock.data.registries.registries.synced.SyncedEntry
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.data.registries.shapes.ShapeRegistry
-import org.libreblock.data.registries.sound.SoundGroup
 import org.libreblock.data.registries.statistics.Statistic
 import org.libreblock.datafixer.enumeration.EntityDataTypesFixer
 import org.libreblock.datafixer.rls.BlockEntityFixer
@@ -130,8 +128,6 @@ class Registries(
 
     val entityAnimation: EnumRegistry<EntityAnimations> = EnumRegistry(values = EntityAnimations)
     val entityActions: EnumRegistry<EntityActionC2SP.EntityActions> = EnumRegistry(values = EntityActionC2SP.EntityActions)
-
-    val soundGroup: FakeEnumRegistry<SoundGroup> = FakeEnumRegistry(codec = SoundGroup)
 
     val blockState = BlockStateRegistry()
 
@@ -226,7 +222,6 @@ class Registries(
 
         worker += TreeTask(this::motif.i) { motif.updatePixlyzer(pixlyzerData["motives", "motif"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::soundEvent.i) { soundEvent.updatePixlyzer(pixlyzerData["sound_events"]?.toJsonObject(), version, null) }
-        worker += TreeTask(this::soundGroup.i, dependencies = arrayOf(this::soundEvent.i)) { soundGroup.update(pixlyzerData["sound_groups"]?.unsafeCast(), this) }
         worker += TreeTask(this::particleType.i) { particleType.updatePixlyzer(pixlyzerData["particles", "particle_type"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::material.i) { material.updatePixlyzer(pixlyzerData["materials"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::enchantment.i) { enchantment.updatePixlyzer(pixlyzerData["enchantments"]?.toJsonObject(), version, this) }
@@ -234,7 +229,7 @@ class Registries(
         worker += TreeTask(this::biome.i) { biome.updatePixlyzer(pixlyzerData["biomes"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::dimension.i) { dimension.updatePixlyzer(pixlyzerData["dimensions"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::fluid.i) { fluid.updatePixlyzer(pixlyzerData["fluids"]?.toJsonObject(), version, this) }
-        worker += TreeTask(this::block.i, dependencies = arrayOf(this::material.i, this::fluid.i, this::shape.i, this::soundGroup.i, this::particleType.i)) { block.updatePixlyzer(pixlyzerData["blocks"]?.toJsonObject(), version, this) }
+        worker += TreeTask(this::block.i, dependencies = arrayOf(this::material.i, this::fluid.i, this::shape.i, this::particleType.i)) { block.updatePixlyzer(pixlyzerData["blocks"]?.toJsonObject(), version, this) }
         worker += TreeTask(this::item.i, dependencies = arrayOf(this::material.i, this::block.i, this::entityType.i, this::fluid.i, this::statusEffect.i, this::soundEvent.i)) { item.updatePixlyzer(pixlyzerData["items"]?.toJsonObject(), version, this) }
 
         worker += TreeTask(this::blockEntityType.i, dependencies = arrayOf(this::block.i)) { blockEntityType.updatePixlyzer(pixlyzerData["block_entities"]?.toJsonObject(), version, this); org.libreblock.data.registries.blocks.entites.BlockEntityType.registerDefaults(blockEntityType) }

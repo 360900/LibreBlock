@@ -25,6 +25,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.ceil
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.min
@@ -41,9 +42,7 @@ object BlockDestroyedHandler : WorldEventHandler {
     }
 
     fun handleDestroy(session: PlaySession, position: BlockPosition, state: BlockState) {
-        state.block.soundGroup?.let { group ->
-            group.destroy?.let { session.world.audio?.play(it, position, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
-        }
+        BlockSoundSet.of(session.registries, state).destroy()?.let { session.world.audio?.play(it.sound, position, it.volume, it.pitch) }
 
         addBlockBreakParticles(session, position, state)
     }

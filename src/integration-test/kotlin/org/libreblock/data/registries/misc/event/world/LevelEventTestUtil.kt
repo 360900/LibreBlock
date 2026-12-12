@@ -133,6 +133,11 @@ object LevelEventTestUtil {
         return BlockState(block, mapOf(BlockProperties.VERTICAL_DIRECTION to VerticalDirections.DOWN), org.libreblock.data.registries.blocks.state.BlockStateFlags.of(block))
     }
 
+    /** Entries of the synchronized `minecraft:block_sound_set` registry (data/synced-registries 5.16). */
+    fun soundSets(session: PlaySession, vararg sets: Pair<String, Map<String, Any>>) {
+        session.registries.syncedData[minecraft("block_sound_set")] = sets.associate { (id, data) -> minecraft(id) to data }
+    }
+
     fun session(dimension: org.libreblock.data.registries.dimension.DimensionProperties? = null): PlaySession =
         org.libreblock.protocol.network.session.play.SessionTestUtil.createSession(1, dimension = dimension)
 

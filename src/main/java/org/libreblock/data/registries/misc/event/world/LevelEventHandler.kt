@@ -48,6 +48,7 @@ import org.libreblock.data.registries.particle.data.ShriekParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.positions.BlockPosition
@@ -514,10 +515,7 @@ object LevelEventHandler {
 
     private fun blockDestroyed(session: PlaySession, position: BlockPosition, data: Int, sound: Boolean) {
         val state = session.registries.blockState.getOrNull(data) ?: return
-        val group = state.block.soundGroup
-        if (sound) {
-            group?.destroy?.let { playSound(session, it, SoundCategories.BLOCK, position.center, (group.volume + 1.0f) / 2.0f, group.pitch * 0.8f) }
-        }
+        if (sound) BlockSoundSet.of(session.registries, state).destroy()?.let { playSound(session, it.sound, SoundCategories.BLOCK, position.center, it.volume, it.pitch) }
         destroyParticles(session, position, state)
     }
 
@@ -693,10 +691,7 @@ object LevelEventHandler {
     private fun blockBreakFaces(session: PlaySession, position: BlockPosition, data: Int, event: Int) {
         val state = session.world[position] ?: return
         val direction = Directions.VALUES[data.coerceIn(0, 5)]
-        val group = state.block.soundGroup
-        if (event == 2020) {
-            group?.hit?.let { playSound(session, it, SoundCategories.BLOCK, position.center, (group.volume + 1.0f) / 8.0f, group.pitch * 0.5f) }
-        }
+        if (event == 2020) BlockSoundSet.of(session.registries, state).hit()?.let { playSound(session, it.sound, SoundCategories.BLOCK, position.center, it.volume, it.pitch) }
         terrainFace(session, position, state, direction, true)
     }
 

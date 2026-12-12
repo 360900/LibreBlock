@@ -13,6 +13,8 @@
 
 package org.libreblock.data.registries.sound
 
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -43,6 +45,13 @@ data class BlockSoundSet(
 
         /** The set [id] names in the synchronized registry, or [EMPTY] when the registry has no such entry. */
         fun of(registries: Registries, id: ResourceLocation?) = of(id?.let { registries.syncedData[REGISTRY]?.get(it) } as? Map<*, *>)
+
+        /** The set of [state]: the sound set id its block gives for it (block/properties, Sound sets) in the synchronized registry. */
+        fun of(registries: Registries, state: BlockState): BlockSoundSet {
+            val manager = state.block.states as? PropertyStateManager
+            val names = manager?.let { state.properties.entries.associate { (property, value) -> property.name to it.name(property, value) } } ?: emptyMap()
+            return of(registries, state.block.base.sound[names])
+        }
 
         fun of(data: Map<*, *>?): BlockSoundSet {
             if (data == null) return EMPTY

@@ -13,7 +13,6 @@
 package org.libreblock.data.registries.blocks.types.pixlyzer
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactories
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
@@ -43,7 +42,7 @@ open class PixLyzerBlock(
     identifier: ResourceLocation,
     registries: Registries,
     data: Map<String, Any>,
-) : Block(identifier, BlockSettings(Versions.AUTOMATIC, soundGroup = data["sound_group"]?.toInt()?.let { registries.soundGroup[it] })), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, ToolRequirement, BlockWithItem<Item>, TintedBlock {
+) : Block(identifier, BlockSettings(Versions.AUTOMATIC)), RandomOffsetBlock, OutlinedBlock, ReplaceableBlock, WaterloggableBlock, CollidableBlock, ToolRequirement, BlockWithItem<Item>, TintedBlock {
     override val randomOffset get() = base.offset
     override var tintProvider: TintProvider? = null
     override val item: Item = unsafeNull()

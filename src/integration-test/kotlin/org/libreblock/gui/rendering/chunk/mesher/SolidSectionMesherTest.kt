@@ -388,7 +388,7 @@ class SolidSectionMesherTest {
         )
     }
 
-    fun block(index: Int = 0): Block = object : Block(libreblock("test$index"), BlockSettings(TestVersions.TEST, null, null)) {
+    fun block(index: Int = 0): Block = object : Block(libreblock("test$index"), BlockSettings(TestVersions.TEST, null)) {
     }
 
     fun TestQueue.fullOpaque(index: Int = 0): BlockState {
@@ -460,7 +460,7 @@ class SolidSectionMesherTest {
     }
 
     fun TestQueue.blockEntity(): BlockState {
-        val block = object : Block(libreblock("test2"), BlockSettings(TestVersions.TEST, null, null)), BlockWithEntity<BlockEntity> {
+        val block = object : Block(libreblock("test2"), BlockSettings(TestVersions.TEST, null)), BlockWithEntity<BlockEntity> {
             private inner class ABlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
 
                 override fun createRenderer(context: RenderContext) = object : BlockEntityRenderer {

@@ -31,6 +31,7 @@ import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -108,7 +109,7 @@ class Sniffer(session: PlaySession, entityType: EntityType, data: EntityData, po
         val data = blockData(below)
         val center = Vec3d(head.x + 0.5, head.y + 0.5 + (-0.65f), head.z + 0.5)
         repeat(30) { particle(EntityEffects.BLOCK, center, data = data) }
-        if (age % 10 == 0) below.block.soundGroup?.hit?.let { followingSound(it, 0.5f, 0.5f) }
+        if (age % 10 == 0) BlockSoundSet.of(session.registries, below).hitSound?.let { followingSound(it, 0.5f, 0.5f) }
     }
 
     /** Sniffer client tick (entity/mob-client-ticks 28). */
