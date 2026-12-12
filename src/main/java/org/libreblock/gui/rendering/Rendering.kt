@@ -19,6 +19,8 @@ import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.client.Client
 import org.libreblock.client.ShutdownWatchdog
+import org.libreblock.config.options.OptionKeys
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.RenderLoader.attachPlay
 import org.libreblock.gui.rendering.RenderLoader.loadBase
@@ -26,6 +28,7 @@ import org.libreblock.gui.rendering.RenderLoader.unloadPlay
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.events.WindowCloseEvent
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.modding.event.listener.EventListener
@@ -118,6 +121,7 @@ class Rendering(
             }
             contexts.set(context)
             current = context
+            KeybindContents.resolver = { name -> OptionKeys.BINDINGS[name]?.let { KeyDisplayNames.of(context, it) } }
             context.loadBase(latch)
             latch.dec()
             val loop = RenderLoop(context)

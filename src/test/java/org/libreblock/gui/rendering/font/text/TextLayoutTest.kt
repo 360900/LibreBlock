@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.VisualTextComponent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
@@ -171,6 +172,19 @@ class TextLayoutTest {
         assertEquals("x", ChatComponent.of("""{"score":{"name":"@p","objective":"o"},"extra":["x"]}""", translator = lang).message)
         assertEquals("foo.bar", ChatComponent.of("""{"keybind":"foo.bar"}""", translator = lang).message)
         assertEquals("Loading translations failed", ChatComponent.of("""{"keybind":"options.language.load_translations_failed"}""", translator = lang).message)
+    }
+
+    @Test
+    fun `keybind of a known key mapping shows its bound key`() {
+        val previous = KeybindContents.resolver
+        KeybindContents.resolver = { if (it == "key.jump") "Space" else null }
+        try {
+            val lang = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf("key.jump" to "Jump"))
+            assertEquals("Space", ChatComponent.of("""{"keybind":"key.jump"}""", translator = lang).message)
+            assertEquals("foo.bar", ChatComponent.of("""{"keybind":"foo.bar"}""", translator = lang).message)
+        } finally {
+            KeybindContents.resolver = previous
+        }
     }
 
     @Test

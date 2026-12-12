@@ -46,6 +46,7 @@ import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
+import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
@@ -61,7 +62,10 @@ import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.node.NodeTextInputElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -101,7 +105,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private val leaveBed = ButtonElement(guiRenderer, TextComponent("")) { leaveBed() }.apply { parent = this@ChatElement; size = Vec2f(200.0f, 20.0f) }
     private var tick = 0L
     private var mouse: Vec2f? = null
-    private var tooltip: Pair<ChatComponent, TextPopper>? = null
+    private var tooltip: Pair<Any, Popper>? = null
     private var hand = false
     private var restricted: ChatComponent? = null
     private var draft: String? = null
@@ -360,7 +364,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         }
         val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
         updateCursor(hovered, suggestion != null)
-        val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent)
+        val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent, ContainerGUIManager.advancedTooltips, session?.language)
         when {
             suggestion != null -> updateTooltip(input.suggestions.active?.tooltip, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
             tagTooltip != null -> updateTooltip(tagTooltip, TAG_TOOLTIP_WIDTH)
@@ -419,13 +423,18 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (hand) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
     }
 
-    private fun updateTooltip(text: ChatComponent?, width: Int = 0) {
-        if (text == tooltip?.first) return
+    /** Shows [content], a text or the item of a show_item event (statement 30), as the tooltip. */
+    private fun updateTooltip(content: Any?, width: Int = 0) {
+        if (content == tooltip?.first) return
         tooltip?.second?.hide()
         tooltip = null
         val mouse = mouse ?: return
-        text ?: return
-        tooltip = Pair(text, TextPopper(guiRenderer, mouse, text).apply { prefMaxSize = Vec2f(width.toFloat(), -1.0f); show() })
+        val popper = when (content) {
+            is ChatComponent -> TextPopper(guiRenderer, mouse, content).apply { prefMaxSize = Vec2f(width.toFloat(), -1.0f) }
+            is ItemHoverEvent -> ItemInfoPopper(guiRenderer, mouse, session?.let { content.stack(it) } ?: return, wrap = false)
+            else -> return
+        }
+        tooltip = Pair(content, popper.apply { show() })
     }
 
     /** The restricted prompt (ui/hud statement 64), chosen when the chat screen is laid out. */
@@ -529,7 +538,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun onCharPress(char: Int): Boolean {
-        input.onCharPress(if (char == '§'.code) '&'.code else char)
+        input.onCharPress(char)
         return true
     }
 

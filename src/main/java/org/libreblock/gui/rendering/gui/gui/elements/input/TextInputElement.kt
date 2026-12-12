@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.EditText
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.system.window.CursorShapes
@@ -193,66 +194,46 @@ open class TextInputElement(
         if (!editable) {
             return
         }
-        val insert = string.replace("\n", "").replace("\r", "").replace('§', '&')
+        val room = maxLength - _value.length + if (textElement.marked) textElement.markEndPosition - textElement.markStartPosition else 0
+        if (room <= 0) return
+        val insert = EditText.cut(EditText.filter(string), room)
         if (textElement.marked) {
             _value.delete(textElement.markStartPosition, textElement.markEndPosition)
             if (_pointer > textElement.markStartPosition) {
                 _pointer = textElement.markStartPosition
             }
         }
-        val appendLength = minOf(insert.length, maxLength - _value.length)
-        _value.insert(_pointer, insert.substring(0, appendLength))
-        _pointer += appendLength
+        _value.insert(_pointer, insert)
+        _pointer += insert.length
         textUpToDate = false
         onChange()
     }
 
     override fun onCharPress(char: Int): Boolean {
-        if (_value.length >= maxLength || !editable) {
+        if (_value.length >= maxLength || !editable || !EditText.allowed(char)) {
             return true
         }
         cursorTick = CURSOR_TICK_ON_ACTION
-        insert(char.toChar().toString())
+        insert(String(Character.toChars(char)))
         forceApply()
         return true
     }
 
-    private fun mark(mark: Boolean, right: Boolean, modify: Int) {
-        val marked = textElement.marked
-        if (mark) {
-            if (modify == 0) {
-                return
-            }
-            var start: Int = textElement.markStartPosition
-            var end: Int = textElement.markEndPosition
-            if (right) {
-                if (start == _pointer) {
-                    start += modify
-                } else {
-                    if (start < 0) {
-                        start = _pointer
-                        end = start
-                    }
-                    end += modify
-                }
-            } else {
-                if (end == _pointer) {
-                    end += modify
-                } else {
-                    if (start < 0) {
-                        end = _pointer
-                        start = end
-                    }
-                    start += modify
-                }
-            }
-            textElement.mark(start, end)
-            _pointer += modify
-            return
-        }
+    /** Moves the cursor, extending the selection from its anchor or collapsing it at the new cursor (ui/widgets statement 50). */
+    private fun moveTo(target: Int, extend: Boolean) {
+        val anchor = if (!textElement.marked) _pointer else if (textElement.markStartPosition == _pointer) textElement.markEndPosition else textElement.markStartPosition
+        _pointer = target.coerceIn(0, _value.length)
+        if (extend && anchor != _pointer) textElement.mark(anchor, _pointer) else textElement.unmark()
+    }
 
-        _pointer = if (marked) if (right) textElement.markEndPosition else textElement.markStartPosition else if (right) minOf(_value.length, _pointer + modify) else maxOf(0, _pointer + modify)
-        textElement.unmark()
+    private fun delete(target: Int) {
+        val start = minOf(target, _pointer).coerceAtLeast(0)
+        val end = maxOf(target, _pointer).coerceAtMost(_value.length)
+        if (start == end) return
+        _value.delete(start, end)
+        _pointer = start
+        textUpToDate = false
+        onChange()
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -274,74 +255,14 @@ open class TextInputElement(
                     insert("")
                 }
             }
-            KeyCodes.KEY_BACKSPACE -> {
-                if (_value.isEmpty() || !editable) {
-                    return true
-                }
-                if (textElement.marked) {
-                    insert("")
-                } else if (_pointer == 0) {
-                    return true
-                } else {
-                    val delete = if (controlDown) calculateWordPointer(false) else -1
-                    _value.delete(_pointer + delete, _pointer)
-                    _pointer += delete
-                    textUpToDate = false
-                    onChange()
-                }
+            KeyCodes.KEY_BACKSPACE, KeyCodes.KEY_DELETE -> {
+                if (_value.isEmpty() || !editable) return true
+                val right = key == KeyCodes.KEY_DELETE
+                if (textElement.marked) insert("") else delete(word(right, controlDown))
             }
-            KeyCodes.KEY_DELETE -> {
-                if (_value.isEmpty() || !editable) {
-                    return true
-                }
-                if (textElement.marked) {
-                    insert("")
-                } else if (_pointer == _value.length) {
-                    return true
-                } else {
-                    val delete = if (controlDown) calculateWordPointer(true) else 1
-                    _value.delete(_pointer, _pointer + delete)
-                    textUpToDate = false
-                    onChange()
-                }
-            }
-            KeyCodes.KEY_LEFT -> {
-                if (_pointer == 0) {
-                    if (!shiftDown) {
-                        textElement.unmark()
-                    }
-                    return true
-                }
-                val modify = if (controlDown) {
-                    calculateWordPointer(false)
-                } else {
-                    -1
-                }
-                mark(shiftDown, false, modify)
-            }
-            KeyCodes.KEY_RIGHT -> {
-                if (_pointer == _value.length) {
-                    if (!shiftDown && _pointer == _value.length) {
-                        textElement.unmark()
-                    }
-                    return true
-                }
-                val modify = if (controlDown) {
-                    calculateWordPointer(true)
-                } else {
-                    1
-                }
-
-                mark(shiftDown, true, modify)
-            }
-            KeyCodes.KEY_HOME -> {
-                textElement.unmark()
-                _pointer = 0
-            }
-            KeyCodes.KEY_END -> {
-                textElement.unmark()
-                _pointer = value.length
-            }
+            KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> moveTo(word(key == KeyCodes.KEY_RIGHT, controlDown), shiftDown)
+            KeyCodes.KEY_HOME -> moveTo(0, shiftDown)
+            KeyCodes.KEY_END -> moveTo(_value.length, shiftDown)
             KeyCodes.KEY_A -> {
                 if (!controlDown || shiftDown || guiRenderer.isKeyDown(ModifierKeys.ALT)) return true
                 textElement.mark(0, _value.length)
@@ -396,21 +317,14 @@ open class TextInputElement(
         forceSilentApply()
     }
 
-    private fun calculateWordPointer(right: Boolean): Int {
-        var modify = if (right) 1 else -1
-        while (_pointer + modify in 1 until _value.length) {
-            val char = _value[_pointer + modify]
-            if (char in WORD_SEPARATORS) {
-                break
-            }
-            if (right) {
-                modify++
-            } else {
-                modify--
-            }
+    /** The index one code point or, with [word], one word (ui/widgets statement 51) to the left or [right] of the cursor. */
+    private fun word(right: Boolean, word: Boolean): Int {
+        val text = _value.toString()
+        return when {
+            word && right -> EditText.nextWord(text, _pointer)
+            word -> EditText.previousWord(text, _pointer)
+            else -> EditText.offsetByCodePoints(text, _pointer, if (right) 1 else -1)
         }
-
-        return modify
     }
 
     override fun onOpen() {
@@ -423,6 +337,5 @@ open class TextInputElement(
 
     companion object {
         private const val CURSOR_TICK_ON_ACTION = 10
-        private val WORD_SEPARATORS = charArrayOf(' ', ',', ';', '-', '\'', '`', '"', '“', '„', '.', '&', '@', '^', '/', '\\', '…', '*', '⁂', '=', '?', '!', '‽', '¡', '¿', '⸮', '#', '№', '%', '‰', '‱', '°', '⌀', '+', '−', '×', '÷', '~', '±', '∓', '–', '⁀', '|', '¦', '‖', '•', '·', '©', '©', '℗', '®', '‘', '’', '“', '”', '"', '"', '‹', '›', '«', '»', '(', ')', '[', ']', '{', '}', '⟨', '⟩', '”', '〃', '†', '‡', '❧', '☞', '◊', '¶', '⸿', '፠', '๛', '※', '§')
     }
 }

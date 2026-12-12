@@ -56,7 +56,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 this += PlaceholderUtil.format(template, style, restricted, budget, *json["with"]?.let { arguments(it, translator, restricted) } ?: emptyArray())
             }
 
-            "keybind" -> this += PlaceholderUtil.format(json["keybind"].toString().let { translator?.template(it.toResourceLocation()) ?: it }, style, restricted, budget)
+            "keybind" -> this += PlaceholderUtil.format(KeybindContents.display(json["keybind"].toString(), translator), style, restricted, budget)
             "selector" -> this += ChatComponent.plain(json["selector"].toString(), style, restricted, budget)
             "object" -> objectSprite(json)?.let { sprite ->
                 if (!budget.take()) return@let

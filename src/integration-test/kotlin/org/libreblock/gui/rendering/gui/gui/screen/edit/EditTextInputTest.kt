@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.testng.Assert.assertEquals
@@ -25,6 +26,28 @@ class EditTextInputTest {
         EditTextInput(GuiRenderTestUtil.create(), value, maxLength, TextRenderProperties(shadow = false), filter = filter, accept = accept) {
         fun paste(text: String) = insert(text)
         fun type(text: String) = text.forEach { onCharPress(it.code) }
+    }
+
+    private class Page(value: String) : EditTextInput(GuiRenderTestUtil.create(), value, EditScreenSpec.PAGE_LENGTH, TextRenderProperties(shadow = false), multiline = true) {
+        val lines get() = textElement.info.lines.map { it.text.message }
+        val caret get() = cursorOffset
+
+        fun moveTo(pointer: Int) {
+            _pointer = pointer
+            forceSilentApply()
+        }
+    }
+
+    fun `book page wraps at spaces and places the cursor on the wrapped line`() {
+        val page = Page("kk kk kk kk")
+        page.prefMaxSize = Vec2f(12.0f, -1.0f)
+        page.forceSilentApply()
+        assertEquals(page.lines, listOf("kk", "kk", "kk", "kk"))
+        val line = TextRenderProperties(shadow = false).lineHeight
+        page.moveTo(4)
+        assertEquals(page.caret.y, line)
+        page.moveTo(3)
+        assertEquals(page.caret, Vec2f(0.0f, line))
     }
 
     fun `book title is cut to fifteen units`() {

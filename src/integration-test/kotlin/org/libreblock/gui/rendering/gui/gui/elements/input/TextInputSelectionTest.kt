@@ -64,6 +64,54 @@ class TextInputSelectionTest {
         assertEquals(parent.changes, 1)
     }
 
+    fun `control arrows move by space separated words`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_CONTROL)
+        val box = Box(renderer, "hello world foo", Parent(renderer))
+        box._pointer = 0
+        box.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+        assertEquals(box._pointer, 6)
+        box._pointer = 12
+        box.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(box._pointer, 6)
+        val punctuation = Box(renderer, "a.b-c d", Parent(renderer))
+        punctuation._pointer = 0
+        punctuation.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+        assertEquals(punctuation._pointer, 6)
+        punctuation.onKey(KeyCodes.KEY_BACKSPACE, KeyChangeTypes.PRESS)
+        assertEquals(punctuation.value, "d")
+    }
+
+    fun `arrows without shift collapse the selection at the moved cursor`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_SHIFT)
+        val box = Box(renderer, "hello", Parent(renderer))
+        box.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        box.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(box.mark, Pair(3, 5))
+        box.onKey(KeyCodes.KEY_HOME, KeyChangeTypes.PRESS)
+        assertEquals(box.mark, Pair(0, 5))
+        val plain = renderer()
+        val other = Box(plain, "hello", Parent(plain))
+        other._pointer = 3
+        other.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+        other.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(other._pointer, 2)
+        assertEquals(other.mark, Pair(-1, -1))
+    }
+
+    fun `section signs and control characters are refused, code points stay whole`() {
+        val renderer = renderer()
+        val box = Box(renderer, "", Parent(renderer))
+        box.onCharPress('§'.code)
+        box.insert("a§b\tc\n")
+        assertEquals(box.value, "abc")
+        box.onCharPress(0x1F600)
+        assertEquals(box.value, "abc😀")
+        box.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(box._pointer, 3)
+        box.onKey(KeyCodes.KEY_DELETE, KeyChangeTypes.PRESS)
+        assertEquals(box.value, "abc")
+    }
+
     fun `a without control selects nothing`() {
         val renderer = renderer()
         val box = Box(renderer, "hello", Parent(renderer))

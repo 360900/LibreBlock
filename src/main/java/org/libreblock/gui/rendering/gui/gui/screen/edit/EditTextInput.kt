@@ -49,19 +49,11 @@ open class EditTextInput(
 
     init {
         cursor.color = properties.fallbackColor
+        if (multiline) textElement.properties = textElement.properties.copy(wordWrap = true)
     }
 
     val selectionStart get() = if (textElement.marked) textElement.markStartPosition else _pointer
     val selectionEnd get() = if (textElement.marked) textElement.markEndPosition else _pointer
-
-    private fun wrappedText(content: String): TextElement {
-        val element = TextElement(guiRenderer, TextComponent(content), background = null, properties = textElement.properties, parent = this)
-        if (multiline && prefMaxSize.x > 0.0f) {
-            element.ignoreDisplaySize = true
-            element.prefMaxSize = Vec2f(prefMaxSize.x, -1.0f)
-        }
-        return element
-    }
 
     private fun visualRanges(text: String): List<IntRange> {
         if (text.isEmpty()) return listOf(0..0)
@@ -75,11 +67,13 @@ open class EditTextInput(
             val end = (pos + len).coerceAtMost(text.length)
             result += start..end
             pos = end
-            if (pos < text.length && text[pos] == '\n') pos++
+            if (pos < text.length && (text[pos] == '\n' || text[pos] == ' ')) pos++
         }
         if (text.endsWith('\n')) result += text.length..text.length
         return result
     }
+
+    private fun lineWidth(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false)).size.x
 
     private fun lineOf(ranges: List<IntRange>, pointer: Int): Int {
         for (i in ranges.indices) {
@@ -97,19 +91,11 @@ open class EditTextInput(
         if (multiline) {
             val text = value
             val ptr = _pointer.coerceIn(0, text.length)
-            val pre = text.substring(0, ptr)
-            cursorOffset = if (pre.isEmpty()) {
-                Vec2f.EMPTY
-            } else if (pre.endsWith('\n')) {
-                val preEl = wrappedText(pre)
-                Vec2f(0.0f, preEl.info.lines.size * textElement.properties.lineHeight)
-            } else {
-                val preEl = wrappedText(pre)
-                val lastWidth = preEl.info.lines.lastOrNull()?.width ?: 0.0f
-                val lineIdx = (preEl.info.lines.size - 1).coerceAtLeast(0)
-                Vec2f(lastWidth, lineIdx * textElement.properties.lineHeight)
-            }
-            val totalLines = visualRanges(text).size
+            val ranges = visualRanges(text)
+            val line = lineOf(ranges, ptr)
+            val start = ranges[line].first.coerceAtMost(ptr)
+            cursorOffset = Vec2f(lineWidth(text.substring(start, ptr)), line * textElement.properties.lineHeight)
+            val totalLines = ranges.size
             scrollLine = EditScreenSpec.scrollOffset(scrollLine, totalLines, visibleLines)
         }
     }
@@ -229,8 +215,7 @@ open class EditTextInput(
         val range = ranges[targetLine]
         var best = range.first
         for (i in range.first..range.last) {
-            val width = TextElement(guiRenderer, TextComponent(text.substring(range.first, i)), background = null, properties = textElement.properties).size.x
-            if (width <= targetX) best = i else break
+            if (lineWidth(text.substring(range.first, i)) <= targetX) best = i else break
         }
         moveCursor(best, select)
     }

@@ -15,10 +15,12 @@
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
 import org.libreblock.commands.CommandCheck
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.HoverEvent
+import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 import kotlin.math.floor
@@ -46,8 +48,13 @@ object ChatLayout {
     /** Page Up and Page Down scroll by lines per page minus 1 (statement 25). */
     fun pageStep(perPage: Int) = perPage - 1
 
-    /** Only show_text has a tooltip; show_entity needs advanced tooltips, which the client does not have (statement 30). */
-    fun hoverTooltip(event: HoverEvent?): ChatComponent? = (event as? TextHoverEvent)?.text
+    /** The tooltip of [event] (statement 30): show_text its text, show_entity its lines only with [advanced] tooltips, show_item the event itself, shown as an item tooltip. */
+    fun hoverTooltip(event: HoverEvent?, advanced: Boolean, translator: Translator?): Any? = when (event) {
+        is TextHoverEvent -> event.text
+        is EntityHoverEvent -> if (advanced) event.tooltip(translator) else null
+        is ItemHoverEvent -> event
+        else -> null
+    }
 
     /** A left click on [style] (statement 32): with Shift only the insertion acts and the click is not consumed; otherwise the click event runs and consumes it. */
     fun click(style: TextComponent?, shift: Boolean) = if (shift) Click(style?.insertion, null) else Click(null, style?.clickEvent)

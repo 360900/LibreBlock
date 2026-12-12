@@ -25,6 +25,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
+import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.chat.ChatHistory
@@ -36,6 +37,7 @@ import java.util.*
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Test vectors of spec ui/chat for wrapping, storage, drawing and the chat screen. */
@@ -146,8 +148,14 @@ class ChatWrapperTest {
     fun `tooltips`() {
         assertEquals(200, ChatLayout.tooltipWidth(300))
         assertEquals(240, ChatLayout.tooltipWidth(480))
-        assertEquals("hover", ChatLayout.hoverTooltip(TextHoverEvent("hover"))?.message)
-        assertNull(ChatLayout.hoverTooltip(EntityHoverEvent(UUID(0, 1), "minecraft:pig".toResourceLocation(), TextComponent("Pig"))))
+        assertEquals("hover", (ChatLayout.hoverTooltip(TextHoverEvent("hover"), false, null) as ChatComponent).message)
+        val entity = EntityHoverEvent(UUID(0, 1), "minecraft:pig".toResourceLocation(), TextComponent("Pig"))
+        assertNull(ChatLayout.hoverTooltip(entity, false, null))
+        val lines = (ChatLayout.hoverTooltip(entity, true, null) as ChatComponent).message.lines()
+        assertEquals(listOf("Pig", "00000000-0000-0000-0000-000000000001"), listOf(lines.first(), lines.last()))
+        assertEquals(3, lines.size)
+        val item = ItemHoverEvent(mapOf("id" to "minecraft:diamond_sword", "count" to 1))
+        assertSame(item, ChatLayout.hoverTooltip(item, false, null))
     }
 
     @Test

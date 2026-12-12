@@ -36,6 +36,7 @@ class ItemInfoPopper(
     position: Vec2f,
     val stack: ItemStack,
     val lines: List<ChatComponent>? = null,
+    val wrap: Boolean = true,
 ) : MouseTrackedPopper(guiRenderer, position) {
     private val textElement = TextElement(guiRenderer, "", background = null, parent = this)
     override val tooltipSprites get() = ContainerTooltips.styleSprites(context.requireSession(), stack)
@@ -71,7 +72,7 @@ class ItemInfoPopper(
             if (index > 0) text += "\n"
             text += line
         }
-        textElement.prefMaxSize = if (ItemTooltipGenerator.shouldSplitLines(stack, session.registries)) Vec2f(170.0f, -1.0f) else Vec2f(-1.0f, -1.0f)
+        textElement.prefMaxSize = if (wrap && ItemTooltipGenerator.shouldSplitLines(stack, session.registries)) Vec2f(170.0f, -1.0f) else Vec2f(-1.0f, -1.0f)
         textElement._chatComponent = text
         textElement.forceSilentApply()
         recalculateSize()
