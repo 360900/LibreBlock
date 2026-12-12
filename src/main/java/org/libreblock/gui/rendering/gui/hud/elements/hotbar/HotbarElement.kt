@@ -104,7 +104,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             locator = !session.waypoints.empty,
             jump = vehicle != null,
             experience = player.gamemode.survival,
-            jumping = player.physics().jumpRidingScale > 0.0f,
+            jumping = HudSpec.jumpActive(player.physics().jumpRidingScale, vehicle?.jumpCooldown ?: 0),
             experienceRecent = HudSpec.experienceRecent(player.experienceDisplayStart, player.age),
         )
         if (choice != bar) bar = choice
@@ -265,8 +265,12 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
             HudSpec.ContextualBar.JUMP -> {
                 canvas.sprite("hud/jump_bar_background", x, y, 182, 5)
-                val progress = HudSpec.barProgressWidth(player.physics().jumpRidingScale)
-                if (progress > 0) canvas.sprite("hud/jump_bar_progress", 182, 5, 0, 0, x, y, progress, 5)
+                val physics = player.physics()
+                val progress = HudSpec.jumpProgress(physics.jumpRidingScale, physics.jumpableVehicle?.jumpCooldown ?: 0)
+                when {
+                    progress == null -> canvas.sprite("hud/jump_bar_cooldown", x, y, 182, 5)
+                    progress > 0 -> canvas.sprite("hud/jump_bar_progress", 182, 5, 0, 0, x, y, progress, 5)
+                }
             }
 
             HudSpec.ContextualBar.LOCATOR -> canvas.sprite("hud/locator_bar_background", x, y, 182, 5)

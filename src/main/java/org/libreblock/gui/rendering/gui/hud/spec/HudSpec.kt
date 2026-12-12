@@ -378,6 +378,12 @@ object HudSpec {
         else -> ContextualBar.EMPTY
     }
 
+    /** Statement 37: a jumpable vehicle takes the bar from the locator while a jump charges or the vehicle cools down. */
+    fun jumpActive(scale: Float, cooldown: Int) = scale > 0.0f || cooldown > 0
+
+    /** Statement 41: the jump bar foreground, null for the cooldown sprite, otherwise the progress width. */
+    fun jumpProgress(scale: Float, cooldown: Int): Int? = if (cooldown > 0) null else barProgressWidth(scale)
+
     /** The experience display start of a newly created local player (world/waypoints statement 18). */
     const val EXPERIENCE_UNSET = Int.MIN_VALUE
 

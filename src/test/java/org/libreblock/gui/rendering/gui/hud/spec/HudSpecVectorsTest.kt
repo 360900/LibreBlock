@@ -73,6 +73,16 @@ class HudSpecVectorsTest {
     }
 
     @Test
+    fun `jump bar cooldown`() {
+        assertEquals(HudSpec.ContextualBar.JUMP, HudSpec.contextualBar(true, true, true, HudSpec.jumpActive(0.0f, 3), false))
+        assertEquals(HudSpec.ContextualBar.LOCATOR, HudSpec.contextualBar(true, true, true, HudSpec.jumpActive(0.0f, 0), false))
+        assertEquals(HudSpec.ContextualBar.JUMP, HudSpec.contextualBar(true, true, true, HudSpec.jumpActive(0.5f, 0), false))
+        assertEquals(91, HudSpec.jumpProgress(0.5f, 0))
+        assertEquals(0, HudSpec.jumpProgress(0.0f, 0))
+        assertEquals(null, HudSpec.jumpProgress(0.5f, 1))
+    }
+
+    @Test
     fun `azimuth locator dot and horizon arrows`() {
         val angle = HudSpec.azimuthAngle((PI / 2).toFloat())
         assertEquals(90.0f, angle, 0.001f)

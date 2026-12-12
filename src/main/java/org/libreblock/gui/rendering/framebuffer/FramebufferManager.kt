@@ -37,6 +37,9 @@ class FramebufferManager(
     private var menu: Framebuffer? = null
     private var blurred = false
 
+    /** Drawn once this frame onto the composited world, below the gui layer, so it can blend with the scene (ui/hud statement 2b). */
+    var overWorld: (() -> Unit)? = null
+
 
     fun init() {
         if (context.session != null) initWorld()
@@ -105,7 +108,10 @@ class FramebufferManager(
         }
         context.system.framebuffer = menu
         post.copyScreen(menu)
-        if (world) this.world.composite()
+        if (world) {
+            this.world.composite()
+            drawOverWorld()
+        }
         gui.composite()
         post.blur(menu)
         gui.bind()
@@ -125,11 +131,22 @@ class FramebufferManager(
                 gui.mesh.draw()
             }
 
-            context.session != null && worldInitialized -> world.draw()
+            context.session != null && worldInitialized -> {
+                world.draw()
+                drawOverWorld()
+            }
+
             else -> post.clear()
         }
         gui.draw()
         blurred = false
+        overWorld = null
         world.endFrame()
+    }
+
+    private fun drawOverWorld() {
+        val draw = overWorld ?: return
+        overWorld = null
+        draw()
     }
 }

@@ -64,10 +64,17 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
 
         if (state?.crosshair3d == true) {
             guiRenderer.setup()
+            mesh.draw()
         } else {
-            context.system.reset(blending = true, sourceRGB = BlendingFunctions.ONE_MINUS_DESTINATION_COLOR, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR)
-            guiRenderer.shader.use()
+            context.framebuffer.overWorld = ::drawInverted
         }
+    }
+
+    /** The inverting blend of ui/hud statement 2b needs the scene as destination, which the transparent gui layer is not. */
+    private fun drawInverted() {
+        val mesh = mesh ?: return
+        context.system.reset(depthTest = false, blending = true, sourceRGB = BlendingFunctions.ONE_MINUS_DESTINATION_COLOR, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
+        guiRenderer.shader.use()
         mesh.draw()
     }
 
