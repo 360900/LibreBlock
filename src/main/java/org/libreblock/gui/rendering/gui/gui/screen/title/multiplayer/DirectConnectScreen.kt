@@ -17,6 +17,7 @@ import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -54,6 +55,7 @@ class DirectConnectScreen(
     override fun onClose() {
         super.onClose()
         profile.lastServer = address.value
+        GameOptionsManager.save()
     }
 
     override fun tick() {

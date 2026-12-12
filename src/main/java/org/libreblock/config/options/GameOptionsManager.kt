@@ -17,13 +17,16 @@ package org.libreblock.config.options
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import de.bixilon.kutil.observer.list.ListObserver.Companion.observeList
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.terminal.RunConfiguration
@@ -31,6 +34,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import kotlin.reflect.KMutableProperty0
+import kotlin.reflect.KProperty0
 
 /** Owns the client's `options.txt` and keeps the client profiles in step with it. */
 object GameOptionsManager : ObserverOwner {
@@ -44,26 +48,31 @@ object GameOptionsManager : ObserverOwner {
     /** Called after each save, for the client information broadcast. */
     private var onSave: () -> Unit = {}
 
-    private val bindings = ArrayList<Binding<*, *>>()
+    private val bindings = ArrayList<Binding>()
     private var syncing = false
     private var profiles: SelectedProfiles? = null
 
-    private class Binding<T, P>(val option: GameOption<T>, val property: KMutableProperty0<P>, val toProfile: (T) -> P, val fromProfile: (P) -> T) {
-        fun push() = property.set(toProfile(option.value))
-        fun pull(value: P) {
-            syncing = true
-            try {
-                option.set(fromProfile(value))
-            } finally {
-                syncing = false
-            }
+    private class Binding(val option: GameOption<*>, val push: () -> Unit)
+
+    private fun <T> pull(option: GameOption<T>, value: T) {
+        if (syncing) return
+        syncing = true
+        try {
+            option.set(value)
+        } finally {
+            syncing = false
         }
     }
 
     private fun <T, P> bind(option: GameOption<T>, property: KMutableProperty0<P>, toProfile: (T) -> P, fromProfile: (P) -> T) {
-        val binding = Binding(option, property, toProfile, fromProfile)
-        bindings += binding
-        property.observe(this) { if (!syncing) binding.pull(it) }
+        bindings += Binding(option) { property.set(toProfile(option.value)) }
+        property.observe(this) { pull(option, fromProfile(it)) }
+    }
+
+    /** The pack lists of data/resource-packs rule 23: the profile list the pack repository works on holds the option's ids. */
+    private fun bind(option: GameOption<List<String>>, property: KProperty0<MutableList<String>>) {
+        bindings += Binding(option) { property.get().let { if (it != option.value) { it.clear(); it += option.value } } }
+        property.observeList(this) { pull(option, property.get().toList()) }
     }
 
     private fun <T> bind(option: GameOption<T>, property: KMutableProperty0<T>) = bind(option, property, { it }, { it })
@@ -97,6 +106,8 @@ object GameOptionsManager : ObserverOwner {
             bind(menuBackgroundBlurriness, gui::menuBackgroundBlur)
             bind(fov, rendering.camera::fov, { it.toFloat() }, { it.toInt() })
             bindFloat(fovEffectScale, rendering.camera::fovEffects)
+            bindFloat(screenEffectScale, rendering.camera::screenEffects)
+            bindFloat(damageTiltStrength, rendering.camera.shaking::damageTilt)
             bindFloat(darknessEffectScale, rendering.light::darknessScale)
             bindFloat(gamma, rendering.light::gamma)
             bind(guiScale, gui::scale, { it.toFloat() }, { it.toInt() })
@@ -114,6 +125,7 @@ object GameOptionsManager : ObserverOwner {
             bind(highContrastBlockOutline, profiles.block.outline::highContrast)
             bindFloat(panoramaScrollSpeed, gui.accessibility::panoramaSpeed)
             bind(hideSplashTexts, gui.accessibility::hideSplashTexts)
+            bind(darkMojangStudiosBackground, gui.accessibility::monochromeLogo)
             bind(narratorHotkey, gui.accessibility::narratorHotkey)
             bind(joinedFirstServer, gui.accessibility::joinedFirstServer)
             bind(particles, profiles.particle::status, { SettingsC2SP.ParticleStatuses.VALUES[it] }, { it.ordinal })
@@ -127,6 +139,7 @@ object GameOptionsManager : ObserverOwner {
             bind(hideLightningFlashes, rendering.sky::hideLightningFlash)
             bind(bobView, rendering.camera.shaking::walking)
             bind(showSubtitles, gui.hud::subtitles)
+            bind(reducedDebugInfo, gui.hud::reducedDebugInfo)
             bind(showAutosaveIndicator, gui.hud::autosaveIndicator)
             bind(attackIndicator, gui.hud::attackIndicator, { HudC.AttackIndicators.VALUES[it] }, { it.ordinal })
             bindFloat(notificationDisplayTime, gui.hud::notificationDisplayTime)
@@ -134,6 +147,11 @@ object GameOptionsManager : ObserverOwner {
             bind(chatColors, chat::chatColors)
             bind(chatLinks, chat::webLinks)
             bind(chatLinksPrompt, chat::promptLinks)
+            bind(chatDelay, chat::delay)
+            bind(narrator, chat::narrator, { NarratorModes.byId(it) }, { it.ordinal })
+            bind(hideMatchedNames, chat::hideMatchedNames)
+            bind(onlyShowSecureChat, chat::onlyShowSecureChat)
+            bind(saveChatDrafts, chat::saveDrafts)
             bindFloat(chatOpacity, chat::opacity)
             bindFloat(chatLineSpacing, chat::lineSpacing)
             bindFloat(textBackgroundOpacity, chat::textBackgroundOpacity)
@@ -154,6 +172,7 @@ object GameOptionsManager : ObserverOwner {
             bind(pauseOnLostFocus, profiles.controls::pauseOnLostFocus)
             bind(autoJump, profiles.controls::autoJump)
             bind(sprintWindow, profiles.controls::sprintWindow)
+            bind(rotateWithMinecart, profiles.controls::rotateWithMinecart)
             bind(operatorItemsTab, profiles.controls.interaction::operatorItemsTab)
             bind(allowCursorChanges, gui::allowCursorChanges)
             bind(advancedItemTooltips, gui.hud::advancedItemTooltips)
@@ -162,6 +181,17 @@ object GameOptionsManager : ObserverOwner {
             bind(allowServerListing, session::playerListing)
             bind(lang, profiles.eros.general::language, { it }, { it.lowercase() })
             bind(useNativeTransport, profiles.other::nativeNetwork)
+            val servers = profiles.eros.server.list
+            bind(lastServer, servers::lastServer)
+            bind(hideServerAddress, servers::hideServerAddress)
+            bind(skipMultiplayerWarning, servers::skipMultiplayerWarning)
+            val assets = profiles.resources.assets
+            bind(resourcePacks, assets::selectedPacks)
+            bind(incompatibleResourcePacks, assets::incompatiblePacks)
+            bind(highContrast, assets::highContrast)
+            bind(directionalAudio, profiles.audio::directional)
+            bind(soundDevice, profiles.audio::device)
+            bind(musicFrequency, profiles.audio::musicFrequency, { MusicFrequencies.valueOf(it) }, { it.name })
             for (category in SoundCategories.VALUES) {
                 bindFloat(sounds[category.name.lowercase()] ?: continue, when (category) {
                     SoundCategories.MASTER -> profiles.audio.volume::master
@@ -198,7 +228,7 @@ object GameOptionsManager : ObserverOwner {
         }
     }
 
-    private fun push(binding: Binding<*, *>) {
+    private fun push(binding: Binding) {
         try {
             binding.push()
         } catch (exception: Exception) {

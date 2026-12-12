@@ -191,7 +191,7 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
     protected open val defaultBlock: BlockState? get() = null
 
     companion object {
-        private val MINECART_IMPROVEMENTS = minecraft("minecart_improvements")
+        val MINECART_IMPROVEMENTS = minecraft("minecart_improvements")
         const val TRACK_TICKS = 3
         const val MAX_KNOWN_SPEED = 0.4
         private val SHAKING_POWER_DATA = EntityDataField("MINECART_HURT")

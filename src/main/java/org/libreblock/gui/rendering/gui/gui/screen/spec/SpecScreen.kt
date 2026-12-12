@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -60,6 +61,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
             field = value
             value?.onFocusChange(true)
         }
+    private var capturing: Element? = null
     private var laidOut = Pair(-1, -1)
     private var opened = false
 
@@ -169,10 +171,19 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         return null
     }
 
+    /** The widget holding the pointer since its press and its top-left corner: a dragged slider or scrollbar follows the pointer beyond its bounds (ui/widgets statement 39). */
+    private fun capturing(): Pair<MouseCapturing, Vec2f>? {
+        val entry = placed.find { it.element === capturing } ?: return null
+        val element = entry.element as? MouseCapturing ?: return null
+        return if (element.isCapturingMouse) Pair(element, Vec2f(entry.x, entry.y)) else null
+    }
+
     /** A click focuses the clicked widget after its action ran (spec ui/gaps A8). */
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        capturing()?.let { (element, origin) -> if (element.onMouseActionOutside(position - origin, button, action)) return true }
         val pair = getAt(position)
         pair?.first?.onMouseAction(pair.second, button, action, count)
+        capturing = pair?.first
         if (action == MouseActions.PRESS) focused = pair?.first?.takeIf { it.canFocus && placed.any { entry -> entry.element === it } }
         return true
     }
@@ -185,6 +196,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     /** Hover follows the pointer only in mouse mode; in keyboard modes the highlight stays on the focused widget (ui/widgets statements 7 and 8). */
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        capturing()?.let { (element, origin) -> element.onMouseMoveOutside(position - origin); return true }
         if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseMove(position, absolute)
         return true
     }

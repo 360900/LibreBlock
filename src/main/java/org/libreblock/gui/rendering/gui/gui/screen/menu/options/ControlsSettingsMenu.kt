@@ -14,9 +14,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
-import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -28,11 +25,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /**
  * The Controls screen (spec ui/screens statement 43, ui/controls statement 80): Mouse Settings and Key Binds open new child screens that return here (spec ui/gaps A3);
- * in keyboard mode the Mouse Settings button takes initial focus (spec ui/gaps A6).
+ * in keyboard mode the Mouse Settings button takes initial focus (spec ui/gaps A6). Control Click as Right Click (Mac) is left out until the client emulates that click.
  */
 class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "controls.title")) {
     private val controls = guiRenderer.context.environment.profiles.controls
-    private val options get() = GameOptionsManager.options
     val mouseSettings = ButtonElement(guiRenderer, TextComponent(tr("options.mouse_settings").message + "...")) { guiRenderer.gui.push(MouseSettingsMenu(guiRenderer)) }
     val keyBinds = ButtonElement(guiRenderer, TextComponent(tr("controls.keybinds").message + "...")) { guiRenderer.gui.push(KeyBindsScreen(guiRenderer)) }
 
@@ -48,10 +44,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
             toggle(tr("options.autoJump").message, { controls.autoJump }) { controls.autoJump = it },
             intSlider(sprintWindow, 0, 10, controls.sprintWindow, { if (it == 0) OptionsSpec.off(sprintWindow) else OptionsSpec.generic(sprintWindow, it) }) { controls.sprintWindow = it },
             toggle(tr("options.quitShortcuts").message, { options.quitShortcuts.value }) { options.quitShortcuts.set(it) },
-            *listOfNotNull(
-                if (PlatformInfo.OS == OSTypes.MAC) toggle(tr("options.ctrlClickEmulatesRightClick").message, { options.ctrlClickEmulatesRightClick.value }) { options.ctrlClickEmulatesRightClick.set(it) } else null,
-                toggle(tr("options.operatorItemsTab").message, { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
-            ).toTypedArray(),
+            toggle(tr("options.operatorItemsTab").message, { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
         )
     }
 

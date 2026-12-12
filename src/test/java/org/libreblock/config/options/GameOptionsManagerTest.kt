@@ -17,7 +17,10 @@ package org.libreblock.config.options
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.pack.PackOptions
+import org.libreblock.assets.pack.PackRepository
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.audio.AudioProfile
@@ -26,12 +29,14 @@ import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.config.profile.profiles.entity.EntityProfile
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.config.profile.profiles.gui.GUIProfile
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
+import org.libreblock.data.world.audio.MusicFrequencies
 import java.util.*
 
 /** The video options of ui/options-video drive the profile values the renderer reads. */
@@ -98,6 +103,78 @@ class GameOptionsManagerTest {
         assertFalse(profiles.gui.chat.promptLinks)
         profiles.gui.chat.webLinks = true
         assertEquals(true, options.chatLinks.value)
+    }
+
+    @Test
+    fun `accessibility effect options reach the camera and the loading overlay`() {
+        val options = attach("damageTiltStrength:0.25", "screenEffectScale:0.5", "darkMojangStudiosBackground:true", "rotateWithMinecart:true")
+        assertEquals(0.25f, profiles.rendering.camera.shaking.damageTilt)
+        assertEquals(0.5f, profiles.rendering.camera.screenEffects)
+        assertTrue(profiles.gui.accessibility.monochromeLogo)
+        assertTrue(profiles.controls.rotateWithMinecart)
+        options.damageTiltStrength.set(0.0)
+        options.screenEffectScale.set(1.0)
+        options.darkMojangStudiosBackground.set(false)
+        assertEquals(0.0f, profiles.rendering.camera.shaking.damageTilt)
+        assertEquals(1.0f, profiles.rendering.camera.screenEffects)
+        assertFalse(profiles.gui.accessibility.monochromeLogo)
+        assertEquals(listOf("darkMojangStudiosBackground:false", "damageTiltStrength:0.0"), options.lines().filter { it.startsWith("darkMojangStudiosBackground:") || it.startsWith("damageTiltStrength:") })
+    }
+
+    @Test
+    fun `chat options reach the chat`() {
+        val options = attach("chatDelay:1.55", "narrator:6", "hideMatchedNames:false", "onlyShowSecureChat:true", "saveChatDrafts:true", "reducedDebugInfo:true")
+        assertEquals(1.5, profiles.gui.chat.delay)
+        assertEquals(NarratorModes.CHAT, profiles.gui.chat.narrator)
+        assertFalse(profiles.gui.chat.hideMatchedNames)
+        assertTrue(profiles.gui.chat.onlyShowSecureChat)
+        assertTrue(profiles.gui.chat.saveDrafts)
+        assertTrue(profiles.gui.hud.reducedDebugInfo)
+        profiles.gui.chat.narrator = NarratorModes.SYSTEM
+        profiles.gui.chat.delay = 0.0
+        assertEquals(3, options.narrator.value)
+        assertEquals(0.0, options.chatDelay.value)
+    }
+
+    @Test
+    fun `sound options reach the sound engine's profile`() {
+        val options = attach("soundDevice:\"OpenAL Soft on Speakers\"", "directionalAudio:true", "musicFrequency:\"CONSTANT\"")
+        assertEquals("OpenAL Soft on Speakers", profiles.audio.device)
+        assertTrue(profiles.audio.directional)
+        assertEquals(MusicFrequencies.CONSTANT, profiles.audio.musicFrequency)
+        options.musicFrequency.set("FREQUENT")
+        options.soundDevice.set("")
+        assertEquals(MusicFrequencies.FREQUENT, profiles.audio.musicFrequency)
+        assertEquals("", profiles.audio.device)
+        profiles.audio.directional = false
+        assertFalse(options.directionalAudio.value)
+    }
+
+    @Test
+    fun `pack lists and high contrast are the lists the pack repository works on`() {
+        val options = attach("resourcePacks:[\"file/a.zip\",\"high_contrast\"]", "incompatibleResourcePacks:[\"file/a.zip\"]", "highContrast:true")
+        val assets = profiles.resources.assets
+        assertEquals(listOf("file/a.zip", "high_contrast"), assets.selectedPacks)
+        assertEquals(listOf("file/a.zip"), assets.incompatiblePacks)
+        assertTrue(assets.highContrast)
+        PackOptions(assets.selectedPacks, assets.incompatiblePacks).commit(PackRepository(emptyList()))
+        assets.highContrast = false
+        assertEquals(emptyList<String>(), options.resourcePacks.value)
+        assertEquals(listOf("resourcePacks:[]", "incompatibleResourcePacks:[]"), options.lines().filter { it.startsWith("resourcePacks:") || it.startsWith("incompatibleResourcePacks:") })
+        assertFalse(options.highContrast.value)
+        assets.selectedPacks += "file/b"
+        assertEquals(listOf("file/b"), options.resourcePacks.value)
+    }
+
+    @Test
+    fun `server list lines reach the multiplayer screens`() {
+        val options = attach("lastServer:play.example.org:25570", "hideServerAddress:true", "skipMultiplayerWarning:true")
+        val list = profiles.eros.server.list
+        assertEquals("play.example.org:25570", list.lastServer)
+        assertTrue(list.hideServerAddress)
+        assertTrue(list.skipMultiplayerWarning)
+        list.lastServer = "localhost"
+        assertEquals("localhost", options.lastServer.value)
     }
 
     private fun saved(options: GameOptions) = options.lines().first { it.startsWith("darknessEffectScale:") }.substringAfter(':').toDouble()

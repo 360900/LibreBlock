@@ -40,6 +40,9 @@ abstract class Account(
 
     @get:JsonIgnore abstract val capabilities: Set<AccountCapabilities>
 
+    /** The account's profanity filter flag: false offline or when unset (protocol/cookies-transfers-links 6.1). */
+    @get:JsonIgnore open val textFiltering: Boolean get() = false
+
     @Transient
     @get:JsonIgnore
     val sessions: MutableMap<AbstractServer, PlaySession> = synchronizedMapOf()

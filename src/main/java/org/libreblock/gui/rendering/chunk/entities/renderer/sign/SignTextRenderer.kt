@@ -54,7 +54,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val dy = camera.y - (entity.position.y + 0.5)
         val dz = camera.z - (entity.position.z + 0.5)
         val outline = BlockEntityRenderLogic.signOutlineVisible(dx * dx + dy * dy + dz * dz) || system.scoping
-        val filtering = context.requireSession().profiles.gui.chat.textFiltering
+        val filtering = context.requireSession().account.textFiltering
         val front = side(entity.front, filtering)
         val back = side(entity.back, filtering)
         val sides = Pair(front, back)

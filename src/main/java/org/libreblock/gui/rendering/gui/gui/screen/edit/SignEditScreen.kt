@@ -41,7 +41,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
     private val maxWidth = EditScreenSpec.signMaxWidth(hanging)
     private val properties = TextRenderProperties(shadow = false, allowNewLine = false, charSpacing = COMPACT_SPACING, fallbackColor = argb(color))
     private val lines = Array(SignBlockEntity.LINES) {
-        val lines = if (session.profiles.gui.chat.textFiltering) text.filtered else text.text
+        val lines = if (session.account.textFiltering) text.filtered else text.text
         EditTextInput(guiRenderer, lines.getOrNull(it)?.message ?: "", EditScreenSpec.SIGN_LINE_LENGTH, properties,
             filter = EditScreenSpec::filterSignInsert,
             accept = { old, new -> EditScreenSpec.acceptSignLine(old, new, maxWidth) { line -> textWidth(line) } },

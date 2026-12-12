@@ -20,7 +20,6 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
@@ -33,7 +32,7 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override val keepsState get() = true
     private val camera = guiRenderer.context.profile.camera
     private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
-    private val online = button(tr("options.online")) { PlaceholderScreen.open(guiRenderer, tr("options.online")) }
+    private val online = button(tr("options.online")) { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }
     private val grid: List<Element> = listOf(
         button(tr("options.skinCustomisation")) { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
         button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },

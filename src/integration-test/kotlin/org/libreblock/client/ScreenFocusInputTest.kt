@@ -62,9 +62,9 @@ class ScreenFocusInputTest {
             key(context, KeyCodes.KEY_RIGHT)
             assertSame(screen.focusedElement, screen.widgets[2])
             key(context, KeyCodes.KEY_DOWN)
-            assertSame(screen.focusedElement, screen.widgets[4])
+            assertSame(screen.focusedElement, screen.widgets[6])
             repeat(6) { key(context, KeyCodes.KEY_DOWN) }
-            assertSame(screen.focusedElement, screen.widgets[16])
+            assertSame(screen.focusedElement, screen.widgets[18])
             assertTrue(OptionsListScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(screen) > 0.0)
 
             fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)) }

@@ -19,7 +19,6 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptions
-import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -40,7 +39,6 @@ import kotlin.math.sign
  * Graphics API, Prefer DXGI, the Mac fullscreen menu, Improved Transparency and Autosave Indicator are left out until their features exist; LibreBlock's own screens and toggles sit at the end.
  */
 class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
-    private val options = GameOptionsManager.options
     private val rendering = guiRenderer.context.profile
     private val window = guiRenderer.context.window
     private var modes = window.videoModes

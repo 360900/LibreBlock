@@ -41,7 +41,7 @@ object EditScreens {
             guiRenderer.open {
                 val session = it.session
                 val stack = session.player.items.inventory[it.hand]
-                val filtering = session.profiles.gui.chat.textFiltering
+                val filtering = session.account.textFiltering
                 if (it.editor) {
                     BookContent.writable(stack, filtering)?.let { pages -> BookEditScreen(guiRenderer, it.hand, pages) }
                 } else {

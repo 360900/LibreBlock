@@ -70,12 +70,6 @@ class ChatC(profile: GUIProfile) {
     var scale by FloatDelegate(profile, 1.0f, arrayOf(0.0f..1.0f))
 
     /**
-     * ToDo: Unknown purpose
-     * Will be sent to the server
-     */
-    var textFiltering by BooleanDelegate(profile, false) // ToDo: Implement in the client
-
-    /**
      * If false, the chat will appear in white
      * Will be sent to the server
      */

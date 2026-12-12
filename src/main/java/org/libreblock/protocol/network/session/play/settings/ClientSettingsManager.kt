@@ -71,7 +71,6 @@ class ClientSettingsManager(
         val hud = session.profiles.gui
         val chat = hud.chat
         chat::chatMode.observe(this) { sendClientSettings() }
-        chat::textFiltering.observe(this) { sendClientSettings() }
         chat::chatColors.observe(this) { sendClientSettings() }
 
         profile::mainArm.observe(this) { sendClientSettings() }
@@ -104,7 +103,7 @@ class ClientSettingsManager(
         chatColors = session.profiles.gui.chat.chatColors,
         skinParts = profile.skin.parts.fold(0) { mask, part -> mask or part.bitmask },
         mainArm = profile.mainArm,
-        textFiltering = session.profiles.gui.chat.textFiltering,
+        textFiltering = session.account.textFiltering,
         allowListing = profile.playerListing,
         particleStatus = session.profiles.particle.status,
     )

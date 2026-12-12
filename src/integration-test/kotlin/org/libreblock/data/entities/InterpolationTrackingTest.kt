@@ -19,6 +19,7 @@ import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.entities.LivingEntity
@@ -482,6 +483,19 @@ class InterpolationTrackingTest {
         assertFalse(player.isFrozen)
         assertEquals(zombie.renderInfo.position.x, 1.0)
         assertEquals(player.renderInfo.position.x, 0.25, 1.0E-6)
+    }
+
+    fun `the rotate with minecart option reaches the local player`() {
+        val player = createPlayer()
+        val controls = player.session.profiles.controls
+        try {
+            controls.rotateWithMinecart = true
+            assertTrue(player.rotateWithMinecart)
+            controls.rotateWithMinecart = false
+            assertFalse(player.rotateWithMinecart)
+        } finally {
+            controls.rotateWithMinecart = false
+        }
     }
 
     fun `minecart view rotation`() {

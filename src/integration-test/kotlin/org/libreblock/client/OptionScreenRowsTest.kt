@@ -1,0 +1,276 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.LibreBlockSIT
+import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.SelectedProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.nio.file.Files
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The rows of the option screens, their labels and their `options.txt` lines (spec ui/screens statements 40, 42, 45, 46 and 48; ui/options-video). */
+@Test(groups = ["rendering"])
+class OptionScreenRowsTest {
+    private lateinit var context: RenderContext
+    private lateinit var gui: GUIRenderer
+    private lateinit var options: GameOptions
+
+    private fun run(test: (SelectedProfiles) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val profiles = createProfiles()
+        val client = Client(profiles)
+        val previous = GameOptionsManager.options
+        val file = Files.createTempDirectory("options").resolve("options.txt")
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            context = client.context
+            gui = context.renderer[GUIRenderer]!!
+            options = GameOptions(file)
+            GameOptionsManager.attach(profiles, options)
+            GameOptionsManager.enabled = true
+            awaitFrames(2)
+            test(profiles)
+        } finally {
+            GameOptionsManager.enabled = false
+            GameOptionsManager.attach(createProfiles(), previous)
+            client.stop()
+            Files.deleteIfExists(file)
+            Files.deleteIfExists(file.parent)
+        }
+    }
+
+    private fun t(key: String, vararg data: Any?) = ScreenText.tr(context, key, *data).message
+    private fun on(key: String, on: Boolean) = "${t(key)}: ${if (on) "ON" else "OFF"}"
+    private fun value(key: String, value: Any) = "${t(key)}: $value"
+    private fun choice(key: String, value: String) = value(key, t(value))
+    private fun narrator() = choice("options.narrator", if (context.narrator.backend.active) "options.narrator.off" else "options.narrator.notavailable")
+
+    private fun label(element: Element) = when (element) {
+        is AbstractButtonElement -> element.textElement.chatComponent.message
+        is SliderElement -> element.textElement.chatComponent.message
+        is OptionsListScreen.HeaderElement -> element.text.message
+        else -> throw IllegalStateException("$element")
+    }
+
+    private inline fun <reified T> top() = (gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as T
+
+    private inline fun <reified T : OptionsListScreen> open(crossinline create: () -> T): T {
+        fire { gui.gui.push(create()) }
+        awaitFrames(2)
+        return top()
+    }
+
+    private fun rows(screen: OptionsListScreen) = screen.widgets.drop(1).map { label(it) }
+
+    private fun button(screen: OptionsListScreen, label: String) = screen.widgets.first { label(it) == label } as AbstractButtonElement
+
+    private fun press(screen: OptionsListScreen, label: String) {
+        val button = button(screen, label)
+        fire { button.submit() }
+        awaitFrames(1)
+    }
+
+    private fun saved() = Files.readAllLines(options.file!!)
+    private fun reloaded() = GameOptions(options.file).also { it.load() }
+
+    fun `accessibility rows`() = run { profiles ->
+        val screen = open { AccessibilityMenu(gui) }
+        assertEquals(rows(screen), listOf(
+            narrator(), t("options.controls"),
+            on("options.showSubtitles", false), on("options.accessibility.high_contrast", false),
+            value("options.accessibility.menu_background_blurriness", 5), value("options.accessibility.text_background_opacity", "50%"),
+            choice("options.accessibility.text_background", "options.accessibility.text_background.chat"), value("options.chat.opacity", "100%"),
+            value("options.chat.line_spacing", "0%"), t("options.chat.delay_none"),
+            value("options.notifications.display_time", "1.0x"), on("options.viewBobbing", true),
+            value("options.screenEffectScale", "100%"), value("options.fovEffectScale", "100%"),
+            value("options.darknessEffectScale", "100%"), value("options.damageTiltStrength", "100%"),
+            value("options.glintSpeed", "50%"), value("options.glintStrength", "75%"),
+            on("options.hideLightningFlashes", false), on("options.darkMojangStudiosBackgroundColor", false),
+            value("options.accessibility.panorama_speed", "100%"), on("options.hideSplashTexts", false),
+            on("options.accessibility.narrator_hotkey", true), on("options.rotateWithMinecart", false),
+            on("options.accessibility.high_contrast_block_outline", false),
+        ))
+        assertTrue(button(screen, on("options.accessibility.high_contrast", false)).disabled)
+        assertTrue(button(screen, on("options.rotateWithMinecart", false)).disabled)
+
+        press(screen, on("options.darkMojangStudiosBackgroundColor", false))
+        press(screen, on("options.hideSplashTexts", false))
+        press(screen, on("options.hideLightningFlashes", false))
+        press(screen, on("options.accessibility.narrator_hotkey", true))
+        press(screen, choice("options.accessibility.text_background", "options.accessibility.text_background.chat"))
+        assertTrue(profiles.gui.accessibility.monochromeLogo)
+        assertTrue(profiles.gui.accessibility.hideSplashTexts)
+        assertTrue(profiles.rendering.sky.hideLightningFlash)
+        assertFalse(profiles.gui.accessibility.narratorHotkey)
+        assertFalse(profiles.gui.chat.backgroundForChatOnly)
+        assertTrue(rows(screen).containsAll(listOf(on("options.darkMojangStudiosBackgroundColor", true), choice("options.accessibility.text_background", "options.accessibility.text_background.everywhere"))))
+        assertTrue(saved().containsAll(listOf("darkMojangStudiosBackground:true", "hideSplashTexts:true", "hideLightningFlashes:true", "narratorHotkey:false", "backgroundForChatOnly:false")))
+        val next = reloaded()
+        assertTrue(next.darkMojangStudiosBackground.value && next.hideSplashTexts.value && next.hideLightningFlashes.value && !next.narratorHotkey.value && !next.backgroundForChatOnly.value)
+    }
+
+    fun `chat rows`() = run { profiles ->
+        options.chatDelay.set(1.5)
+        val screen = open { ChatSettingsMenu(gui) }
+        assertEquals(rows(screen), listOf(
+            choice("options.chat.visibility", "options.chat.visibility.full"), on("options.chat.color", true),
+            on("options.chat.links", true), on("options.chat.links.prompt", true),
+            value("options.chat.opacity", "100%"), value("options.accessibility.text_background_opacity", "50%"),
+            value("options.chat.scale", "100%"), value("options.chat.line_spacing", "0%"),
+            t("options.chat.delay", "1.5"), value("options.chat.width", "320px"),
+            value("options.chat.height.focused", "180px"), value("options.chat.height.unfocused", "90px"),
+            narrator(), on("options.hideMatchedNames", true),
+            on("options.reducedDebugInfo", false), on("options.onlyShowSecureChat", false),
+            on("options.chat.drafts", false), on("menu.options.chat.hidden", false),
+        ))
+        assertEquals(profiles.gui.chat.delay, 1.5)
+        press(screen, choice("options.chat.visibility", "options.chat.visibility.full"))
+        press(screen, on("options.hideMatchedNames", true))
+        press(screen, on("options.reducedDebugInfo", false))
+        press(screen, on("options.onlyShowSecureChat", false))
+        press(screen, on("options.chat.drafts", false))
+        assertEquals(profiles.gui.chat.chatMode.ordinal, 1)
+        assertFalse(profiles.gui.chat.hideMatchedNames)
+        assertTrue(profiles.gui.hud.reducedDebugInfo)
+        assertTrue(profiles.gui.chat.onlyShowSecureChat)
+        assertTrue(profiles.gui.chat.saveDrafts)
+        assertTrue(rows(screen).contains(choice("options.chat.visibility", "options.chat.visibility.system")))
+        fire { gui.gui.pop() }
+        awaitFrames(2)
+        assertTrue(saved().containsAll(listOf("chatVisibility:1", "hideMatchedNames:false", "reducedDebugInfo:true", "onlyShowSecureChat:true", "saveChatDrafts:true", "autoSuggestions:true", "chatDelay:1.5")))
+        assertEquals(reloaded().chatDelay.value, 1.5)
+    }
+
+    fun `music and sounds rows`() = run { profiles ->
+        val screen = open { MusicSettingsMenu(gui) }
+        val rows = rows(screen)
+        assertEquals(rows.take(11), GameOptions.SOUND_CATEGORIES.map { value("soundCategory.$it", "100%") })
+        assertEquals(rows.drop(11), listOf(
+            choice("options.audioDevice", "options.audioDevice.default"),
+            on("options.showSubtitles", false), on("options.directionalAudio", false),
+            choice("options.music_frequency", "options.music_frequency.default"),
+            on("menu.options.vanilla_sounds", profiles.resources.assets.vanillaSounds),
+        ))
+        press(screen, on("options.directionalAudio", false))
+        press(screen, on("options.showSubtitles", false))
+        press(screen, choice("options.music_frequency", "options.music_frequency.default"))
+        assertTrue(profiles.audio.directional)
+        assertTrue(profiles.gui.hud.subtitles)
+        assertEquals(profiles.audio.musicFrequency.name, "FREQUENT")
+        assertTrue(rows(screen).contains(choice("options.music_frequency", "options.music_frequency.frequent")))
+        assertTrue(saved().containsAll(listOf("directionalAudio:true", "showSubtitles:true", "musicFrequency:\"FREQUENT\"", "musicToast:\"never\"", "soundDevice:\"\"")))
+        assertEquals(reloaded().musicFrequency.value, "FREQUENT")
+    }
+
+    fun `online rows open from options`() = run { profiles ->
+        fire { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(2)
+        val parent = top<OptionsMenu>()
+        fire { (parent.widgets.first { it is AbstractButtonElement && label(it) == t("options.online") } as AbstractButtonElement).submit() }
+        awaitFrames(2)
+        val screen = top<OnlineOptionsMenu>()
+        assertEquals(rows(screen), listOf(t("options.online.servers.header"), on("options.allowServerListing", true)))
+        press(screen, on("options.allowServerListing", true))
+        assertFalse(profiles.session.playerListing)
+        assertTrue(saved().containsAll(listOf("allowServerListing:false", "inGameNotification:false", "realmsNotifications:true")))
+    }
+
+    fun `options without a feature keep their line and get no row`() = run { _ ->
+        val screen = open { VideoSettingsMenu(gui) }
+        val rows = rows(screen)
+        for (key in listOf("options.graphicsApi", "options.preferDXGIPresent.experimental", "options.macFullscreenMenuVisibility", "options.improvedTransparency", "options.autosaveIndicator")) {
+            assertFalse(rows.any { it.startsWith(t(key)) }, key)
+        }
+        assertEquals(rows.indexOf(t("options.video.quality")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 1)
+        val preferences = rows.indexOf(t("options.video.preferences"))
+        assertEquals(rows[preferences - 1], on("options.improvedFog", true))
+        assertEquals(rows.subList(preferences + 1, preferences + 3), listOf(on("options.vignette", true), choice("options.attackIndicator", "options.attack.crosshair")))
+        options.preferredGraphicsBackend.set("opengl")
+        options.showAutosaveIndicator.set(false)
+        press(screen, on("options.vignette", true))
+        assertTrue(saved().containsAll(listOf("preferredGraphicsBackend:\"opengl\"", "showAutosaveIndicator:false", "improvedTransparency:false", "vignette:false")))
+        val next = reloaded()
+        assertEquals(next.preferredGraphicsBackend.value, "opengl")
+        assertFalse(next.showAutosaveIndicator.value)
+    }
+
+    /** ui/widgets statement 39: each drag event sets the value from the mouse, also beyond the slider's bounds. */
+    fun `a dragged slider follows the pointer beyond its bounds`() = run { _ ->
+        val screen = open { AccessibilityMenu(gui) }
+        val caption = t("options.accessibility.text_background_opacity")
+        val slider = screen.widgets.first { label(it).startsWith(caption) } as SliderElement
+        val origin = screen.position(slider)!!
+        fun at(x: Float, y: Float) = origin + Vec2f(x, y)
+        fire {
+            screen.onMouseMove(at(75.0f, 10.0f), at(75.0f, 10.0f))
+            screen.onMouseAction(at(75.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        }
+        awaitFrames(1)
+        assertEquals(options.textBackgroundOpacity.value, 71.0 / 142.0, 1.0E-6)
+        fire { screen.onMouseMove(at(40.0f, 60.0f), at(40.0f, 60.0f)) }
+        awaitFrames(1)
+        assertEquals(options.textBackgroundOpacity.value, 36.0 / 142.0, 1.0E-6)
+        fire { screen.onMouseMove(at(400.0f, -30.0f), at(400.0f, -30.0f)) }
+        awaitFrames(1)
+        assertEquals(options.textBackgroundOpacity.value, 1.0)
+        assertEquals(label(slider), value("options.accessibility.text_background_opacity", "100%"))
+        fire { screen.onMouseAction(at(400.0f, -30.0f), MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        awaitFrames(1)
+        assertFalse(slider.isCapturingMouse)
+        fire { screen.onMouseMove(at(-20.0f, 10.0f), at(-20.0f, 10.0f)) }
+        awaitFrames(1)
+        assertEquals(options.textBackgroundOpacity.value, 1.0)
+    }
+
+    private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private fun awaitFrames(frames: Int) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
+    }
+}

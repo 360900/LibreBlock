@@ -55,6 +55,9 @@ class ControlsProfile(
     /** Ticks after a forward tap in which a second tap starts sprinting, 0 disables it (options line `sprintWindow`) */
     var sprintWindow by IntDelegate(this, 7, arrayOf(0..10))
 
+    /** Turns the view with a ridden minecart (options line `rotateWithMinecart`) */
+    var rotateWithMinecart by BooleanDelegate(this, false)
+
 
     override fun toString(): String {
         return storage?.toString() ?: super.toString()

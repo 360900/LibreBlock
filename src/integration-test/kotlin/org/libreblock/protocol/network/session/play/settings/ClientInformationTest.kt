@@ -23,6 +23,7 @@ import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 
@@ -112,6 +113,14 @@ class ClientInformationTest {
         } finally {
             profile.viewDistance = previous
         }
+    }
+
+    fun `text filtering is the account's flag, unset here`() {
+        val session = createSession()
+        val manager = ClientSettingsManager(session)
+        assertFalse(session.account.textFiltering)
+        assertFalse(manager.information().textFiltering)
+        assertFalse(manager.information().packet().textFiltering)
     }
 
     fun `view distance range`() {

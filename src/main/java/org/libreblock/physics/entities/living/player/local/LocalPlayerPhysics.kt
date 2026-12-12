@@ -86,6 +86,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         (entity.session.profiles as SelectedProfiles?)?.controls?.let {
             it::autoJump.observe(this, true) { value -> autoJump = value }
             it::sprintWindow.observe(this, true) { value -> sprintWindow = value }
+            it::rotateWithMinecart.observe(this, true) { value -> entity.rotateWithMinecart = value }
         }
     }
 

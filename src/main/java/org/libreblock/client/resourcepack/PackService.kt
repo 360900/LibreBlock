@@ -33,6 +33,7 @@ import org.libreblock.assets.pack.server.ServerPackReloads
 import org.libreblock.assets.pack.server.ServerPackSource
 import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
@@ -102,6 +103,7 @@ object PackService {
             val profile = profile ?: return
             profile.assets.selectedPacks.clear()
             profile.assets.incompatiblePacks.clear()
+            GameOptionsManager.save()
         }
 
         override fun abort() = this@PackService.abort()
@@ -176,6 +178,7 @@ object PackService {
     /** Saves the selection to the options; reloads when the selected ids changed */
     fun commit(): Boolean {
         val changed = options?.commit(repository) ?: return false
+        GameOptionsManager.save()
         if (changed) run { reloads.reload() }
         return changed
     }
@@ -188,8 +191,9 @@ object PackService {
         set(value) {
             val profile = profile ?: return
             if (profile.assets.highContrast == value) return
+            val changed = options!!.setHighContrast(repository, value)
             profile.assets.highContrast = value
-            if (options!!.setHighContrast(repository, value)) run { reloads.reload() }
+            if (changed) run { reloads.reload() }
         }
 
     fun openFolder() {

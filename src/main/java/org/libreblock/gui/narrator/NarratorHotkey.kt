@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 
@@ -47,7 +47,7 @@ object NarratorHotkey {
         if (!narrator.hotkey(guiRenderer.environment.profiles.gui.accessibility.narratorHotkey, false, typing(guiRenderer))) return
         val narration = guiRenderer.gui.narration
         val screen = narration.screen ?: return
-        (screen as? AccessibilityMenu)?.syncNarrator()
+        (screen as? OptionsListScreen)?.syncNarrator()
         if (previous == NarratorModes.OFF) narration.enabled(NarrationTriggers.KEYBOARD)
         narration.keyboardAction()
     }

@@ -11,63 +11,93 @@
  *
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
+
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.options.GameOption
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.accessibility.AccessibilityEffects
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
-import kotlin.math.roundToInt
 
-/** Narrator and accessibility options (ui/social-accessibility 2.3 and 3; panorama, splash and loading overlay from ui/title-loading statements 4, 8 and 15). */
+/**
+ * Accessibility Settings (spec ui/screens statement 46, ui/social-accessibility 2.3 and 3): every row sits on its `options.txt` entry.
+ * The Accessibility Guide footer button is left out: no spec names its address.
+ */
 class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.accessibility.title")) {
-    private val profiles = guiRenderer.context.environment.profiles
-    private val profile = profiles.gui.accessibility
-    private val narrator = context.narrator
-    private val narratorButton = ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }
 
     init {
-        val hud = profiles.gui.hud
-        val camera = profiles.rendering.camera
-        val glint = profiles.rendering.glint
-        val light = profiles.rendering.light
-        val outline = profiles.block.outline
-        val sky = profiles.rendering.sky
         small(
-            narratorButton,
-            toggle(tr("options.accessibility.narrator_hotkey").message, { profile.narratorHotkey }) { profile.narratorHotkey = it },
-            toggle(tr("options.showSubtitles").message, { hud.subtitles }) { hud.subtitles = it },
-            toggle(tr("options.accessibility.high_contrast").message, { PackService.highContrast }) { PackService.highContrast = it },
-            toggle(tr("options.accessibility.high_contrast_block_outline").message, { outline.highContrast }) { outline.highContrast = it },
-            toggle(tr("options.monochromeLogo").message, { profile.monochromeLogo }) { profile.monochromeLogo = it },
-            linear("options.damageTiltStrength", camera.shaking.damageTilt) { camera.shaking.damageTilt = it },
-            linear("options.screenEffectScale", camera.screenEffects) { camera.screenEffects = it },
-            quadratic("options.fovEffectScale", camera.fovEffects) { camera.fovEffects = it },
-            quadratic("options.darknessEffectScale", light.darknessScale) { light.darknessScale = it },
-            linear("options.glintSpeed", glint.speed) { glint.speed = it },
-            linear("options.glintStrength", glint.strength) { glint.strength = it },
-            slider(tr("options.notifications.display_time").message, 5.0f, 100.0f, hud.notificationDisplayTime * 10.0f, { OptionsSpec.notificationTime(it.roundToInt() / 10.0) }) { hud.notificationDisplayTime = it.roundToInt() / 10.0f },
-            toggle(tr("options.hideLightningFlashes").message, { sky.hideLightningFlash }) { sky.hideLightningFlash = it },
-            linear("options.accessibility.panorama_speed", profile.panoramaSpeed, false) { profile.panoramaSpeed = it },
-            toggle(tr("options.hideSplashTexts").message, { profile.hideSplashTexts }) { profile.hideSplashTexts = it },
+            narratorOption(),
+            ButtonElement(guiRenderer, tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },
+            toggleOption("options.showSubtitles", options.showSubtitles),
+            highContrast(),
+            intOption("options.accessibility.menu_background_blurriness", options.menuBackgroundBlurriness, 0, 10),
+            textBackgroundOpacityOption(),
+            cycleOption("options.accessibility.text_background", options.backgroundForChatOnly, listOf(true, false)) { tr(if (it) "options.accessibility.text_background.chat" else "options.accessibility.text_background.everywhere").message },
+            chatOpacityOption(),
+            lineSpacingOption(),
+            chatDelayOption(),
+            tr("options.notifications.display_time").message.let { caption -> steppedOption(options.notificationDisplayTime, 5, 100, 10.0) { OptionsSpec.generic(caption, "${OptionsSpec.decimals(it, 1)}x") } },
+            toggleOption("options.viewBobbing", options.bobView),
+            unitOption("options.screenEffectScale", options.screenEffectScale),
+            quadratic("options.fovEffectScale", options.fovEffectScale),
+            quadratic("options.darknessEffectScale", options.darknessEffectScale),
+            unitOption("options.damageTiltStrength", options.damageTiltStrength),
+            unitOption("options.glintSpeed", options.glintSpeed),
+            unitOption("options.glintStrength", options.glintStrength),
+            toggleOption("options.hideLightningFlashes", options.hideLightningFlashes),
+            toggleOption("options.darkMojangStudiosBackgroundColor", options.darkMojangStudiosBackground),
+            unitOption("options.accessibility.panorama_speed", options.panoramaScrollSpeed, OptionsSpec::percent),
+            toggleOption("options.hideSplashTexts", options.hideSplashTexts),
+            toggleOption("options.accessibility.narrator_hotkey", options.narratorHotkey),
+            toggleOption("options.rotateWithMinecart", options.rotateWithMinecart).apply { disabled = context.session?.features?.contains(AbstractMinecart.MINECART_IMPROVEMENTS) != true },
+            toggleOption("options.accessibility.high_contrast_block_outline", options.highContrastBlockOutline),
         )
-        syncNarrator()
     }
 
-    private fun linear(key: String, value: Float, off: Boolean = true, set: (Float) -> Unit) = tr(key).message.let { caption -> slider(caption, 0.0f, 1.0f, value, { if (off) OptionsSpec.percentOrOff(caption, it.toDouble()) else OptionsSpec.percent(caption, it.toDouble()) }, set) }
-
-    /** Darkness effect and FOV effects store the square of the slider position. */
-    private fun quadratic(key: String, value: Float, set: (Float) -> Unit) = tr(key).message.let { caption ->
-        slider(caption, 0.0f, 1.0f, AccessibilityEffects.quadraticSlider(value), { OptionsSpec.percentOrOff(caption, AccessibilityEffects.quadratic(it).toDouble()) }) { set(AccessibilityEffects.quadratic(it)) }
+    /** Darkness Pulsing and FOV Effects store the square of the slider position. */
+    private fun quadratic(key: String, option: GameOption<Double>) = tr(key).message.let { caption ->
+        slider(caption, 0.0f, 1.0f, AccessibilityEffects.quadraticSlider(option.value.toFloat()), { OptionsSpec.percentOrOff(caption, AccessibilityEffects.quadratic(it).toDouble()) }) { option.set(AccessibilityEffects.quadratic(it).toDouble()) }
     }
 
-    fun syncNarrator() {
-        narratorButton.textElement.text = OptionsSpec.generic(tr("options.narrator").message, tr(if (narrator.backend.active) narrator.mode.key else "options.narrator.notavailable").message)
+    /** High Contrast switches the built-in pack; without that pack the button is inactive and says why (data/resource-packs rule 28). */
+    private fun highContrast(): ButtonElement {
+        val caption = tr("options.accessibility.high_contrast").message
+        val available = PackService.repository[PackSources.HIGH_CONTRAST] != null
+        lateinit var button: ButtonElement
+        button = TooltipButton(OptionsSpec.onOff(caption, options.highContrast.value), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
+            PackService.highContrast = !options.highContrast.value
+            button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value)
+        }
+        button.disabled = !available
+        return button
+    }
+
+    private inner class TooltipButton(text: String, val tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
+        private var popper: TextPopper? = null
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+            if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
+            return super.onMouseEnter(position, absolute)
+        }
+
+        override fun onMouseLeave(): Boolean {
+            popper?.let { guiRenderer.popper -= it }
+            popper = null
+            return super.onMouseLeave()
+        }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<AccessibilityMenu>> {

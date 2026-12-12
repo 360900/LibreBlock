@@ -332,7 +332,7 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
         var dirty = false
         if (stack !== book || changes < 0) {
             book = stack
-            setPages(BookContent.pages(session, stack, session.profiles.gui.chat.textFiltering) ?: emptyList())
+            setPages(BookContent.pages(session, stack, session.account.textFiltering) ?: emptyList())
             dirty = true
         }
         if (dirty || container.pageChanges != changes) {

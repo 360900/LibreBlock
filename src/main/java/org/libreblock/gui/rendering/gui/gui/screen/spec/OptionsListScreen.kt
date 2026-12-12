@@ -14,8 +14,10 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
+import org.libreblock.data.chat.ChatDelayQueue
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -45,6 +47,8 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     private val pending = LinkedHashMap<String, Pair<Long, () -> Unit>>()
     private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
     private var scroll = 0.0
+    private var narratorButton: ButtonElement? = null
+    protected val options get() = GameOptionsManager.options
     override val keepsState get() = true
 
     override val narrationTitle get() = title.plain
@@ -87,11 +91,57 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     protected fun slider(caption: String, min: Float, max: Float, value: Float, format: (Float) -> String, set: (Float) -> Unit) = SliderElement(guiRenderer, caption, min, max, value, format, set)
 
+    /** An on/off button on an `options.txt` entry. */
+    protected fun toggleOption(key: String, option: GameOption<Boolean>) = tr(key).message.let { caption -> toggle(caption, { option.value }) { option.set(it) } }
+
+    /** A cycle button on an `options.txt` entry (statement 35). */
+    protected fun <T> cycleOption(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement {
+        val caption = tr(key).message
+        lateinit var button: ButtonElement
+        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(option.value))) {
+            option.set(values[(values.indexOf(option.value) + 1) % values.size])
+            button.textElement.text = OptionsSpec.generic(caption, label(option.value))
+        }
+        return button
+    }
+
+    /** A 0 to 1 slider on an `options.txt` entry; [format] gets the caption and the value. */
+    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = OptionsSpec::percentOrOff) = tr(key).message.let { caption ->
+        slider(caption, 0.0f, 1.0f, option.value.toFloat(), { format(caption, it.toDouble()) }) { option.set(it.toDouble()) }
+    }
+
+    /** A slider over the integer steps `[min, max]` of an `options.txt` entry holding step / [divisor]. */
+    protected fun steppedOption(option: GameOption<Double>, min: Int, max: Int, divisor: Double, format: (Double) -> String) =
+        intSlider("", min, max, Math.round(option.value * divisor).toInt(), { format(it / divisor) }) { option.set(it / divisor) }
+
     /** An integer slider over `[min, max]` using the integer slider mapping of ui/options-video. */
     protected fun intSlider(caption: String, min: Int, max: Int, initial: Int, format: (Int) -> String, apply: (Int) -> Unit): SliderElement {
         fun value(position: Float) = VideoOptionsSpec.sliderValue(((position - min) / (max - min)).toDouble(), min, max)
         val start = min + VideoOptionsSpec.sliderPosition(initial.coerceIn(min, max), min, max).toFloat() * (max - min)
         return SliderElement(guiRenderer, caption, min.toFloat(), max.toFloat(), start, { format(value(it)) }) { apply(value(it)) }
+    }
+
+    /** An integer slider on an `options.txt` entry that reads OFF at 0 (Menu Background Blur). */
+    protected fun intOption(key: String, option: GameOption<Int>, min: Int, max: Int) = tr(key).message.let { caption ->
+        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption) else OptionsSpec.generic(caption, it) }) { option.set(it) }
+    }
+
+    protected fun chatOpacityOption() = unitOption("options.chat.opacity", options.chatOpacity) { caption, value -> OptionsSpec.percent(caption, 0.9 * value + 0.1) }
+    protected fun lineSpacingOption() = unitOption("options.chat.line_spacing", options.chatLineSpacing, OptionsSpec::percent)
+    protected fun textBackgroundOpacityOption() = unitOption("options.accessibility.text_background_opacity", options.textBackgroundOpacity, OptionsSpec::percent)
+
+    /** Chat Delay: the whole label comes from the delay keys, without a caption (ui/chat test vectors). */
+    protected fun chatDelayOption() = steppedOption(options.chatDelay, 0, 60, 10.0) { seconds -> ChatDelayQueue.label(seconds).let { (key, argument) -> tr(key, *listOfNotNull(argument).toTypedArray()).message } }
+
+    /** The narrator cycle button; [syncNarrator] keeps it in step with Ctrl+B (ui/social-accessibility 2.3). */
+    protected fun narratorOption(): ButtonElement {
+        val narrator = context.narrator
+        return ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }.also { narratorButton = it; syncNarrator() }
+    }
+
+    fun syncNarrator() {
+        val narrator = context.narrator
+        narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, tr(if (narrator.backend.active) narrator.mode.key else "options.narrator.notavailable").message)
     }
 
     protected fun delayed(key: String, apply: () -> Unit) {
