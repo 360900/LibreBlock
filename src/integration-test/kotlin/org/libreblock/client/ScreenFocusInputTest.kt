@@ -13,6 +13,7 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.config.key.KeyCodes
@@ -21,13 +22,16 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -78,6 +82,40 @@ class ScreenFocusInputTest {
             fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE)) }
             awaitFrames(context, 2)
             assertTrue(screen<TitleScreen>(guiRenderer) != null)
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** ui/widgets statements 7 and 10: a widget focused before the pointer enters the screen, as the onboarding screen's Narrator button, is not drawn highlighted once focus moves on. */
+    fun `focus moved after the pointer entered clears the old highlight`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            awaitFrames(context, 2)
+
+            fire(context) { guiRenderer.gui.push(AccessibilityMenu) }
+            awaitFrames(context, 2)
+            val screen = screen<AccessibilityMenu>(guiRenderer)!!
+            val first = screen.widgets[1] as AbstractButtonElement
+            val scale = guiRenderer.guiScale * context.window.systemScale.x
+            fire(context) { guiRenderer.onMouseMove(Vec2f(-5.0f, 20.0f) * scale) }
+            awaitFrames(context, 1)
+            fire(context) { screen.focus(first) }
+            awaitFrames(context, 1)
+            assertTrue(first.hovered)
+
+            fire(context) { guiRenderer.onMouseMove(Vec2f(10.0f, 20.0f) * scale) }
+            awaitFrames(context, 1)
+            key(context, KeyCodes.KEY_TAB)
+            assertNotSame(screen.focusedElement, first)
+            assertFalse(first.hovered)
         } finally {
             client.stop()
         }

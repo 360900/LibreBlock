@@ -14,16 +14,22 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -61,6 +67,45 @@ class AccessibilityOnboardingFlowTest {
             }
             assertFalse(option.value)
             assertFalse(Panorama.stopped)
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** other/gaps-6 statement 24.1: a panel line wrapped at 366 px stays one line, centred by its whole width, on a GUI narrower than the panel. */
+    fun `panel lines are not wrapped again at the gui width`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            client.context.rendering.runOnRenderThread { client.context.window.size = Vec2i(640, 480) }
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (gui.scaledSize.x.toInt() != 320) {
+                check(!timeout.hasPassedNow()) { "GUI width ${gui.scaledSize.x}" }
+                Thread.sleep(20)
+            }
+            var width = 0
+            var narrow = 0.0f
+            var wide = 0.0f
+            var lines = 0
+            client.context.rendering.runOnRenderThread {
+                var text = ""
+                while (HudCanvas.width(gui, TextComponent(text)) <= 330 && text.length < 200) text += "a"
+                val line = TextComponent(text)
+                width = HudCanvas.width(gui, line)
+                val properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false)
+                narrow = HudCanvas.textElement(gui, line, properties).size.x
+                val element = HudCanvas.textElement(gui, line, properties, AccessibilityOnboardingScreen.PANEL_WIDTH.toFloat())
+                wide = element.size.x
+                lines = element.info.lines.size
+            }
+            assertTrue(width in 331..AccessibilityOnboardingScreen.WRAP, "natural width $width")
+            assertTrue(narrow <= 320.0f, "bounded by the GUI: $narrow")
+            assertEquals(wide.toInt(), width)
+            assertEquals(lines, 1)
         } finally {
             client.stop()
         }

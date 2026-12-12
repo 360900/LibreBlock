@@ -150,7 +150,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
             canvas.fill(PANEL_WIDTH - 1, 0, PANEL_WIDTH, height, outline)
             for ((index, line) in lines.withIndex()) {
                 val component = TextComponent(line)
-                canvas.text(component, PANEL_WIDTH / 2 - canvas.width(component) / 2, PADDING + index * GlyphWidths.LINE_HEIGHT)
+                canvas.text(component, (PANEL_WIDTH / 2 - canvas.width(component) / 2).toFloat(), (PADDING + index * GlyphWidths.LINE_HEIGHT).toFloat(), maxWidth = PANEL_WIDTH.toFloat())
             }
         }
     }

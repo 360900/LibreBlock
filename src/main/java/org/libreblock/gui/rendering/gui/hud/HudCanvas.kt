@@ -111,9 +111,10 @@ class HudCanvas(
 
     fun triangle(x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, color: Int) = quad(x0, y0, x1, y1, x2, y2, x2, y2, color)
 
-    fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f, wrap: Boolean = true) {
+    /** Draws [text]; it wraps at [maxWidth] GUI pixels, or at the GUI width when null. */
+    fun text(text: ChatComponent, x: Float, y: Float, color: Int = WHITE, shadow: Boolean = true, scale: Float = 1.0f, wrap: Boolean = true, maxWidth: Float? = null) {
         if (color ushr 24 == 0) return
-        val element = TextElement(gui, text, background = null, properties = properties(shadow, scale * this.scale, color).copy(allowNewLine = wrap))
+        val element = textElement(gui, text, properties(shadow, scale * this.scale, color).copy(allowNewLine = wrap), maxWidth?.let { it * this.scale })
         val alpha = (color ushr 24) / 255.0f
         element.render(Vec2f(offset.x + x * this.scale, offset.y + y * this.scale), consumer, if (alpha >= 1.0f) options else options.copy(alpha = alpha))
     }
@@ -154,8 +155,20 @@ class HudCanvas(
 
         private fun properties(shadow: Boolean, scale: Float, color: Int) = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = shadow, scale = scale, fallbackColor = argb(color or (0xFF shl 24)))
 
+        /** A text element at most [maxWidth] wide; null limits it to the GUI width. */
+        fun textElement(gui: GUIRenderer, text: ChatComponent, properties: TextRenderProperties, maxWidth: Float? = null) = TextElement(gui, text, background = null, properties = properties).apply {
+            if (maxWidth != null) widen(maxWidth)
+        }
+
+        private fun TextElement.widen(maxWidth: Float) {
+            prefMaxSize = Vec2f(maxWidth, -1.0f)
+            forceSilentApply()
+        }
+
+        /** The natural width of [text], also beyond the GUI width. */
         fun width(gui: GUIRenderer, text: ChatComponent): Int {
-            val element = TextElement(gui, text, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false))
+            val element = textElement(gui, text, TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false))
+            if (element.info.lines.size > 1 || element.info.cutOff) element.widen(Float.MAX_VALUE)
             return element.size.x.toInt()
         }
     }

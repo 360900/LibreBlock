@@ -34,7 +34,9 @@ interface AbstractLayout<T : Element> : InputElement, DragTarget {
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         val pair = getAt(position)
+        val previous = activeElement
         activeElement = pair?.first
+        if (previous != null && previous !== pair?.first) previous.onMouseLeave()
         return pair?.first?.onMouseEnter(pair.second, absolute) ?: false
     }
 
