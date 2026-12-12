@@ -17,14 +17,11 @@ import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
-import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
-import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
-import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -35,7 +32,7 @@ class VisibleMeshesTest {
 
     private fun section(x: Int): ChunkMeshes {
         val meshes = ChunkMeshTypeMap()
-        for (type in ChunkMeshTypes) meshes.data[type.ordinal] = ChunkMesh(DummyTexelBuffer(IntArray(0)), SectionPosition(x, 4, 0), 0, DummyQuery(QueryTypes.FRAGMENTS))
+        for (type in ChunkMeshTypes) meshes.data[type.ordinal] = ChunkMesh(DummyTexelBuffer(IntArray(0)), SectionPosition(x, 4, 0), 0)
         return ChunkMeshes(ChunkSection::class.java.allocate(), SectionPosition(x, 4, 0), InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), meshes, null)
     }
 
@@ -43,7 +40,7 @@ class VisibleMeshesTest {
         // the visible list is not sorted by distance: the far section 5 comes before the near section 1
         val list = listOf(section(0), section(5), section(1), section(-3))
         val visible = VisibleMeshes()
-        for (section in list) visible.add(section, FrustumResults.FULLY_INSIDE)
+        for (section in list) visible.add(section)
         visible.finish()
 
         for (type in arrayOf(ChunkMeshTypes.OPAQUE, ChunkMeshTypes.CUTOUT, ChunkMeshTypes.TEXT)) {

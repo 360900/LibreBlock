@@ -14,8 +14,6 @@
 package org.libreblock.gui.rendering.chunk.visible
 
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantLock
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
@@ -24,7 +22,6 @@ import org.libreblock.util.KUtil.format
 
 /** The meshes of the visible sections in draw order (rendering/terrain rule 83): the order of the visible list, turned around for the far to near layers. */
 class VisibleMeshes(
-    val camera: BlockPosition = BlockPosition.EMPTY,
     previous: VisibleMeshes? = null,
 ) {
     val meshes: Array<ArrayList<ChunkMesh>> = Array(ChunkMeshTypes.VALUES.size) { ArrayList(previous?.meshes?.get(it)?.size ?: 16) }
@@ -37,14 +34,8 @@ class VisibleMeshes(
 
 
     /** Appends the meshes of the next section of the visible list. */
-    fun add(mesh: ChunkMeshes, frustum: FrustumResults) {
-        mesh.update(camera, frustum)
-
-        mesh.meshes.forEach { type, mesh ->
-            if (mesh.occlusion == ChunkMesh.OcclusionStates.INVISIBLE) return@forEach
-
-            this.meshes[type.ordinal] += mesh
-        }
+    fun add(mesh: ChunkMeshes) {
+        mesh.meshes.forEach { type, mesh -> this.meshes[type.ordinal] += mesh }
 
         mesh.entities?.let { entities += it }
     }

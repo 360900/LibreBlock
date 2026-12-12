@@ -56,10 +56,8 @@ import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
-import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
-import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -275,7 +273,7 @@ class ChunkRendererTest {
         val sections = (0 until 12).map { SectionPosition(it, 4, 0) }
         for (position in sections) {
             val meshes = ChunkMeshTypeMap()
-            meshes.data[ChunkMeshTypes.OPAQUE.ordinal] = ChunkMesh(SlowBuffer(DummyTexelBuffer(IntArray(0))), position, 0, DummyQuery(QueryTypes.FRAGMENTS))
+            meshes.data[ChunkMeshTypes.OPAQUE.ordinal] = ChunkMesh(SlowBuffer(DummyTexelBuffer(IntArray(0))), position, 0)
             renderer.loadingQueue += ChunkMeshes(ChunkSection::class.java.allocate(), position, InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), meshes, null)
         }
         assertEquals(renderer.loadingQueue.size, 12)
@@ -397,6 +395,20 @@ class ChunkRendererTest {
         renderer.context.queue.work()
         assertEquals(mesh.state, MeshStates.UNLOADED)
         assertTrue(renderer.drawn().isEmpty())
+    }
+
+    /** rendering/terrain rule 83: the old GPU occlusion queries dropped a mesh that covered few pixels (water seen from inside) until the visible list was collected with the camera in another block. */
+    fun `meshes of the visible list stay drawn after frames that showed none of them`() {
+        val renderer = create()
+        renderer.meshed()
+        val drawn = renderer.drawn()
+
+        repeat(3) {
+            renderer.postDraw()
+            renderer.frame()
+        }
+
+        assertEquals(renderer.drawn(), drawn)
     }
 
     fun `frames only draw loaded meshes while other threads drop meshes`() {

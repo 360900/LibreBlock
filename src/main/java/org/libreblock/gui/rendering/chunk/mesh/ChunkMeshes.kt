@@ -16,10 +16,8 @@ package org.libreblock.gui.rendering.chunk.mesh
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.container.block.occlusion.FaceVisibility
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
-import org.libreblock.gui.rendering.camera.frustum.FrustumResults
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.cache.BlockEntityReferences
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
@@ -36,15 +34,10 @@ class ChunkMeshes(
     val entities: Array<BlockEntityRenderer>?,
     private val references: BlockEntityReferences? = null,
 ) {
-    val center = BlockPosition.of(position, InSectionPosition(8, 8, 8))
-
     var visibility = FaceVisibility.ALL
 
     /** Monotonic ns its compile was scheduled at (spec other/gaps-8 statement 34). */
     var compileStart = 0L
-
-    var delta = BlockPosition()
-    var result = FrustumResults.FULLY_INSIDE
 
     /** Wall clock time (ms) the section first got a mesh */
     var fadeStart = 0L
@@ -70,26 +63,5 @@ class ChunkMeshes(
     fun drop() {
         meshes.forEach { _, mesh -> mesh.drop() }
         entities?.forEach { references?.release(it) }
-    }
-
-    fun update(camera: BlockPosition, frustum: FrustumResults) {
-        val delta = (camera - center)
-
-        var occlusion = true
-        if ((delta - this.delta) == BlockPosition.EMPTY && this.result == FrustumResults.FULLY_INSIDE) {
-            occlusion = false
-        } else {
-            this.delta = delta
-        }
-
-        this.result = frustum
-
-        if (occlusion) resetOcclusion()
-    }
-
-    fun resetOcclusion() {
-        meshes.forEach { _, mesh ->
-            mesh.occlusion = ChunkMesh.OcclusionStates.MAYBE
-        }
     }
 }

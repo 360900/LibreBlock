@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
-import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.util.collections.MemoryOptions
@@ -135,7 +134,7 @@ class TerrainMeshBuilder(
             data.put(faces, 0, size * TerrainPacking.FACE_INTS)
         }
         data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
-        val mesh = ChunkMesh(context.system.createTexelBuffer(data), section, size, context.system.createQuery(QueryTypes.FRAGMENTS), records, centres)
+        val mesh = ChunkMesh(context.system.createTexelBuffer(data), section, size, records, centres)
         drop()
         return mesh
     }

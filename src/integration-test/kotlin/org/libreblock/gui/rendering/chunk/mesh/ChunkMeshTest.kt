@@ -15,10 +15,8 @@ package org.libreblock.gui.rendering.chunk.mesh
 
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.system.base.query.QueryTypes
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
-import org.libreblock.gui.rendering.system.dummy.query.DummyQuery
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -30,7 +28,7 @@ class ChunkMeshTest {
     private fun mesh(): Pair<ChunkMesh, DummyTexelBuffer> {
         val records = IntArray(2 * TerrainPacking.FACE_INTS).also { it[5] = 0; it[TerrainPacking.FACE_INTS + 5] = 1 }
         val buffer = DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + TerrainPacking.QUAD_TEXELS) * 4) { if (it < records.size) records[it] else -1 })
-        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, DummyQuery(QueryTypes.FRAGMENTS), records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f))
+        val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f))
         return Pair(mesh, buffer)
     }
 

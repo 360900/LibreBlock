@@ -226,12 +226,8 @@ class ChunkRenderer(
 
     private fun collectMeshes() {
         sections.changed = false
-        val next = VisibleMeshes(sections.cameraBlock, meshes)
-        val frustum = context.camera.frustum
-        for (position in sections.visible) {
-            val mesh = loaded[position] ?: continue
-            next.add(mesh, frustum.containsChunkSection(position, mesh.min, mesh.max, true))
-        }
+        val next = VisibleMeshes(meshes)
+        for (position in sections.visible) next.add(loaded[position] ?: continue)
         next.finish()
         meshes = next
     }
@@ -270,17 +266,6 @@ class ChunkRenderer(
         mesh.resort(position.x - ((mesh.section.x shl 4) - offset.x), position.y - ((mesh.section.y shl 4) - offset.y), position.z - ((mesh.section.z shl 4) - offset.z))
     }
 
-
-    override fun postDraw() {
-        val meshes = meshes
-        meshes.lock.locked { meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].firstOrNull() }?.updateOcclusion() // don't lock all meshes, updateOcclusion is a blocking operation
-
-        meshes.lock.locked {
-            for (type in ChunkMeshTypes) {
-                meshes.meshes[type.ordinal].removeIf { it.updateOcclusion(); it.occlusion == ChunkMesh.OcclusionStates.INVISIBLE }
-            }
-        }
-    }
 
     private fun drawBlockEntities() {
         val session = context.requireSession()
