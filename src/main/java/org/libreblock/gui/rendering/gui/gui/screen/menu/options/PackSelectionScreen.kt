@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDrop
+import org.libreblock.assets.pack.PackRepository
 import org.libreblock.assets.pack.PackSelectionModel
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackText
@@ -61,6 +62,8 @@ import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.singleplayer.creation.CreationPacks
+import org.libreblock.util.system.SystemUtil
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -70,18 +73,51 @@ import javax.imageio.ImageIO
 
 /**
  * The resource pack selection screen (spec ui/pack-selection): title, drop hint and search box, the Available and the Selected list, Open Pack Folder and Done.
- * Keep class; a new object on every opening from Options. Done and Escape commit the selection.
+ * Keep class; a new object on every opening from Options. Done and Escape commit the selection. With [DataPacks] it selects the data packs of
+ * world creation (spec ui/world-create statements 56 to 58).
  */
-class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), EscapeHandler, FileDropTarget {
-    private val title = tr("resourcePack.title")
+class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target = Resources) : SpecScreen(guiRenderer), EscapeHandler, FileDropTarget {
+    /** What the screen selects packs for. */
+    abstract class Target(val title: String) {
+        abstract val repository: PackRepository
+        abstract val folder: Path
+        abstract fun openFolder()
+        abstract fun commit()
+        open fun toggled(pack: Pack, selected: Boolean) = Unit
+    }
+
+    object Resources : Target("resourcePack.title") {
+        override val repository get() = PackService.repository
+        override val folder: Path get() = PackService.folder
+        override fun openFolder() = PackService.openFolder()
+        override fun commit() {
+            PackService.commit()
+        }
+        override fun toggled(pack: Pack, selected: Boolean) {
+            if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = selected
+        }
+    }
+
+    /** The temporary pack folder of world creation; leaving hands the selection to [leave], writing no options and reloading nothing. */
+    class DataPacks(packs: CreationPacks, private val leave: () -> Unit) : Target("dataPack.title") {
+        override val repository = packs.repository
+        override val folder: Path = packs.folder!!
+        override fun openFolder() {
+            SystemUtil.api?.openFile(folder.toFile())
+        }
+
+        override fun commit() = leave()
+    }
+
+    private val title = tr(target.title)
     private val hint = TextComponent(tr("pack.dropInfo").message, color = ChatColors.GRAY)
-    val model = PackScreenModel(PackSelectionModel(PackService.repository)) { Pair(name(it).message, description(it).message) }
+    val model = PackScreenModel(PackSelectionModel(target.repository)) { Pair(name(it).message, description(it).message) }
     val search = add(TextBoxElement(guiRenderer, maxLength = PackScreenSpec.SEARCH_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.packSelection.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(PackScreenSpec.SEARCH_WIDTH, PackScreenSpec.SEARCH_HEIGHT) })
     val available = add(ListElement(model.available, "pack.available.title"))
     val selected = add(ListElement(model.selected, "pack.selected.title"))
-    val folder = add(DialogButtonElement(guiRenderer, tr("pack.openFolder"), ScreenSpec.BUTTON_WIDTH, tr("pack.folderInfo")) { PackService.openFolder() })
+    val folder = add(DialogButtonElement(guiRenderer, tr("pack.openFolder"), ScreenSpec.BUTTON_WIDTH, tr("pack.folderInfo")) { target.openFolder() })
     val done = button(tr("gui.done")) { leave() }
-    private val watcher = PackFolderWatcher(PackService.folder)
+    private val watcher = PackFolderWatcher(target.folder)
     val countdown = PackScreenSpec.Countdown()
     private val icons = HashMap<String, DynamicTexture?>()
     private var built = false
@@ -95,7 +131,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), E
         model.keyboard = { guiRenderer.widgetInput.inputType.isKeyboard }
         model.onFocus = { list -> element(list).let { if (focusedElement !== it) focus(it) } }
         model.onIncompatible = { confirmIncompatible(it) }
-        model.onToggle = { pack, selected -> if (pack.id == PackSources.HIGH_CONTRAST) PackService.highContrast = selected }
+        model.onToggle = { pack, selected -> target.toggled(pack, selected) }
     }
 
     private fun element(list: PackList) = if (list === model.selected) selected else available
@@ -206,7 +242,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), E
     fun leave() {
         releaseIcons()
         model.columns.apply()
-        PackService.commit()
+        target.commit()
         close()
     }
 
@@ -286,7 +322,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), E
     private fun drop(paths: List<Path>) {
         val result = PackDrop.test(paths, PackService.detector) ?: return guiRenderer.gui.push(SymlinkWarningScreen(guiRenderer))
         if (result.candidates.isNotEmpty()) {
-            if (PackDrop.copy(result.candidates, PackService.folder)) guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(PackService.folder.toString()))
+            if (PackDrop.copy(result.candidates, target.folder)) guiRenderer.systemToast(tr("pack.copyFailure"), TextComponent(target.folder.toString()))
             refresh()
         }
         if (result.rejected.isNotEmpty()) guiRenderer.gui.push(PackAlertScreen(guiRenderer, tr("pack.dropRejected.title"), tr("pack.dropRejected.message", PackDrop.names(result.rejected))))

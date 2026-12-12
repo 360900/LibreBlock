@@ -31,11 +31,16 @@ data class ServerConfig(
     val forceUpgrade: Boolean = false,
     val eraseCache: Boolean = false,
 ) {
-    /** Creation keys, read by the server only when the folder holds no world (statement 69). */
+    /** Creation keys, read by the server only when the folder holds no world (statement 69; spec ui/world-create statements 80 and 81). */
     data class Creation(
         val name: String,
         val seed: String = "",
         val hardcore: Boolean = false,
+        val levelType: String = "minecraft:normal",
+        val generatorSettings: String = "",
+        val generateStructures: Boolean = true,
+        val enabledPacks: List<String> = listOf("vanilla"),
+        val disabledPacks: List<String> = emptyList(),
     )
 
     init {
@@ -72,6 +77,11 @@ data class ServerConfig(
             put("level-name", it.name)
             put("level-seed", it.seed)
             put("hardcore", it.hardcore.toString())
+            put("level-type", it.levelType)
+            put("generator-settings", it.generatorSettings)
+            put("generate-structures", it.generateStructures.toString())
+            put("initial-enabled-packs", it.enabledPacks.joinToString(","))
+            put("initial-disabled-packs", it.disabledPacks.joinToString(","))
         }
     }
 

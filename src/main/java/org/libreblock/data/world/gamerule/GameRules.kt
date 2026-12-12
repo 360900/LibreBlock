@@ -44,6 +44,13 @@ object GameRules {
             if (text.isEmpty() || text.any { it !in '0'..'9' && it != '-' && it != '.' }) return null
             return text.toIntOrNull()?.takeIf { it in min..max }
         }
+
+        /** A stored value (boolean, number or text) as this rule's type, null when it does not fit. */
+        fun value(raw: Any): Any? = when {
+            raw is String -> parse(raw)
+            default is Boolean -> raw as? Boolean ?: (raw as? Number)?.let { it.toInt() != 0 }
+            else -> (raw as? Number)?.toInt()?.takeIf { it in min..max }
+        }
     }
 
     val RULES = listOf(

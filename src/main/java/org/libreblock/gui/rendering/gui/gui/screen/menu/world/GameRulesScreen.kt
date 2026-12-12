@@ -45,10 +45,16 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import kotlin.math.max
 import kotlin.math.min
 
-/** The in-world game rules screen (spec ui/world-options-remote part B). Keep class: the discard confirmation returns to it unchanged. */
-class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), EscapeHandler {
-    private val session = context.session!!
-    val edits = GameRules.Edits(GameRules.enabled(session.features))
+/**
+ * The in-world game rules screen (spec ui/world-options-remote part B), or with [creation] the one of world creation (spec ui/world-create
+ * statements 66 to 75). Keep class: the discard confirmation returns to it unchanged.
+ */
+class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? = null) : SpecScreen(guiRenderer), EscapeHandler {
+    /** A copy of the creation [rules]; Done hands the edited copy to [done]. */
+    class Creation(val rules: Map<GameRules.Rule, Any>, val done: (Map<GameRules.Rule, Any>) -> Unit)
+
+    private val session = if (creation == null) context.session!! else null
+    val edits = GameRules.Edits(creation?.rules?.keys?.toList() ?: GameRules.enabled(session!!.features))
     val search = add(TextBoxElement(guiRenderer, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.game_rule.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val done = button(tr("gui.done")) { done() }
     val cancel = button(tr("gui.cancel")) { onEscape() }
@@ -127,16 +133,24 @@ class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escap
         return box
     }
 
-    /** Statement 19. */
+    init {
+        creation?.let { creation -> receive(creation.rules.entries.associate { (rule, value) -> rule.identifier to GameRules.format(value) }) }
+    }
+
+    /** Statement 19; world creation takes the edited copy. */
     private fun done() {
+        creation?.let {
+            it.done(LinkedHashMap(edits.working))
+            return close()
+        }
         val changes = edits.changes()
-        if (changes.isNotEmpty()) session.connection.send(SetGameRuleC2SP(changes))
+        if (changes.isNotEmpty()) session!!.connection.send(SetGameRuleC2SP(changes))
         close()
     }
 
-    /** Statement 20. */
+    /** Statement 20; world creation discards the copy without asking. */
     override fun onEscape() {
-        if (!edits.pending) return close()
+        if (creation != null || !edits.pending) return close()
         lateinit var confirm: ConfirmScreen
         confirm = ConfirmScreen(guiRenderer, tr("editGamerule.inGame.discardChanges.title"), tr("editGamerule.inGame.discardChanges.message"), tr("gui.yes"), tr("gui.no")) {
             confirm.close()
@@ -159,7 +173,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escap
     private fun stackWidth() = max(SEARCH_WIDTH, HudCanvas.width(guiRenderer, tr("editGamerule.title")))
 
     override fun layout(width: Int, height: Int) {
-        if (!requested) {
+        if (!requested && session != null) {
             requested = true
             session.connection.send(ClientActionC2SP(ClientActionC2SP.ClientActions.REQUEST_GAME_RULE_VALUES))
         }
@@ -249,7 +263,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escap
     override fun drawBackground(canvas: HudCanvas) {
         super.drawBackground(canvas)
         if (!edits.received) return
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.LIST_IN_WORLD, 0, HEADER, width, listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll % ScreenSpec.MENU_TILE))
+        ScreenBackground.tile(canvas, if (session == null) LanguageSettingsMenu.LIST else LanguageSettingsMenu.LIST_IN_WORLD, 0, HEADER, width, listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll % ScreenSpec.MENU_TILE))
     }
 
     override fun drawForeground(canvas: HudCanvas) {
@@ -264,8 +278,8 @@ class GameRulesScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escap
             if (top + ENTRY_HEIGHT < HEADER || top > HEADER + listHeight(height)) continue
             if (row.lines.size == 1) list.text(TextComponent(row.lines[0]), left, top + 5) else for ((line, text) in row.lines.withIndex()) list.text(TextComponent(text), left, top + 10 * line)
         }
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.tile(canvas, if (session == null) ScreenSprites.HEADER_SEPARATOR else LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
+        ScreenBackground.tile(canvas, if (session == null) ScreenSprites.FOOTER_SEPARATOR else LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
         val bar = ScrollArea(0, HEADER, width, listHeight(height), ENTRY_HEIGHT * rows.size + 4)
         bar.amount = scroll.toDouble()
         if (!bar.canScroll) return

@@ -36,11 +36,26 @@ data class SingleplayerWorld(
     var iconPath: String? = null,
     var lastExit: ExitRecord? = null,
     var directory: String? = null,
+    var creation: CreationSettings? = null,
 ) {
     /** Legacy worlds without a saved directory keep their UUID folder. */
     @get:JsonIgnore
     val directoryName get() = directory ?: id.toString()
 }
+
+/**
+ * The settings of spec ui/world-create statements 80 to 82 that the server takes only at first start (`server.properties`) or right after it
+ * (game rules, bonus chest); cleared once applied. [gameRules] holds the rules differing from their default by id.
+ */
+data class CreationSettings(
+    val levelType: String = "minecraft:normal",
+    val generatorSettings: String = "",
+    val generateStructures: Boolean = true,
+    val bonusChest: Boolean = false,
+    val enabledPacks: List<String> = listOf("vanilla"),
+    val disabledPacks: List<String> = emptyList(),
+    val gameRules: Map<String, Any> = emptyMap(),
+)
 
 data class ExitRecord(
     val code: Int? = null,

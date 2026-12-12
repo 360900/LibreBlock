@@ -36,8 +36,9 @@ class PackMetadata(
     val features: Set<String> = emptySet(),
     val filter: ResourceFilter? = null,
     val languages: Map<String, LanguageInfo> = emptyMap(),
+    val type: PackType = PackType.RESOURCES,
 ) {
-    val compatibility get() = range.compatibility()
+    val compatibility get() = range.compatibility(type.game)
 
     fun activeOverlays(game: PackFormat = PackFormat.GAME) = overlays.filter { game in it.range }.map { it.directory }
 
@@ -59,14 +60,14 @@ class PackMetadata(
             return description
         }
 
-        fun readPack(value: Any?): Pair<Any, FormatRange> {
+        fun readPack(value: Any?, type: PackType = PackType.RESOURCES): Pair<Any, FormatRange> {
             val pack = value.section("pack")
             val description = readDescription(pack)
             val packFormat = pack["pack_format"]?.let { FormatRange.readInt(it) }
             val supported = pack["supported_formats"]?.let { FormatRange.readIntRange(it) }
             val min = pack["min_format"]?.let { PackFormat.read(it, false) }
             val max = pack["max_format"]?.let { PackFormat.read(it, true) }
-            return Pair(description, FormatRange.validate(min, max, supported, packFormat))
+            return Pair(description, FormatRange.validate(min, max, supported, packFormat, last = type.last))
         }
 
         fun readOverlays(value: Any?): List<OverlayEntry> {
@@ -138,13 +139,13 @@ class PackMetadata(
         }
 
         /** Returns null when the pack must not be listed */
-        fun read(data: ByteArray?, name: String = "pack"): PackMetadata? {
+        fun read(data: ByteArray?, name: String = "pack", type: PackType = PackType.RESOURCES): PackMetadata? {
             if (data == null) return null
             try {
                 val root = parseRoot(data)
                 val section = root["pack"] ?: return null
                 val (description, range) = try {
-                    readPack(section)
+                    readPack(section, type)
                 } catch (error: PackMetadataException) {
                     Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid pack section of $name: ${error.message}" }
                     Pair(readDescription(section.section("pack")), FormatRange.UNKNOWN)
@@ -153,7 +154,7 @@ class PackMetadata(
                 val overlays = root["overlays"]?.let { readOverlays(it) } ?: emptyList()
                 val filter = root["filter"]?.let { optional("filter") { readFilter(it) } }
                 val languages = root["language"]?.let { optional("language") { readLanguages(it) } } ?: emptyMap()
-                return PackMetadata(description, range, overlays, features, filter, languages)
+                return PackMetadata(description, range, overlays, features, filter, languages, type)
             } catch (error: Exception) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read pack.mcmeta of $name: $error" }
                 return null

@@ -76,6 +76,10 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** The bonus chest waits for the player: the server keeps no chunk at the spawn loaded before (spec ui/world-create statement 81). */
+    @Volatile
+    private var bonusChest = false
+
     /** Launch options of an optimize run (spec protocol/server-management 68: `--forceUpgrade`, `--eraseCache`); the world is not marked as played. */
     data class Optimize(val eraseCache: Boolean)
 
@@ -92,6 +96,7 @@ class SingleplayerManager(
         this.error = null
         this.crash = null
         this.stopping = false
+        this.bonusChest = false
         this.startedAt = 0L
         this.usedPorts = mutableSetOf()
         this.retries.reset()
@@ -236,6 +241,10 @@ class SingleplayerManager(
             when {
                 it == PlaySessionStates.JOINING || it == PlaySessionStates.SPAWNING || it == PlaySessionStates.PLAYING -> {
                     set(SingleplayerState.RUNNING, "Connected")
+                    if (it == PlaySessionStates.PLAYING && bonusChest) {
+                        bonusChest = false
+                        ignoreAll { console(BONUS_CHEST) }
+                    }
                 }
 
                 it.disconnected -> stopAsync()
@@ -316,7 +325,7 @@ class SingleplayerManager(
             gameMode = if (existing) level?.gameType else world.gameMode.lowercase(),
             difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
-            creation = if (existing) null else ServerConfig.Creation(world.name, world.seed, world.hardcore),
+            creation = if (existing) null else creation(world),
             viewDistance = world.viewDistance.coerceIn(3, 32),
             simulationDistance = world.simulationDistance.coerceIn(3, 32),
             motd = world.name,
@@ -331,6 +340,7 @@ class SingleplayerManager(
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
         recordProcesses()
+        if (!existing) applyCreation(world)
 
         world.serverVersion = installed.manifest.serverVersion
         world.clientProtocol = VersionLoader.PROTOCOL
@@ -338,6 +348,19 @@ class SingleplayerManager(
         startWatchdog()
         set(SingleplayerState.CONNECTING, "Server ready")
         return SingleplayerEndpoint(HOST, server.port)
+    }
+
+    private fun creation(world: SingleplayerWorld): ServerConfig.Creation {
+        val settings = world.creation ?: CreationSettings()
+        return ServerConfig.Creation(world.name, world.seed, world.hardcore, settings.levelType, settings.generatorSettings, settings.generateStructures, settings.enabledPacks, settings.disabledPacks)
+    }
+
+    /** Spec ui/world-create statement 81: the creation game rules and the bonus chest, which the server takes only after its first start. */
+    private fun applyCreation(world: SingleplayerWorld) {
+        val settings = world.creation ?: return
+        for ((key, value) in settings.gameRules) ignoreAll { gameRule(key, value) }
+        bonusChest = settings.bonusChest
+        world.creation = null
     }
 
     private fun startServer(handle: ServerHandle, component: String, progress: (String) -> Unit) {
@@ -489,5 +512,8 @@ class SingleplayerManager(
         const val HOST = ServerConfig.HOST
         const val COMPONENT = "server"
         private const val WATCHDOG_MILLIS = 100L
+
+        /** The console runs at the world spawn, where the bonus chest feature places its chest on the surface nearby once the chunk is loaded. */
+        const val BONUS_CHEST = "place feature minecraft:bonus_chest"
     }
 }

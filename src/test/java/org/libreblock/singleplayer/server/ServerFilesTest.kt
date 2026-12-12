@@ -82,6 +82,24 @@ class ServerFilesTest {
         assertFailsWith<IllegalArgumentException> { ServerConfig(port = 25601, managementPort = 25602, player = "Player", difficulty = "Hard") }
     }
 
+    /** Spec ui/world-create statements 80 and 81: what the server takes at first start. */
+    @Test
+    fun `writes the world creation keys`() {
+        val creation = ServerConfig.Creation("Flat", "-7", true, "minecraft:flat", "{\"layers\":[]}", false, listOf("vanilla", "trade_rebalance"), listOf("minecart_improvements", "redstone_experiments"))
+        ServerFiles.properties(root, ServerConfig(port = 25601, managementPort = 25602, player = "Player", gameMode = "spectator", difficulty = "peaceful", creation = creation).properties())
+
+        val values = ServerFiles.read(root)
+        assertEquals("-7", values["level-seed"])
+        assertEquals("true", values["hardcore"])
+        assertEquals("minecraft:flat", values["level-type"])
+        assertEquals("{\"layers\":[]}", values["generator-settings"])
+        assertEquals("false", values["generate-structures"])
+        assertEquals("vanilla,trade_rebalance", values["initial-enabled-packs"])
+        assertEquals("minecart_improvements,redstone_experiments", values["initial-disabled-packs"])
+        assertEquals("spectator", values["gamemode"])
+        assertEquals("peaceful", values["difficulty"])
+    }
+
     @Test
     fun `escapes a backslash in the new world's name`() {
         ServerFiles.properties(root, ServerConfig(port = 25601, managementPort = 25602, player = "Player", creation = ServerConfig.Creation("My\\World")).properties())

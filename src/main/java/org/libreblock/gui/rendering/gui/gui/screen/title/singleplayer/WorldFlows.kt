@@ -60,9 +60,15 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     private fun message(key: String) = list.show(WorldMessageScreen(gui, tr(key)))
 
-    /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create). */
+    /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create), whose new world starts at once (its statement 83). */
     fun create(toTitle: Boolean = false, recreation: WorldRecreation? = null) {
-        list.show(CreateWorldScreen(gui, store, recreation, { list.back(true) }) { if (toTitle) toTitle() else list.back(true) })
+        list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world) }) { if (toTitle) toTitle() else list.back(true) })
+    }
+
+    private fun start(world: SingleplayerWorld) {
+        list.back(false)
+        list.reloadOnReturn = true
+        ServerDownloadScreen.open(gui) { StartingWorldScreen.open(gui, world, store) }
     }
 
     /** Statements 30 and 31. */
@@ -123,7 +129,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
             val lock = lock(world)
             val recreation = lock?.let {
                 try {
-                    if (summary.fresh) WorldRecreation(world.name, world.allowCommands, world.difficulty.lowercase(), WorldRecreation.gameMode(world.hardcore, WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase())), world.seed, null, emptyList())
+                    if (summary.fresh) WorldRecreation.fresh(world)
                     else WorldRecreation.read(store.saveFolder(world), world.seed) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
                 } catch (_: Exception) {
                     null

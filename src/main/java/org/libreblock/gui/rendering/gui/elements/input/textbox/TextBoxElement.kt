@@ -51,7 +51,7 @@ open class TextBoxElement(
     value: String = "",
     private val placeholder: String = "",
     maxLength: Int = Int.MAX_VALUE,
-    private val onChangeCallback: () -> Unit = {},
+    var onChangeCallback: () -> Unit = {},
     parent: Element? = null,
     /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
     private val hint: ChatComponent? = null,
@@ -69,6 +69,11 @@ open class TextBoxElement(
             model.setValue(value)
             cacheUpToDate = false
         }
+
+    fun moveCursorToStart() {
+        model.moveCursor(0, false)
+        cacheUpToDate = false
+    }
 
     var editable by model::editable
     var textColor by model::editableColor

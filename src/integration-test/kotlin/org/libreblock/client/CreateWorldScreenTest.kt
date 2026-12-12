@@ -1,0 +1,348 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentalConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentalDetailsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatPresetsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.FlatWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiomeScreen
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.singleplayer.SingleplayerProfileManager
+import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.creation.CreationPacks
+import org.libreblock.singleplayer.creation.WorldCreation
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The test vectors of spec ui/world-create on a 427 by 240 GUI. */
+@Test(groups = ["rendering"], singleThreaded = true)
+class CreateWorldScreenTest {
+    private lateinit var context: RenderContext
+    private lateinit var gui: GUIRenderer
+    private lateinit var store: WorldStore
+    private lateinit var temporary: Path
+
+    private fun run(test: () -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val previousPath = ProfileOptions.path
+        val previousSaving = ProfileOptions.saving
+        val config = Files.createTempDirectory("libreblock-world-create-config")
+        val data = Files.createTempDirectory("libreblock-world-create").toRealPath()
+        temporary = Files.createTempDirectory("libreblock-world-create-packs")
+        ProfileOptions.path = config
+        ProfileOptions.saving = false
+        store = WorldStore(data, SingleplayerProfileManager()).also { it.load() }
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            context = client.context
+            gui = client.context.renderer[GUIRenderer]!!
+            awaitFrames(2)
+            assertEquals(gui.scaledSize, Vec2f(427, 240))
+            test()
+        } finally {
+            client.stop()
+            ProfileOptions.path = previousPath
+            ProfileOptions.saving = previousSaving
+            config.toFile().deleteRecursively()
+            data.toFile().deleteRecursively()
+            temporary.toFile().deleteRecursively()
+        }
+    }
+
+    private fun <T : Screen> open(screen: T): T {
+        fire { gui.gui.push(screen) }
+        awaitFrames(2)
+        return screen
+    }
+
+    private fun top() = (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+
+    private fun pos(screen: SpecScreen, element: org.libreblock.gui.rendering.gui.elements.Element) = screen.position(element)
+
+    private fun packs() = CreationPacks(temporary, PackDetector(SymlinkAllowList(null)))
+
+    fun `create screen frame and game tab`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        assertEquals(screen.tabs.map { pos(screen, it) }, listOf(Vec2f(28, 0), Vec2f(152, 0), Vec2f(276, 0)))
+        assertEquals(screen.tabs[0].size, Vec2f(124, 24))
+        assertEquals(CreateWorldScreen.grid(427, 240, CreateWorldScreen.Tab.GAME), Pair(108, 35))
+        assertEquals(pos(screen, screen.createButton), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.cancelButton), Vec2f(217, 214))
+        assertEquals(pos(screen, screen.name), Vec2f(109, 48))
+        assertEquals(screen.name.size, Vec2f(208, 20))
+        assertEquals(pos(screen, screen.gameMode), Vec2f(108, 76))
+        assertEquals(pos(screen, screen.difficulty), Vec2f(108, 104))
+        assertEquals(pos(screen, screen.allowCommands), Vec2f(108, 132))
+        assertEquals(screen.allowCommands.size, Vec2f(210, 20))
+        assertTrue(screen.focusedElement === screen.name)
+        assertEquals(screen.allowCommands.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("selectWorld.allowCommands"), screen.trText("options.off")))
+        assertNull(pos(screen, screen.seed))
+    }
+
+    private fun CreateWorldScreen.trText(key: String, vararg data: Any?) = org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText.tr(context, key, *data).message
+
+    fun `world and more tabs`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        fire { screen.selectTab(CreateWorldScreen.Tab.WORLD, false) }
+        assertNull(pos(screen, screen.name))
+        assertEquals(pos(screen, screen.worldType), Vec2f(58, 35))
+        assertEquals(pos(screen, screen.customize), Vec2f(218, 35))
+        assertEquals(pos(screen, screen.seed), Vec2f(58, 76))
+        assertEquals(screen.seed.size, Vec2f(308, 20))
+        assertEquals(pos(screen, screen.structures), Vec2f(324, 108))
+        assertEquals(pos(screen, screen.bonusChest), Vec2f(324, 132))
+        assertTrue(screen.customize.disabled)
+        fire { screen.selectTab(CreateWorldScreen.Tab.MORE, false) }
+        assertEquals(listOf(screen.gameRules, screen.experiments, screen.dataPacks).map { pos(screen, it) }, listOf(Vec2f(108, 41), Vec2f(108, 69), Vec2f(108, 97)))
+    }
+
+    fun `debug mode and hardcore refresh the widgets`() = run {
+        val screen = open(CreateWorldScreen(gui, store))
+        fire { screen.state.difficulty = "peaceful"; screen.state.mode = WorldCreation.Mode.HARDCORE; screen.refresh() }
+        assertTrue(screen.difficulty.disabled)
+        assertTrue(screen.allowCommands.disabled)
+        assertTrue(screen.bonusChest.disabled)
+        fire { screen.state.mode = WorldCreation.Mode.CREATIVE; screen.refresh() }
+        assertFalse(screen.difficulty.disabled)
+        assertEquals(screen.difficulty.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("options.difficulty"), screen.trText("options.difficulty.peaceful")))
+        fire { screen.state.selectWorldType(WorldCreation.DEBUG); screen.refresh() }
+        assertTrue(screen.gameMode.disabled)
+        assertEquals(screen.gameMode.textElement.chatComponent.message, screen.trText("options.generic_value", screen.trText("selectWorld.gameMode"), screen.trText("selectWorld.gameMode.spectator")))
+        assertTrue(screen.allowCommands.disabled)
+        assertTrue(screen.structures.disabled)
+        assertTrue(screen.customize.disabled)
+        assertFalse(screen.difficulty.disabled)
+    }
+
+    fun `enter and space on an edit box focused by arrow navigation`() = run {
+        var created: SingleplayerWorld? = null
+        val screen = open(CreateWorldScreen(gui, store, null, { created = it }) {})
+        fire { screen.selectTab(CreateWorldScreen.Tab.WORLD, false) }
+        fire { gui.widgetInput.setType(InputType.KEYBOARD_ARROW); screen.focus(screen.seed) }
+        assertFalse(screen.seed.capturesTextInput)
+        fire { screen.onKey(KeyCodes.KEY_SPACE, KeyChangeTypes.PRESS) }
+        assertTrue(screen.seed.capturesTextInput)
+        assertEquals(screen.seed.value, "")
+        fire { screen.focus(screen.structures); screen.focus(screen.seed) }
+        fire { screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        assertTrue(screen.seed.capturesTextInput)
+        awaitFrames(2)
+        assertNull(created)
+        fire { screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        await { created != null }
+        assertEquals(created!!.name, screen.trText("selectWorld.newWorld"))
+        assertEquals(created!!.directory, screen.trText("selectWorld.newWorld"))
+        assertTrue(Files.isDirectory(store.saveFolder(created!!)))
+        assertEquals(store.worlds.single().id, created!!.id)
+    }
+
+    fun `experiments layout and selection`() = run {
+        var result: List<String>? = null
+        val screen = open(ExperimentsScreen(gui, packs(), listOf("vanilla")) { result = it })
+        var lines = 0
+        var place = Pair(0, 0)
+        fire { lines = screen.infoLines().size; place = screen.place(427, 240) }
+        assertEquals(place, Pair(minOf(63, 240 - 33 - (9 * lines + 15 + 126)), 48))
+        assertEquals(screen.switches.map { pos(screen, it) }, listOf(Vec2f(313, 85), Vec2f(313, 127), Vec2f(313, 169)))
+        assertEquals(pos(screen, screen.doneButton), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
+        fire { screen.switches[0].onSubmit(); screen.switches[2].onSubmit() }
+        fire { screen.doneButton.onSubmit() }
+        assertEquals(result, listOf("vanilla", "trade_rebalance", "minecart_improvements"))
+    }
+
+    fun `creation game rules`() = run {
+        var result: Map<GameRules.Rule, Any>? = null
+        val rules = GameRules.enabled(setOf(minecraft("vanilla"))).associateWith { it.default }
+        val screen = open(GameRulesScreen(gui, GameRulesScreen.Creation(rules) { result = it }))
+        assertEquals(pos(screen, screen.search), Vec2f(113, 17))
+        assertEquals(screen.rows.size, 65)
+        val header = screen.rows[0].element
+        assertEquals(pos(screen, header), Vec2f(213 - header.size.x.toInt() / 2, 42))
+        assertEquals(pos(screen, screen.rows[1].element), Vec2f(276, 64))
+        assertTrue(screen.focusedElement === screen.search)
+        val speed = screen.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == "random_tick_speed" }.element as TextBoxElement
+        fire { speed.value = "-1" }
+        assertTrue(screen.done.disabled)
+        fire { screen.search.value = "max_" }
+        assertEquals(screen.rows.map { (it as? GameRulesScreen.Row.Rule)?.rule?.id }, listOf(null, "max_block_modifications", "max_command_forks", "max_command_sequence_length", null, "max_entity_cramming", null, "max_snow_accumulation_height"))
+        fire { screen.search.value = "" }
+        assertTrue(screen.done.disabled)
+        fire { screen.onEscape() }
+        assertNull(result)
+
+        val other = open(GameRulesScreen(gui, GameRulesScreen.Creation(rules) { result = it }))
+        fire { (other.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == "keep_inventory" }.element as org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement).onSubmit() }
+        fire { other.done.onSubmit() }
+        assertEquals(result!![GameRules[minecraft("keep_inventory")]!!], true)
+    }
+
+    fun `superflat customization`() = run {
+        val creation = open(CreateWorldScreen(gui, store))
+        fire { creation.state.selectWorldType(WorldCreation.FLAT); creation.refresh() }
+        val screen = open(FlatWorldScreen(gui, creation.state.flatSettings()) { creation.state.overworld = WorldCreation.Overworld.Flat(it) })
+        assertEquals(pos(screen, screen.list), Vec2f(0, 33))
+        assertEquals(screen.list.size, Vec2f(427, 143))
+        assertEquals(screen.list.top(0) + 33, 35)
+        assertEquals(screen.list.top(1) + 33, 48)
+        assertEquals(screen.list.top(2) + 33, 72)
+        assertEquals(screen.list.top(3) + 33, 96)
+        assertEquals(screen.list.rowLeft, 103)
+        assertEquals(listOf(screen.removeLayer, screen.presets, screen.doneButton, screen.cancel).map { pos(screen, it) }, listOf(Vec2f(59, 186), Vec2f(217, 186), Vec2f(59, 210), Vec2f(217, 210)))
+        assertTrue(screen.removeLayer.disabled)
+
+        fire { screen.list.onMouseAction(Vec2f(150, 74 - 33), MouseButtons.LEFT, MouseActions.PRESS, 1) }
+        assertEquals(screen.list.selected, 2)
+        assertFalse(screen.removeLayer.disabled)
+        fire { screen.list.onMouseAction(Vec2f(150, 37 - 33), MouseButtons.LEFT, MouseActions.PRESS, 1) }
+        assertEquals(screen.list.selected, 0)
+        assertTrue(screen.removeLayer.disabled)
+        fire { screen.list.onMouseAction(Vec2f(150, 74 - 33), MouseButtons.RIGHT, MouseActions.PRESS, 1) }
+        assertEquals(screen.list.selected, 0)
+
+        fire { screen.list.select(2); screen.removeLayer() }
+        assertEquals(screen.list.selected, 2)
+        fire { screen.cancel.onSubmit() }
+        assertEquals(creation.state.flatSettings().layers.map { it.block.path }, listOf("bedrock", "grass_block"))
+        fire { creation.state.selectWorldType(WorldCreation.LARGE_BIOMES); creation.state.selectWorldType(WorldCreation.FLAT) }
+        assertEquals(creation.state.flatSettings().layers.map { it.block.path }, listOf("bedrock", "grass_block"))
+    }
+
+    fun `superflat presets`() = run {
+        val flat = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings.default()) {})
+        val screen = open(FlatPresetsScreen(gui, flat))
+        assertEquals(pos(screen, screen.box), Vec2f(50, 40))
+        assertEquals(screen.box.size, Vec2f(327, 20))
+        assertEquals(pos(screen, screen.list), Vec2f(0, 80))
+        assertEquals(screen.list.size, Vec2f(427, 123))
+        assertEquals(screen.list.top(0) + 80, 82)
+        assertEquals(pos(screen, screen.use), Vec2f(58, 212))
+        assertEquals(pos(screen, screen.cancel), Vec2f(218, 212))
+        assertEquals(screen.box.value, "minecraft:bedrock,2*minecraft:dirt,minecraft:grass_block;minecraft:plains")
+        fire { screen.list.select(3) }
+        assertEquals(screen.box.value, "minecraft:bedrock,59*minecraft:stone,3*minecraft:dirt,minecraft:grass_block;minecraft:plains")
+        fire { screen.box.value = "minecraft:stone" }
+        fire { screen.use() }
+        assertTrue(top() === flat)
+        assertEquals(flat.settings.write(), "minecraft:stone;minecraft:plains")
+        assertTrue(flat.settings.lakes)
+    }
+
+    fun `single biome`() = run {
+        var chosen: org.libreblock.data.registries.identified.ResourceLocation? = null
+        val screen = open(SingleBiomeScreen(gui, minecraft("desert")) { chosen = it })
+        assertEquals(pos(screen, screen.search), Vec2f(113, 19))
+        assertEquals(pos(screen, screen.list), Vec2f(0, 40))
+        assertEquals(screen.list.size, Vec2f(427, 167))
+        assertEquals(screen.list.top(1) + 40, 57)
+        assertEquals(pos(screen, screen.doneButton), Vec2f(59, 214))
+        assertEquals(screen.remembered, minecraft("desert"))
+        fire { screen.search.value = "zzzz" }
+        assertTrue(screen.shown.isEmpty())
+        assertFalse(screen.doneButton.disabled)
+        fire { screen.doneButton.onSubmit() }
+        assertEquals(chosen, minecraft("desert"))
+    }
+
+    fun `experimental confirmation and details`() = run {
+        var answer: Boolean? = null
+        val screen = open(ExperimentalConfirmScreen(gui, listOf("vanilla", "trade_rebalance"), packs()) { answer = it })
+        assertEquals(screen.experimental.map { it.id }, listOf("trade_rebalance"))
+        var top = 0
+        var lines = 0
+        fire { top = screen.top(240); lines = screen.messageLines() }
+        assertEquals(top, (240 - (109 + 9 * lines)) / 2)
+        assertEquals(pos(screen, screen.details), Vec2f(163, top + 49 + 9 * lines))
+        assertEquals(pos(screen, screen.proceed), Vec2f(58, top + 89 + 9 * lines))
+        assertEquals(pos(screen, screen.back), Vec2f(218, top + 89 + 9 * lines))
+        fire { screen.details.onSubmit() }
+        val details = top() as ExperimentalDetailsScreen
+        assertEquals(pos(details, details.list), Vec2f(0, 33))
+        assertEquals(details.list.size, Vec2f(427, 174))
+        assertEquals(details.list.rowLeft, 53)
+        assertEquals(pos(details, details.back), Vec2f(138, 214))
+        fire { details.back.onSubmit() }
+        assertTrue(top() === screen)
+        fire { screen.onEscape() }
+        assertEquals(answer, false)
+    }
+
+    fun `untouched create`() = run {
+        var created: SingleplayerWorld? = null
+        val screen = open(CreateWorldScreen(gui, store, null, { created = it }) {})
+        fire { screen.create() }
+        await { created != null }
+        val world = created!!
+        assertEquals(world.name, screen.trText("selectWorld.newWorld"))
+        assertEquals(world.gameMode, "Survival")
+        assertEquals(world.difficulty, "Normal")
+        assertFalse(world.allowCommands)
+        assertEquals(world.seed, screen.state.seed.toString())
+        assertNotNull(world.creation)
+        assertEquals(world.creation!!.levelType, "minecraft:normal")
+    }
+
+    private fun fire(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+
+    private fun await(condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (!condition()) {
+            if (timeout.hasPassedNow()) throw AssertionError("Timed out")
+            Thread.sleep(10)
+        }
+    }
+
+    private fun awaitFrames(frames: Int) {
+        val start = context.renderStats.totalFrames
+        await { context.renderStats.totalFrames >= start + frames }
+    }
+}

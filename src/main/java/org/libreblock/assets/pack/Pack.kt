@@ -29,6 +29,7 @@ enum class PackSource(val key: String?) {
     BUILT_IN("pack.source.builtin"),
     SERVER("pack.source.server"),
     WORLD("pack.source.world"),
+    FEATURE("pack.source.feature"),
     ;
 }
 
@@ -149,22 +150,22 @@ object PackSources {
         else -> id
     }
 
-    private fun readMetadata(file: Path): PackMetadata? = try {
-        PackResourcesOpener.open(file, null).use { PackMetadata.read(it.root("pack.mcmeta"), file.toString()) }
+    private fun readMetadata(file: Path, type: PackType): PackMetadata? = try {
+        PackResourcesOpener.open(file, null).use { PackMetadata.read(it.root("pack.mcmeta"), file.toString(), type) }
     } catch (error: Exception) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read pack $file: $error" }
         null
     }
 
-    fun filePack(id: String, title: Any, file: Path, source: PackSource, required: Boolean, position: PackPosition, fixed: Boolean, known: KnownPack?): Pack? {
-        val metadata = readMetadata(file) ?: return null
+    fun filePack(id: String, title: Any, file: Path, source: PackSource, required: Boolean, position: PackPosition, fixed: Boolean, known: KnownPack?, type: PackType = PackType.RESOURCES): Pack? {
+        val metadata = readMetadata(file, type) ?: return null
         return Pack(id, title, source, required, position, fixed, known, metadata) { PackResourcesOpener.open(file, metadata) }
     }
 
     /** The vanilla pack; its contents are supplied by the assets loader */
     fun vanilla(opener: () -> PackResources) = Pack(VANILLA, PackText("resourcePack.vanilla.name"), PackSource.BUILT_IN, true, PackPosition.BOTTOM, false, KnownPack("minecraft", "core", GAME_VERSION), VANILLA_METADATA, opener)
 
-    private fun scan(folder: Path, detector: PackDetector, consumer: (String, Path) -> Unit) {
+    fun scan(folder: Path, detector: PackDetector, consumer: (String, Path) -> Unit) {
         if (!folder.isDirectory()) return
         val entries = try {
             Files.list(folder).use { it.toList() }

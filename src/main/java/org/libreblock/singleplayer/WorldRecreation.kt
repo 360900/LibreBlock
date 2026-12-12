@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.util.json.Jackson
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -21,7 +22,7 @@ import java.nio.file.StandardCopyOption
 /**
  * What Re-Create hands to world creation (spec ui/world-list statements 38 and 39). [gameMode] is `hardcore`, `survival`, `creative`
  * or null to keep the creation default; [dataPacks] is the temporary copy of the world's `datapacks` folder, null without one; [gameRules]
- * are the saved rules by id, empty when missing or unreadable.
+ * are the saved rules by id, empty when missing or unreadable. [generator] is the saved overworld generator compound (spec ui/world-create statement 85).
  */
 data class WorldRecreation(
     val name: String,
@@ -32,6 +33,11 @@ data class WorldRecreation(
     val dataPacks: Path?,
     val features: List<String>,
     val gameRules: Map<String, Any> = emptyMap(),
+    val generateStructures: Boolean = true,
+    val bonusChest: Boolean = false,
+    val generator: Map<*, *>? = null,
+    val enabledPacks: List<String> = listOf("vanilla"),
+    val disabledPacks: List<String> = emptyList(),
 ) {
     companion object {
         const val DATA_PACKS = "datapacks"
@@ -47,6 +53,21 @@ data class WorldRecreation(
             else -> null
         }
 
+        /** The settings of a store world the server has not created yet, from its creation settings. */
+        fun fresh(world: SingleplayerWorld): WorldRecreation {
+            val creation = world.creation ?: CreationSettings()
+            val generator = when (creation.levelType) {
+                "minecraft:flat" -> mapOf("type" to "minecraft:flat", "settings" to runCatching { Jackson.MAPPER.readValue(creation.generatorSettings, Map::class.java) }.getOrNull())
+                "minecraft:debug_all_block_states" -> mapOf("type" to "minecraft:debug")
+                else -> mapOf("type" to "minecraft:noise")
+            }
+            val features = creation.enabledPacks.mapNotNull { if (it == "vanilla") "minecraft:vanilla" else if ('/' in it) null else "minecraft:$it" }
+            return WorldRecreation(
+                world.name, world.allowCommands, world.difficulty.lowercase(), gameMode(world.hardcore, WorldSummary.GAME_TYPES.indexOf(world.gameMode.lowercase())), world.seed, null, features,
+                creation.gameRules, creation.generateStructures, creation.bonusChest, generator, creation.enabledPacks, creation.disabledPacks,
+            )
+        }
+
         /** The `data` compound of a saved data file of [save], empty when missing or unreadable. */
         private fun saved(save: Path, file: String): Map<*, *> = try {
             WorldFiles.read(save.resolve(file))["data"] as? Map<*, *> ?: emptyMap<Any, Any>()
@@ -59,17 +80,30 @@ data class WorldRecreation(
             val data = WorldFiles.read(save.resolve(WorldFiles.LEVEL))["Data"] as? Map<*, *> ?: emptyMap<Any, Any>()
             val summary = WorldFiles.parse(mapOf("Data" to data), WorldSummary(null, "", save, save))
             val settings = data["difficulty_settings"] as? Map<*, *>
+            val worldGen = saved(save, WORLD_GEN)
+            val packs = data["DataPacks"] as? Map<*, *>
             val difficulty = (settings?.get("difficulty") as? String)?.takeIf { it in listOf("peaceful", "easy", "normal", "hard") && settings["hardcore"] is Number && settings["locked"] is Number } ?: "normal"
             return WorldRecreation(
                 name = data["LevelName"] as? String ?: "",
                 allowCommands = summary.allowCommands,
                 difficulty = difficulty,
                 gameMode = gameMode(summary.hardcore, summary.gameType),
-                seed = (saved(save, WORLD_GEN)["seed"] as? Number)?.toLong()?.toString() ?: seed,
+                seed = (worldGen["seed"] as? Number)?.toLong()?.toString() ?: seed,
                 dataPacks = copyDataPacks(save.resolve(DATA_PACKS), copyFailure),
                 features = (data["enabled_features"] as? List<*>).orEmpty().filterIsInstance<String>(),
                 gameRules = saved(save, GAME_RULES).entries.mapNotNull { (key, value) -> if (key is String && value != null) key to value else null }.toMap(),
+                generateStructures = flag(worldGen["generate_structures"], true),
+                bonusChest = flag(worldGen["bonus_chest"], false),
+                generator = ((worldGen["dimensions"] as? Map<*, *>)?.get("minecraft:overworld") as? Map<*, *>)?.get("generator") as? Map<*, *>,
+                enabledPacks = (packs?.get("Enabled") as? List<*>)?.filterIsInstance<String>()?.ifEmpty { null } ?: listOf("vanilla"),
+                disabledPacks = (packs?.get("Disabled") as? List<*>).orEmpty().filterIsInstance<String>(),
             )
+        }
+
+        private fun flag(value: Any?, default: Boolean) = when (value) {
+            is Boolean -> value
+            is Number -> value.toInt() != 0
+            else -> default
         }
 
         /** Statement 38: copies [source] into a new temporary folder; null when it is empty, missing or a copy fails (then [copyFailure] runs). */

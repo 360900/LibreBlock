@@ -1,0 +1,123 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2026 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.singleplayer.creation
+
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.SymlinkAllowList
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.util.json.Jackson
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** Test vectors of spec ui/world-create statements 52, 55 and 57 to 63, 77 and 79. */
+class CreationPacksTest {
+    private lateinit var root: Path
+    private val default = WorldCreation.DEFAULT_CONFIGURATION
+
+    @BeforeEach
+    fun setup() {
+        root = Files.createTempDirectory("libreblock-creation-packs")
+    }
+
+    @AfterEach
+    fun teardown() {
+        root.toFile().deleteRecursively()
+    }
+
+    private fun packs() = CreationPacks(root, PackDetector(SymlinkAllowList(null)))
+
+    private fun folderPack(name: String, vararg files: String) {
+        val pack = Files.createDirectories(root.resolve(name))
+        Files.writeString(pack.resolve("pack.mcmeta"), """{"pack": {"description": "test", "min_format": 129, "max_format": 129}}""")
+        for (file in files) Files.createDirectories(pack.resolve(file).parent).also { Files.writeString(pack.resolve(file), "{}") }
+    }
+
+    @Test
+    fun `the repository lists vanilla, the feature packs and folder packs`() {
+        folderPack("biomes", "data/test/worldgen/biome/odd.json")
+        val packs = packs()
+        assertEquals(listOf("file/biomes", "minecart_improvements", "redstone_experiments", "trade_rebalance", "vanilla"), packs.ids)
+        assertEquals(listOf("minecart_improvements", "redstone_experiments", "trade_rebalance"), packs.featurePacks.map { it.id })
+        assertEquals(PackSource.WORLD, packs.repository["file/biomes"]!!.source)
+        assertTrue(packs.repository["file/biomes"]!!.compatibility.compatible)
+        assertEquals(setOf(minecraft("trade_rebalance")), packs.features("trade_rebalance"))
+        assertEquals(setOf(minecraft("vanilla")), packs.features("vanilla"))
+    }
+
+    @Test
+    fun `experiments switched on join in reverse listing order`() {
+        val packs = packs()
+        val enabled = packs.experiments(listOf("vanilla"), setOf("minecart_improvements", "trade_rebalance"))
+        assertEquals(listOf("vanilla", "trade_rebalance", "minecart_improvements"), enabled)
+        val selection = packs.select(enabled, default)
+        assertEquals(listOf("redstone_experiments"), selection.disabled)
+        assertFalse(packs.experimental(listOf("vanilla")))
+        assertEquals(setOf(minecraft("vanilla"), minecraft("minecart_improvements"), minecraft("trade_rebalance")), packs.reload(selection).features)
+    }
+
+    @Test
+    fun `an unchanged experiments screen keeps or reorders the selection`() {
+        val packs = packs()
+        assertEquals(listOf("vanilla", "trade_rebalance"), packs.experiments(listOf("vanilla", "trade_rebalance"), setOf("trade_rebalance")))
+        assertEquals(listOf("vanilla", "trade_rebalance"), packs.experiments(listOf("trade_rebalance", "vanilla"), setOf("trade_rebalance")))
+    }
+
+    @Test
+    fun `an experimental data pack selection asks first`() {
+        assertTrue(packs().experimental(listOf("vanilla", "trade_rebalance")))
+    }
+
+    @Test
+    fun `nothing selected reloads with vanilla`() {
+        val packs = packs()
+        val result = packs.reload(packs.select(emptyList(), default))
+        assertEquals(listOf("vanilla"), result.enabled)
+        assertEquals(listOf("minecart_improvements", "redstone_experiments", "trade_rebalance"), result.disabled)
+        assertEquals(setOf(minecraft("vanilla")), result.features)
+    }
+
+    @Test
+    fun `folder packs adding registry entries make the registries unstable`() {
+        folderPack("biomes", "data/test/worldgen/biome/odd.json")
+        folderPack("functions", "data/test/function/hello.mcfunction")
+        val packs = packs()
+        assertTrue(packs.unstable(listOf("vanilla", "file/biomes")))
+        assertFalse(packs.unstable(listOf("vanilla", "file/functions")))
+        assertFalse(packs.unstable(listOf("vanilla", "trade_rebalance")))
+    }
+
+    @Test
+    fun `the single biome pack and the pack copy`() {
+        folderPack("functions", "data/test/function/hello.mcfunction")
+        val target = Files.createTempDirectory("libreblock-creation-copy")
+        try {
+            CreationFiles.copy(root, target)
+            assertTrue(Files.isRegularFile(target.resolve("functions/data/test/function/hello.mcfunction")))
+            assertEquals("file/libreblock_single_biome", CreationFiles.biomePack(target, minecraft("desert")))
+            val preset = Jackson.MAPPER.readValue(Files.readString(target.resolve("libreblock_single_biome/data/minecraft/worldgen/world_preset/single_biome_surface.json")), Map::class.java)
+            val overworld = (preset["dimensions"] as Map<*, *>)["minecraft:overworld"] as Map<*, *>
+            assertEquals(mapOf("type" to "minecraft:fixed", "biome" to "minecraft:desert"), (overworld["generator"] as Map<*, *>)["biome_source"])
+            assertTrue(CreationPacks(target, PackDetector(SymlinkAllowList(null))).repository["file/libreblock_single_biome"]!!.compatibility.compatible)
+        } finally {
+            target.toFile().deleteRecursively()
+        }
+    }
+}

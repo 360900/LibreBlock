@@ -40,16 +40,17 @@ class WorldStore(
 
     fun get(id: UUID): SingleplayerWorld? = profile.worlds.firstOrNull { it.id == id }
 
+    /** A world with a [SingleplayerWorld.directory] (the folder proposal of spec ui/world-create statement 79) gets that folder and may have an empty name. */
     fun create(world: SingleplayerWorld = SingleplayerWorld()): SingleplayerWorld {
         val name = world.name.trim()
-        require(name.isNotEmpty()) { "World name must not be blank" }
+        require(name.isNotEmpty() || world.directory != null) { "World name must not be blank" }
         require(get(world.id) == null) { "World ${world.id} already exists" }
 
         world.name = name
-        world.directory = uniqueDirectory(name)
+        world.directory = world.directory ?: uniqueDirectory(name)
+        Files.createDirectories(directory(world))
         profile.worlds += world
         persist()
-        Files.createDirectories(directory(world))
         return world
     }
 

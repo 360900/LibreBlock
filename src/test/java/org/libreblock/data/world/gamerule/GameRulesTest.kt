@@ -154,4 +154,28 @@ class GameRulesTest {
         assertTrue(edits.changes().isEmpty())
         assertEquals("-1", GameRules.format(-1))
     }
+
+    /** Spec ui/world-create statement 73. */
+    @Test
+    fun `creation integer rules`() {
+        val speed = rule("random_tick_speed")
+        assertEquals(listOf<Any?>(5, null, 7, null, null, null, null, null), listOf("5", "-1", "007", "+5", " 5", "5 ", "1.0", "").map { speed.parse(it) })
+        assertEquals(2147483647, speed.parse("2147483647"))
+        assertNull(speed.parse("2147483648"))
+        val minecart = GameRules.enabled(setOf(minecraft("vanilla"), minecraft("minecart_improvements"))).single { it.id == "max_minecart_speed" }
+        assertEquals(listOf<Any?>(1000, null, null), listOf("1000", "1001", "0").map { minecart.parse(it) })
+    }
+
+    /** Spec ui/world-create statements 68 and 84: the rows of the creation rules screen and stored values of a recreated world. */
+    @Test
+    fun `creation rule rows and stored values`() {
+        val edits = edits()
+        edits.receive(all())
+        assertEquals(listOf("chat", "command_block_output", "log_admin_commands", "send_command_feedback", "show_advancement_messages", "show_death_messages", "drops", "block_drops"), names(edits.entries()).take(8))
+        assertEquals(7, edits.entries().count { it is GameRules.Entry.Header })
+        assertEquals(true, rule("keep_inventory").value(1.toByte()))
+        assertEquals(false, rule("keep_inventory").value("false"))
+        assertEquals(5, rule("random_tick_speed").value(5))
+        assertNull(rule("random_tick_speed").value(-5))
+    }
 }

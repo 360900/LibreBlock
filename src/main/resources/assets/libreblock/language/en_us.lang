@@ -276,18 +276,6 @@ libreblock:options.monochromeLogo=Monochrome Logo
 
 ### Singleplayer
 
-libreblock:createWorld.title=Create New World
-libreblock:createWorld.name=World Name
-libreblock:createWorld.name.placeholder=World Name
-libreblock:createWorld.seed=Seed for the World Generator
-libreblock:createWorld.seed.placeholder=Seed
-libreblock:createWorld.seed.hint=Leave blank for a random seed
-libreblock:createWorld.gameMode=Game Mode: %1$s
-libreblock:createWorld.difficulty=Difficulty: %1$s
-libreblock:createWorld.worldType=World Type: Default
-libreblock:createWorld.worldType.unsupported=Only the default world type is supported by the server.
-libreblock:createWorld.allowCommands=Allow Commands
-libreblock:createWorld.create=Create New World
 libreblock:singleplayer.starting.title=Starting the World
 libreblock:singleplayer.starting=Preparing the world...
 libreblock:singleplayer.error.title=Could not start the world

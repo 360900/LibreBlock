@@ -42,6 +42,14 @@ data class PackFormat(val major: Int, val minor: Int) : Comparable<PackFormat> {
     }
 }
 
+/** The game's format version and last format without minor versions (L) of a pack type (data/resource-packs 13 and 14; spec ui/world-create statement 57 for data packs). */
+data class PackType(val game: PackFormat, val last: Int) {
+    companion object {
+        val RESOURCES = PackType(PackFormat.GAME, PackFormat.LAST_WITHOUT_MINORS)
+        val DATA = PackType(PackFormat(129, 0), 81)
+    }
+}
+
 enum class PackCompatibility(val key: String?) {
     TOO_OLD("old"),
     TOO_NEW("new"),
@@ -84,8 +92,7 @@ data class FormatRange(val min: PackFormat, val max: PackFormat) {
         }
 
         /** [packFormat] is ignored and not required when [overlay] is set; [multiVersion] forces the "min major at most L" branch */
-        fun validate(min: PackFormat?, max: PackFormat?, supported: IntRange?, packFormat: Int?, overlay: Boolean = false, multiVersion: Boolean = false): FormatRange {
-            val last = PackFormat.LAST_WITHOUT_MINORS
+        fun validate(min: PackFormat?, max: PackFormat?, supported: IntRange?, packFormat: Int?, overlay: Boolean = false, multiVersion: Boolean = false, last: Int = PackFormat.LAST_WITHOUT_MINORS): FormatRange {
             fun checkPackFormat(range: IntRange, required: Boolean) {
                 if (overlay) return
                 if (packFormat == null) {
