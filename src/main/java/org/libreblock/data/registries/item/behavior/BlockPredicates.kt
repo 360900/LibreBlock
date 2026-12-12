@@ -18,15 +18,14 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
 import org.libreblock.tags.MinecraftTagTypes
-import org.libreblock.tags.TagManager
 import kotlin.math.abs
 
 /** Block predicates of `minecraft:rule_based` block state providers: item/use-gaps statements 2 to 8. */
@@ -43,16 +42,10 @@ object BlockPredicates {
     val TYPES = OFFSET_TYPES + setOf("all_of", "any_of", "not", "true", "height_range", "below_heightmap", "matching_biomes", "unobstructed", "volume_match")
 
     /** What predicates read of the client level; a null state is air. */
-    interface Level {
-        val registries: Registries
-        val tags: TagManager?
+    interface Level : BlockSurvival.Level {
         val minY: Int
         val height: Int
         val seaLevel: Int
-        operator fun get(position: BlockPosition): BlockState?
-
-        /** Max(block light, sky light) without darkening (light/engine 6.4). */
-        fun rawLight(position: BlockPosition): Int
 
         /** The first free y of [heightmap] in a loaded column, [minY] for an unloaded one, null when the client keeps no such heightmap. */
         fun surface(heightmap: Int, x: Int, z: Int): Int?
@@ -78,7 +71,18 @@ object BlockPredicates {
         else -> null
     }
 
-    /** Whether [predicate] holds at [position]; null when it depends on something the client cannot evaluate (`would_survive`, a heightmap it does not keep). */
+    /** The block state of a state codec map (`Name`, `Properties`), or null when the block is unknown. */
+    fun Level.state(map: Map<*, *>): BlockState? {
+        var state = registries.block[ResourceLocation.of(map["Name"].toString())]?.states?.default ?: return null
+        for ((name, value) in map["Properties"] as? Map<*, *> ?: emptyMap<Any, Any>()) {
+            val property = state.properties.keys.firstOrNull { it.name == name } ?: continue
+            val resolved = (state.block.states as? PropertyStateManager)?.value(property, value.toString()) ?: continue
+            state = runCatching { state.withProperties(property to resolved) }.getOrNull() ?: continue
+        }
+        return state
+    }
+
+    /** Whether [predicate] holds at [position]; null when it depends on something the client cannot evaluate (a heightmap it does not keep). */
     fun test(predicate: Map<*, *>, level: Level, position: BlockPosition): Boolean? {
         val type = type(predicate)
         val at = if (type in OFFSET_TYPES) offset(predicate["offset"])!!.let { BlockPosition(position.x + it[0], position.y + it[1], position.z + it[2]) } else position
@@ -101,7 +105,7 @@ object BlockPredicates {
             "replaceable" -> level[at]?.block?.base?.replaceable ?: true
             "matching_fluids" -> level.fluidMatches(predicate, level[at])
             "has_sturdy_face" -> direction(predicate["direction"])?.let { level[at]?.stateFlags?.isFaceSturdy(it) } == true
-            "would_survive" -> null
+            "would_survive" -> level.state(predicate["state"] as Map<*, *>)?.let { BlockSurvival.survives(level, at, it) } == true
             "inside_world_bounds" -> level.inside(at.y)
             "height_range" -> position.y >= level.anchor(predicate["min_inclusive"] as Map<*, *>) && position.y <= level.anchor(predicate["max_inclusive"] as Map<*, *>)
             "below_heightmap" -> {

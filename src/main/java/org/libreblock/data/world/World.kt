@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.air.AirBlock
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -113,7 +114,7 @@ class World(
     val predictions: BlockPredictionTable
         get() = predictionsBacking ?: BlockPredictionTable(this).also { predictionsBacking = it }
 
-    var neighborShapeUpdater: ((world: World, neighbor: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) -> Unit)? = null
+    var neighborShapeUpdater: ((world: World, neighbor: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) -> Unit)? = BlockSurvival.UPDATER
 
 
     operator fun get(position: BlockPosition): BlockState? {
@@ -252,16 +253,10 @@ class World(
         return y in dimension.minY..dimension.maxY
     }
 
-    /** The client's neighbour-changed reaction used by the block entity changed step. */
+    /** The client's neighbour-changed reaction used by the block entity changed step: a comparator that no longer survives is removed (block/survival 69). */
     fun reactToNeighbourChange(position: BlockPosition, state: BlockState) {
         if (state.block.identifier.path != "comparator") return
-        val below = this[position + org.libreblock.data.direction.Directions.DOWN] ?: run {
-            this[position] = null
-            return
-        }
-        if (org.libreblock.data.registries.blocks.state.BlockStateFlags.FULL_COLLISION !in below.flags) {
-            this[position] = null
-        }
+        if (!BlockSurvival.survives(BlockSurvival.WorldLevel(this), position, state)) this[position] = null
     }
 
     override fun tick() {

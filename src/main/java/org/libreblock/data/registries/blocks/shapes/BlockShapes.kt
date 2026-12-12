@@ -104,8 +104,8 @@ class BlockShape internal constructor(
     fun visual(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY): Shape? =
         rule.visual(this, properties, position, context).shape()
 
-    fun support(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY): Shape? =
-        rule.support(this, properties, position, context).shape()
+    fun support(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY, offset: Boolean = false): Shape? =
+        rule.support(this, properties, position, context).maybeOffset(position, offset)
 
     fun entityInside(properties: StateProperties, position: BlockPosition = BlockPosition.EMPTY, context: ShapeContext = ShapeContext.EMPTY): Shape? =
         rule.entityInside(this, properties, position, context).shape()

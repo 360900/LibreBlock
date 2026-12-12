@@ -252,6 +252,7 @@ internal enum class Rule(val id: String) {
         HONEY, SINKING -> FULL_SHAPE
         CHORUS_FLOWER -> listOf(box(1.0, 0.0, 1.0, 15.0, 15.0, 15.0))
         SHULKER -> shulkerSupport(p, context)
+        MOVING_PISTON -> movingPistonCollision(ShapeContext(movingPiston = context.movingPiston))
         SCAFFOLDING -> scaffoldingOutline(p, ShapeContext.EMPTY)
         FENCE_GATE -> if (p.bool("open")) emptyList() else NORTH_FENCE_GATE_SUPPORT.horizontalAxis(axisOf(p.str("facing")))
         SNOW -> snowOutline(p)

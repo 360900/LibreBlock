@@ -26,6 +26,7 @@ import org.libreblock.data.registries.blocks.handler.entity.BlockPlaceHandler
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -34,6 +35,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -43,6 +45,16 @@ interface PlaceableItem : ItemInteractBlockHandler {
     fun canPlace(session: PlaySession, target: BlockTarget, stack: ItemStack): Boolean = true
     fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack): BlockState?
 
+    /** The placement state that survives at [position], a standing-and-wall item picking its form by survival, or null (block/survival 64 and 65). */
+    fun placementState(player: LocalPlayerEntity, target: BlockTarget, stack: ItemStack, position: BlockPosition, replacing: Boolean): BlockState? {
+        val session = player.session
+        val state = getPlacementState(session, target, stack) ?: return null
+        val level = BlockSurvival.WorldLevel(session.world)
+        val (wall, attachment) = BlockSurvival.wallForm(session.registries, state) ?: return state.takeIf { BlockSurvival.survives(level, position, it) }
+        val rotation = player.physics.rotation
+        return BlockSurvival.standingOrWall(level, position, state, wall, attachment, InteractionMath.nearestLooking(rotation.pitch, rotation.yaw, if (replacing) null else target.direction))
+    }
+
     fun place(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
         val session = player.session
         val world = session.world
@@ -50,7 +62,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
         val position = if (replacing) target.blockPosition else target.blockPosition + target.direction
         if (!replacing && !replaceable(session, world[position], position)) return InteractionResults.FAILED
         if (!canPlace(session, target, stack)) return InteractionResults.FAILED
-        val state = getPlacementState(session, target, stack) ?: return InteractionResults.FAILED
+        val state = placementState(player, target, stack, position, replacing) ?: return InteractionResults.FAILED
         if (obstructed(player, state, position, stack)) return InteractionResults.FAILED
         if (!session.predictions.set(position, state)) return InteractionResults.FAILED
 

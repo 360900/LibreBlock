@@ -35,6 +35,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -613,6 +614,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override val seaLevel get() = session.world.seaLevel
         override fun get(position: BlockPosition) = session.world[position]
         override fun rawLight(position: BlockPosition) = session.world.getLight(position).let { max(it.block, it.sky) }
+        override fun shapeContext(position: BlockPosition) = BlockSurvival.context(session.world.getBlockEntityOrNull(position))
         override fun surface(heightmap: Int, x: Int, z: Int): Int? {
             if (heightmap < 0) return null
             val chunk = session.world.chunks[ChunkPosition(x shr 4, z shr 4)] ?: return minY
@@ -647,6 +649,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override fun isWaterSource(state: BlockState?) = state?.block?.identifier == WATER && (fluidSourceLevel(state) ?: 0) == 0
         override fun isLavaSource(state: BlockState?) = state?.block?.identifier == LAVA && (fluidSourceLevel(state) ?: 0) == 0
         override fun isWaterEvaporating(position: BlockPosition) = session.world.environment.evaluate(EnvironmentAttributes.WATER_EVAPORATES, Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5))
+        override fun canSurviveAfterDrain(position: BlockPosition, state: BlockState) = BlockSurvival.survives(level, position, state)
 
         override fun setFluidSource(position: BlockPosition, content: BucketBehavior.FluidContent, flags: Int): Boolean {
             val state = session.registries.block[if (content == BucketBehavior.FluidContent.LAVA) LAVA else WATER]?.states?.default ?: return false

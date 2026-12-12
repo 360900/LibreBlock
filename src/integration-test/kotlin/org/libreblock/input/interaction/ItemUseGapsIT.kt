@@ -165,7 +165,7 @@ class ItemUseGapsIT {
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:all_of", "predicates" to emptyList<Any>()), level, at), true)
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:any_of", "predicates" to emptyList<Any>()), level, at), false)
         assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:not", "predicate" to mapOf("type" to "minecraft:true")), level, at), false)
-        assertNull(BlockPredicates.test(mapOf("type" to "minecraft:would_survive", "state" to mapOf("Name" to "minecraft:stone")), level, at))
+        assertEquals(BlockPredicates.test(mapOf("type" to "minecraft:would_survive", "state" to mapOf("Name" to "minecraft:stone")), level, at), true)
     }
 
     fun `offset out of range fails decoding`() {

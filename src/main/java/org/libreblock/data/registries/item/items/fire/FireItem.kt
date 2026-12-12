@@ -19,6 +19,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.input.interaction.InteractionResults
 
@@ -26,8 +27,14 @@ interface FireItem : ItemInteractBlockHandler {
     val consumes: Boolean get() = false
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
-        if (!target.state.isUnlitLightable()) return InteractionResults.SUCCESS
-        player.session.world[target.blockPosition] = target.state.withProperties(BlockProperties.LIT to true)
+        val world = player.session.world
+        if (target.state.isUnlitLightable()) {
+            world[target.blockPosition] = target.state.withProperties(BlockProperties.LIT to true)
+        } else {
+            val position = target.blockPosition + target.direction
+            if (!world.isValidPosition(position)) return InteractionResults.FAILED
+            world[position] = BlockSurvival.fire(BlockSurvival.WorldLevel(world), position) ?: return InteractionResults.FAILED
+        }
         if (consumes && !player.abilities.infiniteMaterials) player.items.inventory[hand] = stack.with(count = stack.count - 1)
         return InteractionResults.SUCCESS
     }
