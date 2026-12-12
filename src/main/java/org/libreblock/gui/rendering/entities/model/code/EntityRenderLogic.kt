@@ -80,21 +80,18 @@ object EntityRenderLogic {
     fun displayShadow(previous: Float, current: Float, progress: Float, hasState: Boolean = true) =
         if (hasState) lerp(progress, previous, current) else 0.0f
 
-    /** Behavior 4: 1 minus the squared camera distance over 256. */
-    fun shadowDistanceFactor(distance2: Double) = (1.0 - distance2 / 256.0).toFloat()
+    /** rendering/entity-light-shadows B1: (1 − D ÷ 256) × strength, rounded to single precision. */
+    fun shadowStrengthFactor(distance2: Double, strength: Float) = ((1.0 - distance2 / 256.0) * strength).toFloat()
 
-    /** Behavior 4: the distance factor times the shadow strength. */
-    fun shadowStrengthFactor(distance2: Double, strength: Float) = shadowDistanceFactor(distance2) * strength
+    /** B1: nothing is drawn unless the strength factor is above 0, false when it is not a number. */
+    fun shadowDrawn(distance2: Double, strength: Float) = shadowStrengthFactor(distance2, strength) > 0.0f
 
-    /** Behavior 4: nothing is drawn unless both the distance and the strength factor are positive. */
-    fun shadowDrawn(distance2: Double, strength: Float) = shadowDistanceFactor(distance2) > 0.0f && shadowStrengthFactor(distance2, strength) > 0.0f
-
-    /** Behavior 4: vertical search depth for shadow cells. */
+    /** B4: vertical search depth for shadow cells. */
     fun shadowSearchDepth(strengthFactor: Float, radius: Float) = min(strengthFactor / 0.5f - 1.0f, radius)
 
-    /** Behavior 5: alpha of one shadow cell. */
-    fun shadowPieceAlpha(strengthFactor: Float, entityY: Float, cellY: Float, lightmapBrightness: Float) =
-        ((strengthFactor - (entityY - cellY) * 0.5f) * 0.5f * lightmapBrightness).coerceIn(0.0f, 1.0f)
+    /** B6: alpha of one shadow cell; the entity to cell height difference is taken in double precision, then rounded. */
+    fun shadowPieceAlpha(strengthFactor: Float, entityY: Double, cellY: Int, brightness: Float) =
+        ((strengthFactor - (entityY - cellY).toFloat() * 0.5f) * 0.5f * brightness).coerceIn(0.0f, 1.0f)
 
     /** Behavior 6: whether a living entity's name tag is shown. */
     fun showLivingNameTag(

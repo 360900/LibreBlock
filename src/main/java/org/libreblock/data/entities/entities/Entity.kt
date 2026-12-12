@@ -46,6 +46,7 @@ import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.leash.QuadLeash
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -327,6 +328,28 @@ abstract class Entity(
     open val isOnFire: Boolean
         get() = getEntityFlag(0x01)
 
+    /** Live fire immunity (entity/types). */
+    open val isFireImmune: Boolean get() = type.fireImmunity == FireImmunity.IMMUNE
+
+    /** Client-side burning time in ticks (rendering/entity-light-shadows A6a). */
+    open var burningTime = 0
+        set(value) {
+            field = maxOf(value, 0)
+        }
+
+    /** Ignites for [ticks] unless already burning at least that long (A6a). */
+    open fun ignite(ticks: Int) {
+        if (burningTime < ticks) burningTime = ticks
+    }
+
+    /** The base tick's fire step: a positive burning time becomes 0 (A6a). */
+    fun baseTickFire() {
+        if (burningTime > 0) burningTime = 0
+    }
+
+    /** Whether the client draws this entity burning (A6). */
+    open val showsFire: Boolean get() = !isFireImmune && (isOnFire || burningTime > 0)
+
     @get:SynchronizedEntityData
     open val isSneaking: Boolean
         get() = getEntityFlag(0x02)
@@ -495,6 +518,8 @@ abstract class Entity(
 
 
     companion object {
+        const val FIRE_IGNITION = 160
+        const val LAVA_IGNITION = 300
         private val DEFLECTS_PROJECTILES = minecraft("deflects_projectiles")
         private val RENDER_INFO = Entity::renderInfo.field
         private val DEFAULT_AABB = Entity::defaultAABB.field

@@ -15,15 +15,27 @@ package org.libreblock.physics.parts
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.entities.EntityEffects.inRain
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.abs
 
 object InsideBlocksPhysics {
+    private val FIRE = minecraft("fire")
+    private val SOUL_FIRE = minecraft("soul_fire")
+    private val POWDER_SNOW = minecraft("powder_snow")
+    private val LAVA_CAULDRON = minecraft("lava_cauldron")
+    private val WATER_CAULDRON = minecraft("water_cauldron")
+    private val POWDER_SNOW_CAULDRON = minecraft("powder_snow_cauldron")
     private const val SHRINK = 1.0E-5f.toDouble()
     private const val SHORT = 1.0E-5f.toDouble()
     private const val PRECISE_LENGTH = 0.99999
@@ -104,11 +116,13 @@ object InsideBlocksPhysics {
         val visited = HashSet<BlockPosition>()
         var water = false
         val fluids = entity.session.registries.fluid
+        val burning = BurningStep(entity)
         fun visit(cell: BlockPosition, end: AABB, long: Boolean) {
             if (!visited.add(cell)) return
             if (!long && !end.intersects(AABB(cell.x.toDouble(), cell.y.toDouble(), cell.z.toDouble(), cell.x + 1.0, cell.y + 1.0, cell.z + 1.0))) return
             val state = world[cell] ?: return
             if (fluids.water?.matches(state) == true) water = true
+            burning.visit(state, cell, end)
             if (state.block is EntityCollisionHandler) state.block.onEntityCollision(entity, this, cell, state)
         }
 
@@ -119,13 +133,14 @@ object InsideBlocksPhysics {
             val length = delta.length()
             if (length < SHORT) {
                 forEachCell(to, intArrayOf(2, 1, 0), intArrayOf(1, 1, 1)) { visit(it, to, false) }
-                return
+                return burning.apply()
             }
             val long = length > PRECISE_LENGTH
             val direction = IntArray(3) { if (delta[it] < 0.0) -1 else 1 }
             forEachCell(from, order, direction) { visit(it, to, long) }
             forEachCell(from.cover(to), order, direction) { if (!to.contains(it)) visit(it, to, long) }
             forEachCell(to, order, direction) { visit(it, to, long) }
+            burning.apply()
         }
 
         for ((start, end) in used) {
@@ -148,6 +163,50 @@ object InsideBlocksPhysics {
                 current = next
             }
         }
+        BurningStep.rain(entity)
         return water
+    }
+
+    /** Fire, lava and extinguishing of one step of an inside-block pass (rendering/entity-light-shadows A6a case 3). */
+    class BurningStep(private val entity: Entity) {
+        private val fluids = entity.session.registries.fluid
+        private var fire = false
+        private var lava = false
+        private var extinguish = false
+
+        fun visit(state: BlockState, cell: BlockPosition, box: AABB) {
+            if (fluids.water?.matches(state) == true) extinguish = true
+            if (fluids.lava?.matches(state) == true) lava = true
+            when (state.block.identifier) {
+                FIRE, SOUL_FIRE -> fire = true
+                POWDER_SNOW -> extinguish = true
+                LAVA_CAULDRON -> if (state.inside(cell, box)) lava = true
+                WATER_CAULDRON, POWDER_SNOW_CAULDRON -> if (state.inside(cell, box)) extinguish = true
+            }
+        }
+
+        /** Fire ignition, then lava ignition, then extinguishing. */
+        fun apply() {
+            if (!entity.isFireImmune) {
+                if (fire) entity.ignite(Entity.FIRE_IGNITION)
+                if (lava) entity.ignite(Entity.LAVA_IGNITION)
+            }
+            if (extinguish) entity.burningTime = 0
+            fire = false
+            lava = false
+            extinguish = false
+        }
+
+        private fun BlockState.inside(cell: BlockPosition, box: AABB): Boolean {
+            val shape = BlockShapes[block.identifier]?.entityInside(shapeProperties(), cell) ?: return true
+            return (shape + cell).intersects(box)
+        }
+
+        companion object {
+            /** After the pass an entity in rain stops burning. */
+            fun rain(entity: Entity) {
+                if (entity.inRain) entity.burningTime = 0
+            }
+        }
     }
 }

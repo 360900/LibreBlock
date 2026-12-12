@@ -46,7 +46,7 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
         super.update(time, delta)
         partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
         age = entity.age + partial
-        packedLight = getCurrentLight()
+        packedLight = light
         if (!entity.isInvisible) submit(MMat4f(matrix))
         opaque.commit()
         translucent.commit()

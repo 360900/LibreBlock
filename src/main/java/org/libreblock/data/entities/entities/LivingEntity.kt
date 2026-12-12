@@ -68,6 +68,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sqrt
@@ -263,6 +264,9 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         headSteps = HEAD_STEPS
     }
 
+    /** Ignition scaled by the burning time attribute (rendering/entity-light-shadows A6a). */
+    override fun ignite(ticks: Int) = super.ignite(ceil(ticks * attributes[MinecraftAttributes.BURNING_TIME]).toInt())
+
     override fun onSpawn(headYaw: Float) {
         clampSnap(physics.position, physics.rotation.yaw, physics.rotation.pitch)
         bodyYaw = headYaw
@@ -321,6 +325,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     protected open fun baseTick() {
         tickSwing()
+        baseTickFire()
         if (hurtTime > 0) hurtTime--
         if (damageCooldown > 0) damageCooldown--
         if (isDeadOrDying && isInDeathRange()) tickDeath()

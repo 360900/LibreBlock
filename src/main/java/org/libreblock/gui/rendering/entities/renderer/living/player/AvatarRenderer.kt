@@ -106,7 +106,7 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
         model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
-        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, tint(state, light.value), mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
+        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, tint(state, lightColor), mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
     }
 
     /** rendering/skins-capes behaviors 37 to 39. */

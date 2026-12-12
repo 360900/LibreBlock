@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.entities.entities.monster.Enderman
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
@@ -138,6 +139,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             }
             if (!water) velocity *= AIR_DRAG
             if (!noPhysics && !inGround && hasGravity) velocity.y -= GRAVITY
+            baseTickFire()
         }
         physics.submersion.tick()
         ticked = true
@@ -183,8 +185,15 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             entity.id?.let { pierced += it }
         }
         if (critical) random.nextInt(damage / 2 + 2)
-        if (isOnFire) entity.data[Entity.TICKS_FROZEN_DATA] = 0
-        if (!ProjectileMotion.hurts(entity, owner)) return
+        val burning = entity.burningTime
+        if (showsFire) {
+            entity.ignite(BURNING_HIT)
+            entity.data[Entity.TICKS_FROZEN_DATA] = 0
+        }
+        if (!ProjectileMotion.hurts(entity, owner)) {
+            if (entity !is Enderman) entity.burningTime = burning
+            return
+        }
         random.nextFloat()
         if (pierce <= 0) discard()
     }
@@ -228,6 +237,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         const val SHAKE = 7
         const val GRAVITY = 0.05
         const val BASE_DAMAGE = 2.0
+        const val BURNING_HIT = 100
         val AIR_DRAG = 0.99f.toDouble()
         val HIT_OFFSET = 0.05f.toDouble()
         val CRIT = minecraft("crit")

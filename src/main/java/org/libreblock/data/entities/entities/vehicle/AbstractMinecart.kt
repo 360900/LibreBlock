@@ -26,6 +26,7 @@ import org.libreblock.data.entities.interpolation.EntityInterpolator
 import org.libreblock.data.entities.interpolation.LinearInterpolator
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.entities.vehicle.minecart.MinecartPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -119,6 +120,7 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
             physics.setRotation(physics.rotation.yaw, physics.rotation.pitch)
         }
         super.tick()
+        if (physics.submersion[LavaFluid] > 0.0 && !isFireImmune) ignite(Entity.LAVA_IGNITION)
     }
 
     override fun createInterpolator(): EntityInterpolator? = if (experimental) null else object : LinearInterpolator(this@AbstractMinecart) {

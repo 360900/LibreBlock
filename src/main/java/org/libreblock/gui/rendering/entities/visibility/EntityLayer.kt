@@ -25,6 +25,12 @@ interface EntityLayer : RenderLayer {
         override val priority: Int get() = OpaqueLayer.priority + 1 // entities are mostly more expensive to render, let the gpu clip all fragments first
     }
 
+    /** rendering/entity-light-shadows B11 and B12: after all opaque entities, before translucent entities and terrain; no depth write, back faces culled. */
+    object Shadow : EntityLayer {
+        override val settings = TranslucentLayer.settings.copy(depthMask = false)
+        override val priority: Int get() = TranslucentLayer.priority - 2
+    }
+
     object Translucent : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false)
         override val priority: Int get() = TranslucentLayer.priority - 1 // otherwise not visible through water, etc
@@ -37,6 +43,6 @@ interface EntityLayer : RenderLayer {
     }
 
     companion object {
-        val LAYERS by lazy { arrayOf(Opaque, Translucent) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
+        val LAYERS by lazy { arrayOf(Opaque, Shadow, Translucent) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
     }
 }

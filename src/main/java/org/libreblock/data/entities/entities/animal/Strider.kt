@@ -48,6 +48,7 @@ class Strider(session: PlaySession, entityType: EntityType, data: EntityData, po
     }
 
     override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
+    override val showsFire: Boolean get() = false
     val steering = ItemBasedSteering(data, TIME_TO_BOOST_DATA)
 
     override val primaryPassenger: Entity?

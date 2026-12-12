@@ -38,8 +38,8 @@ class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : Entit
 
     /** Drawn once per item entity from an unseeded source, 0 inclusive through 2π exclusive. */
     val bobOffset = Random.nextFloat() * (2 * PI).toFloat()
-    val shadowRadius get() = ItemCluster.SHADOW
-    val shadowStrength get() = ItemCluster.SHADOW_STRENGTH
+    override val shadowRadius get() = ItemCluster.SHADOW
+    override val shadowStrength get() = ItemCluster.SHADOW_STRENGTH
     private var partial = 0.0f
 
     init {

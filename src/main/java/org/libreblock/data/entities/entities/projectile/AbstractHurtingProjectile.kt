@@ -33,6 +33,9 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
     protected open val trail: ResourceLocation? get() = SMOKE
     protected open val trailData: ParticleData? get() = null
 
+    /** Whether each tick ignites it for 1 second (rendering/entity-light-shadows A6a case 2). */
+    protected open val burns: Boolean get() = true
+
     /** Hurting projectile client tick (entity/client-entities 41). */
     override fun tick() {
         val physics = physics
@@ -53,6 +56,8 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
         physics.forceTeleport(hit?.position ?: (physics.position + motion))
         physics.checkBlockCollisions()
         physics.submersion.tick()
+        baseTickFire()
+        if (burns) ignite(IGNITION)
         handleHit(hit)
         trail?.let { particle(it, physics.position.plus(y = 0.5), data = trailData) }
     }
@@ -62,5 +67,6 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
 
     companion object {
         val SMOKE = minecraft("smoke")
+        const val IGNITION = 20
     }
 }

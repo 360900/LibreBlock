@@ -19,7 +19,6 @@ import org.libreblock.data.entities.entities.boss.wither.WitherBoss
 import org.libreblock.data.entities.entities.projectile.WitherSkull
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -109,7 +108,7 @@ class WitherRenderer(renderer: EntitiesRenderer, entity: WitherBoss) : LivingMod
         WitherModel.animate(pose, state.age, state.headYaw, state.headPitch)
         val invuln = WitherModel.invulnerableTicks(entity.invulnerableTime, state.partial)
         val model = if (WitherModel.isInvulnerableTexture(invuln)) INVULNERABLE else BASE
-        val light = LightLevel(15, state.light.sky)
+        val light = state.light
         submitBase(model.name, model.mesh, pose, base, light = light)
         val maxHp = entity.attributes[MinecraftAttributes.MAX_HEALTH]
         if (maxHp > 0.0 && entity.health <= maxHp * 0.5) {
@@ -137,7 +136,7 @@ class WitherSkullRenderer(renderer: EntitiesRenderer, entity: WitherSkull) : Mod
         pose["head"].pitch = rad(entity.renderInfo.rotation.pitch)
         val matrix = MMat4f(base).apply { scaleAssign(Vec3f(-1.0f, -1.0f, 1.0f)) }
         val model = if (entity.isDangerous) INVULNERABLE else NORMAL
-        submit(model.name, model.mesh, pose, matrix, translucent = true, light = LightLevel(15, packedLight.sky))
+        submit(model.name, model.mesh, pose, matrix, translucent = true)
     }
 
     companion object {

@@ -23,6 +23,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class DragonFireball(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
     override val trail get() = DRAGON_BREATH
+    override val burns: Boolean get() = false
     override val trailData get() = session.registries.particleType[DRAGON_BREATH]?.let { CodecParticleData(it, mapOf("power" to 1.0f)) }
 
     companion object : EntityFactory<DragonFireball> {

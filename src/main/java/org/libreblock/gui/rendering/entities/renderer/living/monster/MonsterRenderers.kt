@@ -188,7 +188,7 @@ class MagmaCubeRenderer(renderer: EntitiesRenderer, entity: MagmaCube) : LivingM
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         MonsterAnimation.magmaCube(pose, 0.0f)
-        submitBase(MODEL.name, MODEL.mesh, pose, base, light = LightLevel(15, state.light.sky))
+        submitBase(MODEL.name, MODEL.mesh, pose, base)
     }
 
     companion object {
@@ -468,7 +468,7 @@ class BlazeRenderer(renderer: EntitiesRenderer, entity: Blaze) : LivingModelRend
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         MonsterAnimation.blaze(pose, state.headYaw, state.headPitch, state.age)
-        submitBase(MODEL.name, MODEL.mesh, pose, base, light = LightLevel(15, state.light.sky))
+        submitBase(MODEL.name, MODEL.mesh, pose, base)
     }
 
     companion object {
@@ -518,7 +518,7 @@ class VexRenderer(renderer: EntitiesRenderer, entity: Vex) : LivingModelRenderer
         val left = entity.equipment[EquipmentSlots.OFF_HAND] != null
         MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, right, left)
         val model = if (entity.isAttacking) CHARGING else NORMAL
-        submitBase(model.name, model.mesh, pose, base, translucent = true, light = LightLevel(15, state.light.sky))
+        submitBase(model.name, model.mesh, pose, base, translucent = true)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.vex(matrix, pose, arm) }
     }
 

@@ -28,6 +28,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class WindCharge(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHurtingProjectile(session, entityType, data, position, rotation) {
     override val liquidInertia: Float get() = 1.0f
     override val airInertia: Float get() = 1.0f
+    override val burns: Boolean get() = false
     override val trail: ResourceLocation? get() = null
 
     private var noDeflect = if (entityType.identifier == identifier) 5 else 0

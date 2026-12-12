@@ -26,7 +26,6 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -71,7 +70,7 @@ object SpriteQuad {
 class DragonFireballRenderer(renderer: EntitiesRenderer, entity: DragonFireball) : ModelEntityRenderer<DragonFireball>(renderer, entity) {
 
     override fun submit(base: MMat4f) {
-        submit(MODEL.name, MODEL.mesh, null, SpriteQuad.billboard(this, base, SCALE), light = LightLevel(LightLevel.MAX_LEVEL, packedLight.sky))
+        submit(MODEL.name, MODEL.mesh, null, SpriteQuad.billboard(this, base, SCALE))
     }
 
     companion object {
@@ -83,13 +82,13 @@ class DragonFireballRenderer(renderer: EntitiesRenderer, entity: DragonFireball)
 
 /** Behavior 84: the experience orb icon by value, translucent at alpha 128 with the pulsing colour and block light plus 7. */
 class ExperienceOrbRenderer(renderer: EntitiesRenderer, entity: ExperienceOrb) : ModelEntityRenderer<ExperienceOrb>(renderer, entity) {
+    override val shadowStrength get() = OrbLogic.SHADOW_STRENGTH
 
     override fun submit(base: MMat4f) {
         val model = MODELS[OrbLogic.icon(entity.count)]
         val (red, green, blue) = OrbLogic.colour(age)
         val matrix = SpriteQuad.billboard(this, base.apply { translateYAssign(OrbLogic.LIFT) }, OrbLogic.SCALE)
-        val light = LightLevel(OrbLogic.blockLight(packedLight.block), packedLight.sky)
-        submit(model.name, model.mesh, null, matrix, RGBColor(red, green, blue), translucent = true, light = light, alpha = OrbLogic.ALPHA / 255.0f)
+        submit(model.name, model.mesh, null, matrix, RGBColor(red, green, blue), translucent = true, alpha = OrbLogic.ALPHA / 255.0f)
     }
 
     companion object {

@@ -43,6 +43,7 @@ import org.libreblock.physics.handlers.general.AbstractEntityPhysics
 import org.libreblock.physics.handlers.movement.SneakAdjuster
 import org.libreblock.physics.handlers.movement.StepAdjuster
 import org.libreblock.physics.parts.CollisionMovementPhysics.collide
+import org.libreblock.physics.parts.InsideBlocksPhysics
 import org.libreblock.physics.submersion.SubmersionState
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -85,6 +86,9 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     var oldPosition = Vec3d.EMPTY
         private set
+
+    /** The position of the common tick step, which the tick-count-0 overwrite of [oldPosition] leaves (rendering/entity-light-shadows A3). */
+    var tickOldPosition = Vec3d.EMPTY
     var oldRotation = EntityRotation.EMPTY
 
     open fun forceSetRotation(rotation: EntityRotation) {
@@ -100,6 +104,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     fun storeOld() {
         oldPosition = position
+        tickOldPosition = position
         oldRotation = rotation
     }
 
@@ -107,6 +112,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     fun setOld(position: Vec3d, rotation: EntityRotation) {
         oldPosition = position
+        tickOldPosition = position
         oldRotation = rotation
     }
 
@@ -122,6 +128,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     fun snap(position: Vec3d) {
         forceTeleport(position)
         oldPosition = position
+        tickOldPosition = position
     }
 
     fun rebaseOld() {
@@ -399,11 +406,15 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     fun checkBlockCollisions() {
         val aabb = this.aabb ?: return
+        val burning = InsideBlocksPhysics.BurningStep(entity)
         for ((position, state) in WorldIterator(aabb.innerPositions(AABBIterator.IterationOrder.NATURAL), entity.session.world, positionInfo.chunk)) {
+            burning.visit(state, position, aabb)
             val block = state.block
             if (block !is EntityCollisionHandler) continue // TODO (performance): cache with block state flags
             block.onEntityCollision(entity, this, position, state)
         }
+        burning.apply()
+        InsideBlocksPhysics.BurningStep.rain(entity)
     }
 
     open fun tickRiding() {

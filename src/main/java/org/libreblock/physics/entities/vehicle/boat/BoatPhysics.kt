@@ -382,6 +382,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
         location = getStatus()
 
         super.tick()
+        entity.baseTickFire()
 
         if (!entity.clientControlled) {
             velocity.clear()

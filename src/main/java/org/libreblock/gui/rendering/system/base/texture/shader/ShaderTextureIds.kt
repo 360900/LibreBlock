@@ -44,4 +44,7 @@ object ShaderTextureIds {
     fun array(id: Int) = id ushr ARRAY_SHIFT
     fun layer(id: Int) = (id ushr LAYER_SHIFT) and LAYER_MASK
     fun flags(id: Int) = id and SAMPLER_MASK
+
+    /** The texture handle of texture.glsl: array (bits 0 to 4) and sampler flags, as animation.glsl extracts it */
+    fun handle(id: Int) = array(id) or flags(id)
 }

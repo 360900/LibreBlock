@@ -1,0 +1,83 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.feature.shadow
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityShadowPieces
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+
+/** rendering/entity-light-shadows part B: the shadow pieces of an entity, computed at extraction and drawn as one submission. */
+class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
+    override val layer get() = EntityLayer.Shadow
+
+    /** Computed after the renderer's own update, so render offsets of this frame apply (B10, B12). */
+    override fun collect(drawer: EntityDrawer) {
+        val pieces = pieces()
+        if (pieces.isEmpty()) {
+            mesh = null
+            return
+        }
+        val position = renderer.entity.renderInfo.position
+        val offset = renderer.renderer.context.camera.offset.offset
+        val pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
+        val mesh = ShadowMeshBuilder(renderer, pieces.size)
+        for (piece in pieces) {
+            val quad = EntityShadowPieces.quad(piece, position.x, position.y, position.z, renderer.shadowRadius)
+            val alpha = piece.alphaByte / 255.0f
+            for (vertex in 0 until 4) {
+                val index = vertex * 5
+                mesh.data.add(pose.x + quad[index], pose.y + quad[index + 1], pose.z + quad[index + 2], quad[index + 3], quad[index + 4], alpha)
+            }
+            mesh.addIndexQuad(false, true)
+        }
+        this.mesh = mesh.bake()
+        super.collect(drawer)
+    }
+
+    /** B1 and B2: no pieces with the option off, for an invisible entity or one drawn by a block entity. */
+    private fun pieces(): List<EntityShadowPieces.Piece> {
+        val entity = renderer.entity
+        if (!GameOptionsManager.options.entityShadows.value || entity.isInvisible || renderer.display != null) return emptyList()
+        val world = entity.session.world
+        val position = entity.renderInfo.position
+        val distance2 = Vec3dUtil.distance2(renderer.renderer.context.camera.view.view.eyePosition, entity.physics.position)
+        return EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
+    }
+
+    override fun draw(mesh: Mesh) {
+        val context = renderer.renderer.context
+        context.system.set(layer.settings)
+        if (!renderer.renderer.features.shadow.use()) return
+        super.draw(mesh)
+    }
+
+    private class ShadowMeshBuilder(renderer: EntityRenderer<*>, pieces: Int) : QuadMeshBuilder(renderer.renderer.context, ShadowMeshStruct, pieces * 4)
+
+    data class ShadowMeshStruct(
+        val position: Vec3f,
+        val uv: Vec2f,
+        val alpha: Float,
+    ) {
+        companion object : MeshStruct(ShadowMeshStruct::class)
+    }
+}

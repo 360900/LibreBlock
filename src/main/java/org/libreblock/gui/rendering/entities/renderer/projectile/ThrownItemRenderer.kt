@@ -31,10 +31,10 @@ import org.libreblock.data.entities.entities.projectile.ThrownEyeOfEnder
 import org.libreblock.data.entities.entities.projectile.ThrownSnowball
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
@@ -54,22 +54,22 @@ class ThrownItemRenderer<E : Entity>(renderer: EntitiesRenderer, entity: E, priv
         }
     }
 
-    override fun getCurrentLight(): LightLevel = super.getCurrentLight().let { if (config.fullBright) it.with(block = LightLevel.MAX_LEVEL) else it }
-
-    /** A registration: scale factor, full-bright and the drawn item. */
+    /** A registration: scale factor and the drawn item. */
     class Config<E : Entity>(
         override val identifier: ResourceLocation,
         val scale: Float,
-        val fullBright: Boolean,
         val extra: (E, MMat4f) -> Unit = { _, _ -> },
         val stack: (E) -> ItemStack?,
     ) : RegisteredEntityModelFactory<E> {
+        /** Full-bright types of rendering/entity-light-shadows A7. */
+        val fullBright get() = identifier in EntityLight.FULL_BRIGHT_TYPES
+
         override fun create(renderer: EntitiesRenderer, entity: E) = ThrownItemRenderer(renderer, entity, this)
     }
 
     companion object {
-        private fun thrown(identifier: ResourceLocation) = Config<ThrowableItemProjectile>(identifier, 1.0f, false) { it.item }
-        private fun fireball(identifier: ResourceLocation, scale: Float) = Config<Fireball>(identifier, scale, true) { it.item }
+        private fun thrown(identifier: ResourceLocation) = Config<ThrowableItemProjectile>(identifier, 1.0f) { it.item }
+        private fun fireball(identifier: ResourceLocation, scale: Float) = Config<Fireball>(identifier, scale) { it.item }
 
         val SNOWBALL = thrown(ThrownSnowball.identifier)
         val EGG = thrown(ThrownEgg.identifier)
@@ -78,10 +78,10 @@ class ThrownItemRenderer<E : Entity>(renderer: EntitiesRenderer, entity: E, priv
         val SPLASH_POTION = thrown(minecraft("splash_potion"))
         val LINGERING_POTION = thrown(minecraft("lingering_potion"))
         val ICE_BALL = thrown(IceBall.identifier)
-        val EYE_OF_ENDER = Config<ThrownEyeOfEnder>(ThrownEyeOfEnder.identifier, 1.0f, true) { it.item }
+        val EYE_OF_ENDER = Config<ThrownEyeOfEnder>(ThrownEyeOfEnder.identifier, 1.0f) { it.item }
         val FIREBALL = fireball(LargeFireball.identifier, 3.0f)
         val SMALL_FIREBALL = fireball(SmallFireball.identifier, 0.75f)
-        val FIREWORK_ROCKET = Config<FireworkRocketEntity>(FireworkRocketEntity.identifier, 1.0f, false, { entity, matrix -> if (entity.isShotAtAngle) angled(matrix) }) { it.fireworkItem }
+        val FIREWORK_ROCKET = Config<FireworkRocketEntity>(FireworkRocketEntity.identifier, 1.0f, { entity, matrix -> if (entity.isShotAtAngle) angled(matrix) }) { it.fireworkItem }
 
         val FACTORIES = listOf(SNOWBALL, EGG, ENDER_PEARL, EXPERIENCE_BOTTLE, SPLASH_POTION, LINGERING_POTION, ICE_BALL, EYE_OF_ENDER, FIREBALL, SMALL_FIREBALL, FIREWORK_ROCKET)
 

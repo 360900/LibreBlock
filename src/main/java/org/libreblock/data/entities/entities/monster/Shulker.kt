@@ -111,8 +111,8 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         if (attachment.vehicle != null || current == oldAttachBlock) return
         oldAttachBlock = previous
         teleportInterp = 6
-        physics.resetOld()
-        if (renderInfo != null) renderInfo.reset()
+        physics.resetOldPosition()
+        if (renderInfo != null) renderInfo.snapPosition(physics.position)
     }
 
     /** Render offset of the teleport interpolation. */

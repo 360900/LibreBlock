@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.feature.block
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
@@ -48,6 +49,9 @@ open class BlockFeature(
     /** The position a moving block is tinted at and whose model seed chooses its weighted model parts. */
     var tintPosition: BlockPosition? = null
     var seedPosition: BlockPosition? = null
+
+    /** When set, the light of the block model instead of the entity light, such as a falling block's own cell (rendering/entity-light-shadows A13). */
+    var light: LightLevel? = null
 
     override val layer get() = EntityLayer.Translucent // TODO
 
@@ -103,7 +107,7 @@ open class BlockFeature(
         val matrix = transform ?: matrix
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = BlockStateForms.light(renderer.light.value, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
+        shader.tint = BlockStateForms.light(light?.let { renderer.renderer.context.light.map.buffer[it.index] } ?: renderer.lightColor, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
         super.draw(mesh)
         val state = state ?: return
         val cube = BlockStateForms.endCube(state) ?: return

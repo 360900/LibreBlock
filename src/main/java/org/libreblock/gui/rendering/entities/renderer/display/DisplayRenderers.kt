@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 import kotlin.time.Duration
@@ -45,8 +46,8 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     var content = MMat4f()
         private set
 
-    val shadowRadius get() = state?.shadowRadius ?: 0.0f
-    val shadowStrength get() = state?.shadowStrength ?: 0.0f
+    override val shadowRadius get() = state?.shadowRadius ?: 0.0f
+    override val shadowStrength get() = state?.shadowStrength ?: 0.0f
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
@@ -73,7 +74,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     /** Updates the inner content for [state], hiding it when null. */
     protected abstract fun updateContent(state: DisplayState?)
 
-    override fun getCurrentLight(): LightLevel = DisplayRenderLogic.brightness(entity.brightness) ?: super.getCurrentLight()
+    override fun getCurrentLight(): LightLevel = EntityLight.display(entity.brightness, state != null) ?: super.getCurrentLight()
 
     class Factory<E : DisplayEntity>(override val identifier: ResourceLocation, val builder: (EntitiesRenderer, E) -> DisplayRenderer<E>) : RegisteredEntityModelFactory<E> {
         override fun create(renderer: EntitiesRenderer, entity: E) = builder(renderer, entity)

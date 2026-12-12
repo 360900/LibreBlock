@@ -28,6 +28,7 @@ class ShulkerBullet(session: PlaySession, entityType: EntityType, data: EntityDa
 
     /** Shulker bullet client tick (entity/client-entities 44). */
     override fun tick() {
+        baseTickFire()
         val physics = physics
         physics.submersion.tick()
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
@@ -39,7 +40,7 @@ class ShulkerBullet(session: PlaySession, entityType: EntityType, data: EntityDa
     }
 
 
-    override val isOnFire: Boolean get() = false
+    override val showsFire: Boolean get() = false
 
     override fun rendersAt(distance2: Double, viewScale: Double) = distance2 < 16384.0
 

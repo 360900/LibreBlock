@@ -72,6 +72,13 @@ class LocalPlayerEntity(
     var compass by observed(CompassPosition())
 
     var abilities by observed(Abilities())
+
+    /** Every stored value is capped at 1 while invulnerable (rendering/entity-light-shadows A6a). */
+    override var burningTime: Int
+        get() = super.burningTime
+        set(value) {
+            super.burningTime = if (abilities.invulnerable) minOf(value, 1) else value
+        }
     var previousGamemode: Gamemodes? = null
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)

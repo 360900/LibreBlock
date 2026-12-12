@@ -89,8 +89,8 @@ class EntityRenderLogicTest {
 
     @Test
     fun `shadow distance and strength factors`() {
-        assertTrue(EntityRenderLogic.shadowDistanceFactor(16.0 * 16.0) <= 0.0f)
-        assertEquals(0.75f, EntityRenderLogic.shadowDistanceFactor(8.0 * 8.0))
+        assertTrue(EntityRenderLogic.shadowStrengthFactor(16.0 * 16.0, 1.0f) <= 0.0f)
+        assertEquals(0.75f, EntityRenderLogic.shadowStrengthFactor(8.0 * 8.0, 1.0f))
         assertEquals(0.5f, EntityRenderLogic.shadowRadius(0.5f, 2.0f, 0.5f))
         assertEquals(32.0f, EntityRenderLogic.shadowRadius(20.0f, 4.0f))
     }

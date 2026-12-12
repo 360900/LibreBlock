@@ -37,6 +37,8 @@ class Blaze(session: PlaySession, entityType: EntityType, data: EntityData, posi
     val isBurning: Boolean
         get() = getBlazeFlag(0x01)
 
+    override val showsFire: Boolean get() = isBurning
+
 
     /** Blaze movement step (entity/mob-client-ticks 33). */
     override fun movementStep() {

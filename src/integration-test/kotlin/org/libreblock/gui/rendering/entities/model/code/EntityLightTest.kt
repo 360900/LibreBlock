@@ -1,0 +1,362 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.model.code
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.monster.Blaze
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.AbstractArrow
+import org.libreblock.data.entities.interpolation.InterpolationPath
+import org.libreblock.data.physics.PhysicsTestUtil.addModifier
+import org.libreblock.data.physics.spec.MovementSpecUtil.set
+import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
+import org.libreblock.data.physics.spec.MovementSpecUtil.state
+import org.libreblock.data.physics.spec.MovementSpecUtil.tick
+import org.libreblock.data.physics.spec.MovementSpecUtil.world
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.entities.FireImmunity
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.weather.WorldWeather
+import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.*
+
+/** rendering/entity-light-shadows part A: light probe, fire and packed entity light, with the spec's test vectors. */
+@Test(groups = ["entities"])
+class EntityLightTest {
+
+    private fun <T : Entity> PlaySession.spawn(name: String, position: Vec3d = Vec3d(0.5, 64.0, 0.5)): T {
+        val identifier = minecraft(name)
+        val type = registries.entityType[identifier]!!
+        val entity = type.build(this, position, EntityRotation.EMPTY, null, UUID.randomUUID())!!
+        entity.init()
+        world.entities.add(null, entity.uuid, entity)
+        @Suppress("UNCHECKED_CAST")
+        return entity as T
+    }
+
+    private fun Entity.set(field: EntityDataField, value: Any) {
+        val registries = session.registries
+        data[registries.getEntityDataIndex(field) ?: 100.also { registries.entityDataIndexMap[field] = it }] = value
+    }
+
+    private fun Entity.onFire() = set(Entity.FLAGS_DATA, 0x01.toByte())
+
+    private fun light(block: Int, sky: Int): (BlockPosition) -> LightLevel = { LightLevel(block, sky) }
+
+    private fun Entity.packed(block: Int, sky: Int) = EntityLight.pack(EntityLight.light(this, 1.0f, light(block, sky)))
+
+    private fun zombie(session: PlaySession = createSession()): Entity {
+        val type = session.registries.entityType[minecraft("zombie")]!!
+        val zombie = type.copy(height = 1.95f, eyeHeight = 1.74f).build(session, Vec3d(10.5, 64.5, 10.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!
+        zombie.init()
+        zombie.physics.tickOldPosition = Vec3d(10.5, 64.0, 10.5)
+        return zombie
+    }
+
+    fun `zombie probe and packed light`() {
+        val zombie = zombie()
+        assertEquals(zombie.eyeHeight, 1.74f, 1.0E-6f)
+        assertEquals(EntityLight.probe(Vec3d(10.5, 64.0, 10.5), Vec3d(10.5, 64.5, 10.5), 0.5f, 1.74f).y, 64.25 + 1.74f.toDouble())
+        assertEquals(EntityLight.probe(zombie, 0.5f).y, 65.99, 1.0E-6)
+        val cells = mapOf(BlockPosition(10, 65, 10) to LightLevel(7, 12))
+        val lookup: (BlockPosition) -> LightLevel = { cells[it] ?: LightLevel.EMPTY }
+        assertEquals(EntityLight.cell(zombie, 0.5f, lookup), BlockPosition(10, 65, 10))
+        assertEquals(EntityLight.pack(EntityLight.light(zombie, 0.5f, lookup)), 12583024)
+        zombie.onFire()
+        assertEquals(EntityLight.pack(EntityLight.light(zombie, 0.5f, lookup)), 12583152)
+    }
+
+    fun `fire immune entity is not on fire`() {
+        val session = createSession()
+        val type = session.registries.entityType[minecraft("zombified_piglin")]!!.copy(fireImmunity = FireImmunity.IMMUNE)
+        val piglin = type.build(session, Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!.apply { init() }
+        piglin.onFire()
+        assertFalse(piglin.showsFire)
+        assertEquals(piglin.packed(3, 10), 10485808)
+    }
+
+    fun `blaze fire from its own flags`() {
+        val session = createSession()
+        val blaze = session.spawn<Entity>("blaze")
+        blaze.set(Blaze::class.java.getDeclaredField("BLAZE_DATA").apply { isAccessible = true }.get(null) as EntityDataField, 0x01.toByte())
+        assertTrue(blaze.showsFire)
+        assertTrue(EntityLight.flame(blaze))
+        val light = EntityLight.light(blaze, 1.0f, light(0, 6))
+        assertEquals(EntityLight.pack(light), 6291696)
+        assertEquals(EntityLight.flameLight(light), LightLevel(15, 6))
+
+        val other = session.spawn<Entity>("blaze")
+        other.onFire()
+        other.burningTime = 20
+        assertFalse(other.showsFire)
+        assertFalse(EntityLight.flame(other))
+        assertEquals(EntityLight.light(other, 1.0f, light(0, 6)).block, 15)
+    }
+
+    fun `never on fire types`() {
+        val session = createSession()
+        for (name in listOf("strider", "magma_cube", "shulker_bullet", "wither_skull")) {
+            val entity = session.spawn<Entity>(name)
+            entity.onFire()
+            entity.burningTime = 100
+            assertFalse(entity.showsFire, name)
+        }
+    }
+
+    private fun burningPlayer(block: String = "fire", configure: (LocalPlayerEntity) -> Unit = {}): LocalPlayerEntity {
+        val session = world()
+        session[0, 64, 0] = session.state(block)
+        val player = session.spawn(onGround = true)
+        configure(player)
+        player.tick()
+        return player
+    }
+
+    fun `local player touching fire`() {
+        val player = burningPlayer()
+        assertEquals(player.burningTime, 160)
+        assertTrue(player.showsFire)
+        assertTrue(EntityLight.flame(player))
+        assertEquals(EntityLight.light(player, 1.0f, light(3, 9)).block, 15)
+    }
+
+    fun `invulnerable player caps burning time`() {
+        val player = burningPlayer { it.abilities = Abilities(invulnerable = true) }
+        assertEquals(player.burningTime, 1)
+        assertTrue(player.showsFire)
+        assertTrue(EntityLight.flame(player))
+    }
+
+    fun `burning time attribute scales lava`() {
+        val player = burningPlayer("lava") { it.addModifier(MinecraftAttributes.BURNING_TIME, -0.5, 0) }
+        assertEquals(player.burningTime, 150)
+    }
+
+    fun `burning time attribute 0 gives no ignition`() {
+        val player = burningPlayer { it.addModifier(MinecraftAttributes.BURNING_TIME, -1.0, 0) }
+        assertEquals(player.burningTime, 0)
+        assertFalse(player.showsFire)
+        assertEquals(EntityLight.light(player, 1.0f, light(3, 9)).block, 3)
+    }
+
+    fun `rain extinguishes after the pass`() {
+        val session = createSession(light = true)
+        val rainy = Biome(libreblock("rainy"), temperature = 0.8f, downfall = 0.4f, precipitation = BiomePrecipitation.RAIN)
+        session.world.initialize(2) { DummyBiomeSource(rainy) }
+        session.world.fill(BlockPosition(-16, 63, -16), BlockPosition(16, 63, 16), session.state("stone"))
+        session[0, 64, 0] = session.state("fire")
+        session.world.weather = WorldWeather.SUNNY.withRain(1.0f)
+        val player = session.spawn(onGround = true)
+        player.tick()
+        assertEquals(player.burningTime, 0)
+        assertFalse(player.showsFire)
+    }
+
+    private fun steps(first: String, second: String): Int {
+        val session = world()
+        session[0, 64, 0] = session.state(first)
+        session[2, 64, 0] = session.state(second)
+        val player = session.spawn(x = 2.5, onGround = true)
+        val physics = player.physics()
+        physics.moves.clear()
+        physics.moves += Vec3d(0.5, 64.0, 0.5) to Vec3d(0.5, 64.0, 0.5)
+        physics.moves += Vec3d(0.5, 64.0, 0.5) to Vec3d(2.5, 64.0, 0.5)
+        physics.applyInsideBlocks()
+        return player.burningTime
+    }
+
+    fun `later step decides`() {
+        assertEquals(steps("fire", "water"), 0)
+        assertEquals(steps("water", "fire"), 160)
+    }
+
+    fun `fire before extinguishing within one step`() {
+        val session = world()
+        session[0, 64, 0] = session.state("fire")
+        session[0, 65, 0] = session.state("powder_snow")
+        val player = session.spawn(onGround = true)
+        val physics = player.physics()
+        physics.moves.clear()
+        physics.moves += Vec3d(0.5, 64.0, 0.5) to Vec3d(0.5, 64.0, 0.5)
+        physics.applyInsideBlocks()
+        assertEquals(player.burningTime, 0)
+    }
+
+    fun `snowball base tick clears fire`() {
+        val session = world()
+        session[0, 64, 0] = session.state("fire")
+        val snowball = session.spawn<Entity>("snowball", Vec3d(0.5, 64.5, 0.5))
+        snowball.forceTick()
+        assertEquals(snowball.burningTime, 0)
+        assertFalse(snowball.showsFire)
+    }
+
+    fun `minecart keeps lava burning`() {
+        val session = world()
+        session[0, 64, 0] = session.state("lava")
+        val minecart = session.spawn<Entity>("minecart", Vec3d(0.5, 64.0, 0.5))
+        minecart.forceTick()
+        assertEquals(minecart.burningTime, 300)
+        session[0, 64, 0] = null
+        minecart.forceTeleport(Vec3d(5.5, 64.0, 5.5))
+        minecart.forceTick()
+        assertEquals(minecart.burningTime, 300)
+        assertTrue(minecart.showsFire)
+        assertEquals(EntityLight.light(minecart, 1.0f, light(0, 0)).block, 15)
+    }
+
+    fun `falling block light without flame`() {
+        val session = createSession()
+        val block = session.spawn<Entity>("falling_block")
+        block.onFire()
+        assertTrue(block.showsFire)
+        assertFalse(EntityLight.flame(block))
+        assertEquals(block.packed(2, 8), 8388848)
+
+        val burning = session.spawn<Entity>("falling_block")
+        burning.burningTime = 160
+        assertTrue(burning.showsFire)
+        assertFalse(EntityLight.flame(burning))
+        assertEquals(burning.packed(2, 8) and 0xF0, 240)
+    }
+
+    private fun shulkerMove(configure: (Shulker) -> Unit = {}, from: Vec3d = Vec3d(0.5, 64.0, 0.5), to: Vec3d = Vec3d(2.5, 64.0, 0.5)): Shulker {
+        val shulker = createSession().spawn<Shulker>("shulker", from)
+        shulker.age = 5
+        configure(shulker)
+        shulker.moveOrInterpolate(InterpolationPath.linear(to), null, null)
+        return shulker
+    }
+
+    fun `shulker re-records only the render previous position`() {
+        val shulker = shulkerMove()
+        assertEquals(shulker.physics.oldPosition, Vec3d(2.5, 64.0, 0.5))
+        assertEquals(shulker.physics.tickOldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(EntityLight.probe(shulker, 0.0f).x, 0.5)
+    }
+
+    fun `shulker age 0 re-records nothing`() {
+        val shulker = shulkerMove({ it.age = 0 })
+        assertEquals(shulker.physics.oldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(shulker.physics.tickOldPosition, Vec3d(0.5, 64.0, 0.5))
+    }
+
+    fun `shulker passenger re-records nothing`() {
+        val shulker = shulkerMove({ it.attachment.vehicle = it.session.spawn<Entity>("minecart") })
+        assertEquals(shulker.physics.oldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(shulker.physics.tickOldPosition, Vec3d(0.5, 64.0, 0.5))
+    }
+
+    fun `shulker back to its last attach cell re-records nothing`() {
+        val shulker = shulkerMove(from = Vec3d(2.5, 64.0, 0.5), to = Vec3d(0.5, 64.0, 0.5))
+        assertEquals(shulker.oldAttachBlock, BlockPosition(2, 64, 0))
+        shulker.moveOrInterpolate(InterpolationPath.linear(Vec3d(2.5, 64.0, 0.5)), null, null)
+        assertEquals(shulker.physics.oldPosition, Vec3d(0.5, 64.0, 0.5))
+        assertEquals(shulker.physics.tickOldPosition, Vec3d(2.5, 64.0, 0.5))
+    }
+
+    fun `experience orb block light`() {
+        val orb = createSession().spawn<Entity>("experience_orb")
+        assertEquals(orb.packed(10, 0), 240)
+        assertEquals(orb.packed(3, 4), 4194464)
+    }
+
+    fun `glow item frame minimum`() {
+        val frame = createSession().spawn<Entity>("glow_item_frame")
+        assertEquals(frame.packed(2, 15), 15728720)
+    }
+
+    fun `full bright types`() {
+        val session = createSession()
+        for (name in listOf("allay", "vex", "blaze", "magma_cube", "wither", "wither_skull", "shulker_bullet", "dragon_fireball", "eye_of_ender", "fireball", "small_fireball")) {
+            assertEquals(session.spawn<Entity>(name).packed(0, 4), EntityLight.pack(15, 4), name)
+        }
+    }
+
+    fun `display brightness override`() {
+        val override = EntityLight.display(0x00F000F0, true)!!
+        assertEquals(EntityLight.pack(override), 15728880)
+        assertEquals(EntityLight.display(0x00F000F0, false), null)
+        assertEquals(EntityLight.display(-1, true), null)
+    }
+
+    private fun markerStand(small: Boolean = false): Entity {
+        val stand = createSession().spawn<Entity>("armor_stand")
+        stand.set(ArmorStand.FLAGS_DATA, (0x10 or if (small) 0x01 else 0).toByte())
+        return stand
+    }
+
+    fun `marker armor stand probe`() {
+        val stand = markerStand()
+        val cells = mapOf(BlockPosition(0, 64, 0) to LightLevel(5, 0), BlockPosition(0, 65, 0) to LightLevel(0, 9))
+        assertEquals(EntityLight.cell(stand, 0.5f) { cells[it] ?: LightLevel.EMPTY }, BlockPosition(0, 65, 0))
+        assertEquals(EntityLight.pack(EntityLight.light(stand, 0.5f) { cells[it] ?: LightLevel.EMPTY }), 9437184)
+
+        val bright = cells + (BlockPosition(0, 64, 0) to LightLevel(5, 15))
+        assertEquals(EntityLight.cell(stand, 0.5f) { bright[it] ?: LightLevel.EMPTY }, BlockPosition(0, 64, 0))
+        assertEquals(EntityLight.pack(EntityLight.light(stand, 0.5f) { bright[it] ?: LightLevel.EMPTY }), 15728720)
+    }
+
+    fun `small marker armor stand box`() {
+        val stand = markerStand(small = true)
+        val visited = ArrayList<BlockPosition>()
+        EntityLight.cell(stand, 0.5f) { visited += it; LightLevel.EMPTY }
+        assertEquals(visited, listOf(BlockPosition(0, 64, 0)))
+    }
+
+    fun `probe inside stone`() {
+        val zombie = zombie()
+        assertEquals(zombie.packed(0, 0), 0)
+    }
+
+    fun `leash light keeps the plain sky level`() {
+        val session = createSession()
+        val orb = session.spawn<Entity>("experience_orb")
+        assertEquals(EntityLight.leash(orb, 1.0f, light(3, 4)), LightLevel(10, 4))
+    }
+
+    private fun arrowHit(target: String): Int {
+        val session = createSession()
+        val arrow = session.spawn<AbstractArrow>("arrow")
+        arrow.onFire()
+        val entity = session.spawn<Entity>(target, Vec3d(3.5, 64.0, 0.5))
+        AbstractArrow::class.java.getDeclaredMethod("onHitEntity", Entity::class.java).apply { isAccessible = true }.invoke(arrow, entity)
+        return entity.burningTime
+    }
+
+    fun `burning arrow hit`() {
+        assertEquals(arrowHit("minecart"), 100)
+        assertEquals(arrowHit("zombie"), 0)
+    }
+}

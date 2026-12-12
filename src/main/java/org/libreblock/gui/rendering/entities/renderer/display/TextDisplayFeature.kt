@@ -107,7 +107,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         val shader = renderer.renderer.features.text.shader
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = renderer.light.value
+        shader.tint = renderer.lightColor
         super.draw(mesh)
     }
 

@@ -28,7 +28,6 @@ import org.libreblock.data.entities.entities.animal.water.GlowSquid
 import org.libreblock.data.entities.entities.animal.water.Squid
 import org.libreblock.data.entities.entities.animal.water.Tadpole
 import org.libreblock.data.entities.entities.monster.Allay
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
@@ -108,7 +107,7 @@ class AllayRenderer(renderer: EntitiesRenderer, entity: Allay) : LivingModelRend
         pose.reset()
         val holding = if (entity.equipment[EquipmentSlots.MAIN_HAND] != null) 1.0f else 0.0f
         CreatureAnimation.allay(pose, state.headYaw, state.headPitch, state.walkSpeed, state.walkPosition, state.age, entity.isDancing, false, 0.0f, holding)
-        submitBase(MODEL.name, MODEL.mesh, pose, base, translucent = true, light = LightLevel(15, state.light.sky))
+        submitBase(MODEL.name, MODEL.mesh, pose, base, translucent = true)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, _ -> HeldItems.allay(matrix, pose) }
     }
 
@@ -167,8 +166,7 @@ class SquidRenderer<E : Squid>(renderer: EntitiesRenderer, entity: E, private va
         val pose = poses[model]
         CreatureAnimation.squid(pose, tentacleAngle)
         val entity = entity
-        val light = if (entity is GlowSquid) LightLevel(CreatureAnimation.glowBlockLight(entity.darkTicksRemaining, state.light.block), state.light.sky) else state.light
-        submitBase(model.name, model.mesh, pose, base, light = light)
+        submitBase(model.name, model.mesh, pose, base)
     }
 
     companion object {

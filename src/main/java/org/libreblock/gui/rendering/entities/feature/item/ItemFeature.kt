@@ -19,6 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
@@ -54,6 +55,9 @@ open class ItemFeature(
 ) : MeshedFeature<Mesh>(renderer) {
     private var matrix = MMat4f()
     private var inRange = false
+
+    /** When set, the light of the item instead of the entity light, such as a content light. */
+    var light: LightLevel? = null
     private var identity: List<Any?>? = null
     var stack: ItemStack? = stack
         set(value) {
@@ -166,7 +170,7 @@ open class ItemFeature(
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = renderer.light.value
+        shader.tint = light?.let { renderer.renderer.context.light.map.buffer[it.index] } ?: renderer.lightColor
         super.draw(mesh)
     }
 

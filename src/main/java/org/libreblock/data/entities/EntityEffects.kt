@@ -15,6 +15,7 @@ package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -31,6 +32,7 @@ import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.environment.Precipitation
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -103,13 +105,21 @@ object EntityEffects {
         return Vec3d((VanillaMath.sin(y) * cos).toDouble(), (-VanillaMath.sin(p)).toDouble(), (VanillaMath.cos(y) * cos).toDouble())
     }
 
+    /** The rain test at the block position or at (x, top of the box, z) (protocol/chunk-format heightmap type 4). */
     val Entity.inRain: Boolean
         get() {
-            val world = session.world
+            if (!session.world.raining) return false
             val position = physics.positionInfo.position
-            if (!world.raining || Precipitation.height(world, position.x, position.z) > position.y) return false
-            return Precipitation.at(world, position.x, position.y, position.z) == BiomePrecipitation.RAIN
+            if (rainsAt(position.x, position.y, position.z)) return true
+            val top = physics.aabb?.max?.y ?: return false
+            return rainsAt(position.x, top.floor, position.z)
         }
+
+    private fun Entity.rainsAt(x: Int, y: Int, z: Int): Boolean {
+        val world = session.world
+        if (y !in BlockPosition.MIN_Y..BlockPosition.MAX_Y || Precipitation.height(world, x, z) > y) return false
+        return Precipitation.at(world, x, y, z) == BiomePrecipitation.RAIN
+    }
 
     val BLOCK = minecraft("block")
     val POOF = minecraft("poof")

@@ -25,7 +25,7 @@ class MagmaCube(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     override val squishDecay: Float get() = 0.9f
     override val landParticle: ResourceLocation get() = FLAME
-    override val isOnFire: Boolean get() = false
+    override val showsFire: Boolean get() = false
 
     companion object : EntityFactory<MagmaCube> {
         private val FLAME = minecraft("flame")

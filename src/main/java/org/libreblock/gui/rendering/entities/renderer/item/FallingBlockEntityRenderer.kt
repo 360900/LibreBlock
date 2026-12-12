@@ -19,7 +19,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Identified
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
@@ -41,16 +40,12 @@ class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBloc
         val state = entity.blockState
         block.state = if (drawn(state, entity.session.world[entity.physics.positionInfo.position])) state else null
         block.tintPosition = lightPosition()
+        block.light = entity.session.world.getLight(lightPosition())
         block.seedPosition = entity.spawnPosition
         block.transform = MMat4f(matrix).apply { translateAssign(Vec3f(-0.5f, 0.0f, -0.5f)) }
     }
 
     private fun lightPosition() = lightPosition(entity.physics.position, entity.physics.aabb?.max?.y)
-
-    override fun getCurrentLight(): LightLevel {
-        val light = entity.session.world.getLight(lightPosition())
-        return if (entity.isOnFire) light.with(block = LightLevel.MAX_LEVEL) else light
-    }
 
     companion object : RegisteredEntityModelFactory<FallingBlockEntity>, Identified {
         const val SHADOW = 0.5f

@@ -24,7 +24,6 @@ import org.libreblock.data.entities.entities.projectile.ShulkerBullet
 import org.libreblock.data.entities.entities.projectile.SpectralArrow
 import org.libreblock.data.entities.entities.projectile.ThrownTrident
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.rootScaled
@@ -114,10 +113,9 @@ class ShulkerBulletRenderer(renderer: EntitiesRenderer, entity: ShulkerBullet) :
         pose.reset()
         pose["main"].yaw = rad(entity.renderInfo.rotation.yaw)
         pose["main"].pitch = rad(entity.renderInfo.rotation.pitch)
-        val light = LightLevel(15, packedLight.sky)
         val matrix = MMat4f(base).apply { transform(this, age) }
-        submit(MODEL.name, MODEL.mesh, pose, matrix, light = light)
-        submit(MODEL.name, MODEL.mesh, pose, matrix.apply { scaleAssign(Vec3f(1.5f)) }, translucent = true, light = light, alpha = LivingModelRenderer.GHOST_ALPHA)
+        submit(MODEL.name, MODEL.mesh, pose, matrix)
+        submit(MODEL.name, MODEL.mesh, pose, matrix.apply { scaleAssign(Vec3f(1.5f)) }, translucent = true, alpha = LivingModelRenderer.GHOST_ALPHA)
     }
 
     companion object {

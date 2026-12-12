@@ -68,7 +68,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         }
         val partial = ((time - entity.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
         state.extract(entity, partial, walkPosition + speed.value * partial, speed.value, entity.isFlipped())
-        state.light = getCurrentLight()
+        state.light = light
         state.shaking = isShaking()
         state.ghost = state.invisible && isVisibleTo(renderer.context.requireSession().camera.entity)
         val placement = state.placement(flip)

@@ -14,24 +14,25 @@
 package org.libreblock.gui.rendering.entities.renderer
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
-import de.bixilon.kutil.math.interpolation.Interpolator
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.text.formatting.color.ColorInterpolation
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureManager
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature
+import org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature
 import org.libreblock.gui.rendering.entities.feature.text.name.EntityNameFeature
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
+import org.libreblock.gui.rendering.entities.model.code.EntityShadows
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 abstract class EntityRenderer<E : Entity>(
@@ -45,10 +46,22 @@ abstract class EntityRenderer<E : Entity>(
 
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()
-    val light = Interpolator(ChatColors.WHITE.rgb(), ColorInterpolation::interpolateRGB)
+    val shadow = ShadowFeature(this).register()
+
+    /** The packed entity light of this frame (rendering/entity-light-shadows A1). */
+    var light = LightLevel.MAX
+        private set
+    val lightColor: RGBColor get() = renderer.context.light.map.buffer[light.index]
     val matrix = MMat4f()
     var visibility = EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         protected set
+
+    /** The shadow radius and strength of rendering/entity-models behavior 4. */
+    open val shadowRadius: Float get() = EntityShadows.radius(entity)
+    open val shadowStrength: Float get() = 1.0f
+
+    /** The render offset the shadow moves with (rendering/entity-light-shadows B10). */
+    open val shadowOffset: Vec3f get() = Vec3f.EMPTY
 
     /** Set when a block entity draws this entity, such as a spawner's display mob. */
     @Volatile
@@ -77,9 +90,9 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun update(time: ValueTimeMark, delta: Duration) {
-        updateLight(delta)
         updateRenderInfo(time)
         updateMatrix(delta)
+        light = getCurrentLight()
         features.update(delta)
     }
 
@@ -88,25 +101,8 @@ abstract class EntityRenderer<E : Entity>(
         this.distance2 = Vec3dUtil.distance2(entity.renderInfo.eyePosition, renderer.session.camera.entity.renderInfo.eyePosition)
     }
 
-    protected open fun getCurrentLight(): LightLevel {
-        val positionInfo = entity.physics.positionInfo
-        if (positionInfo.chunk == null) return LightLevel.MAX
-        var light = positionInfo.chunk.light[positionInfo.position.inChunkPosition]
-
-        if (entity.isOnFire) {
-            light = light.with(block = LightLevel.MAX_LEVEL)
-        }
-
-        return light
-    }
-
-    protected open fun updateLight(delta: Duration) {
-        if (this.light.delta >= 1.0f) {
-            val rgb = renderer.context.light.map.buffer[getCurrentLight().index]
-            this.light.push(rgb)
-        }
-        light.add((delta / 1.seconds).toFloat(), 0.1f) // TODO: 1 second?
-    }
+    /** A2 to A8 at the entity's partial tick. */
+    protected open fun getCurrentLight(): LightLevel = EntityLight.light(entity, entity.renderInfo.partial, entity.session.world::getLight)
 
     open fun enqueueUnload() {
         features.enqueueUnload()

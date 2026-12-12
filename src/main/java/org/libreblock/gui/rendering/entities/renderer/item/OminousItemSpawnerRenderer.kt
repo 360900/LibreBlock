@@ -33,7 +33,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** Behavior 85: the ominous item spawner, a growing and spinning item cluster at full-bright light; no shadow. */
 class OminousItemSpawnerRenderer(renderer: EntitiesRenderer, entity: OminousItemSpawner) : EntityRenderer<OminousItemSpawner>(renderer, entity) {
-    val item = ItemFeature(this, null, DisplayPositions.GROUND).register()
+    val item = ItemFeature(this, null, DisplayPositions.GROUND).register().apply { light = LIGHT }
     private var partial = 0.0f
 
     init {
@@ -49,8 +49,6 @@ class OminousItemSpawnerRenderer(renderer: EntitiesRenderer, entity: OminousItem
         super.updateMatrix(delta)
         transform(matrix, entity.age + partial)
     }
-
-    override fun getCurrentLight() = LIGHT
 
 
     companion object : RegisteredEntityModelFactory<OminousItemSpawner>, Identified {

@@ -112,6 +112,8 @@ class Creaking(session: PlaySession, entityType: EntityType, data: EntityData, p
     val home: BlockPosition?
         get() = data.get(HOME_DATA, null)
 
+    override val isFireImmune: Boolean get() = super.isFireImmune || home != null
+
     companion object : EntityFactory<Creaking> {
         override val identifier = minecraft("creaking")
         private val CAN_MOVE_DATA = EntityDataField("CREAKING_CAN_MOVE")
