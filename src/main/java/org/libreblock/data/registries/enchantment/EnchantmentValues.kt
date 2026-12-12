@@ -89,7 +89,7 @@ object EnchantmentValues {
 
     fun name(description: Any?, level: Int, maxLevel: Int, curse: Boolean, translator: Translator? = null): BaseComponent {
         val text = BaseComponent()
-        text += ChatComponent.of(description, translator)
+        text += ChatComponent.ofTree(description, translator, null, false)
         if (level != 1 || maxLevel != 1) {
             text += " "
             text += ChatComponent.of(mapOf("translate" to "enchantment.level.$level"), translator)

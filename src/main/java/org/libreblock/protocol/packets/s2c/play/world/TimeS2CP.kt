@@ -27,7 +27,7 @@ class TimeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val count = buffer.readVarInt()
         check(count >= 0) { "Negative clock count: $count" }
         for (i in 0 until count) {
-            this[buffer.session.registries.worldClock[buffer.readVarInt()]] = Clock(buffer.readVarLong(), buffer.readFloat(), buffer.readFloat())
+            this[buffer.session.registries.worldClock[buffer.readVarInt()]] = Clock(buffer.readWideVarLong(), buffer.readFloat(), buffer.readFloat())
         }
     }
 

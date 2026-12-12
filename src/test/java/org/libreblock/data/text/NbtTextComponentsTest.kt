@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.Namespaces
@@ -144,6 +145,18 @@ class NbtTextComponentsTest {
         val parsed = ChatComponent.plain(text, null, false, VisitBudget()).texts().single()
         assertEquals("a", parsed.message)
         assertTrue(FormattingCodes.OBFUSCATED in parsed.formatting)
+    }
+
+    @Test
+    fun `plain nbt string names are literal text with legacy codes`() {
+        fun name(value: String) = ItemComponents(mapOf(minecraft("custom_name") to value)).customName!!.texts()
+        assertEquals(listOf("{\"text\":\"x\"}"), name("{\"text\":\"x\"}").map { it.message })
+        assertEquals(listOf("[\"a\",\"b\"]"), name("[\"a\",\"b\"]").map { it.message })
+        assertEquals(listOf("\"Bob\""), name("\"Bob\"").map { it.message })
+        val red = name("§cBob").single()
+        assertEquals("Bob", red.message)
+        assertEquals(ChatColors.RED, red.color)
+        assertEquals(listOf("{\"text\":\"x\"}"), NbtComponents.of("{\"text\":\"x\"}", language, null).texts().map { it.message })
     }
 
     @Test

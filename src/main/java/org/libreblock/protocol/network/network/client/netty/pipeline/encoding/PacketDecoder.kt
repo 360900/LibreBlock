@@ -19,7 +19,6 @@ import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.NetworkAllocator
 import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
-import org.libreblock.protocol.network.network.client.netty.exceptions.type.PacketNotImplementedException
 import org.libreblock.protocol.network.network.client.netty.exceptions.type.UnknownPacketIdException
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.QueuedS2CP
 import org.libreblock.protocol.packets.registry.PacketType
@@ -27,9 +26,6 @@ import org.libreblock.protocol.packets.s2c.S2CPacket
 import org.libreblock.protocol.protocol.DefaultPacketMapping
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.versions.Version
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.MessageToMessageDecoder
 import java.lang.reflect.InvocationTargetException
@@ -50,15 +46,8 @@ class PacketDecoder(
         val state = client.connection.state ?: return null
         val type = version?.s2c?.get(state, packetId) ?: DefaultPacketMapping.S2C_PACKET_MAPPING[state, packetId]
         if (type == null) {
-            if (state == org.libreblock.protocol.protocol.ProtocolStates.CONFIGURATION) {
-                NetworkAllocator.free(data.array)
-                throw UnknownPacketIdException(packetId, state, version)
-            }
-            if (state == org.libreblock.protocol.protocol.ProtocolStates.PLAY && UNKNOWN.add("$state:$packetId")) {
-                Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Skipping unknown packet $packetId in $state" }
-            }
             NetworkAllocator.free(data.array)
-            return null
+            throw UnknownPacketIdException(packetId, state, version)
         }
 
         val length = data.size - (buffer.offset - data.offset)
@@ -76,9 +65,6 @@ class PacketDecoder(
 
         val packet = try {
             type.create(buffer, client.session).unsafeCast<S2CPacket>()
-        } catch (error: PacketNotImplementedException) {
-            error.printStackTrace()
-            return null
         } catch (exception: NetworkException) {
             type.extra?.onError(exception, client.session)
             throw exception
@@ -97,6 +83,5 @@ class PacketDecoder(
 
     companion object {
         const val NAME = "packet_decoder"
-        private val UNKNOWN = java.util.Collections.synchronizedSet(HashSet<String>())
     }
 }

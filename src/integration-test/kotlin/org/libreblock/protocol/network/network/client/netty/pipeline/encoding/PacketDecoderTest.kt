@@ -19,27 +19,37 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
+import org.libreblock.protocol.network.network.client.netty.exceptions.type.PacketNotAvailableException
+import org.libreblock.protocol.network.network.client.netty.exceptions.type.UnknownPacketIdException
 import org.libreblock.protocol.network.network.client.netty.packet.receiver.QueuedS2CP
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.registry.PacketType
 import org.libreblock.protocol.packets.s2c.play.PongS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
+import io.netty.handler.codec.DecoderException
+import io.netty.handler.codec.EncoderException
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["network"])
 class PacketDecoderTest {
     private val payload = byteArrayOf(0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88.toByte())
 
-    private fun ArbitraryByteArray.decode(): QueuedS2CP<PongS2CP> {
+    private fun client(state: ProtocolStates = ProtocolStates.PLAY): NettyClient {
         val connection = NetworkConnection(ServerAddress("test"), false)
         val session = createSession(version = "1.20.4")
         session::connection.forceSet(connection)
         val client = NettyClient(connection, session)
-        connection.state = ProtocolStates.PLAY
-
-        val decoder = PacketDecoder(client)
-        return decoder.decode(this).unsafeCast()
+        connection.state = state
+        return client
     }
+
+    private fun ArbitraryByteArray.decode(): QueuedS2CP<PongS2CP> = PacketDecoder(client()).decode(this).unsafeCast()
 
     fun `decode no offset`() {
         val data = ArbitraryByteArray(0, 9, byteArrayOf(0x34) + payload)
@@ -53,5 +63,36 @@ class PacketDecoderTest {
         val decoded = data.decode().packet
 
         assertEquals(decoded.payload, 0x1122334455667788)
+    }
+
+    fun `unknown packet id is a decode error in every state`() {
+        for (state in arrayOf(ProtocolStates.LOGIN, ProtocolStates.CONFIGURATION, ProtocolStates.PLAY)) {
+            assertThrows(UnknownPacketIdException::class.java) { PacketDecoder(client(state)).decode(ArbitraryByteArray(0, 2, byteArrayOf(0x7F, 0x00))) }
+        }
+    }
+
+    fun `malformed body is a decode error`() {
+        assertThrows(PacketReadException::class.java) { ArbitraryByteArray(0, 3, byteArrayOf(0x34, 0x11, 0x22)).decode() }
+    }
+
+    fun `decode errors disconnect in every state`() {
+        for (state in arrayOf(ProtocolStates.LOGIN, ProtocolStates.CONFIGURATION, ProtocolStates.PLAY)) {
+            val client = client(state)
+            val error = PacketReadException(IndexOutOfBoundsException())
+            client.handleError(DecoderException(error))
+            assertSame(client.session.error, error)
+            assertNull(client.connection.state)
+        }
+        val client = client()
+        client.handleError(DecoderException(UnknownPacketIdException(0x7F, ProtocolStates.PLAY, null)))
+        assertTrue(client.session.error is UnknownPacketIdException)
+        assertNull(client.connection.state)
+    }
+
+    fun `non critical send failures keep the connection`() {
+        val client = client()
+        client.handleError(EncoderException(PacketNotAvailableException(PacketType("test", false, false, null, null), ProtocolStates.PLAY, null)))
+        assertNull(client.session.error)
+        assertEquals(client.connection.state, ProtocolStates.PLAY)
     }
 }

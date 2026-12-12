@@ -19,7 +19,6 @@ import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.network.client.ClientNetwork
-import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -61,7 +60,7 @@ class PacketReceiver(
 
         try {
             handle(packet)
-        } catch (exception: NetworkException) {
+        } catch (exception: PacketHandleException) {
             handleError(type, exception)
         } catch (error: Throwable) {
             handleError(type, PacketHandleException(error))

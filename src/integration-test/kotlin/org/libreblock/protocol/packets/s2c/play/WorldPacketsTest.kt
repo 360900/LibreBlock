@@ -26,6 +26,7 @@ import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.quotaComponent
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readBytes
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVector
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readVectorError
@@ -33,6 +34,8 @@ import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.session
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.text
 import org.libreblock.protocol.packets.s2c.play.StatisticsS2CP
 import org.libreblock.protocol.packets.s2c.play.block.TestInstanceBlockStatusS2CP
+import org.libreblock.protocol.packets.s2c.play.border.InitializeWorldBorderS2CP
+import org.libreblock.protocol.packets.s2c.play.border.InterpolateWorldBorderS2CP
 import org.libreblock.protocol.packets.s2c.play.map.MapS2CP
 import org.libreblock.protocol.packets.s2c.play.sign.SignEditorS2CP
 import org.libreblock.protocol.packets.s2c.play.world.DifficultyS2CP
@@ -187,6 +190,13 @@ class WorldPacketsTest {
         assertEquals(clocks.size, 1)
         assertEquals(clocks.values.single().total, 2L)
         assertEquals(clocks.values.single().rate, 1.0f)
+    }
+
+    fun `border durations keep all 64 bits of the varlong`() {
+        val sizes = "40 59 00 00 00 00 00 00 40 69 00 00 00 00 00 00"
+        assertEquals(read(session, "$sizes 80 80 80 80 80 20", ::InterpolateWorldBorderS2CP).duration, 1L shl 40)
+        val initialize = read(session, "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 $sizes FF FF FF FF FF FF FF FF FF 01 01 05 0F", ::InitializeWorldBorderS2CP)
+        assertEquals(initialize.duration, -1L)
     }
 
     fun `award stats`() {

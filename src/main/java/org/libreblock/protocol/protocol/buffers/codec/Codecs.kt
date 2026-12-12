@@ -31,7 +31,7 @@ object Codecs {
     val FLOAT = of({ readFloat() }, { writeFloat(it) })
     val DOUBLE = of({ readDouble() }, { writeDouble(it) })
     val VAR_INT = of({ readVarInt() }, { writeVarInt(it) })
-    val VAR_LONG = of({ readVarLong() }, { writeVarLong(it) })
+    val VAR_LONG = of({ readWideVarLong() }, { writeVarLong(it) })
     val STRING = of({ readString() }, { writeString(it) })
     val IDENTIFIER = STRING
     val UUID = of<UUID>({ readUUID() }, { writeUUID(it) })

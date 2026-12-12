@@ -17,6 +17,7 @@ import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
@@ -41,6 +42,8 @@ class ItemDefaultsBindingTest {
         SessionTestUtil.createSession().also { session ->
             session.registries.parent = CreativeTestUtil.vanilla
             for ((registry, entries) in SyncedRegistries.REQUIRED_ENTRIES) session.registries.putSynced(registry, entries.map { it to null })
+            session.registries.damageType.parent = null
+            SyncedRegistries.REQUIRED_ENTRIES[SyncedRegistries.DAMAGE_TYPE]!!.forEachIndexed { id, name -> session.registries.damageType.add(id, DamageType(name, 0.0, name.path, "never")) }
             for ((name, id) in ItemComponentCodecs.COMPONENT_IDS) session.registries.dataComponentType.addItem(ResourceLocation.of(name), id)
         }
     }

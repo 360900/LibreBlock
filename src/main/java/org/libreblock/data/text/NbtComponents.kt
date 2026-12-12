@@ -21,7 +21,7 @@ object NbtComponents {
 
     fun of(tag: Any?, translator: Translator?, registries: Registries?): ChatComponent {
         validate(tag, registries)
-        return ChatComponent.of(tag, translator, null, restricted = true)
+        return ChatComponent.ofTree(tag, translator, null, restricted = true)
     }
 
     fun validate(tag: Any?, registries: Registries?) {

@@ -38,8 +38,8 @@ object CreativeTooltip {
     }
 
     fun name(stack: ItemStack, session: PlaySession): ChatComponent {
-        stack.components[CUSTOM_NAME]?.let { return ChatComponent.of(it, session.language) }
-        stack.components[ITEM_NAME]?.let { return ChatComponent.of(it, session.language) }
+        stack.components[CUSTOM_NAME]?.let { return ChatComponent.ofTree(it, session.language, null, false) }
+        stack.components[ITEM_NAME]?.let { return ChatComponent.ofTree(it, session.language, null, false) }
         return stack.getDisplayName(session.language)
     }
 
@@ -51,13 +51,13 @@ object CreativeTooltip {
             val levels = stack.components[type]?.unsafeCast<Map<Int, Int>>() ?: continue
             for ((id, level) in levels) {
                 val (name, element) = enchantments?.getOrNull(id) ?: continue
-                val description = element?.get("description")?.let { ChatComponent.of(it, session.language) } ?: translate(session, "enchantment.${name.namespace}.${name.path}")
+                val description = element?.get("description")?.let { ChatComponent.ofTree(it, session.language, null, false) } ?: translate(session, "enchantment.${name.namespace}.${name.path}")
                 val max = element?.get("max_level")?.toInt() ?: 1
                 val text = if (level != 1 || max != 1) "${description.message} ${translate(session, "enchantment.level.$level").message}" else description.message
                 lines += TextComponent(text, color = ChatColors.GRAY)
             }
         }
-        stack.components[LORE]?.unsafeCast<List<Any?>>()?.let { lore -> lines += lore.map { ChatComponent.of(it, session.language) } }
+        stack.components[LORE]?.unsafeCast<List<Any?>>()?.let { lore -> lines += lore.map { ChatComponent.ofTree(it, session.language, null, false) } }
         return lines
     }
 

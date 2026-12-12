@@ -14,6 +14,7 @@
 package org.libreblock.data.builtin
 
 import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -180,6 +181,38 @@ class BuiltinRegistryLookupsTest {
         fun repairable(id: Int) = ItemComponentCodecs["minecraft:repairable"].read(buffer(session) { writeVarInt(2); writeVarInt(id) })
         repairable(1)
         fails { repairable(registries.item.size) }
+    }
+
+    fun `holder sets of synchronized registries in item components`() {
+        val session = SessionTestUtil.createSession()
+        session.registries.damageType.parent = null
+        session.registries.bannerPattern.parent = null
+        session.registries.damageType.add(0, DamageType(minecraft("in_fire"), 0.1, "inFire", "never"))
+        session.registries.damageType.add(1, DamageType(minecraft("lava"), 0.1, "lava", "never"))
+        session.registries.bannerPattern.addItem(minecraft("base"), 0)
+        session.tags = TagManager(ids = mapOf(minecraft("damage_type") to mapOf(minecraft("is_fire") to intArrayOf(0))))
+        fun read(component: String, write: OutByteBuffer.() -> Unit) = ItemComponentCodecs[component].read(buffer(session, write))
+        fun resistant(write: OutByteBuffer.() -> Unit) = read("minecraft:damage_resistant", write)
+
+        resistant { writeVarInt(3); writeVarInt(0); writeVarInt(1) }
+        fails { resistant { writeVarInt(2); writeVarInt(2) } }
+        fails { resistant { writeVarInt(2); writeVarInt(-1) } }
+        resistant { writeVarInt(0); writeString("minecraft:is_fire") }
+        fails { resistant { writeVarInt(0); writeString("minecraft:is_drowning") } }
+
+        read("minecraft:provides_banner_patterns") { writeVarInt(2); writeVarInt(0) }
+        fails { read("minecraft:provides_banner_patterns") { writeVarInt(2); writeVarInt(1) } }
+
+        fun blocksAttacks(reduction: Int, bypass: Int) = read("minecraft:blocks_attacks") {
+            writeFloat(0.0f); writeFloat(1.0f)
+            writeVarInt(1); writeFloat(90.0f); writeBoolean(true); writeVarInt(2); writeVarInt(reduction); writeFloat(0.0f); writeFloat(1.0f)
+            writeFloat(1.0f); writeFloat(0.0f); writeFloat(1.0f)
+            writeBoolean(true); writeVarInt(2); writeVarInt(bypass)
+            writeBoolean(false); writeBoolean(false)
+        }
+        blocksAttacks(1, 0)
+        fails { blocksAttacks(2, 0) }
+        fails { blocksAttacks(0, 2) }
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -16,12 +16,15 @@ package org.libreblock.protocol.protocol.buffers.codec
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.entities.damage.DamageType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.writeHashedSlot
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotEquals
 import org.testng.annotations.Test
@@ -29,7 +32,14 @@ import org.testng.annotations.Test
 /** Slot, patch, length-prefixed slot and hashed slot vectors of protocol/item-components. */
 @Test(groups = ["network"])
 class ItemStackSpecTest {
-    private val session: PlaySession by lazy { createSession().also { session -> ItemComponentCodecs.COMPONENT_IDS.forEach { (name, id) -> session.registries.dataComponentType.addItem(ResourceLocation.of(name), id) } } }
+    private val session: PlaySession by lazy {
+        createSession().also { session ->
+            ItemComponentCodecs.COMPONENT_IDS.forEach { (name, id) -> session.registries.dataComponentType.addItem(ResourceLocation.of(name), id) }
+            session.registries.damageType.parent = null
+            listOf("explosion", "player_explosion", "fireworks", "wind_charge").forEachIndexed { id, name -> session.registries.damageType.add(id, DamageType(minecraft(name), 0.1, name, "never")) }
+            session.tags = TagManager(ids = mapOf(minecraft("damage_type") to mapOf(minecraft("is_explosion") to intArrayOf(0, 1, 2, 3))))
+        }
+    }
 
     private fun bytes(hex: String): ByteArray {
         val clean = hex.replace(" ", "")
@@ -327,6 +337,22 @@ class ItemStackSpecTest {
         assertEquals(hex(hashed(stack).copyOfRange(5, 5)), hex(hashed(stack("minecraft:stone")).copyOfRange(5, 5)))
     }
 
+
+    @Test
+    fun `potion effect data form always writes show_icon`() {
+        val type = ResourceLocation.of("minecraft:potion_contents")
+        fun form(vararg effects: Map<String, Any?>) = ComponentDataForm.of(type, linkedMapOf("potion_id" to null, "custom_color" to null, "custom_effects" to effects.toList(), "custom_name" to null), session.registries)
+        fun node(vararg entries: Pair<String, Any>) = HashNode.MapNode(entries.map { (key, value) -> HashNode.StringNode(key) to (value as? HashNode ?: HashNode.of(value)) })
+        val name = HashNode.of(session.registries.statusEffect.getOrNull(1)!!.identifier.toString())
+
+        assertEquals(form(effect(1, 0, 0)), node("custom_effects" to HashNode.ListNode(listOf(node("id" to name, "show_icon" to true)))))
+        val hidden = linkedMapOf("amplifier" to 2, "duration" to 5, "ambient" to true, "show_particles" to false, "show_icon" to false, "hidden_effect" to null)
+        val effect = linkedMapOf("type_id" to 1, "details" to linkedMapOf("amplifier" to 0, "duration" to 0, "ambient" to false, "show_particles" to false, "show_icon" to false, "hidden_effect" to hidden))
+        assertEquals(form(effect), node("custom_effects" to HashNode.ListNode(listOf(node(
+            "id" to name, "show_particles" to false, "show_icon" to false,
+            "hidden_effect" to node("amplifier" to HashNode.ByteNode(2), "duration" to 5, "ambient" to true, "show_particles" to false, "show_icon" to false),
+        )))))
+    }
 
     private fun effect(type: Int, amplifier: Int, duration: Int) = linkedMapOf(
         "type_id" to type,

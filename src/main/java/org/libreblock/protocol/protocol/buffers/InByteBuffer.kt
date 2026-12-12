@@ -48,7 +48,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return readInt() / 32.0
     }
 
-    /** A varlong with all 64 bits: up to 10 groups of 7 bits, least significant first. [readVarLong] loses the bits above 31. */
+    /** A varlong with all 64 bits: up to 10 groups of 7 bits, least significant first. Use this instead of kutil's `readVarLong`, which loses the bits above 31. */
     fun readWideVarLong(): Long {
         var value = 0L
         for (shift in 0 until Long.SIZE_BITS step 7) {

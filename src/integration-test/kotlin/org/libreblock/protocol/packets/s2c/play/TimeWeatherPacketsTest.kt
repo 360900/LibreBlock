@@ -83,6 +83,12 @@ class TimeWeatherPacketsTest {
         assertTrue(session.clocks[overworld].paused)
     }
 
+    fun `set time keeps all 64 bits of the clock varlong`() {
+        val clocks = read(session(), "00 00 00 00 00 00 00 00 02 00 80 80 80 80 80 20 00 00 00 00 3F 80 00 00 01 FF FF FF FF FF FF FF FF FF 01 00 00 00 00 3F 80 00 00", ::TimeS2CP).clocks
+        assertEquals(clocks[overworld]!!.total, 1L shl 40)
+        assertEquals(clocks[end]!!.total, -1L)
+    }
+
     fun `set time decode errors`() {
         val session = session()
         readError(session, "00 00 00 00 00 00 00 00 01 05 00 00 00 00 00 00 00 00 00", ::TimeS2CP)

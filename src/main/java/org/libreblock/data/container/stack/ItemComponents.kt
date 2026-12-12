@@ -32,9 +32,9 @@ data class ItemComponents(
         value as T
     }
 
-    fun text(type: ResourceLocation): ChatComponent? = added[type]?.let { ChatComponent.of(it, null) }
+    fun text(type: ResourceLocation): ChatComponent? = added[type]?.let { ChatComponent.ofTree(it, null, null, false) }
 
-    fun textList(type: ResourceLocation): List<ChatComponent> = added[type]?.unsafeCast<List<Any?>>()?.map { ChatComponent.of(it, null) } ?: emptyList()
+    fun textList(type: ResourceLocation): List<ChatComponent> = added[type]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, null, null, false) } ?: emptyList()
 
     fun int(type: ResourceLocation): Int? = added[type] as Int?
 

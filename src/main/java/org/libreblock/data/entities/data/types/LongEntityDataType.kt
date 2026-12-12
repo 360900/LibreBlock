@@ -17,13 +17,5 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object LongEntityDataType : EntityDataType<Long> {
 
-    override fun read(buffer: PlayInByteBuffer): Long {
-        var result = 0L
-        for (index in 0 until 10) {
-            val read = buffer.readUnsignedByte()
-            result = result or ((read and 0x7F).toLong() shl (7 * index))
-            if (read and 0x80 == 0) return result
-        }
-        throw IllegalArgumentException("VarLong is too big")
-    }
+    override fun read(buffer: PlayInByteBuffer) = buffer.readWideVarLong()
 }

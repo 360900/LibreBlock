@@ -23,7 +23,7 @@ class InitializeWorldBorderS2CP(buffer: PlayInByteBuffer) : WorldBorderS2CP {
     val center = buffer.readVec2d()
     val oldSize = buffer.readDouble()
     val newSize = buffer.readDouble()
-    val duration = buffer.readVarLong()
+    val duration = buffer.readWideVarLong()
     val absoluteLimit = buffer.readVarInt()
     val warningBlocks = buffer.readVarInt()
     val warningTime = buffer.readVarInt()

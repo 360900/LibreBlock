@@ -88,12 +88,13 @@ object ItemComponentCodecs {
         if (types == null) readVarInt() else readValueId(types, types[BuiltinRegistries["entity_type"].default!!]?.let(types::getId))
     }, { writeVarInt(it) })
 
-    /** `Holder set`: a tag or listed registry ids. With a built-in [registry] its ids must be in range and its tag bound. */
+    /** `Holder set`: a tag or listed registry ids. With a built-in or synchronized [registry] its ids must be in range and its tag bound. */
     private fun holderSet(registry: String? = null) = object : NetworkCodec<Codecs.IdSet> {
         override fun read(buffer: InByteBuffer): Codecs.IdSet {
             if (registry == null) return buffer.readHolderSet()
             val tags = (buffer as? PlayInByteBuffer)?.session?.tags
-            return buffer.readHolderSet(registry(buffer, registry), tags?.let { { tag -> it.bound(BuiltinRegistries[registry].name, tag) } })
+            val name = BuiltinRegistries.find(registry)?.name ?: minecraft(registry)
+            return buffer.readHolderSet(registry(buffer, registry), tags?.let { { tag -> it.bound(name, tag) } })
         }
 
         override fun write(buffer: OutByteBuffer, value: Codecs.IdSet) = Codecs.ID_SET.write(buffer, value)
@@ -103,6 +104,7 @@ object ItemComponentCodecs {
 
     private val ID_SET = HOLDER_SET
     private val ENTITY_TYPE_SET = holderSet("entity_type")
+    private val DAMAGE_TYPE_SET = holderSet("damage_type")
     private val BLOCK_ENTITY_TYPE = id("block_entity_type")
     private val ITEM = id("item")
 
@@ -623,7 +625,7 @@ object ItemComponentCodecs {
 
     private val BLOCKS_ATTACKS_DAMAGE_REDUCTION = Codecs.record(
         "horizontal_blocking_angle" to Codecs.FLOAT,
-        "type" to Codecs.optional(ID_SET),
+        "type" to Codecs.optional(DAMAGE_TYPE_SET),
         "base" to Codecs.FLOAT,
         "factor" to Codecs.FLOAT,
     )
@@ -706,7 +708,7 @@ object ItemComponentCodecs {
             "seconds" to Codecs.FLOAT,
             "cooldown_group" to Codecs.optional(Codecs.IDENTIFIER),
         ),
-        "minecraft:damage_resistant" to Codecs.record("types" to ID_SET),
+        "minecraft:damage_resistant" to Codecs.record("types" to DAMAGE_TYPE_SET),
         "minecraft:tool" to Codecs.record(
             "rules" to Codecs.list(RULE),
             "default_mining_speed" to Codecs.FLOAT,
@@ -738,7 +740,7 @@ object ItemComponentCodecs {
             "item_damage_threshold" to Codecs.FLOAT,
             "item_damage_base" to Codecs.FLOAT,
             "item_damage_factor" to Codecs.FLOAT,
-            "bypassed_by" to Codecs.optional(ID_SET),
+            "bypassed_by" to Codecs.optional(DAMAGE_TYPE_SET),
             "block_sound" to Codecs.optional(SOUND),
             "disabled_sound" to Codecs.optional(SOUND),
         ),
@@ -840,7 +842,7 @@ object ItemComponentCodecs {
         "minecraft:provides_trim_material" to Codecs.idOr(TRIM_MATERIAL),
         "minecraft:ominous_bottle_amplifier" to Codecs.VAR_INT,
         "minecraft:jukebox_playable" to Codecs.idOr(JUKEBOX_SONG),
-        "minecraft:provides_banner_patterns" to ID_SET,
+        "minecraft:provides_banner_patterns" to holderSet("banner_pattern"),
         "minecraft:recipes" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
         "minecraft:lodestone_tracker" to LODESTONE_TRACKER,
         "minecraft:firework_explosion" to FIREWORK_EXPLOSION,

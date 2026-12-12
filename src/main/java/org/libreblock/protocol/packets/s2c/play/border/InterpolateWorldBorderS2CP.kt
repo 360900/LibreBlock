@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 class InterpolateWorldBorderS2CP(buffer: PlayInByteBuffer) : WorldBorderS2CP {
     val oldSize = buffer.readDouble()
     val newSize = buffer.readDouble()
-    val duration = buffer.readVarLong()
+    val duration = buffer.readWideVarLong()
 
     override fun handle(session: PlaySession) {
         session.world.border.lerpSize(oldSize, newSize, duration)

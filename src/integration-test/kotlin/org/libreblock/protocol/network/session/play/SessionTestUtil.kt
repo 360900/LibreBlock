@@ -103,6 +103,7 @@ object SessionTestUtil {
     private val TOTEM_ACTIVATION = PlaySession::totemActivation.field
     private val LOAD = PlaySession::load.field
     private val CONNECT_STATUS = PlaySession::connectStatus.field
+    private val ERROR = PlaySession::error.field
     private val ADVANCEMENTS = PlaySession::advancements.field
 
     private val language = LanguageManager()
@@ -151,6 +152,7 @@ object SessionTestUtil {
         LOAD.set(session, ClientLoad(session))
         session.features = setOf(minecraft("vanilla"))
         CONNECT_STATUS.set(session, DataObserver<String?>(null))
+        ERROR.set(session, DataObserver<Throwable?>(null))
         ADVANCEMENTS.set(session, ClientAdvancements { session.connection.send(it) })
 
         session.camera.init()

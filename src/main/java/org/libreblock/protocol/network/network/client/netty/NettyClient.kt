@@ -19,8 +19,6 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
-import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
-import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.CriticalNetworkException
 import org.libreblock.protocol.network.network.client.netty.natives.NioNatives
 import org.libreblock.protocol.network.network.client.netty.natives.TransportNatives
@@ -199,24 +197,15 @@ class NettyClient(
         connection.state = null
     }
 
+    /** Any inbound error closes the connection (protocol/login-flow 11, protocol/packets-login-configuration and protocol/packets-play-clientbound: decode error); a non critical send failure is only logged. */
     override fun handleError(error: Throwable) {
-        var cause = error
-        if (cause is DecoderException) {
-            cause = error.cause ?: cause
-        } else if (cause is EncoderException) {
-            cause = error.cause ?: cause
+        val cause = if (error is DecoderException || error is EncoderException) error.cause ?: error else error
+        if (error is EncoderException && cause is NetworkException && cause !is CriticalNetworkException) {
+            Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { cause }
+            return
         }
-        var log = true
-        val packetError = cause is PacketHandleException
-        if (packetError || cause !is NetworkException || cause is CriticalNetworkException || connection.state == ProtocolStates.LOGIN) {
-            session.error = cause
-            log = false
-            disconnect()
-        }
-        if (log) {
-            val message = if (cause is PacketHandleException || cause is PacketReadException) cause.cause else cause
-            Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { message }
-        }
+        session.error = cause
+        disconnect()
     }
 
     private fun requireChannel(): Channel {

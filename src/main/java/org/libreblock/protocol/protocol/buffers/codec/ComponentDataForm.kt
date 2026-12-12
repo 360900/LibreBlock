@@ -591,23 +591,24 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
+    /** Potion effect (protocol/item-components, data form rules): the id, then the details, with `show_icon` always written. */
     private fun potionEffect(value: Map<String, Any?>, registries: Registries): HashNode {
+        @Suppress("UNCHECKED_CAST")
+        val details = effectDetails(value["details"] as Map<String, Any?>)
+        return HashNode.MapNode(listOf(HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "mob_effect", value["type_id"] as Int))) + details.entries)
+    }
+
+    private fun effectDetails(value: Map<String, Any?>): HashNode.MapNode {
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
-        entries += HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "mob_effect", value["type_id"] as Int))
         val amplifier = value["amplifier"] as Int
         if (amplifier != 0) entries += HashNode.StringNode("amplifier") to HashNode.ByteNode(amplifier.toByte())
         val duration = value["duration"] as Int
         if (duration != 0) entries += HashNode.StringNode("duration") to HashNode.of(duration)
         if (value["ambient"] as Boolean) entries += HashNode.StringNode("ambient") to HashNode.of(true)
         if (!(value["show_particles"] as Boolean)) entries += HashNode.StringNode("show_particles") to HashNode.of(false)
-        val showIcon = value["show_icon"] as Boolean
-        if (showIcon != (value["show_particles"] as Boolean)) entries += HashNode.StringNode("show_icon") to HashNode.of(showIcon)
+        entries += HashNode.StringNode("show_icon") to HashNode.of(value["show_icon"] as Boolean)
         @Suppress("UNCHECKED_CAST")
-        val hidden = value["hidden_effect"] as Map<String, Any?>?
-        if (hidden != null) {
-            val hiddenEntries = potionEffect(hidden, registries).let { it as HashNode.MapNode }.entries.filter { (it.first as HashNode.StringNode).value != "id" }
-            entries += HashNode.StringNode("hidden_effect") to HashNode.MapNode(hiddenEntries)
-        }
+        (value["hidden_effect"] as Map<String, Any?>?)?.let { entries += HashNode.StringNode("hidden_effect") to effectDetails(it) }
         return HashNode.MapNode(entries)
     }
 

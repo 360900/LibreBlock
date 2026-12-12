@@ -63,8 +63,8 @@ object ItemStackUtil {
         if (count == 0) return null
         if (components == ItemComponents.EMPTY) return ItemStack(item, count)
 
-        val name = components[CUSTOM_NAME]?.let { ChatComponent.of(it, session.language) }
-        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.of(it, session.language) } ?: emptyList()
+        val name = components[CUSTOM_NAME]?.let { ChatComponent.ofTree(it, session.language, null, false) }
+        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, session.language, null, false) } ?: emptyList()
         val color = components[DYED_COLOR]?.let { (it as Int).rgb() }
         val display = DisplayProperty(name, lore, color)
 

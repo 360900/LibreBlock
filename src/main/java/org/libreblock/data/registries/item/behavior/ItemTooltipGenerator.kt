@@ -126,7 +126,7 @@ object ItemTooltipGenerator {
             return TextComponent("$key($renderedArgs)")
         }
 
-        fun textOf(raw: Any?): ChatComponent = ChatComponent.of(raw, translator)
+        fun textOf(raw: Any?): ChatComponent = ChatComponent.ofTree(raw, translator, null, false)
     }
 
     data class TooltipDisplay(
