@@ -120,6 +120,13 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     val collarColor: RGBColor
         get() = DyeColors.VALUES.getOrNull(data.get(COLLAR_COLOR_DATA, 14))?.rgb ?: DyeColors.WHITE.rgb
 
+    /** The collar dye id. */
+    var collar: Int
+        get() = data.get(COLLAR_COLOR_DATA, 14)
+        set(value) {
+            data[COLLAR_COLOR_DATA] = value
+        }
+
     @get:SynchronizedEntityData
     val angerTime: Int
         get() = data.get(ANGER_TIME_DATA, -1)

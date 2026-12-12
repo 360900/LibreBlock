@@ -19,25 +19,24 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
-abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
+abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation), Ageable {
 
     @get:SynchronizedEntityData
-    open val isBaby: Boolean get() = data.getBoolean(BABY, false)
+    override val isBaby: Boolean get() = data.getBoolean(BABY, false)
 
     override val isBabyForSize: Boolean get() = isBaby
 
     @get:SynchronizedEntityData
-    var ageLocked: Boolean
+    override var ageLocked: Boolean
         get() = data.getBoolean(AGE_LOCKED, false)
         set(value) {
             data[AGE_LOCKED] = value
         }
 
-    /** Ticks until a golden dandelion toggles the age lock again, client-local (other/gaps-5 statement 17.2). */
-    var dandelionCooldown = 0
+    override var dandelionCooldown = 0
 
     override fun movementStep() {
-        if (dandelionCooldown > 0) dandelionCooldown--
+        tickDandelion()
         super.movementStep()
     }
 

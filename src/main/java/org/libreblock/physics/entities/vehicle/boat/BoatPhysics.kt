@@ -358,6 +358,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
     override fun tick() {
         oldLocation = location
         location = getStatus()
+        entity.underwaterTicks = if (isUnderwater) entity.underwaterTicks + 1 else 0
 
         super.tick()
         entity.baseTickFire()

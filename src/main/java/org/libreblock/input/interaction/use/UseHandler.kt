@@ -24,10 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
-import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -60,7 +57,7 @@ class UseHandler(
     private val inventory get() = player.items.inventory
     val predictions = ItemUsePredictions(this)
     val reactions = BlockReactions(session)
-    private val mounts = MountInteractions(this)
+    private val entities = EntityInteractions(this)
     var delay = 0
         private set
 
@@ -137,20 +134,18 @@ class UseHandler(
         }
     }
 
-    /** Statement 53. */
+    /** Statement 53 with entity/interaction-results Part 1 and statement 9. */
     fun interact(target: EntityTarget, hand: Hands, stack: ItemStack?): Results {
         interactions.hotbar.sync()
         val id = target.entity.id ?: return Results.PASS
         session.connection.send(EntityInteractPositionC2SP(id, target.position - target.entity.physics.position, hand, player.isSneaking))
-        if (player.gamemode == Gamemodes.SPECTATOR) return Results.PASS
-        (target.entity as? Villager)?.let { if (it.isBaby) it.unhappyCounter = 40 }
-        if (target.entity is Minecart && !player.isSneaking) target.entity.use()
-        if (target.entity is CommandBlockMinecart && canUseGameMasterBlocks()) {
-            session.events.fire(OpenBlockEditorEvent(session, null, target.entity))
-            return Results.SUCCESS
+        if (player.gamemode == Gamemodes.SPECTATOR || stack in player.items.cooldown) return Results.PASS
+        val own = entities.interact(target.entity, hand, stack)
+        if (own.success) {
+            val current = inventory[hand]
+            if (stack != null && player.abilities.infiniteMaterials && (current == null || current.item == stack.item && current.count < stack.count)) inventory[hand] = stack
+            return own
         }
-        if (stack in player.items.cooldown) return Results.PASS
-        mounts.interact(target.entity, hand, stack)?.let { if (it.success) return it }
         val item = stack?.item
         if (stack == null || target.entity !is LivingEntity) return Results.PASS
         if (item is ItemInteractEntityAtHandler) item.interactEntityAt(session, target, hand, stack).result.let { if (it.success) return it }
@@ -299,7 +294,7 @@ class UseHandler(
         session.world.audio?.play(name, position, volume, pitch)
     }
 
-    private fun canUseGameMasterBlocks() = EditScreenSpec.gameMasterAllowed(player.abilities.infiniteMaterials, player.permissionLevel)
+    internal fun canUseGameMasterBlocks() = EditScreenSpec.gameMasterAllowed(player.abilities.infiniteMaterials, player.permissionLevel)
 
     private fun distance2(point: Vec3d, aabb: org.libreblock.data.registries.shapes.aabb.AABB): Double {
         val x = point.x.coerceIn(aabb.min.x, aabb.max.x)

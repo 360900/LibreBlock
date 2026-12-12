@@ -24,6 +24,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class FurnaceMinecart(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractMinecartContainer(session, entityType, data, position, rotation) {
+    /** The local fuel, never lowered on the client (entity/interaction-results 20). */
+    var fuel = 0
+
     override fun tick() {
         super.tick()
         if (hasFuel && random.nextInt(4) == 0) particle(LARGE_SMOKE, physics.position.plus(y = 0.8))

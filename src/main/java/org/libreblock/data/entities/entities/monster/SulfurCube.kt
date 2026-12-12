@@ -17,6 +17,8 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.Ageable
+import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
@@ -24,7 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation) {
+class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation), Ageable {
     override val leashOffset: Vec3d get() = leashOffset(dimensions.y / 2.0f, 0.0f)
 
     override val walkOmnidirectional: Boolean get() = equipment[EquipmentSlots.BODY] != null
@@ -37,8 +39,23 @@ class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData,
     val isFromBucket: Boolean
         get() = data.getBoolean(FROM_BUCKET_DATA, false)
 
+    @get:SynchronizedEntityData
+    override val isBaby: Boolean
+        get() = data.getBoolean(AgeableMob.BABY, false)
+
+    @get:SynchronizedEntityData
+    override var ageLocked: Boolean
+        get() = data.getBoolean(AgeableMob.AGE_LOCKED, false)
+        set(value) {
+            data[AgeableMob.AGE_LOCKED] = value
+        }
+
+    override var dandelionCooldown = 0
+
     override val landParticle: ResourceLocation get() = GOO
-    var fuse = 0
+
+    /** The local fuse; primed while not below 0 (entity/interaction-results 34.2). */
+    var fuse = -1
         private set
 
     init {
@@ -49,6 +66,11 @@ class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData,
     override fun tick() {
         if (fuse > 0) fuse--
         super.tick()
+    }
+
+    override fun movementStep() {
+        tickDandelion()
+        super.movementStep()
     }
 
     companion object : EntityFactory<SulfurCube> {

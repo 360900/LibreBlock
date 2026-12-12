@@ -53,7 +53,7 @@
     "Pufferfish": {"parent": "Creature", "data": [["Boolean", "AbstractFish.ABSTRACT_FISH_FROM_BUCKET"], ["VarInt", "PufferFish.PUFFERFISH_PUFF_STATE"]]},
     "Shulker": {"parent": "Creature", "data": [["Direction", "Shulker.SHULKER_ATTACH_FACE"], ["Byte", "Shulker.SHULKER_PEEK"], ["Byte", "Shulker.SHULKER_COLOR"]]},
     "SnowGolem": {"parent": "Creature", "data": [["Byte", "SnowGolem.SNOW_GOLEM_FLAGS"]]},
-    "Tadpole": {"parent": "Creature", "data": [["Boolean", null], ["Boolean", null]]},
+    "Tadpole": {"parent": "Creature", "data": [["Boolean", "AbstractFish.ABSTRACT_FISH_FROM_BUCKET"], ["Boolean", "Tadpole.TADPOLE_AGE_LOCKED"]]},
     "AgeableMob": {"parent": "Creature", "data": [["Boolean", "AgeableMob.AGEABLE_IS_BABY"], ["Boolean", "AgeableMob.AGEABLE_AGE_LOCKED"]]},
     "Dolphin": {"parent": "AgeableMob", "data": [["Boolean", "Dolphin.DOLPHIN_HAS_FISH"], ["VarInt", "Dolphin.DOLPHIN_MOISTNESS_LEVEL"]]},
     "Squid": {"parent": "AgeableMob", "data": []},

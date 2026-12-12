@@ -103,6 +103,13 @@ object ItemBehaviorHelpers {
         return remaining
     }
 
+    /** Filled result without shortcut (entity/interaction-results 4): infinite materials keep [held] and still insert [newStack]. */
+    fun filledResultWithoutShortcut(held: ItemStack, newStack: ItemStack, infiniteMaterials: Boolean, inventory: LocalInventoryOps, swingMainHandDefault: () -> Unit): ItemStack? {
+        val remaining = if (infiniteMaterials) held else held.with(count = held.count - 1) ?: return newStack
+        if (!inventory.insert(newStack, infiniteMaterials)) localDrop(newStack, swingMainHandDefault)
+        return remaining
+    }
+
     /** Statement 1c: may-use-item-at check for position [position] and face [face]. */
     fun mayUseItemAt(
         mayBuild: Boolean,

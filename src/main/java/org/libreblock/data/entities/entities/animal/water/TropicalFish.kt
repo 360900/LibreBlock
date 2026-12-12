@@ -27,7 +27,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 class TropicalFish(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractSchoolingFish(session, entityType, data, position, rotation) {
 
-    private val packed: Int
+    val packed: Int
         get() = data.get(VARIANT_DATA, 0)
 
     @get:SynchronizedEntityData

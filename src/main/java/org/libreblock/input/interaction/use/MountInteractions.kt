@@ -13,19 +13,10 @@
 
 package org.libreblock.input.interaction.use
 
-import de.bixilon.kmath.vec.vec3.d.Vec3d
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.EntityEffects
-import org.libreblock.data.entities.EntityEffects.particle
-import org.libreblock.data.entities.EntityEffects.randomX
-import org.libreblock.data.entities.EntityEffects.randomY
-import org.libreblock.data.entities.EntityEffects.randomZ
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Strider
@@ -38,21 +29,17 @@ import org.libreblock.data.entities.entities.animal.horse.SkeletonHorse
 import org.libreblock.data.entities.entities.animal.horse.ZombieHorse
 import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.entities.entities.player.Hands
-import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
-import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemBehaviorHelpers
 import org.libreblock.data.registries.item.behavior.ItemData
-import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.item.behavior.PlayerInventoryOps
-import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.input.interaction.use.UseHandler.Results
 import org.libreblock.tags.MinecraftTagTypes
 
 /** What the local player's item interaction with a mount does before the riding step, see spec `other/gaps-5` Part 2. */
-class MountInteractions(private val use: UseHandler) {
+class MountInteractions(private val use: UseHandler, private val entities: EntityInteractions) {
     private val session = use.session
     private val player get() = session.player
     private val inventory get() = player.items.inventory
@@ -64,11 +51,7 @@ class MountInteractions(private val use: UseHandler) {
     private fun ItemStack?.isItem(item: ResourceLocation) = this?.item?.identifier == item
     private fun tagged(tag: ResourceLocation, stack: ItemStack) = session.tags.isIn(MinecraftTagTypes.ITEM, tag, stack.item)
     private fun dandelion() = Hands.VALUES.any { inventory[it].isItem(GOLDEN_DANDELION) }
-
-    /** Shrink. */
-    private fun shrink(hand: Hands, stack: ItemStack) {
-        if (!player.abilities.infiniteMaterials) inventory[hand] = stack.with(count = stack.count - 1)
-    }
+    private fun shrink(hand: Hands, stack: ItemStack) = entities.shrink(hand, stack)
 
     /** Statement 16. */
     private fun consume(mount: AgeableMob, hand: Hands, stack: ItemStack) {
@@ -81,13 +64,10 @@ class MountInteractions(private val use: UseHandler) {
     }
 
     /** The pitch draws of a muted sound. */
-    private fun pitch(mount: Entity) {
-        mount.random.nextFloat()
-        mount.random.nextFloat()
-    }
+    private fun pitch(mount: Entity) = entities.voice(mount)
 
     /** Statement 18.2. */
-    private fun happy(mount: Entity) = with(mount) { particle(EntityEffects.HAPPY_VILLAGER, Vec3d(randomX(1.0), randomY() + 0.5, randomZ(1.0))) }
+    private fun happy(mount: Entity) = entities.happy(mount)
 
     /** The mount's food test (Food tests). */
     private fun food(mount: AgeableMob, stack: ItemStack?): Boolean {
@@ -106,48 +86,14 @@ class MountInteractions(private val use: UseHandler) {
         return stack != null && tagged(minecraft(tag), stack)
     }
 
-    /** Statement 15.4. */
-    private fun cut(mount: Entity): Boolean {
-        val centre = mount.physics.aabb?.center ?: mount.physics.position
-        val box = AABB(centre.x - LEASH_RANGE, centre.y - LEASH_RANGE, centre.z - LEASH_RANGE, centre.x + LEASH_RANGE, centre.y + LEASH_RANGE, centre.z + LEASH_RANGE)
-        val leashed = session.world.entities.filter { it !== mount && (it is Mob || it is Boat) && it.physics.aabb?.intersects(box) == true && it.attachment.leashHolder === mount }.toMutableList()
-        if (mount.attachment.leashHolder != null) leashed += mount
-        for (entity in leashed) entity.attachment.link(0)
-        return leashed.isNotEmpty()
-    }
-
-    private fun locked(stack: ItemStack) = PerItemPredictions.enchantmentEffects(stack, "prevent_armor_change", session.registries)?.isNotEmpty() ?: (ItemData.enchantment(stack, "minecraft:binding_curse", session.registries) > 0)
-
-    /** Statement 15.5. */
-    private fun shear(mount: LivingEntity): Boolean {
-        val slot = SHEARING.firstOrNull { slot ->
-            val worn = mount.equipment[slot] ?: return@firstOrNull false
-            (ItemData[worn, "minecraft:equippable"] as? Map<*, *>)?.get("can_be_sheared") == true && ItemData.equippable(worn)?.slot == slot && (player.gamemode == Gamemodes.CREATIVE || !locked(worn))
-        } ?: return false
-        mount.equipment[slot] = null
-        return true
-    }
-
-    /** Statement 15; null when [mount] is not one of the mounts of Part 2. */
-    fun interact(mount: Entity, hand: Hands, stack: ItemStack?): Results? {
-        if (mount !is AgeableMob || !VehicleEquipment.mount(mount)) return null
-        if (!mount.isAlive) return Results.PASS
-        if (stack != null) {
-            if (stack.isItem(NAME_TAG) && use.predictions.interact(mount, stack)) return Results.SUCCESS
-            if (PerItemPredictions.isSpawnEgg(stack.item.identifier.path)) return Results.SUCCESS_NO_SWING
-            if (stack.isItem(SHEARS) && (cut(mount) || mount.attachment.passengers.isEmpty() && !sneaking && shear(mount))) return Results.SUCCESS
-        }
-        val holder = mount.attachment.leashHolder
-        if (holder === player) return Results.SUCCESS
-        if (stack.isItem(LEAD) && holder !is PlayerEntity) return Results.SUCCESS_NO_SWING
-        return when (mount) {
-            is Camel -> camel(mount, hand, stack)
-            is SkeletonHorse -> if (mount.isTame) horse(mount, hand, stack, false) else Results.PASS
-            is AbstractHorse -> horse(mount, hand, stack, true)
-            is AbstractNautilus -> nautilus(mount, hand, stack)
-            is HappyGhast -> ghast(mount, hand, stack)
-            else -> steered(mount, hand, stack)
-        }
+    /** Statement 15.8; the generic steps are those of [EntityInteractions] for every mob. */
+    fun own(mount: AgeableMob, hand: Hands, stack: ItemStack?): Results = when (mount) {
+        is Camel -> camel(mount, hand, stack)
+        is SkeletonHorse -> if (mount.isTame) horse(mount, hand, stack, false) else Results.PASS
+        is AbstractHorse -> horse(mount, hand, stack, true)
+        is AbstractNautilus -> nautilus(mount, hand, stack)
+        is HappyGhast -> ghast(mount, hand, stack)
+        else -> steered(mount, hand, stack)
     }
 
     /** Statement 17. */
@@ -158,11 +104,7 @@ class MountInteractions(private val use: UseHandler) {
             if (mount is Pig && mount.hasEatSound || mount is AbstractNautilus) pitch(mount)
             return Results.SUCCESS
         }
-        if (stack == null || !stack.isItem(GOLDEN_DANDELION) || !mount.isBaby || mount.dandelionCooldown != 0 || session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, CANNOT_BE_AGE_LOCKED, mount.type)) return Results.PASS
-        mount.ageLocked = !mount.ageLocked
-        mount.dandelionCooldown = DANDELION_COOLDOWN
-        shrink(hand, stack)
-        return Results.SUCCESS
+        return entities.dandelion(mount, hand, stack)
     }
 
     /** Statement 18. */
@@ -270,18 +212,11 @@ class MountInteractions(private val use: UseHandler) {
     }
 
     companion object {
-        const val LEASH_RANGE = 16.0
-        const val DANDELION_COOLDOWN = 40
         const val CAMEL_HEAL = 2.0f
-        private val NAME_TAG = minecraft("name_tag")
-        private val SHEARS = minecraft("shears")
-        private val LEAD = minecraft("lead")
         private val CHEST = minecraft("chest")
         private val WATER_BUCKET = minecraft("water_bucket")
         private val GOLDEN_DANDELION = minecraft("golden_dandelion")
         private val NAUTILUS_BUCKET_FOOD = minecraft("nautilus_bucket_food")
-        private val CANNOT_BE_AGE_LOCKED = minecraft("cannot_be_age_locked")
-        private val SHEARING = listOf(EquipmentSlots.MAIN_HAND, EquipmentSlots.OFF_HAND, EquipmentSlots.FEET, EquipmentSlots.LEGS, EquipmentSlots.CHEST, EquipmentSlots.HEAD, EquipmentSlots.BODY, EquipmentSlots.SADDLE)
 
         /** Feeding table. */
         private val HORSE_FEEDING = mapOf(

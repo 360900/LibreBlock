@@ -73,8 +73,9 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
         get() = getPandaFlag(0x08)
 
     @get:SynchronizedEntityData
-    val isOnBack: Boolean
+    var isOnBack: Boolean
         get() = getPandaFlag(0x10)
+        set(value) = setPandaFlag(0x10, value)
 
     private fun setPandaFlag(mask: Int, value: Boolean) {
         val flags = data.get(FLAGS_DATA, 0x00.toByte()).toInt()
@@ -83,7 +84,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     val isEating: Boolean get() = eatTimer > 0
     val isWorried: Boolean get() = mainGene == Genes.WORRIED
-    private val isScared: Boolean get() = isWorried && session.world.thundering
+    val isScared: Boolean get() = isWorried && session.world.thundering
 
     private fun eat(value: Boolean) {
         data[EATING_TICKS_DATA] = if (value) 1 else 0

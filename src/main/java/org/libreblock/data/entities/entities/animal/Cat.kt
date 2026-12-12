@@ -55,6 +55,9 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
     val collarColor: RGBColor
         get() = DyeColors.VALUES.getOrNull(data.get(COLLAR_COLOR_DATA, 14))?.rgb ?: DyeColors.WHITE.rgb
 
+    /** The collar dye id. */
+    val collar: Int get() = data.get(COLLAR_COLOR_DATA, 14)
+
     var lieDown = 0.0f
         private set
     var oldLieDown = 0.0f

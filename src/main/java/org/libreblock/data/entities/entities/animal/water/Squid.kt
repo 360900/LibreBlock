@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.animal.water
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Ageable
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
@@ -27,7 +28,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
-open class Squid(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
+open class Squid(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation), Ageable {
     var tentacleMovement = 0.0f
     var oldTentacleMovement = 0.0f
         private set
@@ -48,6 +49,7 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
 
     /** Squid client movement step (entity/mob-client-ticks 22). */
     override fun movementStep() {
+        tickDandelion()
         super.movementStep()
         oldBodyPitch = bodyPitch
         oldBodyRoll = bodyRoll
@@ -85,8 +87,17 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
 
 
     @get:SynchronizedEntityData
-    val isBaby: Boolean
+    override val isBaby: Boolean
         get() = data.getBoolean(AgeableMob.BABY, false)
+
+    @get:SynchronizedEntityData
+    override var ageLocked: Boolean
+        get() = data.getBoolean(AgeableMob.AGE_LOCKED, false)
+        set(value) {
+            data[AgeableMob.AGE_LOCKED] = value
+        }
+
+    override var dandelionCooldown = 0
 
     override val isBabyForSize: Boolean get() = isBaby
 

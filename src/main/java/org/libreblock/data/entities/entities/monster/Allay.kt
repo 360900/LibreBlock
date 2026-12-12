@@ -44,8 +44,11 @@ class Allay(session: PlaySession, entityType: EntityType, data: EntityData, posi
         get() = data.getBoolean(IS_DANCING_DATA, false)
 
     @get:SynchronizedEntityData
-    val canDuplicate: Boolean
+    var canDuplicate: Boolean
         get() = data.getBoolean(CAN_DUPLICATE_DATA, true)
+        set(value) {
+            data[CAN_DUPLICATE_DATA] = value
+        }
 
     var holdTicks = 0.0f
         private set

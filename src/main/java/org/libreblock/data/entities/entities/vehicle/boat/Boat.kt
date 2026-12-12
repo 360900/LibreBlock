@@ -53,6 +53,9 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
     var oldBubbleAngle = 0.0f
         private set
 
+    /** Client ticks in a row the boat was underwater (entity/interaction-results 16). */
+    var underwaterTicks = 0
+
     /** Boat client tick (entity/client-entities 47). */
     override fun tick() {
         if (timeSinceLastHit > 0) data[TIME_SINCE_LAST_HIT_DATA] = timeSinceLastHit - 1

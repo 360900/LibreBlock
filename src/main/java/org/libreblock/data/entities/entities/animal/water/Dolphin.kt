@@ -20,8 +20,9 @@ import org.libreblock.data.entities.EntityEffects.spread
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
-import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.Ageable
 import org.libreblock.data.entities.entities.AgeableMob
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityFactory
@@ -31,7 +32,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 
-class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation) {
+class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation), Ageable {
     override fun handleEvent(id: Int): Boolean {
         when (id) {
             38 -> spread(EntityEffects.HAPPY_VILLAGER, 7, 0.2, 0.01)
@@ -51,18 +52,41 @@ class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, po
         get() = data.get(TREASURE_POSITION_DATA, null)
 
     @get:SynchronizedEntityData
-    val hasFish: Boolean
+    var hasFish: Boolean
         get() = data.getBoolean(HAS_FISH_DATA, false)
+        set(value) {
+            data[HAS_FISH_DATA] = value
+        }
 
     @get:SynchronizedEntityData
     val moistnessLevel: Int
         get() = data.get(MOISTNESS_LEVEL_DATA, 2400)
 
     @get:SynchronizedEntityData
-    val isBaby: Boolean
+    override var isBaby: Boolean
         get() = data.getBoolean(AgeableMob.BABY, false)
+        set(value) {
+            data[AgeableMob.BABY] = value
+        }
+
+    @get:SynchronizedEntityData
+    override var ageLocked: Boolean
+        get() = data.getBoolean(AgeableMob.AGE_LOCKED, false)
+        set(value) {
+            data[AgeableMob.AGE_LOCKED] = value
+        }
+
+    override var dandelionCooldown = 0
+
+    /** The raw age, client-local (entity/interaction-results 50.1). */
+    var rawAge = 0
 
     override val isBabyForSize: Boolean get() = isBaby
+
+    override fun movementStep() {
+        tickDandelion()
+        super.movementStep()
+    }
 
 
     init {

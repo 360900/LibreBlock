@@ -30,6 +30,9 @@ class Mooshroom(session: PlaySession, entityType: EntityType, data: EntityData, 
     val variant: MooshroomVariants
         get() = MooshroomVariants.VALUES[data.get(VARIANT_DATA, 0).coerceIn(0, 1)]
 
+    /** The local stew effects as `minecraft:suspicious_stew_effects` entries (entity/interaction-results 37). */
+    var stewEffects: List<Map<String, Any?>>? = null
+
 
     enum class MooshroomVariants {
         RED,
