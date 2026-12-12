@@ -54,7 +54,7 @@ class BakedFace(
         val tint = if (tints != null && tintIndex in 0 until tints.size) TintUtil.calculateTint(tints[tintIndex], shade) else shade.color
         val light = light?.get(lightIndex)?.toInt() ?: LightLevel.MAX_LEVEL
 
-        consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY)
+        consumer.addQuad(offset, this.positions, packedUV, texture, light, tint, ao ?: AmbientOcclusionUtil.EMPTY, lightEmission)
     }
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, lighting: TerrainLighting, transparency: TextureTransparencies, light: IntArray, color: IntArray) {

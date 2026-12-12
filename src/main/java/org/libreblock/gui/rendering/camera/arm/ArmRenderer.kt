@@ -23,6 +23,7 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
@@ -32,7 +33,6 @@ import org.libreblock.data.entities.entities.player.properties.textures.metadata
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
@@ -40,12 +40,12 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
-import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
@@ -55,13 +55,12 @@ import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 /** First-person hands and held items of spec rendering/camera, rules 40 to 62. */
 class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     override val framebuffer get() = context.framebuffer.world
     val shader = context.system.shader.create(libreblock("entities/player/arm")) { ArmShader(it) }
-    private val itemShader = context.system.shader.create(libreblock("entities/features/block")) { HeldItemShader(it) }
+    private val itemShader = FirstPersonItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     private val meshes = arrayOfNulls<Mesh>(2)
     private val meshStacks = arrayOfNulls<ItemStack>(2)
 
@@ -99,21 +98,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return context.models.skeletal[name]
     }
 
-    /** Rule 40. */
-    private fun shouldDraw(player: LocalPlayerEntity): Boolean {
-        if (context.camera.view.view !is FirstPersonView) return false
-        val camera = context.requireSession().camera.entity
-        if (camera is LivingEntity && camera.isSleeping) return false
-        if (context.renderer[GUIRenderer]?.hud?.enabled == false) return false
-        return player.gamemode != Gamemodes.SPECTATOR
-    }
-
-    private fun light(player: LocalPlayerEntity): RGBColor {
-        val info = player.physics.positionInfo
-        var light = info.chunk?.light?.get(info.position.inChunkPosition) ?: LightLevel.MAX
-        if (player.isOnFire) light = light.with(block = LightLevel.MAX_LEVEL)
-        return context.light.map.buffer[light.index]
-    }
+    private fun shouldDraw(player: LocalPlayerEntity) = shouldDraw(context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hud?.enabled != false, context.requireSession().camera.entity, player)
 
     override fun draw() {
         val session = context.session ?: return
@@ -126,7 +111,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             unloadMeshes()
             return
         }
-        val partial = ((now() - player.lastTickTime) / TickUtil.TIME_PER_TICK).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = player.renderInfo.partial(now())
         val main = player.items.inventory[Hands.MAIN]
         val off = player.items.inventory[Hands.OFF]
         val using = player.using
@@ -142,7 +127,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             rotateXAssign(((rotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
             rotateYAssign(((rotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
         }
-        val light = light(player)
+        val light = EntityLight.light(player, partial, session.world::getLight)
 
         val draw = UseAnimations.hands(main, off, using?.hand)
         for (hand in Hands.entries) {
@@ -154,7 +139,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         }
     }
 
-    private fun drawHand(player: LocalPlayerEntity, hand: Hands, matrix: MMat4f, projection: Mat4f, partial: Float, light: RGBColor) {
+    private fun drawHand(player: LocalPlayerEntity, hand: Hands, matrix: MMat4f, projection: Mat4f, partial: Float, light: LightLevel) {
         val arm = hand.getArm(player.mainArm)
         val s = if (arm == Arms.RIGHT) 1.0f else -1.0f
         val stack = player.hands.shown[hand.ordinal]
@@ -173,7 +158,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         }
         if (FirstPersonMapLayout.hasMapId(stack)) {
             unloadMesh(hand)
-            val packedLight = packedLight(player)
+            val packedLight = EntityLight.pack(light)
             if (hand == Hands.MAIN && player.hands.shown[Hands.OFF.ordinal] == null) {
                 val base = FirstPersonMapLayout.twoHandedBase(
                     matrix.unsafe,
@@ -223,13 +208,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             frameOnly = false,
             handBackground = true,
         )
-    }
-
-    private fun packedLight(player: LocalPlayerEntity): Int {
-        val info = player.physics.positionInfo
-        val light = info.chunk?.light?.get(info.position.inChunkPosition) ?: LightLevel.MAX
-        val block = if (player.isOnFire) LightLevel.MAX_LEVEL else light.block
-        return MapGeometry.packLight(block, light.sky)
     }
 
     /** Rules 54 to 62. */
@@ -288,7 +266,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     private fun swapScale(stack: ItemStack?) = if (stack != null && UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
 
-    private fun drawArm(player: LocalPlayerEntity, arm: Arms, matrix: MMat4f, projection: Mat4f, light: RGBColor) {
+    private fun drawArm(player: LocalPlayerEntity, arm: Arms, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
         val skin = context.textures.skins.getSkin(player, async = true) ?: return
         val texture = skin.texture.takeIf { it.state == DynamicTextureState.LOADED }
         val model = getModel(arm, skin.model) ?: return
@@ -297,7 +275,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         shader.use()
         shader.skinParts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
         shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
-        shader.tint = light
+        shader.tint = context.light.map.buffer[light.index]
 
         HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
 
@@ -305,7 +283,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         model.mesh.draw()
     }
 
-    private fun drawItem(hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: RGBColor) {
+    private fun drawItem(hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
         val session = context.requireSession()
         val model = stack.item.getModel(session) ?: return
         val left = arm == Arms.LEFT
@@ -322,7 +300,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             mesh?.dispose()
             meshes[hand.ordinal] = null
             meshStacks[hand.ordinal] = null
-            val builder = BlockMeshBuilder(context)
+            val builder = BlockMeshBuilder(context, emission = true)
             model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, session.player))
             if (builder.data.isEmpty) return builder.drop()
             mesh = builder.bake()
@@ -335,7 +313,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         itemShader.use()
         itemShader.projection = projection
         itemShader.matrix = matrix.unsafe
-        itemShader.tint = light
+        itemShader.light = light.index
         mesh.draw()
     }
 
@@ -357,6 +335,14 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val KINETIC_WEAPON = minecraft("kinetic_weapon")
         private val QUICK_CHARGE = minecraft("quick_charge")
         private const val SPEAR_SWAP_SCALE = 1.95f
+
+        /** Rule 40; only the sleeping test reads the camera entity (rendering/first-person-light 12 and 13). */
+        fun shouldDraw(firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity): Boolean {
+            if (!firstPerson) return false
+            if (camera is LivingEntity && camera.isSleeping) return false
+            if (!hud) return false
+            return player.gamemode != Gamemodes.SPECTATOR
+        }
 
         override fun build(context: RenderContext) = ArmRenderer(context)
     }

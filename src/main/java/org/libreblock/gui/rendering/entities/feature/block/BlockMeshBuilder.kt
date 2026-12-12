@@ -26,7 +26,8 @@ import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
-class BlockMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, BlockMeshStruct), BlockVertexConsumer {
+/** With [emission], the light emission of each quad is kept in the top bits of its tint (rendering/first-person-light 10.2). */
+class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = false) : QuadMeshBuilder(context, BlockMeshStruct), BlockVertexConsumer {
 
     inline fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, tint: RGBColor) = data.add(
         x, y, z,
@@ -52,6 +53,10 @@ class BlockMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, BlockM
         addIndexQuad()
     }
 
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int) {
+        addQuad(offset, positions, uv, texture, light, if (this.emission) emissive(tint, emission) else tint, ao)
+    }
+
     data class BlockMeshStruct(
         val position: Vec3f,
         val uv: PackedUV,
@@ -59,5 +64,11 @@ class BlockMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, BlockM
         val tint: RGBColor,
     ) {
         companion object : MeshStruct(BlockMeshStruct::class)
+    }
+
+    companion object {
+
+        /** [tint] with [emission] in bits 24 to 27, as the held item shader reads it. */
+        fun emissive(tint: RGBColor, emission: Int) = RGBColor((tint.rgb and 0xFFFFFF) or ((emission and 0x0F) shl 24))
     }
 }

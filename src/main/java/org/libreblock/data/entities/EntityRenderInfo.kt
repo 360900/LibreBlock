@@ -94,12 +94,17 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     var partial = 0.0f
         private set
 
+    private fun delta(time: ValueTimeMark) = if (entity.isFrozen) 1.0f else ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
+
+    /** The partial tick of entity/interpolation-tracking 30e at [time], without drawing. */
+    fun partial(time: ValueTimeMark) = delta(time).coerceIn(0.0f, 1.0f)
+
     /** Partial tick, old and current values of entity/interpolation-tracking 30. */
     fun draw(time: ValueTimeMark) {
         val frozen = entity.isFrozen
         if (entity.age == 0) entity.physics.resetOldPosition()
         if (frozen || entity.age == 0) sync()
-        val delta = if (frozen) 1.0f else ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
+        val delta = delta(time)
         partial = delta.coerceIn(0.0f, 1.0f)
         interpolatePosition(delta)
         interpolateRotation(delta)

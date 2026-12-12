@@ -27,6 +27,9 @@ interface BlockVertexConsumer : VertexConsumer {
 
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray)
 
+    /** A quad with the light emission of its model element (rendering/items rule 30). */
+    fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int) = addQuad(offset, positions, uv, texture, light, tint, ao)
+
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
         addQuad(offset, positions, uv, texture, LightLevel((light[0] and 0xFF) shr 4, (light[0] shr 20) and 0x0F).index, RGBColor(color[0]), AmbientOcclusionUtil.EMPTY)
     }
