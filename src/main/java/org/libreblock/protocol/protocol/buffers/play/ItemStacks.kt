@@ -13,7 +13,9 @@
 
 package org.libreblock.protocol.protocol.buffers.play
 
+import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
@@ -79,6 +81,20 @@ fun PlayInByteBuffer.readItemComponents(lengthPrefixed: Boolean = false, default
         }
     }
     return ItemComponents(added, removed)
+}
+
+/** A trade cost of `merchant_offers`: item id, count, then the exact components as a count of type and value pairs; null for an unknown item. */
+fun PlayInByteBuffer.readTradeItem(): ItemStack? {
+    val registries = session.registries
+    val item = registries.item[readVarInt()]
+    val count = readVarInt()
+    val types = registries.dataComponentType
+    val added = LinkedHashMap<ResourceLocation, Any?>()
+    repeat(readVarInt()) {
+        val type = types[readVarInt()]
+        added[type] = ItemComponentCodecs[type].read(this)
+    }
+    return ItemStackUtil.of(item ?: return null, count, session, ItemComponents(added))
 }
 
 /** Writes a patch: both counts, every added entry in map order, then every removed entry in map order. */
