@@ -101,7 +101,7 @@ class RenderContext(
             }
             reloadDone = false
             if (gui == null) queue += work else gui.showReload(ResourceReloadManager.fadesIn(reason), { reloadDone }, work)
-            session?.world?.audio?.reload()
+            rendering.audioPlayer?.reload()
         },
     )
     val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay

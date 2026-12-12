@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** OpenAL 1.1 / OpenAL Soft voices; every OpenAL call runs on the audio thread through [queue] (sound/engine 4.4, 7, 9 and 12.5). */
 class OpenALBackend(
-    private val assets: AssetsManager,
+    private val assets: () -> AssetsManager,
     val queue: Queue,
     private val directional: () -> Boolean = { false },
     private val preferred: () -> String? = { null },
@@ -226,7 +226,7 @@ class OpenALBackend(
         buffers.getOrPut(path) {
             CompletableFuture.supplyAsync({
                 try {
-                    VorbisDecoder(assets[path].readAll()).use { StaticBuffer(it.channels, it.sampleRate, it.all().toBuffer()) }
+                    VorbisDecoder(assets()[path].readAll()).use { StaticBuffer(it.channels, it.sampleRate, it.all().toBuffer()) }
                 } catch (error: Throwable) {
                     Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not decode $path: $error" }
                     null
@@ -321,7 +321,7 @@ class OpenALBackend(
 
         override fun play(sound: ResolvedSound, looping: Boolean) {
             if (stream) {
-                CompletableFuture.supplyAsync({ VorbisDecoder(assets[sound.path].readAll()) }, this@OpenALBackend.decoder).whenComplete { decoder, error ->
+                CompletableFuture.supplyAsync({ VorbisDecoder(assets()[sound.path].readAll()) }, this@OpenALBackend.decoder).whenComplete { decoder, error ->
                     if (error != null) return@whenComplete Log.log(LogMessageType.AUDIO, LogLevels.WARN) { "Can not stream ${sound.path}: $error" }
                     queue += { startStream(decoder, looping) }
                 }

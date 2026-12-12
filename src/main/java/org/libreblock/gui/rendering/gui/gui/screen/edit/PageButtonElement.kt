@@ -55,7 +55,7 @@ class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val soun
     }
 
     fun press() {
-        if (sound) guiRenderer.context.session?.world?.audio?.play2D(PAGE_TURN, 0.25f, 1.0f)
+        if (sound) (guiRenderer.context.rendering.audioPlayer ?: guiRenderer.context.session?.world?.audio)?.play2D(PAGE_TURN, 0.25f, 1.0f)
         action()
     }
 

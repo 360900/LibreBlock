@@ -1,0 +1,149 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.sound.AudioPlayer
+import org.libreblock.gui.rendering.sound.SoundBackend
+import org.libreblock.gui.rendering.sound.SoundVoice
+import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** The sound engine and music player run from client start, outside any session (sound/engine 5.1, 12.3 and 12.6, sound/music-jukebox rule 1, ui/widgets statement 23). */
+@Test(groups = ["rendering"])
+class ClientAudioTest {
+
+    private class Backend : SoundBackend {
+        override val running = true
+        val played: MutableList<ResourceLocation> = CopyOnWriteArrayList()
+        var releases = 0
+
+        override fun acquire(stream: Boolean): SoundVoice = Voice()
+        override fun service() = Unit
+        override fun releaseAll() {
+            releases++
+        }
+
+        override fun listener(position: Vec3d, forward: Vec3f, up: Vec3f) = Unit
+
+        inner class Voice : SoundVoice {
+            override val released = false
+            override val playing = true
+            override fun pitch(pitch: Float) = Unit
+            override fun gain(gain: Float) = Unit
+            override fun attenuation(linear: Boolean, distance: Float) = Unit
+            override fun looping(looping: Boolean) = Unit
+            override fun position(position: Vec3d) = Unit
+            override fun relative(relative: Boolean) = Unit
+            override fun play(sound: ResolvedSound, looping: Boolean) {
+                played += sound.event
+            }
+
+            override fun stop() = Unit
+            override fun pause() = Unit
+            override fun resume() = Unit
+        }
+    }
+
+    fun `menu music, clicks and slider previews without a session`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"), CLICK to sound("random/click"), ZOMBIE to sound("mob/zombie/say1"))) { true }
+                music.delay = 2
+            }
+            client.rendering.audioPlayer = audio
+            await { minecraft(MENU) in backend.played }
+            assertEquals(audio.music.track?.sound, minecraft(MENU))
+
+            WidgetSound.playClick(client.context.renderer[GUIRenderer]!!)
+            assertTrue(minecraft(CLICK) in backend.played)
+
+            client.profiles.audio.volume.hostile = 0.5f
+            assertTrue(minecraft(ZOMBIE) in backend.played)
+            val count = backend.played.size
+            client.profiles.audio.volume.master = 0.5f
+            client.profiles.audio.volume.music = 0.5f
+            assertEquals(backend.played.size, count)
+
+            val session = createPlaySession()
+            client.enterPlay(session)
+            assertSame(session.world.audio, audio)
+            assertSame(session.world.music, audio.music)
+            val releases = backend.releases
+            client.leavePlay()
+            assertNull(session.world.audio)
+            assertTrue(backend.releases > releases)
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    private fun sound(name: String) = mapOf("sounds" to listOf(name))
+
+    private fun await(condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (!condition()) {
+            check(!timeout.hasPassedNow()) { "Timed out" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun createPlaySession(): PlaySession {
+        val session = createSession()
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::util.forceSet(SessionUtil(session))
+        session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version))
+        session.assets.load()
+        session::error.forceSet(DataObserver(null))
+        return session
+    }
+
+    private companion object {
+        const val MENU = "music.menu"
+        const val CLICK = "ui.button.click"
+        const val ZOMBIE = "entity.zombie.ambient"
+    }
+}

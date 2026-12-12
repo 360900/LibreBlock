@@ -47,7 +47,7 @@ class AudioProfile(
      * Enabled or disables all audio playing
      * Does not skip loading of audio
      */
-    var enabled by BooleanDelegate(this, false)
+    var enabled by BooleanDelegate(this, true)
 
     /** Directional audio (HRTF); changing it restarts the sound engine (sound/engine 12.5). */
     var directional by BooleanDelegate(this, false)

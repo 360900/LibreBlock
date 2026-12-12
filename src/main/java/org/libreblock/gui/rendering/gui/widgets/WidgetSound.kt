@@ -25,6 +25,6 @@ object WidgetSound {
 
     fun playClick(guiRenderer: GUIRenderer) {
         if (!guiRenderer.environment.profiles.audio.gui.button) return
-        guiRenderer.context.session?.world?.audio?.play2D(CLICK_SOUND, VOLUME, PITCH)
+        (guiRenderer.context.rendering.audioPlayer ?: guiRenderer.context.session?.world?.audio)?.play2D(CLICK_SOUND, VOLUME, PITCH)
     }
 }

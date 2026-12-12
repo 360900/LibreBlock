@@ -165,6 +165,37 @@ class MusicManagerTest {
     }
 
     @Test
+    fun `menu music without a level`() {
+        assertEquals(MusicManager.MENU, MusicManager.menu(false))
+        assertEquals(MusicManager.CREDITS, MusicManager.menu(true))
+    }
+
+    @Test
+    fun `one manager across joining and leaving`() {
+        val setup = Setup(MusicManager.menu(false))
+        assertEquals(100, setup.untilStart())
+        val menu = setup.audio.started.single()
+        assertEquals(minecraft("music.menu"), menu.sound)
+        setup.manager.tick()
+        assertEquals(600, setup.manager.delay)
+
+        setup.audio.active.clear()
+        setup.music = game
+        setup.manager.tick()
+        assertNull(setup.manager.instance)
+        assertEquals(599, setup.manager.delay)
+        assertEquals(599, setup.untilStart())
+        val level = setup.audio.started.last()
+        assertEquals(minecraft("music.game"), level.sound)
+
+        setup.audio.active.clear()
+        setup.music = MusicManager.menu(false)
+        assertTrue(setup.untilStart() <= 11)
+        assertEquals(listOf(level), setup.audio.stops)
+        assertEquals(minecraft("music.menu"), setup.audio.started.last().sound)
+    }
+
+    @Test
     fun `dragon music starts on the first tick`() {
         val setup = Setup(MusicManager.DRAGON)
         assertEquals(1, setup.untilStart())

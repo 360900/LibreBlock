@@ -14,19 +14,23 @@
 package org.libreblock.gui.rendering.sound
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
+import org.libreblock.assets.AssetsManager
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.SoundStartResult
 import org.libreblock.data.world.audio.TickableSoundInstance
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
@@ -36,23 +40,29 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 
+/** The client's sound engine and music player, running from client start; a session borrows them while attached (sound/engine 5.1 and 12.3, sound/music-jukebox rule 1). */
 class AudioPlayer(
-    val session: PlaySession,
     val rendering: Rendering,
 ) : AbstractAudioPlayer, ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val environment get() = rendering.context.environment
+    private val assets get() = environment.assets
     private val profile = environment.profiles.audio
     private val queue = Queue()
+    private val session get() = rendering.context.session
     val definitions = SoundManager()
     val captions = SoundCaptions<ResourceLocation>()
-    val backend = OpenALBackend(session.assets, queue, { profile.directional }, { profile.device.ifEmpty { null } })
+    val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
     val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries })
+    val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume)
     var initialized = false
         private set
+    private var loaded: AssetsManager? = null
+    private val reloading = AtomicBoolean(false)
 
     /** Whether the credits screen is open; it runs an extra engine tick (sound/engine 5.1). */
     @Volatile
@@ -61,6 +71,30 @@ class AudioPlayer(
     @Volatile
     private var running = true
     private val reloadListener = ::reload
+
+    init {
+        for (category in SoundCategories.VALUES) {
+            profile.volume.property(category).observe(this, false) { engine.updateVolume(category, session?.world?.loaded == true) }
+        }
+        engine.musicToast = { music.volumeChanged(profile.volume.master * profile.volume.music) }
+        profile::directional.observe(this, false) { engine.restart(true) }
+        profile::device.observe(this, false) { engine.restart(true) }
+        profile::enabled.observe(this, false) { if (!it) engine.stopAll() }
+        profile::musicFrequency.observe(this, true) { music.changeFrequency(it) }
+
+        rendering.context.events.listen<CameraPositionChangeEvent> {
+            val rotation = it.context.camera.view.view.rotation
+            engine.listener(it.position, rotation.yaw, rotation.pitch)
+        }
+        DefaultAudioBehavior.register(this, rendering.context.events)
+    }
+
+    private val level get() = session?.takeIf { it.world.loaded }
+
+    /** Menu music until a session's level is loaded (sound/music-jukebox rules 1 and 3). */
+    private fun situational() = level?.let { MusicManager.situational(it) } ?: MusicManager.menu(music.credits)
+
+    private fun targetVolume() = MusicManager.volume(music.credits, level?.world?.environment?.get(EnvironmentAttributes.MUSIC_VOLUME, 1.0f) ?: 1.0f)
 
     fun cacheStats(): Pair<Int, Long> = backend.cacheStats()
 
@@ -72,43 +106,72 @@ class AudioPlayer(
 
     fun init(latch: AbstractLatch) {
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Loading OpenAL..." }
-        definitions.load(session.assets)
-        val preload = definitions.preload()
         backend.open()
-        backend.preload(preload)
-        engine.reload()
-
-        for (category in SoundCategories.VALUES) {
-            profile.volume.property(category).observe(this, false) { engine.updateVolume(category) }
-        }
-        engine.musicToast = { session.world.music.volumeChanged(profile.volume.master * profile.volume.music) }
-        profile::directional.observe(this, false) { engine.restart(true) }
-        profile::device.observe(this, false) { engine.restart(true) }
-        profile::enabled.observe(this, false) { if (!it) engine.stopAll() }
-        profile::musicFrequency.observe(this, true) { session.world.music.changeFrequency(it) }
-
-        rendering.context.events.listen<CameraPositionChangeEvent> {
-            val rotation = it.context.camera.view.view.rotation
-            engine.listener(it.position, rotation.yaw, rotation.pitch)
-        }
-
-        DefaultAudioBehavior.register(session, rendering.context.events)
-        PackService.reloadListeners += reloadListener
-
+        load()
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL loaded!" }
-        initialized = true
-        session.world.audio = this
         latch.dec()
+    }
+
+    /** Builds the definitions from the current assets and starts playing; the device is already open. */
+    fun load() {
+        val assets = this.assets
+        definitions.load(assets)
+        loaded = assets
+        backend.preload(definitions.preload())
+        engine.reload()
+        PackService.reloadListeners += reloadListener
+        initialized = true
+        session?.world?.audio = this
+        refresh()
+    }
+
+    /** [session] joins: it plays through this engine and music player; a level it already set stops everything (sound/engine 12.3, sound/music-jukebox rule 1). */
+    fun attach(session: PlaySession) {
+        session.world.music = music
+        if (initialized) session.world.audio = this
+        if (session.world.loaded) engine.stopAll()
+        refresh()
+    }
+
+    /** [session] leaves: clearing the level stops everything (sound/engine 12.3). */
+    fun detach(session: PlaySession) {
+        if (session.world.audio === this) session.world.audio = null
+        music.toast = {}
+        engine.stopAll()
+    }
+
+    /** Rebuilds the definitions once the assets changed (client assets loaded, a session's assets attached or released). */
+    private fun refresh() {
+        if (!initialized || assets === loaded || !reloading.compareAndSet(false, true)) return
+        DefaultThreadPool += {
+            try {
+                reload()
+            } finally {
+                reloading.set(false)
+            }
+        }
     }
 
     /** Resource reload: rebuilds the definitions and restarts the engine (sound/engine 1.1, 1.6 and 12.5). */
     override fun reload() {
         if (!initialized || !running) return
-        engine.restart { definitions.load(session.assets) }
+        engine.restart {
+            val assets = this.assets
+            definitions.load(assets)
+            loaded = assets
+        }
         backend.preload(definitions.preload())
     }
 
     override fun tick() = engine.clientTick(credits, false)
+
+    /** A client tick without a ticking session: the music player, then the engine (sound/engine 5.1). */
+    fun clientTick() {
+        if (!initialized || rendering.context.assetsProgress?.finished == false) return
+        refresh()
+        music.tick()
+        tick()
+    }
 
     override fun play(sound: SoundInstance) {
         engine.play(sound)
@@ -155,10 +218,7 @@ class AudioPlayer(
     override fun stopAll() = engine.stopAll()
 
     fun startLoop() {
-        while (running) {
-            if (session.established || session.error != null) break
-            queue.workBlocking(500.milliseconds)
-        }
+        while (running) queue.workBlocking(500.milliseconds)
     }
 
     fun exit() {

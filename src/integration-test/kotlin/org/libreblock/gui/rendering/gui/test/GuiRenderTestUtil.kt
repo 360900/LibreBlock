@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -37,6 +38,7 @@ object GuiRenderTestUtil {
 
     private fun createContext(): RenderContext {
         val context = RenderContext::class.java.allocate()
+        context::rendering.forceSet(Rendering::class.java.allocate())
         context.font = FontManager(DummyFontType)
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))

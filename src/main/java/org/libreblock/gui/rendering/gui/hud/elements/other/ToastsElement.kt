@@ -250,7 +250,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
         val placed = ToastSpec.place(queue, occupied) { it.height }
         for ((toast, slot) in placed) visible += Visible(toast, slot)
-        val audio = context.session?.world?.audio
+        val audio = context.rendering.audioPlayer ?: context.session?.world?.audio
         for (sound in ToastSpec.sounds(placed.map { it.first.sound }, flipped, IN, OUT)) audio?.play2D(sound)
         nowPlaying.update(now, if (nowPlaying.active) ToastSpec.duration(multiplier) else 0L, context.session?.world?.music?.instance != null)
     }

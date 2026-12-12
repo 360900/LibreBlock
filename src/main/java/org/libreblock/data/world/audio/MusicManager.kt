@@ -77,6 +77,7 @@ class MusicManager(
         delay = nextDelay(situational())
     }
 
+    @Synchronized
     fun tick() {
         repeat(if (credits) 2 else 1) { tickOnce() }
     }
@@ -195,6 +196,9 @@ class MusicManager(
             end && dragon -> DRAGON
             else -> background.select(underwater, creative)
         }
+
+        /** Situational music while no level is loaded: the credits screen's music, else menu music (rule 1). */
+        fun menu(credits: Boolean) = select(if (credits) CREDITS else null, false, false, false, BackgroundMusic.EMPTY, false, false)
 
         /** Target music volume: 1 while the credits screen plays its own music (rule 3). */
         fun volume(credits: Boolean, attribute: Float) = if (credits) 1.0f else attribute

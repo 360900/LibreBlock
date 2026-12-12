@@ -107,7 +107,7 @@ class World(
 
 
     var audio: AbstractAudioPlayer? = null
-    val music = MusicManager(session)
+    var music = MusicManager(session)
     var particle: AbstractParticleRenderer? = null
 
     /** Pending explosions whose block particles the next level tick samples (spec other/gaps-8 Part 3). */

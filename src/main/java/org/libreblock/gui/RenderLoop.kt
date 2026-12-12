@@ -110,7 +110,10 @@ class RenderLoop(
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
         realtime.advanceReal(nowMs)
-        if (context.session?.ticker?.driving != true) TickTimer.GAME.run { advance(nowMs, TickTimer.BASE); frozen = false }
+        if (context.session?.ticker?.driving != true) {
+            val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
+            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick() } }
+        }
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
         val limit = limit()

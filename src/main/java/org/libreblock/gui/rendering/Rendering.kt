@@ -50,7 +50,6 @@ class Rendering(
     private val started = SimpleLatch(1)
     private var renderThread: Thread? = null
     private var audioThread: Thread? = null
-    private var audioEnabled = true
     private var playListeners: Set<EventListener> = emptySet()
     private var playBindings: Set<ResourceLocation> = emptySet()
     private var playShaders: Set<Shader> = emptySet()
@@ -58,21 +57,22 @@ class Rendering(
 
     fun start(latch: AbstractLatch, render: Boolean = true, audio: Boolean = true) {
         Log.log(LogMessageType.RENDERING, LogLevels.INFO) { "Hello LWJGL ${Version.getVersion()}!" }
-        this.audioEnabled = audio
         val loading = ParentLatch(2, latch)
-        if (audio) startAudioPlayerThread(loading)
+        if (audio) {
+            audioPlayer = AudioPlayer(this)
+            startAudioPlayerThread(loading)
+        }
         if (render) startRenderWindowThread(loading)
         latch.dec()
     }
 
-    private fun startAudioPlayerThread(latch: AbstractLatch?) {
+    private fun startAudioPlayerThread(latch: AbstractLatch) {
         val audioPlayer = this.audioPlayer
         if (audioPlayer == null || context.environment.profiles.audio.skipLoading) {
-            latch?.dec()
+            latch.dec()
             return
         }
-        val session = audioPlayer.session
-        val audioLatch = if (latch != null) ParentLatch(1, latch) else SimpleLatch(1)
+        val audioLatch = ParentLatch(1, latch)
         val thread = Thread({
             Thread.currentThread().priority = Thread.MAX_PRIORITY
             try {
@@ -83,7 +83,7 @@ class Rendering(
                 audioLatch.minus(audioLatch.count)
                 return@Thread
             } finally {
-                latch?.dec() // initial count
+                latch.dec() // initial count
             }
             try {
                 audioPlayer.startLoop()
@@ -91,11 +91,8 @@ class Rendering(
                 exception.printStackTrace()
             } finally {
                 ignoreAll { audioPlayer.exit() }
-                if (audioPlayer.isRunning) {
-                    session.terminate()
-                }
             }
-        }, "Audio#${session.id}")
+        }, "Audio")
         audioThread = thread
         thread.start()
     }
@@ -192,12 +189,14 @@ class Rendering(
                 assets = session.assets,
                 account = session.account,
             )
+            audioPlayer?.attach(session)
             context.models.updateEnvironment()
             try {
                 context.reloadFonts()
                 context.attachPlay()
             } catch (error: Throwable) {
                 session.events.removeParent(context.events)
+                audioPlayer?.detach(session)
                 ignoreAll { context.unloadPlay() }
                 removePlayListeners()
                 context.input.bindings.removeAllExcept(playBindings)
@@ -211,10 +210,6 @@ class Rendering(
                 throw error
             }
             playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
-            if (audioEnabled) {
-                audioPlayer = AudioPlayer(session, this)
-                startAudioPlayerThread(null)
-            }
         }
         check(attached) { "The render loop is not running" }
     }
@@ -231,7 +226,7 @@ class Rendering(
                 context.input.unloadPlay()
                 unloadShaders(playShaders intersect context.system.shader.toSet())
                 playShaders = emptySet()
-                stopAudio()
+                audioPlayer?.detach(session)
                 context.session = null
                 context.environment = environment
                 context.models.updateEnvironment()

@@ -72,8 +72,9 @@ class CreditsRollScreen(
 
     /** Requests the credits music, with an extra music and sound tick per client tick while open (statement 26). */
     private fun music(credits: Boolean) {
-        context.rendering.audioPlayer?.credits = credits
-        context.session?.world?.music?.credits = credits
+        val audio = context.rendering.audioPlayer
+        audio?.credits = credits
+        (context.session?.world?.music ?: audio?.music)?.credits = credits
     }
 
     val speed get() = CreditsContent.speed(base, direction, speedup, controls.size)
