@@ -34,6 +34,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
 import org.testng.annotations.Test
+import java.lang.management.ManagementFactory
 import java.util.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -129,6 +130,42 @@ class WorldEntitiesTest {
         assertNull(entities.getUUID(entity))
         assertTrue(player in entities.entities)
         assertFalse(entity in entities.entities)
+    }
+
+    fun `iteration shares one snapshot until the entities change`() {
+        val entities = create()
+        val first = entity()
+        entities.add(1, null, first)
+        val snapshot = entities.snapshot()
+        assertTrue(entities.snapshot() === snapshot)
+
+        entities.add(2, null, entity())
+        val second = entities.snapshot()
+        assertTrue(second !== snapshot)
+        assertEquals(snapshot.size, 1)
+        assertEquals(second.size, 2)
+
+        entities.remove(first)
+        assertEquals(entities.snapshot().size, 1)
+        assertFalse(first in entities.snapshot())
+    }
+
+    fun `per entity iteration does not copy the entities`() {
+        val entities = create()
+        repeat(ENTITIES) { entities.add(it, null, entity()) }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val thread = Thread.currentThread().threadId()
+        var pairs = 0
+        fun tick() {
+            for (entity in entities) for (other in entities) if (other !== entity) pairs++
+        }
+        repeat(20) { tick() }
+        val start = threads.getThreadAllocatedBytes(thread)
+        val time = System.nanoTime()
+        repeat(10) { tick() }
+        val perTick = (threads.getThreadAllocatedBytes(thread) - start) / 10
+        println("WorldEntities: $ENTITIES entities iterating each other allocate $perTick bytes per tick, ${(System.nanoTime() - time) / 10_000} µs per tick ($pairs pairs)")
+        assertTrue(perTick < ENTITIES * ENTITIES, "$perTick bytes per tick")
     }
 
     fun `concurrent iteration and mutation does not throw`() {
@@ -268,5 +305,9 @@ class WorldEntitiesTest {
             vehicle.attachment.indexOf(riders.last())
             session.world.ticks.isFrozen(vehicle)
         }
+    }
+
+    private companion object {
+        const val ENTITIES = 300
     }
 }

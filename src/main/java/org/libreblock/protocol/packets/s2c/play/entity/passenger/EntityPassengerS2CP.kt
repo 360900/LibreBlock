@@ -18,7 +18,7 @@ import org.libreblock.data.entities.entities.Cushion
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
-import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -60,7 +60,7 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             physics.setOld(physics.oldPosition, EntityRotation(yaw, physics.oldRotation.pitch))
             physics.forceSetHeadYaw(yaw)
         }
-        val key = CreativeScreen.keyName(session, BindingsManager.SNEAK)
+        val key = KeyDisplayNames.of(session, BindingsManager.SNEAK)
         session.chat.overlay(CreativeTooltip.translate(session, if (vehicle is Cushion) "mount.sit" else "mount.onboard", key), true)
     }
 

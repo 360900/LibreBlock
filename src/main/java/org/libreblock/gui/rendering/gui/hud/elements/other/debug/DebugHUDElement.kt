@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.DebugSide
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.tags.MinecraftTagTypes
@@ -143,7 +144,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     private fun help(): List<String> {
         val toggles = guiRenderer.hud?.get(DebugChartsElement)?.layout?.toggles ?: HudSpec.ChartToggles()
-        val modifier = modifierLabel(context.environment.profiles.controls.bindings[MODIFIER]?.action?.values?.flatten()?.firstOrNull() ?: KeyCodes.KEY_F3)
+        val modifier = KeyDisplayNames.of(context, context.environment.profiles.controls.bindings[MODIFIER]?.action?.values?.flatten()?.firstOrNull() ?: KeyCodes.KEY_F3)
         return HudSpec.debugHelpLines(
             modifier = modifier,
             toggles = toggles,
@@ -413,8 +414,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         private val FALSE = RGBColor(0xFF0000)
         private val HEIGHTMAPS = listOf("(WG) Surface", "Surface", "(WG) Ocean Floor", "Ocean Floor", "Motion", "Motion (w/o Leaves)")
         private val CLIENT_HEIGHTMAPS = setOf(1, 4, 5)
-
-        fun modifierLabel(key: KeyCodes?): String? = key?.name?.removePrefix("KEY_")
 
         /** Pose scale and virtual viewport of Behavior 2.3, or null when the overlay uses the standard GUI size. */
         fun viewport(framebufferWidth: Int, framebufferHeight: Int, option: Int, standard: Int, forcedUnicode: Boolean = false): Triple<Float, Int, Int>? {

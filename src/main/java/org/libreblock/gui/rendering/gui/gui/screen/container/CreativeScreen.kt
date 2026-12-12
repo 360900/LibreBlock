@@ -36,6 +36,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -506,10 +507,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         fun hotbarKey(index: Int) = libreblock("hotbar_slot_${index + 1}")
 
         /** The display name of the first key of a binding, for example `C`. */
-        fun keyName(session: PlaySession, binding: ResourceLocation): String {
-            val code = session.profiles.controls.bindings[binding]?.action?.values?.flatten()?.firstOrNull() ?: return "?"
-            return code.name.removePrefix("KEY_")
-        }
+        fun keyName(session: PlaySession, binding: ResourceLocation) = KeyDisplayNames.of(session, binding)
 
         /** Tab button position relative to the image (Creative rule 2). */
         fun tabX(tab: CreativeTabs) = if (!tab.alignRight) tab.column * 27 else 195 - 26 - (6 - tab.column) * 27

@@ -17,8 +17,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
-import org.libreblock.config.key.InputKey
-import org.libreblock.config.key.InputKey.Companion.displayName
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
@@ -43,6 +41,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.controls.KeyConflicts
 import org.libreblock.input.controls.MouseTurn
@@ -371,7 +370,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 keyButton.textElement.text = if (keys.isEmpty()) {
                     "> ??? <"
                 } else {
-                    "> ${keys.joinToString(" + ") { it.keyName }} <"
+                    "> ${keys.joinToString(" + ") { KeyDisplayNames.of(guiRenderer.context, it) }} <"
                 }
             }
         }
@@ -381,7 +380,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
                 if (currentPressedKeys.isEmpty()) {
                     "> ??? <"
                 } else {
-                    "> ${currentPressedKeys.joinToString(" + ") { it.keyName }} <"
+                    "> ${currentPressedKeys.joinToString(" + ") { KeyDisplayNames.of(guiRenderer.context, it) }} <"
                 }
             } else {
                 currentPressedKeys = emptySet()
@@ -466,13 +465,11 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRend
             }
             
             fun getKeyDisplayText(binding: KeyBinding, guiRenderer: GUIRenderer): String {
-                val language = vanillaLanguage(guiRenderer)
                 val keys = mutableListOf<String>()
                 
                 for ((action, codes) in binding.action) {
                     for (code in codes) {
-                        val key = InputKey.of(code)
-                        keys += if (key.isUnbound) code.keyName else key.displayName(guiRenderer.context.window.keyName(code)) { language.translate(minecraft(it))?.message }
+                        keys += KeyDisplayNames.of(guiRenderer.context, code)
                     }
                 }
                 

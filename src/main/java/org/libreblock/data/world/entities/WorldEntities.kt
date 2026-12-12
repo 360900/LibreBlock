@@ -42,13 +42,17 @@ class WorldEntities : Iterable<Entity> {
 
     val lock = RWLock.rwlock()
 
+    @Volatile
+    private var cached: List<Entity>? = null
+
     /** Id of the removed vehicle that carried the local player (entity/interpolation-tracking 11a). */
     var formerVehicle: Int? = null
 
     val size: Int
         get() = lock.acquired { entities.size }
 
-    fun snapshot(): List<Entity> = lock.acquired { entities.toList() }
+    /** An immutable copy, shared until the next change: every write clears it under the write lock. */
+    fun snapshot(): List<Entity> = cached ?: lock.acquired { cached ?: Collections.unmodifiableList(entities.toList()).also { cached = it } }
 
     /** entity/interpolation-tracking 2 and 3: the same id replaces, a tracked uuid keeps the newcomer out of the lookups. */
     fun add(entityId: Int?, entityUUID: UUID?, entity: Entity) {
@@ -71,6 +75,7 @@ class WorldEntities : Iterable<Entity> {
                 }
             }
             entities += entity
+            cached = null
         }
     }
 
@@ -93,6 +98,7 @@ class WorldEntities : Iterable<Entity> {
             if (entity !is LocalPlayerEntity) {
                 entity.removed = true
                 if (!entities.remove(entity)) return@locked false
+                cached = null
             }
             if (entityIdMap.containsKey(entity)) idEntityMap.remove(entityIdMap.removeInt(entity))
             entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
@@ -178,6 +184,7 @@ class WorldEntities : Iterable<Entity> {
         val remove = this.entities.toMutableSet()
         remove -= session.player
         this.entities.removeAll(remove)
+        cached = null
     }
 
     companion object {

@@ -63,6 +63,7 @@ import org.lwjgl.glfw.GLFWImage
 import org.lwjgl.glfw.GLFWVidMode
 import org.lwjgl.system.Configuration
 import org.lwjgl.system.MemoryUtil
+import java.util.concurrent.ConcurrentHashMap
 
 
 class GlfwWindow(
@@ -72,6 +73,7 @@ class GlfwWindow(
     private var mouse = Vec2f.EMPTY
     private var skipMouse = true
     private var window = -1L
+    private val keyNames = ConcurrentHashMap<KeyCodes, String>()
 
 
     // TODO: on poll events get correct window and fire event there
@@ -299,6 +301,7 @@ class GlfwWindow(
         }
 
         initCallbacks()
+        KEY_CODES.keys.forEach(::keyName)
         fireSizeEvents()
         onWindowScale(window, getWindowScale())
     }
@@ -516,9 +519,12 @@ class GlfwWindow(
         fire(MouseScrollEvent(context, offset = Vec2f(xOffset.toFloat(), yOffset.toFloat())))
     }
 
+    /** Layout names may only be queried on the window thread; other threads get the last names seen there. */
     override fun keyName(code: KeyCodes): String? {
-        val key = KEY_CODES[code]?.takeIf { it >= GLFW_KEY_SPACE } ?: return null
-        return glfwGetKeyName(key, 0)
+        if (Thread.currentThread() !== context.thread) return keyNames[code]
+        val name = GlfwUtil.layoutName(code, ::glfwGetKeyScancode) { glfwGetKeyName(it, 0) }
+        if (name == null) keyNames -= code else keyNames[code] = name
+        return name
     }
 
     override fun setIcon(vararg buffers: TextureBuffer) {

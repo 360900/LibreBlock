@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.RecipeNotificationEvent
@@ -110,7 +111,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private fun tutorial(session: PlaySession) {
         val accessibility = guiRenderer.environment.profiles.gui.accessibility
         if (accessibility.joinedFirstServer || !SocialInteractionsScreen.available(session)) return
-        val key = context.environment.profiles.controls.bindings[SocialInteractionsScreen.BINDING]?.action?.values?.flatten()?.joinToString(" + ") { it.keyName } ?: "P"
+        val key = KeyDisplayNames.of(context, SocialInteractionsScreen.BINDING)
         add(SystemToast(Kinds.OTHER_PLAYERS, tr("tutorial.other_players.title"), ScreenText.tr(context, "tutorial.other_players.description", key), duration = { ToastSpec.tutorialDuration(multiplier) }))
         accessibility.joinedFirstServer = true
     }

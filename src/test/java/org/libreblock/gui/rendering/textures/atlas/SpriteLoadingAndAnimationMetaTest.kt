@@ -71,6 +71,13 @@ class SpriteLoadingAndAnimationMetaTest {
     }
 
     @Test
+    fun `non-integer frametime is an invalid animation section`() {
+        val error = assertThrows(IllegalArgumentException::class.java) { TextureMetadataParser.parseForSprite("""{"animation":{"frametime":2.5}}""".toByteArray(), false) }
+        assertEquals("Key 'frametime' must be positive int: 2.5", error.message)
+        assertEquals(2, TextureMetadataParser.parseForSprite("""{"animation":{"frametime":2}}""".toByteArray(), false).animation!!.frameTime)
+    }
+
+    @Test
     fun `non-rgba png color types decode to 8-bit rgba rule 15`() {
         val rgbImg = BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB).apply {
             setRGB(0, 0, 0x123456)

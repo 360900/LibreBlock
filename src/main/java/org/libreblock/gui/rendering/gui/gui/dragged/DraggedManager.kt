@@ -42,6 +42,7 @@ class DraggedManager(
             previous?.element?.onDragEnd(position, guiRenderer.gui.onDragMove(Vec2f(-1, -1), previous.element))
 
             field = value
+            previous?.unload()
             if (value == null) {
                 guiRenderer.gui.onMouseMove(position)
             } else {

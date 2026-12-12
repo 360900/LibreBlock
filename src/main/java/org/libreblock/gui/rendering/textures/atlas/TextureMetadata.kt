@@ -250,7 +250,7 @@ object TextureMetadataParser {
 
     private fun optPositiveInt(obj: ObjectNode, key: String): Int? {
         val n: JsonNode = obj.get(key) ?: return null
-        if (!n.isIntegralNumber || n.intValue() <= 0) throw IllegalArgumentException("Key '$key' must be positive int")
+        if (!n.isIntegralNumber || n.intValue() <= 0) throw IllegalArgumentException("Key '$key' must be positive int: $n")
         return n.intValue()
     }
 

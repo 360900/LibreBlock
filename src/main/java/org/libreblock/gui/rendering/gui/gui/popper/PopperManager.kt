@@ -53,6 +53,7 @@ class PopperManager(
             if (popper.layout.dead) {
                 toRemove += popper
                 popper.onClose()
+                popper.unload()
                 continue
             }
             if (tick) {
@@ -150,6 +151,7 @@ class PopperManager(
             if (popperEntry.layout == popper) {
                 poppers.remove(popperEntry)
                 popperEntry.onClose()
+                popperEntry.unload()
                 break
             }
         }
@@ -160,6 +162,7 @@ class PopperManager(
     fun clear() {
         for (popper in poppers) {
             popper.onClose()
+            popper.unload()
         }
         poppers.clear()
     }

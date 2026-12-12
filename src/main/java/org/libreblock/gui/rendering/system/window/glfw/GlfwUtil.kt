@@ -164,6 +164,13 @@ object GlfwUtil {
 
     val KEY_CODES: Map<KeyCodes, Int> = KEY_CODE_MAPPING.entries.associate { (key, code) -> code to key }
 
+    /** GLFW can not name a key without a scancode on this keyboard; it falls back to its translated name (ui/controls 11). */
+    fun layoutName(code: KeyCodes, scancode: (Int) -> Int, name: (Int) -> String?): String? {
+        val key = KEY_CODES[code]?.takeIf { it >= GLFW_KEY_SPACE } ?: return null
+        if (scancode(key) < 0) return null
+        return name(key)
+    }
+
     val CursorModes.glfw: Int
         get() = when (this) {
                 CursorModes.NORMAL -> GLFW_CURSOR_NORMAL

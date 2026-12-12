@@ -1,0 +1,89 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.input.key
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.registries.chat.ChatMessageType
+import org.libreblock.data.registries.chat.ChatParameter
+import org.libreblock.data.registries.chat.TypeProperties
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
+import org.libreblock.gui.rendering.system.window.Window
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.testng.Assert.assertEquals
+import org.testng.annotations.Test
+
+/** ui/controls 11: keys are shown by their layout name or translated name, never by their internal name. */
+@Test(groups = ["input"])
+class KeyDisplayNamesTest {
+    private val layout: Window = object : Window by DummyWindow() {
+        override fun keyName(code: KeyCodes) = if (code == KeyCodes.KEY_C) "c" else null
+    }
+
+    private fun session() = CreativeTestUtil.session().apply {
+        profiles.controls.bindings[BindingsManager.SNEAK] = KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_LEFT_SHIFT))
+        if (registries.messageType[DefaultMessageTypes.GAME] == null) registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
+    }
+
+    fun `keys show their translated or layout name`() {
+        val language = CreativeTestUtil.language
+        assertEquals(KeyDisplayNames.of(KeyCodes.KEY_LEFT_SHIFT, layout, language), "Left Shift")
+        assertEquals(KeyDisplayNames.of(KeyCodes.KEY_F3, layout, language), "F3")
+        assertEquals(KeyDisplayNames.of(KeyCodes.KEY_C, layout, language), "C")
+        assertEquals(KeyDisplayNames.of(KeyCodes.MOUSE_BUTTON_RIGHT, layout, language), "Right Button")
+        assertEquals(KeyDisplayNames.of(KeyCodes.MOUSE_BUTTON_5, layout, language), "Button 5")
+    }
+
+    fun `bindings show their first key, unbound ones the unknown key`() {
+        val session = session()
+        assertEquals(KeyDisplayNames.of(session, BindingsManager.SNEAK), "Left Shift")
+        assertEquals(KeyDisplayNames.of(session.profiles.controls.bindings[BindingsManager.SNEAK], layout, session.language), "Left Shift")
+        assertEquals(KeyDisplayNames.of(KeyBinding(emptyMap<KeyActions, Set<KeyCodes>>()), layout, session.language), "Unknown")
+        assertEquals(KeyDisplayNames.of(null, layout, session.language), "Unknown")
+    }
+
+    fun `mount overlay names the sneak key`() {
+        val session = session()
+        val player = session.player
+        session.world.entities.add(1, player.uuid, player)
+        session.world.entities.add(7, null, Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(0.5, 1.0, 0.5), EntityRotation.EMPTY).apply { init() })
+        val shown = mutableListOf<ChatComponent>()
+        session.events.listen<ChatMessageEvent> { shown += it.message.text }
+
+        session.passengers(7, 1)
+
+        assertEquals(shown.single().message, "Use Left Shift to get off")
+    }
+
+    private fun PlaySession.passengers(vehicle: Int, vararg passengers: Int) = EntityPassengerS2CP(PlayInByteBuffer(PlayOutByteBuffer(this).apply {
+        writeVarInt(vehicle)
+        writeVarInt(passengers.size)
+        passengers.forEach { writeVarInt(it) }
+    }.toArray(), this)).handle(this)
+}
