@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.post.OpenGlPostBackend
@@ -168,9 +169,11 @@ class PostEffectManager(private val context: RenderContext) {
         context.system.reset(depthTest = false, blending = false, faceCulling = false)
         val shader = context.skeletal.outlineShader
         shader.use()
-        for ((instance, color) in outlines) {
+        for ((outline, color) in outlines) {
             shader.color = RGBColor(color)
-            instance.draw(shader)
+            shader.texture = outline.texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
+            outline.texture?.let { shader.textureScale = it.scale }
+            outline.instance.draw(shader)
         }
 
         effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS)?.run(mapOf(PostEffectDefinition.MAIN to main, PostEffectDefinition.ENTITY_OUTLINE to target), main.size, globals)

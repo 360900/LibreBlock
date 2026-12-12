@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.skeletal.shader
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -28,6 +29,10 @@ class OutlineSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : 
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
     var skeletalBuffer by uniform("uSkeletalBuffer", buffer)
     var color by uniform("uOutlineColor", ChatColors.WHITE.rgb())
+
+    /** The shader id of a texture drawn in place of the mesh's own, or [LightmapSkeletalShader.NO_TEXTURE]; [textureScale] maps the mesh's uv into it. */
+    var texture by uniform("uTextureOverride", LightmapSkeletalShader.NO_TEXTURE, NativeShader::setUInt)
+    var textureScale by uniform("uTextureScale", Vec2f(1.0f, 1.0f))
 
     init {
         native.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS

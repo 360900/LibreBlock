@@ -161,16 +161,22 @@ object MountEquipment {
         return draws(asset, use.type, use.model, dye(stack), ItemGlint.hasFoil(stack), registries?.let { trim(stack, it) })
     }
 
-    /** Submits [draw] on [mesh]; a trim is left out until its texture is there. */
+    /**
+     * Submits [draw] on [mesh] with the standard Z-offset layering of the armor, armor decal and trimmed armor glint pipelines (rendering/shaders-core 5 and 30);
+     * a trim is left out until its texture is there.
+     */
     fun LivingModelRenderer<*>.submit(draw: Draw, mesh: BlockEntityModel, pose: ModelPose?, base: MMat4f, translucent: Boolean = state.ghost) {
         val texture = draw.trim?.let { renderer.trims.override(it) ?: return }
-        submit(draw.name, mesh, pose, base, tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline)
+        submit(draw.name, mesh, pose, layer(base, Z_OFFSET), tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline)
     }
 
     private val PATTERNS = minecraft("trim_pattern")
     private val MATERIALS = minecraft("trim_material")
     private val INLINE = ResourceLocation("libreblock", "inline")
     private val WHITE = RGBColor(0xFFFFFF)
+
+    /** The standard Z-offset layering bias of every equipment pass. */
+    const val Z_OFFSET = 1.0f
 
     /** The inline armor glint (rendering/item-glint-dye rules 4 and 6). */
     const val GLINT = ItemGlint.STANDARD or ItemGlint.ARMOR

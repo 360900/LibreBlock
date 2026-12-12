@@ -23,6 +23,7 @@ out lowp vec4 foutColor;
 #include "libreblock:alpha"
 #include "libreblock:fog"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 flat in uint finAllowTransparency;
 
@@ -41,8 +42,10 @@ void main() {
     }
 
     foutColor *= texel;
+    glint_alpha();
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= uTintColor;
+    glint_apply();
 
     #ifdef FOG
     fog_set();

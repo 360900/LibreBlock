@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
+import org.libreblock.gui.rendering.glint.ItemGlint
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.test.Test
@@ -90,5 +91,15 @@ class WingsTest {
         val layer = layers["wings"]!!.single()
         assertTrue(layer.player)
         assertEquals(-1, MountEquipment.color(layer, 0))
+    }
+
+    @Test
+    fun playerTexturedElytraKeepsTheGlintOfItsLayer() {
+        val layers = MountEquipment.parse(mapOf("layers" to mapOf("wings" to listOf(mapOf("texture" to "minecraft:elytra", "use_player_texture" to true))))).getValue("wings")
+        val foil = MountEquipment.draws(layers, emptyList(), Wings.TYPE, Wings.ADULT.model, foil = true)
+        assertTrue(foil.single().player)
+        assertEquals(ItemGlint.STANDARD or ItemGlint.ARMOR, Wings.glint(foil))
+        assertEquals(0, Wings.glint(MountEquipment.draws(layers, emptyList(), Wings.TYPE, Wings.ADULT.model)))
+        assertEquals(0, Wings.glint(emptyList()))
     }
 }

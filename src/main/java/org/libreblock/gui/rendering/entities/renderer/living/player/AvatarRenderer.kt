@@ -109,11 +109,12 @@ abstract class AvatarRenderer<E : Avatar>(renderer: EntitiesRenderer, entity: E)
         val layers = if (spectator) emptySet() else EquipmentLayers.of(entity.equipment[EquipmentSlots.CHEST], renderer.context.environment.assets)
         val mode = EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)
         val override = skin?.wingsTexture(SkinParts.CAPE in parts)?.takeIf { mode == ModelDrawFeature.Mode.DRAW }
-        val wings = !spectator && this.wings.submit(this, base, state.baby, state.partial, state.crouching, override != null).isNotEmpty()
+        val kept = if (spectator) emptyList() else this.wings.submit(this, base, state.baby, state.partial, state.crouching, override != null)
+        val wings = kept.isNotEmpty()
         if (wings) Wings.pose(pose, this.wings.state.angles(state.partial), state.crouching)
         model.mask = PlayerModel.mask(parts.pack(), spectator, state.invisible, skin?.cape != null, layers, ears, wings)
         if (model.mask and SkinParts.CAPE.bitmask != 0) cape(state, pose, EquipmentLayers.HUMANOID in layers)
-        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings })
+        model.set(mode?.let { pose.poses() }, MMat4f(base).unsafe, lightColor, packedOverlay, mode == ModelDrawFeature.Mode.OUTLINE, override.takeIf { wings }, Wings.glint(kept))
     }
 
     /** Behavior 32: the stuck arrows, then the stuck stingers, at stable placements seeded by the entity id. */

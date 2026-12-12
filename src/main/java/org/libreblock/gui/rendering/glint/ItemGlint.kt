@@ -43,6 +43,7 @@ object ItemGlint {
 
     val ITEM_TEXTURE = minecraft("misc/enchanted_glint_item")
     val ARMOR_TEXTURE = minecraft("misc/enchanted_glint_armor")
+    val SHIELD_BASE = minecraft("entity/shield/shield_base")
 
     private val GLINT_OVERRIDE = minecraft("enchantment_glint_override")
     private val ENCHANTMENTS = minecraft("enchantments")
@@ -117,6 +118,12 @@ object ItemGlint {
      * atlas sprite spanning ([u0], [v0]) to ([u1], [v1]) of its atlas, the texture's own UV otherwise (0 to 1); [end] is the layer UV of the texture's far corner.
      */
     fun source(u0: Float, v0: Float, u1: Float, v1: Float, end: Vec2f) = floatArrayOf(u0, v0, (u1 - u0) / end.x, (v1 - v0) / end.y)
+
+    /**
+     * Whether the glint of the shield layer sprite [sprite] takes its UV from the atlas rectangle of [SHIELD_BASE]: the patterned shield glint maps every layer of
+     * the shield model into that sprite (rendering/block-entity-models 105), the unpatterned body keeps its own.
+     */
+    fun shieldLayer(sprite: ResourceLocation) = sprite.path.startsWith("entity/shield/") && sprite.path != "entity/shield/shield_base_nopattern"
 
     fun source(rect: FloatArray, u: Float, v: Float) = Vec2f(rect[0] + u * rect[2], rect[1] + v * rect[3])
 

@@ -24,8 +24,17 @@ out vec3 finFragmentPosition;
 #include "libreblock:animation"
 #include "libreblock:skeletal/vertex"
 
+#define NO_TEXTURE_OVERRIDE 0xFFFFFFFFu
+
+uniform uint uTextureOverride;// the texture the draw replaced the mesh's own with (armor trims)
+uniform vec2 uTextureScale;
+
 
 void main() {
     run_skeletal(floatBitsToUint(vinTransformNormal), vinPosition);
-    setTexture(vinUV, vinTexture);
+    if (uTextureOverride == NO_TEXTURE_OVERRIDE) {
+        setTexture(vinUV, vinTexture);
+    } else {
+        setTexture(vinUV * uTextureScale, uTextureOverride);
+    }
 }

@@ -37,7 +37,7 @@ class GlintManager(val context: RenderContext) {
         context.textures.static.create(ARMOR_TEXTURE, mipmaps = false)
     }
 
-    /** One vector per static texture, at (layer, array): its glint source UV offset and scale ([ItemGlint.source]). */
+    /** One vector per static texture, at (layer, array): its glint source UV offset and scale ([ItemGlint.source]); shield layers map into the shield base sprite. */
     private fun table(): FloatTable? {
         val static = context.textures.static
         if (static.state != TextureArrayStates.UPLOADED) return table
@@ -48,9 +48,10 @@ class GlintManager(val context: RenderContext) {
         val width = (textures.maxOfOrNull { ShaderTextureIds.layer(it.shaderId) } ?: 0) + 1
         val data = memAllocFloat(width * ShaderTextureIds.MAX_ARRAYS * 4)
         for (index in 0 until width * ShaderTextureIds.MAX_ARRAYS) data.put(index * 4 + 2, 1.0f).put(index * 4 + 3, 1.0f)
+        val shield = textures.firstNotNullOfOrNull { it.sprite?.takeIf { sprite -> sprite.id == ItemGlint.SHIELD_BASE } }
         for (texture in textures) {
             val id = texture.shaderId
-            val sprite = texture.sprite
+            val sprite = texture.sprite?.let { if (shield != null && ItemGlint.shieldLayer(it.id)) shield else it }
             val end = texture.transformUV(Vec2f(1.0f, 1.0f))
             val rect = if (sprite == null) ItemGlint.source(0.0f, 0.0f, 1.0f, 1.0f, end) else ItemGlint.source(sprite.u0, sprite.v0, sprite.u1, sprite.v1, end)
             data.put((ShaderTextureIds.array(id) * width + ShaderTextureIds.layer(id)) * 4, rect)

@@ -86,6 +86,9 @@ object Wings {
         pose["right_wing"].apply { rotation(angles.x, -angles.y, -angles.z); this.y = y }
     }
 
+    /** The inline glint of the layers handed to the avatar model: the glint variant of the first drawn layer, if one of them took it (behavior 155 steps 3 to 5). */
+    fun glint(kept: List<MountEquipment.Draw>) = kept.firstOrNull { it.glint != 0 }?.glint ?: 0
+
     /** The wings layer of one renderer. */
     class Layer {
         val state = State()

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -111,14 +112,26 @@ object GuiPortrait {
         projected.sortBy { it.depth }
         val bounds = floatArrayOf(offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale)
         for (entry in projected) {
-            val (color, added) = overlay(entry.quad.color, entry.diffuse, entry.quad.overlay)
             val glint = options.glint(entry.quad.glint)
+            if (entry.quad.pass) {
+                ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, pass(entry.quad.texture), WHITE, glint) }
+                continue
+            }
+            val (color, added) = overlay(entry.quad.color, entry.diffuse, entry.quad.overlay)
             ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(color), glint) }
             if (added == null) continue
             val mask = GuiBlend.ADD.texture(GuiBlend.flat(entry.quad.texture))
             ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, mask, tint(added), options) }
         }
     }
+
+    /**
+     * The separate glint pass of rendering/item-glint-dye rule 7 on the flat GUI layer: a flat quad with the overlay glint, masked by [texture], whose only colour is
+     * that glint (the GUI shader's `(fade × texel)²`), added to the colour below: the glint blending out = dst + src × src.
+     */
+    fun pass(texture: ShaderTexture): ShaderTexture = GuiBlend.ADD.texture(GuiBlend.flat(texture))
+
+    private val WHITE = RGBAColor(0xFF, 0xFF, 0xFF, 0xFF)
 
     private fun tint(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
 

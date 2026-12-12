@@ -48,7 +48,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
     var draws: List<Draw> = emptyList()
         private set
     private val instances = HashMap<ResourceLocation, ArrayList<SkeletalInstance>>()
-    override var outlineInstances: List<SkeletalInstance> = emptyList()
+    override var outlineInstances: List<OutlinedFeature.Outline> = emptyList()
         private set
 
     fun submit(draw: Draw) {
@@ -64,7 +64,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
 
     override fun draw() {
         val used = HashMap<ResourceLocation, Int>()
-        val drawn = ArrayList<SkeletalInstance>(draws.size)
+        val drawn = ArrayList<OutlinedFeature.Outline>(draws.size)
         for (draw in draws) {
             val index = used.merge(draw.name, 1, Int::plus)!! - 1
             val list = instances.getOrPut(draw.name) { ArrayList() }
@@ -91,7 +91,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
 
                 Mode.OUTLINE -> Unit
             }
-            if (draw.outline) drawn += instance
+            if (draw.outline) drawn += OutlinedFeature.Outline(instance, draw.texture)
         }
         outlineInstances = drawn
     }

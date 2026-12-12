@@ -23,6 +23,7 @@ out vec3 finFragmentPosition;
 uniform uint uIndexLayer;
 uniform uint uCapeLayer;
 uniform uint uSkinParts;
+uniform uint uWingsGlint;
 
 flat out uint finAllowTransparency;
 
@@ -30,6 +31,7 @@ flat out uint finAllowTransparency;
 #include "libreblock:skeletal/vertex"
 #include "libreblock:color"
 #include "libreblock:animation"
+#include "libreblock:glint"
 
 #define POSITIVE_INFINITY 1.0f / 0.0f
 
@@ -45,4 +47,5 @@ void main() {
     run_skeletal(partTransformNormal, vinPosition);
 
     setTexture(vinUV, (skinPart == 1u || skinPart == 11u) ? uCapeLayer : uIndexLayer); // the cape and the player-textured elytra
+    glint_set(skinPart == 11u ? uWingsGlint : 0u, uCapeLayer, vec2(vinUV.x, vinUV.y * 2.0f), vinPosition);// the elytra uv of its 64x32 texture
 }

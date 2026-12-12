@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
@@ -310,6 +311,15 @@ class HumanoidLayersTest {
         WornHead.animate(piglin, "piglin", 0.0f)
         assertEquals(-0.7f, piglin["left_ear"].roll, 1.0E-6f)
         assertEquals(0.7f, piglin["right_ear"].roll, 1.0E-6f)
+    }
+
+    @Test
+    fun `equipment passes use the standard Z offset layering`() {
+        assertEquals(1.0f, MountEquipment.Z_OFFSET)
+        val camera = Vec3f(3, 4, 5)
+        val layered = CameraUtil.layering(MountEquipment.Z_OFFSET, camera) * Vec3f(3.0f, 4.0f, 5.0f + 4096.0f)
+        assertEquals(5.0f + 4095.0f, layered.z, 1e-3f)
+        assertEquals(3.0f, layered.x, 1e-4f)
     }
 
     @Test

@@ -19,7 +19,6 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
@@ -44,7 +43,7 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
         val motif = entity.motif ?: return
         val model = model(motif)
         val pose = this.pose?.takeIf { it.model === model.mesh } ?: ModelPose(model.mesh).also { this.pose = it }
-        val matrix = transform(layer(base), entity.direction)
+        val matrix = transform(layer(base, FORWARD), entity.direction)
         if (!cells(motif.width, motif.height)) return submit(model.name, model.mesh, pose, matrix)
         val world = entity.session.world
         for (j in 0 until motif.height) for (i in 0 until motif.width) {
@@ -54,16 +53,10 @@ class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEnti
         }
     }
 
-    /** The forward Z offset of the painting's solid draw (rendering/shaders-core 5): the model-view layering with bias −1, in world space. */
-    private fun layer(base: MMat4f): MMat4f {
-        if (portrait != null) return base
-        val camera = renderer.context.camera
-        return MMat4f(CameraUtil.layering(FORWARD, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= base.unsafe }
-    }
-
     class Model(val name: ResourceLocation, val mesh: BlockEntityModel)
 
     companion object {
+        /** The forward Z offset of the painting's solid draw (rendering/shaders-core 5). */
         const val FORWARD = -1.0f
         private val BACK = ResourceLocation("minecraft", "painting/back")
         private val MODELS = HashMap<Motif, Model>()

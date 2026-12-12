@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 
 /** Behavior 64 and 134: rabbit renderer. */
 class RabbitRenderer(renderer: EntitiesRenderer, entity: Rabbit) : QuadrupedRenderer<Rabbit>(renderer, entity) {
@@ -92,7 +93,7 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         if (!state.baby && !state.invisible) {
             val armorStack = entity.equipment[EquipmentSlots.BODY]
             if (armorStack != null) {
-                submit(ARMOR.name, ARMOR.mesh, pose, base)
+                submit(ARMOR.name, ARMOR.mesh, pose, layer(base, MountEquipment.Z_OFFSET))
             }
         }
         if (entity.isTamed && !state.invisible) {

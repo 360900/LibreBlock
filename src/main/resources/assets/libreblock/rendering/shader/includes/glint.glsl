@@ -90,9 +90,10 @@ vec4 glint_texel(vec2 uv) {
     return mix(top, bottom, f.y);
 }
 
-// the glint source uv of the drawn texture: its atlas uv for an atlas sprite, else its own uv (table of GlintManager)
+// the glint source uv of the drawn texture: its atlas uv for an atlas sprite, else its own uv (table of GlintManager, static textures only)
 vec2 glint_source() {
     if (uGlintTable >= uint(TEXTURE_UNITS)) return finGlintUV;
+    if (any(greaterThanEqual(ivec2(finGlintTexture.yx), texture_size(uGlintTable)))) return finGlintUV;
     vec4 rect = texture_fetch(uGlintTable, ivec3(int(finGlintTexture.y), int(finGlintTexture.x), 0));
     return rect.xy + finGlintUV * rect.zw;
 }

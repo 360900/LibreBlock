@@ -30,7 +30,7 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
-    if (finFlat != 0u) foutColor.rgb = finTintColor.rgb;
+    if (finFlat != 0u) foutColor.rgb = (finGlint & GLINT_OVERLAY) != 0u ? vec3(0.0f) : finTintColor.rgb;// a flat quad with the overlay glint is a separate glint pass
     glint_alpha();
     glint_apply();
     glint_overlay();

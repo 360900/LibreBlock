@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
@@ -85,6 +86,13 @@ abstract class EntityRenderer<E : Entity>(
     /** Set on a private renderer that extracts a GUI portrait: drawn in its own space at the feet, at full light (rendering/entity-light-shadows A13.2). */
     @Volatile
     var portrait: EntityPortrait.Pose? = null
+
+    /** rendering/shaders-core 5: [base] under the perspective model-view layering of [bias] (positive toward the camera), about the eye in world space; a portrait keeps [base]. */
+    fun layer(base: MMat4f, bias: Float): MMat4f {
+        if (portrait != null) return base
+        val camera = renderer.context.camera
+        return MMat4f(CameraUtil.layering(bias, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= base.unsafe }
+    }
 
     fun <T : EntityRenderFeature> T.register(): T {
         features += this

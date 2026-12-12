@@ -14,16 +14,23 @@
 package org.libreblock.gui.rendering.entities.portrait
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.player.SkinParts
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateX
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateZ
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.lang.reflect.Proxy
 import kotlin.math.sqrt
@@ -148,7 +155,29 @@ class GuiPortraitTest {
         assertFalse(PlayerModelMeshBuilder.cape(PlayerModelMeshBuilder.part("root.right_arm.right_sleeve")))
     }
 
+    @Test
+    fun `the trimmed armor glint pass adds its glint over the quads drawn before it`() {
+        val calls = ArrayList<Array<Any?>>()
+        val consumer = Proxy.newProxyInstance(GuiVertexConsumer::class.java.classLoader, arrayOf(GuiVertexConsumer::class.java)) { _, method, args ->
+            if (method.name.startsWith("addQuad") && args?.size == 5) calls += args
+            null
+        } as GuiVertexConsumer
+        val positions = floatArrayOf(-0.5f, 1.0f, 0.0f, 0.5f, 1.0f, 0.0f, 0.5f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f)
+        val glint = ItemGlint.STANDARD or ItemGlint.ARMOR or ItemGlint.OVERLAY
+        val layer = EntityPortrait.Quad(positions, PackedUVArray(), IDENTIFIED, -1)
+        val pass = EntityPortrait.Quad(positions, PackedUVArray(), IDENTIFIED, -1, glint, pass = true)
+        GuiPortrait.draw(listOf(layer, pass), GuiPortrait.follow(0, 0, 100, 100, 30.0f, 0.9f, 0.0f), 0, 0, 100, 100, Vec2f(0.0f, 0.0f), 1.0f, consumer, null)
+        assertEquals(2, calls.size)
+        assertEquals(0, (calls[0][4] as GUIVertexOptions?)?.glint ?: 0)
+        val texture = calls[1][2] as ShaderTexture
+        assertEquals(GuiBlend.ADD, GuiBlend.of(texture.shaderId))
+        assertTrue(texture.shaderId and ShaderTextureIds.FLAT != 0)
+        assertEquals(RGBAColor(0xFF, 0xFF, 0xFF, 0xFF).rgba, calls[1][3])
+        assertEquals(glint, (calls[1][4] as GUIVertexOptions).glint)
+    }
+
     private companion object {
+        val IDENTIFIED = Proxy.newProxyInstance(ShaderTexture::class.java.classLoader, arrayOf(ShaderTexture::class.java)) { _, method, _ -> if (method.name == "getShaderId") 0x1000 else null } as ShaderTexture
         val TEXTURE = Proxy.newProxyInstance(ShaderTexture::class.java.classLoader, arrayOf(ShaderTexture::class.java)) { _, _, _ -> null } as ShaderTexture
     }
 }

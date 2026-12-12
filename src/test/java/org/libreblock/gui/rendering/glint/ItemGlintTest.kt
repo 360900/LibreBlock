@@ -180,4 +180,17 @@ class ItemGlintTest {
         assertEquals(0.027784f, scaled.y, 1.0E-6f)
         assertEquals(Vec2f(1.0f, 1.0f), ItemGlint.source(ItemGlint.source(0.0f, 0.0f, 1.0f, 1.0f, Vec2f(1.0f, 0.5f)), 1.0f, 0.5f))
     }
+
+    @Test
+    fun `patterned shield layers take the glint uv of the shield base sprite`() {
+        assertTrue(ItemGlint.shieldLayer(minecraft("entity/shield/shield_base")))
+        assertTrue(ItemGlint.shieldLayer(minecraft("entity/shield/base")))
+        assertTrue(ItemGlint.shieldLayer(minecraft("entity/shield/stripe_bottom")))
+        assertFalse(ItemGlint.shieldLayer(minecraft("entity/shield/shield_base_nopattern")))
+        assertFalse(ItemGlint.shieldLayer(minecraft("entity/banner/base")))
+        assertUV(0.492404f, 0.086824f, ItemGlint.transform(ItemGlint.matrix(0L, 0.5, ItemGlint.ENTITY_SCALE), 1.0f, 0.0f))
+        val base = ItemGlint.source(0.25f, 0.5f, 0.5f, 1.0f, Vec2f(1.0f, 1.0f))
+        assertEquals(Vec2f(0.375f, 0.75f), ItemGlint.source(base, 0.5f, 0.5f))
+        assertEquals(Vec2f(0.375f, 0.75f), ItemGlint.source(ItemGlint.source(0.25f, 0.5f, 0.5f, 1.0f, Vec2f(0.5f, 0.5f)), 0.25f, 0.25f))
+    }
 }

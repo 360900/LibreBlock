@@ -59,8 +59,11 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
     /** The body yaw, head yaw (relative to the body) and head pitch in degrees. */
     data class Pose(val bodyYaw: Float, val headYaw: Float, val headPitch: Float)
 
-    /** A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. */
-    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY)
+    /**
+     * A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. A [pass] quad is the separate glint pass
+     * of [glint] over the quad drawn before it at the same place, masked by its [texture].
+     */
+    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false)
 
     fun quads(pose: Pose): List<Quad> {
         val renderer = renderer ?: return emptyList()
@@ -77,14 +80,17 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         return quads
     }
 
-    /** A model draw with its inline glint, a trim with its own texture; the separate glint pass of trimmed armor has no flat counterpart and is left out. */
+    /**
+     * A model draw with its inline glint, a trim with its own texture, and the separate glint pass of trimmed armor (rendering/item-glint-dye rule 7) as pass
+     * quads masked by the first layer's texture, standing in for the equal depth test of the layers and trim drawn before it.
+     */
     private fun model(draw: ModelDrawFeature.Draw, quads: MutableList<Quad>) {
-        if (draw.glint and ItemGlint.OVERLAY != 0) return
+        val pass = draw.glint and ItemGlint.OVERLAY != 0
         val textures = entities.context.textures.static
         val color = color(draw.tint, draw.alpha)
         for (quad in CodeModelEmitter.quads(EntityModels.definition(draw.name) ?: draw.definition, draw.matrix, draw.poses)) {
             val texture = draw.texture?.texture ?: textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: continue
-            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, draw.glint, overlay = draw.overlay)
+            quads += Quad(quad.positions, uv(texture, quad.uvs), texture, color, draw.glint, overlay = draw.overlay, pass = pass)
         }
     }
 

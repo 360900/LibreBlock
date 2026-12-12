@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
-import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
 class EntityDrawer(
     val renderer: EntitiesRenderer,
@@ -69,9 +68,9 @@ class EntityDrawer(
     /**
      * Skeletal draws of this frame that carry a nonzero outline colour, with that colour.
      */
-    fun outlines(): List<Pair<SkeletalInstance, Int>> {
+    fun outlines(): List<Pair<OutlinedFeature.Outline, Int>> {
         val scoreboard = renderer.session.scoreboard
-        val outlines = ArrayList<Pair<SkeletalInstance, Int>>()
+        val outlines = ArrayList<Pair<OutlinedFeature.Outline, Int>>()
         for (features in this.layers.values) {
             for (feature in features) {
                 if (feature !is OutlinedFeature || feature !is EntityRenderFeature) continue

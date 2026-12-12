@@ -55,19 +55,19 @@ class PlayerModel(
     var frame: Frame? = null
         private set
 
-    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?)
+    class Frame(val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val overlay: Int, val mask: Int, val outline: Boolean, val wings: DynamicTexture?, val glint: Int = 0)
 
     /**
      * Sets this frame's pose, lit by [tint] and mixed with the packed [overlay] (behavior 13); an [outline] frame is not drawn and only gives the
-     * glowing outline (behavior 14); [wings] textures the elytra.
+     * glowing outline (behavior 14); [wings] textures the elytra, drawn with the inline [glint] of its equipment layer (behavior 155 step 5).
      */
-    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null) {
-        frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings) }
+    fun set(poses: PoseMap?, matrix: Mat4f, tint: RGBColor, overlay: Int = OverlayTexture.NO_OVERLAY, outline: Boolean = false, wings: DynamicTexture? = null, glint: Int = 0) {
+        frame = poses?.let { Frame(it, matrix, tint, overlay, mask, outline, wings, glint) }
     }
 
     override fun isVisible() = super.isVisible() && frame != null
 
-    override val outlineInstances get() = if (frame != null) listOf(instance) else emptyList()
+    override val outlineInstances get() = if (frame != null) listOf(OutlinedFeature.Outline(instance)) else emptyList()
 
     override fun prepare() {
         if (instance.state == SkeletalModelStates.PREPARING) instance.load()
@@ -87,6 +87,7 @@ class PlayerModel(
         shader.tint = frame.tint
         shader.overlay = OverlayTexture.color(frame.overlay)
         shader.skinParts = frame.mask
+        shader.wingsGlint = frame.glint
         manager.context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         manager.upload(instance)
         instance.model.mesh.draw()
