@@ -18,14 +18,13 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.builtin.EntityTypeTable
 import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.vanilla.VanillaData
-import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.protocol.versions.Version
 
-/** Registries of a release in the entry format [Registries.load] reads: [BuiltinRegistries], [BlockStateTable], [ItemDefaultsTable], and the release's data generator for what no table replaces yet. */
+/** Registries of a release in the entry format [Registries.load] reads, from LibreBlock's own tables: [BuiltinRegistries], [BlockStateTable], [ItemDefaultsTable], [EntityTypeTable]. */
 object VanillaRegistries {
     private val ENTITIES = libreblock("entities/types.json")
 
@@ -52,12 +51,12 @@ object VanillaRegistries {
 
     fun load(version: Version, latch: AbstractLatch): Registries {
         val registries = Registries(version = version)
-        registries.load(VanillaRelease(version.name).data.entries(), latch)
+        registries.load(entries(), latch)
         EntityDataLayout.load(registries)
         return registries
     }
 
-    private fun VanillaData.entries(): Map<String, Any> {
+    private fun entries(): Map<String, Any> {
         fun ids(registry: String) = BuiltinRegistries[registry].entries.withIndex().associate { (id, entry) -> entry.toString() to mapOf("id" to id) }
         return mapOf(
             "blocks" to BlockStateTable.entries(),
@@ -81,7 +80,7 @@ object VanillaRegistries {
             "data_component_types" to ids("data_component_type"),
             "potions" to ids("potion"),
             "entity_data_data_types" to ENTITY_DATA_TYPES,
-            "statistics" to registries["minecraft:stat_type"]!!.filterKeys { it in STAT_UNITS }.mapValues { (id, protocolId) -> mapOf("id" to protocolId, "unit" to STAT_UNITS[id]!!) },
+            "statistics" to ids("stat_type").filterKeys { it in STAT_UNITS }.mapValues { (id, entry) -> entry + ("unit" to STAT_UNITS[id]!!) },
             "custom_statistics" to ids("custom_stat"),
             "misc" to mapOf(
                 "fuel_time" to ItemDefaultsTable.items.mapNotNull { item -> ItemDefaultsTable.fuelTime(item)?.let { item.identifier.toString() to it } }.toMap(),
@@ -90,8 +89,8 @@ object VanillaRegistries {
         )
     }
 
-    private fun VanillaData.entities(): Map<String, Map<String, Any>> {
+    private fun entities(): Map<String, Map<String, Any>> {
         val table: Map<String, Map<String, Any>> = IntegratedAssets.DEFAULT[ENTITIES].readJson()
-        return registries["minecraft:entity_type"]!!.mapValues { (id, registryId) -> mapOf("id" to registryId) + (table[id] ?: emptyMap()) }
+        return EntityTypeTable.entries.withIndex().associate { (id, type) -> type.toString() to mapOf("id" to id) + (table[type.toString()] ?: emptyMap()) }
     }
 }

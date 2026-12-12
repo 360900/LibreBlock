@@ -32,7 +32,7 @@ class RegistryIdParityTest {
 
     @BeforeClass
     fun setup() {
-        vanilla = ParityUtil.release(VersionLoader.VANILLA).data.registries
+        vanilla = ParityUtil.reports(VersionLoader.VANILLA).registries
         registries = ParityClient.version(VersionLoader.VANILLA).load(ResourcesProfile(), SimpleLatch(0))
     }
 

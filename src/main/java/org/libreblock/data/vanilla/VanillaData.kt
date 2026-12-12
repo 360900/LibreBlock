@@ -13,9 +13,7 @@
 
 package org.libreblock.data.vanilla
 
-import com.fasterxml.jackson.databind.JsonNode
 import de.bixilon.kutil.file.PathUtil.div
-import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -24,7 +22,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 
-/** Output of the release's own data generator, run once on this machine: reports and the built-in data pack. */
+/** Output of the release's own data generator, run once on this machine. The client reads only its built-in data pack, for the known packs (`KnownPackRepository`); the parity tests compare with its reports. */
 class VanillaData(val release: VanillaRelease) {
     val dir: Path = release.dir / "generated"
 
@@ -32,13 +30,8 @@ class VanillaData(val release: VanillaRelease) {
         if (!Files.isDirectory(dir)) generate() // moved in atomically, so present means complete
     }
 
-    /** Built-in registries: registry id -> entry id -> protocol id. Only read for those `BuiltinRegistries` has no table of. */
-    val registries: Map<String, Map<String, Int>> by lazy { report("registries.json").properties().associate { (registry, json) -> registry to json["entries"].properties().associate { (id, entry) -> id to entry["protocol_id"].asInt() } } }
-
     /** A file of the built-in data pack, e.g. `minecraft/dimension_type/overworld.json`. */
     fun data(path: String): Path = dir / "data" / path
-
-    private fun report(name: String): JsonNode = Files.newInputStream(dir / "reports" / name).use { Jackson.MAPPER.readTree(it) }
 
     private fun generate() {
         Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Generating data for ${release.name}, only needed once" }

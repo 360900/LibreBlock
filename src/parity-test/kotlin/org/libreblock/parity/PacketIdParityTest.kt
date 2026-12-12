@@ -13,7 +13,6 @@
 
 package org.libreblock.parity
 
-import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.protocol.DefaultPacketMapping
@@ -21,11 +20,9 @@ import org.libreblock.protocol.protocol.PacketDirections
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
-import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.annotations.BeforeClass
 import org.testng.annotations.Test
-import java.nio.file.Files
 
 /** Every packet we implement gets the id vanilla's `reports/packets.json` gives it. */
 class PacketIdParityTest {
@@ -34,8 +31,7 @@ class PacketIdParityTest {
     fun setup() = ParityClient.boot()
 
     /** Protocol state -> direction (`clientbound`, `serverbound`) -> packet id -> numeric id. */
-    private fun vanilla(): Map<String, Map<String, Map<String, Int>>> = Files.newInputStream(ParityUtil.release(VersionLoader.VANILLA).data.dir / "reports" / "packets.json").use { Jackson.MAPPER.readTree(it) }
-        .properties().associate { (state, json) -> state to json.properties().associate { (direction, packets) -> direction to packets.properties().associate { (id, packet) -> id to packet["protocol_id"].asInt() } } }
+    private fun vanilla(): Map<String, Map<String, Map<String, Int>>> = ParityUtil.reports(VersionLoader.VANILLA).packets
 
     @Test
     fun `packet ids match vanilla`() {

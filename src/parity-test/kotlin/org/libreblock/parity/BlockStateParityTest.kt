@@ -17,7 +17,6 @@ import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.parity.ParityUtil.format
 import org.libreblock.parity.ParityUtil.vanillaProperties
 import org.testng.Assert.fail
@@ -32,12 +31,12 @@ import org.testng.annotations.Test
  * Values are compared by meaning: a vanilla value matches the client value it parses to.
  */
 class BlockStateParityTest @Factory(dataProvider = "versions") constructor(private val version: String) {
-    private lateinit var vanilla: Map<String, VanillaData.Block>
+    private lateinit var vanilla: Map<String, VanillaReports.Block>
     private lateinit var registries: Registries
 
     @BeforeClass
     fun setup() {
-        vanilla = ParityUtil.release(version).data.blocks
+        vanilla = ParityUtil.reports(version).blocks
         registries = ParityClient.version(version).load(ResourcesProfile(), SimpleLatch(0))
     }
 
@@ -85,7 +84,7 @@ class BlockStateParityTest @Factory(dataProvider = "versions") constructor(priva
     }
 
     /** Runs [check] for every vanilla block the client has, missing ones are reported by `every vanilla block exists`. */
-    private fun assertBlocks(what: String, check: (id: String, vanilla: VanillaData.Block, block: Block) -> List<String>) {
+    private fun assertBlocks(what: String, check: (id: String, vanilla: VanillaReports.Block, block: Block) -> List<String>) {
         assertNone(what, vanilla.flatMap { (id, block) -> registries.block[id]?.takeIf { it.identifier.toString() == id }?.let { check(id, block, it) } ?: emptyList() })
     }
 

@@ -13,8 +13,8 @@
 package org.libreblock.protocol.packets.s2c.configuration
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.dialog.DialogRegistry
-import org.libreblock.data.registries.registries.synced.BuiltInRegistries
 import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.world.time.ClockManager
@@ -38,7 +38,7 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val configuration = session.configuration
         session.configuration = SyncedRegistryCollector()
         val strict = session.version >= ProtocolVersions.V_26_4
-        val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltInRegistries.of(session.version.name), strict)
+        val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltinRegistries.identifiers, strict)
         if (strict) SyncedRegistryCollector.checkRequired(session.registries, tags)
         session.tags = tags
         if (configuration.received) session.registries.syncedData[DialogRegistry.REGISTRY]?.let { session.dialogs.entries = it.toList() }

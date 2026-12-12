@@ -17,7 +17,6 @@ import de.bixilon.kutil.file.PathUtil.div
 import java.nio.file.Files
 import java.nio.file.Path
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.vanilla.VanillaRelease
 import org.libreblock.terminal.RunConfiguration
 
@@ -29,6 +28,8 @@ object ParityUtil {
     val CACHE: Path = RunConfiguration.xdg("XDG_CACHE_HOME", ".cache") / "libreblock" / "parity"
 
     fun release(name: String = VERSION) = VanillaRelease(name, CACHE / name)
+
+    fun reports(name: String = VERSION) = VanillaReports(release(name).data)
 
     fun await(timeout: Long, message: () -> String, condition: () -> Boolean) {
         val end = System.nanoTime() + timeout * 1_000_000
@@ -42,13 +43,13 @@ object ParityUtil {
     fun format(id: String, properties: Map<String, String>) = if (properties.isEmpty()) id else properties.toSortedMap().entries.joinToString(",", "$id[", "]")
 
     /** Client state in vanilla syntax: each value named by the vanilla value that the client parses to it, `<value>` if none does. */
-    fun BlockState?.format(blocks: Map<String, VanillaData.Block>): String {
+    fun BlockState?.format(blocks: Map<String, VanillaReports.Block>): String {
         if (this == null) return "minecraft:air"
         val id = block.identifier.toString()
         return format(id, vanillaProperties(blocks[id]))
     }
 
-    fun BlockState.vanillaProperties(block: VanillaData.Block?) = properties.entries.associate { (property, value) ->
+    fun BlockState.vanillaProperties(block: VanillaReports.Block?) = properties.entries.associate { (property, value) ->
         property.name to (block?.properties?.get(property.name)?.firstOrNull { runCatching { property.parse(it) }.getOrNull() == value } ?: "<$value>")
     }
 

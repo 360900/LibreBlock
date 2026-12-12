@@ -15,6 +15,7 @@ import unittest
 
 import block_states
 import builtin_registries
+import entity_types
 import item_defaults
 import packet_ids
 import sound_events
@@ -483,7 +484,87 @@ class PacketIdsTest(unittest.TestCase):
             packets(CHANGES.replace("Handshake, serverbound: 0 minecraft:intention, changed.\n", ""))
 
 
-GENERATORS = (builtin_registries, sound_events, block_states, item_defaults, packet_ids)
+TYPES = """---
+id: entity/types
+---
+
+## Summary
+
+## Behavior
+
+### Registry
+
+- There are 4 entity types. Each type's numeric id is its position in the registry.
+
+## Data and identifiers
+
+### Type table
+
+| Type | # | Category | Size |
+|---|---|---|---|
+| `minecraft:allay` | 0 | creature | 0.35 × 0.6 |
+| `minecraft:pig` | 2 | creature | 0.9 × 0.9 |
+| `minecraft:bat` | 1 | ambient | 0.5 × 0.9 |
+| `minecraft:player` | 3 | misc | 0.6 × 1.8 |
+
+### Attribute defaults and ranges
+
+## Test vectors
+
+| Case | Expected |
+|---|---|
+| registry index of `minecraft:allay` / `minecraft:bat` | 0 / 1 |
+| index of `minecraft:pig`, `minecraft:player` | 2, 3 |
+| category of `minecraft:bat` | ambient |
+
+## Open questions
+"""
+
+
+def types(text=TYPES, registries=SPEC):
+    return entity_types.parse(text, registries.replace("| `minecraft:entity_type` | 163 |", "| `minecraft:entity_type` | 4 |"), 4)
+
+
+class EntityTypesTest(unittest.TestCase):
+    def test_table(self):
+        self.assertEqual(types(), {"entity_type": {"entries": ["allay", "bat", "pig", "player"]}})
+
+    def test_missing_id(self):
+        with self.assertRaisesRegex(ValueError, "Ids are not 0..3"):
+            types(TYPES.replace("| `minecraft:bat` | 1 |", "| `minecraft:bat` | 4 |"))
+
+    def test_repeated_id(self):
+        with self.assertRaisesRegex(ValueError, "Repeated id 1"):
+            types(TYPES.replace("| `minecraft:pig` | 2 |", "| `minecraft:pig` | 1 |"))
+
+    def test_repeated_entry(self):
+        with self.assertRaisesRegex(ValueError, "Repeated entry"):
+            types(TYPES.replace("`minecraft:player` | 3", "`minecraft:allay` | 3"))
+
+    def test_other_namespace(self):
+        with self.assertRaisesRegex(ValueError, "Not in the minecraft namespace"):
+            types(TYPES.replace("| `minecraft:bat` | 1 |", "| `custom:bat` | 1 |"))
+
+    def test_count_differs_from_registry_section(self):
+        with self.assertRaisesRegex(ValueError, "4 entries, the registry section says"):
+            types(TYPES.replace("There are 4 entity types", "There are 5 entity types"))
+
+    def test_index_vector_differs_from_table(self):
+        with self.assertRaisesRegex(ValueError, "bat is not entry 2"):
+            types(TYPES.replace("| 0 / 1 |", "| 0 / 2 |"))
+        with self.assertRaisesRegex(ValueError, "Unpaired index vector"):
+            types(TYPES.replace("| 2, 3 |", "| 2 |"))
+
+    def test_count_differs_from_builtin_registries(self):
+        with self.assertRaisesRegex(ValueError, "4 entries, data/builtin-registries says 163"):
+            entity_types.parse(TYPES, SPEC, 4)
+
+    def test_default_is_not_an_entry(self):
+        with self.assertRaisesRegex(ValueError, "Default minecraft:pig is not an entry"):
+            types(TYPES.replace("`minecraft:pig` | 2", "`minecraft:cow` | 2").replace("`minecraft:pig`, ", "`minecraft:cow`, "))
+
+
+GENERATORS = (builtin_registries, sound_events, block_states, item_defaults, packet_ids, entity_types)
 
 
 def specs(generator):

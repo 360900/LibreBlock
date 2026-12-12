@@ -25,6 +25,7 @@ The client's own tables of the game's data are generated from the reviewed specs
 - `python3 util/data/block_states.py`: `block_states.json`, the block registry in id order with each block's state schema (properties, their values in declared order, default state), from `data/block-states`; global state ids follow from it.
 - `python3 util/data/item_defaults.py`: `item_defaults.json`, the item registry in id order with each item's default data components in their data form (the common map, then the item's additions and overrides), and the cooking times of the fuel references, from `data/item-defaults`.
 - `python3 util/data/packet_ids.py`: `packet_ids.json`, the 26.4 packet names of every state and direction in packet id order, from `protocol/packet-changes`; the per-state specs `protocol/packets-login-configuration`, `protocol/packets-play-clientbound` and `protocol/packets-play-serverbound` must agree with it.
+- `python3 util/data/entity_types.py`: `entity_types.json`, the `entity_type` registry in protocol id order, from the type table of `entity/types`; its count and default must agree with `data/builtin-registries`.
 
 Test with `python3 util/data/test_generate.py`.
 

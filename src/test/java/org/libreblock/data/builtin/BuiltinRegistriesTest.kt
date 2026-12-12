@@ -94,6 +94,12 @@ class BuiltinRegistriesTest {
     }
 
     @Test
+    fun `30 wire registries`() {
+        assertEquals(30, BuiltinRegistries.identifiers.size)
+        assertEquals((COUNTS.keys + setOf("entity_type", "block", "item", "sound_event")).map { minecraft(it) }.toSet(), BuiltinRegistries.identifiers)
+    }
+
+    @Test
     fun `defaulted registries`() {
         val defaults = BuiltinRegistries.names.mapNotNull { name -> BuiltinRegistries[name].default?.let { name to it.path } }.toMap()
         assertEquals(mapOf("fluid" to "empty", "villager_profession" to "none", "villager_type" to "plains", "game_event" to "step", "block" to "air", "item" to "air", "entity_type" to "pig"), defaults)

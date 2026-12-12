@@ -33,6 +33,9 @@ object BuiltinRegistries {
 
     val names: Set<String> get() = REGISTRIES.keys
 
+    /** Every built-in registry a tag payload can name: only these send numeric ids (spec `data/builtin-registries`, section 2). */
+    val identifiers: Set<ResourceLocation> by lazy { names.mapTo(HashSet()) { minecraft(it) } }
+
     fun find(name: String): BuiltinRegistry? = REGISTRIES[name]
 
     operator fun get(name: String): BuiltinRegistry = find(name) ?: throw IllegalArgumentException("No built-in registry $name")

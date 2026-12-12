@@ -13,7 +13,6 @@
 
 package org.libreblock.parity
 
-import org.libreblock.data.vanilla.VanillaData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.parity.ParityUtil.await
@@ -27,12 +26,12 @@ import org.testng.annotations.Test
 class WorldSyncParityTest {
     private lateinit var server: VanillaServer
     private lateinit var client: ParityClient
-    private lateinit var blocks: Map<String, VanillaData.Block>
+    private lateinit var blocks: Map<String, VanillaReports.Block>
 
     @BeforeClass
     fun setup() {
         val release = ParityUtil.release(VersionLoader.VANILLA)
-        blocks = release.data.blocks
+        blocks = VanillaReports(release.data).blocks
         server = VanillaServer(release)
         client = ParityClient(server)
         await(TIMEOUT, { "Chunk ${POSITION.chunkPosition} not loaded" }) { client.world.chunks[POSITION.chunkPosition] != null }

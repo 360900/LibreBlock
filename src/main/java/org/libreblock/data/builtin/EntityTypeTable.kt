@@ -11,22 +11,12 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
-package org.libreblock.data.registries.registries.synced
+package org.libreblock.data.builtin
 
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.vanilla.VanillaRelease
-import kotlin.io.path.div
-import kotlin.io.path.exists
 
-/** Identifiers of a release's built-in (static) registries, from its data generator's registry report. */
-object BuiltInRegistries {
-    private val CACHE = HashMap<String, Set<ResourceLocation>>()
-
-    fun of(version: String): Set<ResourceLocation> = synchronized(CACHE) {
-        CACHE.getOrPut(version) {
-            val release = VanillaRelease(version)
-            if (!(release.dir / "generated").exists()) return@getOrPut emptySet()
-            release.data.registries.keys.mapTo(HashSet()) { ResourceLocation.of(it) }
-        }
-    }
+/** The 26.4 entity types in protocol id order (spec `entity/types`, type table). The session's entity type registry is built from it, so [BuiltinRegistries] keeps `entity_type` without a table. */
+object EntityTypeTable {
+    val entries: List<ResourceLocation> by lazy { BuiltinData.read<Map<String, Map<String, List<String>>>>("entity_types")["entity_type"]!!["entries"]!!.map { minecraft(it) } }
 }
