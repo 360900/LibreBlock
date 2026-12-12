@@ -13,111 +13,448 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
+import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.GUIBuilder
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogTooltip
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.SymlinkWarningScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListModel
+import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerEntryElement
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.SelectionList
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.WorldSummary
+import java.util.Date
 
+/** The Select World screen (spec ui/world-list statements 12 to 29). */
 class SelectWorldScreen(
     guiRenderer: GUIRenderer,
-    private val store: WorldStore = WorldStore(),
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val list = ScrollListElement(guiRenderer, WorldEntryElement.ROW_HEIGHT)
+    val store: WorldStore = WorldStore(),
+    private val loader: (WorldStore) -> List<WorldSummary> = { it.summaries() },
+) : WorldScreen(guiRenderer), EscapeHandler {
+    private val title = tr("selectWorld.title")
+    val model = WorldListModel { guiRenderer.widgetInput.inputType.isKeyboard }
+    val flows = WorldFlows(this)
+    val search = add(TextBoxElement(guiRenderer, maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { searched() }, hint = TextComponent(tr("gui.selectWorld.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(WorldListSpec.SEARCH_WIDTH, WorldListSpec.SEARCH_HEIGHT) })
+    val list = add(ListElement())
+    val play = add(WorldButton(guiRenderer, tr("selectWorld.select"), WorldListSpec.WIDE) { model.selected?.let(::open) })
+    val create = add(WorldButton(guiRenderer, tr("selectWorld.create"), WorldListSpec.WIDE) { flows.create() })
+    val edit = add(WorldButton(guiRenderer, tr("selectWorld.edit"), WorldListSpec.NARROW) { model.selected?.let(flows::edit) })
+    val delete = add(WorldButton(guiRenderer, tr("selectWorld.delete"), WorldListSpec.NARROW) { model.selected?.let(flows::delete) })
+    val recreate = add(WorldButton(guiRenderer, tr("selectWorld.recreate"), WorldListSpec.NARROW) { model.selected?.let(flows::recreate) })
+    val back = add(WorldButton(guiRenderer, tr("gui.back"), WorldListSpec.NARROW) { leave() })
+    private val buttons = listOf(play, create, edit, delete, recreate, back)
+    private val icons = HashMap<String, DynamicImageElement?>()
+    private var generation = 0
+    private var shownGeneration = 0
+    @Volatile
+    private var ready: Pair<Int, Result<List<WorldSummary>>>? = null
+    private var built = false
 
-    var entries: List<WorldEntryElement> = emptyList()
-        private set
-    var selected: WorldEntryElement? = null
-        private set
-
-    private val playButton = ButtonElement(guiRenderer, "selectWorld.play".i18n()) { selected?.let(::play) }
-    private val createButton = ButtonElement(guiRenderer, "selectWorld.create".i18n()) { CreateWorldScreen.open(guiRenderer) }
-    private val editButton = ButtonElement(guiRenderer, "selectWorld.edit".i18n()) { selected?.let(::edit) }
-    private val deleteButton = ButtonElement(guiRenderer, "selectWorld.delete".i18n()) { selected?.let(::delete) }
-    private val recreateButton = ButtonElement(guiRenderer, "selectWorld.recreate".i18n()) { selected?.let(::recreate) }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    /** Set before a screen that pops back here when cancelled (world creation, starting a world): the return reloads (statement 21). */
+    var reloadOnReturn = false
+    override val keepsState get() = true
+    override val animated get() = model.loading
+    override val narrationTitle get() = title.message
 
     init {
-        this += TextElement(guiRenderer, "selectWorld.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += list
-        add(playButton, createButton)
-        add(editButton, deleteButton)
-        add(recreateButton, cancelButton)
         updateButtons()
     }
 
+    /** Statement 3 and 21: reads the summaries in the background; the shown rows stay until they are ready. */
+    fun reload() {
+        val generation = ++generation
+        Thread({
+            val result = try {
+                Result.success(loader(store))
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            synchronized(this) { if (ready == null || ready!!.first < generation) ready = Pair(generation, result) }
+        }, "world-list").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    /** Statement 19: takes a newer summary set when one is ready. */
+    fun poll() {
+        val (generation, result) = synchronized(this) { ready.also { ready = null } } ?: return
+        if (generation <= shownGeneration) return
+        shownGeneration = generation
+        val set = result.getOrElse {
+            show(WorldErrorScreen(guiRenderer, tr("selectWorld.unable_to_load"), tr("selectWorld.load_folder_access")) { flows.toTitle() })
+            return
+        }
+        if (set.isEmpty()) return flows.create(toTitle = true)
+        icons.clear()
+        model.fill(set)
+        changed()
+    }
+
+    private fun searched() {
+        if (model.search(search.value)) changed()
+    }
+
+    fun changed() {
+        updateButtons()
+        list.cacheUpToDate = false
+        cacheUpToDate = false
+        guiRenderer.gui.narration.changed(this)
+    }
+
+    /** Statement 27. */
+    private fun updateButtons() {
+        val state = model.buttons
+        play.textElement.text = tr(state.play)
+        play.disabled = !state.playActive
+        edit.disabled = !state.edit
+        delete.disabled = !state.delete
+        recreate.disabled = !state.recreate
+        val fixing = model.tooltips
+        edit.tooltip = if (fixing) tr("selectWorld.requiresFileFixingTooltip.edit") else null
+        play.tooltip = if (fixing) tr("selectWorld.requiresFileFixingTooltip.play") else null
+        recreate.tooltip = if (fixing) tr("selectWorld.requiresFileFixingTooltip.recreate") else null
+    }
+
+    /** Statements 26, 28 and 29. */
+    fun open(summary: WorldSummary) {
+        if (!summary.primaryAction) return
+        if (summary.kind == WorldSummary.Kind.LINK) return show(SymlinkWarningScreen(guiRenderer, "world") { back(false) })
+        flows.open(summary)
+    }
+
+    override fun layout(width: Int, height: Int) {
+        val layout = WorldListSpec.layout(width, height, HudCanvas.width(guiRenderer, title))
+        move(search, layout.search.x, layout.search.y)
+        list.size = Vec2f(width, layout.listHeight)
+        model.height = layout.listHeight
+        move(list, 0, layout.listTop)
+        for ((button, point) in buttons.zip(layout.buttons)) move(button, point.x, point.y)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val layout = WorldListSpec.layout(width, height, canvas.width(title))
+        canvas.text(title, layout.title.x, layout.title.y)
+    }
+
+    /** Statement 12: the first layout starts the load; the search box takes the initial focus in either input mode (statement 16). */
     override fun onOpen() {
+        val first = !built
+        built = true
         super.onOpen()
-        rebuild()
+        if (first || reloadOnReturn) reload()
+        reloadOnReturn = false
+        if (first) focus(search)
+    }
+
+    override fun relayoutKeep() {
+        super.relayoutKeep()
+        model.resize()
     }
 
     override fun tick() {
         super.tick()
-        updateButtons()
+        poll()
     }
 
-    private fun rebuild() {
-        val previous = selected?.world
-        val worlds = store.worlds.sortedWith(compareByDescending<SingleplayerWorld> { it.lastPlayed ?: it.created }.thenBy { it.name })
-        entries = worlds.map { WorldEntryElement(guiRenderer, it, ::select, ::play) }
-        list.items = entries
-        setSelected(entries.firstOrNull { it.world === previous } ?: entries.firstOrNull())
-        guiRenderer.gui.narration.changed(this)
+    override fun drawAsync() {
+        poll()
+        super.drawAsync()
     }
 
-    private fun select(entry: WorldEntryElement) = setSelected(entry)
+    override fun onEscape() = leave()
 
-    private fun setSelected(entry: WorldEntryElement?) {
-        if (selected === entry) return
-        selected?.selected = false
-        selected = entry
-        entry?.selected = true
-        updateButtons()
-    }
-
-    private fun play(entry: WorldEntryElement) {
-        setSelected(entry)
-        ServerDownloadScreen.open(guiRenderer) { StartingWorldScreen.open(guiRenderer, entry.world, store) }
-    }
-
-    private fun edit(entry: WorldEntryElement) {
-        EditWorldScreen.open(guiRenderer, entry.world, store)
-    }
-
-    private fun delete(entry: WorldEntryElement) {
-        DeleteWorldScreen.open(guiRenderer, entry.world, store) {
-            selected = null
-            rebuild()
+    /** The search box by its label and the list by its selected entry (spec ui/world-list, Data and identifiers). */
+    override fun narratables() = super.narratables().map { entry ->
+        when (entry.element) {
+            search -> NarratableEntry(search, entry.focused, entry.hovered) { it.add(NarrationElements.TITLE, tr("gui.narrate.editBox", tr("selectWorld.search").plain, search.value).plain) }
+            list -> NarratableEntry(list, entry.focused, entry.hovered) { output -> narration()?.let { output.add(NarrationElements.TITLE, it) } }
+            else -> entry
         }
     }
 
-    private fun recreate(entry: WorldEntryElement) {
-        RecreateWorldScreen.open(guiRenderer, entry.world, store) {
-            selected = null
-            rebuild()
+    fun narration(): String? {
+        if (model.loading) return tr("selectWorld.loading_list").plain
+        val summary = model.selected ?: return null
+        return WorldListSpec.narration(tr("narrator.select", tr("narrator.select.world_info", summary.displayName, Date(summary.lastPlayed).toString(), info(summary).plain).plain).plain, summary.state == WorldSummary.State.LOCKED, summary.experimental, tr("selectWorld.locked").plain, tr("selectWorld.experimental").plain)
+    }
+
+    private fun leave() = flows.toTitle()
+
+    /** Replaces every screen above this one with [screen]: the 26.4 screens of these flows replace each other. */
+    fun show(screen: LayoutedElement) {
+        val self = guiRenderer.gui.find(this) ?: return guiRenderer.gui.push(screen)
+        val layouted = guiRenderer.gui.layout(screen)
+        guiRenderer.gui.rearrange { stack ->
+            stack.subList(0, stack.indexOf(self).coerceAtLeast(0)).clear()
+            stack.add(0, layouted)
         }
     }
 
-    private fun updateButtons() {
-        val hasSelection = selected != null
-        playButton.disabled = !hasSelection
-        editButton.disabled = !hasSelection
-        deleteButton.disabled = !hasSelection
-        recreateButton.disabled = !hasSelection
+    /** Makes this screen current again, with a fresh summary load when [reload] (statement 21). */
+    fun back(reload: Boolean) {
+        val self = guiRenderer.gui.find(this) ?: return
+        guiRenderer.gui.rearrange { stack -> stack.subList(0, stack.indexOf(self).coerceAtLeast(0)).clear() }
+        if (reload) reload()
     }
 
-    companion object : GUIBuilder<LayoutedGUIElement<SelectWorldScreen>> {
-        private const val PREFERRED_WIDTH = 420.0f
+    private fun icon(summary: WorldSummary): DynamicImageElement? = icons.getOrPut(summary.folder) {
+        val bytes = store.icon(summary)
+        val texture: DynamicTexture? = if (bytes == null) ServerEntryElement.defaultFavicon(guiRenderer) else context.textures.dynamic.pushRaw("world-icon:${summary.folder}:${bytes.contentHashCode()}") { bytes }
+        texture?.let { DynamicImageElement(guiRenderer, it, size = Vec2f(WorldListSpec.ICON, WorldListSpec.ICON), parent = list) }
+    }
 
-        fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(this)
+    /** Statement 24 as one line with 0xFF808080 for the parts without their own colour. */
+    fun info(summary: WorldSummary): ChatComponent = BaseComponent(summary.info().map { part ->
+        val text = if (part.literal) part.key else tr(part.key, *part.args.toTypedArray()).message
+        TextComponent(text, color = HudCanvas.argb(part.color ?: WorldListSpec.SECONDARY)).let { if (part.italic) it.italic() else it }
+    }.toMutableList())
 
-        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(SelectWorldScreen(guiRenderer))
+    /** Statement 23: a line clamped at 231 pixels with `...`. */
+    fun clamped(text: ChatComponent): ChatComponent = if (TextLayout.width(text, context.font) <= WorldListSpec.CLAMP) text else TextLayout.ellipsis(text, WorldListSpec.CLAMP.toFloat(), context.font)
+
+    fun details(summary: WorldSummary): ChatComponent = TextComponent(summary.folder + if (summary.lastPlayed != -1L) " (" + RecoveryScreen.date(summary.lastPlayed) + ")" else "", color = HudCanvas.argb(WorldListSpec.SECONDARY))
+
+    /** The list of statements 15, 18, 23 and 25. */
+    inner class ListElement : Element(guiRenderer) {
+        private val tooltip = DialogTooltip(guiRenderer)
+        private var shownTooltip: ChatComponent? = null
+        private var hand = false
+        private var focused = false
+        private var mouse: Vec2f? = null
+        override val canFocus get() = true
+
+        private val rowLeft get() = size.x.toInt() / 2 - WorldListSpec.ROW_WIDTH / 2
+
+        override fun onFocusChange(focused: Boolean) {
+            this.focused = focused
+            cacheUpToDate = false
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
+            val index = model.rowAt(position.x.toInt(), position.y.toInt(), rowLeft) ?: return true
+            val x = position.x.toInt() - rowLeft - WorldListSpec.ROW_INSET
+            val y = position.y.toInt() - WorldListSpec.rowTop(index, model.scroll) - WorldListSpec.ROW_INSET
+            val entry = model.click(index, x in 0 until WorldListSpec.ICON && y in 0 until WorldListSpec.ICON, count >= 2)
+            changed()
+            if (entry != null) {
+                WidgetSound.playClick(guiRenderer)
+                open(entry)
+            }
+            return true
+        }
+
+        override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+            model.scroll -= scrollOffset.y * (WorldListSpec.ROW_HEIGHT / 2)
+            changed()
+            return true
+        }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (type == KeyChangeTypes.RELEASE) return false
+            val index = model.selectedIndex
+            when (key) {
+                KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> {
+                    val entry = model.selected?.takeIf { it.primaryAction } ?: return false
+                    WidgetSound.playClick(guiRenderer)
+                    open(entry)
+                }
+
+                KeyCodes.KEY_UP -> if (index != null && index > 0) model.selectRow(index - 1) else if (index == null && model.rows > 0) model.selectRow(model.rows - 1) else return false
+                KeyCodes.KEY_DOWN -> if (index != null && index < model.rows - 1) model.selectRow(index + 1) else if (index == null && model.rows > 0) model.selectRow(0) else return false
+                else -> return false
+            }
+            changed()
+            return true
+        }
+
+        override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+            mouse = position
+            updateHover(position, absolute)
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f) = onMouseMove(position, absolute)
+
+        override fun onMouseLeave(): Boolean {
+            mouse = null
+            setTooltip(null, Vec2f.EMPTY, Vec2f.EMPTY)
+            setHand(false)
+            cacheUpToDate = false
+            return true
+        }
+
+        private fun setHand(hand: Boolean) {
+            if (hand == this.hand) return
+            this.hand = hand
+            guiRenderer.requestCursor(if (hand) CursorShapes.HAND else CursorShapes.ARROW)
+        }
+
+        private fun setTooltip(text: ChatComponent?, position: Vec2f, absolute: Vec2f) {
+            if (text?.message == shownTooltip?.message) return
+            shownTooltip = text
+            if (text == null) tooltip.hide() else tooltip.show(text, this, position, absolute)
+        }
+
+        /** Statement 25 tooltips and cursor; statement 23: the whole line as a tooltip over a clamped line, in mouse mode. */
+        private fun updateHover(position: Vec2f, absolute: Vec2f) {
+            val index = model.rowAt(position.x.toInt(), position.y.toInt(), rowLeft)
+            val summary = index?.takeIf { !model.loading }?.let { model.entries[it] }
+            if (summary == null) {
+                setTooltip(null, position, absolute)
+                setHand(false)
+                return
+            }
+            val x = position.x.toInt() - rowLeft - WorldListSpec.ROW_INSET
+            val y = position.y.toInt() - WorldListSpec.rowTop(index, model.scroll) - WorldListSpec.ROW_INSET
+            val overIcon = x in 0 until WorldListSpec.ICON && y in 0 until WorldListSpec.ICON
+            val decoration = WorldListSpec.decoration(summary, overIcon)
+            setHand(decoration.hand)
+            if (decoration.tooltip.isNotEmpty()) {
+                val lines = decoration.tooltip.map { colored(tr(it), decoration.tooltipColor) }
+                return setTooltip(BaseComponent(lines.flatMapIndexed { i, line -> if (i == 0) listOf(line) else listOf(TextComponent("\n"), line) }.toMutableList()), position, absolute)
+            }
+            if (guiRenderer.widgetInput.inputType.isKeyboard || x < WorldListSpec.TEXT_LEFT) return setTooltip(null, position, absolute)
+            val line = WorldListSpec.LINE_TOPS.indexOfFirst { y >= it && y < it + ScreenSpec.FONT_HEIGHT }
+            val text = when (line) {
+                0 -> TextComponent(summary.displayName)
+                1 -> details(summary)
+                2 -> info(summary)
+                else -> null
+            }
+            setTooltip(text?.takeIf { TextLayout.width(it, context.font) > WorldListSpec.CLAMP && x < WorldListSpec.TEXT_LEFT + WorldListSpec.CLAMP }, position, absolute)
+        }
+
+        override fun onClose() {
+            tooltip.hide()
+            setHand(false)
+        }
+
+        override fun forceSilentApply() {
+            cacheUpToDate = false
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val width = size.x.toInt()
+            val height = size.y.toInt()
+            val inWorld = context.session != null
+            val clipped = HudCanvas(guiRenderer, offset, consumer.scissor(offset.x, offset.y, offset.x + width, offset.y + height), options)
+            ScreenBackground.tile(clipped, if (inWorld) LanguageSettingsMenu.LIST_IN_WORLD else LanguageSettingsMenu.LIST, 0, 0, width, height, ScreenSpec.MENU_TILE, 0, -(model.scroll.toInt() % ScreenSpec.MENU_TILE))
+            val keyboard = guiRenderer.widgetInput.inputType.isKeyboard
+            val mouse = mouse
+            val hovered = mouse?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
+            for (index in 0 until model.rows) {
+                val top = WorldListSpec.rowTop(index, model.scroll)
+                if (top + WorldListSpec.ROW_HEIGHT < 0 || top > height) continue
+                val selected = if (model.loading) model.loadingSelected else model.selectedIndex == index
+                val outline = when {
+                    selected -> if (focused) HudCanvas.WHITE else SelectionList.OUTLINE_GREY
+                    index == hovered && !keyboard -> SelectionList.OUTLINE_GREY
+                    else -> null
+                }
+                if (outline != null) {
+                    clipped.fill(rowLeft, top, rowLeft + WorldListSpec.ROW_WIDTH, top + WorldListSpec.ROW_HEIGHT, outline)
+                    clipped.fill(rowLeft + 1, top + 1, rowLeft + WorldListSpec.ROW_WIDTH - 1, top + WorldListSpec.ROW_HEIGHT - 1, 0xFF000000.toInt())
+                }
+                if (model.loading) {
+                    val (label, dots) = WorldListSpec.loading(top)
+                    val text = tr("selectWorld.loading_list")
+                    clipped.text(text, width / 2 - clipped.width(text) / 2, label)
+                    val frame = TextComponent(WorldListSpec.frame(System.currentTimeMillis()))
+                    clipped.text(frame, width / 2 - clipped.width(frame) / 2, dots, WorldListSpec.SECONDARY)
+                    continue
+                }
+                val summary = model.entries[index]
+                val x = rowLeft + WorldListSpec.ROW_INSET
+                val y = top + WorldListSpec.ROW_INSET
+                icon(summary)?.let { clipped.element(it, x.toFloat(), y.toFloat()) }
+                clipped.text(clamped(TextComponent(summary.displayName)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[0], shadow = false)
+                clipped.text(clamped(details(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[1], WorldListSpec.SECONDARY, shadow = false)
+                clipped.text(clamped(info(summary)), x + WorldListSpec.TEXT_LEFT, y + WorldListSpec.LINE_TOPS[2], WorldListSpec.SECONDARY, shadow = false)
+                if (index != hovered || mouse == null) continue
+                val px = mouse.x.toInt() - x
+                val py = mouse.y.toInt() - y
+                val decoration = WorldListSpec.decoration(summary, px in 0 until WorldListSpec.ICON && py in 0 until WorldListSpec.ICON)
+                clipped.fill(x, y, x + WorldListSpec.ICON, y + WorldListSpec.ICON, WorldListSpec.HOVER_FILL)
+                for (sprite in decoration.sprites) clipped.sprite(ScreenSprites[guiRenderer, sprite], x.toFloat(), y.toFloat(), WorldListSpec.ICON.toFloat(), WorldListSpec.ICON.toFloat())
+            }
+            val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, -2, width, 2, ScreenSpec.MENU_TILE)
+            ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.FOOTER_IN_WORLD else ScreenSprites.FOOTER_SEPARATOR, 0, height, width, 2, ScreenSpec.MENU_TILE)
+            val bar = ScrollArea(0, 0, width, height, WorldListSpec.ROW_HEIGHT * model.rows + 2 * WorldListSpec.ROW_INSET)
+            bar.amount = model.scroll
+            if (!bar.canScroll) return
+            val barX = rowLeft + WorldListSpec.ROW_WIDTH + 8
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX.toFloat(), 0.0f, ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())
+            canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
+        }
+    }
+
+    companion object {
+        /** Statement 12: each press of Singleplayer creates a new screen. */
+        fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(SelectWorldScreen(guiRenderer))
+    }
+}
+
+/** A button whose tooltip can change; inactive buttons still show it (statement 27). */
+class WorldButton(guiRenderer: GUIRenderer, text: Any, width: Int, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
+    private val popper = DialogTooltip(guiRenderer)
+    private var hover: Pair<Vec2f, Vec2f>? = null
+    var tooltip: ChatComponent? = null
+        set(value) {
+            if (field?.message == value?.message) return
+            field = value
+            hover?.let { (position, absolute) -> popper.show(value, this, position, absolute) }
+        }
+
+    init {
+        size = Vec2f(width, ScreenSpec.BUTTON_HEIGHT)
+    }
+
+    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        hover = Pair(position, absolute)
+        popper.show(tooltip, this, position, absolute)
+        return super.onMouseEnter(position, absolute)
+    }
+
+    override fun onMouseLeave(): Boolean {
+        hover = null
+        popper.hide()
+        return super.onMouseLeave()
+    }
+
+    override fun onClose() {
+        popper.hide()
     }
 }

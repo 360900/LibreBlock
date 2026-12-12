@@ -77,6 +77,7 @@ object ScreenSprites {
         for (control in PackScreenSpec.Controls.entries) for (suffix in listOf("", PackScreenSpec.HIGHLIGHTED)) add(control.path + suffix)
         add(GameModeSwitcherScreen.SLOT)
         add(GameModeSwitcherScreen.SELECTION)
+        for (name in listOf("join", "warning", "error", "marked_join")) for (suffix in listOf("", "_highlighted")) add("world_list/$name$suffix")
     }
 
     private val scaling: MutableMap<String, NineSlice> = HashMap()

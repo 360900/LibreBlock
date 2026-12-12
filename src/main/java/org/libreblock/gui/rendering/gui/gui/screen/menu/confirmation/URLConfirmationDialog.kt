@@ -20,21 +20,22 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.system.SystemUtil
 import java.net.URL
 
-/** The untrusted link confirmation (spec ui/chat statement 35, ui/multiplayer-realms section 8.6). */
+/** The untrusted link confirmation (spec ui/chat statement 35, ui/multiplayer-realms section 8.6); [trusted] is the variant of spec ui/world-list statement 60. */
 class URLConfirmationDialog(
     guiRenderer: GUIRenderer,
     val url: URL,
+    trusted: Boolean = false,
     private val onDone: () -> Unit = {},
 ) : ChatConfirmScreen(
     guiRenderer,
-    ScreenText.tr(guiRenderer.context, "chat.link.confirm"),
+    ScreenText.tr(guiRenderer.context, if (trusted) "chat.link.confirmTrusted" else "chat.link.confirm"),
     TextComponent(url.toString()),
-    ScreenText.tr(guiRenderer.context, "chat.link.warning"),
+    if (trusted) null else ScreenText.tr(guiRenderer.context, "chat.link.warning"),
     ChatConfirmScreen.LINK_BUTTON_WIDTH,
     listOf(
-        ScreenText.tr(guiRenderer.context, "gui.yes") to { SystemUtil.api?.openURL(url); close(guiRenderer, onDone) },
+        ScreenText.tr(guiRenderer.context, if (trusted) "chat.link.open" else "gui.yes") to { SystemUtil.api?.openURL(url); close(guiRenderer, onDone) },
         ScreenText.tr(guiRenderer.context, "chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); close(guiRenderer, onDone) },
-        ScreenText.tr(guiRenderer.context, "gui.no") to { close(guiRenderer, onDone) },
+        ScreenText.tr(guiRenderer.context, if (trusted) "gui.cancel" else "gui.no") to { close(guiRenderer, onDone) },
     ),
 ), EscapeHandler {
 

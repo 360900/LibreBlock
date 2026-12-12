@@ -13,60 +13,127 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerWorld
-import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.WorldLock
+import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.util.system.SystemUtil
+import java.nio.file.Files
+import java.time.LocalDateTime
 
+/** The Edit World screen (spec ui/world-list statements 33 to 37), holding the world's lock until it returns to the list. */
 class EditWorldScreen(
     guiRenderer: GUIRenderer,
+    private val list: SelectWorldScreen,
+    private val summary: WorldSummary,
     private val world: SingleplayerWorld,
-    private val store: WorldStore = WorldStore(),
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private val nameBox = TextBoxElement(guiRenderer, world.name, world.name, maxLength = 64, onChangeCallback = { updateDone() })
-    private val folder = TextElement(guiRenderer, TextComponent("${IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("editWorld.folder")).message}: ${store.directory(world)}").color(ChatColors.GRAY), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-    private val doneButton = ButtonElement(guiRenderer, "editWorld.done".i18n()) { save() }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    private val lock: WorldLock,
+) : WorldScreen(guiRenderer), EscapeHandler {
+    private val store = list.store
+    private val save = store.saveFolder(world)
+    private val title = tr("selectWorld.edit.title")
+    private val label = colored(tr("selectWorld.enterName"), WorldListSpec.GRAY)
+    val name = add(TextBoxElement(guiRenderer, summary.displayName.take(WorldListSpec.NAME_LENGTH), maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { updateSave() }).apply { size = Vec2f(WorldListSpec.Edit.WIDTH, ScreenSpec.BUTTON_HEIGHT) })
+    val resetIcon = button(tr("selectWorld.edit.resetIcon"), WorldListSpec.Edit.WIDTH) { resetIcon() }
+    val openFolder = button(tr("selectWorld.edit.openFolder"), WorldListSpec.Edit.WIDTH) { SystemUtil.api?.openFile(save.toFile()) }
+    val backup = button(tr("selectWorld.edit.backup"), WorldListSpec.Edit.WIDTH) { list.flows.backup(world, summary.folder) { leave() } }
+    val backupFolder = button(tr("selectWorld.edit.backupFolder"), WorldListSpec.Edit.WIDTH) { openBackups() }
+    val optimize = button(tr("selectWorld.edit.optimize"), WorldListSpec.Edit.WIDTH) { optimize() }
+    val saveButton = button(tr("selectWorld.edit.save"), WorldListSpec.Edit.HALF) { write() }
+    val cancel = button(tr("gui.cancel"), WorldListSpec.Edit.HALF) { leave() }
+    private var built = false
+    override val keepsState get() = true
 
     init {
-        this += TextElement(guiRenderer, "editWorld.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += nameBox
-        this += folder
-        add(doneButton, cancelButton)
-        updateDone()
+        resetIcon.disabled = !Files.isRegularFile(save.resolve(WorldSummary.ICON))
     }
 
-    override fun tick() {
-        super.tick()
-        updateDone()
+    /** Statement 34: active while the text is not blank (empty, or every unit whitespace or a space character). */
+    private fun updateSave() {
+        saveButton.disabled = blank(name.value)
     }
 
-    private fun updateDone() {
-        doneButton.disabled = nameBox.value.isBlank()
+    private fun resetIcon() {
+        WorldFiles.resetIcon(save)
+        resetIcon.disabled = true
     }
 
-    private fun save() {
-        val name = nameBox.value.trim()
-        if (name.isEmpty()) return
-        store.rename(world, name)
-        guiRenderer.gui.pop()
+    /** Statement 35: a read failure gives the access failure toast; every case returns to the list with a reload. */
+    private fun write() {
+        if (store.rename(world, name.value) == WorldFiles.NameResult.ACCESS_FAILURE) guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
+        leave()
     }
+
+    private fun leave() {
+        lock.close()
+        list.back(true)
+    }
+
+    /** Statement 37: creates the backups folder or shows the failure toast and stays (LibreBlock's choice). */
+    private fun openBackups() {
+        try {
+            Files.createDirectories(store.backups)
+        } catch (error: Exception) {
+            return guiRenderer.systemToast(tr("selectWorld.edit.backupFailed"), TextComponent(error.toString()))
+        }
+        SystemUtil.api?.openFile(store.backups.toFile())
+    }
+
+    /** Statement 37: the backup confirmation with the erase-cache checkbox; the server optimizes the world (protocol/server-management 68). */
+    private fun optimize() {
+        list.show(BackupConfirmScreen(guiRenderer, tr("optimizeWorld.confirm.title"), tr("optimizeWorld.confirm.description"), tr("optimizeWorld.confirm.proceed"), checkbox = true, onCancel = { list.show(this) }) { backup, eraseCache ->
+            if (backup) list.flows.backup(world, summary.folder) { optimize(eraseCache) } else optimize(eraseCache)
+        })
+    }
+
+    private fun optimize(eraseCache: Boolean) {
+        if (WorldFiles.candidate(save) && WorldFiles.issue(save.resolve(WorldFiles.LEVEL)) != null && WorldFiles.issue(save.resolve(WorldFiles.LEVEL_OLD)) == null) WorldFiles.restore(save, LocalDateTime.now())
+        lock.close()
+        ServerDownloadScreen.open(guiRenderer) { list.show(OptimizeScreen(guiRenderer, list, world, summary.levelName.ifEmpty { world.name }, eraseCache)) }
+    }
+
+    override fun layout(width: Int, height: Int) {
+        val column = WorldListSpec.Edit.layout(width, height)
+        move(name, column.origin.x, column.name)
+        for ((button, y) in listOf(resetIcon, openFolder, backup, backupFolder, optimize).zip(column.buttons)) move(button, column.origin.x, y)
+        move(saveButton, column.save.x, column.save.y)
+        move(cancel, column.cancel.x, column.cancel.y)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val column = WorldListSpec.Edit.layout(width, height)
+        centred(canvas, title, WorldListSpec.Edit.TITLE_Y)
+        canvas.text(label, column.origin.x, column.label)
+    }
+
+    override fun onOpen() {
+        val first = !built
+        built = true
+        super.onOpen()
+        if (first) focus(name)
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type == KeyChangeTypes.PRESS && focusedElement === name && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
+            write()
+            return true
+        }
+        return super.onKey(key, type)
+    }
+
+    override fun onEscape() = leave()
 
     companion object {
-        private const val PREFERRED_WIDTH = 320.0f
-
-        fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore()) {
-            guiRenderer.gui.push(EditWorldScreen(guiRenderer, world, store))
-        }
+        fun blank(text: String) = text.all { Character.isWhitespace(it) || Character.isSpaceChar(it) }
     }
 }

@@ -53,14 +53,17 @@ class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, messag
 }
 
 /** The warning shown when a dropped pack is or holds a symbolic link that is not allowed (statement 34). */
-class SymlinkWarningScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
-    private val title = TextComponent(tr("symlink_warning.title.pack").message).bold()
-    val message = add(TextElement(guiRenderer, tr("symlink_warning.message.pack", HELP), background = null, properties = ConfirmScreen.WRAPPED))
+/** The link warning of spec ui/pack-selection statement 34; the world variant (ui/world-list statement 55) runs its caller's return action on Back and Escape. */
+class SymlinkWarningScreen(guiRenderer: GUIRenderer, kind: String = "pack", private val onBack: SymlinkWarningScreen.() -> Unit = { close() }) : SpecScreen(guiRenderer), EscapeHandler {
+    private val title = TextComponent(tr("symlink_warning.title.$kind").message).bold()
+    val message = add(TextElement(guiRenderer, tr("symlink_warning.message.$kind", HELP), background = null, properties = ConfirmScreen.WRAPPED))
     val buttons = listOf(
         button(tr("chat.link.open"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.openURL(URI(HELP).toURL()) },
         button(tr("gui.copy_link_to_clipboard"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.setClipboard(HELP) },
-        button(tr("gui.back"), PackScreenSpec.WARNING_BUTTON) { close() },
+        button(tr("gui.back"), PackScreenSpec.WARNING_BUTTON) { onBack() },
     )
+
+    override fun onEscape() = onBack()
 
     private fun place(width: Int, height: Int): PackScreenSpec.Warning {
         message.prefMaxSize = Vec2f(width - 50, Short.MAX_VALUE.toInt())

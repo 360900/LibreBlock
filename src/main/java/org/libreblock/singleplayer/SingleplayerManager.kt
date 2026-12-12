@@ -66,6 +66,7 @@ class SingleplayerManager(
         private set
     private var lock: WorldLock? = null
     private var player = ""
+    private var optimize: Optimize? = null
     private var server: ServerHandle? = null
     private var watchdog: Thread? = null
     private var hook: Thread? = null
@@ -75,11 +76,15 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** Launch options of an optimize run (spec protocol/server-management 68: `--forceUpgrade`, `--eraseCache`); the world is not marked as played. */
+    data class Optimize(val eraseCache: Boolean)
+
     @Synchronized
-    fun start(world: SingleplayerWorld, player: String): SingleplayerEndpoint {
+    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null): SingleplayerEndpoint {
         check(state == SingleplayerState.IDLE || state.isTerminal) { "Singleplayer is already ${state.name.lowercase()}" }
 
         this.world = world
+        this.optimize = optimize
         this.directory = null
         this.lock = null
         this.player = player
@@ -315,6 +320,8 @@ class SingleplayerManager(
             viewDistance = world.viewDistance.coerceIn(3, 32),
             simulationDistance = world.simulationDistance.coerceIn(3, 32),
             motd = world.name,
+            forceUpgrade = optimize != null,
+            eraseCache = optimize?.eraseCache == true,
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
@@ -327,7 +334,7 @@ class SingleplayerManager(
 
         world.serverVersion = installed.manifest.serverVersion
         world.clientProtocol = VersionLoader.PROTOCOL
-        store.markPlayed(world)
+        if (optimize == null) store.markPlayed(world) else store.save(world)
         startWatchdog()
         set(SingleplayerState.CONNECTING, "Server ready")
         return SingleplayerEndpoint(HOST, server.port)

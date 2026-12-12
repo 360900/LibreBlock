@@ -30,27 +30,37 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.RowLayout
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.singleplayer.SingleplayerWorld
+import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldStore
 
+/**
+ * World creation, the entry point of spec ui/world-create (part 2 of the world list). [recreation] prefills it for Re-Create (spec ui/world-list
+ * statement 39); [leave] runs on Cancel, returning to the world list with a reload or to the title screen, and [created] after creating.
+ */
 class CreateWorldScreen(
     guiRenderer: GUIRenderer,
     private val store: WorldStore = WorldStore(),
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
-    private var gameMode = "Survival"
-    private var difficulty = "Normal"
+    recreation: WorldRecreation? = null,
+    private val created: (() -> Unit)? = null,
+    private val leave: () -> Unit = { guiRenderer.gui.pop() },
+) : Menu(guiRenderer, PREFERRED_WIDTH), EscapeHandler {
+    private var gameMode = recreation?.gameMode?.takeIf { it != "hardcore" }?.replaceFirstChar { it.uppercase() } ?: "Survival"
+    private var difficulty = recreation?.difficulty?.replaceFirstChar { it.uppercase() } ?: "Normal"
+    private val hardcore = recreation?.gameMode == "hardcore"
 
-    private val nameBox = TextBoxElement(guiRenderer, "New World", translated("createWorld.name.placeholder"), maxLength = 64, onChangeCallback = { updateCreate() })
-    private val seedBox = TextBoxElement(guiRenderer, "", translated("createWorld.seed.placeholder"), maxLength = 128)
+    private val nameBox = TextBoxElement(guiRenderer, recreation?.name ?: "New World", translated("createWorld.name.placeholder"), maxLength = 64, onChangeCallback = { updateCreate() })
+    private val seedBox = TextBoxElement(guiRenderer, recreation?.seed ?: "", translated("createWorld.seed.placeholder"), maxLength = 128)
     private val gameModeButton = ButtonElement(guiRenderer, gameModeText()) { cycleGameMode() }
     private val difficultyButton = ButtonElement(guiRenderer, difficultyText()) { cycleDifficulty() }
     private val worldTypeButton = ButtonElement(guiRenderer, translated("createWorld.worldType"), disabled = true) {}
-    private val allowCommands = SwitchElement(guiRenderer, "createWorld.allowCommands".i18n(), false, parent = null) {}
+    private val allowCommands = SwitchElement(guiRenderer, "createWorld.allowCommands".i18n(), recreation?.allowCommands ?: false, parent = null) {}
     private val createButton = ButtonElement(guiRenderer, "createWorld.create".i18n(), disabled = true) { create() }
-    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+    private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { leave() }
 
     init {
         seedBox.narrationTitle = { WorldNarration.seedBox(it, it.tr("selectWorld.enterSeed"), seedBox.value) }
@@ -96,11 +106,14 @@ class CreateWorldScreen(
                 seed = seedBox.value.trim(),
                 gameMode = gameMode,
                 difficulty = difficulty,
+                hardcore = hardcore,
                 allowCommands = allowCommands.state,
             )
         )
-        guiRenderer.gui.pop()
+        (created ?: leave)()
     }
+
+    override fun onEscape() = leave()
 
     private fun gameModeText(): String = translated("createWorld.gameMode", gameMode)
 

@@ -25,6 +25,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
 import java.nio.file.StandardOpenOption.WRITE
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -51,12 +52,17 @@ class WorldLock private constructor(
     override fun close() {
         if (closed) return
         closed = true
+        HELD.remove(path.toAbsolutePath().normalize())
         ignoreAll { lock.release() }
         ignoreAll { channel.close() }
     }
 
     companion object {
         const val FILE = "world.lock"
+        private val HELD: MutableSet<Path> = ConcurrentHashMap.newKeySet()
+
+        /** Whether this process holds the lock file [path]: probing it would release the lock on some systems. */
+        fun held(path: Path) = path.toAbsolutePath().normalize() in HELD
 
         fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()): WorldLock {
             Files.createDirectories(directory)
@@ -84,6 +90,7 @@ class WorldLock private constructor(
                 channel.close()
                 throw error
             }
+            HELD.add(path.toAbsolutePath().normalize())
             return WorldLock(path, owner, channel, lock)
         }
 

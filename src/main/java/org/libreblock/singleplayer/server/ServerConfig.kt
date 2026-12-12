@@ -28,6 +28,8 @@ data class ServerConfig(
     val viewDistance: Int = 8,
     val simulationDistance: Int = 8,
     val motd: String = "LibreBlock local world",
+    val forceUpgrade: Boolean = false,
+    val eraseCache: Boolean = false,
 ) {
     /** Creation keys, read by the server only when the folder holds no world (statement 69). */
     data class Creation(
@@ -74,7 +76,7 @@ data class ServerConfig(
     }
 
     /** Launch options after the main class: no console window, the world folder named separately from its name (statement 68). */
-    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD)
+    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList())
 
     override fun toString() = "ServerConfig(port=$port, managementPort=$managementPort, player=$player)"
 

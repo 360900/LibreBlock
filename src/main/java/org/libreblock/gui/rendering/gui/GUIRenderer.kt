@@ -60,9 +60,6 @@ import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Path
 
 class GUIRenderer(
@@ -79,6 +76,7 @@ class GUIRenderer(
     val dragged = DraggedManager(this)
     val preedit = PreeditLayer(this)
     val toasts by lazy { RecipeToastLayer.Manager(this) }
+    private var menuToasts: LayoutedGUIElement<ToastsElement>? = null
     var halfSize: Vec2f = Vec2f()
         private set
     var guiScale = 1
@@ -268,9 +266,9 @@ class GUIRenderer(
         if (rejected > 0) systemToast(ScreenText.tr(context, "gui.fileDropFailure.title"), ScreenText.tr(context, "gui.fileDropFailure.detail", rejected))
     }
 
-    /** A system toast (spec ui/screens statement 70); without a HUD to show it the texts are logged. */
+    /** A system toast (spec ui/screens statement 70); outside a play session, where there is no HUD, a toast layer of its own shows it. */
     fun systemToast(title: ChatComponent, message: ChatComponent?) {
-        val toasts = hud?.get(ToastsElement)?.layout ?: return Log.log(LogMessageType.RENDERING, LogLevels.WARN) { listOfNotNull(title.message, message?.message).joinToString(": ") }
+        val toasts = hud?.get(ToastsElement)?.layout ?: (menuToasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }).layout
         toasts.add(toasts.SystemToast(null, title, message))
     }
 
@@ -284,6 +282,10 @@ class GUIRenderer(
         popper.drawAsync()
         dragged.drawAsync()
         hud?.drawToastsAsync()
+        menuToasts?.takeIf { hud == null }?.let {
+            it.drawAsync()
+            it.prepareAsync()
+        }
         toasts.drawAsync()
         val overlay = overlay ?: return
         if (!overlay.update()) {
@@ -302,6 +304,11 @@ class GUIRenderer(
         popper.draw()
         dragged.draw()
         hud?.drawToasts()
+        menuToasts?.takeIf { hud == null }?.let {
+            it.postPrepare()
+            setup()
+            it.mesh?.draw()
+        }
         toasts.draw()
         overlay?.element?.let {
             it.postPrepare()
@@ -317,6 +324,7 @@ class GUIRenderer(
         hud?.unload()
         gui.unload()
         toasts.unload()
+        menuToasts?.unload()
     }
 
     fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Int = guiScale): Vec2f {

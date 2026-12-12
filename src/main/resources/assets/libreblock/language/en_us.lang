@@ -276,23 +276,6 @@ libreblock:options.monochromeLogo=Monochrome Logo
 
 ### Singleplayer
 
-libreblock:selectWorld.title=Select World
-libreblock:selectWorld.world=World
-libreblock:selectWorld.folder=Folder
-libreblock:selectWorld.lastPlayed=Last played
-libreblock:selectWorld.never=Never
-libreblock:selectWorld.gameMode=Game mode
-libreblock:selectWorld.play=Play Selected World
-libreblock:selectWorld.create=Create New World
-libreblock:selectWorld.edit=Edit
-libreblock:selectWorld.delete=Delete
-libreblock:selectWorld.recreate=Re-Create
-libreblock:selectWorld.deleteQuestion=Delete world?
-libreblock:selectWorld.deleteWarning=Are you sure you want to delete %1$s?\nIt can't be undone!
-libreblock:selectWorld.deleteButton=Delete
-libreblock:selectWorld.recreateQuestion=Re-create world?
-libreblock:selectWorld.recreateWarning=Are you sure you want to re-create %1$s?\nThe current world will be permanently deleted!
-libreblock:selectWorld.recreateButton=Re-Create
 libreblock:createWorld.title=Create New World
 libreblock:createWorld.name=World Name
 libreblock:createWorld.name.placeholder=World Name
@@ -305,10 +288,6 @@ libreblock:createWorld.worldType=World Type: Default
 libreblock:createWorld.worldType.unsupported=Only the default world type is supported by the server.
 libreblock:createWorld.allowCommands=Allow Commands
 libreblock:createWorld.create=Create New World
-libreblock:editWorld.title=Edit World
-libreblock:editWorld.name=World Name
-libreblock:editWorld.folder=World folder
-libreblock:editWorld.done=Done
 libreblock:singleplayer.starting.title=Starting the World
 libreblock:singleplayer.starting=Preparing the world...
 libreblock:singleplayer.error.title=Could not start the world

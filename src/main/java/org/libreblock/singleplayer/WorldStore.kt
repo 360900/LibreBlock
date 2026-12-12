@@ -13,11 +13,16 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.config.profile.storage.FileStorage
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.LocalDateTime
+import java.util.Optional
 import java.util.UUID
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -25,6 +30,7 @@ import kotlin.time.Instant
 class WorldStore(
     val root: Path = RunConfiguration.home.resolve("singleplayer"),
     private val manager: StorageProfileManager<SingleplayerProfile> = SingleplayerProfileManager.INSTANCE,
+    private val allowList: () -> SymlinkAllowList = { SymlinkAllowList.read(RunConfiguration.home.resolve(SymlinkAllowList.FILE)) },
 ) {
     private val profile get() = manager.selected
 
@@ -47,12 +53,16 @@ class WorldStore(
         return world
     }
 
-    fun rename(world: SingleplayerWorld, name: String): SingleplayerWorld {
-        val trimmed = name.trim()
-        require(trimmed.isNotEmpty()) { "World name must not be blank" }
-        world.name = trimmed
-        save(world)
-        return world
+    /** Writes the name into the save (spec ui/world-list statement 35) and, when not blank, into the store entry. */
+    fun rename(world: SingleplayerWorld, name: String): WorldFiles.NameResult {
+        val save = saveFolder(world)
+        val result = if (WorldFiles.candidate(save)) WorldFiles.writeName(save, name) else WorldFiles.NameResult.WRITTEN
+        val trimmed = name.trim { it <= ' ' }
+        if (result != WorldFiles.NameResult.ACCESS_FAILURE && trimmed.isNotEmpty()) {
+            world.name = trimmed
+            save(world)
+        }
+        return result
     }
 
     fun markPlayed(world: SingleplayerWorld, time: Instant = Clock.System.now()): SingleplayerWorld {
@@ -66,10 +76,16 @@ class WorldStore(
         persist()
     }
 
-    fun delete(world: SingleplayerWorld) {
-        if (!profile.worlds.remove(world)) return
-        persist()
-        directory(world).toFile().deleteRecursively()
+    /** Deletes the world's folder under its lock (spec ui/world-list statement 31) and its store entry; false when the lock or the deletion failed. */
+    fun delete(world: SingleplayerWorld, sleep: (Long) -> Unit = Thread::sleep): Boolean {
+        val lock = try {
+            lock(world)
+        } catch (_: IOException) {
+            return false
+        }
+        val deleted = WorldFiles.delete(directory(world), WorldLock.FILE, lock::close, sleep)
+        if (deleted && profile.worlds.remove(world)) persist()
+        return deleted
     }
 
     fun recreate(world: SingleplayerWorld): SingleplayerWorld {
@@ -87,7 +103,30 @@ class WorldStore(
         return fresh
     }
 
-    fun directory(world: SingleplayerWorld): Path = root.resolve("worlds").resolve(world.directoryName)
+    val saves: Path get() = root.resolve("worlds")
+    val backups: Path get() = root.resolve("backups")
+
+    fun directory(world: SingleplayerWorld): Path = saves.resolve(world.directoryName)
+
+    /** The save folder the server keeps the world in. */
+    fun saveFolder(world: SingleplayerWorld): Path = directory(world).resolve(ServerConfig.WORLD)
+
+    /** The sorted summaries of every store world (spec ui/world-list statements 2, 3 and 7), read in parallel; fails when the folder can not be listed. */
+    fun summaries(): List<WorldSummary> {
+        if (Files.exists(saves) && !Files.isDirectory(saves)) throw IOException("$saves is not a directory")
+        Files.createDirectories(saves)
+        val allowList = allowList()
+        return worlds.parallelStream().map { Optional.ofNullable(WorldFiles.summary(it, it.directoryName, directory(it), saveFolder(it), allowList)) }.toList().mapNotNull { it.orElse(null) }.sortedWith(WorldSummary.ORDER)
+    }
+
+    fun summary(world: SingleplayerWorld): WorldSummary? = WorldFiles.summary(world, world.directoryName, directory(world), saveFolder(world), allowList())
+
+    fun icon(summary: WorldSummary): ByteArray? = WorldFiles.icon(summary.icon, allowList())
+
+    fun rejectedLink(world: SingleplayerWorld): Path? = WorldFiles.rejectedLink(saveFolder(world), allowList())
+
+    /** Zips the world's save into the backups folder (spec ui/world-list statements 43 and 44); returns the zip size. */
+    fun backup(world: SingleplayerWorld, time: LocalDateTime = LocalDateTime.now()): Long = WorldFiles.backup(saveFolder(world), world.directoryName, backups, time)
 
     fun lock(world: SingleplayerWorld): WorldLock = WorldLock.acquire(directory(world))
 
@@ -96,7 +135,7 @@ class WorldStore(
         val taken = profile.worlds.mapNotNullTo(mutableSetOf()) { it.directory }
         var candidate = base
         var suffix = 1
-        while (candidate in taken || Files.exists(root.resolve("worlds").resolve(candidate))) {
+        while (candidate in taken || Files.exists(saves.resolve(candidate))) {
             candidate = "$base (${suffix++})"
         }
         return candidate
