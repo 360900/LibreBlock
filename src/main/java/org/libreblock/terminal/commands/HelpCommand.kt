@@ -37,7 +37,7 @@ object HelpCommand : Command {
     private fun PrintTarget.account() {
         print("-------------- Account help --------------")
         print("account add offline [username]          - Adds a new offline account")
-        print("account add microsoft                   - Adds a new microsoft account")
+        print("account add online                      - Adds a new online account")
         print("account list <filter>                   - Lists all accounts")
         print("account select <filter>                 - Selects an account")
         print("account remove <filter>                 - Removes an account")

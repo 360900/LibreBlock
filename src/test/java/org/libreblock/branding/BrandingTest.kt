@@ -17,15 +17,24 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.commands.nodes.LiteralNode
+import org.libreblock.commands.nodes.RootNode
+import org.libreblock.commands.stack.CommandStack
+import org.libreblock.commands.util.CommandReader
+import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
+import org.libreblock.terminal.commands.AccountManageCommand
+import org.libreblock.terminal.commands.HelpCommand
+import org.libreblock.terminal.commands.QuitCommand
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class BrandingTest {
@@ -86,6 +95,57 @@ class BrandingTest {
                 assertFalse(value.toString().contains("Mojang", ignoreCase = true), "$key=$value")
             }
         }
+    }
+
+    @Test
+    fun `online account button and sign-in title match without provider branding`() {
+        val assets = IntegratedAssets.DEFAULT
+        val files = assets.list("language").filter { it.path.endsWith(".lang") }
+        val english = libreblock("language/en_us.lang")
+        assertTrue(english in files)
+        for (file in files) {
+            val labels = assets[file].bufferedReader().use { LanguageUtil.loadLanguage(it) }
+            val button = labels["main.account.button.add_microsoft"]
+            if (file == english) assertEquals("Add Online Account", button)
+            assertEquals(button, labels["main.account.add.microsoft.screen_title"], file.toString())
+            for ((key, value) in labels) {
+                if (key.startsWith("main.account.")) assertFalse(BRANDS.containsMatchIn(value), "$file: $key=$value")
+            }
+        }
+    }
+
+    @Test
+    fun `account help advertises online and the old spelling resolves to the same action`() {
+        val lines = mutableListOf<String>()
+        HelpCommand.node.execute(CommandReader("help account"), CommandStack(print = { lines += it.toString() }))
+        assertTrue(lines.any { it.startsWith("account add online ") })
+        assertFalse(lines.any { BRANDS.containsMatchIn(it) })
+
+        // Parse through completion so the sign-in handler is never invoked.
+        fun resolve(command: String): LiteralNode {
+            val stack = CommandStack()
+            AccountManageCommand.node.getSuggestions(CommandReader(command), stack)
+            return stack.nodes.last() as LiteralNode
+        }
+
+        val online = resolve("account add online")
+        assertEquals("online", online.name)
+        assertNotNull(online.executor)
+        assertSame(online, resolve("account add microsoft"))
+    }
+
+    @Test
+    fun `account completion hides the legacy spelling and keeps normal aliases visible`() {
+        val commands = RootNode().apply { addChild(AccountManageCommand.node, QuitCommand.node) }
+        fun complete(line: String) = commands.getSuggestions(line).map { it.text }
+
+        assertEquals(setOf("offline", "online"), complete("account add ").toSet())
+        assertEquals(listOf("online"), complete("account add on"))
+        assertEquals(listOf("offline"), complete("account add of"))
+        assertTrue(complete("account add m").isEmpty())
+        assertTrue(complete("account add microsof").isEmpty())
+        assertTrue("exit" in complete(""))
+        assertEquals(listOf("exit"), complete("ex"))
     }
 
     @Test

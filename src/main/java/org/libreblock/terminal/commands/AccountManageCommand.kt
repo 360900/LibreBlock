@@ -63,23 +63,23 @@ object AccountManageCommand : Command {
                     profile.selected = account
                     stack.print.print("Successfully created and selected offline account ${account.username}!")
                 })),
-                LiteralNode("microsoft", executor = { stack ->
+                LiteralNode("online", aliases = setOf("microsoft"), executor = { stack ->
                     stack.print.print("Obtaining device code...")
                     DefaultThreadPool += {
                         MicrosoftOAuthUtils.obtainDeviceCodeAsync({
-                            stack.print.print("Please open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r and login into your microsoft account.")
+                            stack.print.print("Open §e${it.verificationURI}§r and enter the code §e${it.userCode}§r to sign in to your online account.")
                         }, { it.printStackTrace() }, {
-                            stack.print.print("Logging in into microsoft account...")
+                            stack.print.print("Signing in...")
                             val account = MicrosoftOAuthUtils.loginToMicrosoftAccount(it)
                             val profile = AccountProfileManager.selected
                             account.storage = profile.storage
                             profile.entries[account.id] = account
                             profile.selected = account
 
-                            stack.print.print("Successfully logged in and selected microsoft account ${account.username}!")
+                            stack.print.print("Signed in and selected online account ${account.username}!")
                         })
                     }
-                }),
+                }).apply { suggestAliases = false },
             ),
         )
 

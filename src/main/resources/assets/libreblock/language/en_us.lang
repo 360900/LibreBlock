@@ -133,11 +133,11 @@ libreblock:main.account.list.info.button.check=Check
 libreblock:main.account.list.info.button.use=Use
 libreblock:main.account.list.info.button.add=Add account
 libreblock:main.account.button.add_offline=Add Offline Account
-libreblock:main.account.button.add_microsoft=Add Microsoft Account
+libreblock:main.account.button.add_microsoft=Add Online Account
 libreblock:main.account.button.remove=Remove
 libreblock:main.account.remove.title=Remove account?
 libreblock:main.account.no_account_selected=No account selected
-libreblock:main.account.type.microsoft=Microsoft
+libreblock:main.account.type.microsoft=Online
 libreblock:main.account.type.offline=Offline
 
 libreblock:main.account.state.unchecked=Unchecked
@@ -154,7 +154,7 @@ libreblock:main.account.checking_dialog.header=Checking account... Please wait
 
 libreblock:main.account.no_account.warning.title=No account!
 libreblock:main.account.no_account.warning.header=You didn't add any account yet!
-libreblock:main.account.no_account.warning.description=In order to use LibreBlock, you'll first have to add an account!\nThis can either be an offline account (only playable on offline servers) or an microsoft account.
+libreblock:main.account.no_account.warning.description=To use LibreBlock, add an online or offline account.\nOffline accounts can only play on offline servers.
 libreblock:main.account.no_account.warning.button=Manage accounts
 
 libreblock:main.account.card.session_count=%1$s sessions
@@ -174,8 +174,8 @@ libreblock:main.account.add.offline.cancel_button=Cancel
 
 libreblock:main.account.add.microsoft.please_wait.device_code=Obtaining device code...Please wait!
 
-libreblock:main.account.add.microsoft.title=Add microsoft account - LibreBlock
-libreblock:main.account.add.microsoft.screen_title=Add Microsoft Account
+libreblock:main.account.add.microsoft.title=Add Online Account - LibreBlock
+libreblock:main.account.add.microsoft.screen_title=Add Online Account
 libreblock:main.account.add.microsoft.header=Please use a web browser to open the page %1$s and enter the following code in order to proceed with the login
 libreblock:main.account.add.microsoft.cancel=Cancel
 libreblock:main.account.add.microsoft.status.obtaining=Obtaining device code...

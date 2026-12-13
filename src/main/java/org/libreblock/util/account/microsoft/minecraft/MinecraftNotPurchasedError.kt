@@ -13,4 +13,4 @@
 
 package org.libreblock.util.account.microsoft.minecraft
 
-class MinecraftNotPurchasedError : Exception("This microsoft account must have minecraft java edition purchased!")
+class MinecraftNotPurchasedError : Exception("This online account needs a game license.")

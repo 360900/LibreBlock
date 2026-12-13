@@ -14,6 +14,8 @@
 package org.libreblock.data.language
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -28,5 +30,24 @@ class IntegratedLanguageTest {
         assertEquals("Play Multiplayer", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.title")).message)
         assertEquals("Version: 1.20.1", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("server_edit.version"), "1.20.1").message)
         assertEquals("Default", IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("server_profiles.default")).message)
+    }
+
+    @Test
+    fun `Spanish account screens include all labels and format the sign-in prompts without fallback`() {
+        val assets = IntegratedAssets.DEFAULT
+        if (!assets.loaded) assets.load()
+        val spanish = checkNotNull(LanguageUtil.loadLanguage("es_es", assets, json = false, path = libreblock("language/")))
+        val english = assets[libreblock("language/en_us.lang")].bufferedReader().use { LanguageUtil.loadLanguage(it) }
+        for (key in english.keys.filter { it.startsWith("main.account.") } + listOf("menu.no_account", "general.done", "disconnect.unexpected")) {
+            assertFalse(spanish.template(libreblock(key)).isNullOrBlank(), key)
+        }
+
+        assertEquals("Cuentas", spanish.template(libreblock("main.account.title")))
+        assertEquals("Añadir cuenta en línea", spanish.template(libreblock("main.account.button.add_microsoft")))
+        assertEquals("Hecho", spanish.template(libreblock("general.done")))
+        assertEquals("Cancelar", spanish.template(libreblock("main.account.add.microsoft.cancel")))
+        val uri = "https://example.invalid"
+        assertTrue(uri in spanish.forceTranslate(libreblock("main.account.add.microsoft.header"), uri).message)
+        assertEquals("No se pudo iniciar sesión: Prueba", spanish.forceTranslate(libreblock("main.account.add.microsoft.status.error"), "Prueba").message)
     }
 }

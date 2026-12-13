@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 
 class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val profile: AccountProfile = guiRenderer.context.environment.profiles.account
@@ -88,7 +89,10 @@ class MicrosoftAccountScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFE
                 MicrosoftAccountFlow.Stage.LOGGING_IN -> status.text = free(libreblock("main.account.add.microsoft.status.logging_in"))
                 MicrosoftAccountFlow.Stage.DONE -> status.text = free(libreblock("main.account.add.microsoft.status.success"))
                 MicrosoftAccountFlow.Stage.ERROR -> {
-                    val error = flow.error?.message ?: flow.error?.toString() ?: ""
+                    val error = when (val cause = flow.error) {
+                        is MinecraftAPIException -> cause.error?.errorMessage ?: cause.error?.error
+                        else -> cause?.message
+                    } ?: free(libreblock("disconnect.unexpected")).message
                     status.text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("main.account.add.microsoft.status.error"), error)
                 }
                 MicrosoftAccountFlow.Stage.IDLE -> Unit

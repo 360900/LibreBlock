@@ -26,6 +26,7 @@ import org.libreblock.commands.util.CommandReader
 
 class LiteralNode : ExecutableNode {
     private val suggestions = listOf(name, *aliases.toTypedArray())
+    var suggestAliases = true
 
     constructor(
         name: String,
@@ -68,6 +69,8 @@ class LiteralNode : ExecutableNode {
             stack.push(this, name)
             return super.getSuggestions(reader, stack)
         }
-        return SuggestionUtil.suggest(suggestions, pointer, literalName, true) ?: throw InvalidLiteralArgumentError(reader, literalName ?: "")
+        // Match first so a hidden alias prefix returns no candidates instead of an invalid literal error.
+        val matches = SuggestionUtil.suggest(suggestions, pointer, literalName, true) ?: throw InvalidLiteralArgumentError(reader, literalName ?: "")
+        return if (suggestAliases) matches else matches.filter { it.text == name }
     }
 }

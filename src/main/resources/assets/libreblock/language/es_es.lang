@@ -2,6 +2,7 @@ libreblock:general.empty=
 libreblock:general.cancel=Cancelar
 libreblock:general.confirm=Confirmar
 libreblock:general.delete=Eliminar
+libreblock:general.done=Hecho
 libreblock:general.ignore=Ignorar
 
 libreblock:eros_window_title=LibreBlock
@@ -21,6 +22,7 @@ libreblock:server_info.ping=Latencia
 
 libreblock:server_info.delete.dialog.description=Estas seguro de que quieres eliminar el servidor: %1$s (%2$s)?
 
+libreblock:disconnect.unexpected=Se ha producido un error inesperado
 
 libreblock:session.status.state.waiting=Esperando...
 libreblock:session.status.state.resolving=Resolviendo direccion...
@@ -59,30 +61,62 @@ libreblock:server_list.refresh.header=Actualizar
 libreblock:server_list.refresh.text1=Obtener la ultima
 libreblock:server_list.refresh.text2=información
 
-
-
+libreblock:main.account.title=Cuentas
+libreblock:main.account.list.info.button.check=Comprobar
+libreblock:main.account.list.info.button.use=Usar
+libreblock:main.account.list.info.button.add=Añadir cuenta
+libreblock:main.account.button.add_offline=Añadir cuenta sin conexión
+libreblock:main.account.button.add_microsoft=Añadir cuenta en línea
+libreblock:main.account.button.remove=Eliminar
+libreblock:main.account.remove.title=¿Eliminar la cuenta?
 libreblock:main.account.no_account_selected=Sin cuenta seleccionada
+libreblock:main.account.type.microsoft=En línea
+libreblock:main.account.type.offline=Sin conexión
 
-libreblock:main.account.type.microsoft=Microsoft
-libreblock:main.account.type.offline=Offline
+libreblock:main.account.state.unchecked=Sin comprobar
+libreblock:main.account.state.checking=Comprobando...
+libreblock:main.account.state.refreshing=Actualizando...
+libreblock:main.account.state.working=Activa
+libreblock:main.account.state.expired=Caducada
+libreblock:main.account.state.errored=Error
+libreblock:main.account.state.offline=Sin conexión
 
+libreblock:main.account.checking_dialog.title=Comprobando la cuenta... - LibreBlock
+libreblock:main.account.checking_dialog.header=Comprobando la cuenta... Espera un momento.
 
-libreblock:main.account.card.session_count=%1$s conexiones
+libreblock:main.account.no_account.warning.title=No hay cuentas
+libreblock:main.account.no_account.warning.header=Aún no has añadido ninguna cuenta.
+libreblock:main.account.no_account.warning.description=Para usar LibreBlock, añade una cuenta en línea o sin conexión.\nLas cuentas sin conexión solo pueden jugar en servidores sin conexión.
+libreblock:main.account.no_account.warning.button=Gestionar cuentas
+
+libreblock:main.account.card.session_count=%1$s sesiones
 
 libreblock:main.account.account_info.id=Id
-libreblock:main.account.account_info.email=E-Mail
+libreblock:main.account.account_info.state=Estado
+libreblock:main.account.account_info.email=Correo electrónico
 libreblock:main.account.account_info.uuid=UUID
 
-libreblock:main.account.add.offline.title=Añadir cuenta offline
-libreblock:main.account.add.offline.header=Añadir cuenta offline
-libreblock:main.account.add.offline.description=Por favor introduzca el nombre de usuario de la cuenta
+libreblock:main.account.add.offline.title=Añadir cuenta sin conexión
+libreblock:main.account.add.offline.header=Añadir cuenta sin conexión
+libreblock:main.account.add.offline.description=Introduce el nombre de usuario de la cuenta.
 libreblock:main.account.add.offline.username.label=Usuario
-libreblock:main.account.add.offline.username.placeholder=Usuario ejemplo
+libreblock:main.account.add.offline.username.placeholder=Usuario de ejemplo
 libreblock:main.account.add.offline.add_button=Añadir
 libreblock:main.account.add.offline.cancel_button=Cancelar
 
-libreblock:main.account.add.microsoft.title=Añadir cuenta de Microsoft
+libreblock:main.account.add.microsoft.please_wait.device_code=Obteniendo el código del dispositivo... Espera un momento.
+libreblock:main.account.add.microsoft.title=Añadir cuenta en línea
+libreblock:main.account.add.microsoft.screen_title=Añadir cuenta en línea
+libreblock:main.account.add.microsoft.header=Abre %1$s en el navegador e introduce el siguiente código para iniciar sesión:
+libreblock:main.account.add.microsoft.cancel=Cancelar
+libreblock:main.account.add.microsoft.status.obtaining=Obteniendo el código del dispositivo...
+libreblock:main.account.add.microsoft.status.waiting=Esperando a que inicies sesión...
+libreblock:main.account.add.microsoft.status.logging_in=Iniciando sesión...
+libreblock:main.account.add.microsoft.status.success=Sesión iniciada
+libreblock:main.account.add.microsoft.status.error=No se pudo iniciar sesión: %1$s
 
+libreblock:main.account.please_wait.title=Espera un momento... - LibreBlock
+libreblock:main.account.please_wait.header=Espera un momento...
 
 libreblock:session.kick.title=Expulsado del servidor
 libreblock:session.kick.header=Te han expulsado
@@ -128,6 +162,9 @@ libreblock:general.dialog.profile.create.cancel_button=Cancelar
 libreblock:profiles.profile.name=Nombre
 libreblock:profiles.profile.description=Descripción
 libreblock:profiles.profile.disk_path=Ruta del disco
+libreblock:profiles.manager.account=Cuentas
+
+libreblock:menu.no_account=Sesión no iniciada
 
 ### Language Settings
 

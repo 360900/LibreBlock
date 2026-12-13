@@ -131,7 +131,7 @@ object MicrosoftOAuthUtils {
     }
 
     fun loginToMicrosoftAccount(response: AuthenticationResponse, latch: AbstractLatch? = null): MicrosoftAccount {
-        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Logging into microsoft account..." }
+        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Signing in to online account..." }
         latch?.let { it.count += 6 }
         val msaTokens = response.saveTokens()
         val xboxLiveToken = getXboxLiveToken(msaTokens)
@@ -157,7 +157,7 @@ object MicrosoftOAuthUtils {
         )
         account.state = AccountStates.WORKING
 
-        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Microsoft account login successful (username=${account.username}, uuid=${account.uuid})" }
+        Log.log(LogMessageType.AUTHENTICATION, LogLevels.INFO) { "Online account login successful (username=${account.username}, uuid=${account.uuid})" }
         latch?.dec()
 
         return account
@@ -195,8 +195,8 @@ object MicrosoftOAuthUtils {
         if (response.statusCode != 200) {
             val error = Jackson.MAPPER.convertValue(response.body, XboxAPIError::class.java)
             val errorMessage = when (error.error) {
-                2148916233 -> "You don't have an XBox account!"
-                2148916235 -> "Xbox Live is banned in your country!"
+                2148916233 -> "This account needs an online gaming profile."
+                2148916235 -> "The online gaming service is unavailable in your country."
                 2148916236, 2148916237 -> "Your account needs adult verification (South Korea)"
                 2148916238 -> "This account is a child account!"
                 else -> error.message ?: "Unknown"

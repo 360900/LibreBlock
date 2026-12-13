@@ -53,7 +53,7 @@ LibreBlock features a command line shell, that can be used to manage it. Auto co
 
 ### Account
 
-- `account add microsoft`
+- `account add online`
 - `account list`
 - `account list @[type=libreblock:microsoft_account]`
 
