@@ -24,11 +24,17 @@ import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** One 208 by 29 player row (ui/social-accessibility 1.7). */
@@ -36,17 +42,15 @@ class SocialEntryElement(
     guiRenderer: GUIRenderer,
     val entry: SocialList.Entry,
     private val status: () -> ChatComponent,
-    private val focus: (SocialEntryElement) -> Unit,
     private val open: (SocialList.Entry) -> Unit,
 ) : Element(guiRenderer), Narratable {
     private val face = Face(guiRenderer, entry)
     private var hovered = false
     private var profileHovered = false
+    private var popper: TextPopper? = null
     var focused = false
-        set(value) {
-            field = value
-            cacheUpToDate = false
-        }
+        private set
+    override val canFocus get() = true
 
     val highlighted get() = hovered || focused
 
@@ -63,14 +67,25 @@ class SocialEntryElement(
             canvas.fill(1, 2, 25, 26, HIGHLIGHT_SHADE)
             canvas.sprite(if (profileHovered) "friends/profile_highlighted" else "friends/profile", 1, 2, 24, 24)
         }
-        canvas.text(TextComponent(entry.name), 31, 5)
-        canvas.text(status(), 31, 16, SocialList.statusColor(entry))
+        canvas.text(TextComponent(entry.name), TEXT_LEFT, NAME_TOP)
+        status(canvas, width)
         val outline = when {
             focused -> 0xFFFFFFFF.toInt()
             hovered -> HOVER_OUTLINE
             else -> return
         }
         outline(canvas, -1, 0, width + 1, HEIGHT.toInt() - 1, outline)
+    }
+
+    /** The status line from x 31, at most to the row's right edge − 2, scrolling when wider (ui/widgets statement 29). */
+    private fun status(canvas: HudCanvas, width: Int) {
+        val text = status()
+        val right = width - 2
+        val textWidth = canvas.width(text)
+        if (textWidth <= right - TEXT_LEFT) return canvas.text(text, TEXT_LEFT, STATUS_TOP, SocialList.statusColor(entry))
+        GuiAnimation.mark()
+        val clipped = HudCanvas(guiRenderer, canvas.offset, canvas.consumer.scissor(canvas.offset.x + TEXT_LEFT, canvas.offset.y + STATUS_TOP, canvas.offset.x + right, canvas.offset.y + STATUS_TOP + ScreenSpec.FONT_HEIGHT), canvas.options)
+        clipped.text(text, ScrollingLabel.textLeft(TEXT_LEFT, right, (TEXT_LEFT + right) / 2, textWidth, ScrollingLabel.clock()), STATUS_TOP, SocialList.statusColor(entry))
     }
 
     private fun outline(canvas: HudCanvas, x: Int, y: Int, width: Int, height: Int, color: Int) {
@@ -94,13 +109,24 @@ class SocialEntryElement(
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) return true
-        if (highlighted && onProfile(position)) open(entry) else focus(this)
+        if (highlighted && onProfile(position)) open()
         return true
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (focused && type == KeyChangeTypes.PRESS && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_SPACE)) open(entry)
+        if (!focused || type != KeyChangeTypes.PRESS || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER && key != KeyCodes.KEY_SPACE)) return false
+        open()
         return true
+    }
+
+    private fun open() {
+        hidePopper()
+        open(entry)
+    }
+
+    override fun onFocusChange(focused: Boolean) {
+        this.focused = focused
+        cacheUpToDate = false
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
@@ -109,7 +135,10 @@ class SocialEntryElement(
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        profileHovered = onProfile(position)
+        val over = onProfile(position)
+        if (over && popper == null) popper = TextPopper(guiRenderer, absolute, ScreenText.tr(context, "gui.friends.player_options")).apply { show() }
+        if (!over) hidePopper()
+        profileHovered = over
         cacheUpToDate = false
         return true
     }
@@ -117,8 +146,19 @@ class SocialEntryElement(
     override fun onMouseLeave(): Boolean {
         hovered = false
         profileHovered = false
+        hidePopper()
         cacheUpToDate = false
         return true
+    }
+
+    private fun hidePopper() {
+        popper?.let { guiRenderer.popper -= it }
+        popper = null
+    }
+
+    override fun onClose() {
+        hidePopper()
+        super.onClose()
     }
 
     /** The player face widget: the 24 by 24 face inside a 1 pixel black border (ui/social-accessibility 1.7 and 1.8). */
@@ -143,6 +183,9 @@ class SocialEntryElement(
         const val FACE = 26.0f
         const val WIDTH = 208.0f
         const val HEIGHT = 29.0f
+        const val TEXT_LEFT = 31
+        const val NAME_TOP = 5
+        const val STATUS_TOP = 16
         const val BORDER = 0xFF000000.toInt()
         const val OFFLINE_SHADE = 0xBE000000.toInt()
         const val HIGHLIGHT_SHADE = 0xA0909090.toInt()

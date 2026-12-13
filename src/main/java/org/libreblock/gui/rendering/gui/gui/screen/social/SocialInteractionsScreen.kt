@@ -22,27 +22,41 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialList
 import org.libreblock.data.social.SocialList.Tabs
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
 
-/** The All, Muted and Blocked player lists (ui/social-accessibility 1.1 to 1.7). */
-class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WIDTH) {
+/** The All, Muted and Blocked player lists in their 220 wide frame (ui/social-accessibility 1.1 to 1.7). */
+class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val session = context.requireSession()
     private val social = session.social
     private val manager = social.manager
@@ -51,30 +65,36 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
     private var query = ""
     private var source: List<SocialList.Entry> = emptyList()
     private var shown: MutableList<SocialList.Entry> = mutableListOf()
-    private val tabs = Tabs.entries.associateWith { tab -> ButtonElement(guiRenderer, "") { select(tab) } }
-    private val sortButton = ButtonElement(guiRenderer, "") { sort = sort.next(); rebuild() }
-    private val search = TextBoxElement(guiRenderer, "", text("gui.player_interactions.search").message, onChangeCallback = { onSearch() })
-    private val list = ScrollListElement(guiRenderer, SocialEntryElement.HEIGHT)
-    private val notice = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+    private var rows: List<SocialEntryElement> = emptyList()
+    private var scroll = 0
+    private var grab: Int? = null
+    private var notice: ChatComponent? = null
+    private var footer: ChatComponent? = null
+    private val tabs = Tabs.entries.map { add(TabButton(it)) }
+    private val sortButton = add(IconButtonElement(guiRenderer, sort.sprite, ICON, ICON, width = SORT, height = SORT) { sort = sort.next(); reload() }).apply {
+        cycle = { CycleNarration(tr("gui.friends.sort").plain, tr(sort.label).plain, tr(sort.next().label).plain) }
+        iconCycle = true
+    }
+    private val search = add(TextBoxElement(guiRenderer, onChangeCallback = { onSearch() }, hint = TextComponent(tr("gui.player_interactions.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH, SORT) })
     private val listener = session.events.listen<TabListEntryChangeEvent> { event -> context.queue += { update(event) } }
+    override val narrationTitle get() = title(session).plain
+
+    private val SocialList.Sorts.sprite get() = "friends/sort_$key"
+    private val SocialList.Sorts.label get() = "gui.friends.sort.$key"
 
     init {
-        this += TextElement(guiRenderer, title(session), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        add(*tabs.values.toTypedArray())
-        add(sortButton, search)
-        this += notice
-        this += list
-        rebuild()
+        reload()
         narrateEmpty()
     }
 
-    private fun text(key: String, vararg data: Any?): ChatComponent = session.language.forceTranslate(minecraft(key), *data)
-
     private fun sources() = SocialList.Sources(session.tabList.uuid.mapValues { it.value.name }, social.seen.toMap(), social.messageSenders(), session.player.uuid)
 
-    private fun select(tab: Tabs) {
+    private fun select(tab: Tabs, sound: Boolean) {
+        if (tab == this.tab) return
         this.tab = tab
-        rebuild()
+        if (sound) WidgetSound.playClick(guiRenderer)
+        scroll = 0
+        reload()
         narrateEmpty()
     }
 
@@ -82,43 +102,42 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
         val query = SocialList.query(search.value)
         if (query == this.query) return
         this.query = query
-        rebuild()
+        reload()
     }
 
-    fun rebuild() {
+    fun reload() {
         source = SocialList.entries(tab, sources(), manager.muted.toSet(), social::isAccountBlocked)
         shown = SocialList.filter(SocialList.sorted(source, sort), query).toMutableList()
         refresh()
     }
 
     private fun refresh() {
-        val all = SocialList.entries(Tabs.ALL, sources(), emptySet()) { false }.size
-        for ((tab, button) in tabs) {
-            val label = if (tab == Tabs.ALL) text(tab.key, all) else text(tab.key)
-            button.textElement.text = if (tab == this.tab) label.underline() else label
-        }
-        sortButton.textElement.text = "${text("gui.friends.sort").message}: ${text("gui.friends.sort.${sort.key}").message}"
-        list.items = shown.map { entry -> SocialEntryElement(guiRenderer, entry, { status(entry) }, ::focusEntry, ::openOptions) }
+        val focused = (focusedElement as? SocialEntryElement)?.entry?.uuid
+        for (row in rows) remove(row)
+        rows = shown.map { entry -> add(SocialEntryElement(guiRenderer, entry, { status(entry) }, ::openOptions)) }
+        sortButton.sprite = sort.sprite
         val empty = SocialList.emptyState(tab, source.isEmpty(), shown.isEmpty())
-        notice.text = when {
-            empty == "gui.player_interactions.empty_blocked" -> text(empty, link())
-            empty != null -> text(empty)
-            tab == Tabs.BLOCKED && query.isEmpty() -> text("gui.player_interactions.manage_account_footer", link())
-            else -> ChatComponent.EMPTY
+        notice = when {
+            empty == "gui.player_interactions.empty_blocked" -> tr(empty, link())
+            empty != null -> tr(empty)
+            else -> null
         }
+        footer = if (empty == null && tab == Tabs.BLOCKED && query.isEmpty()) tr("gui.player_interactions.manage_account_footer", link()) else null
+        forceSilentApply()
+        rows.find { it.entry.uuid == focused }?.let { focus(it) }
     }
 
-    private fun link() = text("gui.player_interactions.empty_blocked.link").underline().apply { setFallbackColor(ChatColors.GRAY) }
+    private fun link() = tr("gui.player_interactions.empty_blocked.link").underline().apply { setFallbackColor(ChatColors.GRAY) }
 
     private fun status(entry: SocialList.Entry): ChatComponent {
         val (presence, wrapper) = SocialList.status(entry, manager.isMuted(entry.uuid), social.isAccountBlocked(entry.uuid))
-        return if (wrapper == null) text(presence) else text(wrapper, text(presence))
+        return if (wrapper == null) tr(presence) else tr(wrapper, tr(presence))
     }
 
     private fun narrateEmpty() {
         val blockedEmpty = session.tabList.uuid.keys.none { social.isAccountBlocked(it) }
         val key = SocialList.emptyNarration(tab, search.value, shown.isEmpty(), focusedElement === search, manager.muted.isEmpty(), blockedEmpty) ?: return
-        val text = if (key == "gui.player_interactions.empty_blocked") text(key, link()) else text(key)
+        val text = if (key == "gui.player_interactions.empty_blocked") tr(key, link()) else tr(key)
         context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
     }
 
@@ -136,33 +155,159 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
         if (changed) refresh()
     }
 
-    private fun focusEntry(entry: SocialEntryElement) {
-        for (element in list.items) if (element is SocialEntryElement) element.focused = element === entry
+    private fun openOptions(entry: SocialList.Entry) {
+        guiRenderer.gui.push(PlayerOptionsScreen(guiRenderer, entry) { reload() })
     }
 
-    private fun openOptions(entry: SocialList.Entry) {
-        guiRenderer.gui.push(PlayerOptionsScreen(guiRenderer, entry) { rebuild() })
+    private fun rects() = rects(width, height)
+
+    private fun listHeight() = if (rows.isEmpty()) 0 else ENTRY_SPACER + rows.size * SocialEntryElement.HEIGHT.toInt() + (footer?.let { FOOTER_PADDING + text(it).size.y.toInt() } ?: 0)
+
+    private fun maxScroll(layout: Layout) = maxOf(0, listHeight() - layout.list.height)
+
+    private fun text(text: ChatComponent) = HudCanvas.textElement(guiRenderer, text, TextRenderProperties(HorizontalAlignments.CENTER), LIST_WIDTH.toFloat())
+
+    override fun layout(width: Int, height: Int) {
+        val layout = rects(width, height)
+        for ((index, button) in tabs.withIndex()) move(button, layout.tabs[index], layout.tabBar.y)
+        move(sortButton, layout.sort.x, layout.sort.y)
+        move(search, layout.search.x, layout.search.y)
+        scroll = scroll.coerceIn(0, maxScroll(layout))
+        val list = layout.list
+        for ((index, row) in rows.withIndex()) {
+            val top = list.y + ENTRY_SPACER + index * SocialEntryElement.HEIGHT.toInt() - scroll
+            move(row, list.x, top, top + SocialEntryElement.HEIGHT >= list.y && top <= list.y + list.height, Rect(list.x - 1, list.y, list.width + 1, list.height))
+        }
+    }
+
+    override fun drawBackground(canvas: HudCanvas) {
+        super.drawBackground(canvas)
+        val layout = rects()
+        val screen = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options)
+        val frame = layout.frame
+        screen.sprite("friends/background", frame.x, frame.y, frame.width, frame.height)
+        val header = layout.header
+        screen.sprite("friends/background_light", header.x, header.y, header.width, header.height - SEPARATOR)
+        screen.sprite("friends/list_separator_top", header.x, header.y + header.height - SEPARATOR, header.width, SEPARATOR)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        val layout = rects()
+        val title = title(session)
+        canvas.text(title, (width - canvas.width(title)) / 2, TITLE_TOP)
+        val list = layout.list
+        val clipped = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(list.x, list.y, list.width + BAR_GAP + ScrollArea.BAR_WIDTH, list.height).hud
+        notice?.let { centered(clipped, it, list, list.y + NOTICE_TOP) }
+        footer?.let { centered(clipped, it, list, list.y + ENTRY_SPACER + rows.size * SocialEntryElement.HEIGHT.toInt() + FOOTER_PADDING - scroll) }
+        val bar = bar(layout)
+        if (!bar.canScroll) return
+        val screen = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options)
+        screen.sprite("widget/scroller_background", bar.barX, list.y, ScrollArea.BAR_WIDTH, list.height)
+        screen.sprite("widget/scroller", bar.barX, bar.handleTop, ScrollArea.BAR_WIDTH, bar.handleHeight)
+    }
+
+    private fun centered(canvas: HudCanvas, text: ChatComponent, list: Rect, y: Int) {
+        val element = text(text)
+        canvas.element(element, (list.x + (list.width - element.size.x.toInt()) / 2).toFloat(), y.toFloat())
+    }
+
+    private fun bar(layout: Layout): ScrollArea {
+        val list = layout.list
+        return ScrollArea(list.x, list.y, list.width + BAR_GAP + ScrollArea.BAR_WIDTH, list.height, listHeight(), (SocialEntryElement.HEIGHT / 2).toDouble(), list.x + list.width + BAR_GAP).apply { amount = scroll.toDouble() }
+    }
+
+    private fun scrollTo(value: Int) {
+        val layout = rects()
+        scroll = value.coerceIn(0, maxScroll(layout))
+        forceSilentApply()
+    }
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        val list = rects().list
+        if (position.x < list.x || position.x >= list.x + list.width + BAR_GAP + ScrollArea.BAR_WIDTH || position.y < list.y || position.y >= list.y + list.height) return super.onScroll(position, scrollOffset)
+        scrollTo((scroll - scrollOffset.y * (SocialEntryElement.HEIGHT / 2)).toInt())
+        return true
+    }
+
+    override fun onNavigated(element: Element) {
+        (element as? TabButton)?.let { return select(it.tab, true) }
+        val index = rows.indexOf(element).takeIf { it >= 0 } ?: return
+        val list = rects().list
+        val top = ENTRY_SPACER + index * SocialEntryElement.HEIGHT.toInt()
+        when {
+            top < scroll -> scrollTo(top)
+            top + SocialEntryElement.HEIGHT.toInt() > scroll + list.height -> scrollTo(top + SocialEntryElement.HEIGHT.toInt() - list.height)
+        }
+    }
+
+    /** The current tab's button stands for the bar (ui/widgets 81), then the sort button, the search box and the rows. */
+    override fun focusOrder(): List<Placed> = placed.filter { it.element === tabs[tab.ordinal] } + placed.filter { it.element !is TabButton && it.visible }
+
+    override fun narratables(): List<NarratableEntry> = placed.filter { it.visible && it.element.canFocus && (it.element !is TabButton || it.element === tabs[tab.ordinal] || hovered(it.element)) }.map {
+        val element = it.element
+        if (element is SocialEntryElement) element.narratable() else NarratableEntry.widget(element, element === focusedElement, hovered(element))
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type == KeyChangeTypes.PRESS && !typing && context.environment.profiles.controls.bindings[BINDING]?.action?.get(KeyActions.PRESS)?.contains(key) == true) {
-            guiRenderer.gui.pop()
+            close()
+            return true
+        }
+        if (type == KeyChangeTypes.PRESS && tabKey(key)) return true
+        val focusedTab = tabs.find { it === focusedElement }
+        if (type != KeyChangeTypes.RELEASE && focusedTab != null && (key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT)) {
+            val next = tabs.getOrNull(focusedTab.tab.ordinal + if (key == KeyCodes.KEY_LEFT) -1 else 1) ?: return true
+            focus(next)
+            select(next.tab, true)
             return true
         }
         return super.onKey(key, type)
     }
 
+    /** Control with a digit selects that tab, Control with Tab the next or, with Shift, the previous one (ui/widgets 81). */
+    private fun tabKey(key: KeyCodes): Boolean {
+        if (!guiRenderer.isKeyDown(ModifierKeys.CONTROL)) return false
+        if (key == KeyCodes.KEY_TAB) {
+            select(Tabs.entries[Math.floorMod(tab.ordinal + if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1, Tabs.entries.size)], true)
+            return true
+        }
+        val digit = when (key) {
+            in KeyCodes.KEY_0..KeyCodes.KEY_9 -> key.ordinal - KeyCodes.KEY_0.ordinal
+            in KeyCodes.KEY_KP_0..KeyCodes.KEY_KP_9 -> key.ordinal - KeyCodes.KEY_KP_0.ordinal
+            else -> return false
+        }
+        select(Tabs.entries[minOf(Math.floorMod(digit - 1, 10), Tabs.entries.size - 1)], true)
+        return true
+    }
+
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        val layout = rects()
+        val bar = bar(layout)
+        grab?.let {
+            if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) grab = null
+            return true
+        }
         if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
-            val content = contentSize
-            val x = (size.x - content.x) / 2
-            val y = (size.y - content.y) / 2
-            if (position.x < x - MARGIN || position.x >= x + content.x + MARGIN || position.y < y - MARGIN || position.y >= y + content.y + MARGIN) {
-                guiRenderer.gui.pop()
+            if (bar.canScroll && bar.isOverBar(position.x.toDouble(), position.y.toDouble())) {
+                grab = position.y.toInt()
+                return true
+            }
+            val content = layout.content
+            if (position.x < content.x - OUTSIDE || position.x >= content.x + content.width + OUTSIDE || position.y < content.y - OUTSIDE || position.y >= content.y + content.height + OUTSIDE) {
+                close()
                 return true
             }
         }
         return super.onMouseAction(position, button, action, count)
+    }
+
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        val start = grab ?: return super.onMouseMove(position, absolute)
+        val bar = bar(rects())
+        bar.drag(position.y.toDouble(), (position.y - start).toDouble())
+        grab = position.y.toInt()
+        scrollTo(bar.amount.toInt())
+        return true
     }
 
     override fun onClose() {
@@ -170,10 +315,123 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
         session.events.unregister(listener)
     }
 
+    /** A 74 or 73 by 20 tab of the bar: sprite by selected and highlighted, label 1 lower when not selected and an underline under the selected one (ui/social-accessibility 1.2). */
+    inner class TabButton(val tab: Tabs) : Element(guiRenderer), NarratableWidget {
+        private var hovered = false
+        private var focused = false
+        override val canFocus get() = true
+
+        init {
+            _size = Vec2f(tab.width, TAB_HEIGHT)
+        }
+
+        private fun label(): ChatComponent = if (tab == Tabs.ALL) tr(tab.key, SocialList.entries(Tabs.ALL, sources(), emptySet()) { false }.size) else tr(tab.key)
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
+            val width = size.x.toInt()
+            val selected = tab == this@SocialInteractionsScreen.tab
+            val highlighted = hovered || (focused && guiRenderer.widgetInput.inputType.isKeyboard)
+            canvas.sprite(tabSprite(selected, highlighted), 0, 0, width, TAB_HEIGHT)
+            val label = label()
+            val textWidth = canvas.width(label)
+            val top = if (selected) 0 else 1
+            val left = ScrollingLabel.textLeft(1, width - 1, width / 2, textWidth, ScrollingLabel.clock())
+            val clip = if (textWidth > width - 2) canvas.clip(1, top, width - 2, TAB_HEIGHT - top) else canvas
+            clip.text(label, left, ScrollingLabel.textTop(top, TAB_HEIGHT))
+            if (!selected) return
+            val underline = minOf(textWidth, width - 4)
+            val x = (width - underline) / 2
+            canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, HudCanvas.WHITE)
+        }
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.tab(output, label().plain, "", null, tab.ordinal, Tabs.entries.size, null, focused, false)
+
+        override fun forceSilentApply() {
+            cacheUpToDate = false
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (button == MouseButtons.LEFT && action == MouseActions.PRESS) select(tab, true)
+            return true
+        }
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+            hovered = true
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseLeave(): Boolean {
+            hovered = false
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onFocusChange(focused: Boolean) {
+            this.focused = focused
+            cacheUpToDate = false
+        }
+    }
+
+    /** Rectangles of the screen for a [width] by [height] GUI. [content] is the tab bar with the tab below it, [frame] the background around it. */
+    data class Layout(val content: Rect, val frame: Rect, val tabBar: Rect, val tabs: List<Int>, val header: Rect, val sort: Rect, val search: Rect, val list: Rect)
+
     companion object {
-        const val WIDTH = 220.0f
-        private const val MARGIN = 8.0f
+        const val WIDTH = 220
+        const val LIST_WIDTH = 208
+        const val TITLE_TOP = 6
+        const val HEADER = 21
+        const val TOP_MARGIN = -2
+        const val BORDER = 8
+        const val BOTTOM_MARGIN = 10
+        const val TAB_HEIGHT = 20
+        const val SPACING = 8
+        const val PADDING = 5
+        const val GAP = 3
+        const val SORT = 20
+        const val ICON = 16
+        const val SEARCH = 185
+        const val SEPARATOR = 2
+        const val ENTRY_SPACER = 3
+        const val FOOTER_PADDING = 6
+        const val NOTICE_TOP = 6
+        const val BAR_GAP = 0
+        private const val OUTSIDE = 8
         val BINDING = libreblock("social_interactions")
+
+        fun tabSprite(selected: Boolean, highlighted: Boolean) = "friends/" + when {
+            selected && highlighted -> "tab_focused"
+            selected -> "tab_selected"
+            highlighted -> "tab_highlighted"
+            else -> "tab"
+        }
+
+        /** Tab content height H − 65: header 21, margin −2, frame border 8, tab bar 20, spacing 8 and bottom margin 10. */
+        fun contentHeight(height: Int) = height - HEADER - TOP_MARGIN - BORDER - TAB_HEIGHT - SPACING - BOTTOM_MARGIN
+
+        fun rects(width: Int, height: Int): Layout {
+            val x = (width - WIDTH) / 2
+            val y = HEADER + TOP_MARGIN + BORDER
+            val tab = y + TAB_HEIGHT + SPACING
+            val contentHeight = contentHeight(height)
+            val content = Rect(x, y, WIDTH, TAB_HEIGHT + SPACING + contentHeight)
+            var left = x
+            val tabs = Tabs.entries.map { tab -> left.also { left += tab.width } }
+            val headerHeight = PADDING + SORT + PADDING + SEPARATOR
+            val row = x + (WIDTH - SORT - GAP - SEARCH) / 2
+            val list = Rect(x + (WIDTH - LIST_WIDTH) / 2, tab + headerHeight, LIST_WIDTH, maxOf(0, contentHeight - headerHeight))
+            return Layout(
+                content,
+                Rect(x - BORDER, y - BORDER, WIDTH + 2 * BORDER, content.height + 2 * BORDER + 1),
+                Rect(x, y, WIDTH, TAB_HEIGHT),
+                tabs,
+                Rect(x, tab, WIDTH, headerHeight),
+                Rect(row, tab + PADDING, SORT, SORT),
+                Rect(row + SORT + GAP, tab + PADDING, SEARCH, SORT),
+                list,
+            )
+        }
 
         fun title(session: PlaySession): ChatComponent {
             val name = session.account.sessions.entries.firstOrNull { it.value === session }?.key?.name

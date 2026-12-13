@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 /** A button showing a centred sprite instead of a label, as the title and pause screen icon rows (statements 15 and 22). */
 class IconButtonElement(
     guiRenderer: GUIRenderer,
-    val sprite: String,
+    sprite: String,
     private val iconWidth: Int,
     private val iconHeight: Int,
     disabled: Boolean = false,
@@ -38,6 +38,11 @@ class IconButtonElement(
     onSubmit: () -> Unit,
 ) : ButtonElement(guiRenderer, "", disabled, onSubmit) {
     private var popper: TextPopper? = null
+    var sprite = sprite
+        set(value) {
+            field = value
+            cacheUpToDate = false
+        }
 
     init {
         size = Vec2f(width, height)

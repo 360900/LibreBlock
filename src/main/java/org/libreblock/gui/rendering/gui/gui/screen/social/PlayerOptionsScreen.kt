@@ -36,7 +36,7 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     private val session = context.requireSession()
     private val social = session.social
     private val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-    private val mute = ButtonElement(guiRenderer, "") { toggleMute() }
+    private val mute = ButtonElement(guiRenderer, text(if (social.manager.isMuted(entry.uuid)) "gui.player_options.unmute" else "gui.player_options.mute")) { toggleMute() }
 
     init {
         mute.tooltipNarration = { text(if (social.manager.isMuted(entry.uuid)) "gui.player_options.unmute.tooltip" else "gui.player_options.mute.tooltip").plain }
