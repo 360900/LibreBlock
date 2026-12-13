@@ -166,6 +166,8 @@ def zip_files(archive):
 
 
 def junk(name):
+    if name.startswith(("textures/", "models/")) and not re.fullmatch(r"[-a-z0-9_./]+", name):
+        return True
     return name.rsplit("/", 1)[-1] in JUNK_NAMES or name.endswith(JUNK_SUFFIXES)
 
 

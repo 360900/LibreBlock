@@ -84,11 +84,14 @@ class GeneratePackTest(unittest.TestCase):
             "assets/minecraft/textures/block/desktop.ini": b"ini",
             "assets/minecraft/textures/map/textures - Shortcut.lnk": b"lnk",
             "assets/minecraft/textures/block/lamp.xcf": b"xcf",
+            "assets/minecraft/textures/block/lamp (2).png": b"copy",
+            "assets/minecraft/models/block/Lamp.json": b"draft",
+            "assets/minecraft/models/block/lamp-2.json": b"model",
             "assets/minecraft/textures/block/lamp.png": b"png",
         })
         with pp, archive({}) as fid:
             merged = pack.merge({}, pp, fid, set(), set())
-        self.assertEqual(set(merged), {"textures/block/lamp.png"})
+        self.assertEqual(set(merged), {"textures/block/lamp.png", "models/block/lamp-2.json"})
 
     def test_branding_is_excluded_or_redrawn(self):
         excludes = pack.read_list(pack.EXCLUDE)

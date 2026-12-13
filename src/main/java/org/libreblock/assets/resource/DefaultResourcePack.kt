@@ -18,8 +18,8 @@ import java.nio.file.Path
 
 object DefaultResourcePack {
     internal const val URL = "https://github.com/360900/LibreBlock/releases/download/pack-1/libreblock-pack-1.zip"
-    internal const val SIZE = 20_916_151L
-    internal const val SHA512 = "49fc9507d2a02c974025f3dba1532bfacd012abbf27dbdc4fb646a84fcf5ad4e401671976de134d4bb9a2af89553661ad28b335966659325654739407fe72efa"
+    internal const val SIZE = 20_904_708L
+    internal const val SHA512 = "242afb2968022015ea196451df32bd9898993b345abbc6cc851a4e32bcd42839a6d8a2fec48f1c8f0718843dc194f9feaefb2e75c205b5aa4e632aa030be185f"
 
     private val download = ResourcePackDownload(SIZE, SHA512)
 
