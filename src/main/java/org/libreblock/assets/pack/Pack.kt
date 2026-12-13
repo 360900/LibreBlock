@@ -16,6 +16,7 @@ package org.libreblock.assets.pack
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
@@ -143,6 +144,13 @@ object PackSources {
     const val GAME_VERSION = "26.4"
 
     val VANILLA_METADATA = PackMetadata(PackText("resourcePack.vanilla.description"), FormatRange(PackFormat.GAME, PackFormat(PackFormat.GAME.major, PackFormat.OPEN)))
+
+    /** LibreBlock's own built-in packs, the folder `resourcepacks/` of the program's files (data/resource-packs rule 3); null when it is missing */
+    fun ownRoot(): Path? {
+        val uri = PackSources::class.java.getResource("/resourcepacks/$HIGH_CONTRAST/pack.mcmeta")?.toURI() ?: return null
+        if (uri.scheme == "jar") runCatching { FileSystems.newFileSystem(uri, emptyMap<String, Any>()) }
+        return Path.of(uri).parent.parent
+    }
 
     fun builtInTitle(id: String): Any = when (id) {
         PROGRAMMER_ART -> PackText("resourcePack.programmer_art.name")

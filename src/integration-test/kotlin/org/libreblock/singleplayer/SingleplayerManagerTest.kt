@@ -211,6 +211,22 @@ class SingleplayerManagerTest {
         assertFalse(alive(runtime.server!!.pid))
     }
 
+    fun `follows the saving notifications for the autosave indicator`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Saving"))
+        val runtime = TestRuntime { fake("--management", "--slow-save") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            assertFalse(manager.saving)
+            manager.save()
+            assertTrue(await { manager.saving })
+            assertTrue(await { !manager.saving })
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `uses the console without the api`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Console"))

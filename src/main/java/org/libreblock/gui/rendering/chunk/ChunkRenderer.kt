@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainUniforms
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
@@ -73,6 +74,8 @@ class ChunkRenderer(
     private val cutoutShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
     private val translucentShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
     private val textShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it, false) }
+    private val transparencyShaders = List(ImprovedTransparency.STAGES) { context.system.shader.create(libreblock("terrain")) { TerrainShader(it) } }
+    private val transparency = ImprovedTransparency(context, transparencyShaders)
     private val uniforms = TerrainUniforms(context.system)
     val world = session.world
 
@@ -94,25 +97,27 @@ class ChunkRenderer(
     private var sortIndex = 0
 
     private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
-        val base: (Int) -> Unit = { shader.sectionBase = it }
-        layers.register(layer, shader, {
-            val meshes = meshes
-            val time = System.currentTimeMillis()
-            val fade = profile.rendering.chunkFade
-            val units = context.textures.static.arrayIndices()
-            if (shader.sampling) {
-                val textures = context.environment.profiles.rendering.textures
-                shader.rgss = textures.filtering == TextureFiltering.RGSS
-                context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
-            }
-            uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
-            meshes.lock.locked {
-                val list = meshes.meshes[type.ordinal]
-                uniforms.sections(type, list, context.camera.offset.offset, time, fade)
-                uniforms.draw(type, list, base)
-            }
-            if (shader.sampling) context.system.terrainSampler(units, null)
-        }) { meshes.meshes[type.ordinal].isEmpty() }
+        layers.register(layer, shader, { drawMeshes(shader, type) }) { meshes.meshes[type.ordinal].isEmpty() }
+    }
+
+    /** Draws the meshes of [type], translucent terrain through the improved transparency pass while it is active (rendering/terrain rules 85 and 86) */
+    private fun drawMeshes(shader: TerrainShader, type: ChunkMeshTypes) {
+        val meshes = meshes
+        val time = System.currentTimeMillis()
+        val fade = profile.rendering.chunkFade
+        val units = context.textures.static.arrayIndices()
+        val textures = context.environment.profiles.rendering.textures
+        if (shader.sampling) context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
+        val draw: (TerrainShader) -> Unit = { stage ->
+            if (stage.sampling) stage.rgss = textures.filtering == TextureFiltering.RGSS
+            uniforms.terrain(stage, context.camera.matrix.viewProjectionMatrix)
+            uniforms.draw(type, meshes.meshes[type.ordinal]) { stage.sectionBase = it }
+        }
+        meshes.lock.locked {
+            uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
+            if (type == ChunkMeshTypes.TRANSLUCENT && transparency.active) transparency.draw(draw) else draw(shader)
+        }
+        if (shader.sampling) context.system.terrainSampler(units, null)
     }
 
     /** Visibility of the section of [position], see [ChunkFade] */
@@ -133,6 +138,11 @@ class ChunkRenderer(
         shader.load()
         for ((shader, type) in arrayOf(solidShader to ChunkMeshTypes.OPAQUE, cutoutShader to ChunkMeshTypes.CUTOUT, translucentShader to ChunkMeshTypes.TRANSLUCENT, textShader to ChunkMeshTypes.TEXT)) {
             shader.native.defines += layerDefines(type)
+            shader.load()
+        }
+        for ((stage, shader) in transparencyShaders.withIndex()) {
+            shader.native.defines += layerDefines(ChunkMeshTypes.TRANSLUCENT) + ImprovedTransparency.defines(stage)
+            shader.native.optionalUniforms = true
             shader.load()
         }
 
@@ -170,6 +180,7 @@ class ChunkRenderer(
         profile.biome.blending::algorithm.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         profile.sky.clouds::range.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         profile.fog::improved.observe(this) { world.biomes.clearTints(); sections.requestReset() }
+        context.environment.profiles.gui.hud::oit.observe(this) { world.biomes.clearTints(); sections.requestReset() }
         context.events.listen<ViewDistanceChangeEvent> { world.biomes.clearTints() }
         profile.performance::limitChunkTransferTime.observe(this) { this.limitChunkTransferTime = it }
     }
@@ -231,7 +242,9 @@ class ChunkRenderer(
         meshes = next
     }
 
+    /** Translucent sections are resorted only without improved transparency (rendering/terrain rule 80) */
     private fun resortTranslucent() {
+        if (transparency.enabled) return
         val position = context.camera.matrix.position
         val offset = context.camera.offset.offset
         val block = BlockPosition(floor(position.x).toInt() + offset.x, floor(position.y).toInt() + offset.y, floor(position.z).toInt() + offset.z)
@@ -291,6 +304,7 @@ class ChunkRenderer(
         meshes = VisibleMeshes()
         unloadingQueue.close()
         uniforms.unload()
+        transparency.unload()
     }
 
     private object CutoutLayer : RenderLayer {

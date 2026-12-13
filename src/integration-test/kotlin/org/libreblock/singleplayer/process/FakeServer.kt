@@ -47,7 +47,7 @@ object FakeServer {
             Files.writeString(Path.of("world/level.dat"), "fake level")
         }
 
-        val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject") }
+        val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject", "--slow-save" in options) }
 
         option(options, "--upgrade")?.let { upgrade(management, it == "fail") }
         if ("--datapack-failure" in options) {
@@ -117,7 +117,7 @@ object FakeServer {
         println("[00:00:01] [ServerMain/INFO]: Upgrade done for world \"world\"")
     }
 
-    private fun management(reject: Boolean): FakeManagement {
+    private fun management(reject: Boolean, slowSave: Boolean): FakeManagement {
         val properties = properties()
         val port = properties["management-server-port"]!!.toInt()
         println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
@@ -128,7 +128,16 @@ object FakeServer {
                 "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
                 "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
                 "minecraft:gamerules/update" -> answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
-                "minecraft:server/save" -> answer("true")
+                "minecraft:server/save" -> {
+                    answer("true")
+                    if (slowSave) {
+                        FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saving"}""")
+                        thread(isDaemon = true) {
+                            Thread.sleep(1000)
+                            FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/saved"}""")
+                        }
+                    }
+                }
                 "minecraft:server/stop" -> {
                     answer("true")
                     for (event in listOf("stopping", "saving", "saved")) FakeManagement.send(output, """{"jsonrpc":"2.0","method":"minecraft:notification/server/$event"}""")

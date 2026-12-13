@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.system.base
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
@@ -151,6 +152,9 @@ interface RenderSystem {
 
     /** A float table for shaders, null when the system has none. */
     fun createFloatTable(): FloatTable? = null
+
+    /** The targets of the improved transparency pass, null when the system has none. */
+    fun createTransparencyTargets(): TransparencyTargets? = null
 
     fun clear(vararg buffers: IntegratedBufferTypes)
 

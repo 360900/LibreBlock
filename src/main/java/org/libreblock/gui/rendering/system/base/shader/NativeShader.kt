@@ -29,6 +29,9 @@ interface NativeShader {
     val context: RenderContext
     val defines: MutableMap<String, Any>
 
+    /** Uniforms and uniform blocks this variant's compiler may drop are set only when present, without an error */
+    var optionalUniforms: Boolean
+
     fun load()
     fun unload()
 

@@ -17,7 +17,7 @@ import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
-/** The ten standard breaking stage textures; improved transparency (with its OIT stage textures) does not exist in this client. */
+/** The ten standard breaking stage textures; improved transparency covers translucent terrain only, so its OIT stage textures are not used. */
 class BreakAnimation(
     val frames: Array<Texture>,
 ) {

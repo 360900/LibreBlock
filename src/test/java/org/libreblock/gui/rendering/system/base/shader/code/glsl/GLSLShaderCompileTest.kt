@@ -26,6 +26,7 @@ import org.libreblock.assets.file.ResourcesAssetsUtil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.lwjgl.system.MemoryUtil
@@ -172,6 +173,16 @@ class GLSLShaderCompileTest {
                 val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.$stage")
                 compile(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type))?.let { fail("$file ($type) does not compile:\n$it") }
             }
+        }
+    }
+
+    @TestFactory
+    fun `terrain shader compiles for every improved transparency stage`(): List<DynamicTest> = (0 until ImprovedTransparency.STAGES).map { stage ->
+        DynamicTest.dynamicTest("stage ${stage + 1}") {
+            val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+            val defines = ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT) + ImprovedTransparency.defines(stage)
+            compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
+            assertTrue(uninitializedReads(preprocess(file, assets[file].readAsString(), defines)).isEmpty())
         }
     }
 

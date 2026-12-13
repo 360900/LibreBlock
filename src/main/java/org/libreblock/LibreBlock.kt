@@ -32,11 +32,13 @@ import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.profile.profiles.eros.ErosProfileManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
@@ -184,6 +186,7 @@ object LibreBlock {
             // Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Pre booting..." }
         }
         preBoot(args)
+        PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
 
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Booting..." }
         boot()

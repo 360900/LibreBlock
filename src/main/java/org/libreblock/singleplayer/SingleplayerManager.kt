@@ -125,6 +125,11 @@ class SingleplayerManager(
     @Volatile
     private var stopping = false
 
+    /** The hosted server is saving the world, from its `server/saving` to its `server/saved` notification (spec ui/hud statement 69). */
+    @Volatile
+    var saving = false
+        private set
+
     /** The bonus chest waits for the player: the server keeps no chunk at the spawn loaded before (spec ui/world-create statement 81). */
     @Volatile
     private var bonusChest = false
@@ -368,6 +373,11 @@ class SingleplayerManager(
 
     /** Statement 53: a joining guest gets its level first, then starts in the default game mode while forced, published and not hardcore. */
     private fun notification(notification: ManagementMessage.Notification) {
+        when (Notification[notification.name]) {
+            Notification.SERVER_SAVING -> saving = true
+            Notification.SERVER_SAVED -> saving = false
+            else -> Unit
+        }
         if (Notification[notification.name] != Notification.PLAYERS_JOINED) return
         val player = notification.params?.let { ServerManagement.decode(it, ManagedPlayer::class.java) } ?: return
         if (player.id == hostId) return
@@ -574,6 +584,7 @@ class SingleplayerManager(
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
         val server = runtime.server(directory, config, installed)
         this.server = server
+        saving = false
         server.listen(::notification)
         server.upgrades { upgrade = it }
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")

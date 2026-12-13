@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.effects.EffectsElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.HotbarElement
 import org.libreblock.gui.rendering.gui.hud.elements.hotbar.NowPlayingElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.CrosshairHUDElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.SavingIndicatorElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.SleepOverlayElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugChartsElement
@@ -164,7 +165,7 @@ class HUDManager(
 
 
     companion object {
-        private val UNHIDDEN = setOf(SleepOverlayElement.identifier)
+        private val UNHIDDEN = setOf(SleepOverlayElement.identifier, SavingIndicatorElement.identifier)
         private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
         val ATLASES = listOf(
             minecraft("hud/hud"),
@@ -191,6 +192,7 @@ class HUDManager(
             ChatElement,
             TabListElement,
             SoundCaptionsElement,
+            SavingIndicatorElement,
             DebugHUDElement,
             DebugChartsElement,
             ToastsElement,

@@ -31,6 +31,7 @@ class DummyNativeShader(
     var unloads = 0
         private set
     override val defines: MutableMap<String, Any> = mutableMapOf()
+    override var optionalUniforms = false
     val samplers: MutableMap<String, Int> = mutableMapOf()
 
     override fun load() {

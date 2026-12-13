@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
 import org.libreblock.gui.rendering.system.opengl.query.OpenGlQuery
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
+import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureManager
 import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
@@ -304,6 +305,8 @@ class OpenGlRenderSystem(
     }
 
     override fun createFloatTable() = OpenGlFloatTable(this)
+
+    override fun createTransparencyTargets() = OpenGlTransparencyTargets(this)
 
     private val arena = OpenGlTexelArena(this)
 

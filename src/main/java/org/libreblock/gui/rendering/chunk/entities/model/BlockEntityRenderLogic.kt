@@ -262,7 +262,8 @@ object BlockEntityRenderLogic {
 
     fun offlineId(name: String): java.util.UUID = java.util.UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
 
-    private fun profileId(value: Any?): java.util.UUID? {
+    /** A profile id given as UUID, four ints or text; null otherwise. */
+    fun profileId(value: Any?): java.util.UUID? {
         val ints = when (value) {
             is java.util.UUID -> return value
             is IntArray -> value.toList()

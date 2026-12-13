@@ -13,8 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.entities.renderer.skull
 
-import org.libreblock.data.entities.entities.player.properties.PlayerProperties
-import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -28,7 +27,7 @@ import kotlin.time.Duration.Companion.minutes
 object ProfileSkins {
     private val cache = ExpiringCache<Any, CompletableFuture<PlayerSkin?>?>(5.minutes)
 
-    /** The texture a profile's player head draws once loaded: its `texture` override, else its skin (unsigned textures accepted); null when it has neither or it is still loading. */
+    /** The texture a profile's player head draws once loaded: its `texture` override, else the skin of its resolved profile (unsigned textures accepted); null while loading. */
     fun resolve(context: RenderContext, profile: Any?): DynamicTexture? {
         BlockEntityRenderLogic.profileOverride(profile)?.let { file ->
             val path = ResourceLocation.of(file)
@@ -39,9 +38,17 @@ object ProfileSkins {
     }
 
     private fun lookup(context: RenderContext, profile: Any): CompletableFuture<PlayerSkin?>? {
-        val properties = (profile as? Map<*, *>)?.get("properties") as? List<*> ?: return null
-        val property = properties.firstOrNull { (it as? Map<*, *>)?.get("name") == PlayerProperties.TEXTURE_PROPERTIES } as? Map<*, *> ?: return null
-        val textures = runCatching { PlayerTextures.of(property["value"].toString(), property["signature"]?.toString()) }.getOrNull()?.takeIf { it.skin != null } ?: return null
-        return context.textures.skins.lookup(BlockEntityRenderLogic.profileUuid(profile), textures)
+        val resolvable = profile(profile) ?: return null
+        return context.textures.skins.lookup(resolvable, context.session?.tabList)
+    }
+
+    /** The resolvable profile of a head: a name, or a profile with name, id and properties; dynamic with no properties and exactly one of name or id (rendering/skins-capes statement 13). */
+    fun profile(profile: Any): ResolvableProfile? {
+        if (profile is String) return ResolvableProfile(null, profile, emptyList(), dynamic = true)
+        if (profile !is Map<*, *>) return null
+        val uuid = BlockEntityRenderLogic.profileId(profile["id"] ?: profile["uuid"])
+        val name = profile["name"] as? String
+        val properties = (profile["properties"] as? List<*>)?.mapNotNull { property -> (property as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } } ?: emptyList()
+        return ResolvableProfile(uuid, name, properties, dynamic = profile["complete"] != true && properties.isEmpty() && (uuid == null) != (name == null))
     }
 }

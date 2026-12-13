@@ -1,0 +1,88 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.chunk.transparency
+
+import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.system.base.PolygonModes
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** rendering/terrain rules 87 and 94 to 100, rendering/shaders-core test vectors of the OIT stages. */
+class ImprovedTransparencyTest {
+
+    private fun assertVec(expected: Vec4f, actual: Vec4f?) {
+        actual!!
+        for ((e, a) in listOf(expected.x to actual.x, expected.y to actual.y, expected.z to actual.z, expected.w to actual.w)) assertEquals(e, a, 1.0e-5f)
+    }
+
+    @Test
+    fun `active only with the option on and wireframe terrain off`() {
+        assertTrue(ImprovedTransparency.active(true, PolygonModes.FILL))
+        assertFalse(ImprovedTransparency.active(true, PolygonModes.LINE))
+        assertFalse(ImprovedTransparency.active(false, PolygonModes.FILL))
+    }
+
+    @Test
+    fun `linear depth from device depth in both depth ranges`() {
+        for (zeroToOne in listOf(true, false)) {
+            val depth = ImprovedTransparency.depthTerms(0.05f, 512.0f, zeroToOne)
+            assertEquals(0.05f, ImprovedTransparency.linear(1.0f, depth), 1.0e-4f)
+            assertEquals(512.0f, ImprovedTransparency.linear(0.0f, depth), 0.5f)
+        }
+    }
+
+    @Test
+    fun `depth normalization in one and two zones`() {
+        assertEquals(0.5f, ImprovedTransparency.normalized(10.0f, 5.0f, 15.0f), 1.0e-6f)
+        assertEquals(0.375f, ImprovedTransparency.normalized(7.0f, 2.0f, 42.0f), 1.0e-6f)
+        assertEquals(0.875f, ImprovedTransparency.normalized(27.0f, 2.0f, 42.0f), 1.0e-6f)
+    }
+
+    @Test
+    fun `transmittance bins and the absorbance clamp`() {
+        val bins = ImprovedTransparency.bins(0.5f, 0.5f)
+        for (index in 0..2) assertEquals(0.0f, bins[index])
+        assertEquals(0.346574f, bins[3], 1.0e-5f)
+        for (index in 4..7) assertEquals(0.693147f, bins[index], 1.0e-5f)
+        assertEquals(4.0f, ImprovedTransparency.absorbance(1.0f))
+    }
+
+    @Test
+    fun `composite of a covered pixel and of an additive-only pixel`() {
+        assertVec(Vec4f(0.6f, 0.4f, 0.2f, 1.0f), ImprovedTransparency.composite(4.0f, Vec4f(0.3f, 0.2f, 0.1f, 0.5f)))
+        assertVec(Vec4f(0.4f, 0.2f, 0.0f, 0.0f), ImprovedTransparency.composite(0.0f, Vec4f(0.4f, 0.2f, 0.0f, 0.0f)))
+        assertNull(ImprovedTransparency.composite(0.0f, Vec4f(0.0f, 0.0f, 0.0f, 0.0f)))
+    }
+
+    @Test
+    fun `a single translucent fragment composites like alpha blending`() {
+        val bins = ImprovedTransparency.bins(0.5f, 0.0f)
+        val transmittance = ImprovedTransparency.transmittance(bins, ImprovedTransparency.absorbance(0.5f), 0.0f)
+        assertEquals(1.0f, transmittance, 1.0e-5f)
+        val accumulated = Vec4f(0.8f * 0.5f * transmittance, 0.4f * 0.5f * transmittance, 0.2f * 0.5f * transmittance, 0.5f * transmittance)
+        assertVec(Vec4f(0.4f, 0.2f, 0.1f, 0.5f), ImprovedTransparency.composite(bins[7], accumulated))
+    }
+
+    @Test
+    fun `a fragment behind another is dimmed by its transmittance`() {
+        val front = ImprovedTransparency.bins(0.5f, 0.0f)
+        val back = ImprovedTransparency.bins(0.5f, 1.0f)
+        val sum = FloatArray(8) { front[it] + back[it] }
+        assertEquals(0.5f, ImprovedTransparency.transmittance(sum, ImprovedTransparency.absorbance(0.5f), 1.0f), 1.0e-4f)
+        assertEquals(1.0f, ImprovedTransparency.transmittance(sum, ImprovedTransparency.absorbance(0.5f), 0.0f), 1.0e-4f)
+    }
+}

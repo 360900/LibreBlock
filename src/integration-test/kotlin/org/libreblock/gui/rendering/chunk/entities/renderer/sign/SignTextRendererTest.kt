@@ -56,4 +56,15 @@ class SignTextRendererTest {
         assertEquals(SignTextRenderer.meshKey(key, false), SignTextRenderer.meshKey(listOf(plain, 1), false))
         assertNotEquals(SignTextRenderer.meshKey(key, true), SignTextRenderer.meshKey(key, true))
     }
+
+    fun `only the lines with obfuscated text are rebuilt every frame`() {
+        val dynamic = booleanArrayOf(false, true, false, false)
+        val frame = SignTextRenderer.lineKeys(listOf("sign", 1), dynamic)
+        val next = SignTextRenderer.lineKeys(listOf("sign", 1), dynamic)
+        assertEquals(frame.size, 4)
+        for (index in listOf(0, 2, 3)) assertEquals(next[index], frame[index])
+        assertNotEquals(next[1], frame[1])
+        assertNotEquals(frame[0], frame[2])
+        assertNotEquals(SignTextRenderer.lineKeys(listOf("sign", 2), dynamic)[0], frame[0])
+    }
 }

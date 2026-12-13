@@ -50,6 +50,7 @@ class OpenGlNativeShader(
     override var loaded: Boolean = false
         private set
     override val defines: MutableMap<String, Any> = mutableMapOf()
+    override var optionalUniforms = false
     private var handler = -1
     private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap<String>().apply { defaultReturnValue(UNKNOWN) }
 
@@ -137,7 +138,7 @@ class OpenGlNativeShader(
     private fun getUniformLocation(uniform: String): Int {
         uniformLocations.getInt(uniform).let { if (it != UNKNOWN) return it }
         val location = gl { glGetUniformLocation(handler, uniform) }
-        if (location < 0) {
+        if (location < 0 && !optionalUniforms) {
             val error = "No uniform named $uniform in $this, maybe you use something that has been optimized out? Check your shader code!"
             if (!context.profile.advanced.allowUniformErrors) {
                 throw IllegalArgumentException(error)
@@ -197,11 +198,12 @@ class OpenGlNativeShader(
         var location = uniformLocations.getInt(uniform)
         if (location == UNKNOWN) {
             location = gl { glGetUniformBlockIndex(handler, uniform) }
-            if (location < 0) {
+            if (location < 0 && !optionalUniforms) {
                 throw IllegalArgumentException("No uniform buffer called $uniform")
             }
             uniformLocations.put(uniform, location)
         }
+        if (location < 0) return
         gl { glUniformBlockBinding(handler, location, buffer.bindingIndex) }
     }
 
