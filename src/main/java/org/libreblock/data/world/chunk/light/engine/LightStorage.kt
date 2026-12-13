@@ -16,26 +16,25 @@ package org.libreblock.data.world.chunk.light.engine
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.ALL
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.entry
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.except
-import java.util.concurrent.ConcurrentHashMap
 
 /** Storage and propagation of one light kind, spec `light/engine` sections 2 to 4, 9 and 12. */
 abstract class LightStorage(protected val engine: LightEngine) {
-    val layers = HashMap<Long, LightLayer>()
-    val pending = HashMap<Long, LightLayer>()
-    private val removing = HashSet<Long>()
-    private val nonEmpty = HashSet<Long>()
-    private val counts = HashMap<Long, Int>()
+    val layers = LongMap<LightLayer>()
+    val pending = LongMap<LightLayer>()
+    private val removing = LongSet()
+    private val nonEmpty = LongSet()
+    private val counts = LongMap<Int>()
     private var changed = false
-    private val written = HashSet<Long>()
-    private val marks = HashSet<Long>()
+    private val written = LongSet()
+    private var marks = LongSet()
     private val checks = CheckSet()
     val darkening = LightQueue()
     val brightening = LightQueue()
 
-    val published = ConcurrentHashMap<Long, LightLayer>()
+    val published = ConcurrentLongMap<LightLayer>()
 
     /** Sections marked for re-mesh at the last publish. */
-    var issued: Set<Long> = emptySet()
+    var issued = LongSet()
         private set
 
     private var cachedKey = Long.MIN_VALUE
@@ -47,7 +46,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
         written.clear(); marks.clear(); checks.clear()
         darkening.clear(); brightening.clear()
         published.clear()
-        issued = emptySet()
+        issued.clear()
         invalidate()
     }
 
@@ -126,7 +125,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
     protected open fun brightened(fx: Int, fy: Int, fz: Int, tx: Int, ty: Int, tz: Int, direction: Int, level: Int) = Unit
 
     /** One run, 2.2; returns the sections to re-mesh. */
-    fun run(): Set<Long> {
+    fun run(): LongSet {
         runChecks()
         while (!darkening.empty) {
             val position = darkening.position
@@ -152,7 +151,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
 
     /** Apply step, section 4. */
     private fun apply() {
-        for (key in removing) {
+        removing.forEach { key ->
             layers.remove(key)
             pending.remove(key)
             written += key
@@ -160,28 +159,28 @@ abstract class LightStorage(protected val engine: LightEngine) {
         }
         removing.clear()
         onRemovals()
-        val iterator = pending.iterator()
-        while (iterator.hasNext()) {
-            val (key, layer) = iterator.next()
+        for (key in pending.keys) {
             val current = layers[key] ?: continue
+            val layer = pending.remove(key)!!
             if (current !== layer) {
                 layers[key] = layer
                 written += key
             }
-            iterator.remove()
         }
         invalidate()
         changed = false
     }
 
-    private fun publish(): Set<Long> {
-        for (key in written) {
+    private fun publish(): LongSet {
+        written.forEach { key ->
             val layer = layers[key]
             if (layer == null) published.remove(key) else published[key] = layer.copy()
         }
         written.clear()
         onPublish()
-        issued = if (marks.isEmpty()) emptySet() else HashSet(marks)
+        val previous = issued
+        issued = marks
+        marks = previous
         marks.clear()
         return issued
     }

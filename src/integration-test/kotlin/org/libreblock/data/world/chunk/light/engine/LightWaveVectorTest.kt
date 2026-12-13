@@ -198,20 +198,20 @@ class LightWaveVectorTest {
 
         block.write(8, 8, 8, 3)
         world.light.run()
-        assertEquals(block.issued, setOf(key(0, 0, 0)))
+        assertEquals(block.issued.toSet(), setOf(key(0, 0, 0)))
 
         block.write(0, 8, 8, 3)
         world.light.run()
-        assertEquals(block.issued, setOf(key(-1, 0, 0), key(0, 0, 0)))
+        assertEquals(block.issued.toSet(), setOf(key(-1, 0, 0), key(0, 0, 0)))
 
         block.write(16, 64, 31, 3)
         world.light.run()
-        assertEquals(block.issued, HashSet<Long>().apply { for (x in 0..1) for (y in 3..4) for (z in 1..2) add(key(x, y, z)) })
+        assertEquals(block.issued.toSet(), HashSet<Long>().apply { for (x in 0..1) for (y in 3..4) for (z in 1..2) add(key(x, y, z)) })
 
         block.write(8, 8, 8, 3)
         block.write(8, 8, 8, 4)
         block.write(9, 8, 8, 4)
         world.light.run()
-        assertEquals(block.issued, setOf(key(0, 0, 0)))
+        assertEquals(block.issued.toSet(), setOf(key(0, 0, 0)))
     }
 }

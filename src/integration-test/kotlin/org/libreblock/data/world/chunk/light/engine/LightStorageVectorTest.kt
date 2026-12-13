@@ -43,7 +43,7 @@ class LightStorageVectorTest {
         world.light.run()
         for (storage in listOf(world.light.block, world.light.sky)) {
             assertEquals(stored(storage), cube(-1..1, 4..6, -1..1))
-            assertEquals(storage.issued, cube(-2..2, 3..7, -2..2))
+            assertEquals(storage.issued.toSet(), cube(-2..2, 3..7, -2..2))
         }
     }
 
@@ -59,6 +59,43 @@ class LightStorageVectorTest {
             assertTrue(storage.issued.isEmpty())
         }
         assertEquals(world.light.sky(0, 80, 0), 15)
+    }
+
+    /** Sections far from the origin over many columns, whose keys share hash buckets under [Long.hashCode]. */
+    fun `a large far region stores, publishes and removes like one section`() {
+        val world = world()
+        val sources = ArrayList<Triple<Int, Int, Int>>()
+        for (x in 1240..1260) for (z in -947..-927) sources += Triple(x, 2 + ((x xor z) and 3), z)
+        for ((x, y, z) in sources) world.light.setEmpty(x, y, z, false)
+        world.light.run()
+        val stored = HashSet<Long>()
+        val marked = HashSet<Long>()
+        val tops = HashMap<Long, Int>()
+        for ((x, y, z) in sources) {
+            stored += cube(x - 1..x + 1, y - 1..y + 1, z - 1..z + 1)
+            marked += cube(x - 2..x + 2, y - 2..y + 2, z - 2..z + 2)
+            for (cx in x - 1..x + 1) for (cz in z - 1..z + 1) tops.merge(column(cx, cz), y + 2, ::maxOf)
+        }
+        for (storage in listOf(world.light.block, world.light.sky)) {
+            assertEquals(stored(storage), stored)
+            assertEquals(storage.issued.toSet(), marked)
+            assertEquals(storage.published.size, stored.size)
+            for (key in stored) assertTrue(key in storage.published)
+        }
+        val sky = world.light.sky
+        assertEquals(sky.tops.keys.associateWith { sky.tops[it] }, tops)
+        assertEquals(sky.publishedTops.size, tops.size)
+        for ((column, top) in tops) assertEquals(sky.publishedTops[column], top)
+
+        for ((x, y, z) in sources) world.light.setEmpty(x, y, z, true)
+        world.light.run()
+        for (storage in listOf(world.light.block, world.light.sky)) {
+            assertTrue(storage.layers.isEmpty())
+            assertTrue(storage.issued.isEmpty())
+            assertTrue(storage.published.isEmpty())
+        }
+        assertTrue(sky.tops.isEmpty())
+        assertTrue(sky.publishedTops.isEmpty())
     }
 
     fun `neighbour counts`() {
@@ -84,7 +121,7 @@ class LightStorageVectorTest {
         val world = world()
         world.light.setEmpty(0, 5, 0, false)
         world.light.run()
-        val layers = HashMap(world.light.block.layers)
+        val layers = world.light.block.layers.keys.associateWith { world.light.block.layers[it] }
         world.light.setEmpty(0, 5, 0, true)
         world.light.setEmpty(0, 5, 0, false)
         world.light.run()

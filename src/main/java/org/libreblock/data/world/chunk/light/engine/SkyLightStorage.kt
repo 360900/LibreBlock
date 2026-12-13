@@ -17,14 +17,13 @@ import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.ALL
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.UP
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.entry
 import org.libreblock.data.world.chunk.light.engine.LightQueue.Companion.except
-import java.util.concurrent.ConcurrentHashMap
 
 /** Sky light, spec `light/engine` sections 3.4.2, 4.2, 5, 6.3 and 11. */
 class SkyLightStorage(engine: LightEngine) : LightStorage(engine) {
-    val tops = HashMap<Long, Int>()
-    val publishedTops = ConcurrentHashMap<Long, Int>()
-    private val changedTops = HashSet<Long>()
-    private val removedTops = HashSet<Long>()
+    val tops = LongMap<Int>()
+    val publishedTops = ConcurrentLongMap<Int>()
+    private val changedTops = LongSet()
+    private val removedTops = LongSet()
     var lowest = Int.MAX_VALUE
         private set
 
@@ -57,10 +56,10 @@ class SkyLightStorage(engine: LightEngine) : LightStorage(engine) {
     }
 
     override fun onRemovals() {
-        for (column in removedTops) {
+        removedTops.forEach { column ->
             val sx = (column shr 32).toInt()
             val sz = column.toInt()
-            val top = tops.remove(column) ?: continue
+            val top = tops.remove(column) ?: return@forEach
             for (y in top - 1 downTo lowest) {
                 if (key(sx, y, sz) !in layers) continue
                 tops[column] = y + 1
@@ -72,7 +71,7 @@ class SkyLightStorage(engine: LightEngine) : LightStorage(engine) {
     }
 
     override fun onPublish() {
-        for (column in changedTops) {
+        changedTops.forEach { column ->
             val top = tops[column]
             if (top == null) publishedTops.remove(column) else publishedTops[column] = top
         }

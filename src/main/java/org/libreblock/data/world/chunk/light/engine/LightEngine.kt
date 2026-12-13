@@ -26,11 +26,10 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.data.world.positions.SectionPosition
-import java.util.concurrent.ConcurrentHashMap
 
 /** The client light engine, spec `light/engine`: a block light and, with sky light, a sky light storage. */
 class LightEngine(val world: World) {
-    private val lit: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    private val lit = ConcurrentLongMap<Unit>()
     val block = BlockLightStorage(this)
     val sky = SkyLightStorage(this)
     val hasSky get() = world.dimension.hasSkyLight()
@@ -40,6 +39,7 @@ class LightEngine(val world: World) {
     var revision = 0
         private set
 
+    private val marks = LongSet()
     private var cachedColumn = Long.MIN_VALUE
     private var cachedChunk: Chunk? = null
 
@@ -68,10 +68,10 @@ class LightEngine(val world: World) {
     fun setLit(position: ChunkPosition, enabled: Boolean) {
         val column = column(position.x, position.z)
         if (!enabled) {
-            lit -= column
+            lit.remove(column)
             return
         }
-        lit += column
+        lit[column] = Unit
         if (!hasSky) return
         val highest = world.chunks[position]?.light?.sources?.highest() ?: Int.MIN_VALUE
         sky.fill(position.x, position.z, highest)
@@ -103,22 +103,25 @@ class LightEngine(val world: World) {
 
     /** Runs the block engine, then the sky engine, to completion and issues their re-mesh marks, 2.1. */
     fun run() {
-        val marks = synchronized(this) {
+        val sections = synchronized(this) {
             cachedColumn = Long.MIN_VALUE
-            val marks = HashSet(block.run())
-            if (hasSky) marks += sky.run()
+            marks.addAll(block.run())
+            if (hasSky) marks.addAll(sky.run())
             cachedChunk = null
             cachedColumn = Long.MIN_VALUE
             revision++
-            marks
+            val sections = ArrayList<SectionPosition>(marks.size)
+            marks.forEach { sections += SectionPosition(LightStorage.x(it), LightStorage.y(it), LightStorage.z(it)) }
+            marks.clear()
+            sections
         }
-        remesh(marks)
+        remesh(sections)
     }
 
     /** Each gathered section once, sections with no chunk included, 12.3. */
-    private fun remesh(marks: Set<Long>) {
-        if (marks.isEmpty()) return
-        world.session.events.fire(SectionMarkEvent(world.session, marks.map { SectionPosition(LightStorage.x(it), LightStorage.y(it), LightStorage.z(it)) }))
+    private fun remesh(sections: List<SectionPosition>) {
+        if (sections.isEmpty()) return
+        world.session.events.fire(SectionMarkEvent(world.session, sections))
     }
 
     private fun chunk(sx: Int, sz: Int): Chunk? {
