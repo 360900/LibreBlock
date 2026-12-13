@@ -58,9 +58,9 @@ interface IntegratedFramebuffer : Drawable {
         framebuffer.init()
     }
 
-    fun bind() {
+    fun bind(mode: PolygonModes = polygonMode) {
         context.system.framebuffer = framebuffer
-        context.system.polygonMode = polygonMode
+        context.system.polygonMode = mode
     }
 
     override fun draw() {
@@ -69,6 +69,7 @@ interface IntegratedFramebuffer : Drawable {
     }
 
     fun composite() {
+        context.system.polygonMode = PolygonModes.FILL
         context.system.reset(
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,

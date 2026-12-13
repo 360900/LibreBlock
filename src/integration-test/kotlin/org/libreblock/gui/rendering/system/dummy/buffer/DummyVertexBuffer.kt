@@ -16,10 +16,12 @@ package org.libreblock.gui.rendering.system.dummy.buffer
 import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import java.nio.FloatBuffer
 
 class DummyVertexBuffer(
+    private val system: DummyRenderSystem,
     override val struct: MeshStruct,
     data: FloatBuffer? = null,
 ) : VertexBuffer {
@@ -38,9 +40,11 @@ class DummyVertexBuffer(
     override val vertices: Int = 0
     override val primitive: PrimitiveTypes = PrimitiveTypes.QUAD
 
-    override fun draw() = Unit
+    override fun draw() = draw(0, vertices)
 
-    override fun draw(first: Int, count: Int) = Unit
+    override fun draw(first: Int, count: Int) {
+        system.onDraw?.invoke(this)
+    }
 
     override fun drop() = Unit
 }

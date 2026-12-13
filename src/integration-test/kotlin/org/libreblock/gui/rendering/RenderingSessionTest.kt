@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
+import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -29,6 +31,61 @@ import java.lang.reflect.Proxy
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
+
+    /** rendering/shaders-core 25: only geometry uses wireframe. Screen effects, the HUD and the menu backdrop must cover their targets (rendering/post-effects 33–34). */
+    fun `wireframe survives presentation without outlining the screen quads`() {
+        val context = RenderTestUtil.context
+        assertTrue(context.rendering.runOnRenderThread {
+            val system = context.system as DummyRenderSystem
+            val buffers = context.framebuffer
+            val world = buffers.world
+            val hud = context.environment.profiles.gui.hud
+            val oldMode = world.polygonMode
+            val oldOption = hud.oit
+            val draws = mutableSetOf<String>()
+
+            fun frame(mode: PolygonModes, blur: Boolean = false) {
+                world.polygonMode = mode
+                repeat(2) {
+                    draws.clear()
+                    world.bind()
+                    assertEquals(system.polygonMode, mode)
+                    buffers.gui.bind()
+                    buffers.overWorld = {
+                        assertEquals(system.polygonMode, PolygonModes.FILL)
+                        draws += "crosshair"
+                    }
+                    if (blur) buffers.blurMenu()
+                    buffers.draw()
+                    assertEquals(draws, setOf("world", "crosshair", "gui"))
+                    // rendering/terrain 87, rendering/post-effects 36: presentation must not change the transparency path.
+                    assertEquals(context.transparency.enabled, hud.oit && mode == PolygonModes.FILL)
+                }
+            }
+
+            system.onDraw = { buffer ->
+                assertEquals(system.polygonMode, PolygonModes.FILL, "screen draw: ${buffer.struct}")
+                when (buffer) {
+                    world.mesh.buffer -> draws += "world"
+                    buffers.gui.mesh.buffer -> draws += "gui"
+                }
+            }
+            try {
+                for (option in listOf(false, true)) {
+                    hud.oit = option
+                    frame(PolygonModes.FILL)
+                    frame(PolygonModes.LINE)
+                    frame(PolygonModes.LINE, blur = true)
+                    frame(PolygonModes.LINE)
+                    frame(PolygonModes.FILL)
+                }
+            } finally {
+                system.onDraw = null
+                world.polygonMode = oldMode
+                hud.oit = oldOption
+            }
+        })
+    }
 
     fun `detaching unloads every play shader once and attaching again works`() {
         val rendering = RenderTestUtil.rendering

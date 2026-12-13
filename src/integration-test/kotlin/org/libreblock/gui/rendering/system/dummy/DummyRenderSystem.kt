@@ -84,8 +84,10 @@ class DummyRenderSystem(
         TODO("Not yet implemented")
     }
 
+    var onDraw: ((VertexBuffer) -> Unit)? = null
+
     override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
-        return DummyVertexBuffer(struct, data)
+        return DummyVertexBuffer(this, struct, data)
     }
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer {

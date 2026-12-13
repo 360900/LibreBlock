@@ -82,7 +82,7 @@ class WorldFramebuffer(
         if (finished) return
         finished = true
         context.framebuffer.post.underlaySky(framebuffer)
-        bind()
+        bind(PolygonModes.FILL) // Screen effects draw into the world target, even when its geometry is wireframe.
         context.framebuffer.post.screenEffects { overlay.draw() }
         context.framebuffer.post.drawWorld(framebuffer)
         shader.use()
