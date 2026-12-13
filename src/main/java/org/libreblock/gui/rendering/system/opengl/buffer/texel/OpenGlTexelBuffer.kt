@@ -21,7 +21,7 @@ import org.libreblock.gui.rendering.system.opengl.buffer.OpenGlGpuBuffer
 import org.libreblock.util.collections.MemoryOptions
 import org.lwjgl.opengl.GL11.glBindTexture
 import org.lwjgl.opengl.GL11.glDeleteTextures
-import org.lwjgl.opengl.GL15.GL_STATIC_DRAW
+import org.lwjgl.opengl.GL15.GL_DYNAMIC_DRAW
 import org.lwjgl.opengl.GL15.glBufferData
 import org.lwjgl.opengl.GL15C
 import org.lwjgl.opengl.GL30.GL_RGBA32UI
@@ -49,7 +49,7 @@ class OpenGlTexelBuffer(
     }
 
     override fun initialUpload() {
-        if (data.isDirect) gl { GL15C.nglBufferData(glType, data.limit().toLong() * Int.SIZE_BYTES, memAddress0(data), GL_STATIC_DRAW) } else gl { glBufferData(glType, data.array().copyOf(data.limit()), GL_STATIC_DRAW) }
+        if (data.isDirect) gl { GL15C.nglBufferData(glType, data.limit().toLong() * Int.SIZE_BYTES, memAddress0(data), GL_DYNAMIC_DRAW) } else gl { glBufferData(glType, data.array().copyOf(data.limit()), GL_DYNAMIC_DRAW) }
         unsafeDrop()
     }
 

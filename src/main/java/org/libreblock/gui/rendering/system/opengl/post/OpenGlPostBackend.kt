@@ -24,6 +24,9 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.g
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.texture.OpenGlTextureAttachment
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.BufferUtils
 import org.lwjgl.opengl.GL33.*
 import java.nio.ByteBuffer
@@ -170,6 +173,8 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
             gl { glDeleteShader(shader) }
             throw PostShaderException("Can not compile $id: $log")
         }
+        val info = gl { glGetShaderInfoLog(shader) }.trim()
+        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Post shader $id compiled with messages:\n$info" }
         return shader
     }
 

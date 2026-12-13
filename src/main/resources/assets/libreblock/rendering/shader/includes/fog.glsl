@@ -75,11 +75,17 @@ vec3 fog_fade_background() {
     return fog_background(normalize(finFragmentPosition - uCameraPosition));
 }
 
+// mix(foutColor.rgb, target, factor) as x × (1 − a) + y × a in compound assignments: Mesa warns about an output a function reads before any assignment to it
+void fog_mix(vec3 target, float factor) {
+    foutColor.rgb *= 1.0f - factor;
+    foutColor.rgb += target * factor;
+}
+
 // one distance for both ramps, such as the eye-space depth 1 / gl_FragCoord.w
 void fog_set(float distance) {
     if ((uFogFlags & FOG_ENABLE) == 0u) return;
     float amount = max(fog_ramp(distance, uFogStart, uFogEnd), fog_ramp(distance, uFogRenderStart, uFogRenderEnd));
-    foutColor.rgb = mix(foutColor.rgb, uFogColor.rgb, amount * uFogColor.a);
+    fog_mix(uFogColor.rgb, amount * uFogColor.a);
 }
 
 void fog_set() {
@@ -94,5 +100,5 @@ void fog_set() {
         target = mix(uFogColor.rgb, fog_background(normalize(finFragmentPosition - uCameraPosition)), background);
     }
     #endif
-    foutColor.rgb = mix(foutColor.rgb, target, amount * uFogColor.a);
+    fog_mix(target, amount * uFogColor.a);
 }

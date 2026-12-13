@@ -22,11 +22,6 @@ void discard_if_0(float value) {
     #endif
 }
 
-void discard_alpha() {
-    #ifndef DISABLE_ALPHA_DISCARD
-    if (foutColor.a <= 0.0f) {
-        discard;
-    }
-    #endif
-}
+// a macro, so foutColor is read where the shader has written it: Mesa warns about an output a function reads before any assignment to it
+#define discard_alpha() discard_if_0(foutColor.a)
 #endif

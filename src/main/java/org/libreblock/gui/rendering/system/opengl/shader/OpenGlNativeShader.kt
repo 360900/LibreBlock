@@ -78,6 +78,8 @@ class OpenGlNativeShader(
         if (gl { glGetShaderi(program, GL_COMPILE_STATUS) } == GL_FALSE) {
             throw ShaderLoadingException("Can not load shader: $file:\n" + gl { glGetShaderInfoLog(program) }, glsl)
         }
+        val info = gl { glGetShaderInfoLog(program) }.trim()
+        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Shader $file compiled with messages:\n$info" }
 
         return program
     }
@@ -108,11 +110,11 @@ class OpenGlNativeShader(
 
         gl { glLinkProgram(handler) }
 
-        gl { glValidateProgram(handler) }
-
+        val info = gl { glGetProgramInfoLog(handler) }.trim()
         if (gl { glGetProgrami(handler, GL_LINK_STATUS) } == GL_FALSE) {
-            throw ShaderLinkingException("Can not link shaders: $vertex with $geometry with ${fragment}: \n ${glGetProgramInfoLog(handler)}")
+            throw ShaderLinkingException("Can not link shaders: $vertex with $geometry with ${fragment}: \n $info")
         }
+        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Shaders $vertex with $geometry with $fragment linked with messages:\n$info" }
         for (program in programs) {
             gl { glDeleteShader(program) }
         }

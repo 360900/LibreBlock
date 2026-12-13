@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
+import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.shaderc.Shaderc.*
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -56,7 +58,7 @@ class GLSLShaderCompileTest {
         shaderc_compiler_release(compiler)
     }
 
-    private fun compile(file: ResourceLocation, source: String, defines: Map<String, Any> = emptyMap()): String? {
+    private fun code(file: ResourceLocation, source: String, defines: Map<String, Any>): Pair<Int, String> {
         val (kind, type) = when (file.path.substringAfterLast('.')) {
             "vsh" -> shaderc_vertex_shader to "VERTEX"
             "gsh" -> shaderc_geometry_shader to "GEOMETRY"
@@ -71,13 +73,79 @@ class GLSLShaderCompileTest {
         if (assets.getOrNull(ResourceLocation(file.namespace, file.path.substringBeforeLast('.') + ".gsh")) != null) {
             code.defines["HAS_GEOMETRY_SHADER"] = " "
         }
-        val result = shaderc_compile_into_spv(compiler, code.code, kind, file.toString(), "main", options)
+        return kind to code.code
+    }
+
+    private fun compile(file: ResourceLocation, source: String, defines: Map<String, Any> = emptyMap()): String? {
+        val (kind, code) = code(file, source, defines)
+        val result = shaderc_compile_into_spv(compiler, code, kind, file.toString(), "main", options)
         try {
             if (shaderc_result_get_compilation_status(result) == shaderc_compilation_status_success) return null
             return shaderc_result_get_error_message(result) ?: "unknown error"
         } finally {
             shaderc_result_release(result)
         }
+    }
+
+    private fun preprocess(file: ResourceLocation, source: String, defines: Map<String, Any> = emptyMap()): String {
+        val (kind, code) = code(file, source, defines)
+        val result = shaderc_compile_into_preprocessed_text(compiler, code, kind, file.toString(), "main", options)
+        try {
+            if (shaderc_result_get_compilation_status(result) != shaderc_compilation_status_success) fail("$file does not preprocess:\n${shaderc_result_get_error_message(result)}")
+            return MemoryUtil.memUTF8(shaderc_result_get_bytes(result)!!)
+        } finally {
+            shaderc_result_release(result)
+        }
+    }
+
+    /** The outputs [code] reads before assigning them: Mesa's GLSL compiler warns "used uninitialized" for a read of an output before the first assignment to it in source order, functions included, the right side of that assignment still counting as before it */
+    private fun uninitializedReads(code: String): List<String> {
+        val reads = ArrayList<String>()
+        for (declaration in OUTPUT.findAll(code)) {
+            val name = declaration.groups[1]!!
+            var assigned = Int.MAX_VALUE
+            for (use in Regex("\\b${name.value}\\b").findAll(code)) {
+                val start = use.range.first
+                if (start > assigned) break
+                if (start == name.range.first) continue
+                if (ASSIGNMENT.matchAt(code, use.range.last + 1) != null) {
+                    if (assigned == Int.MAX_VALUE) assigned = code.indexOf(';', start)
+                    continue
+                }
+                reads += "${name.value} at line ${code.substring(0, start).count { it == '\n' } + 1}: ${code.substring(code.lastIndexOf('\n', start) + 1, code.indexOf('\n', start).takeIf { it >= 0 } ?: code.length).trim()}"
+            }
+        }
+        return reads
+    }
+
+    @TestFactory
+    fun `no shader stage reads an output before assigning it`(): List<DynamicTest> {
+        val shaders = assets.list("rendering/shader").filter { it.path.substringAfterLast('.') in STAGES }.sortedBy { it.toString() }
+        return shaders.map { file ->
+            DynamicTest.dynamicTest(file.toString()) {
+                val reads = uninitializedReads(preprocess(file, assets[file].readAsString()))
+                assertTrue(reads.isEmpty(), "$file reads outputs before assigning them:\n${reads.joinToString("\n")}")
+            }
+        } + ChunkMeshTypes.entries.map { type ->
+            DynamicTest.dynamicTest("terrain $type") {
+                val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+                val reads = uninitializedReads(preprocess(file, assets[file].readAsString(), ChunkRenderer.layerDefines(type)))
+                assertTrue(reads.isEmpty(), "$file ($type) reads outputs before assigning them:\n${reads.joinToString("\n")}")
+            }
+        }
+    }
+
+    @Test
+    fun `an output read in an include before the shader assigns it is found`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/test/output.fsh")
+        val read = "#version 330 core\nout lowp vec4 foutColor;\nvoid discard_clear() {\nif (foutColor.a <= 0.0f) discard;\n}\nvoid main() {\nfoutColor = vec4(1.0f);\ndiscard_clear();\n}\n"
+        val reads = uninitializedReads(preprocess(file, read))
+        assertEquals(1, reads.size, reads.toString())
+        assertTrue(reads.single().startsWith("foutColor at line ") && "discard" in reads.single(), reads.single())
+        val mixed = "#version 330 core\nout lowp vec4 foutColor;\nvoid fog() {\nfoutColor.rgb = mix(foutColor.rgb, vec3(1.0f), 0.5f);\n}\nvoid main() {\nfoutColor = vec4(1.0f);\nfog();\n}\n"
+        assertEquals(1, uninitializedReads(preprocess(file, mixed)).size)
+        assertEquals(emptyList<String>(), uninitializedReads(preprocess(file, mixed.replace("foutColor.rgb = mix(foutColor.rgb, vec3(1.0f), 0.5f);", "foutColor.rgb *= 0.5f;\nfoutColor.rgb += vec3(1.0f) * 0.5f;"))))
+        assertEquals(emptyList<String>(), uninitializedReads(preprocess(file, "#version 330 core\nout lowp vec4 foutColor;\n#define discard_clear() if (foutColor.a <= 0.0f) discard\nvoid main() {\nfoutColor = vec4(1.0f);\ndiscard_clear();\n}\n")))
     }
 
     @TestFactory
@@ -117,5 +185,7 @@ class GLSLShaderCompileTest {
 
     private companion object {
         val STAGES = setOf("vsh", "gsh", "fsh")
+        val OUTPUT = Regex("""(?m)^\s*(?:flat\s+|smooth\s+|noperspective\s+)?(?:layout\s*\([^)]*\)\s*)?out\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)\s*;""")
+        val ASSIGNMENT = Regex("""(?:\.\w+|\[[^\]]*])*\s*[-+*/]?=(?!=)""")
     }
 }
