@@ -73,6 +73,9 @@ class SkeletalLoader(private val loader: ModelLoader) {
         this.registered.clear()
     }
 
+    /** Whether a model is registered under [name] for the current load. */
+    operator fun contains(name: ResourceLocation) = name in registered
+
     operator fun get(name: ResourceLocation): BakedSkeletalModel? {
         return this.baked[name]
     }

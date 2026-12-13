@@ -30,13 +30,23 @@ out vec4 finColor;
 
 #include "libreblock:color"
 
+// view-space clip plane of world lines (rendering/shaders-core 38), mirrored by LineProjection
+#define CLIP_Z -0.05f
+
 void main() {
-    vec4 viewStart = uViewMatrix * vec4(vinPosition, 1.0f);
-    vec4 viewEnd = uViewMatrix * vec4(vinPosition + vinDirection, 1.0f);
-    viewStart.xyz *= uViewScale;
-    viewEnd.xyz *= uViewScale;
-    vec4 start = uProjectionMatrix * viewStart;
-    vec4 end = uProjectionMatrix * viewEnd;
+    finFragmentPosition = vinPosition;
+    finColor = getRGBAColor(floatBitsToUint(vinColor));
+    vec3 position = (uViewMatrix * vec4(vinPosition, 1.0f)).xyz * uViewScale;
+    vec3 along = mat3(uViewMatrix) * vinDirection * uViewScale;
+    if (position.z > CLIP_Z) {
+        if (along.z == 0.0f) {
+            gl_Position = vec4(2.0f, 2.0f, 2.0f, 1.0f);
+            return;
+        }
+        position += along * ((CLIP_Z - position.z) / along.z);
+    }
+    vec4 start = uProjectionMatrix * vec4(position, 1.0f);
+    vec4 end = uProjectionMatrix * vec4(position + (along.z > 0.0f ? -along : along), 1.0f);
     vec3 ndc1 = start.xyz / start.w;
     vec3 ndc2 = end.xyz / end.w;
     vec2 screenDir = (ndc2.xy - ndc1.xy) * uScreenSize;
@@ -45,6 +55,4 @@ void main() {
     vec2 offset = vec2(-direction.y, direction.x) * uLineWidth * vinWidth / uScreenSize;
     if (offset.x < 0.0f) offset = -offset;
     gl_Position = vec4((ndc1 + vec3(offset * vinSide, 0.0f)) * start.w, start.w);
-    finFragmentPosition = vinPosition;
-    finColor = getRGBAColor(floatBitsToUint(vinColor));
 }

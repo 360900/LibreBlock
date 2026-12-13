@@ -25,14 +25,10 @@ import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactor
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
-import org.libreblock.gui.rendering.models.loader.SkeletalLoader
-import java.util.Collections
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /** Registration of code-built entity models as skeletal models. */
 object EntityModels {
-    private val registered: MutableMap<SkeletalLoader, MutableSet<ResourceLocation>> = Collections.synchronizedMap(WeakHashMap())
     private val definitions: MutableMap<ResourceLocation, BlockEntityModel> = ConcurrentHashMap()
 
     /** The textured mesh registered under [name], for drawing outside the skeletal pipeline such as a GUI portrait. */
@@ -44,10 +40,10 @@ object EntityModels {
     /** The registered name of a model with a texture. */
     fun name(model: String, texture: String) = libreblock("entity_model/$model/${texture.replace('/', '.')}")
 
+    /** Registers [model] for the loader's current load; the loader outlives sessions, so each session's load registers it again. */
     fun register(loader: ModelLoader, name: ResourceLocation, model: BlockEntityModel) {
         definitions[name] = model
-        val names = registered.getOrPut(loader.skeletal) { HashSet() }
-        if (!names.add(name)) return
+        if (name in loader.skeletal) return
         loader.skeletal.register(name, SkeletalModelBuilder.build(model))
     }
 
