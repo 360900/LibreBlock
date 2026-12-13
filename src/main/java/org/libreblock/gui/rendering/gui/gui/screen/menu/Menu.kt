@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu
 
 import org.libreblock.gui.rendering.gui.widgets.Composition
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.language.IntegratedLanguage
@@ -22,15 +21,18 @@ import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.narrator.NarratableRow
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.narrator.Narratable
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -81,12 +83,13 @@ abstract class Menu(
             }
         }
 
+        val placed = placeRows(size.x.toInt(), size.y.toInt()) != null
         var totalHeight = 0.0f
         for (row in rows) {
             val width = (elementWidth - (row.size - 1) * columnMargin) / row.size
             var height = 0.0f
             for (element in row) {
-                element.size = Vec2f(width, element.size.y)
+                element.size = Vec2f(width, if (placed && element is AbstractButtonElement) ScreenSpec.BUTTON_HEIGHT.toFloat() else element.size.y)
                 height = maxOf(height, element.size.y)
             }
             maxElementWidth = maxOf(maxElementWidth, row.sumOf { it.size.x.toDouble() }.toFloat() + (row.size - 1) * columnMargin) // width may not be changeable
@@ -111,18 +114,37 @@ abstract class Menu(
 
     operator fun plusAssign(element: Element) = add(element)
 
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+    /** Left edge and top of every row in GUI pixels where the screen's spec fixes them, a text row's top being its glyph top and a centred text row centred on the screen, buttons then 20 high (ui/widgets); null stacks the rows centred on the screen. */
+    protected open fun placeRows(width: Int, height: Int): List<ScreenSpec.Point>? = null
+
+    private val List<Element>.text get() = singleOrNull() as? TextElement
+    private val List<Element>.textTop get() = text?.properties?.let { it.charSpacing.top * it.scale } ?: 0.0f
+
+    private fun origins(): List<Vec2f> {
         val size = size
-        super.forceRender(offset, consumer, options)
-        val maxElementWidth = maxElementWidth
-        val startOffset = MVec2f((size - Vec2f(maxElementWidth, totalHeight)) / 2)
+        placeRows(size.x.toInt(), size.y.toInt())?.let { placed ->
+            return rows.mapIndexed { index, row ->
+                val x = if (row.text?.properties?.alignment == HorizontalAlignments.CENTER) ScreenSpec.alignX(size.x.toInt(), row.width.toInt()) else placed[index].x
+                Vec2f(x.toFloat(), placed[index].y - row.textTop)
+            }
+        }
+        val origins: MutableList<Vec2f> = mutableListOf()
+        var y = (size.y - totalHeight) / 2
         for (row in rows) {
-            var x = (maxElementWidth - row.width) / 2
+            origins += Vec2f((size.x - row.width) / 2, y)
+            y += row.height + buttonYMargin
+        }
+        return origins
+    }
+
+    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        super.forceRender(offset, consumer, options)
+        for ((row, origin) in rows.zip(origins())) {
+            var x = origin.x
             for (element in row) {
-                element.render(offset + startOffset + Vec2f(x, 0.0f), consumer, options)
+                element.render(offset + Vec2f(x, origin.y), consumer, options)
                 x += element.size.x + columnMargin
             }
-            startOffset.y += buttonYMargin + row.height
         }
     }
 
@@ -180,20 +202,16 @@ abstract class Menu(
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {
-        val size = size
-        var y = position.y - (size.y - totalHeight) / 2
-        for (row in rows) {
-            if (y < 0) return null
-            if (y < row.height) {
-                var x = position.x - (size.x - row.width) / 2
-                for (element in row) {
-                    if (x < 0) return null
-                    if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
-                    x -= element.size.x + columnMargin
-                }
-                return null
+        for ((row, origin) in rows.zip(origins())) {
+            val y = position.y - origin.y
+            if (y < 0 || y >= row.height) continue
+            var x = position.x - origin.x
+            for (element in row) {
+                if (x < 0) return null
+                if (x < element.size.x) return if (y < element.size.y) Pair(element, Vec2f(x, y)) else null
+                x -= element.size.x + columnMargin
             }
-            y -= row.height + buttonYMargin
+            return null
         }
         return null
     }
@@ -207,6 +225,9 @@ abstract class Menu(
 
     protected val focusedElement get() = focused
     protected val contentSize get() = Vec2f(maxElementWidth, totalHeight)
+
+    /** Top-left corner of [element] in GUI pixels, null when it is not on this menu. */
+    fun position(element: Element): Vec2f? = layoutRects().find { it.element === element }?.let { Vec2f(it.rect.x, it.rect.y) }
 
     /** Whether a focused text box takes key input. */
     val typing get() = focused is TextBoxElement || focused is TextInputElement
@@ -244,15 +265,12 @@ abstract class Menu(
 
     private fun layoutRects(): List<MenuNode> {
         val nodes: MutableList<MenuNode> = mutableListOf()
-        val y0 = (size.y - totalHeight) / 2
-        var y = y0
-        for (row in rows) {
-            var x = (size.x - row.width) / 2
+        for ((row, origin) in rows.zip(origins())) {
+            var x = origin.x
             for (element in row) {
-                nodes += MenuNode(element, Rect(x.toInt(), y.toInt(), element.size.x.toInt(), element.size.y.toInt()))
+                nodes += MenuNode(element, Rect(x.toInt(), origin.y.toInt(), element.size.x.toInt(), element.size.y.toInt()))
                 x += element.size.x + columnMargin
             }
-            y += row.height + buttonYMargin
         }
         return nodes
     }

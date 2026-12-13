@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 
 /** Add and Edit server (spec ui/multiplayer-realms section 3.3). */
 class ServerEditScreen(
@@ -64,6 +65,8 @@ class ServerEditScreen(
         resourcePack.textElement.text = policyText()
     }
 
+    override fun placeRows(width: Int, height: Int) = layout(width, height)
+
     override fun onOpen() {
         super.onOpen()
         updateDone()
@@ -89,6 +92,15 @@ class ServerEditScreen(
 
     companion object {
         private const val WIDTH = 200.0f
+        const val NAME_Y = 66
+        const val ADDRESS_Y = 106
+
+        /** Title, name label and box, address label and box, resource pack policy, Done and Cancel; the spec fixes the boxes and the buttons, the title sits in a 33 header and each label 3 above its box. */
+        fun layout(width: Int, height: Int): List<ScreenSpec.Point> {
+            val x = width / 2 - WIDTH.toInt() / 2
+            val label = DirectConnectScreen.LABEL_OFFSET
+            return listOf(ScreenSpec.HeaderFooter(width, height).titleY, NAME_Y - label, NAME_Y, ADDRESS_Y - label, ADDRESS_Y, height / 4 + 72, height / 4 + 114, height / 4 + 138).map { ScreenSpec.Point(x, it) }
+        }
 
         fun open(guiRenderer: GUIRenderer, server: ServerData? = null, onDone: (ServerData) -> Unit = {}) {
             guiRenderer.gui.push(ServerEditScreen(guiRenderer, server, onDone))

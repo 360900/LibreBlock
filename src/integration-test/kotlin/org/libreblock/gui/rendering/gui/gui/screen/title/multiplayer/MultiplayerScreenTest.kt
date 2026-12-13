@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
@@ -47,6 +48,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScre
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -120,6 +122,42 @@ class MultiplayerScreenTest {
         render(context)
     }
 
+    fun `server screens place their rows where the spec puts them`() = withRendering(environment()) { guiRenderer, context ->
+        val width = guiRenderer.scaledSize.x.toInt()
+        val height = guiRenderer.scaledSize.y.toInt()
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        render(context)
+        val title = menuElements(screen).filterIsInstance<TextElement>().first()
+        assertEquals(screen.position(title)!!.y + title.properties.charSpacing.top, 12.0f)
+        val list = menuElements(screen).filterIsInstance<ScrollListElement>().single()
+        assertEquals(screen.position(list), Vec2f(width / 2 - 152 - (list.size.x.toInt() - 305) / 2, 33))
+        assertEquals(list.size.y, height - 93.0f)
+        val left = (width - 308) / 2
+        assertEquals(listOf(screen.joinButton, screen.directButton, screen.addButton).map { screen.position(it) }, listOf(Vec2f(left, height - 52), Vec2f(left + 104, height - 52), Vec2f(left + 208, height - 52)))
+        assertEquals(listOf(screen.editButton, screen.deleteButton, screen.refreshButton, screen.backButton).map { screen.position(it) }, (0 until 4).map { Vec2f(left + 78 * it, height - 28) })
+        assertEquals(screen.backButton.size, Vec2f(74, 20))
+
+        val direct = DirectConnectScreen(guiRenderer, screen.servers) {}
+        guiRenderer.gui.push(direct)
+        render(context)
+        val buttons = menuButtons(direct)
+        assertEquals(listOf(direct.address, buttons[0], buttons[1]).map { it.size }, List(3) { Vec2f(200, 20) })
+        assertEquals(listOf(direct.address, buttons[0], buttons[1]).map { direct.position(it) }, listOf(Vec2f(width / 2 - 100, 116), Vec2f(width / 2 - 100, height / 4 + 108), Vec2f(width / 2 - 100, height / 4 + 132)))
+
+        ServerEditScreen.open(guiRenderer)
+        render(context)
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        val editButtons = menuButtons(edit)
+        assertEquals(listOf(edit.name, edit.address, edit.resourcePack, edit.done, editButtons[2]).map { edit.position(it) }, listOf(66, 106, height / 4 + 72, height / 4 + 114, height / 4 + 138).map { Vec2f(width / 2 - 100, it) })
+
+        val delete = DeleteServerScreen.open(guiRenderer, "Local") {}
+        render(context)
+        val yes = delete.position(delete.yesButton)!!
+        assertEquals(yes.x, ((width - 304) / 2).toFloat())
+        assertEquals(delete.position(delete.noButton), Vec2f(yes.x + 154, yes.y))
+    }
+
     fun `status changes rebuild the entry`() = withRendering(environment()) { guiRenderer, _ ->
         val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
         guiRenderer.gui.push(screen)
@@ -188,7 +226,7 @@ class MultiplayerScreenTest {
 
         screen.select(screen.entries.first { it is ServerEntryElement && it.server.name == "C" })
         screen.deleteButton.submit()
-        top<DeleteServerScreen>(guiRenderer)!!.confirm.submit()
+        top<ConfirmScreen>(guiRenderer)!!.yesButton.submit()
         assertNull(screen.selected)
         assertTrue(screen.editButton.disabled)
         assertEquals(listOf("B", "Renamed"), ServerList(servers.directory).apply { load() }.visible.map { it.name })

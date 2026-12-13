@@ -13,36 +13,21 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-class DeleteServerScreen(
-    guiRenderer: GUIRenderer,
-    name: String,
-    private val onDelete: () -> Unit,
-) : Menu(guiRenderer) {
-    val confirm = ButtonElement(guiRenderer, "selectServer.deleteButton".i18n()) {
-        onDelete()
-        guiRenderer.gui.pop()
-    }
+/** The delete server confirmation (spec ui/multiplayer-realms 2.8, ui/screens statement 27); Escape cancels. */
+object DeleteServerScreen {
 
-    init {
-        add(TextElement(guiRenderer, "selectServer.deleteQuestion".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
-        add(TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.deleteWarning"), name), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
-        add(confirm)
-        add(ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() })
-    }
-
-    companion object {
-        fun open(guiRenderer: GUIRenderer, name: String, onDelete: () -> Unit) {
-            guiRenderer.gui.push(DeleteServerScreen(guiRenderer, name, onDelete))
+    fun open(guiRenderer: GUIRenderer, name: String, onDelete: () -> Unit): ConfirmScreen {
+        val context = guiRenderer.context
+        lateinit var screen: ConfirmScreen
+        screen = ConfirmScreen(guiRenderer, ScreenText.tr(context, "selectServer.deleteQuestion"), ScreenText.tr(context, "selectServer.deleteWarning", name), ScreenText.tr(context, "selectServer.deleteButton"), ScreenText.tr(context, "gui.cancel")) { delete ->
+            if (delete) onDelete()
+            screen.close()
         }
+        guiRenderer.gui.push(screen)
+        return screen
     }
 }

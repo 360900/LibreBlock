@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -70,6 +71,13 @@ class MultiplayerScreen(
         add(editButton, deleteButton, refreshButton, backButton)
         updateButtons()
     }
+
+    override fun forceSilentApply() {
+        super.forceSilentApply()
+        list.fit(size.y - HEADER - FOOTER)
+    }
+
+    override fun placeRows(width: Int, height: Int) = layout(width, height, list.size.x.toInt())
 
     override fun onOpen() {
         super.onOpen()
@@ -227,6 +235,22 @@ class MultiplayerScreen(
     companion object : GUIBuilder<LayoutedGUIElement<MultiplayerScreen>> {
         private const val SPACING = 4.0f
         private const val WIDTH = 3 * 100.0f + 2 * SPACING
+        const val HEADER = 33
+        const val FOOTER = 60
+
+        /** Title in the 33 header, the list between header and footer with its rows centred, and the two button rows stacked 4 apart in the centre of the 60 footer (spec ui/multiplayer-realms 2.4, 2.5; ui/screens 2, 3). */
+        fun layout(width: Int, height: Int, listWidth: Int): List<ScreenSpec.Point> {
+            val frame = ScreenSpec.HeaderFooter(width, height, HEADER, FOOTER)
+            val buttons = frame.footerY(2 * ScreenSpec.BUTTON_HEIGHT + SPACING.toInt())
+            val x = frame.centerX(WIDTH.toInt())
+            val rowLeft = width / 2 - ServerListEntry.ROW_WIDTH / 2
+            return listOf(
+                ScreenSpec.Point(x, frame.titleY),
+                ScreenSpec.Point(rowLeft - (listWidth - ServerListEntry.ROW_WIDTH) / 2, HEADER),
+                ScreenSpec.Point(x, buttons),
+                ScreenSpec.Point(x, buttons + ScreenSpec.BUTTON_HEIGHT + SPACING.toInt()),
+            )
+        }
 
         fun open(guiRenderer: GUIRenderer) = guiRenderer.gui.push(this)
 

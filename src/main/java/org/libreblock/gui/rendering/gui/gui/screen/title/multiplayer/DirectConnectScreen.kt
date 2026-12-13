@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** Direct Connection (spec ui/multiplayer-realms section 3.4). */
@@ -48,6 +49,8 @@ class DirectConnectScreen(
         this += join
         this += ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
     }
+
+    override fun placeRows(width: Int, height: Int) = layout(width, height)
 
     override fun onOpen() {
         super.onOpen()
@@ -91,6 +94,14 @@ class DirectConnectScreen(
 
     companion object {
         private const val WIDTH = 200.0f
+        const val ADDRESS_Y = 116
+        const val LABEL_OFFSET = ScreenSpec.FONT_HEIGHT + 3
+
+        /** Title, address label, address box, Join and Cancel; the spec fixes the box and the buttons, the title sits in a 33 header and the label 3 above the box. */
+        fun layout(width: Int, height: Int): List<ScreenSpec.Point> {
+            val x = width / 2 - WIDTH.toInt() / 2
+            return listOf(ScreenSpec.HeaderFooter(width, height).titleY, ADDRESS_Y - LABEL_OFFSET, ADDRESS_Y, height / 4 + 108, height / 4 + 132).map { ScreenSpec.Point(x, it) }
+        }
 
         fun open(guiRenderer: GUIRenderer, servers: ServerList, connect: (ServerData) -> Unit) {
             guiRenderer.gui.push(DirectConnectScreen(guiRenderer, servers, connect))
