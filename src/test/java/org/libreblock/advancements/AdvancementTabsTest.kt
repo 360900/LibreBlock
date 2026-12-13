@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.gui.gui.screen.advancements.AdvancementWidgetViews
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementOpenTabC2SP
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -144,6 +145,24 @@ class AdvancementTabsTest {
         tabs.select(tabs.tabs[1])
         tabs.select(tabs.tabs[1])
         assertEquals(listOf("a", "a", "b", "b"), opened)
+    }
+
+    @Test
+    fun `open screen replaces icons when an update reuses advancement ids`() {
+        val root = entry("root")
+        val child = entry("child", "root")
+        update(root, child)
+        val views = AdvancementWidgetViews { it.display.icon.item }
+        val tabs = AdvancementTabs(advancements, views::rebuild)
+        tabs.open()
+        fun icons() = tabs.active!!.let { listOf(views[it.rootWidget], views[it.widgets.getValue(id("child"))]) }
+        assertEquals(listOf(1, 1), icons())
+
+        fun Advancement.icon(item: Int) = copy(display = display!!.copy(icon = ItemStackTemplate(item, 1, ItemComponents.EMPTY)))
+        update(root.first to root.second.icon(2), child.first to child.second.icon(3), reset = true)
+        assertEquals(listOf(2, 3), icons())
+        update(child.first to child.second.icon(4))
+        assertEquals(listOf(2, 4), icons())
     }
 
     @Test

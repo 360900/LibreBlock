@@ -17,10 +17,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.advancements
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.advancements.AdvancementHover
-import org.libreblock.advancements.AdvancementNode
 import org.libreblock.advancements.AdvancementTab
-import org.libreblock.advancements.AdvancementWidget
 import org.libreblock.advancements.AdvancementTabs
+import org.libreblock.advancements.AdvancementWidget
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -49,6 +48,18 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.packets.c2s.play.advancement.tab.AdvancementCloseTabC2SP
 
+/** A rebuild can replace the display of an existing id (ui/advancements-stats 2f, 9, 22). */
+internal class AdvancementWidgetViews<T>(private val create: (AdvancementWidget) -> T) {
+    private val views = HashMap<AdvancementWidget, T>()
+
+    fun rebuild(tabs: List<AdvancementTab>) {
+        views.clear()
+        for (tab in tabs) for (widget in tab.widgets.values) views[widget] = create(widget)
+    }
+
+    operator fun get(widget: AdvancementWidget) = views.getValue(widget)
+}
+
 /** The advancements screen (spec ui/advancements-stats statements 6 to 26). */
 class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element> {
     private val session = context.requireSession()
@@ -60,18 +71,17 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         get() = false
         set(value) = Unit
 
-    private val state = AdvancementTabs(advancements, this::built)
+    private val views = AdvancementWidgetViews(this::view)
+    private val state = AdvancementTabs(advancements, views::rebuild)
     private val tabs get() = state.tabs
     private val active get() = state.active
-    private val hovers: MutableMap<AdvancementWidget, Hover> = HashMap()
-    private val items: MutableMap<ResourceLocation, RawItemElement?> = HashMap()
     private val backgrounds: MutableMap<ResourceLocation, DynamicTexture> = HashMap()
     private var mouse = Vec2f.EMPTY
     private val pressed: MutableSet<MouseButtons> = mutableSetOf()
     private var tooltipTab: AdvancementTab? = null
     private var tooltip: TextPopper? = null
 
-    private class Hover(val title: List<ScreenCanvas.WrappedLine>, val description: List<ScreenCanvas.WrappedLine>, val width: Int)
+    private class WidgetView(val icon: RawItemElement?, val title: List<ScreenCanvas.WrappedLine>, val description: List<ScreenCanvas.WrappedLine>, val width: Int)
 
     init {
         done.parent = this
@@ -98,28 +108,16 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         if (session.connection.active) session.connection.send(AdvancementCloseTabC2SP())
     }
 
-    private fun built(tabs: List<AdvancementTab>) {
-        for (tab in tabs) {
-            items.getOrPut(tab.root.id) { item(tab.root) }
-            for (widget in tab.widgets.values) {
-                hovers.getOrPut(widget) { hover(widget) }
-                items.getOrPut(widget.node.id) { item(widget.node) }
-            }
-        }
-    }
-
-    private fun item(node: AdvancementNode) = ScreenCanvas.item(guiRenderer, node.advancement.display?.icon)
-
     private fun wrap(text: ChatComponent, width: Int) = ScreenCanvas.wrap(guiRenderer, text, width)
 
-    private fun hover(widget: AdvancementWidget): Hover {
+    private fun view(widget: AdvancementWidget): WidgetView {
         val display = widget.display
         val title = wrap(display.title, AdvancementHover.TITLE_WRAP)
         val groups = widget.node.advancement.requirements.size
         val progress = AdvancementHover.progressWidth(groups) { HudCanvas.width(guiRenderer, translate("advancements.progress", groups, groups)) }
         val preferred = AdvancementHover.preferredWidth(AdvancementHover.titleWidth(title.map { it.width.toInt() }), progress)
         val description = AdvancementHover.splitDescription(preferred, { wrap(display.description, it) }, { it.width })
-        return Hover(title, description, AdvancementHover.boxWidth(preferred, description.map { it.width.toInt() }))
+        return WidgetView(ScreenCanvas.item(guiRenderer, display.icon), title, description, AdvancementHover.boxWidth(preferred, description.map { it.width.toInt() }))
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
@@ -150,7 +148,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
             }
             for (tab in tabs) {
                 val box = AdvancementTab.box(tab.index, wl, wt, tab === active)
-                canvas.item(items[tab.root.id], box.x + box.iconX, box.y + box.iconY)
+                canvas.item(views[tab.rootWidget].icon, box.x + box.iconX, box.y + box.iconY)
             }
         }
         canvas.text(active?.display?.title ?: translate("gui.advancements"), wl + 8, wt + 6, WINDOW_TITLE, shadow = false)
@@ -200,13 +198,13 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         val progress = progress(widget)
         if (widget.visible(progress)) {
             canvas.sprite(frame(widget, (progress?.fraction ?: 0.0f) >= 1.0f), sx + widget.x + 3, sy + widget.y, 26, 26)
-            canvas.item(items[widget.node.id], sx + widget.x + 8, sy + widget.y + 5)
+            canvas.item(views[widget].icon, sx + widget.x + 8, sy + widget.y + 5)
         }
         for (child in widget.children) widgets(canvas, child, sx, sy)
     }
 
     private fun drawHover(canvas: ScreenCanvas, tab: AdvancementTab, widget: AdvancementWidget) {
-        val hover = hovers[widget] ?: return
+        val hover = views[widget]
         val box = AdvancementHover.Box(canvas.width, wl, tab.sx, tab.sy, widget.x, widget.y, hover.width, hover.title.size, hover.description.size)
         val progress = progress(widget)
         val bar = AdvancementHover.bar(progress?.fraction ?: 0.0f, hover.width)
@@ -226,7 +224,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         }
         val color = if (widget.display.frame == AdvancementFrames.CHALLENGE) CHALLENGE_COLOR else TASK_COLOR
         for ((index, line) in hover.description.withIndex()) canvas.text(line.text, box.descriptionX, box.descriptionY + 9 * index, color)
-        canvas.item(items[widget.node.id], box.sx + widget.x + 8, box.sy + widget.y + 5)
+        canvas.item(hover.icon, box.sx + widget.x + 8, box.sy + widget.y + 5)
     }
 
     private fun ScreenCanvas.sprite(path: String, x: Int, y: Int) = sprite(path, x, y, 26, 26)
