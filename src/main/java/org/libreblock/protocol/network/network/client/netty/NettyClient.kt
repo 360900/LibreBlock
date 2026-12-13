@@ -64,6 +64,7 @@ class NettyClient(
     override var loginKeyReceived: Boolean = false
     override var loginKeySent: Boolean = false
     private var channel: Channel? = null
+    private val writer = OrderedWriter()
     override var detached = false
         private set
 
@@ -178,7 +179,7 @@ class NettyClient(
         val profile = session.nullCast<PlaySession>()?.profiles?.other ?: OtherProfileManager.selected
         val reduced = profile.log.reducedProtocolLog
         packet.log(reduced)
-        channel.writeAndFlush(packet)
+        writer.write(channel, packet)
     }
 
 
