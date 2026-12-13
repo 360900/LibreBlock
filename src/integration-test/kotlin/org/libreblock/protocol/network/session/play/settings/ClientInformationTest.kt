@@ -16,6 +16,7 @@ package org.libreblock.protocol.network.session.play.settings
 import org.libreblock.data.entities.entities.player.SkinParts
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ViewDistanceS2CP
@@ -25,6 +26,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 @Test(groups = ["network"], singleThreaded = true)
@@ -121,6 +123,30 @@ class ClientInformationTest {
         assertFalse(session.account.textFiltering)
         assertFalse(manager.information().textFiltering)
         assertFalse(manager.information().packet().textFiltering)
+    }
+
+    /** ui/screens 50: a changed language is loaded and sent by the connected session; an ended one, whose assets are unloaded, leaves it alone instead of failing to load it. */
+    fun `an ended session ignores a language change`() {
+        val live = createSession()
+        val ended = createSession()
+        val connected = ClientSettingsManager(live)
+        val closed = ClientSettingsManager(ended)
+        ended.state = PlaySessionStates.DISCONNECTED
+        live.drain()
+        ended.drain()
+        val general = live.profiles.eros.general
+        val previous = general.language
+        val language = ended.language
+        general.language = if (previous == "de_de") "en_us" else "de_de"
+        try {
+            assertEquals((live.take() as SettingsC2SP).locale, general.language)
+            assertEquals(connected.information().locale, general.language)
+            assertNull(ended.take())
+            assertSame(ended.language, language)
+            assertEquals(closed.information().locale, previous)
+        } finally {
+            general.language = previous
+        }
     }
 
     fun `view distance range`() {

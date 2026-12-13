@@ -59,6 +59,10 @@ class LANHeaderElement(
 
     override fun rowTitle(output: NarrationOutput) = output.tr("lanServer.scanning")
 
+    fun relabel() {
+        scanning.text = ScreenText.tr(context, "lanServer.scanning")
+    }
+
     override fun tick() {
         val text = ServerListSprites.dots(System.currentTimeMillis())
         if (text == shown) return

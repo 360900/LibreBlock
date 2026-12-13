@@ -146,6 +146,24 @@ class MultiplayerScreenTest {
         render(context)
     }
 
+    /** ui/screens 50: a changed language reloads resources; the server list, kept between openings, shows the new language when opened again. */
+    fun `the server list follows a language chosen while it was closed`() = withRendering(german()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val keys = listOf("multiplayer.title", "selectServer.select", "selectServer.direct", "selectServer.add", "selectServer.edit", "selectServer.delete", "selectServer.refresh", "gui.back")
+        assertEquals(labels(screen), keys.map { "de:$it" })
+        guiRenderer.gui.pop()
+
+        guiRenderer.environment.profiles.eros.general.language = "en_us"
+        ScreenText.invalidate()
+        guiRenderer.gui.push(screen)
+        assertEquals(labels(screen), keys.map { ScreenText.tr(context, it).message })
+        assertFalse(labels(screen).any { it.startsWith("de:") })
+        val scanning = LANHeaderElement::class.java.getDeclaredField("scanning").apply { isAccessible = true }.get(screen.entries[1]) as TextElement
+        assertEquals(scanning.chatComponent.message, ScreenText.tr(context, "lanServer.scanning").message)
+        render(context)
+    }
+
     /** ui/multiplayer-realms 7.3 and 7.6: the code of conduct and reconfiguring screens use the client language. */
     fun `session screens show the client language`() = withRendering(german()) { guiRenderer, context ->
         val session = createSession()

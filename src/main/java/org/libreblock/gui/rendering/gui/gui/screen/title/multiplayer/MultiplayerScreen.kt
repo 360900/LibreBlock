@@ -56,16 +56,20 @@ class MultiplayerScreen(
 
     var join: (ServerData) -> Unit = { ServerConnector.connect(guiRenderer, it) }
 
-    val joinButton = ButtonElement(guiRenderer, tr("selectServer.select")) { selected?.let(::join) }
-    val directButton = ButtonElement(guiRenderer, tr("selectServer.direct")) { DirectConnectScreen.open(guiRenderer, servers) { join(it) } }
-    val addButton = ButtonElement(guiRenderer, tr("selectServer.add")) { ServerEditScreen.open(guiRenderer, null, ::add) }
-    val editButton = ButtonElement(guiRenderer, tr("selectServer.edit")) { editSelected() }
-    val deleteButton = ButtonElement(guiRenderer, tr("selectServer.delete")) { deleteSelected() }
-    val refreshButton = ButtonElement(guiRenderer, tr("selectServer.refresh")) { refresh() }
-    val backButton = ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() }
+    private val relabels = ArrayList<() -> Unit>()
+    private var labels = ScreenText.revision
+
+    val joinButton = button("selectServer.select") { selected?.let(::join) }
+    val directButton = button("selectServer.direct") { DirectConnectScreen.open(guiRenderer, servers) { join(it) } }
+    val addButton = button("selectServer.add") { ServerEditScreen.open(guiRenderer, null, ::add) }
+    val editButton = button("selectServer.edit") { editSelected() }
+    val deleteButton = button("selectServer.delete") { deleteSelected() }
+    val refreshButton = button("selectServer.refresh") { refresh() }
+    val backButton = button("gui.back") { guiRenderer.gui.pop() }
 
     init {
-        this += TextElement(guiRenderer, tr("multiplayer.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr(TITLE), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)).also { relabels += { it.text = tr(TITLE) } }
+        relabels += header::relabel
         this += list
         add(joinButton, directButton, addButton)
         add(editButton, deleteButton, refreshButton, backButton)
@@ -81,7 +85,15 @@ class MultiplayerScreen(
 
     override fun onOpen() {
         super.onOpen()
+        relabel()
         if (!initialized) refresh() else rebuild()
+    }
+
+    /** The screen is kept between openings: after a resource reload (a language change) it reads its labels again. */
+    private fun relabel() {
+        if (labels == ScreenText.revision) return
+        labels = ScreenText.revision
+        for (relabel in relabels) relabel()
     }
 
     override fun onHide() {
@@ -96,6 +108,8 @@ class MultiplayerScreen(
     }
 
     private fun tr(key: String) = ScreenText.tr(context, key)
+
+    private fun button(key: String, onSubmit: () -> Unit) = ButtonElement(guiRenderer, tr(key), onSubmit = onSubmit).also { relabels += { it.textElement.text = tr(key) } }
 
     private fun leave() {
         lan.stop()
@@ -236,6 +250,7 @@ class MultiplayerScreen(
 
     companion object : GUIBuilder<LayoutedGUIElement<MultiplayerScreen>> {
         private const val SPACING = 4.0f
+        private const val TITLE = "multiplayer.title"
         private const val WIDTH = 3 * 100.0f + 2 * SPACING
         const val HEADER = 33
         const val FOOTER = 60

@@ -25,6 +25,7 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 
@@ -85,8 +86,12 @@ class ClientSettingsManager(
         session.profiles.session.skin::parts.observeSet(this, true) { session.player.skinParts += it.adds; session.player.skinParts -= it.removes; sendClientSettings() }
     }
 
+    /** The profiles outlive the session and its observers last until it is collected: an ended session, whose assets are unloaded, ignores option changes */
+    private fun ended() = session.state.disconnected
+
     @Synchronized
     private fun sendLanguage() {
+        if (ended()) return
         val language = profile.language ?: session.profiles.eros.general.language
         if (this.language == language) {
             return
@@ -120,7 +125,7 @@ class ClientSettingsManager(
 
     /** Called whenever options change; only play sends, and only when the information differs from what this play phase last sent */
     fun sendClientSettings() {
-        if (held > 0) return
+        if (held > 0 || ended()) return
         val state = session.connection.nullCast<NetworkConnection>()?.state
         if (session.connection is NetworkConnection && state != ProtocolStates.PLAY) return
         val information = information()
