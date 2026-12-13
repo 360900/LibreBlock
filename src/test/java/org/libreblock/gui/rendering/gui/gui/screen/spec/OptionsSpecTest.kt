@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.junit.jupiter.api.Test
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +24,16 @@ import kotlin.test.assertTrue
 
 /** Test vectors of spec ui/screens: options labels, sliders and layouts. */
 class OptionsSpecTest {
+
+    @Test
+    fun `narrator labels`() {
+        val names = mapOf("options.narrator.off" to "Off", "options.narrator.all" to "Everything", "options.narrator.notavailable" to "Unavailable")
+        assertEquals("Narrator: OFF", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, true) { names[it]!! }))
+        assertEquals("Narrator: Everything", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.ALL, true) { names[it]!! }))
+        assertEquals("Narrator: Unavailable", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, false) { names[it]!! }))
+        assertEquals("Subtitles: OFF", OptionsSpec.onOff("Subtitles", false))
+        assertEquals("View Bobbing: ON", OptionsSpec.onOff("View Bobbing", true))
+    }
 
     @Test
     fun `option labels`() {

@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ButtonWidgets
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
@@ -117,8 +118,11 @@ abstract class AbstractButtonElement(
     }
 
 
+    /** The text's width with padding, and the button height of ui/widgets statement 32 (taller only for a multi-line label) */
+    private val defaultSize get() = Vec2f(textElement.size.x + TEXT_PADDING * 2, maxOf(ButtonWidgets.HEIGHT.toFloat(), textElement.size.y + TEXT_PADDING * 2))
+
     init {
-        size = Vec2f(textElement.size.x, maxOf(textElement.size.y, textElement.properties.lineHeight)) + Vec2f(TEXT_PADDING * 2, TEXT_PADDING * 2)
+        size = defaultSize
         labelColor()
     }
 
@@ -193,7 +197,7 @@ abstract class AbstractButtonElement(
     override fun onChildChange(child: Element) {
         if (child == textElement) {
             if (dynamicSized) {
-                size = textElement.size + Vec2f(TEXT_PADDING * 2, TEXT_PADDING * 2)
+                size = defaultSize
             }
             cacheUpToDate = false
         }

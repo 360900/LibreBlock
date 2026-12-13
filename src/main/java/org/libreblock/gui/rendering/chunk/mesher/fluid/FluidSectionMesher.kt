@@ -47,29 +47,33 @@ class FluidSectionMesher(
     private val session = context.requireSession()
     private val water = session.registries.fluid[WaterFluid.Companion]
     private val lava = session.registries.fluid[LavaFluid.Companion]
-    private val emitted = FloatArray(12)
-    private val light = IntArray(4)
-    private val brightness = IntArray(4)
 
-    private fun quad(mesh: ChunkMeshesBuilder, offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, tint: Int, brightness: Int, back: Boolean) {
-        val packed = PackedUVArray()
-        for (index in 0 until 4) {
-            val corner = BakedFace.corner(index)
-            positions.copyInto(emitted, index * 3, corner * 3, corner * 3 + 3)
-            packed[index] = texture.transformUV(PackedUV(uv[corner * 2], uv[corner * 2 + 1]))
-        }
-        this.light.fill(light)
-        this.brightness.fill(brightness)
-        mesh.addQuad(offset, emitted, packed, texture, transparency, this.light, tint, this.brightness)
-        if (!back) return
+    /** The vertex scratch of one [mesh] call: mesher threads share this mesher, so it must not hold any */
+    private class Emitter(private val mesh: ChunkMeshesBuilder) {
+        private val emitted = FloatArray(12)
+        private val light = IntArray(4)
+        private val brightness = IntArray(4)
 
-        val reversed = FloatArray(12)
-        val reversedUV = PackedUVArray()
-        for ((target, source) in BACK.withIndex()) {
-            emitted.copyInto(reversed, target * 3, source * 3, source * 3 + 3)
-            reversedUV[target] = packed[source]
+        fun quad(offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, tint: Int, brightness: Int, back: Boolean) {
+            val packed = PackedUVArray()
+            for (index in 0 until 4) {
+                val corner = BakedFace.corner(index)
+                positions.copyInto(emitted, index * 3, corner * 3, corner * 3 + 3)
+                packed[index] = texture.transformUV(PackedUV(uv[corner * 2], uv[corner * 2 + 1]))
+            }
+            this.light.fill(light)
+            this.brightness.fill(brightness)
+            mesh.addQuad(offset, emitted, packed, texture, transparency, this.light, tint, this.brightness)
+            if (!back) return
+
+            val reversed = FloatArray(12)
+            val reversedUV = PackedUVArray()
+            for ((target, source) in BACK.withIndex()) {
+                emitted.copyInto(reversed, target * 3, source * 3, source * 3 + 3)
+                reversedUV[target] = packed[source]
+            }
+            mesh.addQuad(offset, reversed, reversedUV, texture, transparency, this.light, tint, this.brightness)
         }
-        mesh.addQuad(offset, reversed, reversedUV, texture, transparency, this.light, tint, this.brightness)
     }
 
     fun mesh(section: ChunkSection, builder: ChunkMeshesBuilder) {
@@ -81,6 +85,7 @@ class FluidSectionMesher(
         val blocksFlow = { state: BlockState -> state.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }
         val access = ChunkTerrainAccess(chunk)
 
+        val emitter = Emitter(builder)
         val geometry = FluidGeometry()
         val velocity = MVec3d()
         val offset = MVec3f()
@@ -122,7 +127,7 @@ class FluidSectionMesher(
                             FluidGeometry.Sprite.FLOWING -> model.flowing
                             FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
                         }
-                        quad(builder, offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, tint, brightness[direction.ordinal], back)
+                        emitter.quad(offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, tint, brightness[direction.ordinal], back)
                     }
                     if (meshed) builder.addBlock(x, y, z)
 

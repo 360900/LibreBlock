@@ -95,7 +95,7 @@ class OptionScreenRowsTest {
     private fun on(key: String, on: Boolean) = "${t(key)}: ${if (on) "ON" else "OFF"}"
     private fun value(key: String, value: Any) = "${t(key)}: $value"
     private fun choice(key: String, value: String) = value(key, t(value))
-    private fun narrator() = choice("options.narrator", if (context.narrator.backend.active) "options.narrator.off" else "options.narrator.notavailable")
+    private fun narrator() = if (context.narrator.backend.active) value("options.narrator", "OFF") else choice("options.narrator", "options.narrator.notavailable")
 
     private fun label(element: Element) = when (element) {
         is AbstractButtonElement -> element.textElement.chatComponent.message

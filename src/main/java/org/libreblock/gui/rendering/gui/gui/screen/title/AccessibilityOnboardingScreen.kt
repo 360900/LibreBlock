@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
@@ -58,7 +59,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private val panel = add(TextPanel(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title"))))
     private val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
         disabled = !speaks
-        cycle = { CycleNarration(tr("options.narrator").message, tr(narrator.mode.key).message, tr(narrator.mode.next().key).message) }
+        cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
     }
     private val sounds = add(IconTextButton(tr("options.sounds"), "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
     private val accessibility = add(IconTextButton(tr("accessibility.onboarding.accessibility.button"), "icon/accessibility", 15, 15, tr("options.accessibility.tooltip")) { open(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
@@ -77,8 +78,10 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     override val animated get() = true
 
     private fun syncNarrator() {
-        narratorButton.textElement.text = OptionsSpec.generic(tr("options.narrator").message, tr(if (speaks) narrator.mode.key else "options.narrator.notavailable").message)
+        narratorButton.textElement.text = OptionsSpec.generic(tr("options.narrator").message, label(narrator.mode))
     }
+
+    private fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, speaks) { tr(it).message }
 
     private fun open(screen: SpecScreen) {
         narrator.clear()

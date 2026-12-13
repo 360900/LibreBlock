@@ -150,7 +150,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     /** The narrator cycle button; [syncNarrator] keeps it in step with Ctrl+B (ui/social-accessibility 2.3). */
     protected fun narratorOption(): ButtonElement {
         val narrator = context.narrator
-        fun label(mode: NarratorModes) = tr(if (narrator.backend.active) mode.key else "options.narrator.notavailable").message
+        fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, narrator.backend.active) { tr(it).message }
         return ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }.also {
             narratorButton = it
             it.cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
@@ -162,7 +162,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     fun syncNarrator() {
         val narrator = context.narrator
-        narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, tr(if (narrator.backend.active) narrator.mode.key else "options.narrator.notavailable").message)
+        narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, OptionsSpec.narrator(narrator.mode, narrator.backend.active) { tr(it).message })
     }
 
     protected fun delayed(key: String, apply: () -> Unit) {

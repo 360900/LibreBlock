@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -31,12 +32,21 @@ object OptionsSpec {
     const val KEY_BUTTON = 75
     const val RESET_BUTTON = 50
     private const val SLIDER_CAP = 0.99999f
+    const val ON = "ON"
+    const val OFF = "OFF"
 
     fun generic(caption: String, value: Any) = "$caption: $value"
     fun percent(caption: String, value: Double) = "$caption: ${(value * 100.0).toInt()}%"
     fun pixels(caption: String, pixels: Int) = "$caption: ${pixels}px"
-    fun off(caption: String) = "$caption: OFF"
-    fun onOff(caption: String, on: Boolean) = generic(caption, if (on) "ON" else "OFF")
+    fun off(caption: String) = "$caption: $OFF"
+    fun onOff(caption: String, on: Boolean) = generic(caption, if (on) ON else OFF)
+
+    /** The narrator value: the mode's name, but OFF like every value that reads off, or not available without a narrator */
+    fun narrator(mode: NarratorModes, active: Boolean, translate: (String) -> String) = when {
+        !active -> translate("options.narrator.notavailable")
+        mode == NarratorModes.OFF -> OFF
+        else -> translate(mode.key)
+    }
 
     /** A 0..1 option that reads OFF at 0 and as a percentage otherwise. */
     fun percentOrOff(caption: String, value: Double) = if (value == 0.0) off(caption) else percent(caption, value)
