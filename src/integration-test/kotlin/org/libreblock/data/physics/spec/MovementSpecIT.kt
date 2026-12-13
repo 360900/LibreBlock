@@ -759,6 +759,22 @@ class MovementSpecIT {
         assertFalse(inside.physics().eyeInWater)
     }
 
+    private fun eyeInWater(y: Double): Boolean {
+        val session = world()
+        session[0, 65, 0] = session.state("water")
+        val player = session.spawn(y = y)
+        player.abilities = player.abilities.copy(allowFly = true, flying = true)
+        assertEquals(player.physics.eyeY, y + 1.62f)
+        player.tick()
+        return player.physics().eyeInWater
+    }
+
+    fun `39a eye y uses the standing eye height`() {
+        assertEquals(world().spawn().physics.eyeY, 65.62000000476837)
+        assertTrue(eyeInWater(FLOOR + 0.2))
+        assertFalse(eyeInWater(FLOOR + 0.3))
+    }
+
     private fun shallow(flying: Boolean): LocalPlayerEntity {
         val session = world()
         session.world.fill(BlockPosition(-4, 64, -4), BlockPosition(4, 64, 4), session.state("water"))

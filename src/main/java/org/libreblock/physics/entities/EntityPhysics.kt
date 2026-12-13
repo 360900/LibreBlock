@@ -78,7 +78,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     override val stepHeight get() = 0.0f
 
-    open val eyeHeight: Float get() = entity.dimensions.y * 0.85f
+    open val eyeHeight: Float get() = entity.eyeHeight
     open val eyeY get() = position.y + eyeHeight
 
     var horizontalCollision: Boolean = false
