@@ -19,14 +19,23 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionManager.Keys
+import org.libreblock.input.interaction.InteractionSpecUtil.clientTick
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.creative
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.hold
+import org.libreblock.input.interaction.InteractionSpecUtil.press
+import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
+import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -82,6 +91,24 @@ class HitResultIT {
         assertSame(target.entity, entity)
         assertEquals(target.position, Vec3d(0.5, eye, 3.7))
     }
+
+    private fun nearerEntity(factory: EntityFactory<*>, position: Vec3d) {
+        val player = create(pitch = 30.0f, floor = true)
+        val session = player.session
+        val entity = session.spawn(factory, position)
+        assertEquals(entity.physics.aabb, entity.defaultAABB!! + position)
+        session.camera.target.update()
+        assertSame((session.camera.target.target as EntityTarget).entity, entity)
+
+        player.press(Keys.PICK)
+        assertEquals((player.clientTick().single() as PickItemFromEntityC2SP).entityId, 10)
+        player.press(Keys.ATTACK)
+        assertEquals(player.clientTick().filterIsInstance<AttackC2SP>().single().entityId, 10)
+    }
+
+    fun `pig nearer than the block is the hit`() = nearerEntity(Pig, Vec3d(0.5, 64.0, 2.5))
+
+    fun `minecart nearer than the block is the hit`() = nearerEntity(Minecart, Vec3d(0.5, 64.0, 2.5))
 
     fun `iron spear attack range ray`() {
         val player = create()

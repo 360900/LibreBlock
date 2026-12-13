@@ -30,6 +30,7 @@ import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
+import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
@@ -111,11 +112,16 @@ object InteractionSpecUtil {
     }
 
     fun PlaySession.entity(box: AABB, position: Vec3d = box.center, id: Int = 10): Entity {
-        val type = registries.entityType[Pig]!!
-        val entity = Pig.build(this, type, EntityData(this, Int2ObjectOpenHashMap()), position, EntityRotation.EMPTY)
-        entity.startInit()
-        world.entities.add(id, null, entity)
+        val entity = spawn(Pig, position, id)
         AABB_FIELD.set(entity.physics, box)
+        return entity
+    }
+
+    /** An entity of [factory] at [position] with the bounding box of its type, added like a spawn packet does. */
+    fun <T : Entity> PlaySession.spawn(factory: EntityFactory<T>, position: Vec3d, id: Int = 10): T {
+        val entity = factory.build(this, registries.entityType[factory]!!, EntityData(this, Int2ObjectOpenHashMap()), position, EntityRotation.EMPTY)!!
+        entity.startInit()
+        world.entities.add(id, UUID.randomUUID(), entity)
         return entity
     }
 
