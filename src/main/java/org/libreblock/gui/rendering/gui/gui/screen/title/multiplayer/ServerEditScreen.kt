@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerPinger
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.narrator.CycleNarration
@@ -27,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /** Add and Edit server (spec ui/multiplayer-realms section 3.3). */
 class ServerEditScreen(
@@ -36,30 +36,32 @@ class ServerEditScreen(
 ) : Menu(guiRenderer, WIDTH) {
     private var policy = server?.resourcePackPolicy ?: ServerData.ResourcePackPolicy.PROMPT
 
-    val name = TextBoxElement(guiRenderer, server?.name ?: ServerPinger.translate("selectServer.defaultName").message, ServerPinger.translate("selectServer.defaultName").message, maxLength = 32)
+    val name = TextBoxElement(guiRenderer, server?.name ?: ServerPinger.defaultName(), ServerPinger.defaultName(), maxLength = 32)
     val address = TextBoxElement(guiRenderer, server?.ip ?: "", maxLength = 128)
     val resourcePack = ButtonElement(guiRenderer, policyText()) { policy = policy.next(); updatePolicy() }
-    val done = ButtonElement(guiRenderer, "gui.done".i18n(), disabled = true) { save() }
+    val done = ButtonElement(guiRenderer, tr("gui.done"), disabled = true) { save() }
 
     override val narratesOnResize get() = true
 
     init {
-        name.narrationName = { ServerPinger.translate("manageServer.enterName").plain }
-        address.narrationName = { ServerPinger.translate("manageServer.enterIp").plain }
-        resourcePack.cycle = { CycleNarration(ServerPinger.translate("manageServer.resourcePack").plain, ServerPinger.translate(policy.key).plain, ServerPinger.translate(policy.next().key).plain) }
-        this += TextElement(guiRenderer, (if (server == null) "manageServer.add.title" else "manageServer.edit.title").i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        name.narrationName = { tr("manageServer.enterName").plain }
+        address.narrationName = { tr("manageServer.enterIp").plain }
+        resourcePack.cycle = { CycleNarration(tr("manageServer.resourcePack").plain, tr(policy.key).plain, tr(policy.next().key).plain) }
+        this += TextElement(guiRenderer, tr(if (server == null) "manageServer.add.title" else "manageServer.edit.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += label("manageServer.enterName")
         this += name
         this += label("manageServer.enterIp")
         this += address
         this += resourcePack
         this += done
-        this += ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, tr("gui.cancel")) { guiRenderer.gui.pop() }
     }
 
-    private fun label(key: String) = TextElement(guiRenderer, ServerPinger.translate(key), background = null)
+    private fun tr(key: String) = ScreenText.tr(context, key)
 
-    private fun policyText(): ChatComponent = BaseComponent(ServerPinger.translate("manageServer.resourcePack"), ": ", ServerPinger.translate(policy.key))
+    private fun label(key: String) = TextElement(guiRenderer, tr(key), background = null)
+
+    private fun policyText(): ChatComponent = BaseComponent(tr("manageServer.resourcePack"), ": ", tr(policy.key))
 
     private fun updatePolicy() {
         resourcePack.textElement.text = policyText()
@@ -84,7 +86,7 @@ class ServerEditScreen(
 
     private fun save() {
         if (!ServerData.validAddress(address.value)) return
-        val server = ServerData(name.value.ifEmpty { ServerPinger.translate("selectServer.defaultName").message }, address.value)
+        val server = ServerData(name.value.ifEmpty { ServerPinger.defaultName() }, address.value)
         server.resourcePackPolicy = policy
         onDone(server)
         guiRenderer.gui.pop()

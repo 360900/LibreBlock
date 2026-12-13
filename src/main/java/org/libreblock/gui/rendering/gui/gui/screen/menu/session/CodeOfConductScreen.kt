@@ -14,9 +14,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -26,6 +23,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
@@ -41,8 +39,8 @@ class CodeOfConductScreen(
     /** The title, a line feed and the conduct text (ui/narration 49). */
     override val narrationTitle = text("multiplayer.codeOfConduct.title").plain + "\n" + codeOfConduct
     val check = SwitchElement(guiRenderer, text("multiplayer.codeOfConduct.check"), parent = null) {}
-    val acknowledge = ButtonElement(guiRenderer, "gui.acknowledge".i18n()) { acknowledge() }
-    val disconnect = ButtonElement(guiRenderer, "menu.disconnect".i18n()) { disconnect() }
+    val acknowledge = ButtonElement(guiRenderer, text("gui.acknowledge")) { acknowledge() }
+    val disconnect = ButtonElement(guiRenderer, text("menu.disconnect")) { disconnect() }
 
     init {
         canPop = false
@@ -51,6 +49,8 @@ class CodeOfConductScreen(
         this += check
         add(acknowledge, disconnect)
     }
+
+    private fun text(key: String): ChatComponent = ScreenText.tr(context, key)
 
     private fun acknowledge() {
         session.connection.send(AcceptCodeOfConductC2SP())
@@ -71,8 +71,6 @@ class CodeOfConductScreen(
     }
 
     companion object {
-        private fun text(key: String): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key))
-
         /** Accepts at once when the server entry stored this text's hash; false when the prompt is needed. */
         fun accept(session: PlaySession, codeOfConduct: String): Boolean {
             check(!session.codeOfConduct) { "Duplicate code of conduct" }

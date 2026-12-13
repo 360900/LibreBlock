@@ -18,7 +18,6 @@ import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -27,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** Direct Connection (spec ui/multiplayer-realms section 3.4). */
@@ -37,18 +37,20 @@ class DirectConnectScreen(
 ) : Menu(guiRenderer, WIDTH) {
     private val profile = guiRenderer.environment.profiles.eros.server.list
     val address = TextBoxElement(guiRenderer, profile.lastServer, maxLength = 128)
-    private val join = ButtonElement(guiRenderer, "selectServer.select".i18n(), true) { submit() }
+    private val join = ButtonElement(guiRenderer, tr("selectServer.select"), true) { submit() }
 
     override val narratesOnResize get() = true
 
     init {
-        address.narrationName = { ServerPinger.translate("manageServer.enterIp").plain }
-        this += TextElement(guiRenderer, "selectServer.direct".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, ServerPinger.translate("manageServer.enterIp"), background = null)
+        address.narrationName = { tr("manageServer.enterIp").plain }
+        this += TextElement(guiRenderer, tr("selectServer.direct"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr("manageServer.enterIp"), background = null)
         this += address
         this += join
-        this += ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() }
+        this += ButtonElement(guiRenderer, tr("gui.cancel")) { guiRenderer.gui.pop() }
     }
+
+    private fun tr(key: String) = ScreenText.tr(context, key)
 
     override fun placeRows(width: Int, height: Int) = layout(width, height)
 
@@ -84,7 +86,7 @@ class DirectConnectScreen(
     private fun submit() {
         val ip = address.value
         if (!ServerData.validAddress(ip)) return
-        val server = servers[ip] ?: ServerData(ServerPinger.translate("selectServer.defaultName").message, ip).also {
+        val server = servers[ip] ?: ServerData(ServerPinger.defaultName(), ip).also {
             servers.add(it, true)
             servers.save()
         }

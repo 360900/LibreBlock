@@ -17,6 +17,9 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.directory.DirectoryAssetsManager
+import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPingState
@@ -36,6 +39,7 @@ import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -66,6 +70,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.net.URI
+import java.net.UnknownHostException
 import java.nio.file.Files
 
 @Test(groups = ["rendering", "gui"])
@@ -90,6 +95,81 @@ class MultiplayerScreenTest {
     }
 
     private inline fun <reified T> top(guiRenderer: GUIRenderer) = (guiRenderer.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as? T
+
+    /** [environment] with a pack defining language xx_de, each listed key translated to `de:` and the key, chosen as the client language. */
+    private fun german(): RenderEnvironment {
+        val base = environment()
+        val root = Files.createTempDirectory("libreblock-language")
+        Files.writeString(root.resolve("pack.mcmeta"), """{"pack":{"pack_format":1},"language":{"xx_de":{"name":"Test","region":"DE"}}}""")
+        val file = root.resolve("assets/minecraft/lang/xx_de.json")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, GERMAN.joinToString(",", "{", "}") { "\"$it\":\"de:$it\"" })
+        base.profiles.eros.general.language = "xx_de"
+        return base.copy(assets = SessionAssetsManager(base.assets.properties).apply { this += DirectoryAssetsManager(root).apply { load() }; this += base.assets })
+    }
+
+    private fun label(element: Any?): String? = when (element) {
+        is AbstractButtonElement -> element.textElement.chatComponent.message
+        is TextElement -> element.chatComponent.message
+        is SwitchElement -> label(SwitchElement::class.java.getDeclaredField("textElement").apply { isAccessible = true }.get(element))
+        else -> null
+    }
+
+    private fun labels(menu: Menu) = menuElements(menu).filter { it !is SwitchElement }.mapNotNull { label(it) }
+
+    /** ui/multiplayer-realms 2.3 to 3.4: the safety warning, server list, add and direct connection screens use the client language; the warning text and a new entry's name stay LibreBlock's own, the game's name its publisher and brand. */
+    fun `server screens show the client language`() = withRendering(german()) { guiRenderer, context ->
+        val warning = MultiplayerWarningScreen(guiRenderer)
+        guiRenderer.gui.push(warning)
+        assertEquals(labels(warning), listOf("de:multiplayerWarning.header", text("multiplayerWarning.message"), "de:gui.proceed", "de:gui.back"))
+        assertEquals(label(warning.check), "de:multiplayerWarning.check")
+        render(context)
+
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        assertEquals(labels(screen), listOf("de:multiplayer.title", "de:selectServer.select", "de:selectServer.direct", "de:selectServer.add", "de:selectServer.edit", "de:selectServer.delete", "de:selectServer.refresh", "de:gui.back"))
+        val scanning = LANHeaderElement::class.java.getDeclaredField("scanning").apply { isAccessible = true }.get(screen.entries[1]) as TextElement
+        assertEquals(scanning.chatComponent.message, "de:lanServer.scanning")
+        render(context)
+
+        ServerEditScreen.open(guiRenderer)
+        val edit = top<ServerEditScreen>(guiRenderer)!!
+        assertEquals(labels(edit), listOf("de:manageServer.add.title", "de:manageServer.enterName", "de:manageServer.enterIp", "de:manageServer.resourcePack: de:manageServer.resourcePack.prompt", "de:gui.done", "de:gui.cancel"))
+        assertEquals(edit.name.value, "LibreBlock Server")
+        render(context)
+
+        DirectConnectScreen.open(guiRenderer, screen.servers) {}
+        val direct = top<DirectConnectScreen>(guiRenderer)!!
+        assertEquals(labels(direct), listOf("de:selectServer.direct", "de:manageServer.enterIp", "de:selectServer.select", "de:gui.cancel"))
+        render(context)
+    }
+
+    /** ui/multiplayer-realms 7.3 and 7.6: the code of conduct and reconfiguring screens use the client language. */
+    fun `session screens show the client language`() = withRendering(german()) { guiRenderer, context ->
+        val session = createSession()
+        CodeOfConductScreen.open(guiRenderer, session, "Be nice")
+        val conduct = top<CodeOfConductScreen>(guiRenderer)!!
+        assertEquals(labels(conduct), listOf("de:multiplayer.codeOfConduct.title", "Be nice", "de:gui.acknowledge", "de:menu.disconnect"))
+        assertEquals(label(conduct.check), "de:multiplayer.codeOfConduct.check")
+        render(context)
+
+        val reconfigure = ReconfigureScreen(guiRenderer, session)
+        guiRenderer.gui.push(reconfigure)
+        assertEquals(labels(reconfigure), listOf("de:connect.reconfiguring", "de:menu.disconnect"))
+        render(context)
+    }
+
+    /** ui/multiplayer-realms 7.7: the disconnected screen's title and reason use the client language. */
+    fun `disconnect texts show the client language`() = withRendering(german()) { guiRenderer, context ->
+        val title = DisconnectMessages.title(transfer = false, configured = true, context = context)
+        val reason = DisconnectMessages.reason(null, context)
+        assertEquals(title.message, "de:disconnect.lost")
+        assertEquals(reason.message, "de:multiplayer.disconnect.generic")
+        assertEquals(DisconnectMessages.connectFailed(UnknownHostException("example.invalid"), context = context).message, "de:disconnect.unknownHost")
+        DisconnectedScreen.open(guiRenderer, title, reason, ScreenText.tr(context, "gui.toMenu")) {}
+        assertEquals(top<DisconnectedScreen>(guiRenderer)!!.back.textElement.chatComponent.message, "de:gui.toMenu")
+        render(context)
+    }
 
     fun `screens build, select, join and render`() = withRendering(environment()) { guiRenderer, context ->
         val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
@@ -390,6 +470,16 @@ class MultiplayerScreenTest {
 
         assertFalse(joined)
         assertNull(top<MultiplayerScreen>(guiRenderer))
+    }
+
+    private companion object {
+        val GERMAN = listOf(
+            "multiplayerWarning.header", "multiplayerWarning.message", "multiplayerWarning.check", "gui.proceed", "gui.back", "gui.done", "gui.cancel", "gui.acknowledge", "menu.disconnect",
+            "multiplayer.title", "selectServer.select", "selectServer.direct", "selectServer.add", "selectServer.edit", "selectServer.delete", "selectServer.refresh", "selectServer.defaultName", "lanServer.scanning",
+            "manageServer.add.title", "manageServer.enterName", "manageServer.enterIp", "manageServer.resourcePack", "manageServer.resourcePack.prompt",
+            "multiplayer.codeOfConduct.title", "multiplayer.codeOfConduct.check", "connect.reconfiguring",
+            "disconnect.lost", "multiplayer.disconnect.generic", "disconnect.unknownHost", "gui.toMenu",
+        )
     }
 
     private fun withRendering(environment: RenderEnvironment, action: (GUIRenderer, RenderContext) -> Unit) {

@@ -15,8 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
-import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -25,6 +23,7 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.ProtocolStates
@@ -35,13 +34,13 @@ class ReconfigureScreen(
     val session: PlaySession,
 ) : Menu(guiRenderer) {
     private var ticks = 0
-    private val disconnect = ButtonElement(guiRenderer, "menu.disconnect".i18n(), disabled = true) {
-        guiRenderer.context.rendering.client?.leave(session, ChatComponent.of("connect.aborted".i18n())) ?: session.terminate()
+    private val disconnect = ButtonElement(guiRenderer, ScreenText.tr(context, "menu.disconnect"), disabled = true) {
+        guiRenderer.context.rendering.client?.leave(session, ScreenText.tr(context, "connect.aborted")) ?: session.terminate()
     }
 
     init {
         canPop = false
-        this += TextElement(guiRenderer, "connect.reconfiguring".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
+        this += TextElement(guiRenderer, ScreenText.tr(context, "connect.reconfiguring"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, PADDING))
         this += disconnect
         (session.connection as? NetworkConnection)?.let { connection ->

@@ -52,7 +52,7 @@ object QuickPlayJoin {
     /** Statement 28: the entry with that address, or a new hidden one, joined as from the server list. */
     fun multiplayer(guiRenderer: GUIRenderer, address: String, servers: ServerList = ServerList()) {
         servers.load()
-        val server = servers[address] ?: ServerData(ServerPinger.translate("selectServer.defaultName").message, address, ServerData.Kinds.OTHER).also {
+        val server = servers[address] ?: ServerData(ServerPinger.defaultName(), address, ServerData.Kinds.OTHER).also {
             servers.add(it, true)
             servers.save()
         }

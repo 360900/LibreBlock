@@ -368,8 +368,8 @@ class ConnectFlowTest {
             client.connect({ throw ConnectException("Connection refused") }, quickPlay = true)
             awaitFrames(context, 2)
             var disconnected = screen<DisconnectedScreen>(guiRenderer)!!
-            assertEquals(disconnected.titleText.message, "Couldn't start Quick Play")
-            assertEquals(disconnected.back.textElement.chatComponent.message, "Back to Title Screen")
+            assertEquals(disconnected.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
+            assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(context, "gui.toTitle").message)
             client.backToTitle()
 
             var session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
@@ -380,7 +380,7 @@ class ConnectFlowTest {
             session.state = PlaySessionStates.ERROR
             awaitState(client, ClientStates.DISCONNECTED)
             awaitFrames(context, 2)
-            assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.titleText.message, "Couldn't start Quick Play")
+            assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
             client.backToTitle()
 
             session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
@@ -424,7 +424,7 @@ class ConnectFlowTest {
             assertEquals(disconnected.reasonText.message, "A network packet error occurred")
             assertNotNull(disconnected.report)
             assertNotNull(disconnected.openReports)
-            assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(context, "gui.report_to_server").message, ScreenText.tr(context, "gui.open_report_dir").message, "Back to Server List"))
+            assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(context, "gui.report_to_server").message, ScreenText.tr(context, "gui.open_report_dir").message, ScreenText.tr(context, "gui.toMenu").message))
             val reports = RunConfiguration.home.resolve("debug").toFile().listFiles()!!.filter { it.name.matches(Regex("disconnect-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}-client\\.txt")) }
             assertTrue(reports.isNotEmpty())
             client.backToTitle()
@@ -438,7 +438,7 @@ class ConnectFlowTest {
             kicked.state = PlaySessionStates.KICKED
             awaitState(client, ClientStates.DISCONNECTED)
             awaitFrames(context, 2)
-            assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", "Back to Server List"))
+            assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", ScreenText.tr(context, "gui.toMenu").message))
         } finally {
             client.stop()
         }

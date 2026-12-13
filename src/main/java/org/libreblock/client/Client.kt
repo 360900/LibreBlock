@@ -33,7 +33,6 @@ import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.signature.ChatDisconnectException
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.RenderLoop
@@ -373,7 +372,7 @@ class Client(
             report(session, error)
             retryAction = null
             state = ClientStates.DISCONNECTED
-            showDisconnected(DisconnectMessages.title(transfer = false, configured = true), ChatComponent.of("disconnect.transfer".i18n()), session.server != null)
+            showDisconnected(DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null)
             return
         }
         val cookies = session.cookies.copy()
@@ -395,8 +394,8 @@ class Client(
         release(session)
         state = ClientStates.DISCONNECTED
 
-        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, configured, quickPlay && !connected)
-        val reason = lastReason ?: DisconnectMessages.reason(null)
+        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, configured, quickPlay && !connected, context)
+        val reason = lastReason ?: DisconnectMessages.reason(null, context)
         showDisconnected(title, reason, session.server != null, retryAction)
     }
 
@@ -406,7 +405,7 @@ class Client(
         val reports = reportFile?.parentFile?.toPath()
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.takeUnless { (it.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen }?.let { DisconnectedScreen.open(it, title, reason, (if (server && !toTitle) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
+                gui()?.takeUnless { (it.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen }?.let { DisconnectedScreen.open(it, title, reason, ScreenText.tr(context, if (server && !toTitle) "gui.toMenu" else "gui.toTitle"), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
             }
         }
     }
@@ -414,7 +413,7 @@ class Client(
     private fun fail(error: Throwable, retry: (() -> Unit)?, transfer: Boolean = false, server: Boolean = true) {
         retryAction = retry
         state = ClientStates.DISCONNECTED
-        showDisconnected(DisconnectMessages.title(transfer, false, quickPlay), DisconnectMessages.connectFailed(error), server, retry)
+        showDisconnected(DisconnectMessages.title(transfer, false, quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server, retry)
     }
 
     /** Writes a disconnection report for packet handling errors and internal exceptions once configuration or play was reached. */
@@ -435,7 +434,7 @@ class Client(
             return
         }
         val connection = session?.connection as? NetworkConnection
-        lastReason = if (connected || error is PacketHandleException) DisconnectMessages.reason(error) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname)
+        lastReason = if (connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname, context = context)
     }
 
     private fun cancel(session: PlaySession) {

@@ -19,7 +19,6 @@ import de.bixilon.kutil.hash.HashUtil.sha256
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerIcons
 import org.libreblock.client.server.ServerPingState
-import org.libreblock.client.server.ServerPinger
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
@@ -33,6 +32,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
@@ -146,7 +146,7 @@ class ServerEntryElement(
         if (position.y < 0.0f || position.y > 8.0f) return null
         if (position.x >= iconX && position.x <= iconX + 10.0f) {
             val (key, argument) = ServerListSprites.tooltip(server)
-            return if (argument == null) ServerPinger.translate(key) else ServerPinger.translate(key, argument)
+            return if (argument == null) ScreenText.tr(context, key) else ScreenText.tr(context, key, argument)
         }
         if (server.state != ServerPingState.SUCCESSFUL && server.state != ServerPingState.INCOMPATIBLE) return null
         if (position.x < statusX || position.x > statusX + status.size.x || server.players.isEmpty()) return null

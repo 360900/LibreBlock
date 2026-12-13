@@ -14,8 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import org.libreblock.client.server.ServerPinger
-import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -24,21 +24,27 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /** The multiplayer safety warning shown before the server list (spec ui/multiplayer-realms section 2.3). */
 class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
     private val profile = guiRenderer.environment.profiles.eros.server.list
-    val check = SwitchElement(guiRenderer, ServerPinger.translate("multiplayerWarning.check"), parent = null) {}
+    val check = SwitchElement(guiRenderer, tr("multiplayerWarning.check"), parent = null) {}
 
     /** The bold header, a line feed and the warning text (ui/narration 49). */
-    override val narrationTitle get() = ServerPinger.translate("multiplayerWarning.header").plain + "\n" + ServerPinger.translate("multiplayerWarning.message").plain
+    override val narrationTitle get() = tr("multiplayerWarning.header").plain + "\n" + message().plain
 
     init {
-        this += TextElement(guiRenderer, TextComponent(ServerPinger.translate("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += TextElement(guiRenderer, ServerPinger.translate("multiplayerWarning.message"), background = null).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }
+        this += TextElement(guiRenderer, TextComponent(tr("multiplayerWarning.header").message).bold(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, message(), background = null).apply { prefMaxSize = Vec2f(guiRenderer.scaledSize.x - 100.0f - 2 * PADDING, -1.0f) }
         this += check
-        add(ButtonElement(guiRenderer, "gui.proceed".i18n()) { proceed() }, ButtonElement(guiRenderer, "gui.back".i18n()) { guiRenderer.gui.pop() })
+        add(ButtonElement(guiRenderer, tr("gui.proceed")) { proceed() }, ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() })
     }
+
+    private fun tr(key: String) = ScreenText.tr(context, key)
+
+    /** LibreBlock's own warning text: the game's names its publisher. */
+    private fun message() = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayerWarning.message"))
 
     fun proceed() {
         if (check.state) profile.skipMultiplayerWarning = true

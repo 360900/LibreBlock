@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.session.status.StatusSession
@@ -117,12 +118,15 @@ class ServerPinger {
     companion object {
         private val POOL = Executors.newFixedThreadPool(5) { Thread(it, "Server Pinger").apply { isDaemon = true } }
 
-        fun translate(key: String, vararg data: Any?): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), *data)
+        fun translate(key: String, vararg data: Any?): ChatComponent = ScreenText.current(key, *data)
+
+        /** LibreBlock's own name for a new server entry, the game's names its brand. */
+        fun defaultName(): String = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("selectServer.defaultName")).message
 
         fun cannotConnect(): ChatComponent = TextComponent(translate("multiplayer.status.cannot_connect").message).color(ChatColors.RED)
 
         fun playerCount(online: Int, max: Int): ChatComponent {
-            return IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayer.status.player_count"), TextComponent("").color(ChatColors.DARK_GRAY), false, null, TextComponent(online).color(ChatColors.GRAY), TextComponent(max).color(ChatColors.GRAY))
+            return ScreenText.current("multiplayer.status.player_count", TextComponent(online).color(ChatColors.GRAY), TextComponent(max).color(ChatColors.GRAY), parent = TextComponent("").color(ChatColors.DARK_GRAY))
         }
 
         /** Player sample tooltip lines (section 4.4). */

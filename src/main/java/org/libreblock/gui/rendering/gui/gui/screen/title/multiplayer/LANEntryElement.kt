@@ -15,12 +15,12 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.server.LANServerListener
-import org.libreblock.client.server.ServerPinger
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.RowNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 
@@ -31,9 +31,9 @@ class LANEntryElement(
     val server: LANServerListener.LANServer,
     hideAddress: Boolean,
 ) : ServerListEntry(guiRenderer, screen) {
-    private val title = text(ServerPinger.translate("lanServer.title"), WHITE)
+    private val title = text(ScreenText.tr(context, "lanServer.title"), WHITE)
     private val motd = text(server.motd, GRAY)
-    private val address = text(if (hideAddress) ServerPinger.translate("selectServer.hiddenAddress") else server.address, GRAY)
+    private val address = text(if (hideAddress) ScreenText.tr(context, "selectServer.hiddenAddress") else server.address, GRAY)
 
     override fun rowTitle(output: NarrationOutput) = RowNarration.lan(output, server.motd)
 
@@ -51,7 +51,7 @@ class LANHeaderElement(
     guiRenderer: GUIRenderer,
     screen: MultiplayerScreen,
 ) : ServerListEntry(guiRenderer, screen) {
-    private val scanning: TextElement = text(ServerPinger.translate("lanServer.scanning"), WHITE, HorizontalAlignments.CENTER)
+    private val scanning: TextElement = text(ScreenText.tr(context, "lanServer.scanning"), WHITE, HorizontalAlignments.CENTER)
     private var shown = ServerListSprites.dots(System.currentTimeMillis())
     private val dots: TextElement = text(shown, GRAY, HorizontalAlignments.CENTER)
 

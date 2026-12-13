@@ -21,6 +21,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
 
 /** Looks up a game translation key: the session's language, else the client's game language (no world loaded), else the client's own copy of the English string. */
@@ -46,6 +47,11 @@ object ScreenText {
             null
         } ?: context?.environmentOrNull?.let { client(it.assets, it.profiles.eros.general.language) }
         return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), null, false, *data)
+    }
+
+    /** [key] in the client language of the last [client] load, for text made away from a screen (server list status, disconnect reasons). */
+    fun current(key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {
+        return loaded?.language?.translate(minecraft(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key), parent, false, key, *data)
     }
 
     /** The game language [code] of the client's [assets], used while no world is loaded; loaded again when the assets or the code change, a failed load keeping the previous language (data/resource-packs rule 44). */

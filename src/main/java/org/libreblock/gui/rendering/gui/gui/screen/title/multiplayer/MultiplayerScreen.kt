@@ -20,7 +20,6 @@ import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPingState
 import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -31,6 +30,7 @@ import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.account.AccountsScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -56,16 +56,16 @@ class MultiplayerScreen(
 
     var join: (ServerData) -> Unit = { ServerConnector.connect(guiRenderer, it) }
 
-    val joinButton = ButtonElement(guiRenderer, "selectServer.select".i18n()) { selected?.let(::join) }
-    val directButton = ButtonElement(guiRenderer, "selectServer.direct".i18n()) { DirectConnectScreen.open(guiRenderer, servers) { join(it) } }
-    val addButton = ButtonElement(guiRenderer, "selectServer.add".i18n()) { ServerEditScreen.open(guiRenderer, null, ::add) }
-    val editButton = ButtonElement(guiRenderer, "selectServer.edit".i18n()) { editSelected() }
-    val deleteButton = ButtonElement(guiRenderer, "selectServer.delete".i18n()) { deleteSelected() }
-    val refreshButton = ButtonElement(guiRenderer, "selectServer.refresh".i18n()) { refresh() }
-    val backButton = ButtonElement(guiRenderer, "gui.back".i18n()) { guiRenderer.gui.pop() }
+    val joinButton = ButtonElement(guiRenderer, tr("selectServer.select")) { selected?.let(::join) }
+    val directButton = ButtonElement(guiRenderer, tr("selectServer.direct")) { DirectConnectScreen.open(guiRenderer, servers) { join(it) } }
+    val addButton = ButtonElement(guiRenderer, tr("selectServer.add")) { ServerEditScreen.open(guiRenderer, null, ::add) }
+    val editButton = ButtonElement(guiRenderer, tr("selectServer.edit")) { editSelected() }
+    val deleteButton = ButtonElement(guiRenderer, tr("selectServer.delete")) { deleteSelected() }
+    val refreshButton = ButtonElement(guiRenderer, tr("selectServer.refresh")) { refresh() }
+    val backButton = ButtonElement(guiRenderer, tr("gui.back")) { guiRenderer.gui.pop() }
 
     init {
-        this += TextElement(guiRenderer, "multiplayer.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, tr("multiplayer.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += list
         add(joinButton, directButton, addButton)
         add(editButton, deleteButton, refreshButton, backButton)
@@ -94,6 +94,8 @@ class MultiplayerScreen(
         leave()
         initialized = false
     }
+
+    private fun tr(key: String) = ScreenText.tr(context, key)
 
     private fun leave() {
         lan.stop()
