@@ -22,22 +22,18 @@ import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.gui.rendering.exceptions.ShaderLinkingException
-import org.libreblock.gui.rendering.exceptions.ShaderLoadingException
 import org.libreblock.gui.rendering.system.base.buffer.uniform.UniformBuffer
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.code.glsl.GLSLShaderCode
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.uniform.OpenGlUniformBuffer
+import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramSource
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import it.unimi.dsi.fastutil.ints.IntArrayList
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
-import org.lwjgl.opengl.GL11.GL_FALSE
 import org.lwjgl.opengl.GL43.*
-import org.lwjgl.system.MemoryUtil
 import java.io.FileNotFoundException
 
 class OpenGlNativeShader(
@@ -52,9 +48,12 @@ class OpenGlNativeShader(
     override val defines: MutableMap<String, Any> = mutableMapOf()
     override var optionalUniforms = false
     private var handler = -1
+    val program get() = handler
+    var source: ProgramSource? = null
+        private set
     private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap<String>().apply { defaultReturnValue(UNKNOWN) }
 
-    private fun load(file: ResourceLocation, type: ShaderType, code: String?): Int {
+    private fun stage(file: ResourceLocation, type: ShaderType, code: String?): ProgramSource.Stage {
         val code = GLSLShaderCode(context.environment.assets, code ?: context.environment.assets[file].readAsString(), file)
         system.log { "Compiling shader $file" }
 
@@ -65,24 +64,7 @@ class OpenGlNativeShader(
         for (hack in system.vendor.hacks) {
             code.defines[hack.name] = ""
         }
-
-        val program = gl { glCreateShader(type.native) }
-        if (program.toLong() == MemoryUtil.NULL) {
-            throw ShaderLoadingException()
-        }
-
-        val glsl = code.code
-        gl { glShaderSource(program, glsl) }
-
-        gl { glCompileShader(program) }
-
-        if (gl { glGetShaderi(program, GL_COMPILE_STATUS) } == GL_FALSE) {
-            throw ShaderLoadingException("Can not load shader: $file:\n" + gl { glGetShaderInfoLog(program) }, glsl)
-        }
-        val info = gl { glGetShaderInfoLog(program) }.trim()
-        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Shader $file compiled with messages:\n$info" }
-
-        return program
+        return ProgramSource.Stage(type.native, code.code)
     }
 
     override fun load() {
@@ -90,40 +72,25 @@ class OpenGlNativeShader(
         if (geometryCode != null) {
             defines["HAS_GEOMETRY_SHADER"] = " "
         }
-        handler = gl { glCreateProgram() }
+        val files = ArrayList<ResourceLocation>(3)
+        val stages = ArrayList<ProgramSource.Stage>(3)
 
-        if (handler.toLong() == MemoryUtil.NULL) {
-            throw ShaderLoadingException()
-        }
-
-        val programs = IntArrayList(3)
-
-        programs += load(vertex, ShaderType.VERTEX, null)
+        stages += stage(vertex, ShaderType.VERTEX, null); files += vertex
         try {
-            geometry?.let { programs += load(it, ShaderType.GEOMETRY, geometryCode) }
+            geometry?.let { stages += stage(it, ShaderType.GEOMETRY, geometryCode); files += it }
         } catch (_: FileNotFoundException) {
         }
-        programs += load(fragment, ShaderType.FRAGMENT, null)
+        stages += stage(fragment, ShaderType.FRAGMENT, null); files += fragment
 
-        for (program in programs) {
-            gl { glAttachShader(handler, program) }
-        }
-
-        gl { glLinkProgram(handler) }
-
-        val info = gl { glGetProgramInfoLog(handler) }.trim()
-        if (gl { glGetProgrami(handler, GL_LINK_STATUS) } == GL_FALSE) {
-            throw ShaderLinkingException("Can not link shaders: $vertex with $geometry with ${fragment}: \n $info")
-        }
-        if (info.isNotEmpty()) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Shaders $vertex with $geometry with $fragment linked with messages:\n$info" }
-        for (program in programs) {
-            gl { glDeleteShader(program) }
-        }
+        val source = ProgramSource(stages)
+        handler = system.programs.link(source, files, "$vertex with $geometry with $fragment")
+        this.source = source
         loaded = true
     }
 
     override fun unload() {
         check(loaded) { "Not loaded!" }
+        system.programs.release(handler)
         gl { glDeleteProgram(this.handler) }
         loaded = false
         this.handler = -1

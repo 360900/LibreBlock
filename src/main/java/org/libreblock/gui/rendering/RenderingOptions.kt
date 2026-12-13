@@ -18,4 +18,8 @@ object RenderingOptions {
     var cursorCatch = true
     var profileFrames = false
     var debugGpuMemoryLeaks = false
+    /** Reads the driver's error flag after every frame: a sync point for threaded drivers, so only on request */
+    var glErrors = false
+    /** Keeps driver binaries of the shader programs between runs and the programs of the last join, to warm them before the next */
+    var programCache = true
 }

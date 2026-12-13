@@ -137,6 +137,7 @@ class RenderLoop(
             context.system.framebuffer = null
             context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
         }
+        context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
 
 
         context.profiler("input") { if (context.session != null) context.input.draw() }
@@ -175,7 +176,7 @@ class RenderLoop(
         context.profiler("end") { context.window.end() }
         pace(limit)
 
-        for (error in context.system.getErrors()) {
+        if (RenderingOptions.glErrors) for (error in context.system.getErrors()) {
             context.session?.util?.sendDebugMessage(error.message)
         }
 

@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.sh
 import org.libreblock.gui.rendering.system.base.shader.ShaderManagement
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
+import org.libreblock.gui.rendering.system.opengl.shader.cache.ProgramSource
 import org.lwjgl.opengl.GL30.glUseProgram
 
 class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement {
@@ -58,4 +59,15 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
     }
 
     override fun iterator() = shaders.iterator()
+
+    override fun remember(shaders: Collection<Shader>) {
+        val programs = LinkedHashMap<Int, ProgramSource>()
+        for (shader in shaders) {
+            val native = shader.native as? OpenGlNativeShader ?: continue
+            if (native.loaded) programs[native.program] = native.source ?: continue
+        }
+        system.programs.remember(programs)
+    }
+
+    override fun prepare(warm: Boolean) = system.programs.frame(warm)
 }

@@ -43,4 +43,10 @@ interface ShaderManagement : Iterable<Shader> {
             shader.reload()
         }
     }
+
+    /** Remembers [shaders] as the ones a world needs, to have them ready before the next join */
+    fun remember(shaders: Collection<Shader>) = Unit
+
+    /** The work of one frame: while [warm], gets the next remembered shader ready */
+    fun prepare(warm: Boolean) = Unit
 }

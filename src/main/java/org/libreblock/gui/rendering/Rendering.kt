@@ -222,6 +222,7 @@ class Rendering(
                 context.joinStep("commit") { context.commitPlay() }
                 playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
                 context.joinStep("block entities") { ignoreAll { BlockEntityRenderSystem.of(context).load() } }
+                context.system.shader.remember(context.system.shader.toSet() - baseShaders)
                 context.joinTimings?.mark("attached")
             }
         } catch (error: Throwable) {

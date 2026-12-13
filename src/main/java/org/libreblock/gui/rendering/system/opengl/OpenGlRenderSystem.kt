@@ -15,12 +15,14 @@ package org.libreblock.gui.rendering.system.opengl
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.data.text.formatting.color.Colors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.base.*
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
@@ -29,6 +31,7 @@ import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.driver.DriverHacks
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -45,12 +48,14 @@ import org.libreblock.gui.rendering.system.opengl.error.OpenGlError
 import org.libreblock.gui.rendering.system.opengl.error.OpenGlException
 import org.libreblock.gui.rendering.system.opengl.query.OpenGlQuery
 import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
+import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureManager
 import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -81,6 +86,7 @@ class OpenGlRenderSystem(
     val log: Boolean = LogOptions.verbose,
 ) : RenderSystem {
     override val shader = OpenGlShaderManagement(this)
+    val programs = OpenGlProgramCache(this)
     private var thread: Thread? = null
     private val capabilities: MutableSet<RenderingCapabilities> = RenderingCapabilities.set()
     override lateinit var vendor: OpenGlVendor
@@ -171,6 +177,7 @@ class OpenGlRenderSystem(
                 }, 0)
             }
         }
+        programs.init(if (RenderingOptions.programCache) RunConfiguration.home / "cache" / "programs" else null)
         active = true
     }
 
@@ -374,6 +381,12 @@ class OpenGlRenderSystem(
         }
     }
 
+    /** Draws [count] vertices without vertex attributes as [mode] */
+    fun drawArrays(mode: Int, count: Int) {
+        quadIndices(1)
+        gl { glDrawArrays(mode, 0, count) }
+    }
+
     private val multiDraw by lazy { MultiDraw() }
 
     override fun drawQuads(quads: IntArray, count: Int) {
@@ -437,6 +450,8 @@ class OpenGlRenderSystem(
 
     private var polygonOffsetFactor: Float = 0.0f
     private var polygonOffsetUnit: Float = 0.0f
+
+    val settings get() = RenderSettings(this[RenderingCapabilities.DEPTH_TEST], this[RenderingCapabilities.BLENDING], this[RenderingCapabilities.FACE_CULLING], this[RenderingCapabilities.POLYGON_OFFSET], depthMask, sourceRGB, destinationRGB, sourceAlpha, destinationAlpha, depth, clearColor, polygonOffsetFactor, polygonOffsetUnit)
 
     override fun polygonOffset(factor: Float, unit: Float) {
         if (this.polygonOffsetFactor != factor || this.polygonOffsetUnit != unit) {
