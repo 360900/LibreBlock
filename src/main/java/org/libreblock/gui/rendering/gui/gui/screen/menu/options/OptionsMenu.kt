@@ -34,20 +34,20 @@ class OptionsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override val narrationTitle get() = tr("options.title").plain
     private val camera = guiRenderer.context.profile.camera
     private val fov = add(SliderElement(guiRenderer, "FOV", 30.0f, 110.0f, camera.fov.coerceIn(30.0f, 110.0f), { OptionsSpec.fov(it.roundToInt()) }) { camera.fov = it.roundToInt().toFloat() })
-    private val online = button(tr("options.online")) { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }
+    private val online = trButton("options.online") { guiRenderer.gui.push(OnlineOptionsMenu(guiRenderer)) }
     private val grid: List<Element> = listOf(
-        button(tr("options.skinCustomisation")) { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
-        button(tr("options.sounds")) { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
-        button(tr("options.video")) { guiRenderer.gui.push(VideoSettingsMenu(guiRenderer)) },
-        button(tr("options.controls")) { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },
-        button(tr("options.language")) { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) },
-        button(tr("options.chat")) { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
-        button(tr("options.resourcepack")) { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
-        button(tr("options.accessibility")) { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
-        add(TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr("options.telemetry.disabled")) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true }),
-        button(tr("options.credits_and_attribution")) { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
+        trButton("options.skinCustomisation") { guiRenderer.gui.push(SkinCustomizationMenu(guiRenderer)) },
+        trButton("options.sounds") { guiRenderer.gui.push(MusicSettingsMenu(guiRenderer)) },
+        trButton("options.video") { guiRenderer.gui.push(VideoSettingsMenu(guiRenderer)) },
+        trButton("options.controls") { guiRenderer.gui.push(ControlsSettingsMenu(guiRenderer)) },
+        trButton("options.language") { guiRenderer.gui.push(LanguageSettingsMenu(guiRenderer)) },
+        trButton("options.chat") { guiRenderer.gui.push(ChatSettingsMenu(guiRenderer)) },
+        trButton("options.resourcepack") { guiRenderer.gui.push(PackSelectionScreen(guiRenderer)) },
+        trButton("options.accessibility") { guiRenderer.gui.push(AccessibilityMenu(guiRenderer)) },
+        relabelled(add(TooltipButtonElement(guiRenderer, tr("options.telemetry"), tr("options.telemetry.disabled")) {}.apply { size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT); disabled = true })) { tr("options.telemetry") },
+        trButton("options.credits_and_attribution") { guiRenderer.gui.push(CreditsAndAttributionScreen(guiRenderer)) },
     )
-    private val done = button(tr("gui.done"), 200) { guiRenderer.gui.pop() }
+    private val done = trButton("gui.done", 200) { guiRenderer.gui.pop() }
 
     init {
         fov.size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)

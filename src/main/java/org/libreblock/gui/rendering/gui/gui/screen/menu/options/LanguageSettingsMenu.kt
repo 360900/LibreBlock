@@ -51,14 +51,16 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val languages = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.key }.map { (code, info) -> Language(code, info.name, info.region) }
     val search = add(TextBoxElement(guiRenderer, placeholder = tr("gui.language.search").message, onChangeCallback = { filter() }).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val list = add(LanguageList())
-    private val font = button(TextComponent(tr("options.font.title").message + "...")) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }
-    private val done = button(tr("gui.done")) {
+    private val font = relabelled(button(fontLabel()) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }, ::fontLabel)
+    private val done = trButton("gui.done") {
         choose()
         guiRenderer.gui.pop()
     }
     private var built = false
     override val keepsState get() = true
     override val narrationTitle get() = tr("options.language.title").plain
+
+    private fun fontLabel() = TextComponent(tr("options.font.title").message + "...")
 
     class Language(val code: String, val name: String, val region: String) {
         val text = "$name ($region)"

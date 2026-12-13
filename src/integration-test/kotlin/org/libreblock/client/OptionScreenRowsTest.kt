@@ -30,7 +30,11 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.PopperGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -118,6 +122,10 @@ class OptionScreenRowsTest {
         awaitFrames(1)
     }
 
+    private fun tooltips() = (PopperManager::class.java.getDeclaredField("poppers").apply { isAccessible = true }.get(gui.popper) as List<*>).map {
+        (TextPopper::class.java.getDeclaredMethod("getTextElement").apply { isAccessible = true }.invoke((it as PopperGUIElement).layout) as TextElement).chatComponent.message
+    }
+
     private fun saved() = Files.readAllLines(options.file!!)
     private fun reloaded() = GameOptions(options.file).also { it.load() }
 
@@ -155,6 +163,40 @@ class OptionScreenRowsTest {
         assertTrue(saved().containsAll(listOf("darkMojangStudiosBackground:true", "hideSplashTexts:true", "hideLightningFlashes:true", "narratorHotkey:false", "backgroundForChatOnly:false")))
         val next = reloaded()
         assertTrue(next.darkMojangStudiosBackground.value && next.hideSplashTexts.value && next.hideLightningFlashes.value && !next.narratorHotkey.value && !next.backgroundForChatOnly.value)
+    }
+
+    /** ui/screens statement 46, ui/social-accessibility 3.1: the inactive High Contrast button shows its error tooltip while hovered. */
+    fun `inactive high contrast shows its tooltip`() = run { _ ->
+        val screen = open { AccessibilityMenu(gui) }
+        val button = button(screen, on("options.accessibility.high_contrast", false)) as TooltipButtonElement
+        assertTrue(button.disabled)
+        val at = screen.position(button)!! + Vec2f(10.0f, 10.0f)
+        fire { screen.onMouseMove(at, at) }
+        awaitFrames(2)
+        assertEquals(tooltips(), listOf(t("options.accessibility.high_contrast.error.tooltip")))
+    }
+
+    /** ui/screens statement 50: a language change reloads the resources, after which the open Options and Language screens read their button labels again. */
+    fun `open screens read their labels again after a reload`() = run { _ ->
+        fire { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(2)
+        val options = top<OptionsMenu>()
+        fire { gui.gui.push(LanguageSettingsMenu(gui)) }
+        awaitFrames(2)
+        val language = top<LanguageSettingsMenu>()
+        val buttons = listOf(options, language).flatMap { screen -> screen.widgets.filter { it is AbstractButtonElement && label(it) == t("gui.done") } }.map { it as AbstractButtonElement }
+        val skin = options.buttons.first() as AbstractButtonElement
+        assertEquals(buttons.size, 2)
+        fire { for (button in buttons + skin) button.textElement.text = "stale" }
+        ScreenText.invalidate()
+        Thread.sleep(200)
+        awaitFrames(2)
+        assertEquals(label(buttons[1]), t("gui.done"))
+        fire { gui.gui.pop() }
+        Thread.sleep(200)
+        awaitFrames(2)
+        assertEquals(label(buttons[0]), t("gui.done"))
+        assertEquals(label(skin), t("options.skinCustomisation"))
     }
 
     fun `chat rows`() = run { profiles ->

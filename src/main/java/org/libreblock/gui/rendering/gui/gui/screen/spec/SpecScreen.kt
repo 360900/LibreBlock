@@ -66,6 +66,8 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
             value?.onFocusChange(true)
         }
     private var capturing: Element? = null
+    private val relabels = ArrayList<Pair<AbstractButtonElement, () -> Any>>()
+    private var labels = ScreenText.revision
     private var laidOut = Pair(-1, -1)
     private var opened = false
 
@@ -305,7 +307,21 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         focused?.onComposition(composition)
     }
 
+    /** Labels [button] with [text] again after each resource reload, so a language change shows on the screens already open (ui/screens statement 50). */
+    protected fun <T : AbstractButtonElement> relabelled(button: T, text: () -> Any): T {
+        relabels += Pair(button, text)
+        return button
+    }
+
+    /** A button labelled with the translation of [key], see [relabelled]. */
+    protected fun trButton(key: String, width: Int = ScreenSpec.BUTTON_WIDTH, onSubmit: () -> Unit) = relabelled(button(tr(key), width, onSubmit = onSubmit)) { tr(key) }
+
     override fun tick() {
+        if (labels != ScreenText.revision) {
+            labels = ScreenText.revision
+            for ((button, text) in relabels) button.textElement.text = text()
+            cacheUpToDate = false
+        }
         for (entry in placed.toList()) entry.element.tick()
         super.tick()
     }
