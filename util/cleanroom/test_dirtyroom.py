@@ -74,6 +74,7 @@ class AgentTest(unittest.TestCase):
     def test_pick_rotates_and_sticks(self):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
+        self.enterContext(mock.patch.multiple(dirtyroom, ROTATION=("a/x#high",), LAST_RESORT=("c/z#high",)))
         (claude_agent,), (anthropic,) = dirtyroom.ROTATION, dirtyroom.LAST_RESORT
         self.assertEqual(dirtyroom.pick(), (claude_agent, 0.0))
         dirtyroom.mark_limited(claude_agent, 1e10)
@@ -88,6 +89,7 @@ class AgentTest(unittest.TestCase):
         self.enterContext(mock.patch.object(dirtyroom, "CURRENT", self.dirty / "agent-model"))
         self.enterContext(mock.patch.object(dirtyroom, "LIMITS", self.dirty / "limits.json"))
         self.enterContext(mock.patch.dict(os.environ, {"LIBREBLOCK_AGENT_MODEL": "auto"}))
+        self.enterContext(mock.patch.multiple(dirtyroom, ROTATION=("a/x#high",), LAST_RESORT=("c/z#high",)))
         runs = mock.MagicMock(side_effect=[(1, None, True), (1, 1e10, False), (0, None, False)])
         with mock.patch.object(dirtyroom, "run_clean", runs), mock.patch.object(dirtyroom.time, "sleep"), \
                 self.assertRaises(SystemExit) as end, redirect_stderr(io.StringIO()):
