@@ -13,8 +13,10 @@
 
 package org.libreblock.data.container.creative
 
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -166,6 +168,36 @@ class CreativeInventorySyncTest {
         assertNull(session.inventory.items[36])
         session.sync.broadcast()
         assertEquals(session.sent(), listOf("39 00 24 00"))
+    }
+
+    fun `a mouse drag over the hotbar row distributes the carried stack and broadcasts at its end`() {
+        val session = session()
+        session.player.additional.gamemode = Gamemodes.CREATIVE
+        val menu = CreativeMenu(session, session.inventory)
+        menu.selectTab(CreativeTabs.BUILDING_BLOCKS)
+        session.sync.attach()
+        session.sent()
+        val input = ContainerInput(menu) { slot, button, mode -> menu.creativeClick(slot, button, mode) }
+        val hotbar = menu.slots.filterIsInstance<CreativeMenu.WrappedSlot>()
+        val grid = menu.slots.first { it is CreativeMenu.CreativeGridSlot }
+
+        menu.floating = session.registries.stack("stone").copy(count = 64)
+        input.press(0, hotbar[0], outside = false, ContainerInput.Modifiers(), 100L)
+        assertEquals(session.sent(), emptyList<String>())
+        for (slot in hotbar.take(4) + grid) input.drag(slot)
+        input.release(0, hotbar[3], outside = false, ContainerInput.Modifiers())
+        assertEquals((36..39).map { session.inventory.items[it]?.count }, listOf(16, 16, 16, 16))
+        assertNull(menu.floating)
+        assertEquals(session.sent(), (0x24..0x27).map { "39 00 %02X 10 01 00 00".format(it) })
+
+        menu.floating = session.registries.stack("stone")
+        input.press(2, hotbar[4], outside = false, ContainerInput.Modifiers(), 1000L, pickItem = true)
+        for (slot in hotbar.subList(4, 6)) input.drag(slot)
+        input.release(2, hotbar[5], outside = false, ContainerInput.Modifiers(), pickItem = true)
+        assertEquals((40..41).map { session.inventory.items[it]?.count }, listOf(64, 64))
+        assertNull(menu.floating)
+        assertEquals(session.sent(), listOf("39 00 28 40 01 00 00", "39 00 29 40 01 00 00"))
+        CreativeInventory.selected = CreativeTabs.DEFAULT
     }
 
     fun `drop key on an inventory tab slot sends the remainder without updating the copy`() {

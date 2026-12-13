@@ -21,6 +21,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.advancements.AdvancementFrames
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -47,22 +48,12 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.modding.event.events.SystemToastEvent
-import org.libreblock.modding.event.events.RecipeNotificationEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickUtil
-import org.libreblock.protocol.protocol.buffers.play.CompositeSlotDisplay
-import org.libreblock.protocol.protocol.buffers.play.FurnaceRecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
-import org.libreblock.protocol.protocol.buffers.play.ItemStackSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
-import org.libreblock.protocol.protocol.buffers.play.RecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.ShapedRecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.SlotDisplay
-import org.libreblock.protocol.protocol.buffers.play.SmithingRecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.StonecutterRecipeDisplay
-import org.libreblock.protocol.protocol.buffers.play.WithRemainderSlotDisplay
+import org.libreblock.recipes.book.RecipeToast as RecipeToastPairs
+import org.libreblock.recipes.book.SlotDisplayResolver
 import org.libreblock.util.Initializable
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -192,43 +183,21 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         return ItemStackUtil.of(item, 1, session, template.components)
     }
 
-    private fun stack(item: Int, count: Int): ItemStack? {
-        val registry = context.session?.registries?.item ?: return null
-        return registry.getOrNull(item)?.let { ItemStack(it, maxOf(1, count)) }
-    }
-
-    private fun station(display: RecipeDisplay) = when (display) {
-        is ShapelessRecipeDisplay -> display.craftingStation
-        is ShapedRecipeDisplay -> display.craftingStation
-        is FurnaceRecipeDisplay -> display.craftingStation
-        is StonecutterRecipeDisplay -> display.craftingStation
-        is SmithingRecipeDisplay -> display.craftingStation
-    }
-
-    private fun result(display: RecipeDisplay) = when (display) {
-        is ShapelessRecipeDisplay -> display.result
-        is ShapedRecipeDisplay -> display.result
-        is FurnaceRecipeDisplay -> display.result
-        is StonecutterRecipeDisplay -> display.result
-        is SmithingRecipeDisplay -> display.result
-    }
-
-    private fun slot(display: SlotDisplay): ItemStack? = when (display) {
-        is ItemSlotDisplay -> stack(display.item, 1)
-        is ItemStackSlotDisplay -> stack(display.stack.item, display.stack.count)
-        is CompositeSlotDisplay -> display.options.firstOrNull()?.let { slot(it) }
-        is WithRemainderSlotDisplay -> slot(display.ingredient)
-        else -> null
-    }
-
-    private fun recipes(results: List<Pair<ItemStack?, ItemStack?>>) {
+    /** A new recipe toast pair (ui/recipe-book rule 31): appended to the recipe toast that is queued or on screen, sliding out included, else queued as a new toast in the shared slots (ui/screens statement 65). */
+    fun recipe(station: ItemStack?, result: ItemStack?) {
         val existing = (visible.map { it.toast } + queue).filterIsInstance<RecipeToast>().firstOrNull()
-        if (existing != null) {
-            existing.recipes += results
-            visible.find { it.toast === existing }?.animation?.let { it.visibleSince = System.currentTimeMillis() }
-            return
+        if (existing != null) existing.pairs.add(station, result) else queue += RecipeToast(RecipeToastPairs(station, result))
+    }
+
+    private fun drainRecipes() {
+        val session = context.session ?: return
+        val entries = (session.player as LocalPlayerEntity?)?.recipeBook?.toasts ?: return
+        if (entries.isEmpty()) return
+        val resolver = SlotDisplayResolver(session)
+        while (true) {
+            val entry = entries.poll() ?: break
+            recipe(resolver.first(entry.display.craftingStation), resolver.first(entry.display.result))
         }
-        enqueue(RecipeToast(results.toMutableList()))
     }
 
     /** Toasts shown, sliding ones included, and toasts waiting for a free slot */
@@ -238,6 +207,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     /** One frame of toast updates, drawn or not: animations and visible times advance, finished toasts free their slots, the queue fills free slots and the toast sounds play (ui/gaps C2). */
     fun update(now: Long = System.currentTimeMillis()) {
         while (true) pending.poll()?.invoke() ?: break
+        drainRecipes()
         var flipped: Visibility? = null
         val iterator = visible.iterator()
         while (iterator.hasNext()) {
@@ -315,18 +285,17 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    inner class RecipeToast(val recipes: MutableList<Pair<ItemStack?, ItemStack?>>) : Toast() {
+    inner class RecipeToast(val pairs: RecipeToastPairs) : Toast() {
         override val width get() = ToastSpec.WIDTH
         override val height get() = ToastSpec.SLOT_HEIGHT
 
-        override fun wanted(time: Long) = if (time < ToastSpec.duration(multiplier)) Visibility.SHOW else Visibility.HIDE
+        override fun wanted(time: Long) = if (pairs.update(time, multiplier)) Visibility.SHOW else Visibility.HIDE
 
         override fun draw(canvas: HudCanvas, x: Float, y: Float, time: Long) {
             canvas.sprite(ScreenSprites[guiRenderer, "toast/recipe"], x, y, width.toFloat(), height.toFloat())
             canvas.text(ScreenText.tr(context, "recipe.toast.title"), x + 30, y + 7, ToastSpec.Recipe.TITLE, shadow = false)
             canvas.text(ScreenText.tr(context, "recipe.toast.description"), x + 30, y + 18, 0xFF000000.toInt(), shadow = false)
-            if (recipes.isEmpty()) return
-            val (station, result) = recipes[ToastSpec.Recipe.index(time, multiplier, recipes.size)]
+            val (station, result) = pairs.pair(time, multiplier)
             if (station != null) canvas.element(RawItemElement(guiRenderer, Vec2f(16 * 0.6f, 16 * 0.6f), station, null), x + 3 * 0.6f, y + 3 * 0.6f)
             item(canvas, result, x + 8, y + 8)
         }

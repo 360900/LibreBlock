@@ -14,8 +14,10 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other
 
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
@@ -65,6 +67,33 @@ class ToastsElementTest {
         toast.hide()
         toasts.update(START + 1_000_001L)
         toasts.update(START + 1_000_002L + ToastSpec.SLIDE_MS)
+        assertEquals(toasts.shown, 0)
+    }
+
+    fun `a recipe toast takes a slot of the shared toast area`() {
+        val toasts = toasts()
+        repeat(ToastSpec.SLOTS) { toasts.toast() }
+        toasts.recipe(null, null)
+        toasts.update(START)
+        assertEquals(toasts.shown, ToastSpec.SLOTS)
+        assertEquals(toasts.waiting, 1)
+    }
+
+    fun `pairs join the shown recipe toast and extend it from their arrival`() {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.environment = RenderEnvironment.from(createSession())
+        val toasts = ToastsElement(renderer)
+        toasts.recipe(null, null)
+        toasts.update(START)
+        toasts.update(START + ToastSpec.SLIDE_MS)
+        toasts.update(START + ToastSpec.SLIDE_MS + 3000)
+        toasts.recipe(null, null)
+        assertEquals(toasts.waiting, 0)
+        toasts.update(START + ToastSpec.SLIDE_MS + 3001)
+        toasts.update(START + ToastSpec.SLIDE_MS + 8000)
+        assertEquals(toasts.shown, 1)
+        toasts.update(START + ToastSpec.SLIDE_MS + 8001)
+        toasts.update(START + 2 * ToastSpec.SLIDE_MS + 8002)
         assertEquals(toasts.shown, 0)
     }
 

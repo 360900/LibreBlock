@@ -121,7 +121,9 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
                 add(WrappedSlot(orig, 9 + col * 18, 112))
             }
             add(WrappedSlot(inv[PlayerInventory.OFFHAND_SLOT], 35, 20))
-            destroySlot = add(MenuSlot(ContainerItems(lock), 0, 173, 112, SlotSection.DESTROY_ITEM))
+            destroySlot = add(object : MenuSlot(ContainerItems(lock), 0, 173, 112, SlotSection.DESTROY_ITEM) {
+                override fun mayPlace(stack: ItemStack) = false
+            })
         } else {
             for (row in 0 until 5) for (col in 0 until 9) {
                 add(CreativeGridSlot(this, col + row * 9, 9 + col * 18, 18 + row * 18))
@@ -199,9 +201,17 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
         creative.sync.drop(stack)
     }
 
+    /** A click from the screen's press, release and drag model (click rules 4 to 6 and 14 to 16) on menu index [index], −999 outside. */
+    fun creativeClick(index: Int, button: Int, mode: Int) = creativeClick(slots.getOrNull(index), button, mode, index == OUTSIDE)
+
     /** Handles a creative click (Creative rules 6 and 7; ui/creative-inventory rules 49 to 53) without sending ContainerClickC2SP. */
     fun creativeClick(slot: MenuSlot?, button: Int, mode: Int, outside: Boolean) {
         val sync = creative.sync
+        if (mode == QUICK_CRAFT) {
+            super.click(slot?.index ?: OUTSIDE, button, mode)
+            if (button and 3 == 2) sync.broadcast()
+            return
+        }
         if (outside) {
             val carried = floating ?: return
             val dropAll = tab == CreativeTabs.INVENTORY || button == 0
@@ -497,16 +507,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = container.scrollWheel(dy)
 
-    override fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean) {
-        val mode = when {
-            pickItem -> Container.CLONE
-            mods.shift -> Container.QUICK_MOVE
-            else -> Container.PICKUP
-        }
-        container.creativeClick(slot, button, mode, outside)
-    }
-
-    override fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) = Unit
+    override fun sendClick(slot: Int, button: Int, mode: Int) = container.creativeClick(slot, button, mode)
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (container.tab != CreativeTabs.SEARCH || !searchFocused) return false
@@ -560,7 +561,9 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         }
         if (drop && target != null) {
             container.creativeClick(target, if (mods.control) 1 else 0, Container.THROW, false)
+            return
         }
+        input.keyPress(key, repeat, focused, hovered, mods, time, selection)
     }
 
     override fun onScreenChar(char: Int): Boolean {

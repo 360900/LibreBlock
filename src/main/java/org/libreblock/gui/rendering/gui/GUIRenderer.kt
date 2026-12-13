@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.gui.gui.dragged.DraggedManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
-import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeToastLayer
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -79,7 +78,6 @@ class GUIRenderer(
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
     val preedit = PreeditLayer(this)
-    val toasts by lazy { RecipeToastLayer.Manager(this) }
     private var menuToasts: LayoutedGUIElement<ToastsElement>? = null
     var halfSize: Vec2f = Vec2f()
         private set
@@ -296,7 +294,6 @@ class GUIRenderer(
             it.drawAsync()
             it.prepareAsync()
         }
-        toasts.drawAsync()
         val overlay = overlay ?: return
         if (!overlay.update()) {
             this.overlay = null
@@ -319,7 +316,6 @@ class GUIRenderer(
             setup()
             it.mesh?.draw()
         }
-        toasts.draw()
         overlay?.element?.let {
             it.postPrepare()
             setup()
@@ -333,7 +329,6 @@ class GUIRenderer(
     override fun unload() {
         hud?.unload()
         gui.unload()
-        toasts.unload()
         menuToasts?.unload()
     }
 

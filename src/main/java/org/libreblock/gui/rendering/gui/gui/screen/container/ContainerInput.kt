@@ -23,7 +23,7 @@ import org.libreblock.data.container.menu.MenuSlot
  * The mouse and keyboard model of a container screen (spec inventory/containers, Client click model rules 2 to 6 and 14 to 16).
  * Mouse buttons are numbered as clicks number them: left 0, right 1, middle 2, other buttons by their own number (button 4 is 4).
  */
-class ContainerInput(val container: Container) {
+class ContainerInput(val container: Container, private val send: (slot: Int, button: Int, mode: Int) -> Unit = { slot, button, mode -> ContainerClicks.click(container, slot, button, mode) }) {
     var skipRelease = true
     var swallowRelease = false
 
@@ -56,7 +56,7 @@ class ContainerInput(val container: Container) {
             skipRelease = false
             if (carried != null || swap == null) return
             val target = slot ?: return
-            ContainerClicks.click(container, target.index, swap, Container.SWAP)
+            send(target.index, swap, Container.SWAP)
             return
         }
         if (dragging) return
@@ -69,10 +69,10 @@ class ContainerInput(val container: Container) {
         val index = if (outside) Container.OUTSIDE else slot!!.index
         if (carried == null) {
             when {
-                clone -> ContainerClicks.click(container, index, button, Container.CLONE)
-                outside -> ContainerClicks.click(container, index, button, Container.THROW)
-                mods.shift -> ContainerClicks.click(container, index, button, Container.QUICK_MOVE)
-                else -> ContainerClicks.click(container, index, button, Container.PICKUP)
+                clone -> send(index, button, Container.CLONE)
+                outside -> send(index, button, Container.THROW)
+                mods.shift -> send(index, button, Container.QUICK_MOVE)
+                else -> send(index, button, Container.PICKUP)
             }
             skipRelease = true
             return
@@ -131,10 +131,10 @@ class ContainerInput(val container: Container) {
         if (carried == null) return
         val index = slot?.index ?: -1
         when {
-            pickItem -> ContainerClicks.click(container, index, button, Container.CLONE)
-            outside -> ContainerClicks.click(container, Container.OUTSIDE, button, Container.PICKUP)
-            mods.shift -> ContainerClicks.click(container, index, button, Container.QUICK_MOVE)
-            else -> ContainerClicks.click(container, index, button, Container.PICKUP)
+            pickItem -> send(index, button, Container.CLONE)
+            outside -> send(Container.OUTSIDE, button, Container.PICKUP)
+            mods.shift -> send(index, button, Container.QUICK_MOVE)
+            else -> send(index, button, Container.PICKUP)
         }
     }
 
@@ -142,7 +142,9 @@ class ContainerInput(val container: Container) {
         val slots = dragSlots.map { it.index }
         val type = dragType
         endDrag()
-        ContainerClicks.drag(container, type, slots)
+        send(Container.OUTSIDE, 4 * type, Container.QUICK_CRAFT)
+        for (slot in slots) send(slot, 4 * type + 1, Container.QUICK_CRAFT)
+        send(Container.OUTSIDE, 4 * type + 2, Container.QUICK_CRAFT)
     }
 
     fun endDrag() {
@@ -155,13 +157,13 @@ class ContainerInput(val container: Container) {
     /** Double-click collect (rule 14): mode 6, or with Shift the quick move of every matching slot of the same container. */
     private fun collect(slot: MenuSlot, mods: Modifiers) {
         if (!mods.shift) {
-            ContainerClicks.click(container, slot.index, 0, Container.PICKUP_ALL)
+            send(slot.index, 0, Container.PICKUP_ALL)
             return
         }
         val last = container.lastQuickMoved ?: return
         for (other in container.slots) {
             if (other.items !== slot.items || other.stack == null || !other.mayPickup() || !Container.canQuickReplace(other, last, true)) continue
-            ContainerClicks.click(container, other.index, 0, Container.QUICK_MOVE)
+            send(other.index, 0, Container.QUICK_MOVE)
         }
     }
 
@@ -171,7 +173,7 @@ class ContainerInput(val container: Container) {
      */
     fun keyPress(key: Any, repeat: Boolean, focused: MenuSlot?, hovered: MenuSlot?, mods: Modifiers, time: Long, selection: Boolean = false, swap: Int? = null, drop: Boolean = false, pickItem: Boolean = false) {
         if (swap != null && carried == null) {
-            (hovered ?: focused)?.let { ContainerClicks.click(container, it.index, swap, Container.SWAP) }
+            (hovered ?: focused)?.let { send(it.index, swap, Container.SWAP) }
         }
         if (selection && !repeat) skipRelease = false
         if (!repeat) {
@@ -184,9 +186,9 @@ class ContainerInput(val container: Container) {
             val button = if (mods.control) 1 else 0
             if (carried == null) {
                 when {
-                    mods.alt && infinite -> ContainerClicks.click(container, focused.index, button, Container.CLONE)
-                    mods.shift -> ContainerClicks.click(container, focused.index, button, Container.QUICK_MOVE)
-                    else -> ContainerClicks.click(container, focused.index, button, Container.PICKUP)
+                    mods.alt && infinite -> send(focused.index, button, Container.CLONE)
+                    mods.shift -> send(focused.index, button, Container.QUICK_MOVE)
+                    else -> send(focused.index, button, Container.PICKUP)
                 }
                 skipRelease = true
             } else {
@@ -200,9 +202,9 @@ class ContainerInput(val container: Container) {
         if (focused != null) drag(focused, doublePress)
         val target = hovered?.takeIf { it.stack != null } ?: focused ?: return
         if (pickItem && infinite) {
-            ContainerClicks.click(container, target.index, 0, Container.CLONE)
+            send(target.index, 0, Container.CLONE)
         } else if (drop && carried == null) {
-            ContainerClicks.click(container, target.index, if (mods.control) 1 else 0, Container.THROW)
+            send(target.index, if (mods.control) 1 else 0, Container.THROW)
         }
     }
 
@@ -224,7 +226,7 @@ class ContainerInput(val container: Container) {
             return
         }
         if (focused != null && carried != null) {
-            ContainerClicks.click(container, focused.index, if (mods.control) 1 else 0, if (mods.shift) Container.QUICK_MOVE else Container.PICKUP)
+            send(focused.index, if (mods.control) 1 else 0, if (mods.shift) Container.QUICK_MOVE else Container.PICKUP)
         }
         endDrag()
     }

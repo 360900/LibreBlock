@@ -74,7 +74,7 @@ abstract class ContainerScreen<C : Container>(
 ) : Screen(guiRenderer), AsyncDrawable, NarratableScreen {
     val session = guiRenderer.context.requireSession()
     override val menuBlur get() = false
-    val input = ContainerInput(container)
+    val input = ContainerInput(container) { slot, button, mode -> sendClick(slot, button, mode) }
     val tabOrder = TabOrder()
 
     var left = 0
@@ -615,6 +615,9 @@ abstract class ContainerScreen<C : Container>(
         }
         return true
     }
+
+    /** Where [input] sends its clicks: the local click and the click packet (Changed slots and the click packet). */
+    protected open fun sendClick(slot: Int, button: Int, mode: Int) = ContainerClicks.click(container, slot, button, mode)
 
     protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean) {
         input.press(button, slot, outside, mods, time, pickItem)
