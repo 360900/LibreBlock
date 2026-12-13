@@ -25,4 +25,7 @@ class Trade(
     val specialPrice: Int,
     val priceMultiplier: Float,
     val demand: Int,
-)
+) {
+    /** The client's use count: the wire's out-of-stock flag sets it to max uses, a local take adds one (other/gaps-10 statement 15). */
+    var uses = if (isEnabled) usages else maxUsages
+}

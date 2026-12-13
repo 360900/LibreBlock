@@ -468,6 +468,8 @@ class ContainerScreenVectorsTest {
         val merchant = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 1)
         // Vector 810: level 1, xp 5, future xp 3
         merchant.update(listOf(trade(s.item("emerald"), s.item("bread"), xp = 3)), 1, 5, true, false)
+        merchant.setItem(0, s.item("emerald"))
+        assertEquals(merchant.futureXp, 3)
         assertEquals(MerchantScreen.barPlan(merchant, 0, 0), listOf(
             sprite("container/villager/experience_bar_background", 136, 16, 102, 5),
             Draw.Region("container/villager/experience_bar_current", 102, 5, 0, 0, 136, 16, 51, 5),

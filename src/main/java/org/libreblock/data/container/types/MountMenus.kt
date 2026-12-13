@@ -31,11 +31,14 @@ import org.libreblock.data.entities.entities.animal.water.AbstractNautilus
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.entity.MinecraftEntityTags.isIn
 
 /** The horse and nautilus menus opened by the mount-screen packet (Screens and menu ids rule 4, Menu layouts). */
-abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mount: Entity, type: ContainerType) : Container(session, type, mount.customName, id) {
+abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mount: Entity, type: ContainerType) : Container(session, type, title(session, mount), id) {
     abstract fun saddleActive(): Boolean
     abstract fun bodyActive(): Boolean
 
@@ -66,6 +69,25 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
         in start + 27 until start + 36 -> move(index, start, start + 27, false)
         in start until start + 27 -> move(index, start + 27, start + 36, false)
         else -> null
+    }
+
+    companion object {
+        /**
+         * The title, taken once when the mount-screen packet builds the screen (gaps-10 statements 26 and 27): the custom name without click events, else the translated type name,
+         * between the prefix and suffix of the mount's team and in its colour where a part sets none.
+         */
+        fun title(session: PlaySession, mount: Entity): ChatComponent {
+            val id = mount.type.identifier
+            val name = mount.customName?.let { withoutClick(it) } ?: session.language.forceTranslate(minecraft("entity.${id.namespace}.${id.path}"))
+            val formatting = mount.uuid?.let { session.scoreboard.getTeam(it.toString()) }?.formatting ?: return name
+            return BaseComponent(listOfNotNull(formatting.prefix?.copy(), name, formatting.suffix?.copy()).toMutableList()).apply { formatting.color?.let { setFallbackColor(it) } }
+        }
+
+        private fun withoutClick(text: ChatComponent): ChatComponent = when (text) {
+            is BaseComponent -> BaseComponent(text.parts.mapTo(ArrayList()) { withoutClick(it) })
+            is TextComponent -> (text.copy() as TextComponent).apply { clickEvent = null }
+            else -> text.copy()
+        }
     }
 }
 

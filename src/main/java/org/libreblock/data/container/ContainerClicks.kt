@@ -36,6 +36,7 @@ object ContainerClicks {
         require(slot in Short.MIN_VALUE..Short.MAX_VALUE) { "Click slot $slot out of range" }
         if (mode == Container.QUICK_MOVE || mode == Container.SWAP) deselectBundle(container, slot)
         container.beforeClick(slot, button, mode)
+        val snapshot = container.snapshot()
         val before = container.slots.map { it.stack }
         container.click(slot, button, mode)
         val changes = Int2ObjectLinkedOpenHashMap<ItemStack?>()
@@ -47,6 +48,7 @@ object ContainerClicks {
         check(changes.size <= MAX_CHANGES) { "Too many changed slots: ${changes.size}" }
         val error = (changes.values + container.floating).firstNotNullOfOrNull { hashError(container, it) }
         if (error != null) {
+            container.restore(snapshot)
             Log.log(LogMessageType.NETWORK_OUT, LogLevels.WARN) { "Container click not sent: $error" }
             return
         }
@@ -55,7 +57,7 @@ object ContainerClicks {
 
     /**
      * Why [stack] can not travel as a hashed slot, null when it can: an added component that fails to hash, such as a negative `minecraft:repair_cost` from the wire or from an anvil result predicted with one.
-     * The click stays applied locally and no click packet is sent (protocol/item-components, Hashed slot; inventory/anvil statement 29).
+     * No click packet is sent and the click is undone locally (protocol/item-components, Hashed slot; other/gaps-10 statement 12).
      */
     fun hashError(container: Container, stack: ItemStack?): String? {
         if (stack == null) return null

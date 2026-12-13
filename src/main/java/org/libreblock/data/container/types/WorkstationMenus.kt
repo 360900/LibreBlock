@@ -15,6 +15,7 @@
 package org.libreblock.data.container.types
 
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
@@ -23,6 +24,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.item.items.map.MapItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -148,21 +150,72 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
     override fun canTakeForPickAll(slot: MenuSlot) = slot.index != 1
 }
 
-/** cartography_table: map, addition, result. */
+/** cartography_table: map, addition, result; the client never computes the result, it only clears it and takes it (gaps-10 Part 2). */
 class CartographyMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id) {
     init {
-        own(0, 15, 15, SlotSection.INPUT) { ItemRules.has(session, it, ItemRules.MAP_ID) }
-        own(1, 15, 52, SlotSection.SECOND_INPUT) { addition(it) }
-        result(2, 145, 39)
+        add(Input(0, 15, SlotSection.INPUT) { ItemRules.has(session, it, ItemRules.MAP_ID) })
+        add(Input(1, 52, SlotSection.SECOND_INPUT) { addition(it) })
+        add(object : ResultSlot(items, 2, 145, 39) {
+            override var stack: ItemStack?
+                get() = super.stack
+                set(value) {
+                    super.stack = value
+                    clearResult()
+                }
+
+            override fun remove(count: Int) = stack!!.also { stack = null }
+
+            override fun onTake(stack: ItemStack): ItemStack {
+                useInputs()
+                return postProcess(stack)
+            }
+        })
         playerBlock(8, 84)
+    }
+
+    private inner class Input(index: Int, y: Int, section: SlotSection, place: (ItemStack) -> Boolean) : MenuSlot(items, index, 15, y, section, place = place) {
+        override var stack: ItemStack?
+            get() = super.stack
+            set(value) {
+                super.stack = value
+                clearResult()
+            }
     }
 
     private fun addition(stack: ItemStack) = ItemRules.isItem(stack, ItemRules.PAPER) || ItemRules.isItem(stack, ItemRules.MAP) || ItemRules.isItem(stack, ItemRules.GLASS_PANE)
 
+    /** Statement 8: a result with an empty map or addition slot is emptied. */
+    private fun clearResult() {
+        if (items[2] != null && (items[0] == null || items[1] == null)) items[2] = null
+    }
+
+    /** Statement 9.2: one item of the map slot and one of the addition slot, for every operation. */
+    private fun useInputs() {
+        for (index in 0..1) slots[index].stack?.let { slots[index].stack = it.with(count = it.count - 1) }
+    }
+
+    override fun onSlotChanged(slot: Int) {
+        if (slot in 0..2) clearResult()
+    }
+
+    override fun click(slotIndex: Int, button: Int, mode: Int) {
+        val clone = mode == CLONE && slotIndex == 2 && floating == null
+        super.click(slotIndex, button, mode)
+        if (clone) floating = floating?.let { postProcess(it) }
+    }
+
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 2 -> move(index, 3, 39, true)
+            index == 2 -> {
+                val result = postProcess(stack)
+                slots[2].stack = result
+                val left = moveTo(result, 3, 39, true)
+                if (left?.count == result.count) return null
+                slots[2].stack = left
+                useInputs()
+                result
+            }
             index == 0 || index == 1 -> move(index, 3, 39, false)
             ItemRules.has(session, stack, ItemRules.MAP_ID) -> move(index, 0, 1, false)
             addition(stack) -> move(index, 1, 2, false)
@@ -172,6 +225,17 @@ class CartographyMenu(session: PlaySession, type: ContainerType, title: ChatComp
     }
 
     override fun canTakeForPickAll(slot: MenuSlot) = slot.index != 2
+
+    companion object {
+        val MAP_POST_PROCESSING = minecraft("map_post_processing")
+        private val MAP_ID_ITEMS = MapItem.FACTORIES.map { it.identifier }.toSet()
+
+        /** Statement 9.3: a map id item loses `minecraft:map_post_processing`; its map id stays and any other item keeps the component. */
+        fun postProcess(stack: ItemStack): ItemStack {
+            if (stack.item.identifier !in MAP_ID_ITEMS || MAP_POST_PROCESSING !in stack.components.added) return stack
+            return stack.copy(components = stack.components.copy(added = stack.components.added - MAP_POST_PROCESSING))
+        }
+    }
 }
 
 /** enchantment: the item (one), the lapis, ten data slots: costs, seed, enchantment clues, level clues. */

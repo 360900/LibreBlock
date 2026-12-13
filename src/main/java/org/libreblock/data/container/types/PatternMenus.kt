@@ -16,9 +16,11 @@ package org.libreblock.data.container.types
 
 import org.libreblock.data.Trade
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.ResultSlot
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -138,18 +140,111 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     var canRestock = false
     var selected = 0
 
-    /** The selection hint the menu keeps for the server's result computation. */
+    /** The selection hint of the result derivation (gaps-10 statement 13). */
     var hint = 0
 
+    /** The offer the shown result comes from, and its xp for the experience bar (gaps-10 statement 13). */
+    var active: Trade? = null
+        private set
+    var futureXp = 0
+        private set
+
     init {
-        own(0, 136, 37, SlotSection.INPUT)
-        own(1, 162, 37, SlotSection.INPUT)
-        result(2, 220, 37)
+        add(Payment(0, 136))
+        add(Payment(1, 162))
+        add(object : ResultSlot(items, 2, 220, 37) {
+            override var stack: ItemStack?
+                get() = super.stack
+                set(value) {
+                    super.stack = value
+                    derive()
+                }
+
+            override fun mayPickup() = this@MerchantMenu.active?.let { satisfies(it, items[0], items[1]) || satisfies(it, items[1], items[0]) } == true
+
+            override fun remove(count: Int) = stack!!.also { stack = null }
+
+            override fun onTake(stack: ItemStack) = stack.also { trade() }
+        })
         playerBlock(108, 84)
     }
 
+    private inner class Payment(index: Int, x: Int) : MenuSlot(items, index, x, 37, SlotSection.INPUT) {
+        override var stack: ItemStack?
+            get() = super.stack
+            set(value) {
+                super.stack = value
+                derive()
+            }
+    }
+
+    /** Statement 13: the active offer, the result slot and the future xp from the payments. */
+    fun derive() {
+        active = null
+        val a = items[0] ?: items[1]
+        val b = if (items[0] == null) null else items[1]
+        if (a == null) return setResult(null, 0)
+        if (offers.isEmpty()) return
+        val first = find(a, b)
+        val offer = if (first != null && !outOfStock(first)) first else {
+            active = first
+            find(b, a)?.takeIf { !outOfStock(it) }
+        }
+        if (offer == null) return setResult(null, 0)
+        active = offer
+        setResult(offer.output, offer.xp)
+    }
+
+    private fun setResult(stack: ItemStack?, xp: Int) {
+        items[2] = stack
+        futureXp = xp
+    }
+
+    private fun find(x: ItemStack?, y: ItemStack?): Trade? {
+        if (hint > 0 && hint < offers.size) return offers[hint].takeIf { satisfies(it, x, y) }
+        return offers.firstOrNull { satisfies(it, x, y) }
+    }
+
+    /** Statement 13.4: X pays cost A at its current count, Y pays cost B or is empty without one. */
+    fun satisfies(offer: Trade, x: ItemStack?, y: ItemStack?): Boolean {
+        val costA = offer.input1 ?: return false
+        if (x == null || !pays(costA, x) || x.count < discountedCount(offer)) return false
+        val costB = offer.input2 ?: return y == null
+        return y != null && pays(costB, y) && y.count >= costB.count
+    }
+
+    private fun pays(cost: ItemStack, stack: ItemStack) = cost.item == stack.item && cost.components.added.all { (type, value) -> ItemDefaults.equals(ItemRules.component(session, stack, type), value) }
+
+    /** Statement 14, steps 2 and 3, after the whole result was removed and derived again. */
+    private fun trade() {
+        val offer = active ?: return
+        val (first, second) = when {
+            satisfies(offer, items[0], items[1]) -> 0 to 1
+            satisfies(offer, items[1], items[0]) -> 1 to 0
+            else -> null to null
+        }
+        if (first != null && second != null) {
+            items[first] = items[first]!!.let { it.with(count = it.count - discountedCount(offer)) }
+            offer.input2?.let { cost -> items[second] = items[second]!!.let { it.with(count = it.count - cost.count) } }
+            offer.uses++
+            derive()
+        }
+        experience += offer.xp
+    }
+
+    /** Statement 16: each step moves the result and trades once; the repeat continues while the new result is the same item. */
     override fun quickMove(index: Int): ItemStack? = when (index) {
-        2 -> move(index, 3, 39, true)
+        2 -> {
+            val stack = slots[2].stack
+            if (stack == null) null else {
+                val left = moveTo(stack, 3, 39, true)
+                if (left?.count == stack.count) null else {
+                    slots[2].stack = null
+                    trade()
+                    stack
+                }
+            }
+        }
         0, 1 -> move(index, 3, 39, false)
         in 3 until 30 -> move(index, 30, 39, false)
         else -> move(index, 3, 30, false)
@@ -157,7 +252,19 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
 
     override fun canTakeForPickAll(slot: MenuSlot) = false
 
-    /** Replaces the offers (merchant-offers packet): the selection becomes 0 when it is past the new list. */
+    private class State(val uses: IntArray, val experience: Int, val active: Trade?, val futureXp: Int)
+
+    override fun saveState(): Any = State(IntArray(offers.size) { offers[it].uses }, experience, active, futureXp)
+
+    override fun restoreState(state: Any?) {
+        state as State
+        for ((index, uses) in state.uses.withIndex()) offers.getOrNull(index)?.uses = uses
+        experience = state.experience
+        active = state.active
+        futureXp = state.futureXp
+    }
+
+    /** Replaces the offers (merchant-offers packet): the selection becomes 0 when it is past the new list; the active offer stays until the next derivation (statement 17). */
     fun update(offers: List<Trade>, level: Int, experience: Int, showProgress: Boolean, canRestock: Boolean) {
         this.offers = offers
         this.level = level
@@ -184,6 +291,7 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
             fillPayment(0, discountedStack(offer))
             fillPayment(1, offer.input2)
         }
+        derive()
         session.connection.send(TradeC2SP(index))
         changed()
     }
@@ -205,12 +313,14 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 
     companion object {
-        fun outOfStock(trade: Trade) = !trade.isEnabled || trade.usages >= trade.maxUsages
+        /** Out of stock: the client's use count at or above max uses (gaps-10 statement 15). */
+        fun outOfStock(trade: Trade) = trade.uses >= trade.maxUsages
 
+        /** Current cost A count: clamp(base + max(0, floor(base × demand × multiplier)) + special, 1, max stack), base × demand a wrapping int product (gaps-10 statement 13.5). */
         fun discountedCount(trade: Trade): Int {
             val input = trade.input1 ?: return 0
             val base = input.count
-            val demand = floor(base * trade.demand * trade.priceMultiplier).toInt()
+            val demand = maxOf(0, floor((base * trade.demand) * trade.priceMultiplier).toInt())
             return (base + demand + trade.specialPrice).coerceIn(1, ItemRules.maxStackSize(input))
         }
 

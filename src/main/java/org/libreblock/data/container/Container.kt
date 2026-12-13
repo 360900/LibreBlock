@@ -125,6 +125,27 @@ abstract class Container(
     /** Runs before a click is applied and sent, such as the crafter slot toggle. */
     open fun beforeClick(slotIndex: Int, button: Int, mode: Int) = Unit
 
+    /** Everything a local click can change: the slot storages, the carried stack, the data slots and the menu's own state. */
+    class Snapshot internal constructor(val storages: List<Pair<ContainerItems, Map<Int, ItemStack>>>, val floating: ItemStack?, val data: IntArray, val state: Any?)
+
+    fun snapshot() = Snapshot((slots.map { it.items } + listOf(inventory.items)).distinct().map { it to it.slots.toMap() }, floating, data.copyOf(), saveState())
+
+    /** Puts back exactly what [snapshot] holds, without running any derivation or clearing rule (gaps-10 statement 12). */
+    fun restore(snapshot: Snapshot) {
+        for ((items, saved) in snapshot.storages) {
+            for (key in items.slots.keys.toList()) if (key !in saved) items -= key
+            for ((key, stack) in saved) if (items[key] !== stack) items[key] = stack
+        }
+        floating = snapshot.floating
+        snapshot.data.copyInto(data)
+        restoreState(snapshot.state)
+        changed()
+    }
+
+    /** The menu's own state that a click changes beyond slots and data slots, such as merchant use counts. */
+    protected open fun saveState(): Any? = null
+    protected open fun restoreState(state: Any?) = Unit
+
     /** Moves [stack] into slots [start] until [end] (exclusive), merging first; returns what is left. */
     fun moveTo(stack: ItemStack, start: Int, end: Int, backward: Boolean): ItemStack? {
         var stack: ItemStack? = stack
@@ -235,9 +256,7 @@ abstract class Container(
         val stack = slot.stack
         if (source == null && stack == null) return
         if (source == null) {
-            if (!slot.mayPickup()) return
-            inventory.setInventoryItem(button, stack)
-            slot.stack = null
+            inventory.setInventoryItem(button, slot.tryRemove(stack!!.count, Int.MAX_VALUE) ?: return)
         } else if (stack == null) {
             if (!slot.mayPlace(source)) return
             val max = slot.maxStackSize(source)

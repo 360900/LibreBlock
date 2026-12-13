@@ -45,6 +45,7 @@ import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -357,31 +358,33 @@ class AnvilMenuTest {
         assertEquals(menu.result!!.int("repair_cost"), 1)
     }
 
-    /** protocol/item-components, Hashed slot: a changed or carried stack that fails to hash (repair_cost is an int of at least 0 in its data form) sends no click packet; the click stays applied locally. */
-    fun `a click on a stack with a negative repair cost is applied locally and not sent`() {
+    /**
+     * protocol/item-components, Hashed slot: a changed or carried stack that fails to hash (repair_cost is an int of at least 0 in its data form) sends no click packet;
+     * the click is undone locally, back to the exact stacks from before it (other/gaps-10 statement 12).
+     */
+    fun `a click on a stack with a negative repair cost is undone and not sent`() {
         val menu = anvil()
         val sword = menu.sword("repair_cost" to -5)
         menu.put(sword, menu.book("unbreaking" to 1, repairCost = -7))
-        assertEquals(menu.result!!.int("repair_cost"), -9)
+        val result = menu.result
+        assertEquals(result!!.int("repair_cost"), -9)
         assertTrue(ContainerClicks.hashError(menu, menu.result)!!.contains("minecraft:repair_cost"))
         assertNull(ContainerClicks.hashError(menu, menu.sword("repair_cost" to 3)))
 
         ContainerClicks.click(menu, 0, 0, Container.PICKUP)
         menu.session.assertNoPacket()
-        assertEquals(menu.floating!!.int("repair_cost"), -5)
-        assertNull(menu[0])
-        assertNull(menu.result)
-
-        ContainerClicks.click(menu, 0, 0, Container.PICKUP)
-        menu.session.assertNoPacket()
         assertNull(menu.floating)
-        assertEquals(menu.result!!.int("repair_cost"), -9)
+        assertSame(menu[0], sword)
+        assertSame(menu.result, result)
 
         val input = ContainerInput(menu)
         input.press(0, menu.slots[0], false, ContainerInput.Modifiers(), 0L)
         input.release(0, menu.slots[0], false, ContainerInput.Modifiers())
         menu.session.assertNoPacket()
-        assertEquals(menu.floating!!.int("repair_cost"), -5)
+        assertNull(menu.floating)
+        assertSame(menu[0], sword)
+        assertSame(menu.result, result)
+        assertEquals(menu.cost, 0)
     }
 
     fun `a custom name longer than 50 keeps the stored name`() {
@@ -517,5 +520,101 @@ class AnvilMenuTest {
         assertEquals(menu.result!!.int("repair_cost"), 1)
         menu.put(menu.sword("enchantments" to ench("smite" to 0)), menu.book("sharpness" to 1))
         menu.assertNone()
+    }
+
+    private fun AnvilMenu.focusedField(): AnvilField {
+        val field = AnvilField(this)
+        setItem(0, sword())
+        field.poll(keyboard = false)
+        assertTrue(field.focused)
+        drain()
+        return field
+    }
+
+    private fun AnvilMenu.click(input: ContainerInput, button: Int, slot: Int) {
+        input.press(button, slots[slot], false, ContainerInput.Modifiers(), 0L)
+        input.release(button, slots[slot], false, ContainerInput.Modifiers())
+        drain()
+    }
+
+    /** other/gaps-10 statements 20 and 22: other buttons on a slot keep the field focused and typing. */
+    fun `a right press on a slot keeps the rename field focused`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        menu.setItem(3, menu.stack("stone", 8))
+        assertEquals(field.press(8.0, 84.0, 1, slot = true), AnvilField.Press.NONE)
+        menu.click(ContainerInput(menu), 1, 3)
+        assertEquals(menu.floating!!.count, 4)
+        assertTrue(field.focused)
+        val before = field.text
+        assertTrue(field.box.model.onChar('x'.code))
+        assertEquals(field.text, before + "x")
+    }
+
+    /** other/gaps-10 statement 19: a left press on a result that cannot be taken still unfocuses the field. */
+    fun `a left press on a result too costly unfocuses the field`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        menu.setItem(1, menu.book("unbreaking" to 1))
+        menu.s.player.experienceCondition = ExperienceCondition(level = 0)
+        assertEquals(field.press(134.0, 47.0, 0, slot = true), AnvilField.Press.SLOT)
+        assertFalse(field.focused)
+        assertFalse(field.box.model.editing)
+        menu.click(ContainerInput(menu), 0, 2)
+        assertNull(menu.floating)
+    }
+
+    /** other/gaps-10 statement 21: the sprite margin and points outside the image keep the focus. */
+    fun `presses on no slot and not on the field box keep the focus`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        assertEquals(field.press(60.0, 22.0, 0, slot = false), AnvilField.Press.NONE)
+        assertEquals(field.press(166.0, 30.0, 0, slot = false), AnvilField.Press.NONE)
+        assertEquals(field.press(-10.0, -10.0, 0, slot = false), AnvilField.Press.NONE)
+        assertTrue(field.focused)
+        assertEquals(field.press(62.0, 24.0, 1, slot = false), AnvilField.Press.NONE)
+        assertTrue(field.focused)
+    }
+
+    /** other/gaps-10 statement 22: a left press on the field box focuses it even while it is not editable. */
+    fun `a left press on the field focuses it without slot 0`() {
+        val menu = anvil()
+        val field = AnvilField(menu)
+        assertFalse(field.focused)
+        assertEquals(field.press(100.0, 30.0, 0, slot = false), AnvilField.Press.FIELD)
+        assertTrue(field.focused)
+        assertTrue(field.box.model.editing)
+        assertFalse(field.box.model.capturesText)
+        assertFalse(field.box.model.onChar('x'.code))
+        assertEquals(field.text, "")
+    }
+
+    /** other/gaps-10 statement 23: the press focuses the slot, the placement then refocuses the field. */
+    fun `placing a stack into slot 0 refocuses the field after the press`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        menu.setItem(0, null)
+        field.poll(keyboard = false)
+        assertFalse(field.focused)
+        assertEquals(field.press(100.0, 30.0, 0, slot = false), AnvilField.Press.FIELD)
+        menu.floating = menu.sword()
+        assertEquals(field.press(27.0, 47.0, 0, slot = true), AnvilField.Press.SLOT)
+        assertFalse(field.focused)
+        menu.click(ContainerInput(menu), 0, 0)
+        assertEquals(menu[0]!!.item.identifier, minecraft("diamond_sword"))
+        field.poll(keyboard = false)
+        assertTrue(field.focused)
+    }
+
+    /** other/gaps-10 statement 25: a resize gives the field the keyboard's initial focus, and nothing in mouse mode. */
+    fun `a resize refocuses only with the keyboard`() {
+        val menu = anvil()
+        val field = menu.focusedField()
+        field.rebuild(keyboard = true)
+        assertTrue(field.focused)
+        field.rebuild(keyboard = false)
+        assertFalse(field.focused)
+        field.poll(keyboard = false)
+        assertFalse(field.focused)
     }
 }

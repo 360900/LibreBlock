@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.Trade
@@ -35,11 +38,14 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateX
+import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateY
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateZ
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.colored
@@ -48,6 +54,8 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.BeaconEffectC2SP
 import org.libreblock.recipes.book.RecipeBookWidget
@@ -82,6 +90,7 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
 
     init {
         menu.inputListener = ::reset
+        box.model.editable = editable
     }
 
     val editable get() = menu.slots[0].stack != null
@@ -104,6 +113,35 @@ class AnvilField(val menu: AnvilMenu, glyphs: GlyphWidths = GlyphWidths { 6 }) {
     }
 
     fun set(value: String) = box.model.setValue(value)
+
+    /**
+     * A mouse press at the image-relative point, [slot] true over an active slot cell (gaps-10 statements 19 to 22): a left press on a slot unfocuses the field,
+     * one on the field box focuses it, even while not editable; every other press keeps the focus.
+     */
+    fun press(x: Double, y: Double, button: Int, slot: Boolean): Press {
+        if (button != 0) return Press.NONE
+        if (slot) {
+            focused = false
+            return Press.SLOT
+        }
+        if (x < BOX_X || x >= BOX_X + BOX_WIDTH || y < BOX_Y || y >= BOX_Y + BOX_HEIGHT) return Press.NONE
+        focused = true
+        return Press.FIELD
+    }
+
+    /** A rebuild on resize (gaps-10 statement 25): focus is cleared, the keyboard's initial focus gives the field when it is a stop. */
+    fun rebuild(keyboard: Boolean) {
+        focused = keyboard && editable
+    }
+
+    enum class Press { NONE, SLOT, FIELD }
+
+    companion object {
+        const val BOX_X = 62
+        const val BOX_Y = 24
+        const val BOX_WIDTH = 103
+        const val BOX_HEIGHT = 12
+    }
 }
 
 /** anvil: rename text field, repair cost line and error icon (Animated widgets, Anvil). */
@@ -118,6 +156,11 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
         tabOrder.add(RENAME_STOP, 0) { if (field.editable) RENAME_STOP else null }
     }
 
+    override fun onOpen() {
+        super.onOpen()
+        if (tabOrder.focused === RENAME_STOP) field.focused = true
+    }
+
     override fun onResize() {
         val held = field.text
         super.onResize()
@@ -125,6 +168,8 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
             field.set("")
             field.set(held)
         }
+        field.rebuild(keyboardInput)
+        ContainerScreen.openFocus(tabOrder, keyboardInput)
     }
 
     private fun checkSlot0() {
@@ -151,15 +196,19 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     }
 
     override fun onScreenMousePress(x: Double, y: Double, button: Int, mods: ContainerInput.Modifiers): Boolean {
-        val inField = x >= left + 59 && x < left + 169 && y >= top + 20 && y < top + 36
-        if (inField && field.editable) {
-            field.focused = true
-            field.box.model.onClick(x, mods.shift)
-            tabOrder.focus(RENAME_STOP)
-            return true
+        val slot = slotAt(x, y)?.takeIf { it.active }
+        return when (field.press(x - left, y - top, button, slot != null)) {
+            AnvilField.Press.SLOT -> {
+                tabOrder.focus(slot)
+                false
+            }
+            AnvilField.Press.FIELD -> {
+                if (field.editable) field.box.model.onClick(x, mods.shift)
+                tabOrder.focus(RENAME_STOP)
+                true
+            }
+            AnvilField.Press.NONE -> false
         }
-        field.focused = false
-        return false
     }
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
@@ -428,6 +477,10 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
         private set
     var bookFlip = 0.0f
         private set
+    var previousOpen = 0.0f
+        private set
+    var previousFlip = 0.0f
+        private set
     private var flipTarget = 0.0f
     private var flipVelocity = 0.0f
     private var lastSlot0: ItemStack? = null
@@ -439,12 +492,14 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
 
     override fun onTick() {
         val current = container.slots[0].stack
-        if (!ItemRules.same(current, lastSlot0)) {
+        if (!ContainerClicks.same(current, lastSlot0)) {
             lastSlot0 = current
             do {
                 flipTarget += bookRandom.nextInt(4) - bookRandom.nextInt(4)
             } while (abs(flipTarget - bookFlip) <= 1.0f)
         }
+        previousOpen = bookOpen
+        previousFlip = bookFlip
         val anyCost = (0 until 3).any { container.cost(it) != 0 }
         bookOpen = (bookOpen + if (anyCost) 0.2f else -0.2f).coerceIn(0.0f, 1.0f)
         val delta = ((flipTarget - bookFlip) * 0.4f).coerceIn(-0.2f, 0.2f)
@@ -454,6 +509,7 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("enchanting_table", left, top, 0, 0, imageWidth, imageHeight)
+        drawBook(canvas)
         random.setSeed(container.seed.toLong())
         for (i in 0 until 3) {
             val bx = left + 60
@@ -461,6 +517,21 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
             val hovered = mouseX in bx until (bx + 108) && mouseY in by until (by + 19)
             drawPlan(canvas, optionPlan(container, i, left, top, hovered || tabOrder.focused == OptionFocus(i), random) { canvas.hud.width(it) })
         }
+    }
+
+    /** The book inside (14, 14) to (52, 45) (gaps-10 statements 2 to 7), placed by [bookMatrix] and clipped to that rectangle. */
+    private fun drawBook(canvas: ContainerSprites.Canvas) {
+        val p = bookPartial(session.world.runsNormally, session.world.environment.partial)
+        val open = previousOpen + p * (bookOpen - previousOpen)
+        val flip = previousFlip + p * (bookFlip - previousFlip)
+        val poses = BlockEntityRenderLogic.bookPoses(bookOpenness(open), pageFlip(flip, 0.25f), pageFlip(flip, 0.75f))
+        val textures = context.textures.static
+        val quads = CodeModelEmitter.quads(BlockEntityModels.BOOK, MMat4f().unsafe, poses).mapNotNull { quad ->
+            val texture = textures[quad.texture]?.takeIf { it.state == TextureStates.LOADED } ?: return@mapNotNull null
+            val uv = PackedUVArray().apply { for (vertex in 0 until 4) this[vertex] = texture.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1]) }
+            EntityPortrait.Quad(quad.positions, uv, texture, -1)
+        }
+        drawPortrait(canvas, quads, bookMatrix(open, left + BOOK_X, top + BOOK_Y), BOOK_X, BOOK_Y, BOOK_X + BOOK_WIDTH, BOOK_Y + BOOK_HEIGHT)
     }
 
     override fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean {
@@ -496,6 +567,40 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
     companion object {
         private val OPTIONS_STOP = Any()
         private val ALT_FONT = minecraft("alt")
+        const val BOOK_X = 14
+        const val BOOK_Y = 14
+        const val BOOK_WIDTH = 38
+        const val BOOK_HEIGHT = 31
+
+        /** The frame's partial tick for the book: the game-time partial tick, or 1 while the level is not running normally (gaps-10 statement 2). */
+        fun bookPartial(runsNormally: Boolean, partial: Float) = if (runsNormally) partial else 1.0f
+
+        /** The openness passed to the model, 1.25 × o with the time term fixed at 0 (gaps-10 statement 3). */
+        fun bookOpenness(open: Float) = 1.25f * open
+
+        /** Page flip clamp(frac(F + c) × 1.6 − 0.3, 0, 1), c 0.25 or 0.75 (gaps-10 statement 3). */
+        fun pageFlip(flip: Float, offset: Float): Float {
+            val value = flip + offset
+            return ((value - floor(value)) * 1.6f - 0.3f).coerceIn(0.0f, 1.0f)
+        }
+
+        /**
+         * Model space (blocks) to GUI pixels for the book rectangle at ([x0], [y0]): (x0 + 19, y0 + 17) + (40, 40, −40) × M p with
+         * M = Ry(180) × Rx(25) × T((0.2, 0.1, 0.25) × k) × Ry(−90k − 90) × Rx(180), k = 1 − o (gaps-10 statements 4 and 5).
+         */
+        fun bookMatrix(open: Float, x0: Int, y0: Int): Mat4f = MMat4f().apply {
+            val k = 1.0f - open
+            translateAssign(x0 + 19.0f, y0 + 17.0f, 0.0f)
+            scaleAssign(Vec3f(40.0f, 40.0f, -40.0f))
+            rotateY(180.0f)
+            rotateX(25.0f)
+            translateAssign(0.2f * k, 0.1f * k, 0.25f * k)
+            rotateY(-90.0f * k - 90.0f)
+            rotateX(180.0f)
+        }.unsafe
+
+        /** The off-screen target of the book in pixels at GUI scale [scale] (gaps-10 statement 7). */
+        fun bookTarget(scale: Int) = Pair(BOOK_WIDTH * scale, BOOK_HEIGHT * scale)
 
         /** The Tab stops (Keyboard Tab order): the option list (rank 7, its first active option), then the slot groups. */
         fun tabStops(order: TabOrder, menu: EnchantmentMenu) {
@@ -1156,8 +1261,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         fun barPlan(menu: MerchantMenu, left: Int, top: Int): List<Draw> {
             if (menu.offers.isEmpty() || !menu.showProgress || menu.level >= 5) return emptyList()
             val plan = arrayListOf<Draw>(Draw.Sprite("container/villager/experience_bar_background", left + BAR_X, top + BAR_Y, 102, 5))
-            val future = menu.offers.getOrNull(menu.selected)?.xp ?: 0
-            val (filled, next) = ContainerFormulas.merchantBar(menu.level, menu.experience, future) ?: return plan
+            val (filled, next) = ContainerFormulas.merchantBar(menu.level, menu.experience, menu.futureXp) ?: return plan
             if (filled > 0) plan += Draw.Region("container/villager/experience_bar_current", 102, 5, 0, 0, left + BAR_X, top + BAR_Y, filled, 5)
             if (next > 0) plan += Draw.Region("container/villager/experience_bar_result", 102, 5, filled, 0, left + BAR_X + filled, top + BAR_Y, next, 5)
             return plan

@@ -52,6 +52,9 @@ object GuiPortrait {
     /** Multiplies by a rotation of [degrees] about X with exact trigonometry. */
     fun MMat4f.rotateX(degrees: Float) = rotate(degrees, 1, 2)
 
+    /** Multiplies by a rotation of [degrees] about Y with exact trigonometry. */
+    fun MMat4f.rotateY(degrees: Float) = rotate(degrees, 2, 0)
+
     /** Multiplies by a rotation of [degrees] about Z with exact trigonometry. */
     fun MMat4f.rotateZ(degrees: Float) = rotate(degrees, 0, 1)
 

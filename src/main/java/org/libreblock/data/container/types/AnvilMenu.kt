@@ -23,6 +23,7 @@ import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -101,6 +102,18 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
         } finally {
             clicking = false
         }
+    }
+
+    private class State(val experience: ExperienceCondition, val input: ItemStack?, val units: Int, val renameOnly: Boolean)
+
+    override fun saveState(): Any = State(session.player.experienceCondition, input, units, renameOnly)
+
+    override fun restoreState(state: Any?) {
+        state as State
+        session.player.experienceCondition = state.experience
+        input = state.input
+        units = state.units
+        renameOnly = state.renameOnly
     }
 
     override fun quickMove(index: Int): ItemStack? = when (index) {

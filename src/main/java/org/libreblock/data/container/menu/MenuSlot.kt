@@ -61,9 +61,18 @@ open class MenuSlot(
         if (!allowModification() && decrement < stack.count) return null
         val taken = minOf(count, decrement)
         if (taken <= 0) return null
-        this.stack = stack.with(count = stack.count - taken)
-        return stack.with(count = taken)
+        return onTake(remove(taken))
     }
+
+    /** Removes [count] items for a take and returns them; a result slot of a client-side result container removes its whole stack. */
+    protected open fun remove(count: Int): ItemStack {
+        val stack = stack!!
+        this.stack = stack.with(count = stack.count - count)
+        return stack.with(count = count)!!
+    }
+
+    /** Runs after the player took [stack] from this slot; returns the stack the player receives. */
+    open fun onTake(stack: ItemStack): ItemStack = stack
 
     /** Inserts up to [increment] items of [stack] and returns what is left (click rule 10). */
     fun safeInsert(stack: ItemStack?, increment: Int = stack?.count ?: 0): ItemStack? {
