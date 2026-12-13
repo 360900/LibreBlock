@@ -50,23 +50,29 @@ class WorldLock private constructor(
     val isHeld: Boolean get() = !closed
 
     override fun close() {
-        if (closed) return
-        closed = true
-        HELD.remove(path.toAbsolutePath().normalize())
-        ignoreAll { lock.release() }
-        ignoreAll { channel.close() }
+        synchronized(HELD) {
+            if (closed) return
+            closed = true
+            HELD.remove(path.toAbsolutePath().normalize())
+            ignoreAll { lock.release() }
+            ignoreAll { channel.close() }
+        }
     }
 
     companion object {
         const val FILE = "world.lock"
-        private val HELD: MutableSet<Path> = ConcurrentHashMap.newKeySet()
+        private val HELD: MutableMap<Path, WorldLockOwner> = ConcurrentHashMap()
 
         /** Whether this process holds the lock file [path]: probing it would release the lock on some systems. */
         fun held(path: Path) = path.toAbsolutePath().normalize() in HELD
 
-        fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()): WorldLock {
+        /** Runs [probe] on [path] unless this process holds it, never during an acquire or release here: a probe's own lock fails a concurrent acquire. */
+        fun <T> unlessHeld(path: Path, probe: () -> T): T? = synchronized(HELD) { if (held(path)) null else probe() }
+
+        fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()): WorldLock = synchronized(HELD) {
             Files.createDirectories(directory)
             val path = directory.resolve(FILE)
+            HELD[path.toAbsolutePath().normalize()]?.let { throw WorldLockedException(it) }
             val channel = FileChannel.open(path, CREATE, READ, WRITE)
             val lock = try {
                 channel.tryLock()
@@ -90,8 +96,8 @@ class WorldLock private constructor(
                 channel.close()
                 throw error
             }
-            HELD.add(path.toAbsolutePath().normalize())
-            return WorldLock(path, owner, channel, lock)
+            HELD[path.toAbsolutePath().normalize()] = owner
+            WorldLock(path, owner, channel, lock)
         }
 
         fun currentOwner(): WorldLockOwner {

@@ -58,14 +58,13 @@ object WorldFiles {
     private val RESERVED = charArrayOf('/', '\n', '\r', '\t', '\u0000', '\u000c', '`', '?', '*', '\\', '<', '>', '|', '"', ':', '.')
 
     /** Statement 3 step 1: true when held elsewhere or access is denied, false without the file, null for any other error (the candidate is dropped). */
-    fun probe(file: Path): Boolean? {
-        if (WorldLock.held(file)) return null
-        return try {
+    fun probe(file: Path): Boolean? = WorldLock.unlessHeld(file) {
+        try {
             FileChannel.open(file, StandardOpenOption.WRITE).use { channel ->
                 val lock = try {
                     channel.tryLock()
                 } catch (_: OverlappingFileLockException) {
-                    return null
+                    return@unlessHeld null
                 }
                 lock?.release()
                 lock == null

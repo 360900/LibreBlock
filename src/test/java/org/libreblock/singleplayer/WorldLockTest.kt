@@ -16,6 +16,7 @@ package org.libreblock.singleplayer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -72,6 +73,26 @@ class WorldLockTest {
                 lock.close()
             }
         } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a list probe never fails an acquire in the same process`() {
+        val directory = Files.createTempDirectory("libreblock-world-lock")
+        val file = directory.resolve(WorldLock.FILE)
+        val probing = AtomicBoolean(true)
+        val prober = Thread { while (probing.get()) WorldFiles.probe(file) }.apply { start() }
+        try {
+            repeat(500) {
+                WorldLock.acquire(directory, WorldLockOwner(42)).use { assertNull(WorldFiles.probe(file)) }
+            }
+            probing.set(false)
+            prober.join()
+            assertEquals(false, WorldFiles.probe(file))
+        } finally {
+            probing.set(false)
+            prober.join()
             directory.toFile().deleteRecursively()
         }
     }

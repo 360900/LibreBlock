@@ -161,6 +161,7 @@ class WorldListScreenTest {
         await { !screen.model.loading }
         fire(context) { screen.flows.edit(screen.model.entries.first { it.folder == "Alpha" }) }
         await { screen<EditWorldScreen>(gui) != null }
+        awaitFrames(context, 2)
         val edit = screen<EditWorldScreen>(gui)!!
         assertEquals(edit.name.value, "Alpha")
         assertEquals(edit.position(edit.saveButton), Vec2f(113, 217))
