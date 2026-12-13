@@ -27,6 +27,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.singleplayer.creation.WorldFolder
 import org.libreblock.util.KUtil.toResourceLocation
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
@@ -145,6 +146,15 @@ class LibreBlockDefaultsTest {
         val language = translate(load())
         assertEquals("Sign", language.text("book.signButton"))
         assertEquals("Done", language.text("gui.done"))
+    }
+
+    /** ui/world-create statements 3 and 26: a new world is named `selectWorld.newWorld`, "New World" in English, not the Create button's text. */
+    @Test
+    fun `default world name is New World`() {
+        val language = translate(load())
+        assertEquals("New World", language.text("selectWorld.newWorld"))
+        assertEquals("New World", WorldFolder.base("   ", language.text("selectWorld.newWorld")))
+        assertNotEquals(language.text("selectWorld.create"), language.text("selectWorld.newWorld"))
     }
 
     /** A villager is named `entity.minecraft.villager.<profession>` (profession ids of data/builtin-registries 4), as in the summon message (entity/types, Summoning 8); an unemployed one reads as a villager. */

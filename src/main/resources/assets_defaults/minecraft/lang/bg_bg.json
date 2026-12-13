@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Тип на света",
   "selectWorld.mapType.normal": "Стандартен",
   "selectWorld.moreWorldOptions": "Допълнителни настройки на света",
-  "selectWorld.newWorld": "Създаване на свят",
+  "selectWorld.newWorld": "Нов свят",
   "selectWorld.recreate": "Пресъздаване",
   "selectWorld.recreate.customized.text": "Този свят използва стари настройки за персонализация. При пресъздаване ще се използва текущият тип свят.",
   "selectWorld.recreate.customized.title": "Стара персонализация",

@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Tipo de mundo",
   "selectWorld.mapType.normal": "Predeterminado",
   "selectWorld.moreWorldOptions": "Ajustes adicionales del mundo",
-  "selectWorld.newWorld": "Crear mundo",
+  "selectWorld.newWorld": "Nuevo mundo",
   "selectWorld.recreate": "Volver a crear",
   "selectWorld.recreate.customized.text": "Este mundo usa ajustes de personalización antiguos. Al volver a crearlo se usará el tipo de mundo actual.",
   "selectWorld.recreate.customized.title": "Personalización antigua",

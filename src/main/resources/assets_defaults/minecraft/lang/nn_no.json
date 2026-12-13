@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Verdstype",
   "selectWorld.mapType.normal": "Standard",
   "selectWorld.moreWorldOptions": "Fleire verdsinnstillingar",
-  "selectWorld.newWorld": "Lag verd",
+  "selectWorld.newWorld": "Ny verd",
   "selectWorld.recreate": "Lag på nytt",
   "selectWorld.recreate.customized.text": "Denne verda brukar gamle tilpassingsinnstillingar. Om du lagar henne på nytt, blir gjeldande verdstype brukt i staden.",
   "selectWorld.recreate.customized.title": "Gammal tilpassing",

@@ -129,6 +129,14 @@ class SkyGeometryTest {
         }
     }
 
+    /** rendering/sky rule 15: the bottom face's corners in order, the texture tiled 16 times on both axes of every face. */
+    @Test
+    fun `end sky corners and tiling`() {
+        val bottom = listOf(Vec3f(-100.0f, -100.0f, -100.0f), Vec3f(-100.0f, -100.0f, 100.0f), Vec3f(100.0f, -100.0f, 100.0f), Vec3f(100.0f, -100.0f, -100.0f))
+        for ((expected, actual) in bottom.zip(SkyGeometry.END_FACES[0])) assertVec(expected, actual, 0.0f)
+        assertEquals(listOf(Vec2f(0.0f, 0.0f), Vec2f(0.0f, 16.0f), Vec2f(16.0f, 16.0f), Vec2f(16.0f, 0.0f)), SkyGeometry.END_UV.toList())
+    }
+
     @Test
     fun `end flash placement and intensity`() {
         assertVec(Vec3f(0.0f, 0.0f, 100.0f), SkyGeometry.endFlash(0.0f, 0.0f, 0.0f, 0.0f))

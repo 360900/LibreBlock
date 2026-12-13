@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Tipus de món",
   "selectWorld.mapType.normal": "Per defecte",
   "selectWorld.moreWorldOptions": "Ajustos addicionals del món",
-  "selectWorld.newWorld": "Crea el món",
+  "selectWorld.newWorld": "Món nou",
   "selectWorld.recreate": "Torna a crear",
   "selectWorld.recreate.customized.text": "Este món fa servir opcions de personalització antigues. En tornar-lo a crear, s'usarà el tipus de món actual.",
   "selectWorld.recreate.customized.title": "Personalització antiga",

@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "نوع العالم",
   "selectWorld.mapType.normal": "افتراضي",
   "selectWorld.moreWorldOptions": "إعدادات عالم إضافية",
-  "selectWorld.newWorld": "إنشاء عالم",
+  "selectWorld.newWorld": "عالم جديد",
   "selectWorld.recreate": "إعادة إنشاء",
   "selectWorld.recreate.customized.text": "يستخدم هذا العالم إعدادات تخصيص قديمة. ستستخدم إعادة إنشائه نوع العالم الحالي بدلًا منها.",
   "selectWorld.recreate.customized.title": "تخصيص قديم",

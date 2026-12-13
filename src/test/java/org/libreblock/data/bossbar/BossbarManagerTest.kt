@@ -46,4 +46,12 @@ class BossbarManagerTest {
         manager.bossbars.remove(b)
         assertEquals(listOf(replacement, third), manager.ordered())
     }
+
+    /** rendering/sky rule 57: 0x01 darkens, 0x02 marks the dragon bar, only 0x04 requests the world fog that skips the sky (rule 7). */
+    @Test
+    fun `flag bits`() {
+        assertEquals(BossbarFlags(darkSky = true, dragonBar = false, fog = false), BossbarFlags(0x01))
+        assertEquals(BossbarFlags(darkSky = false, dragonBar = true, fog = false), BossbarFlags(0x02))
+        assertEquals(BossbarFlags(darkSky = false, dragonBar = true, fog = true), BossbarFlags(0x06))
+    }
 }

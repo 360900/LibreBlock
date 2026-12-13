@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Тип света",
   "selectWorld.mapType.normal": "Подразумевано",
   "selectWorld.moreWorldOptions": "Додатне поставке света",
-  "selectWorld.newWorld": "Направи свет",
+  "selectWorld.newWorld": "Нови свет",
   "selectWorld.recreate": "Поново направи",
   "selectWorld.recreate.customized.text": "Овај свет користи старе поставке прилагођавања. Поновним стварањем користиће се тренутни тип света.",
   "selectWorld.recreate.customized.title": "Старо прилагођавање",

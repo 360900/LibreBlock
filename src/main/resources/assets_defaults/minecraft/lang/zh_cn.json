@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "世界类型",
   "selectWorld.mapType.normal": "默认",
   "selectWorld.moreWorldOptions": "更多世界设置",
-  "selectWorld.newWorld": "创建世界",
+  "selectWorld.newWorld": "新世界",
   "selectWorld.recreate": "重建",
   "selectWorld.recreate.customized.text": "此世界使用了旧的自定义设置。重建后将改用当前的世界类型。",
   "selectWorld.recreate.customized.title": "旧自定义设置",

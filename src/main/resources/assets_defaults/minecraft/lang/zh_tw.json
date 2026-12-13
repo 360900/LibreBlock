@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "世界類型",
   "selectWorld.mapType.normal": "預設",
   "selectWorld.moreWorldOptions": "其他世界設定",
-  "selectWorld.newWorld": "建立世界",
+  "selectWorld.newWorld": "新增世界",
   "selectWorld.recreate": "重新建立",
   "selectWorld.recreate.customized.text": "此世界使用舊的自訂設定。重新建立將改用目前的世界類型。",
   "selectWorld.recreate.customized.title": "舊自訂設定",

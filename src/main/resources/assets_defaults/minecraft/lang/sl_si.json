@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Vrsta sveta",
   "selectWorld.mapType.normal": "Privzeto",
   "selectWorld.moreWorldOptions": "Dodatne nastavitve sveta",
-  "selectWorld.newWorld": "Ustvari svet",
+  "selectWorld.newWorld": "Nov svet",
   "selectWorld.recreate": "Ponovno ustvari",
   "selectWorld.recreate.customized.text": "Ta svet uporablja stare nastavitve po meri. Ob ponovnem ustvarjanju bo uporabljena trenutna vrsta sveta.",
   "selectWorld.recreate.customized.title": "Stara prilagoditev",

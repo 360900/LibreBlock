@@ -171,8 +171,7 @@ class DebugShortcuts(private val context: RenderContext) {
             PackService.run { PackService.reloads.reload() }
         }
         chord("debug_version", KeyCodes.KEY_V) {
-            feedback("debug.version.header")
-            message("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")
+            with(DebugKeyBindings) { session.debugVersion(listOf("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")) }
         }
         chord("debug_oit", KeyCodes.KEY_X) {
             val option = GameOptionsManager.options.improvedTransparency

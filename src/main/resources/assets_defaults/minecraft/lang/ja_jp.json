@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "ワールドの種類",
   "selectWorld.mapType.normal": "デフォルト",
   "selectWorld.moreWorldOptions": "ワールドの詳細設定",
-  "selectWorld.newWorld": "ワールドを作成",
+  "selectWorld.newWorld": "新しいワールド",
   "selectWorld.recreate": "再作成",
   "selectWorld.recreate.customized.text": "このワールドは古いカスタマイズ設定を使用しています。再作成すると現在のワールドの種類が使われます。",
   "selectWorld.recreate.customized.title": "古いカスタマイズ設定",

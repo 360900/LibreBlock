@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Typ sveta",
   "selectWorld.mapType.normal": "Predvolený",
   "selectWorld.moreWorldOptions": "Ďalšie nastavenia sveta",
-  "selectWorld.newWorld": "Vytvoriť svet",
+  "selectWorld.newWorld": "Nový svet",
   "selectWorld.recreate": "Znovu vytvoriť",
   "selectWorld.recreate.customized.text": "Tento svet používa staré nastavenia prispôsobenia. Pri opätovnom vytvorení sa použije aktuálny typ sveta.",
   "selectWorld.recreate.customized.title": "Staré prispôsobenie",

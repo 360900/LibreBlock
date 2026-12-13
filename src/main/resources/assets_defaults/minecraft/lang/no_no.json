@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Verdenstype",
   "selectWorld.mapType.normal": "Standard",
   "selectWorld.moreWorldOptions": "Flere verdensinnstillinger",
-  "selectWorld.newWorld": "Opprett verden",
+  "selectWorld.newWorld": "Ny verden",
   "selectWorld.recreate": "Gjenskap",
   "selectWorld.recreate.customized.text": "Denne verdenen bruker gamle tilpasningsinnstillinger. Hvis du gjenskaper den, brukes gjeldende verdenstype i stedet.",
   "selectWorld.recreate.customized.title": "Gammel tilpasning",

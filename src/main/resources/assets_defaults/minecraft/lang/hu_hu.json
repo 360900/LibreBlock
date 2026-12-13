@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "Világ típusa",
   "selectWorld.mapType.normal": "Alapértelmezett",
   "selectWorld.moreWorldOptions": "További világbeállítások",
-  "selectWorld.newWorld": "Világ létrehozása",
+  "selectWorld.newWorld": "Új világ",
   "selectWorld.recreate": "Újralétrehozás",
   "selectWorld.recreate.customized.text": "Ez a világ régi testreszabási beállításokat használ. Az újralétrehozás az aktuális világtípust használja majd.",
   "selectWorld.recreate.customized.title": "Régi testreszabás",

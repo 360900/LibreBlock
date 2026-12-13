@@ -7280,7 +7280,7 @@
   "selectWorld.mapType": "World Type",
   "selectWorld.mapType.normal": "Default",
   "selectWorld.moreWorldOptions": "More World Settings",
-  "selectWorld.newWorld": "Create World",
+  "selectWorld.newWorld": "Chart a New World",
   "selectWorld.recreate": "Make Again",
   "selectWorld.recreate.customized.text": "This world uses old settin's. Makin' it again will use the current world type instead.",
   "selectWorld.recreate.customized.title": "Old Settin's",

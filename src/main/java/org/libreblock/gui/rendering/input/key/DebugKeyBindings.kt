@@ -59,6 +59,13 @@ object DebugKeyBindings {
         chat.client(SimpleChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), type))
     }
 
+    /** F3+V (ui/controls statement 60): the `debug.version.header` feedback, then each of [lines] as a plain chat line */
+    fun PlaySession.debugVersion(lines: List<String>) {
+        debugFeedback("debug.version.header")
+        val type = registries.messageType[DefaultMessageTypes.CHAT] ?: return
+        for (line in lines) chat.client(SimpleChatMessage(TextComponent(line), type))
+    }
+
     private fun BindingsManager.registerNetwork(session: PlaySession) {
         register(PAUSE_INCOMING, KeyBinding(
             KeyActions.MODIFIER to setOf(KeyCodes.KEY_F4),
