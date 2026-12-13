@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "การโต้ตอบทางสังคม",
   "upgrade.minecraft.netherite_upgrade": "แม่แบบอัปเกรดเนเทอไรต์",
   "upgradeWorld.aborted.file_already_exists": "มีไฟล์อยู่ที่ตำแหน่งเป้าหมายแล้ว",
-  "upgradeWorld.aborted.message": "การอัปเกรดหยุดลงเนื่องจากโฟลเดอร์เป้าหมายมีไฟล์อยู่แล้ว",
+  "upgradeWorld.aborted.message": "การอัปเกรดสิ้นสุดลงก่อนเสร็จสมบูรณ์ ดูรายละเอียดเพิ่มเติมได้จากบันทึกของเซิร์ฟเวอร์",
   "upgradeWorld.aborted.reportBug": "รายงานข้อบกพร่อง",
   "upgradeWorld.aborted.title": "การอัปเกรดหยุดลง",
   "upgradeWorld.canceled.message": "การอัปเกรดถูกยกเลิก โลกของคุณไม่มีการเปลี่ยนแปลง",

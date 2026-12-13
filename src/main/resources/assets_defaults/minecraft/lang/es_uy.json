@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interacciones sociales",
   "upgrade.minecraft.netherite_upgrade": "Mejora de netherita",
   "upgradeWorld.aborted.file_already_exists": "Ya existe un archivo en la ubicación de destino",
-  "upgradeWorld.aborted.message": "La actualización se detuvo porque la carpeta de destino ya tiene archivos.",
+  "upgradeWorld.aborted.message": "La actualización quedó a medias. Mirá el registro del servidor para saber qué pasó.",
   "upgradeWorld.aborted.reportBug": "Reportar un error",
   "upgradeWorld.aborted.title": "Actualización detenida",
   "upgradeWorld.canceled.message": "La actualización se canceló. Tu mundo quedó igual.",

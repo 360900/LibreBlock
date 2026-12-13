@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sotsiaalsed interaktsioonid",
   "upgrade.minecraft.netherite_upgrade": "Netheriidi täiendus",
   "upgradeWorld.aborted.file_already_exists": "Sihtkohas on juba fail",
-  "upgradeWorld.aborted.message": "Uuendamine peatus, sest sihtkaustas on juba faile.",
+  "upgradeWorld.aborted.message": "Uuendus katkes enne lõppu. Üksikasjad leiad serveri logist.",
   "upgradeWorld.aborted.reportBug": "Teata veast",
   "upgradeWorld.aborted.title": "Uuendamine peatus",
   "upgradeWorld.canceled.message": "Uuendamine tühistati. Sinu maailm on muutumatu.",

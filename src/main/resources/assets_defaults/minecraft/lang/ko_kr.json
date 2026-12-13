@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "소셜 상호작용",
   "upgrade.minecraft.netherite_upgrade": "네더라이트 강화",
   "upgradeWorld.aborted.file_already_exists": "대상 위치에 파일이 이미 있습니다",
-  "upgradeWorld.aborted.message": "대상 폴더에 이미 파일이 있어 업그레이드가 중단되었습니다.",
+  "upgradeWorld.aborted.message": "업그레이드가 완료되기 전에 중단되었습니다. 자세한 내용은 서버 로그를 확인하세요.",
   "upgradeWorld.aborted.reportBug": "버그 신고",
   "upgradeWorld.aborted.title": "업그레이드 중단됨",
   "upgradeWorld.canceled.message": "업그레이드가 취소되었습니다. 세계는 변경되지 않았습니다.",

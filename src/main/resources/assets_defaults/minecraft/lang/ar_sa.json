@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "التفاعلات الاجتماعية",
   "upgrade.minecraft.netherite_upgrade": "ترقية نيثرايت",
   "upgradeWorld.aborted.file_already_exists": "يوجد ملف بالفعل في الموقع الهدف",
-  "upgradeWorld.aborted.message": "توقفت الترقية لأن مجلد الهدف يحتوي بالفعل على ملفات.",
+  "upgradeWorld.aborted.message": "لم تكتمل الترقية، وتجد التفاصيل في سجل الخادم.",
   "upgradeWorld.aborted.reportBug": "أرسل تقرير خطأ",
   "upgradeWorld.aborted.title": "توقفت الترقية",
   "upgradeWorld.canceled.message": "أُلغيت الترقية. لم يتغير عالمك.",

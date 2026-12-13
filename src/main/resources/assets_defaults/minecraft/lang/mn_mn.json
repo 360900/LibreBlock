@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Нийгмийн харилцаа",
   "upgrade.minecraft.netherite_upgrade": "Незеритийн шинэчлэл",
   "upgradeWorld.aborted.file_already_exists": "Зорилтот байршилд файл аль хэдийн байна",
-  "upgradeWorld.aborted.message": "Зорилтот хавтаст файл аль хэдийн байгаа тул шинэчлэл зогслоо.",
+  "upgradeWorld.aborted.message": "Шинэчлэх үйлдэл бүрэн дуусахаасаа өмнө тасалдлаа. Серверийн логт дэлгэрэнгүй мэдээлэл бий.",
   "upgradeWorld.aborted.reportBug": "Алдааны тайлан илгээх",
   "upgradeWorld.aborted.title": "Шинэчлэл зогслоо",
   "upgradeWorld.canceled.message": "Шинэчлэл цуцлагдлаа. Таны ертөнц өөрчлөгдөөгүй.",

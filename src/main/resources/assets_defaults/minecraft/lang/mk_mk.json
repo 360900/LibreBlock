@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Општествени интеракции",
   "upgrade.minecraft.netherite_upgrade": "Недерско надградување",
   "upgradeWorld.aborted.file_already_exists": "На целната локација веќе постои датотека",
-  "upgradeWorld.aborted.message": "Надградувањето запре зашто целната папка веќе содржи датотеки.",
+  "upgradeWorld.aborted.message": "Процесот на надградување не стигна до крај. Повеќе информации има во дневникот на серверот.",
   "upgradeWorld.aborted.reportBug": "Пријави грешка",
   "upgradeWorld.aborted.title": "Надградувањето запре",
   "upgradeWorld.canceled.message": "Надградувањето беше откажано. Твојот свет е непроменет.",

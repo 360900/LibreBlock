@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Mga Sosyal na Interaksyon",
   "upgrade.minecraft.netherite_upgrade": "Pag-upgrade ng Netherite",
   "upgradeWorld.aborted.file_already_exists": "May file nang umiiral sa target na lokasyon",
-  "upgradeWorld.aborted.message": "Huminto ang pag-upgrade dahil may mga file na sa target na folder.",
+  "upgradeWorld.aborted.message": "Napatid ang pag-upgrade bago pa ito matapos. Nasa server log ang mga detalye.",
   "upgradeWorld.aborted.reportBug": "Mag-ulat ng Bug",
   "upgradeWorld.aborted.title": "Huminto ang Pag-upgrade",
   "upgradeWorld.canceled.message": "Kinansela ang pag-upgrade. Walang nabago sa iyong mundo.",

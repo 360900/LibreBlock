@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sociale interacties",
   "upgrade.minecraft.netherite_upgrade": "Netheriet-verbetering",
   "upgradeWorld.aborted.file_already_exists": "Op de doellokatie besjteit al e bestand",
-  "upgradeWorld.aborted.message": "De verbetering is gesjtop ómdet de doelmap al bestenj bevat.",
+  "upgradeWorld.aborted.message": "De upgrade is halverwaege gestop. In de serverlog staon de details.",
   "upgradeWorld.aborted.reportBug": "Rapporteer 'ne bug",
   "upgradeWorld.aborted.title": "Verbetering gesjtop",
   "upgradeWorld.canceled.message": "De verbetering is aafgebraoke. Dien waereld is ónverangerd.",

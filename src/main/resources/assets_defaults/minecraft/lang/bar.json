@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Soziale Interaktiona",
   "upgrade.minecraft.netherite_upgrade": "Netherit-Aufwertung",
   "upgradeWorld.aborted.file_already_exists": "Am Züscheibn-Ort gibts scho a Datei",
-  "upgradeWorld.aborted.message": "D'Aufwertung is gstoppt, weil im Züscheibn-Ordna scho Datein san.",
+  "upgradeWorld.aborted.message": "D'Aufwertung is zwischendrin abbrocha wordn. D'Details findst im Server-Log.",
   "upgradeWorld.aborted.reportBug": "Bug meldn",
   "upgradeWorld.aborted.title": "Aufwertung gstoppt",
   "upgradeWorld.canceled.message": "D'Aufwertung is obbrocha worn. Dei Welt is unverändert.",

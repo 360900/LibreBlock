@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Κοινωνικές αλληλεπιδράσεις",
   "upgrade.minecraft.netherite_upgrade": "Αναβάθμιση νεθερίτη",
   "upgradeWorld.aborted.file_already_exists": "Υπάρχει ήδη αρχείο στην τοποθεσία προορισμού",
-  "upgradeWorld.aborted.message": "Η αναβάθμιση σταμάτησε επειδή ο φάκελος προορισμού περιέχει ήδη αρχεία.",
+  "upgradeWorld.aborted.message": "Η αναβάθμιση διακόπηκε πριν ολοκληρωθεί. Περισσότερες λεπτομέρειες θα βρεις στο αρχείο καταγραφής του διακομιστή.",
   "upgradeWorld.aborted.reportBug": "Αναφέρετε σφάλμα",
   "upgradeWorld.aborted.title": "Η αναβάθμιση σταμάτησε",
   "upgradeWorld.canceled.message": "Η αναβάθμιση ακυρώθηκε. Ο κόσμος σας έμεινε αμετάβλητος.",

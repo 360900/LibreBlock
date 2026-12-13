@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Félagsleg samskipti",
   "upgrade.minecraft.netherite_upgrade": "Netherítuppfærsla",
   "upgradeWorld.aborted.file_already_exists": "Skrá er þegar til á áfangastaðnum",
-  "upgradeWorld.aborted.message": "Uppfærslan stöðvaðist því áfangamappan inniheldur þegar skrár.",
+  "upgradeWorld.aborted.message": "Uppfærslunni var hætt áður en henni lauk. Nánari upplýsingar er að finna í skrá þjónsins.",
   "upgradeWorld.aborted.reportBug": "Tilkynna villu",
   "upgradeWorld.aborted.title": "Uppfærsla stöðvuð",
   "upgradeWorld.canceled.message": "Uppfærslan var afturkölluð. Heimurinn þinn er óbreyttur.",

@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Ijtimoiy muloqot",
   "upgrade.minecraft.netherite_upgrade": "Netherit yangilanishi",
   "upgradeWorld.aborted.file_already_exists": "Manzil joyida fayl allaqachon mavjud",
-  "upgradeWorld.aborted.message": "Yangilash to'xtadi, chunki manzil papkada allaqachon fayllar bor.",
+  "upgradeWorld.aborted.message": "Yangilash oxirigacha bajarilmadi. Tafsilotlar server jurnalida.",
   "upgradeWorld.aborted.reportBug": "Xato haqida xabar yuborish",
   "upgradeWorld.aborted.title": "Yangilash to'xtadi",
   "upgradeWorld.canceled.message": "Yangilash bekor qilindi. Dunyongiz o'zgarmadi.",

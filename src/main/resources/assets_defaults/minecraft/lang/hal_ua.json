@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Соціальні взаємодії",
   "upgrade.minecraft.netherite_upgrade": "Незеритове покращення",
   "upgradeWorld.aborted.file_already_exists": "У цільовому місці вже є файл",
-  "upgradeWorld.aborted.message": "Оновлення зупинилося, бо в цільовій теці вже є файли.",
+  "upgradeWorld.aborted.message": "Оновлення урвалося, не дійшовши до кінця. Докладніше — у журналі сервера.",
   "upgradeWorld.aborted.reportBug": "Повідомити про помилку",
   "upgradeWorld.aborted.title": "Оновлення зупинено",
   "upgradeWorld.canceled.message": "Оновлення скасовано. Твій світ не змінено.",

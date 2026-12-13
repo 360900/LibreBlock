@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Društvene interakcije",
   "upgrade.minecraft.netherite_upgrade": "Netheritna nadogradnja",
   "upgradeWorld.aborted.file_already_exists": "Datoteka već postoji na ciljnoj lokaciji",
-  "upgradeWorld.aborted.message": "Nadogradnja je zaustavljena jer ciljna fascikla već sadrži datoteke.",
+  "upgradeWorld.aborted.message": "Nadogradnja se prekinula pre završetka. Detalji su u dnevniku servera.",
   "upgradeWorld.aborted.reportBug": "Prijavite grešku",
   "upgradeWorld.aborted.title": "Nadogradnja zaustavljena",
   "upgradeWorld.canceled.message": "Nadogradnja je otkazana. Vaš svet je nepromenjen.",

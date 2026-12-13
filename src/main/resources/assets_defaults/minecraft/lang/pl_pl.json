@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interakcje społeczne",
   "upgrade.minecraft.netherite_upgrade": "Ulepszenie netherytu",
   "upgradeWorld.aborted.file_already_exists": "W miejscu docelowym już istnieje plik",
-  "upgradeWorld.aborted.message": "Aktualizacja została zatrzymana, ponieważ folder docelowy zawiera już pliki.",
+  "upgradeWorld.aborted.message": "Nie udało się dokończyć aktualizacji. Szczegóły znajdziesz w dzienniku serwera.",
   "upgradeWorld.aborted.reportBug": "Zgłoś błąd",
   "upgradeWorld.aborted.title": "Aktualizacja zatrzymana",
   "upgradeWorld.canceled.message": "Aktualizacja została anulowana. Twój świat nie został zmieniony.",

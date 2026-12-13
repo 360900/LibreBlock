@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interazzjonijiet Soċjali",
   "upgrade.minecraft.netherite_upgrade": "Titjib tan-Netherite",
   "upgradeWorld.aborted.file_already_exists": "Diġà jeżisti fajl fil-post fil-mira",
-  "upgradeWorld.aborted.message": "It-titjib waqaf għax il-folder fil-mira diġà fih fajls.",
+  "upgradeWorld.aborted.message": "L-aġġornament waqaf qabel ma ntemm. Id-dettalji jinsabu fil-log tas-server.",
   "upgradeWorld.aborted.reportBug": "Ibagħat Rapport ta' Bug",
   "upgradeWorld.aborted.title": "It-Titjib Waqaf",
   "upgradeWorld.canceled.message": "It-titjib ġie kkanċellat. Id-dinja tiegħek mhijiex mibdula.",

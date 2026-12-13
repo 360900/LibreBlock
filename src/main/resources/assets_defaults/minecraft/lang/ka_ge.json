@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "სოციალური ინტერაქციები",
   "upgrade.minecraft.netherite_upgrade": "ნეზერიტის გაუმჯობესება",
   "upgradeWorld.aborted.file_already_exists": "სამიზნე მდებარეობაში ფაილი უკვე არსებობს",
-  "upgradeWorld.aborted.message": "გაუმჯობესება შეჩერდა, რადგან სამიზნე საქაღალდეში უკვე არის ფაილები.",
+  "upgradeWorld.aborted.message": "განახლება დასრულებამდე შეწყდა. დეტალები სერვერის ჟურნალშია.",
   "upgradeWorld.aborted.reportBug": "შეცდომის მოხსენება",
   "upgradeWorld.aborted.title": "გაუმჯობესება შეჩერდა",
   "upgradeWorld.canceled.message": "გაუმჯობესება გაუქმდა. თქვენი სამყარო არ შეცვლილა.",

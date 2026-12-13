@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sociālā mijiedarbība",
   "upgrade.minecraft.netherite_upgrade": "Nezerīta uzlabojums",
   "upgradeWorld.aborted.file_already_exists": "Mērķa vietā jau ir fails",
-  "upgradeWorld.aborted.message": "Uzlabošana apstājās, jo mērķa mapē jau ir faili.",
+  "upgradeWorld.aborted.message": "Uzlabošana tika pārtraukta pirms pabeigšanas. Sīkāku informāciju skatiet servera žurnālā.",
   "upgradeWorld.aborted.reportBug": "Ziņot par kļūdu",
   "upgradeWorld.aborted.title": "Uzlabošana apstādināta",
   "upgradeWorld.canceled.message": "Uzlabošana tika atcelta. Tava pasaule nav mainīta.",

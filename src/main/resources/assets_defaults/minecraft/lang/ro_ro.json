@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interacțiuni sociale",
   "upgrade.minecraft.netherite_upgrade": "Îmbunătățire de netherit",
   "upgradeWorld.aborted.file_already_exists": "Există deja un fișier la locația țintă",
-  "upgradeWorld.aborted.message": "Actualizarea s-a oprit deoarece folderul țintă conține deja fișiere.",
+  "upgradeWorld.aborted.message": "Actualizarea s-a întrerupt înainte de finalizare. Detaliile se regăsesc în jurnalul serverului.",
   "upgradeWorld.aborted.reportBug": "Raportează o eroare",
   "upgradeWorld.aborted.title": "Actualizare oprită",
   "upgradeWorld.canceled.message": "Actualizarea a fost anulată. Lumea ta a rămas neschimbată.",

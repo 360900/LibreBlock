@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "सामाजिक इंटरैक्शन",
   "upgrade.minecraft.netherite_upgrade": "नेदराइट अपग्रेड",
   "upgradeWorld.aborted.file_already_exists": "लक्ष्य स्थान पर पहले से एक फ़ाइल मौजूद है",
-  "upgradeWorld.aborted.message": "अपग्रेड रुक गया क्योंकि लक्ष्य फ़ोल्डर में पहले से फ़ाइलें हैं।",
+  "upgradeWorld.aborted.message": "अपग्रेड बीच में ही रुक गया। जानकारी सर्वर लॉग में मिलेगी।",
   "upgradeWorld.aborted.reportBug": "बग रिपोर्ट दर्ज करें",
   "upgradeWorld.aborted.title": "अपग्रेड रुका",
   "upgradeWorld.canceled.message": "अपग्रेड रद्द कर दिया गया। आपका विश्व अपरिवर्तित है।",

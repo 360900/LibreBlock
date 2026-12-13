@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosiaaliset vuorovaikutukset",
   "upgrade.minecraft.netherite_upgrade": "Netheriittipäivitys",
   "upgradeWorld.aborted.file_already_exists": "Kohdesijainnissa on jo tiedosto",
-  "upgradeWorld.aborted.message": "Päivitys pysähtyi, koska kohdekansiossa on jo tiedostoja.",
+  "upgradeWorld.aborted.message": "Päivitys keskeytyi kesken. Lisätiedot löydät palvelimen lokista.",
   "upgradeWorld.aborted.reportBug": "Ilmoita virheestä",
   "upgradeWorld.aborted.title": "Päivitys pysäytetty",
   "upgradeWorld.canceled.message": "Päivitys peruutettiin. Maailmasi on ennallaan.",

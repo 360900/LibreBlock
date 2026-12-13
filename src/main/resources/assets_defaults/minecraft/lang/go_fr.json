@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interactions sociales",
   "upgrade.minecraft.netherite_upgrade": "Amélioration en netherite",
   "upgradeWorld.aborted.file_already_exists": "Un fichier existe déjà a l'endret cible",
-  "upgradeWorld.aborted.message": "La mise a niveau s'est arrêtée car le dossier cible contient déjà des fichiers.",
+  "upgradeWorld.aborted.message": "La mise à nou s'at arrêté avant la fin. Le jornau du serveu baille tous les détails.",
   "upgradeWorld.aborted.reportBug": "Signaler un bug",
   "upgradeWorld.aborted.title": "Mise a niveau arrêtée",
   "upgradeWorld.canceled.message": "La mise a niveau a été annulée. Votre monde est inchangé.",

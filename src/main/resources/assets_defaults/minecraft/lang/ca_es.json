@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaccions socials",
   "upgrade.minecraft.netherite_upgrade": "Millora de netherita",
   "upgradeWorld.aborted.file_already_exists": "Ja existeix un fitxer a la ubicació de destí",
-  "upgradeWorld.aborted.message": "L'actualització s'ha aturat perquè la carpeta de destí ja conté fitxers.",
+  "upgradeWorld.aborted.message": "La millora del món s'ha interromput abans d'acabar. Trobareu els detalls al registre del servidor.",
   "upgradeWorld.aborted.reportBug": "Informa d'un error",
   "upgradeWorld.aborted.title": "Actualització aturada",
   "upgradeWorld.canceled.message": "S'ha cancel·lat l'actualització. El teu món no ha canviat.",

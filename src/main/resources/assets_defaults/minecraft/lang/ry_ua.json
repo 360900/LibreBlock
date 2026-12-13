@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Соціальні взаємодії",
   "upgrade.minecraft.netherite_upgrade": "Незеритове поліпшіня",
   "upgradeWorld.aborted.file_already_exists": "На цільовым місті вже є файл",
-  "upgradeWorld.aborted.message": "Поліпшіня ся заперло, бо цільова тека вже має файлы.",
+  "upgradeWorld.aborted.message": "Оновлїня ся перервало перед завершінём. Деталї найдете в лозї сервера.",
   "upgradeWorld.aborted.reportBug": "Подати звіт о помылці",
   "upgradeWorld.aborted.title": "Поліпшіня заперто",
   "upgradeWorld.canceled.message": "Поліпшіня было одмінено. Твій світ ся не змінив.",

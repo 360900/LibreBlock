@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sociaj interagoj",
   "upgrade.minecraft.netherite_upgrade": "Netherita plibonigo",
   "upgradeWorld.aborted.file_already_exists": "Dosiero jam ekzistas ĉe la cela loko",
-  "upgradeWorld.aborted.message": "La plibonigo haltis ĉar la cela dosierujo jam enhavas dosierojn.",
+  "upgradeWorld.aborted.message": "La ĝisdatigo ĉesis antaŭ ol ĝi finiĝis. La detaloj troviĝas en la servila protokolo.",
   "upgradeWorld.aborted.reportBug": "Raporti cimon",
   "upgradeWorld.aborted.title": "Plibonigo haltis",
   "upgradeWorld.canceled.message": "La plibonigo estis nuligita. Via mondo estas senŝanĝa.",

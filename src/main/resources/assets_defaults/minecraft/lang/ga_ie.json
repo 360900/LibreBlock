@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Idirghníomhaíochtaí Sóisialta",
   "upgrade.minecraft.netherite_upgrade": "Uasghrádú Netherite",
   "upgradeWorld.aborted.file_already_exists": "Tá comhad ann cheana ag an láthair sprice",
-  "upgradeWorld.aborted.message": "Stopadh an t-uasghrádú mar tá comhaid cheana sa spriocfhillteán.",
+  "upgradeWorld.aborted.message": "Stop an t-uasghrádú sula ndeachaigh sé i gcrích. Tá na sonraí le fáil i loga an fhreastalaí.",
   "upgradeWorld.aborted.reportBug": "Seol Tuairisc Fabht",
   "upgradeWorld.aborted.title": "Stopadh an t-Uasghrádú",
   "upgradeWorld.canceled.message": "Cealaíodh an t-uasghrádú. Níor athraíodh do dhomhan.",

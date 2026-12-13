@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosjale yntearaksjes",
   "upgrade.minecraft.netherite_upgrade": "Netheritopwurdearring",
   "upgradeWorld.aborted.file_already_exists": "Der bestiet al in bestân op 'e doellokaasje",
-  "upgradeWorld.aborted.message": "De opwurdearring stoppe, om't de doelmappe al bestannen befettet.",
+  "upgradeWorld.aborted.message": "De opwurdearring waard healwei ôfbrutsen. Sjoch yn it serverlog foar de details.",
   "upgradeWorld.aborted.reportBug": "Melde in bug",
   "upgradeWorld.aborted.title": "Opwurdearring stoppe",
   "upgradeWorld.canceled.message": "De opwurdearring is annulearre. Dyn wrâld is net feroare.",

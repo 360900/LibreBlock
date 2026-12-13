@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interazioni sociali",
   "upgrade.minecraft.netherite_upgrade": "Potenziamento in netherite",
   "upgradeWorld.aborted.file_already_exists": "Esiste già un file nella posizione di destinazione",
-  "upgradeWorld.aborted.message": "L'aggiornamento si è fermato perché la cartella di destinazione contiene già dei file.",
+  "upgradeWorld.aborted.message": "L'aggiornamento è stato interrotto prima di terminare. Trovi i dettagli nel log del server.",
   "upgradeWorld.aborted.reportBug": "Segnala un bug",
   "upgradeWorld.aborted.title": "Aggiornamento interrotto",
   "upgradeWorld.canceled.message": "L'aggiornamento è stato annullato. Il tuo mondo è invariato.",

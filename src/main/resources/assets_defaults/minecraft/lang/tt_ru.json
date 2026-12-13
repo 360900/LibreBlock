@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Социаль үзара тәэсирләр",
   "upgrade.minecraft.netherite_upgrade": "Незериткә яңарту",
   "upgradeWorld.aborted.file_already_exists": "Маҗар урынында файл инде бар",
-  "upgradeWorld.aborted.message": "Яңарту тукталды, чөнки маҗар папкада инде файллар бар.",
+  "upgradeWorld.aborted.message": "Яңарту тәмамланмый калды. Җентекле мәгълүмат сервер журналында.",
   "upgradeWorld.aborted.reportBug": "Хата турында хәбәр җибәр",
   "upgradeWorld.aborted.title": "Яңарту тукталды",
   "upgradeWorld.canceled.message": "Яңарту бөтерелде. Дөньяң үзгәрмәде.",

@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Soziale Interaktiona",
   "upgrade.minecraft.netherite_upgrade": "Netherit-Aufwertung",
   "upgradeWorld.aborted.file_already_exists": "Am Zielort gibd's scho a Datei",
-  "upgradeWorld.aborted.message": "D'Aufwertung is gschdobb worn, weil im Zielordner scho Dateien drin san.",
+  "upgradeWorld.aborted.message": "D'Aufwertung is abbroch worn, bevor's fertig worn is. Genaueres schdeht im Server-Log.",
   "upgradeWorld.aborted.reportBug": "Bug meldn",
   "upgradeWorld.aborted.title": "Aufwertung gschdobb",
   "upgradeWorld.canceled.message": "D'Aufwertung is abbrocha worn. Dei Welt bleibt unverändert.",

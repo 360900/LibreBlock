@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sociale interacties",
   "upgrade.minecraft.netherite_upgrade": "Netherietverbetering",
   "upgradeWorld.aborted.file_already_exists": "Op de doellocatie bestaat al een bestand",
-  "upgradeWorld.aborted.message": "De upgrade is gestopt omdat de doelmap al bestanden bevat.",
+  "upgradeWorld.aborted.message": "De upgrade is onderbroken voordat ze voltooid was. De details vind je in de serverlog.",
   "upgradeWorld.aborted.reportBug": "Een bug melden",
   "upgradeWorld.aborted.title": "Upgrade gestopt",
   "upgradeWorld.canceled.message": "De upgrade is geannuleerd. Je wereld is ongewijzigd.",

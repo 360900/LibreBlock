@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interações sociais",
   "upgrade.minecraft.netherite_upgrade": "Melhoria para netherite",
   "upgradeWorld.aborted.file_already_exists": "Já existe um ficheiro no local de destino",
-  "upgradeWorld.aborted.message": "A melhoria parou porque a pasta de destino já tem ficheiros.",
+  "upgradeWorld.aborted.message": "A atualização foi interrompida a meio. Consulte o registo do servidor para saber mais.",
   "upgradeWorld.aborted.reportBug": "Comunicar um erro",
   "upgradeWorld.aborted.title": "Melhoria interrompida",
   "upgradeWorld.canceled.message": "A melhoria foi cancelada. O teu mundo não foi alterado.",

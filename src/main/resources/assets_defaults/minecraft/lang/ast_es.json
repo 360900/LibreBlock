@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interacciones sociales",
   "upgrade.minecraft.netherite_upgrade": "Meyora de netherita",
   "upgradeWorld.aborted.file_already_exists": "Yá hai un ficheru nel llugar de destín",
-  "upgradeWorld.aborted.message": "La meyora detúvose porque la carpeta de destín yá tien ficheros.",
+  "upgradeWorld.aborted.message": "L'actualización paró a medies. Los detalles apaecen nel rexistru del servidor.",
   "upgradeWorld.aborted.reportBug": "Informar d'un fallu",
   "upgradeWorld.aborted.title": "Meyora detenida",
   "upgradeWorld.canceled.message": "La meyora cancelóse. El to mundu ta igual.",

@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Socialinės sąveikos",
   "upgrade.minecraft.netherite_upgrade": "Netherito atnaujinimas",
   "upgradeWorld.aborted.file_already_exists": "Tikslinėje vietoje jau yra failas",
-  "upgradeWorld.aborted.message": "Atnaujinimas sustabdytas, nes tikslinis aplankas jau turi failų.",
+  "upgradeWorld.aborted.message": "Nepavyko užbaigti atnaujinimo. Išsamesnė informacija pateikta serverio žurnale.",
   "upgradeWorld.aborted.reportBug": "Pranešti apie klaidą",
   "upgradeWorld.aborted.title": "Atnaujinimas sustabdytas",
   "upgradeWorld.canceled.message": "Atnaujinimas atšauktas. Tavo pasaulis nepakeistas.",

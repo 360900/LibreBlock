@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaksi Sosial",
   "upgrade.minecraft.netherite_upgrade": "Peningkatan Netherit",
   "upgradeWorld.aborted.file_already_exists": "Fail sudah wujud di lokasi sasaran",
-  "upgradeWorld.aborted.message": "Peningkatan dihentikan kerana folder sasaran sudah mengandungi fail.",
+  "upgradeWorld.aborted.message": "Naik taraf dunia tidak sempat selesai. Butiran lanjut terdapat dalam log pelayan.",
   "upgradeWorld.aborted.reportBug": "Hantar Laporan Pepijat",
   "upgradeWorld.aborted.title": "Peningkatan Dihentikan",
   "upgradeWorld.canceled.message": "Peningkatan telah dibatalkan. Dunia anda tidak berubah.",

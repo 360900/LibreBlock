@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosial qarşılıqlı əlaqələr",
   "upgrade.minecraft.netherite_upgrade": "Netherit təkmilləşdirməsi",
   "upgradeWorld.aborted.file_already_exists": "Hədəf konumunda artıq fayl mövcuddur",
-  "upgradeWorld.aborted.message": "Hədəf qovluqda artıq fayllar olduğu üçün təkmilləşdirmə dayandı.",
+  "upgradeWorld.aborted.message": "Yeniləyici sona çatmadan dayandı. Ətraflı məlumat üçün server jurnalına baxın.",
   "upgradeWorld.aborted.reportBug": "Xəta bildir",
   "upgradeWorld.aborted.title": "Təkmilləşdirmə dayandı",
   "upgradeWorld.canceled.message": "Təkmilləşdirmə ləğv edildi. Dünyanız dəyişməz qaldı.",

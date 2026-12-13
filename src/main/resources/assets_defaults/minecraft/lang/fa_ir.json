@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "تعاملات اجتماعی",
   "upgrade.minecraft.netherite_upgrade": "ارتقای نترایت",
   "upgradeWorld.aborted.file_already_exists": "فایلی در مقصد از قبل وجود دارد",
-  "upgradeWorld.aborted.message": "ارتقا متوقف شد چون پوشهٔ مقصد از قبل فایل دارد.",
+  "upgradeWorld.aborted.message": "ارتقا پیش از تکمیل متوقف شد. جزئیات را در گزارش سرور ببینید.",
   "upgradeWorld.aborted.reportBug": "ثبت گزارش باگ",
   "upgradeWorld.aborted.title": "ارتقا متوقف شد",
   "upgradeWorld.canceled.message": "ارتقا لغو شد. دنیای شما تغییری نکرد.",

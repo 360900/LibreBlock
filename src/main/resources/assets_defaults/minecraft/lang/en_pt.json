@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Social Interactions",
   "upgrade.minecraft.netherite_upgrade": "Netherite Upgrade",
   "upgradeWorld.aborted.file_already_exists": "A file already exists at the target location",
-  "upgradeWorld.aborted.message": "The upgrade stopped 'cause the target folder already has files in it.",
+  "upgradeWorld.aborted.message": "The upgrade quit afore it were finished. The server log's got the particulars.",
   "upgradeWorld.aborted.reportBug": "File a Bug Report",
   "upgradeWorld.aborted.title": "Upgrade Stopped",
   "upgradeWorld.canceled.message": "The upgrade was canceled. Yer world be unchanged.",

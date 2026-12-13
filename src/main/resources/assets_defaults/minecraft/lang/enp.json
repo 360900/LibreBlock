@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Dealings With Others",
   "upgrade.minecraft.netherite_upgrade": "Netherite Upstep",
   "upgradeWorld.aborted.file_already_exists": "A file is already at the target spot",
-  "upgradeWorld.aborted.message": "The upstep stopped because the target folder already has files in it.",
+  "upgradeWorld.aborted.message": "The shift to the newer build broke off before it was done. The server log tells the whole tale.",
   "upgradeWorld.aborted.reportBug": "File a Bug Note",
   "upgradeWorld.aborted.title": "Upstep Stopped",
   "upgradeWorld.canceled.message": "The upstep was called off. Your world is as it was.",

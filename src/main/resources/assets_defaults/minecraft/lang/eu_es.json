@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Elkarrekintza sozialak",
   "upgrade.minecraft.netherite_upgrade": "Netheritaren hobekuntza",
   "upgradeWorld.aborted.file_already_exists": "Fitxategi bat badago jada helburuko kokapenean",
-  "upgradeWorld.aborted.message": "Bertsio-berritzea eten da helburuko karpetak fitxategiak baititu.",
+  "upgradeWorld.aborted.message": "Berritzea ez da amaierara iritsi. Xehetasunak zerbitzariaren erregistroan dituzu.",
   "upgradeWorld.aborted.reportBug": "Salatu akats bat",
   "upgradeWorld.aborted.title": "Bertsio-berritzea etenda",
   "upgradeWorld.canceled.message": "Bertsio-berritzea bertan behera gelditu da. Zure mundua ez da aldatu.",

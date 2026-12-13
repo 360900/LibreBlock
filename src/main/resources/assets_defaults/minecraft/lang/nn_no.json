@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosiale interaksjonar",
   "upgrade.minecraft.netherite_upgrade": "Netherittoppgradering",
   "upgradeWorld.aborted.file_already_exists": "Det finst alt ei fil på målplasseringa",
-  "upgradeWorld.aborted.message": "Oppgraderinga stoppa fordi målmappa alt inneheld filer.",
+  "upgradeWorld.aborted.message": "Oppgraderinga stoppa før ho var ferdig. Sjå serverloggen for detaljane.",
   "upgradeWorld.aborted.reportBug": "Meld inn ein feil",
   "upgradeWorld.aborted.title": "Oppgradering stoppa",
   "upgradeWorld.canceled.message": "Oppgraderinga blei avbroten. Verda di er uendra.",

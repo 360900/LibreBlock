@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Ndërveprimet sociale",
   "upgrade.minecraft.netherite_upgrade": "Përmirësim netheriti",
   "upgradeWorld.aborted.file_already_exists": "Një skedar ekziston tashmë në vendndodhjen e synuar",
-  "upgradeWorld.aborted.message": "Përmirësimi u ndal sepse dosja e synuar ka tashmë skedarë.",
+  "upgradeWorld.aborted.message": "Përmirësimi u ndërpre pa u plotësuar. Shiko regjistrin e serverit për hollësi.",
   "upgradeWorld.aborted.reportBug": "Raporto një gabim",
   "upgradeWorld.aborted.title": "Përmirësimi u ndal",
   "upgradeWorld.canceled.message": "Përmirësimi u anulua. Bota juaj mbetet e pandryshuar.",

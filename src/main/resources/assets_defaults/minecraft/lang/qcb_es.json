@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaiciones sociales",
   "upgrade.minecraft.netherite_upgrade": "Meyora de netherita",
   "upgradeWorld.aborted.file_already_exists": "Yá esiste un ficheru nel destín",
-  "upgradeWorld.aborted.message": "La anovación paró porque la carpeta de destín yá tien ficheros.",
+  "upgradeWorld.aborted.message": "L'actualización cortóse enantes d'acabar. Nel rexistru del servidor tán tolos detalles.",
   "upgradeWorld.aborted.reportBug": "Informar d'un fallu",
   "upgradeWorld.aborted.title": "Anovación parada",
   "upgradeWorld.canceled.message": "La anovación encaboxóse. El to mundu nun camudó.",

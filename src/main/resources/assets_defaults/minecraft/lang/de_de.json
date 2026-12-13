@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Soziale Interaktionen",
   "upgrade.minecraft.netherite_upgrade": "Netheritaufwertung",
   "upgradeWorld.aborted.file_already_exists": "Am Zielort existiert bereits eine Datei",
-  "upgradeWorld.aborted.message": "Die Aufwertung wurde gestoppt, weil der Zielordner bereits Dateien enthält.",
+  "upgradeWorld.aborted.message": "Das Upgrade wurde vorzeitig beendet. Näheres steht im Server-Log.",
   "upgradeWorld.aborted.reportBug": "Fehler melden",
   "upgradeWorld.aborted.title": "Aufwertung gestoppt",
   "upgradeWorld.canceled.message": "Die Aufwertung wurde abgebrochen. Deine Welt ist unverändert.",

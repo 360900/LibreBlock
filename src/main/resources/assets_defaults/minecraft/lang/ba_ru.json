@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Ижтимағи бәйләнештәр",
   "upgrade.minecraft.netherite_upgrade": "Незерит яңыртыуы",
   "upgradeWorld.aborted.file_already_exists": "Маҡсатлы урында файл инде бар",
-  "upgradeWorld.aborted.message": "Яңыртыу туҡтаны, сөнки маҡсатлы папкала файлдар бар.",
+  "upgradeWorld.aborted.message": "Яңыртыу тамамланмай туҡтатылды. Ентекле мәғлүмәт сервер журналында.",
   "upgradeWorld.aborted.reportBug": "Хата тураһында белдереү ебәреү",
   "upgradeWorld.aborted.title": "Яңыртыу туҡтаны",
   "upgradeWorld.canceled.message": "Яңыртыу юҡҡа сығарылды. Донъяң үҙгәрмәне.",

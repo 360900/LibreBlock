@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaksi Sosial",
   "upgrade.minecraft.netherite_upgrade": "Peningkatan Netherit",
   "upgradeWorld.aborted.file_already_exists": "Berkas soedah ada di lokasi sasaran",
-  "upgradeWorld.aborted.message": "Peningkatan dihentikan karena folder sasaran soedah berisi berkas.",
+  "upgradeWorld.aborted.message": "Pembaroean berhenti sebelum tuntas. Rintjiannja ada pada log server.",
   "upgradeWorld.aborted.reportBug": "Laporkan Bug",
   "upgradeWorld.aborted.title": "Peningkatan Dihentikan",
   "upgradeWorld.canceled.message": "Peningkatan dibatalkan. Doenia kamoe tidak berobah.",

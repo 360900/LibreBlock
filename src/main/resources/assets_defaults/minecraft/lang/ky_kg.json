@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Социалдык аракеттешүүлөр",
   "upgrade.minecraft.netherite_upgrade": "Незерит жаңыртуусу",
   "upgradeWorld.aborted.file_already_exists": "Максаттуу жерде файл мурунтан бар",
-  "upgradeWorld.aborted.message": "Жаңыртуу токтоду, анткени максаттуу папкада файлдар мурунтан бар.",
+  "upgradeWorld.aborted.message": "Жаңыртуу бүтпөй калды. Толук маалымат сервер журналында.",
   "upgradeWorld.aborted.reportBug": "Ката тууралуу билдирүү",
   "upgradeWorld.aborted.title": "Жаңыртуу токтоду",
   "upgradeWorld.canceled.message": "Жаңыртуу жокко чыгарылды. Дүйнөңүз өзгөргөн жок.",

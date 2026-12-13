@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Socialne interakcije",
   "upgrade.minecraft.netherite_upgrade": "Nadgradnja na netherit",
   "upgradeWorld.aborted.file_already_exists": "Fajl juž postoji v cělovom městu",
-  "upgradeWorld.aborted.message": "Nadgradnja sę zastavila, bo cělova papka juž imaje fajly.",
+  "upgradeWorld.aborted.message": "Nadgradnja prěrvana prěd svojim koncom. Podrobnosti sut v protokolu servera.",
   "upgradeWorld.aborted.reportBug": "Napisati raport o ošibce",
   "upgradeWorld.aborted.title": "Nadgradnja zastavljena",
   "upgradeWorld.canceled.message": "Nadgradnja byla odklonjena. Tvoj svět je bez změn.",

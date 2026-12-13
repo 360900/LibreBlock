@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Tương tác xã hội",
   "upgrade.minecraft.netherite_upgrade": "Nâng cấp Netherite",
   "upgradeWorld.aborted.file_already_exists": "Đã có tệp tại vị trí đích",
-  "upgradeWorld.aborted.message": "Quá trình nâng cấp dừng lại vì thư mục đích đã có tệp.",
+  "upgradeWorld.aborted.message": "Bản nâng cấp đã dừng giữa chừng. Chi tiết có trong nhật ký máy chủ.",
   "upgradeWorld.aborted.reportBug": "Gửi báo cáo lỗi",
   "upgradeWorld.aborted.title": "Nâng cấp đã dừng",
   "upgradeWorld.canceled.message": "Nâng cấp đã bị hủy. Thế giới của bạn không thay đổi.",

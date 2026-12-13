@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaccions socialas",
   "upgrade.minecraft.netherite_upgrade": "Melhoracion de netherita",
   "upgradeWorld.aborted.file_already_exists": "Un fichièr existís ja a l'endrech de destinacion",
-  "upgradeWorld.aborted.message": "La melhoracion s'arrestèt perque lo dorsièr de destinacion conten ja de fichièrs.",
+  "upgradeWorld.aborted.message": "L'actualizacion s'interrompèt abans d'acabar. Lo jornal del servidor explica çò qu'es arribat.",
   "upgradeWorld.aborted.reportBug": "Senhalar un bug",
   "upgradeWorld.aborted.title": "Melhoracion arrestada",
   "upgradeWorld.canceled.message": "La melhoracion foguèt anullada. Vòstre mond es pas cambiat.",

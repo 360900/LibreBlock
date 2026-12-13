@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosyal Etkileşimler",
   "upgrade.minecraft.netherite_upgrade": "Netherit Yükseltmesi",
   "upgradeWorld.aborted.file_already_exists": "Hedef konumda zaten bir dosya var",
-  "upgradeWorld.aborted.message": "Hedef klasörde zaten dosyalar olduğu için yükseltme durduruldu.",
+  "upgradeWorld.aborted.message": "Yükseltme bitmeden durdu. Ayrıntılar sunucu günlüğünde yer alıyor.",
   "upgradeWorld.aborted.reportBug": "Hata Bildir",
   "upgradeWorld.aborted.title": "Yükseltme Durduruldu",
   "upgradeWorld.canceled.message": "Yükseltme iptal edildi. Dünyanız değişmedi.",

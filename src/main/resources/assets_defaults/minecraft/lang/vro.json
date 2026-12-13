@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sotsiaalsõq interaktsiooniq",
   "upgrade.minecraft.netherite_upgrade": "Netheriidi uuendus",
   "upgradeWorld.aborted.file_already_exists": "Sihtkotusõl om jo üts fail",
-  "upgradeWorld.aborted.message": "Uuendamine saisku, sest sihtkaustan ommaq jo failiq.",
+  "upgradeWorld.aborted.message": "Uuendus jäi poolõlõ. Täpsembäq andmõq ommaq serverilogi seen.",
   "upgradeWorld.aborted.reportBug": "Teedaq veateadaanne",
   "upgradeWorld.aborted.title": "Uuendamine saisku",
   "upgradeWorld.canceled.message": "Uuendamine tühistedi. Sinu maailm jäi muutmadalda.",

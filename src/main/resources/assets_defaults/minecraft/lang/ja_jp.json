@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "ソーシャルインタラクション",
   "upgrade.minecraft.netherite_upgrade": "ネザライトの強化",
   "upgradeWorld.aborted.file_already_exists": "対象の場所にはすでにファイルが存在します",
-  "upgradeWorld.aborted.message": "対象のフォルダにすでにファイルがあるため、アップグレードを中止しました。",
+  "upgradeWorld.aborted.message": "アップグレードは途中で停止しました。詳しくはサーバーログに記録されています。",
   "upgradeWorld.aborted.reportBug": "バグを報告",
   "upgradeWorld.aborted.title": "アップグレード中止",
   "upgradeWorld.canceled.message": "アップグレードはキャンセルされました。ワールドは変更されていません。",

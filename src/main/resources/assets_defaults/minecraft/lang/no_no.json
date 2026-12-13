@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosial samhandling",
   "upgrade.minecraft.netherite_upgrade": "Netherittoppgradering",
   "upgradeWorld.aborted.file_already_exists": "Det finnes allerede en fil på målplasseringen",
-  "upgradeWorld.aborted.message": "Oppgraderingen stoppet fordi målmappen allerede inneholder filer.",
+  "upgradeWorld.aborted.message": "Oppgraderingen ble avbrutt før den var ferdig. Detaljene finner du i serverloggen.",
   "upgradeWorld.aborted.reportBug": "Rapporter en feil",
   "upgradeWorld.aborted.title": "Oppgraderingen stoppet",
   "upgradeWorld.canceled.message": "Oppgraderingen ble avbrutt. Verdenen din er uendret.",

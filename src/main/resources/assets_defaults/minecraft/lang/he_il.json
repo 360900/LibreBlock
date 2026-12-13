@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "אינטראקציות חברתיות",
   "upgrade.minecraft.netherite_upgrade": "שדרוג נדרייט",
   "upgradeWorld.aborted.file_already_exists": "קובץ כבר קיים במיקום היעד",
-  "upgradeWorld.aborted.message": "השדרוג נעצר כי בתיקיית היעד כבר יש קבצים.",
+  "upgradeWorld.aborted.message": "השדרוג הופסק לפני סיומו. פרטים מלאים ביומן השרת.",
   "upgradeWorld.aborted.reportBug": "דווח על באג",
   "upgradeWorld.aborted.title": "השדרוג נעצר",
   "upgradeWorld.canceled.message": "השדרוג בוטל. העולם שלך לא השתנה.",

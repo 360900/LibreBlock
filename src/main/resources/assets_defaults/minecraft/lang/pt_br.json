@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interações Sociais",
   "upgrade.minecraft.netherite_upgrade": "Aprimoramento de Netherita",
   "upgradeWorld.aborted.file_already_exists": "Já existe um arquivo no local de destino",
-  "upgradeWorld.aborted.message": "A atualização parou porque a pasta de destino já contém arquivos.",
+  "upgradeWorld.aborted.message": "A atualização foi interrompida antes de ser concluída. Os detalhes estão no log do servidor.",
   "upgradeWorld.aborted.reportBug": "Enviar Relatório de Bug",
   "upgradeWorld.aborted.title": "Atualização Interrompida",
   "upgradeWorld.canceled.message": "A atualização foi cancelada. Seu mundo não foi alterado.",

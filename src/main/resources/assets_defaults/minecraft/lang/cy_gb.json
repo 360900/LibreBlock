@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Rhyngweithiadau Cymdeithasol",
   "upgrade.minecraft.netherite_upgrade": "Uwchraddio Netherit",
   "upgradeWorld.aborted.file_already_exists": "Mae ffeil eisoes yn bodoli yn y lleoliad targed",
-  "upgradeWorld.aborted.message": "Stopiodd y uwchraddiad oherwydd bod ffeiliau eisoes yn y ffolder targed.",
+  "upgradeWorld.aborted.message": "Atalwyd yr uwchraddiad cyn iddo gwblhau. Mae'r manylion yng nghofnod y gweinydd.",
   "upgradeWorld.aborted.reportBug": "Cyflwyno Adroddiad Gwall",
   "upgradeWorld.aborted.title": "Uwchraddiad Wedi Stopio",
   "upgradeWorld.canceled.message": "Cafodd yr uwchraddiad ei ganslo. Nid yw eich byd wedi newid.",

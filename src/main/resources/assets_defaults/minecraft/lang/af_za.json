@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosiale interaksies",
   "upgrade.minecraft.netherite_upgrade": "Netheriet-opgradering",
   "upgradeWorld.aborted.file_already_exists": "Daar bestaan reeds 'n lêer by die teikenligging",
-  "upgradeWorld.aborted.message": "Die opgradering het gestop omdat die teikengids reeds lêers bevat.",
+  "upgradeWorld.aborted.message": "Die opgradering is voor dit klaar was gestaak. Die besonderhede is in die bediener se log.",
   "upgradeWorld.aborted.reportBug": "Dien 'n foutverslag in",
   "upgradeWorld.aborted.title": "Opgradering gestop",
   "upgradeWorld.canceled.message": "Die opgradering is gekanselleer. Jou wêreld is onveranderd.",

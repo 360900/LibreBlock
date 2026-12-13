@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Социални взаимодействия",
   "upgrade.minecraft.netherite_upgrade": "Нидъритно подобрение",
   "upgradeWorld.aborted.file_already_exists": "На целевото място вече има файл",
-  "upgradeWorld.aborted.message": "Надграждането спря, защото целевата папка вече съдържа файлове.",
+  "upgradeWorld.aborted.message": "Надграждането беше прекъснато, преди да приключи. Подробности ще намерите в дневника на сървъра.",
   "upgradeWorld.aborted.reportBug": "Подайте доклад за грешка",
   "upgradeWorld.aborted.title": "Надграждането спря",
   "upgradeWorld.canceled.message": "Надграждането беше отменено. Светът ви е непроменен.",

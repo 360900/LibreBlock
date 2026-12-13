@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Interaccións sociais",
   "upgrade.minecraft.netherite_upgrade": "Mellora de netherita",
   "upgradeWorld.aborted.file_already_exists": "Xa existe un ficheiro na localización de destino",
-  "upgradeWorld.aborted.message": "A actualización detívose porque o cartafol de destino xa contén ficheiros.",
+  "upgradeWorld.aborted.message": "A actualización parou antes de completarse. Os detalles están no rexistro do servidor.",
   "upgradeWorld.aborted.reportBug": "Informar dun erro",
   "upgradeWorld.aborted.title": "Actualización detida",
   "upgradeWorld.canceled.message": "Cancelouse a actualización. O teu mundo non cambiou.",

@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosial samhandling",
   "upgrade.minecraft.netherite_upgrade": "Netherittuppgradering",
   "upgradeWorld.aborted.file_already_exists": "Det finst alt ei fil på målstaden",
-  "upgradeWorld.aborted.message": "Uppgraderinga stogga fordi mappa på målstaden alt inneheld filer.",
+  "upgradeWorld.aborted.message": "Uppgraderinga vart stansa før ho var ferdig. Du finn detaljane i serverloggen.",
   "upgradeWorld.aborted.reportBug": "Meld frå om ein feil",
   "upgradeWorld.aborted.title": "Uppgradering stogga",
   "upgradeWorld.canceled.message": "Uppgraderinga vart avbroten. Verdi di er uendra.",

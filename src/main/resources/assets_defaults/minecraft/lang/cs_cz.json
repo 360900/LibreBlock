@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sociální interakce",
   "upgrade.minecraft.netherite_upgrade": "Netheritové vylepšení",
   "upgradeWorld.aborted.file_already_exists": "V cílovém umístění už existuje soubor",
-  "upgradeWorld.aborted.message": "Vylepšení bylo zastaveno, protože cílová složka už obsahuje soubory.",
+  "upgradeWorld.aborted.message": "Vylepšení se nedokončilo. Podrobnosti najdete v protokolu serveru.",
   "upgradeWorld.aborted.reportBug": "Nahlásit chybu",
   "upgradeWorld.aborted.title": "Vylepšení zastaveno",
   "upgradeWorld.canceled.message": "Vylepšení bylo zrušeno. Váš svět zůstal nezměněn.",

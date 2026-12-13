@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "Sosialt samskifti",
   "upgrade.minecraft.netherite_upgrade": "Netherituppgradering",
   "upgradeWorld.aborted.file_already_exists": "Ein fíla er longu til á málstaðnum",
-  "upgradeWorld.aborted.message": "Uppgraderingin steðgaði, tí málmappan hevur longu fílur.",
+  "upgradeWorld.aborted.message": "Uppgraderingin varð stongd, áðrenn hon var liðug. Smálutirnar eru í servara-loggini.",
   "upgradeWorld.aborted.reportBug": "Send eina villuboðsrapport",
   "upgradeWorld.aborted.title": "Uppgradering steðgaði",
   "upgradeWorld.canceled.message": "Uppgraderingin varð avlýst. Tín heimur er óbroyttur.",

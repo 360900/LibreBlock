@@ -8784,7 +8784,7 @@
   "tutorial.socialInteractions.title": "社交屏幕",
   "upgrade.minecraft.netherite_upgrade": "下界合金升级",
   "upgradeWorld.aborted.file_already_exists": "目标位置已存在文件",
-  "upgradeWorld.aborted.message": "升级已停止，因为目标文件夹中已有文件。",
+  "upgradeWorld.aborted.message": "升级在完成前中断，详情见服务器日志。",
   "upgradeWorld.aborted.reportBug": "提交漏洞报告",
   "upgradeWorld.aborted.title": "升级已停止",
   "upgradeWorld.canceled.message": "升级已取消。你的世界未发生变化。",
