@@ -15,7 +15,6 @@ package org.libreblock.assets.resource
 
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.FileAssetsUtil
-import org.libreblock.assets.util.HashTypes.Companion.hashType
 import org.libreblock.assets.util.PathUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -30,8 +29,6 @@ class ResourcePackDownload(
     private val type: String = FileAssetsTypes.RESOURCE_PACK,
     private val log: (LogLevels, String) -> Unit = { level, message -> Log.log(LogMessageType.ASSETS, level, message) },
 ) {
-    private val hashType = hash.hashType
-
     @Volatile
     private var verified: Path? = null
     private val failures: MutableSet<String> = mutableSetOf()
@@ -48,12 +45,7 @@ class ResourcePackDownload(
             }
 
             return try {
-                val actual = FileAssetsUtil.save(source(), type, compress = false, hash = hashType)
-                if (actual != hash) {
-                    PathUtil.getAssetsPath(actual, type).toFile().delete()
-                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Asset hash mismatch (expected=$hash, actual=$actual)" }
-                    return null
-                }
+                FileAssetsUtil.saveVerified(hash, type, compress = false, storedSize = size, open = source)
                 if (!verify(file)) {
                     return null
                 }

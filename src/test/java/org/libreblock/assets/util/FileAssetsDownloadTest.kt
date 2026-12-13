@@ -106,8 +106,10 @@ class FileAssetsDownloadTest {
     @Test
     fun `a download with the wrong hash is rejected`() {
         val hash = sha1("expected".toByteArray())
-        assertFailsWith<IOException> { FileAssetsUtil.download(hash, FileAssetsTypes.GAME) { ByteArrayInputStream("other".toByteArray()) } }
+        val other = "other".toByteArray()
+        assertFailsWith<IOException> { FileAssetsUtil.download(hash, FileAssetsTypes.GAME) { ByteArrayInputStream(other) } }
         assertTrue(!Files.exists(PathUtil.getAssetsPath(hash, FileAssetsTypes.GAME)))
+        assertTrue(!Files.exists(PathUtil.getAssetsPath(sha1(other), FileAssetsTypes.GAME)))
     }
 
     @Test

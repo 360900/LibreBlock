@@ -37,36 +37,49 @@ import java.util.concurrent.ConcurrentHashMap
 object FileAssetsUtil {
     private val DOWNLOADS = ConcurrentHashMap<String, CompletableFuture<Unit>>()
 
-    private fun save(input: InputStream, type: String, compress: Boolean, hash: HashTypes, close: Boolean, store: OutputStream?): String {
-        val temp = FileUtil.createTempFile()
-        temp.mkdirParent()
-
+    private fun write(temp: File, input: InputStream, compress: Boolean, hash: HashTypes, close: Boolean, store: OutputStream? = null): String {
         val digest = hash.createDigest()
-        val output = FileOutputStream(temp).upgrade(compress)
-
-        if (store == null) {
-            input.copy(output, digest = digest)
-        } else {
-            input.copy(output, store, digest = digest)
+        try {
+            FileOutputStream(temp).upgrade(compress).use { output ->
+                if (store == null) {
+                    input.copy(output, digest = digest, closeIn = false, closeOut = false)
+                } else {
+                    input.copy(output, store, digest = digest, closeIn = false, closeOut = false)
+                }
+            }
+        } finally {
+            if (close) input.close()
         }
+        return digest.digest().toHex()
+    }
 
-        if (close) input.close()
-        output.close()
+    /** Only publish the temporary file once [write] has accepted its contents and returned the cache key. */
+    private fun save(type: String, write: (File) -> String): String {
+        val temp = FileUtil.createTempFile()
+        try {
+            val hash = write(temp)
+            val file = PathUtil.getAssetsPath(hash, type).toFile()
+            if (file.exists()) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Storing of file (type=$type, hash=$hash) was useless! Please check you code to avoid bandwidth usage!" }
+                return hash
+            }
 
-        val hash = digest.digest().toHex()
-
-        val file = PathUtil.getAssetsPath(hash = hash, type = type).toFile()
-
-        if (file.exists()) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Storing of file (type=$type, hash=$hash) was useless! Please check you code to avoid bandwidth usage!" }
-            temp.delete()
+            file.mkdirParent()
+            store(temp.toPath(), file.toPath())
             return hash
+        } finally {
+            Files.deleteIfExists(temp.toPath())
         }
+    }
 
-        file.mkdirParent()
-        store(temp.toPath(), file.toPath())
-
-        return hash
+    internal fun saveVerified(hash: String, type: String, compress: Boolean, storedSize: Long? = null, open: () -> InputStream) {
+        val hashType = hash.hashType
+        save(type) { temp ->
+            val actual = write(temp, open(), compress, hashType, close = true)
+            if (actual != hash) throw IOException("Hash does not match (type=$type, expected=$hash, hash=$actual)")
+            if (storedSize != null && temp.length() != storedSize) throw IOException("Size does not match (type=$type, expected=$storedSize)")
+            hash
+        }
     }
 
     /** Puts [temp] at [target] in one step, so readers never see a partial file; a file already stored under the same hash is replaced by identical content. */
@@ -81,8 +94,8 @@ object FileAssetsUtil {
             } finally {
                 Files.deleteIfExists(part)
             }
-        } catch (error: FileAlreadyExistsException) {
-            Files.deleteIfExists(temp)
+        } catch (_: FileAlreadyExistsException) {
+            // Another writer already stored this hash.
         }
     }
 
@@ -102,8 +115,7 @@ object FileAssetsUtil {
         }
         try {
             if (!verify(hash, type, lazy, compress)) {
-                val actual = save(open(), type, compress, hash.hashType, true, null)
-                if (actual != hash) throw IOException("Hash does not match (type=$type, expected=$hash, hash=$actual)")
+                saveVerified(hash, type, compress, open = open)
             }
             own.complete(Unit)
         } catch (error: Throwable) {
@@ -115,12 +127,12 @@ object FileAssetsUtil {
     }
 
     fun save(input: InputStream, type: String, compress: Boolean = true, hash: HashTypes = HashTypes.SHA256, close: Boolean = true): String {
-        return save(input, type, compress, hash, close, null)
+        return save(type) { write(it, input, compress, hash, close) }
     }
 
     fun read(input: InputStream, type: String, compress: Boolean = true, hash: HashTypes = HashTypes.SHA256, close: Boolean = true): SavedAsset {
         val output = ByteArrayOutputStream()
-        val hash = save(input, type, compress, hash, close, output)
+        val hash = save(type) { write(it, input, compress, hash, close, output) }
         return SavedAsset(hash, output.toByteArray())
     }
 
