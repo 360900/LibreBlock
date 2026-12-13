@@ -61,9 +61,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     @Volatile private var resetRequested = false
     @Volatile private var closed = false
 
-    val queue = SectionCompileQueue<Unit>()
-    private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Unit>>()
-    private val scheduled = ConcurrentHashMap<SectionPosition, Long>()
+    /** Builds carry the monotonic ns of their scheduling, the compile start of their mesh. */
+    val queue = SectionCompileQueue<Long>()
+    private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Long>>()
     private val workers = AtomicInteger()
     val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
     val activeWorkers get() = workers.get()
@@ -131,6 +131,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private fun discard(column: ChunkPosition) {
         renderer.discard(column)
         empty.removeIf { it.chunkPosition == column }
+        if (column !in loadedColumns) forget(column)
         queue.cancelIf { it.chunkPosition == column }
         for ((position, task) in running) if (position.chunkPosition == column) task.cancelled = true
         changed = true
@@ -193,13 +194,13 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         val priority = ChunkUpdatePriority.of(profile.performance.chunkUpdatePriority)
         for ((position, playerCaused) in selected) {
             val initial = !hasMesh(position)
-            scheduled[position] = MonotonicClock.nanos
+            val scheduled = MonotonicClock.nanos
             running.remove(position)?.cancelled = true
             if (priority.buildsNow(position, playerCaused, cameraBlock)) {
                 queue.cancel(position)
-                build(SectionCompileQueue.Task(position, initial, Unit, -1))
+                build(SectionCompileQueue.Task(position, initial, scheduled, -1))
             } else {
-                queue.add(position, initial, Unit)
+                queue.add(position, initial, scheduled)
             }
         }
         work()
@@ -232,10 +233,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         }
     }
 
-    private fun build(task: SectionCompileQueue.Task<Unit>) {
+    private fun build(task: SectionCompileQueue.Task<Long>) {
         if (closed) return
         val position = task.position
-        val start = scheduled[position] ?: 0L
+        val start = task.payload
         val section = world.chunks[position.chunkPosition]?.get(position.y)
         if (section == null || section.blocks.isEmpty) {
             queue.commit(task) { installEmpty(position) }
@@ -293,6 +294,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
                 propagation += position
                 TransientBlocks.of(renderer.context).remove(position, compileStart(position))
             }
+            for (column in record.columnsRemoved) if (column !in loadedColumns && SectionPosition.of(column, minSection) !in tracker) forget(column)
         }
         records.clear()
 
@@ -321,6 +323,11 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         released.clear()
         for (position in pending) graph.propagate(position)
         graph.run(this::onAdded)
+    }
+
+    /** Drops the empty set entries of a column neither loaded nor in the mesh grid: the graph never reads them, a column that loads again records all its sections, and kept they grew with every column the camera passed. */
+    private fun forget(column: ChunkPosition) {
+        for (y in minSection until minSection + sections) emptySections -= SectionPosition.of(column, y)
     }
 
     private fun onAdded(position: SectionPosition) {

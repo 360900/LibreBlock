@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.chunk.transients
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.positions.BlockPosition
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Test vectors of spec other/gaps-8 Part 6 (arrival at monotonic t). */
 class TransientBlocksTest {
@@ -73,6 +75,15 @@ class TransientBlocksTest {
         blocks.drain(t) { null }
         blocks.remove(position.sectionPosition, 0L)
         assertEquals(1, blocks.frame(t).size)
+    }
+
+    @Test
+    fun `a pending removal keeps the layer drawn until a frame took it`() {
+        val blocks = TransientBlocks()
+        repeat(1000) { blocks.remove(BlockPosition(it * 16, 0, 0).sectionPosition, 0L) }
+        assertFalse(blocks.empty)
+        assertEquals(0, blocks.frame(t).size)
+        assertTrue(blocks.empty)
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.libreblock.commands.parser.brigadier.bool.BooleanParser
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.stack.print.PrintTarget
 import org.libreblock.data.chat.message.internal.DebugChatMessage
+import org.libreblock.gui.rendering.system.opengl.buffer.OpenGlGpuBuffer
 import org.libreblock.util.KUtil.format
 
 object DebugCommand : SessionCommand {
@@ -28,7 +29,14 @@ object DebugCommand : SessionCommand {
             LiteralNode("detach", executor = { it.session.connection.detach(); it.print.sendDebugMessage("Now you are alone on the wire...") }),
         ))
         .addChild(LiteralNode("cache").addChild(LiteralNode("biome", executor = { it.session.world.biomes.resetCache(); it.print.sendDebugMessage("Biome cache cleared!") })))
+        .addChild(LiteralNode("stats", executor = { it.stats() }))
 
+
+    private fun CommandStack.stats() {
+        val world = session.world
+        val (median, worst, frames) = session.debugSamples.frameWindow.drain()
+        print.sendDebugMessage("stats chunks=${world.chunks.held} entities=${world.entities.size} gpu_buffers=${OpenGlGpuBuffer.LIVE.get()} frames=$frames frame_median_ms=$median frame_worst_ms=$worst")
+    }
 
     private fun CommandStack.fly() {
         val value: Boolean = this["value"] ?: !session.player.abilities.allowFly

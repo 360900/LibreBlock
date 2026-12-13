@@ -32,7 +32,8 @@ class TransientBlocks {
     private val removals = ConcurrentLinkedQueue<Removal>()
     private val active = LinkedHashMap<BlockPosition, Entry>()
 
-    val empty get() = synchronized(active) { active.isEmpty() } && arrivals.isEmpty()
+    /** Nothing to draw and no removal pending: a skipped layer must not leave removals queued, they would pile up while no transient block is shown. */
+    val empty get() = synchronized(active) { active.isEmpty() } && arrivals.isEmpty() && removals.isEmpty()
 
     /** Statement 31: queued with the monotonic ns [arrival] at handling. */
     fun add(position: BlockPosition, state: BlockState?, arrival: Long) {

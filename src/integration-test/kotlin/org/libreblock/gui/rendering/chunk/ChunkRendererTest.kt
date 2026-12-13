@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.enums.inline.IntInlineSet
@@ -50,10 +51,12 @@ import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
@@ -359,6 +362,65 @@ class ChunkRendererTest {
         renderer.frames(10)
         assertNull(renderer.loaded[section])
         assertTrue(section !in renderer.sections.visible)
+    }
+
+    fun `empty set keeps an unloaded column in the mesh grid and forgets one outside it`() {
+        val renderer = create()
+        val camera = renderer.camera()
+        val inside = ChunkPosition(camera.x + 3, camera.z)
+        val outside = ChunkPosition(camera.x + 40, camera.z)
+        renderer.load(inside.x, inside.z)
+        renderer.load(outside.x, outside.z)
+        renderer.frame()
+        renderer.world.chunks.unload(inside)
+        renderer.world.chunks.unload(outside)
+        renderer.frame()
+
+        assertTrue(renderer.sections.isEmpty(SectionPosition(inside.x, camera.y, inside.z)))
+        assertFalse(renderer.sections.isEmpty(SectionPosition(outside.x, camera.y, outside.z)))
+    }
+
+    fun `empty set forgets an unloaded column once it left the mesh grid`() {
+        val renderer = create()
+        val camera = renderer.camera()
+        val column = ChunkPosition(camera.x - 3, camera.z)
+        val section = SectionPosition(column.x, camera.y, column.z)
+        renderer.load(column.x, column.z)
+        renderer.frame()
+        renderer.world.chunks.unload(column)
+        renderer.frame()
+        assertTrue(renderer.sections.isEmpty(section))
+
+        (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(16.0 * (camera.x + 20) + 8.0, 16.0 * camera.y + 8.0, 16.0 * camera.z + 8.0)
+        renderer.frame()
+
+        assertEquals(renderer.sections.cameraBlock.sectionPosition.x, camera.x + 20)
+        assertFalse(renderer.sections.isEmpty(section))
+    }
+
+    fun `empty set stays bounded while the camera flies over new columns`() {
+        val renderer = create()
+        val camera = renderer.camera()
+        val view = renderer.context.camera.view.view as FirstPersonView
+        for (x in camera.x until camera.x + 200) {
+            view.eyePosition = Vec3d(16.0 * x + 8.0, 16.0 * camera.y + 8.0, 16.0 * camera.z + 8.0)
+            for (z in camera.z - 2..camera.z + 2) renderer.load(x + 12, z)
+            for (z in camera.z - 2..camera.z + 2) renderer.world.chunks.unload(ChunkPosition(x - 12, z))
+            renderer.frame()
+        }
+        val sets = SectionMeshManager::class.java.getDeclaredField("emptySections").apply { isAccessible = true }[renderer.sections] as Set<*>
+        assertTrue(sets.size <= 25 * 5 * renderer.world.dimension.sections, "${sets.size} empty sections")
+    }
+
+    fun `a finished build leaves no per section entry behind`() {
+        val renderer = create()
+        val section = renderer.meshed()
+        renderer.frames(5)
+        for (field in SectionMeshManager::class.java.declaredFields) {
+            if (!Map::class.java.isAssignableFrom(field.type)) continue
+            field.isAccessible = true
+            assertFalse((field[renderer.sections] as Map<*, *>).keys.any { it == section }, field.name)
+        }
     }
 
     private fun ChunkRenderer.drawn() = ChunkMeshTypes.VALUES.flatMap { meshes.meshes[it.ordinal] }

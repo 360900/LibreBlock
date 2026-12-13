@@ -63,16 +63,18 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
     private fun draw() {
         val entries = blocks.frame(MonotonicClock.millis)
         val used = HashSet<Pair<BlockState, Biome?>>()
-        val shader = system.block
-        shader.use()
-        for (entry in entries) {
-            val state = entry.state ?: continue
-            used += Pair(state, entry.biome)
-            val mesh = mesh(state, entry.biome, entry.position) ?: continue
-            context.system.reset(faceCulling = false, blending = false)
-            shader.matrix = MMat4f().apply { translateAssign(system.camera(entry.position)) }.unsafe
-            shader.tint = system.color(system.light(entry.position))
-            mesh.draw()
+        if (entries.isNotEmpty()) {
+            val shader = system.block
+            shader.use()
+            for (entry in entries) {
+                val state = entry.state ?: continue
+                used += Pair(state, entry.biome)
+                val mesh = mesh(state, entry.biome, entry.position) ?: continue
+                context.system.reset(faceCulling = false, blending = false)
+                shader.matrix = MMat4f().apply { translateAssign(system.camera(entry.position)) }.unsafe
+                shader.tint = system.color(system.light(entry.position))
+                mesh.draw()
+            }
         }
         val iterator = meshes.entries.iterator()
         while (iterator.hasNext()) {

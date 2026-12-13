@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicLong
 /** Sample logs of the debug charts (spec ui/hud statement 79e). */
 class DebugSamples {
     val frames = SampleLog<Long>()
+    val frameWindow = FrameWindow()
     val ticks = SampleLog<LongArray>()
     val ping = SampleLog<Long>()
     val bandwidth = SampleLog<Long>()
@@ -34,7 +35,7 @@ class DebugSamples {
     private var lastFrameEnd = 0L
 
     fun frameEnd(nanos: Long) {
-        if (lastFrameEnd != 0L) frames += nanos - lastFrameEnd
+        if (lastFrameEnd != 0L) (nanos - lastFrameEnd).let { frames += it; frameWindow += it }
         lastFrameEnd = nanos
     }
 
@@ -68,6 +69,38 @@ class DebugSamples {
         fun toList(): List<T> = samples.toList()
 
         val size @Synchronized get() = samples.size
+    }
+
+    /** Frame times since the last [drain], kept as a 0.1 ms histogram so recording does not allocate. */
+    class FrameWindow {
+        private val buckets = IntArray(BUCKETS)
+        private var count = 0
+        private var worst = 0L
+
+        @Synchronized
+        operator fun plusAssign(nanos: Long) {
+            buckets[(nanos / BUCKET_NANOS).coerceIn(0, BUCKETS - 1L).toInt()]++
+            count++
+            if (nanos > worst) worst = nanos
+        }
+
+        /** The median and worst frame time in milliseconds and the frame count, then starts a new window. */
+        @Synchronized
+        fun drain(): Triple<Float, Float, Int> {
+            var seen = 0
+            var median = 0
+            while (median < BUCKETS - 1 && seen + buckets[median] <= count / 2) seen += buckets[median++]
+            val result = Triple(if (count == 0) 0.0f else (median + 0.5f) * BUCKET_NANOS / 1_000_000.0f, worst / 1_000_000.0f, count)
+            buckets.fill(0)
+            count = 0
+            worst = 0L
+            return result
+        }
+
+        private companion object {
+            const val BUCKET_NANOS = 100_000L
+            const val BUCKETS = 10_000
+        }
     }
 
     companion object {

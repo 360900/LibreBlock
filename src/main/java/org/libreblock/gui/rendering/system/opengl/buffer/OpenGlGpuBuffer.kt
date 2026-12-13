@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.g
 import org.libreblock.gui.rendering.system.opengl.error.MemoryLeakException
 import org.lwjgl.opengl.GL15.*
 import java.lang.ref.Cleaner
+import java.util.concurrent.atomic.AtomicInteger
 
 abstract class OpenGlGpuBuffer(
     protected var system: OpenGlRenderSystem,
@@ -48,6 +49,7 @@ abstract class OpenGlGpuBuffer(
         unsafeUnbind()
 
         state = GpuBufferStates.INITIALIZED
+        LIVE.incrementAndGet()
     }
 
     protected abstract fun initialUpload()
@@ -89,6 +91,7 @@ abstract class OpenGlGpuBuffer(
         }
         id = -1
         state = GpuBufferStates.UNLOADED
+        LIVE.decrementAndGet()
     }
 
     fun drop() {
@@ -105,7 +108,8 @@ abstract class OpenGlGpuBuffer(
         }
     }
 
-    private companion object {
-        val CLEANER: Cleaner by lazy { Cleaner.create() }
+    companion object {
+        val LIVE = AtomicInteger()
+        private val CLEANER: Cleaner by lazy { Cleaner.create() }
     }
 }
