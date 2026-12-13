@@ -16,6 +16,7 @@ package org.libreblock.data.container.creative
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.testng.Assert.assertEquals
@@ -53,6 +54,25 @@ class CreativeSearchTest {
         val order = all.map { it.id }
         assertEquals(result, order.filter { it in result }.distinct())
         assertEquals(result.toSet().size, search.search("stone").size)
+    }
+
+    fun `name search indexes synchronized painting and instrument tooltip lines`() {
+        val session = CreativeTestUtil.session()
+        val registries = session.registries
+        fun sync(registry: String, data: Map<String, Any>) {
+            val id = minecraft(registry)
+            val name = ResourceLocation.of("lb:custom")
+            registries.syncedRegistry(id)!!.add(name, 0, data, registries.version, registries)
+            registries.putSynced(id, listOf(name to data))
+        }
+        sync("painting_variant", mapOf("width" to 3, "height" to 2, "asset_id" to "lb:art", "title" to "Still bay", "author" to "Field team"))
+        sync("instrument", mapOf("description" to mapOf("text" to "Reed pipe", "color" to "gold")))
+        val creative = session.player.items.creative
+        creative.update(false)
+        fun matches(term: String) = creative.search.search(term).map { it.id }
+        assertEquals(matches("still bay"), listOf("painting"))
+        assertEquals(matches("field team"), listOf("painting"))
+        assertEquals(matches("reed pipe"), listOf("goat_horn"))
     }
 
     fun `an id path match without a name match is excluded`() {
