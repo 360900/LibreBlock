@@ -56,7 +56,7 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
             for (index in 0 until dimension.sections) {
                 source.seed(index) // lookup error before the new bytes are read
-                source.set(index, PalettedContainerReader.unpack(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory, uniform = { biome: Biome -> biome.container(BiomePaletteFactory.containerSize) }))
+                source.set(index, PalettedContainerReader.compact<Biome>(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory))
             }
         }
 

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.positions.InSectionPosition
 
 /** An all-air section set without an array of nulls ends in the same state as one set with it. */
@@ -25,7 +26,7 @@ class SectionEmptyTest {
 
     private class Values : SectionDataProvider<Int>(null, true) {
         var recalculated = 0
-        override fun create() = arrayOfNulls<Int>(ChunkSize.BLOCKS_PER_SECTION)
+        override fun create() = ArraySectionStorage(arrayOfNulls<Int>(ChunkSize.BLOCKS_PER_SECTION))
         override fun recalculate() {
             super.recalculate()
             recalculated++

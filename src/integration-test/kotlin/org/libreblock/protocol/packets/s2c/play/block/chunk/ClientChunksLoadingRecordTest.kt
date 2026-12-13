@@ -17,6 +17,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
@@ -33,7 +34,7 @@ class ClientChunksLoadingRecordTest {
             if (i in nonAirIndices) {
                 val blocks = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
                 blocks[InSectionPosition(0, 0, 0).index] = stone
-                ChunkSectionData(nonAirCount = 1, fluidCount = 0, blocks = blocks, biomes = null)
+                ChunkSectionData(nonAirCount = 1, fluidCount = 0, blocks = PalettedArray.of(blocks), biomes = null)
             } else {
                 ChunkSectionData(nonAirCount = 0, fluidCount = 0, blocks = null, biomes = null)
             }

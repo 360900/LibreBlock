@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocationUtil.extend
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.DefaultBlockEntityModels
 import org.libreblock.gui.rendering.entities.factory.DefaultEntityModels
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -76,6 +77,7 @@ class ModelLoader(
     }
 
     fun cleanup() {
+        BakedFaceArrays.clear()
         block.cleanup()
         item.cleanup()
         skeletal.cleanup()

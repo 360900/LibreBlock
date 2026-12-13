@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.models.block.state.baked.cull.side.FacePrope
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.tint.TintUtil
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 
 /**
@@ -44,11 +45,11 @@ class BakedFace(
     val lightEmission: Int = 0,
     val transparency: TextureTransparencies = texture.transparency,
 ) {
-    val packedUV = uv.pack()
+    val packedUV = PackedUVArray(BakedFaceArrays.intern(uv.pack().raw))
     private val lightIndex = (cull ?: direction.takeIf { properties != null })?.ordinal ?: SELF_LIGHT_INDEX
 
     /** The corners in the quad's own order */
-    val corners = FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) }
+    val corners = BakedFaceArrays.intern(FloatArray(12).apply { for (index in 0 until 4) positions.copyInto(this, index * 3, corner(index) * 3, corner(index) * 3 + 3) })
 
     fun render(offset: Vec3f, consumer: BlockVertexConsumer, tints: RGBArray?, light: ByteArray?, ao: IntArray?) {
         val tint = if (tints != null && tintIndex in 0 until tints.size) TintUtil.calculateTint(tints[tintIndex], shade) else shade.color

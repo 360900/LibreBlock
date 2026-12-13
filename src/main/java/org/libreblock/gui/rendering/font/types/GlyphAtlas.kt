@@ -39,7 +39,8 @@ class GlyphAtlas(
 
     private fun page() {
         val buffer = A8Buffer(Vec2i(size))
-        val texture = Texture(MemoryLoader { buffer }, 0)
+        val page = arrayOf<A8Buffer?>(buffer)
+        val texture = Texture(MemoryLoader { page[0]!!.also { page[0] = null } }, 0) // handed over once, so the pixels go once the layer is uploaded
         array?.push(texture)
         pages += texture
         this.buffer = buffer; this.texture = texture

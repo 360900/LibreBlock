@@ -174,7 +174,7 @@ abstract class LightStorage(protected val engine: LightEngine) {
     private fun publish(): LongSet {
         written.forEach { key ->
             val layer = layers[key]
-            if (layer == null) published.remove(key) else published[key] = layer.copy()
+            if (layer == null) published.remove(key) else published[key] = layer.share()
         }
         written.clear()
         onPublish()

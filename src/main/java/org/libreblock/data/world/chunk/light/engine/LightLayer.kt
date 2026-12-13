@@ -22,6 +22,7 @@ class LightLayer(
         private set
     var value = value
         private set
+    private var shared = false
 
     val byteless get() = bytes == null
 
@@ -31,6 +32,10 @@ class LightLayer(
     }
 
     operator fun set(index: Int, level: Int) {
+        if (shared) {
+            bytes = bytes?.copyOf()
+            shared = false
+        }
         val bytes = bytes ?: ByteArray(SIZE) { (value * 0x11).toByte() }.also { this.bytes = it }
         val shift = (index and 1) shl 2
         val byte = index shr 1
@@ -44,6 +49,12 @@ class LightLayer(
     }
 
     fun copy() = LightLayer(bytes?.copyOf(), value)
+
+    /** A copy that shares the bytes until this layer is written next; the copy itself must never be written. */
+    fun share(): LightLayer {
+        if (bytes != null) shared = true
+        return LightLayer(bytes, value)
+    }
 
     /** A layer whose 16 rows all repeat the bottom row of this one. */
     fun repeatBottom(): LightLayer {

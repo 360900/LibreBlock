@@ -58,6 +58,30 @@ object PalettedContainerReader {
         }
     }
 
+    private val SCRATCH = ThreadLocal.withInitial { arrayOfNulls<Any?>(0) }
+
+    /** [unpack] into a [PalettedArray], through an array of the calling thread instead of a new one per container */
+    fun <T> compact(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory, invalid: BitSet? = null): PalettedArray<T>? {
+        val bits = buffer.readByte().toInt()
+
+        val palette = factory.createPalette(registry, bits, buffer.versionId)
+        palette.read(buffer)
+
+        val data = PaletteData.create(palette.bits, factory.containerSize)
+        try {
+            data.read(buffer)
+            if (palette.bits == 0 && palette.isEmpty) return null // single value air
+            var scratch = SCRATCH.get()
+            if (scratch.size != data.size) scratch = arrayOfNulls<Any?>(data.size).also { SCRATCH.set(it) }
+            PalettedContainer(factory.edgeBits, palette, data).unpackInto(scratch, invalid)
+            if (scratch.isAllNull()) return null
+            @Suppress("UNCHECKED_CAST")
+            return PalettedArray.of(scratch as Array<T?>)
+        } finally {
+            data.free()
+        }
+    }
+
     /** The value of every entry when they are all the same non-null object. */
     fun <T> Array<T>.sameValue(): T? {
         val first = this.firstOrNull() ?: return null

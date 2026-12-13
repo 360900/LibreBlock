@@ -15,13 +15,15 @@ package org.libreblock.data.world.biome.source
 
 import de.bixilon.kutil.enums.inline.enums.IntInlineEnumSet
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.positions.InChunkPosition
 
 class PalettedBiomeArray(
-    private var containers: Array<Array<Biome?>?>,
+    containers: Array<Array<Biome?>?>,
     private val minSection: Int,
     val bits: Int,
 ) : BiomeSource {
+    private var containers: Array<PalettedArray<Biome>?> = compact(containers)
     override val flags = IntInlineEnumSet<BiomeSourceFlags>() + BiomeSourceFlags.VERTICAL + BiomeSourceFlags.HORIZONTAL
     private val mask = (1 shl bits) - 1
 
@@ -35,10 +37,12 @@ class PalettedBiomeArray(
     /** Entry 0 of the stored section (index `section - minSection`), the seed of the next replacement. A lookup error if the section has none. */
     fun seed(index: Int): Biome? {
         val container = containers.getOrNull(index) ?: return null
-        return container.getOrNull(0) ?: throw NullPointerException("Biome container $index has no entry 0")
+        return container[0] ?: throw NullPointerException("Biome container $index has no entry 0")
     }
 
-    fun set(index: Int, data: Array<Biome?>?) {
+    fun set(index: Int, data: Array<Biome?>?) = set(index, data?.let { PalettedArray.of(it) })
+
+    fun set(index: Int, data: PalettedArray<Biome>?) {
         if (index < 0) return
         if (index >= containers.size) {
             containers = containers.copyOf(index + 1)
@@ -47,6 +51,10 @@ class PalettedBiomeArray(
     }
 
     fun setAll(data: Array<Array<Biome?>?>) {
-        containers = data
+        containers = compact(data)
+    }
+
+    private companion object {
+        fun compact(containers: Array<Array<Biome?>?>) = Array(containers.size) { containers[it]?.let { container -> PalettedArray.of(container) } }
     }
 }

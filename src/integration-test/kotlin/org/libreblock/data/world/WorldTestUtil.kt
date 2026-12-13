@@ -32,6 +32,8 @@ import org.libreblock.data.world.chunk.light.LightTaskQueue
 import org.libreblock.data.world.chunk.light.engine.LightEngine
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.container.SectionDataProvider
+import org.libreblock.data.world.container.palette.PalettedArray
+import org.libreblock.data.world.container.palette.SectionStorage
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.data.world.positions.BlockPosition
@@ -119,12 +121,8 @@ object WorldTestUtil {
                     val position = BlockPosition(x, y, z)
                     val section = chunk.getOrPut(y.sectionHeight) ?: continue
                     if (superUnsafe) {
-                        var data = DATA[section.blocks] as Array<BlockState?>?
-                        if (data == null) {
-                            data = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
-                            DATA[section.blocks] = data
-                        }
-                        data[position.inSectionPosition.index] = state
+                        val data = DATA[section.blocks] as SectionStorage<BlockState>? ?: PalettedArray.empty(ChunkSize.BLOCKS_PER_SECTION)
+                        DATA[section.blocks] = data.with(position.inSectionPosition.index, state)
                     } else {
                         section.blocks.unsafeSet(position.inSectionPosition, state)
                     }

@@ -16,6 +16,8 @@ package org.libreblock.data.world.container
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.lock.Lock
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.container.palette.ArraySectionStorage
+import org.libreblock.data.world.container.palette.SectionStorage
 import org.libreblock.data.world.positions.InSectionPosition
 
 // Dump section: provider.joinToString(";") { it?.block?.identifier?.path ?: "" }
@@ -23,7 +25,8 @@ abstract class SectionDataProvider<T>(
     var lock: Lock?,
     val checkSize: Boolean = false,
 ) {
-    protected var data: Array<T?>? = null
+    @Volatile
+    protected var data: SectionStorage<T>? = null
         private set
     var count: Int = 0
         private set
@@ -39,10 +42,12 @@ abstract class SectionDataProvider<T>(
         private set
 
 
-    protected abstract fun create(): Array<T?>
+    protected abstract fun create(): SectionStorage<T>
+
+    protected open fun wrap(data: Array<T?>): SectionStorage<T> = ArraySectionStorage(data)
 
     @Suppress("UNCHECKED_CAST")
-    open operator fun get(position: InSectionPosition) = data?.get(position.index)
+    open operator fun get(position: InSectionPosition): T? = data?.get(position.index)
     open operator fun get(x: Int, y: Int, z: Int) = this[InSectionPosition(x, y, z)]
 
 
@@ -119,11 +124,8 @@ abstract class SectionDataProvider<T>(
         } else if (previous == null) {
             count++
         }
-        if (data == null) {
-            data = create()
-            this.data = data
-        }
-        data[position.index] = value
+        if (data == null) data = create()
+        this.data = data.with(position.index, value)
 
         if (checkSize) {
             if (value == null) {
@@ -155,11 +157,18 @@ abstract class SectionDataProvider<T>(
     fun setData(data: Array<T?>) {
         lock?.lock()
         assert(data.size == ChunkSize.BLOCKS_PER_SECTION) { "Size does not match!" }
-        this.data = data
+        this.data = wrap(data)
         recalculate()
         lock?.unlock()
     }
 
+
+    fun setData(data: SectionStorage<T>) {
+        lock?.lock()
+        this.data = data
+        recalculate()
+        lock?.unlock()
+    }
 
     /** [setData] of entries that are all null, without allocating them */
     fun setEmpty() {

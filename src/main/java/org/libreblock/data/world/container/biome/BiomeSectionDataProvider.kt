@@ -19,6 +19,7 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.SectionDataProvider
+import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 
@@ -27,7 +28,7 @@ class BiomeSectionDataProvider(
     val section: ChunkSection,
 ) : SectionDataProvider<Biome>(lock, false) {
 
-    override fun create() = arrayOfNulls<Biome?>(ChunkSize.BLOCKS_PER_SECTION)
+    override fun create() = ArraySectionStorage(arrayOfNulls<Biome?>(ChunkSize.BLOCKS_PER_SECTION))
 
 
     fun getCached(position: InSectionPosition): Biome? {

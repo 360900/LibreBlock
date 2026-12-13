@@ -27,6 +27,8 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.materials.PushReactions
+import org.libreblock.data.registries.shapes.ShapeInterner
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.util.KUtil.toResourceLocation
 
@@ -138,12 +140,14 @@ object BlockFlags {
         if (!IntegratedAssets.DEFAULT.loaded || block !in blocks) return null
         val shape = BlockShapes[block] ?: return null
         val context = ShapeContext(lid = lid, movingPiston = moving)
+        val shared = lid == 0.0 && moving == null // the states' own flags; lids and moving pistons take any value
+        fun Shape?.static() = if (shared) ShapeInterner.intern(this) else this
         return StateFlags.of(
             block = block,
             properties = properties,
-            occlusion = shape.occlusion(properties),
-            outline = shape.outline(properties, BlockPosition.EMPTY, context, offset = false),
-            collision = shape.collision(properties, BlockPosition.EMPTY, context, offset = false),
+            occlusion = shape.occlusion(properties).static(),
+            outline = shape.outline(properties, BlockPosition.EMPTY, context, offset = false).static(),
+            collision = shape.collision(properties, BlockPosition.EMPTY, context, offset = false).static(),
             lightShape = shape.lightShape(properties),
             lid = lid,
         )

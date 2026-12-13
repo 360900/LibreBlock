@@ -35,6 +35,7 @@ import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.shapes.ShapeInterner
 import org.libreblock.data.registries.shapes.ShapeRegistry
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
@@ -131,8 +132,8 @@ class BlockStateBuilder(
             val properties = data.getProperties(properties, unknown) ?: emptyMap()
             val shape = BlockShapes[block.identifier]
             val shapeProperties = properties.mapKeys { it.key.name }.mapValues { it.value }
-            val collisionShape = if (!implemented) shape?.collision(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getCollisionShape(registries.shape) else null
-            val outlineShape = if (!implemented) shape?.outline(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getOutlineShape(registries.shape) else null
+            val collisionShape = if (!implemented) ShapeInterner.intern(shape?.collision(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getCollisionShape(registries.shape)) else null
+            val outlineShape = if (!implemented) ShapeInterner.intern(shape?.outline(shapeProperties, BlockPosition.EMPTY, ShapeContext.EMPTY, offset = false) ?: data.getOutlineShape(registries.shape)) else null
 
 
             var flags = BlockStateFlags.update(flags, properties)

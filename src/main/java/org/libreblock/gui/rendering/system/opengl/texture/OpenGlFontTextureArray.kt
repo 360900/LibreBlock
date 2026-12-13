@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray.Companion.rgba
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -67,6 +68,7 @@ class OpenGlFontTextureArray(
             val upload = if (next.size.y >= resolution) next else next.create(Vec2i(next.size.x, resolution)).also { it.data.put(0, next.data, 0, next.size.x * next.size.y * 4) }
 
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
+            texture.data = TextureData.NULL // fonts are built again on reload, the layer is all that is needed
         }
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${textures.size} font textures" }

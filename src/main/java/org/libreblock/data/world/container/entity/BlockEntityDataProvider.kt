@@ -25,6 +25,7 @@ import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.SectionDataProvider
+import org.libreblock.data.world.container.palette.ArraySectionStorage
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.InSectionPosition
 
@@ -33,7 +34,7 @@ class BlockEntityDataProvider(
     val section: ChunkSection,
 ) : SectionDataProvider<BlockEntity>(lock, true), Tickable {
 
-    override fun create() = arrayOfNulls<BlockEntity?>(ChunkSize.BLOCKS_PER_SECTION)
+    override fun create() = ArraySectionStorage(arrayOfNulls<BlockEntity?>(ChunkSize.BLOCKS_PER_SECTION))
 
     private fun create(position: InSectionPosition, state: BlockState): BlockEntity? {
         val session = section.chunk.world.session

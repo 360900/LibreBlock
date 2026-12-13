@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.container.palette.PalettedContainerReader
 import org.libreblock.data.world.container.palette.palettes.BiomePaletteFactory
 import org.libreblock.data.world.container.palette.palettes.BlockStatePaletteFactory
@@ -27,6 +28,7 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.repeat
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -36,8 +38,14 @@ class PalettedContainerFormatTest {
     private val blocks = session.registries.blockState
     private val biomes = session.registries.biome.unsafeCast<AbstractRegistry<Biome?>>()
 
-    private fun readBlock(data: ByteArray): Array<BlockState?>? = PalettedContainerReader.unpack(session.paletteBuffer(data), blocks, BlockStatePaletteFactory)
-    private fun readBiome(data: ByteArray): Array<Biome?>? = PalettedContainerReader.unpack(session.paletteBuffer(data), biomes, BiomePaletteFactory)
+    private fun readBlock(data: ByteArray): Array<BlockState?>? = PalettedContainerReader.unpack(session.paletteBuffer(data), blocks, BlockStatePaletteFactory).also { assertCompact(it, PalettedContainerReader.compact(session.paletteBuffer(data), blocks.unsafeCast(), BlockStatePaletteFactory)) }
+    private fun readBiome(data: ByteArray): Array<Biome?>? = PalettedContainerReader.unpack(session.paletteBuffer(data), biomes, BiomePaletteFactory).also { assertCompact(it, PalettedContainerReader.compact(session.paletteBuffer(data), biomes, BiomePaletteFactory)) }
+
+    /** The palette array a chunk section keeps holds the same entries as the unpacked container */
+    private fun <T> assertCompact(expected: Array<T?>?, actual: PalettedArray<T>?) {
+        if (expected == null) return assertNull(actual)
+        for (index in expected.indices) assertSame(actual!![index], expected[index], "entry $index")
+    }
 
     private fun PlaySession.paletteBuffer(data: ByteArray) = ChunkFormatTestUtil.buffer(this, data)
 

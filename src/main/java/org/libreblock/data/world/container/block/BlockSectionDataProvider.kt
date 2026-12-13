@@ -21,6 +21,7 @@ import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.container.SectionDataProvider
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer.isFullyOpaque
+import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.positions.InSectionPosition
 import java.util.BitSet
 
@@ -44,7 +45,9 @@ class BlockSectionDataProvider(
         recalculate()
     }
 
-    override fun create() = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION)
+    override fun create() = PalettedArray.empty<BlockState>(ChunkSize.BLOCKS_PER_SECTION)
+
+    override fun wrap(data: Array<BlockState?>) = PalettedArray.of(data)
 
     /** Sent counts are authoritative: a non-air count of 0 hides the container for every lookup. [invalid] are direct entries that are no state. */
     fun overrideCounts(nonAir: Int, fluid: Int, invalid: BitSet? = null) {
@@ -83,8 +86,8 @@ class BlockSectionDataProvider(
         var entities = 0
         var luminant = 0
         var opaque = 0
-        for ((index, state) in data.withIndex()) {
-            if (state == null) continue
+        for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) {
+            val state = data[index] ?: continue
             val flags = state.flags
 
             if (BlockStateFlags.FLUID in flags) fluid++

@@ -14,6 +14,8 @@
 package org.libreblock.data.world.chunk.light.engine
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -58,6 +60,33 @@ class LightLayerTest {
         val copy = LightLayer(null, 9).repeatBottom()
         assertTrue(copy.byteless)
         assertEquals(copy.value, 9)
+    }
+
+    @Test
+    fun `shared copy keeps its levels when the layer is written`() {
+        val layer = LightLayer(ByteArray(LightLayer.SIZE) { 0x11 })
+        val published = layer.share()
+        assertSame(layer.bytes, published.bytes)
+        layer[0] = 7
+        assertNotSame(layer.bytes, published.bytes)
+        assertEquals(7, layer[0])
+        assertEquals(1, published[0])
+        assertEquals(1, layer[1])
+        val next = layer.share()
+        layer[1] = 9
+        assertEquals(1, next[1])
+        assertEquals(7, next[0])
+        assertEquals(9, layer[1])
+    }
+
+    @Test
+    fun `shared byte-less copy keeps its value`() {
+        val layer = LightLayer(null, 15)
+        val published = layer.share()
+        layer[0] = 3
+        assertTrue(published.byteless)
+        assertEquals(15, published[0])
+        assertEquals(3, layer[0])
     }
 
     @Test

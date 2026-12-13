@@ -15,13 +15,14 @@ package org.libreblock.data.world.chunk.chunk
 
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.world.container.palette.PalettedArray
 import java.util.BitSet
 
 /** One section of a chunk packet: sent counts, the unpacked block and biome containers, and the indices of direct block entries that are no state. */
 class ChunkSectionData(
     val nonAirCount: Int,
     val fluidCount: Int,
-    val blocks: Array<BlockState?>?,
-    val biomes: Array<Biome?>?,
+    val blocks: PalettedArray<BlockState>?,
+    val biomes: PalettedArray<Biome>?,
     val invalid: BitSet? = null,
 )

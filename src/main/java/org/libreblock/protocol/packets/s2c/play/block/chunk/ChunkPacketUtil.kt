@@ -34,8 +34,8 @@ object ChunkPacketUtil {
             val nonAir = buffer.readShort().toInt()
             val fluid = buffer.readShort().toInt()
             val invalid = BitSet()
-            val blocks = PalettedContainerReader.unpack<BlockState?>(buffer, buffer.session.registries.blockState, factory = BlockStatePaletteFactory, invalid)
-            val biomes = PalettedContainerReader.unpack<Biome?>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory, uniform = { biome: Biome -> biome.container(BiomePaletteFactory.containerSize) })
+            val blocks = PalettedContainerReader.compact<BlockState>(buffer, buffer.session.registries.blockState.unsafeCast(), factory = BlockStatePaletteFactory, invalid)
+            val biomes = PalettedContainerReader.compact<Biome>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory)
             if (nonAir != 0 && !invalid.isEmpty) throw IllegalArgumentException("Unknown block state in section $index at ${invalid.nextSetBit(0)}") // read while the chunk is handled
 
             sections[index] = ChunkSectionData(nonAir, fluid, blocks, biomes, invalid.takeUnless { it.isEmpty })

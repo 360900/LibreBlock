@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFaceArrays
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compact
 import org.libreblock.gui.rendering.models.block.state.baked.BakingUtil.compactProperties
@@ -104,7 +105,7 @@ data class SingleBlockStateApply(
         val properties = if (element.rotation == null) positions.properties(quad.direction, transparency) else null
         val shade = if (element.shade) (element.shadeDirection ?: quad.direction) else null
 
-        return BakedFace(positions, UnpackedUVArray(uv), shade?.shade ?: Shades.NONE, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
+        return BakedFace(BakedFaceArrays.intern(positions), UnpackedUVArray(BakedFaceArrays.intern(uv)), shade?.shade ?: Shades.NONE, face.tintIndex, quad.cull, texture, properties, quad.direction, shade, element.lightEmission, transparency)
     }
 
     private fun FloatArray.properties(direction: Directions, transparency: TextureTransparencies): FaceProperties? {
