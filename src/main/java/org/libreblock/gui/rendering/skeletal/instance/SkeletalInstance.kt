@@ -75,6 +75,7 @@ class SkeletalInstance(
         shader.glint = 0
         shader.texture = LightmapSkeletalShader.NO_TEXTURE
         shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
+        shader.swirl(null)
         draw(shader)
     }
 
@@ -85,10 +86,12 @@ class SkeletalInstance(
      * Draws lit by [light], tinted by [tint] and mixed with the packed [overlay] texel (rendering/shaders-core rules 23 and 27). [glint] holds the
      * mode bits of [ItemGlint]: inline glint, or with [ItemGlint.OVERLAY] the separate glint pass of rule 30 (depth equal, no depth write, glint
      * blending). A [decal] writes no depth and passes at equal depth only. A [dissolve] mask discards where [alpha] is below its alpha and
-     * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve).
+     * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve). A [swirl] draws in the energy swirl render type: additive,
+     * without cardinal lighting and with the texture translated by [swirl] in the coordinates of the mesh's layer.
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null) {
         when {
+            swirl != null -> context.system.set(ADDITIVE)
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
             else -> context.system.set(settings(blending))
@@ -104,6 +107,7 @@ class SkeletalInstance(
         if (texture != null) shader.textureScale = texture.scale
         shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (dissolve != null) shader.dissolveScale = dissolve.scale
+        shader.swirl(swirl)
         draw(shader)
     }
 
@@ -170,6 +174,24 @@ class SkeletalInstance(
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
 
+        /** The energy swirl's additive blend; the world target's alpha stays its coverage over the sky (PostBlend.OVER). */
+        val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
+
         fun settings(blending: Boolean) = if (blending) TRANSLUCENT else OPAQUE
+
+        /** The texture matrix translating the texture coordinate by [offset], identity without one. */
+        fun swirlMatrix(offset: Vec2f?): Mat4f {
+            if (offset == null) return Mat4f()
+            val matrix = MMat4f()
+            matrix[0, 3] = offset.x
+            matrix[1, 3] = offset.y
+            return matrix.unsafe
+        }
+
+        /** Sets the texture matrix and cardinal lighting of an energy swirl translated by [offset], or of every other draw without one. */
+        fun LightmapSkeletalShader.swirl(offset: Vec2f?) {
+            textureMatrix = swirlMatrix(offset)
+            cardinalLight = offset == null
+        }
     }
 }

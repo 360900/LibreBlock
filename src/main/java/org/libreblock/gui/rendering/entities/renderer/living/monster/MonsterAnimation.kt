@@ -174,6 +174,9 @@ object MonsterAnimation {
         ;
     }
 
+    /** Behavior 66: the charged creeper's energy swirl U and V offset, the remainder keeping the sign of the age. */
+    fun creeperSwirlOffset(age: Float) = (age * 0.01f) % 1.0f
+
     /** Behavior 106: the wind layer texture U offset. */
     fun breezeWindOffset(age: Float) = (age * 0.02f) % 1.0f
 

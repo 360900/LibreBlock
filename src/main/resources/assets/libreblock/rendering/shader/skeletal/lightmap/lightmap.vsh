@@ -37,19 +37,23 @@ uniform uint uTextureOverride;// a texture drawn in place of the mesh's own (arm
 uniform vec2 uTextureScale;
 uniform uint uDissolve;// the dissolve mask, sampled at the same texture coordinate (rendering/shaders-core rule 27)
 uniform vec2 uDissolveScale;
+uniform mat4 uTextureMatrix;// rendering/shaders-core rule 19, applied to the texture coordinate of the render types that scroll it (rule 27)
+uniform bool uCardinalLight;// false for the render types without cardinal lighting
 
 flat out uint finDissolveArray;
-out float finDissolveLayer;
+flat out float finDissolveLayer;
 out vec2 finDissolveUV;
 
 
 void main() {
     run_skeletal(floatBitsToUint(vinTransformNormal), vinPosition);
+    if (!uCardinalLight) finTintColor = vec4(1.0f);
     uint texture = floatBitsToUint(vinTexture);
+    vec2 uv = (uTextureMatrix * vec4(vinUV, 0.0f, 1.0f)).xy;
     if (uTextureOverride == NO_TEXTURE_OVERRIDE) {
-        setTexture(vinUV, texture);
+        setTexture(uv, texture);
     } else {
-        setTexture(vinUV * uTextureScale, uTextureOverride);
+        setTexture(uv * uTextureScale, uTextureOverride);
     }
     glint_set(uGlint, texture, vinUV, vinPosition);
     finDissolveArray = uDissolve == NO_TEXTURE_OVERRIDE ? NO_TEXTURE_OVERRIDE : animation_extractArray(uDissolve);

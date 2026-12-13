@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRendere
 import org.libreblock.gui.rendering.entities.util.EntitySpeed
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -98,10 +100,16 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
      */
     fun submit(
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
-        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true,
+        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true, swirl: Vec2f? = null,
     ) {
         val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline))
+        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl))
+    }
+
+    /** The energy swirl translation of [model] by the texture offset ([u], [v]) in the coordinates of its layer, which the texture may fill only partly. */
+    fun swirl(model: EntityModels.Textured, u: Float, v: Float): Vec2f {
+        val end = renderer.context.textures.static[model.resource.texture()]?.takeIf { it.uploaded }?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
+        return Vec2f(u * end.x, v * end.y)
     }
 
     /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */

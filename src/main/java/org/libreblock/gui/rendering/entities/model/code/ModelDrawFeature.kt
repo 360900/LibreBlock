@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance.Companion.swirl
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 
 /** Draws code models registered as skeletal models; the renderer submits the frame's draws on its update. */
@@ -36,6 +38,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
     class Draw(
         val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY,
         val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, val outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
+        val swirl: Vec2f? = null,
     )
 
     /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
@@ -76,7 +79,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             instance.matrix.set(draw.matrix)
             instance.updateModel(draw.definition, draw.poses)
             when (draw.mode) {
-                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve)
+                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl)
                 Mode.DEPTH -> {
                     context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
                     val shader = context.skeletal.lightmapShader
@@ -86,6 +89,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
                     shader.glint = 0
                     shader.texture = LightmapSkeletalShader.NO_TEXTURE
                     shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
+                    shader.swirl(null)
                     instance.draw(shader)
                     continue
                 }

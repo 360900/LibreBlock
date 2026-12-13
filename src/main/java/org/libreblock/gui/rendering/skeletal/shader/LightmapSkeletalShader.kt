@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.skeletal.shader
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.GlintShader
@@ -39,6 +40,10 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
     /** The shader id of the dissolve mask texture, or [NO_TEXTURE]; [dissolveScale] maps the mesh's uv into it (rendering/shaders-core rule 27). */
     var dissolve by uniform("uDissolve", NO_TEXTURE, NativeShader::setUInt)
     var dissolveScale by uniform("uDissolveScale", Vec2f(1.0f, 1.0f))
+
+    /** The texture matrix of rendering/shaders-core rule 19 in the coordinates of the mesh's layer, and whether the draw has cardinal lighting (rule 27). */
+    var textureMatrix by uniform("uTextureMatrix", Mat4f())
+    var cardinalLight by uniform("uCardinalLight", true)
     override val lightmap: LightmapBuffer by lightmap()
 
     companion object {

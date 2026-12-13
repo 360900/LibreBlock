@@ -397,4 +397,20 @@ class MonsterAndBossTest {
         assertEquals(0x7FFFFFFF, d180[0].color)
         assertTrue(EnderDragonRenderer.rayVertices(MMat4f().unsafe, 0.0f).isEmpty())
     }
+
+    @Test
+    fun energySwirlOffsets() {
+        // Behavior 66: U and V offset (age × 0.01) remainder 1, keeping the sign of the dividend
+        assertEquals(0.5f, MonsterAnimation.creeperSwirlOffset(50.0f), 1e-5f)
+        assertEquals(0.5025f, MonsterAnimation.creeperSwirlOffset(150.25f), 1e-5f)
+        assertEquals(-0.3f, MonsterAnimation.creeperSwirlOffset(-30.0f), 1e-5f)
+        // Behavior 104: U offset (cos(0.02 × age) × 3) remainder 1, V offset (0.01 × age) remainder 1
+        val half = WitherModel.armorUvOffset(50.0f)
+        assertEquals(cos(1.0f) * 3.0f - 1.0f, half[0], 1e-5f)
+        assertEquals(0.5f, half[1], 1e-5f)
+        val negative = WitherModel.armorUvOffset(150.0f)
+        assertEquals(cos(3.0f) * 3.0f + 2.0f, negative[0], 1e-5f)
+        assertTrue(negative[0] < 0.0f)
+        assertEquals(0.5f, negative[1], 1e-5f)
+    }
 }

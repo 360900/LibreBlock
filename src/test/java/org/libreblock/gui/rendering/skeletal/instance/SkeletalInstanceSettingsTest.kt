@@ -13,13 +13,15 @@
 
 package org.libreblock.gui.rendering.skeletal.instance
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 
-/** Entity translucent draws, such as the elder guardian particle (rendering/particles rule 126), blend with the translucent function of rendering/shaders-core. */
+/** Entity translucent draws, such as the elder guardian particle (rendering/particles rule 126), blend with the translucent function of rendering/shaders-core; the energy swirl adds (rule 27). */
 class SkeletalInstanceSettingsTest {
 
     private fun factor(function: BlendingFunctions, alpha: Float) = when (function) {
@@ -55,5 +57,27 @@ class SkeletalInstanceSettingsTest {
         assertFalse(settings.blending)
         assertFalse(settings.faceCulling)
         assertTrue(settings.depthMask)
+    }
+
+    @Test
+    fun `energy swirl adds its colour and keeps the coverage alpha`() {
+        val settings = SkeletalInstance.ADDITIVE
+        assertTrue(settings.blending)
+        assertFalse(settings.faceCulling)
+        assertTrue(settings.depthMask)
+        assertEquals(BlendingFunctions.ONE, settings.sourceRGB)
+        assertEquals(BlendingFunctions.ONE, settings.destinationRGB)
+        assertEquals(BlendingFunctions.ZERO, settings.sourceAlpha)
+        assertEquals(BlendingFunctions.ONE, settings.destinationAlpha)
+    }
+
+    @Test
+    fun `swirl texture matrix translates the texture coordinate`() {
+        val identity = SkeletalInstance.swirlMatrix(null)
+        assertEquals(Vec2f(0.25f, 0.75f), ItemGlint.transform(identity, 0.25f, 0.75f))
+        val matrix = SkeletalInstance.swirlMatrix(Vec2f(0.5f, -0.25f))
+        assertEquals(Vec2f(0.75f, 0.5f), ItemGlint.transform(matrix, 0.25f, 0.75f))
+        assertEquals(0.0f, matrix[2, 3])
+        assertEquals(1.0f, matrix[3, 3])
     }
 }

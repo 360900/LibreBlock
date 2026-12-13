@@ -85,10 +85,15 @@ ivec2 texture_period(uint handle, int layer, ivec2 size) {
     return ivec2(bytes.r * 256 + bytes.g, bytes.b * 256 + bytes.a);
 }
 
+// the layer the hardware samples for an array coordinate: the nearest, so an interpolated layer still picks its own
+int texture_layer_index(float layer) {
+    return int(floor(layer + 0.5f));
+}
+
 lowp vec4 texture_wrapped(uint handle, vec3 uv) {
     uint array = handle & TEXTURE_ARRAY_MASK;
     ivec2 size = texture_size(array);
-    int layer = int(uv.z);
+    int layer = texture_layer_index(uv.z);
     return texture_fetch(array, ivec3(texture_address(handle, ivec2(floor(uv.xy * vec2(size))), texture_period(handle, layer, size)), layer));
 }
 
@@ -105,7 +110,7 @@ lowp vec4 texture_linear(uint handle, vec3 uv) {
     vec2 base = floor(position);
     vec2 f = position - base;
     ivec2 corner = ivec2(base);
-    int layer = int(uv.z);
+    int layer = texture_layer_index(uv.z);
     ivec2 period = texture_period(handle, layer, size);
     vec4 a = texture_fetch(array, ivec3(texture_address(handle, corner, period), layer));
     vec4 b = texture_fetch(array, ivec3(texture_address(handle, corner + ivec2(1, 0), period), layer));

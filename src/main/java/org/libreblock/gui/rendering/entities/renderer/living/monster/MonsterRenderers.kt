@@ -100,7 +100,8 @@ class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModel
         MonsterAnimation.creeper(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (entity.isCharged) {
-            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true)
+            val offset = MonsterAnimation.creeperSwirlOffset(state.age)
+            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true, swirl = swirl(CHARGED, offset, offset))
         }
     }
 
