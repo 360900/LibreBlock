@@ -94,7 +94,7 @@ Answers to questions asked during the session:
 - Shader default and order of work, 2026-12-12 (suggested Noble or Sundial Lite; asked whether to start M0 of the translation layer): "why not MakeUp - Ultra Fast | Shaders" and "Don't start M0 yet. First, we'll finish Vanilla parity. I'll test it end-to-end and give you feedback continuously."
 - MakeUp's two files of unclear origin (FXAA, ambient occlusion), 2026-12-12: "write LibreBlock's own FXAA and ambient-occlusion code after parity is done"
 - Who owns what, 2026-12-13 (asked whether to publish the default texture pack): "texture pack is your work, audio and music is mine."
-- Translations, 2026-12-13 (asked: (a) LibreBlock's own translations or (b) replacing brand names in downloaded translations): "a"
+- Translations, 2026-12-13 (asked: (a) LibreBlock's own translations or (b) replacing brand names in downloaded translations): "a". Then, on the 144 translated locales still naming Minecraft or Mojang: "We'll remove Mojang/Microsoft branding"
 - Cloud agents, 2026-12-12 (asked whether they help or slow things down): "when they are done, don't give them new jobs."
 - red, 2026-12-12 21:33: "don't give red any more jobs until I tell you to come back there. don't interrupt any work"
 - red, 2026-12-12 23:15: "red is available"
