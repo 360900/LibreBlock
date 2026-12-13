@@ -20,7 +20,7 @@ import io.netty.channel.epoll.EpollEventLoopGroup
 import io.netty.channel.epoll.EpollSocketChannel
 
 object EpollNatives : TransportNatives {
-    override val pool by lazy { EpollEventLoopGroup(NamedThreadFactory("Epoll#%d")) }
+    override val pool by lazy { EpollEventLoopGroup(TransportNatives.LOOPS, NamedThreadFactory("Epoll#%d")) }
     override val channel: Class<out Channel> = EpollSocketChannel::class.java
 
     init {

@@ -33,7 +33,7 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
         }
     private var force: Boolean = true
 
-    private lateinit var defaultUpdater: LightmapUpdater
+    private var defaultUpdater: LightmapUpdater = FullbrightLightUpdater
     private var observing = false
 
     fun init() {
@@ -74,5 +74,12 @@ class Lightmap(private val light: RenderLight) : ObserverOwner {
 
     fun update() {
         buffer.upload()
+    }
+
+    /** The session's updater holds the session, the lightmap outlives it. */
+    fun unload() {
+        buffer.unload()
+        defaultUpdater = FullbrightLightUpdater
+        updater = FullbrightLightUpdater
     }
 }

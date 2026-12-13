@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.input.key.manager
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.enums.BitEnumSet
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.RenderContext
@@ -84,6 +86,9 @@ class InputManager(
         pressed.clear()
         times.clear()
         pressOrder?.clear()
+        // both reach the session (camera matrix, interactions), the manager outlives it
+        this::cameraInput.forceSet(unsafeNull())
+        this::interaction.forceSet(unsafeNull())
     }
 
     fun clear() {

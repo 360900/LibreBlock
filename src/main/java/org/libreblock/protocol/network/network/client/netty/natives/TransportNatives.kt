@@ -23,6 +23,8 @@ interface TransportNatives {
 
 
     companion object {
+        /** Event loops of a pool. Each connection takes the next loop and a loop's thread lives as long as the client, so the default (two per core) gained an idle thread with every rejoin. */
+        const val LOOPS = 2
 
         fun get(): TransportNatives {
             return catchAll { EpollNatives } ?: NioNatives

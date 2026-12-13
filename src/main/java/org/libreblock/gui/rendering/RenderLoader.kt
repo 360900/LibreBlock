@@ -20,10 +20,12 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
@@ -174,6 +176,7 @@ object RenderLoader {
     fun RenderContext.unloadPlay() {
         renderer[GUIRenderer]?.unloadPlay()
         renderer.unregisterPlay()
+        BlockEntityRenderSystem.unload(this)
 
         framebuffer.unloadWorld()
         models.unload()
@@ -188,6 +191,10 @@ object RenderLoader {
         }
         textures.static.unloadSession()
         textures.atlases = null
+        // the context outlives its sessions: what still references the session would keep its whole world alive on the menus
+        debugShortcuts = null
+        this::camera.forceSet(unsafeNull())
+        this::skeletal.forceSet(unsafeNull())
     }
 
     private fun RenderContext.finish(latch: AbstractLatch) {

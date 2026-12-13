@@ -49,7 +49,7 @@ class RenderLight(val context: RenderContext) {
     }
 
     fun unload() {
-        map.buffer.unload()
+        map.unload()
     }
 
     private companion object {

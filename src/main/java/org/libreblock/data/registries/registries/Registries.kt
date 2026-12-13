@@ -25,6 +25,7 @@ import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.data.types.EntityDataTypes
@@ -161,6 +162,10 @@ class Registries(
     /** Counts received registry data, standing in for the identity of the registry set. */
     var revision = 0
         private set
+
+    /** The item defaults bound to these registries, kept here so they end with the registries. */
+    @Volatile
+    var itemDefaults: ItemDefaults.Bound? = null
 
     val misc = MiscData()
 

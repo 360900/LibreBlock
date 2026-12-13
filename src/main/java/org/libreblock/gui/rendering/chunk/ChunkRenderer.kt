@@ -189,8 +189,9 @@ class ChunkRenderer(
         context.queue += { unloadRetired() }
     }
 
-    /** Render thread: takes the meshes that left the grid out of the visible list, then unloads them. */
+    /** Render thread: takes the meshes that left the grid out of the visible list, then unloads them. Once the renderer unloaded, its queue flushes them and the camera may be gone with the session. */
     private fun unloadRetired() {
+        if (unloadingQueue.closed) return
         val retired = unloadingQueue.retire()
         if (sections.changed || retired) collectMeshes()
         context.profiler("unloading") { unloadingQueue.work() }

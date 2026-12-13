@@ -21,6 +21,7 @@ import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
@@ -162,6 +163,7 @@ class GUIRenderer(
 
     fun unloadPlay() {
         context.session?.chat?.detach()
+        Tutorial.instance.host = null
         gui.unloadPlay()
         hud?.unload()
         hud = null

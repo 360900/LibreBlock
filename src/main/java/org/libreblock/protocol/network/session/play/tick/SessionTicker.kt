@@ -167,6 +167,10 @@ class SessionTicker(private val session: PlaySession) {
 
     operator fun plusAssign(runnable: Runnable) = register(runnable)
 
+    operator fun minusAssign(runnable: Runnable) {
+        tasks -= runnable
+    }
+
     private companion object {
         val POLL = 5.milliseconds
     }

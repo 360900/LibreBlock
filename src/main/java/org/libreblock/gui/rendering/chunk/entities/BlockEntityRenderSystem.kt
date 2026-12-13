@@ -27,11 +27,13 @@ import org.libreblock.gui.rendering.chunk.entities.shader.BeamShader
 import org.libreblock.gui.rendering.chunk.entities.shader.EndPortalShader
 import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
+import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import java.util.*
 
-/** Per context state shared by block entity renderers: shaders, partial tick and lighting. */
+/** Per context and session state shared by block entity renderers: shaders, partial tick and lighting. Dropped when the session leaves the context, as its shaders, fog and ticker belong to that session. */
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
+    private val session = context.session
     val block = context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
     val portal = context.system.shader.create(libreblock("block_entities/end_portal"), ::EndPortalShader)
@@ -39,13 +41,15 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private var loaded = false
 
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */
-    val endCube by lazy { EndCubeRenderer.cube(context, Directions.VALUES.toSet())!!.apply { load() } }
+    private val cube = lazy { EndCubeRenderer.cube(context, Directions.VALUES.toSet())!!.apply { load() } }
+    val endCube by cube
 
     @Volatile
     private var tick = now()
+    private val ticker = Runnable { tick = now() }
 
     init {
-        context.session?.ticker?.plusAssign { tick = now() }
+        session?.ticker?.plusAssign(ticker)
     }
 
     val partial: Float get() = ((now() - tick) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
@@ -83,10 +87,21 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
 
     fun color(light: LightLevel) = context.light.map.buffer[light.index]
 
+    private fun unload() {
+        session?.ticker?.minusAssign(ticker)
+        if (cube.isInitialized()) cube.value.unload()
+        if (loaded) arrayOf<Shader>(block, beam, portal, text).forEach { it.unload() }
+    }
+
     companion object {
         private val systems = WeakHashMap<RenderContext, BlockEntityRenderSystem>()
         private val SPYGLASS = minecraft("spyglass")
 
-        fun of(context: RenderContext): BlockEntityRenderSystem = synchronized(systems) { systems.getOrPut(context) { BlockEntityRenderSystem(context) } }
+        fun of(context: RenderContext): BlockEntityRenderSystem = synchronized(systems) {
+            systems[context]?.takeIf { it.session === context.session } ?: BlockEntityRenderSystem(context).also { systems.put(context, it)?.unload() }
+        }
+
+        /** Drops the system of [context] when its session leaves. Its shaders load on first use, after the session's play shaders are recorded, so it unloads them itself. */
+        fun unload(context: RenderContext) = synchronized(systems) { systems.remove(context)?.unload() }
     }
 }

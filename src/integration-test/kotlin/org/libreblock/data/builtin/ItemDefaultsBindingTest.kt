@@ -19,9 +19,12 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.entities.damage.DamageType
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -31,10 +34,12 @@ import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.ref.WeakReference
 
 /** Spec `data/item-defaults`: the loaded 26.4 item registry and its defaults bound against the registries, as patch normalization uses them. */
 @Test(groups = ["registries"])
@@ -141,5 +146,38 @@ class ItemDefaultsBindingTest {
         assertEquals(ItemRules.maxStackSize(ItemStack(item("bucket"))), 16)
         assertEquals(ItemRules.maxStackSize(ItemStack(item("stone"))), 64)
         assertEquals(ItemRules.maxStackSize(ItemStack(item("potion"), components = ItemComponents(mapOf(minecraft("max_stack_size") to 16)))), 16)
+    }
+
+    /** An item reaches its session's registries (its model does), so caching defaults by item kept every ended session's registries alive. */
+    fun `cached defaults keep neither items nor registries alive`() {
+        class Held(val registries: Registries) : Item(libreblock("defaults_retention")) {
+            init {
+                defaults = mapOf("minecraft:max_stack_size" to 64)
+            }
+        }
+
+        fun cache(): Pair<WeakReference<Registries>, WeakReference<Item>> {
+            val registries = Registries(false, IT.VERSION)
+            val item = Held(registries)
+            assertEquals(ItemDefaults.of(item, registries)[minecraft("max_stack_size")], 64)
+            ItemDefaults.of(item, null)
+            return WeakReference(registries) to WeakReference(item)
+        }
+
+        val held = List(3) { cache() }
+        for (attempt in 0 until 50) {
+            if (held.all { it.first.get() == null && it.second.get() == null }) break
+            System.gc()
+            Thread.sleep(20)
+        }
+        assertTrue(held.all { it.first.get() == null }, "registries kept alive")
+        assertTrue(held.all { it.second.get() == null }, "items kept alive")
+    }
+
+    fun `item and table defaults of one id are cached apart`() {
+        val registries = Registries(false, IT.VERSION)
+        val bare = object : Item(minecraft("stone")) {}
+        assertEquals(ItemDefaults.of(bare, registries), emptyMap<ResourceLocation, Any?>())
+        assertEquals(ItemDefaults.table(minecraft("stone"), registries)[minecraft("max_stack_size")], 64)
     }
 }

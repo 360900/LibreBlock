@@ -13,13 +13,19 @@
 
 package org.libreblock.gui.rendering
 
+import org.libreblock.data.tutorial.Tutorial
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.ref.WeakReference
+import java.lang.reflect.Proxy
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
@@ -46,5 +52,50 @@ class RenderingSessionTest {
 
         rendering.attachSession(session)
         assertSame(context.session, session)
+    }
+
+    /** The block entity render system holds its session's fog, shaders and ticker, so a static cache of it kept every ended session's world alive. */
+    fun `block entity render system is dropped with its session`() {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        var system: BlockEntityRenderSystem? = null
+        rendering.runOnRenderThread { system = BlockEntityRenderSystem.of(context).apply { load(); endCube } }
+        val previous = WeakReference(system!!)
+        val shader = WeakReference(system!!.block)
+        assertTrue(system!!.block in context.system.shader.toSet())
+        system = null
+
+        rendering.detachSession()
+        assertFalse(context.system.shader.any { it === shader.get() })
+        rendering.attachSession(session)
+
+        rendering.runOnRenderThread { assertNotSame(BlockEntityRenderSystem.of(context), previous.get()) }
+        for (attempt in 0 until 50) {
+            if (previous.get() == null && shader.get() == null) break
+            System.gc()
+            Thread.sleep(20)
+        }
+        assertNull(previous.get())
+        assertNull(shader.get(), "the texture arrays still hold the dropped system's shader")
+    }
+
+    /** The camera, skeletal manager and camera input (through fog and matrices), the debug shortcuts and the tutorial's host hold their session; left in place they kept the ended session's world alive on the menus. */
+    fun `what holds the session is dropped with it`() {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        context.debugShortcuts = DebugShortcuts(context)
+        Tutorial.instance.host = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Tutorial.Host::class.java)) { _, _, _ -> null } as Tutorial.Host
+        val camera = context.camera
+
+        rendering.detachSession()
+        assertNull(context.debugShortcuts)
+        assertNull(Tutorial.instance.host)
+        assertTrue(runCatching { context.camera }.isFailure)
+        assertTrue(runCatching { context.skeletal }.isFailure)
+        assertTrue(runCatching { context.input.cameraInput }.isFailure)
+        rendering.attachSession(session)
+        assertNotSame(context.camera, camera)
     }
 }

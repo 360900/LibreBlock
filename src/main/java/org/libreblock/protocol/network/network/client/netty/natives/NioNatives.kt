@@ -19,6 +19,6 @@ import io.netty.channel.nio.NioEventLoopGroup
 import io.netty.channel.socket.nio.NioSocketChannel
 
 object NioNatives : TransportNatives {
-    override val pool by lazy { NioEventLoopGroup(NamedThreadFactory("Nio#%d")) }
+    override val pool by lazy { NioEventLoopGroup(TransportNatives.LOOPS, NamedThreadFactory("Nio#%d")) }
     override val channel: Class<out Channel> = NioSocketChannel::class.java
 }

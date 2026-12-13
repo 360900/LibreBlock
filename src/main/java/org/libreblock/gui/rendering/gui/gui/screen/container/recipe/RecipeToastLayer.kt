@@ -33,7 +33,6 @@ import org.libreblock.recipes.book.SlotDisplayResolver
 class RecipeToastLayer(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement {
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
     private var toast: Shown? = null
-    private var resolver: SlotDisplayResolver? = null
 
     override fun forceSilentApply() {
         _size = guiRenderer.scaledSize
@@ -45,7 +44,7 @@ class RecipeToastLayer(guiRenderer: GUIRenderer) : Element(guiRenderer), Layoute
         val player = (session.player as LocalPlayerEntity?) ?: return
         val queue = player.recipeBook.toasts
         if (queue.isEmpty()) return
-        val resolver = resolver?.takeIf { it.session === session } ?: SlotDisplayResolver(session).also { resolver = it }
+        val resolver = SlotDisplayResolver(session) // not kept: the layer outlives sessions, a cached resolver held the last one's world
         while (true) {
             val entry = queue.poll() ?: break
             val station = resolver.first(entry.display.craftingStation)

@@ -27,7 +27,8 @@ class MeshUnloadingQueue(
     private val pending = ArrayDeque<ChunkMeshes>()
     private val retired = ArrayDeque<ChunkMeshes>()
     private val lock = Lock.lock()
-    private var closed = false
+    var closed = false
+        private set
 
     val size get() = lock.locked { pending.size + retired.size }
 

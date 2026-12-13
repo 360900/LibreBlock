@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.enums.inline.IntInlineSet
 import de.bixilon.kutil.observer.DataObserver
@@ -471,6 +472,22 @@ class ChunkRendererTest {
         assertEquals(renderer.loadingQueue.size, 0)
         assertEquals(renderer.unloadingQueue.size, 0)
         assertEquals(renderer.cache.references.size, 0)
+    }
+
+    /** At a disconnect the session's unload runs before the queued drop of the meshes, and takes the camera with it. */
+    fun `meshes dropped at a disconnect are released without the camera once the renderer unloaded`() {
+        val renderer = create()
+        renderer.meshed()
+        val mesh = renderer.drawn().first()
+
+        renderer.unloadMeshes()
+        renderer.unload()
+        renderer.context::camera.forceSet(unsafeNull())
+        ChunkRenderer::class.java.getDeclaredMethod("unloadRetired").apply { isAccessible = true }.invoke(renderer)
+        renderer.context.queue.work()
+
+        assertEquals(mesh.state, MeshStates.UNLOADED)
+        assertEquals(renderer.unloadingQueue.size, 0)
     }
 
     fun `chunk data marks no section, its light task marks the columns around it`() {

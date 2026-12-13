@@ -22,8 +22,6 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.Collections
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -33,8 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object ItemDefaults {
     private val overrides = mutableMapOf<ResourceLocation, Map<ResourceLocation, Any?>>()
-    private val bound = Collections.synchronizedMap(WeakHashMap<Registries, Pair<Int, MutableMap<Any, Map<ResourceLocation, Any?>>>>())
-    private val builtin = ConcurrentHashMap<Any, Map<ResourceLocation, Any?>>()
+    private val builtin = Bound(0)
 
     fun register(item: ResourceLocation, defaults: Map<ResourceLocation, Any?>) {
         overrides[item] = defaults
@@ -42,19 +39,26 @@ object ItemDefaults {
 
     /** The bound defaults of [item]; without [registries] ids resolve in the built-in tables. */
     fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
-        val defaults = cache(registries).getOrPut(item) { build(item.identifier, item.defaults, registries) }
+        val defaults = cache(registries).items.getOrPut(item.identifier) { build(item.identifier, item.defaults, registries) }
         return overrides[item.identifier]?.let { defaults + it } ?: defaults
     }
 
     /** The bound defaults the table lists for [item], for an item whose registry has none; empty without the table. */
     fun table(item: ResourceLocation, registries: Registries?): Map<ResourceLocation, Any?> {
         if (!IntegratedAssets.DEFAULT.loaded) return emptyMap()
-        return cache(registries).getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries) }
+        return cache(registries).table.getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries) }
     }
 
-    private fun cache(registries: Registries?): MutableMap<Any, Map<ResourceLocation, Any?>> {
+    private fun cache(registries: Registries?): Bound {
         if (registries == null) return builtin
-        return bound.compute(registries) { _, old -> old?.takeIf { it.first == registries.revision } ?: Pair(registries.revision, ConcurrentHashMap()) }!!.second
+        registries.itemDefaults?.takeIf { it.revision == registries.revision }?.let { return it }
+        return Bound(registries.revision).also { registries.itemDefaults = it }
+    }
+
+    /** The defaults bound at [revision], by item id, never by item: an item reaches its session's registries, so a cache keyed by items kept every ended session's registries alive. */
+    class Bound(val revision: Int) {
+        val items = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
+        val table = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
     }
 
     /** Binds every default of [item]; a component that does not bind is left out. */
