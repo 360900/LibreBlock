@@ -38,7 +38,7 @@ class SkinCustomizationMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRen
 
     private fun mainHand(): ButtonElement {
         val caption = tr("options.mainHand").message
-        fun text() = OptionsSpec.generic(caption, tr("options.mainHand.${profile.mainArm.name.lowercase()}").message)
+        fun text() = OptionsSpec.generic(caption, tr("options.mainHand.${profile.mainArm.name.lowercase()}").message, optionLabels)
         lateinit var button: ButtonElement
         button = ButtonElement(guiRenderer, text()) {
             profile.mainArm = if (profile.mainArm == Arms.LEFT) Arms.RIGHT else Arms.LEFT

@@ -32,24 +32,35 @@ object OptionsSpec {
     const val KEY_BUTTON = 75
     const val RESET_BUTTON = 50
     private const val SLIDER_CAP = 0.99999f
-    const val ON = "ON"
-    const val OFF = "OFF"
 
-    fun generic(caption: String, value: Any) = "$caption: $value"
-    fun percent(caption: String, value: Double) = "$caption: ${(value * 100.0).toInt()}%"
-    fun pixels(caption: String, pixels: Int) = "$caption: ${pixels}px"
-    fun off(caption: String) = "$caption: $OFF"
-    fun onOff(caption: String, on: Boolean) = generic(caption, if (on) ON else OFF)
+    /** The translations option labels are built from (statement 34: the keys are looked up), the en_us texts by default */
+    fun interface Labels {
+        fun tr(key: String, vararg data: Any): String
 
-    /** The narrator value: the mode's name, but OFF like every value that reads off, or not available without a narrator */
+        companion object {
+            private val ENGLISH = mapOf(
+                "options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s%%", "options.pixel_value" to "%s: %spx", "options.on" to "ON", "options.off" to "OFF",
+                "options.gamma" to "Brightness", "options.gamma.min" to "Moody", "options.gamma.default" to "Default", "options.gamma.max" to "Bright",
+            )
+            val ENGLISH_LABELS = Labels { key, data -> (ENGLISH[key] ?: key).format(*data) }
+        }
+    }
+
+    fun generic(caption: String, value: Any, labels: Labels = Labels.ENGLISH_LABELS) = labels.tr("options.generic_value", caption, value)
+    fun percent(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = labels.tr("options.percent_value", caption, (value * 100.0).toInt())
+    fun pixels(caption: String, pixels: Int, labels: Labels = Labels.ENGLISH_LABELS) = labels.tr("options.pixel_value", caption, pixels)
+    fun off(caption: String, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, labels.tr("options.off"), labels)
+    fun onOff(caption: String, on: Boolean, labels: Labels = Labels.ENGLISH_LABELS) = generic(caption, labels.tr(if (on) "options.on" else "options.off"), labels)
+
+    /** The narrator value: the mode's name, but `options.off` like every value that reads off, or not available without a narrator */
     fun narrator(mode: NarratorModes, active: Boolean, translate: (String) -> String) = when {
         !active -> translate("options.narrator.notavailable")
-        mode == NarratorModes.OFF -> OFF
+        mode == NarratorModes.OFF -> translate("options.off")
         else -> translate(mode.key)
     }
 
-    /** A 0..1 option that reads OFF at 0 and as a percentage otherwise. */
-    fun percentOrOff(caption: String, value: Double) = if (value == 0.0) off(caption) else percent(caption, value)
+    /** A 0..1 option that reads off at 0 and as a percentage otherwise. */
+    fun percentOrOff(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = if (value == 0.0) off(caption, labels) else percent(caption, value, labels)
 
     fun fov(value: Int) = when (value) {
         70 -> generic("FOV", "Normal")
@@ -63,14 +74,14 @@ object OptionsSpec {
     fun chatHeight(value: Double) = floor(160.0 * value + 20.0).toInt()
     fun biomeBlendKey(value: Int) = "options.biomeBlendRadius.${2 * value + 1}"
 
-    fun brightness(value: Double): String {
+    fun brightness(value: Double, labels: Labels = Labels.ENGLISH_LABELS): String {
         val n = (value * 100.0).toInt()
-        return generic("Brightness", when (n) {
-            0 -> "Moody"
-            50 -> "Default"
-            100 -> "Bright"
+        return generic(labels.tr("options.gamma"), when (n) {
+            0 -> labels.tr("options.gamma.min")
+            50 -> labels.tr("options.gamma.default")
+            100 -> labels.tr("options.gamma.max")
             else -> n
-        })
+        }, labels)
     }
 
     fun sensitivity(value: Double) = when (value) {

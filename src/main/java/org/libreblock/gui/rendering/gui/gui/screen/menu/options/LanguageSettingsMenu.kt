@@ -60,7 +60,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     override val keepsState get() = true
     override val narrationTitle get() = tr("options.language.title").plain
 
-    private fun fontLabel() = TextComponent(tr("options.font.title").message + "...")
+    private fun fontLabel() = tr("options.font")
 
     class Language(val code: String, val name: String, val region: String) {
         val text = "$name ($region)"

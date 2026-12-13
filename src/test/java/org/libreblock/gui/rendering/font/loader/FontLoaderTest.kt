@@ -22,6 +22,7 @@ import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
@@ -142,5 +143,22 @@ class FontLoaderTest {
         assertFalse(font("test:a") in fonts)
         assertFalse(font("test:b") in fonts)
         assertTrue(font("test:c") in fonts)
+    }
+
+    /** data/translations-fonts 24 and 26: Force Unicode Font turns the bitmap sheets of `minecraft:default` off, so every glyph falls through to the unifont */
+    @Test
+    fun `force unicode font replaces our default bitmap sheets with the unifont`() {
+        val default = FontLoaderTest::class.java.getResourceAsStream("/assets_defaults/minecraft/font/default.json")!!.readBytes().decodeToString()
+        val assets = PriorityAssetsManager().apply { this += pack("minecraft:default" to default, "minecraft:include/unifont" to providers(space("A" to 9, "Ж" to 9))) }
+        val providers = FontLoader.resolve(FontLoader.definitions(assets), null) { entry ->
+            if (entry.factory !== BitmapFontType) return@resolve build(entry)
+            val chars = (entry.data["chars"] as List<*>).joinToString("")
+            EmptyFontType.of(*chars.codePoints().filter { it != 0 }.toArray().map { it to 5.0f }.toTypedArray())
+        }[font("minecraft:default")]!!
+        val font = Font(providers, missing)
+        assertEquals(5.0f, font['A'.code].advance)
+        font.update(setOf(FontOptions.UNIFORM))
+        assertEquals(9.0f, font['A'.code].advance)
+        assertEquals(9.0f, font['Ж'.code].advance)
     }
 }

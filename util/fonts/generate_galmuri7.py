@@ -196,6 +196,7 @@ def main() -> None:
 
     providers = sheets(normal, "galmuri7", NORMAL_HEIGHT, NORMAL_ASCENT)
     providers += sheets(tall, "galmuri7_tall", TALL_HEIGHT, TALL_ASCENT)
+    providers = [{**provider, "filter": {"uniform": False}} for provider in providers]
     providers.append({
         "type": "space",
         "advances": {chr(glyph.code): glyph.advance for glyph in inkless},

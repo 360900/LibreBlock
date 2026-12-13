@@ -47,7 +47,7 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             chatOpacityOption(),
             lineSpacingOption(),
             chatDelayOption(),
-            tr("options.notifications.display_time").message.let { caption -> steppedOption(options.notificationDisplayTime, 5, 100, 10.0) { OptionsSpec.generic(caption, "${OptionsSpec.decimals(it, 1)}x") } },
+            tr("options.notifications.display_time").message.let { caption -> steppedOption(options.notificationDisplayTime, 5, 100, 10.0) { OptionsSpec.generic(caption, "${OptionsSpec.decimals(it, 1)}x", optionLabels) } },
             toggleOption("options.viewBobbing", options.bobView),
             unitOption("options.screenEffectScale", options.screenEffectScale),
             quadratic("options.fovEffectScale", options.fovEffectScale),
@@ -57,7 +57,7 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             unitOption("options.glintStrength", options.glintStrength),
             toggleOption("options.hideLightningFlashes", options.hideLightningFlashes),
             toggleOption("options.darkMojangStudiosBackgroundColor", options.darkMojangStudiosBackground),
-            unitOption("options.accessibility.panorama_speed", options.panoramaScrollSpeed, OptionsSpec::percent),
+            unitOption("options.accessibility.panorama_speed", options.panoramaScrollSpeed, ::percent),
             toggleOption("options.hideSplashTexts", options.hideSplashTexts),
             toggleOption("options.accessibility.narrator_hotkey", options.narratorHotkey),
             toggleOption("options.rotateWithMinecart", options.rotateWithMinecart).apply { disabled = context.session?.features?.contains(AbstractMinecart.MINECART_IMPROVEMENTS) != true },
@@ -67,7 +67,7 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** Darkness Pulsing and FOV Effects store the square of the slider position. */
     private fun quadratic(key: String, option: GameOption<Double>) = tr(key).message.let { caption ->
-        slider(caption, 0.0f, 1.0f, AccessibilityEffects.quadraticSlider(option.value.toFloat()), { OptionsSpec.percentOrOff(caption, AccessibilityEffects.quadratic(it).toDouble()) }) { option.set(AccessibilityEffects.quadratic(it).toDouble()) }
+        slider(caption, 0.0f, 1.0f, AccessibilityEffects.quadraticSlider(option.value.toFloat()), { OptionsSpec.percentOrOff(caption, AccessibilityEffects.quadratic(it).toDouble(), optionLabels) }) { option.set(AccessibilityEffects.quadratic(it).toDouble()) }
     }
 
     /** High Contrast switches the built-in pack; without that pack the button is inactive and says why (data/resource-packs rule 28). */
@@ -75,9 +75,9 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         val caption = tr("options.accessibility.high_contrast").message
         val available = PackService.repository[PackSources.HIGH_CONTRAST] != null
         lateinit var button: ButtonElement
-        button = TooltipButtonElement(guiRenderer, OptionsSpec.onOff(caption, options.highContrast.value), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
+        button = TooltipButtonElement(guiRenderer, OptionsSpec.onOff(caption, options.highContrast.value, optionLabels), if (available) null else tr("options.accessibility.high_contrast.error.tooltip")) {
             PackService.highContrast = !options.highContrast.value
-            button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value)
+            button.textElement.text = OptionsSpec.onOff(caption, options.highContrast.value, optionLabels)
         }
         button.disabled = !available
         fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message

@@ -92,6 +92,16 @@ class ControlsScreensTest {
         assertSame(controls.focusedElement, controls.keyBinds)
     }
 
+    /** Statement 43: Mouse Settings... and Key Binds... are their translations as they are, whose texts carry their own ellipsis in every language. */
+    fun `mouse settings and key binds read their translations`() = run { context, gui ->
+        fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
+        awaitFrames(context, 2)
+        val controls = screen<ControlsSettingsMenu>(gui)!!
+        assertEquals(controls.mouseSettings.textElement.chatComponent.message, "Mouse Settings...")
+        assertEquals(controls.keyBinds.textElement.chatComponent.message, "Key Binds...")
+        assertEquals(ScreenText.tr(context, "options.font").message, "Font Settings...")
+    }
+
     fun `keyboard mode focuses mouse settings first`() = run { context, gui ->
         fire(context) { gui.gui.push(ControlsSettingsMenu(gui)) }
         awaitFrames(context, 2)

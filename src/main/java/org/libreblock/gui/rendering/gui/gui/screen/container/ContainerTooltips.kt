@@ -34,6 +34,8 @@ import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.TextWrap
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -41,6 +43,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+import kotlin.math.max
 
 /** Item tooltips, bundle preview and active-effect sidebar (spec inventory/containers, Item tooltips and Active effects). */
 object ContainerTooltips {
@@ -244,32 +247,16 @@ object ContainerTooltips {
     /** The y of the entry after [titleLines] title lines at tooltip y [y] (tooltip rules 9.2 and 9.3), with the 2-pixel gap when more of the [entries] follow. */
     fun imageY(y: Int, titleLines: Int, entries: Int) = y + titleLines * 10 + if (titleLines in 1 until entries) 2 else 0
 
-    /** Word-wraps a component into plain lines fitting within [maxWidth] pixels (tooltip rule 9.1). */
+    /** Wraps a component into plain lines of at most [maxWidth] pixels (tooltip rule 9.1) by the line splitting of rendering/text 42: at the last space, else before the glyph that overflows. */
     fun wrapText(text: ChatComponent, maxWidth: Int, measure: (ChatComponent) -> Int): List<ChatComponent> {
         val raw = text.message
         if (raw.isEmpty()) return listOf(ChatComponent.EMPTY)
         if (measure(text) <= maxWidth && '\n' !in raw) return listOf(text)
         val style = text as? TextComponent
         fun line(message: String): ChatComponent = TextComponent(message, style?.color, style?.formatting?.copy() ?: FormattingCodes.set(), style?.font)
-        val out = ArrayList<ChatComponent>()
-        for (paragraph in raw.split('\n')) {
-            if (paragraph.isEmpty()) {
-                out += ChatComponent.EMPTY
-                continue
-            }
-            var current = ""
-            for (word in paragraph.split(' ')) {
-                val candidate = if (current.isEmpty()) word else "$current $word"
-                if (current.isNotEmpty() && measure(line(candidate)) > maxWidth) {
-                    out += line(current)
-                    current = word
-                } else {
-                    current = candidate
-                }
-            }
-            if (current.isNotEmpty()) out += line(current)
-        }
-        return out
+        val widths = HashMap<Int, Int>()
+        val glyphs = GlyphWidths { codePoint -> widths.getOrPut(codePoint) { measure(line(Character.toString(codePoint))) } }
+        return TextWrap.wrap(raw, max(maxWidth, 1), glyphs).map { if (it.begin == it.end) ChatComponent.EMPTY else line(raw.substring(it.begin, it.end)) }
     }
 
     /** Clips [text] to fit within [maxWidth] pixels, appending `...` when clipped (Active effects rule 6). */

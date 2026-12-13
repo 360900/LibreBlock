@@ -193,7 +193,7 @@ def main():
 
     write_json(PACK / "font/alt.json", {"providers": [bitmap("ascii_sga.png", NORMAL, letters), {"type": "reference", "id": "minecraft:include/space"}]})
     write_json(PACK / "font/illageralt.json", {"providers": [bitmap("asciillager.png", NORMAL, runes), {"type": "reference", "id": "minecraft:include/space"}]})
-    providers = [provider for provider in default["providers"] if provider["type"] == "bitmap" and provider["file"].startswith("minecraft:font/galmuri7")]
+    providers = [{key: value for key, value in provider.items() if key != "filter"} for provider in default["providers"] if provider["type"] == "bitmap" and provider["file"].startswith("minecraft:font/galmuri7")]
     providers += [bitmap("accented.png", ACCENTED, accented), bitmap("nonlatin_european.png", NORMAL, nonlatin)]
     write_json(PACK / "font/include/default.json", {"providers": providers})
     write_json(PACK / "font/include/space.json", {"providers": [{"type": "space", "advances": space}]})

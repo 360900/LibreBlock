@@ -61,15 +61,16 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         disabled = !speaks
         cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
     }
-    private val sounds = add(IconTextButton(tr("options.sounds"), "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
-    private val accessibility = add(IconTextButton(tr("accessibility.onboarding.accessibility.button"), "icon/accessibility", 15, 15, tr("options.accessibility.tooltip")) { open(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
-    private val language = add(IconTextButton(tr("options.language"), "icon/language", 15, 15, tr("options.language.tooltip")) { open(LanguageSettingsMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("options.language.narration") } })
-    private val proceed = button(tr("gui.continue")) { fades.startOut(System.currentTimeMillis()) }
+    val sounds = add(IconTextButton("options.sounds", "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
+    val accessibility = add(IconTextButton("accessibility.onboarding.accessibility.button", "icon/accessibility", 15, 15, "options.accessibility.tooltip") { open(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
+    val language = add(IconTextButton("options.language", "icon/language", 15, 15, "options.language.tooltip") { open(LanguageSettingsMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("options.language.narration") } })
+    val proceed = trButton("gui.continue") { fades.startOut(System.currentTimeMillis()) }
     private val grid = listOf(narratorButton, sounds, accessibility, language)
     private var done = false
 
     init {
         Panorama.stopped = true
+        relabelled(narratorButton, ::narratorLabel)
         syncNarrator()
         wordmark.label.parent = this
         wordmark.outline.parent = this
@@ -78,8 +79,10 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     override val animated get() = true
 
     private fun syncNarrator() {
-        narratorButton.textElement.text = OptionsSpec.generic(tr("options.narrator").message, label(narrator.mode))
+        narratorButton.textElement.text = narratorLabel()
     }
+
+    private fun narratorLabel() = OptionsSpec.generic(tr("options.narrator").message, label(narrator.mode), optionLabels)
 
     private fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, speaks) { tr(it).message }
 
@@ -163,17 +166,18 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         }
     }
 
-    /** A button with its text and an icon at its right edge (the offset-icon layout of ui/widgets 36). */
-    private inner class IconTextButton(text: ChatComponent, private val sprite: String, private val iconWidth: Int, private val iconHeight: Int, private val tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, false, onSubmit) {
+    /** A button with its text and an icon at its right edge (the offset-icon layout of ui/widgets 36), labelled again after a language change (statement 28). */
+    inner class IconTextButton(text: String, private val sprite: String, private val iconWidth: Int, private val iconHeight: Int, private val tooltip: String?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, tr(text), false, onSubmit) {
         private var popper: TextPopper? = null
 
         init {
             size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)
-            if (tooltip != null) tooltipNarration = { tooltip.plain }
+            if (tooltip != null) tooltipNarration = { tr(tooltip).plain }
+            relabelled(this) { tr(text) }
         }
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-            if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
+            if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tr(tooltip), widget = Popper.widget(this, position, absolute)).apply { show() }
             return super.onMouseEnter(position, absolute)
         }
 

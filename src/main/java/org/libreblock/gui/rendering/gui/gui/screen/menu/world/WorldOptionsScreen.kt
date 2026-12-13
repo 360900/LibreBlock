@@ -107,7 +107,7 @@ class WorldOptionsScreen(
 
     private fun label(button: TipButton?, name: String, control: Host.Control<*>?) {
         if (button == null || control == null) return
-        button.update(TextComponent(OptionsSpec.generic(tr(name).message, value(control.value))), control.active)
+        button.update(TextComponent(OptionsSpec.generic(tr(name).message, value(control.value), optionLabels)), control.active)
     }
 
     /** Shows the host part of the model on its widgets. */
@@ -158,7 +158,7 @@ class WorldOptionsScreen(
     }
 
     private fun labels() {
-        difficulty.textElement.text = OptionsSpec.generic(tr("options.difficulty").message, name(state.shown).message)
+        difficulty.textElement.text = OptionsSpec.generic(tr("options.difficulty").message, name(state.shown).message, optionLabels)
         lock.locked = state.wantedLock
     }
 

@@ -126,6 +126,9 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
 
     protected fun tr(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(context, key, *data)
 
+    /** Option labels in the current language (ui/screens statement 34) */
+    protected val optionLabels = OptionsSpec.Labels { key, data -> tr(key, *data).message }
+
     /** Places every widget for a W by H GUI (statement 1). */
     abstract fun layout(width: Int, height: Int)
 

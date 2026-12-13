@@ -92,10 +92,10 @@ class OptionScreenRowsTest {
     }
 
     private fun t(key: String, vararg data: Any?) = ScreenText.tr(context, key, *data).message
-    private fun on(key: String, on: Boolean) = "${t(key)}: ${if (on) "ON" else "OFF"}"
-    private fun value(key: String, value: Any) = "${t(key)}: $value"
+    private fun on(key: String, on: Boolean) = value(key, t(if (on) "options.on" else "options.off"))
+    private fun value(key: String, value: Any) = t("options.generic_value", t(key), value)
     private fun choice(key: String, value: String) = value(key, t(value))
-    private fun narrator() = if (context.narrator.backend.active) value("options.narrator", "OFF") else choice("options.narrator", "options.narrator.notavailable")
+    private fun narrator() = if (context.narrator.backend.active) choice("options.narrator", "options.off") else choice("options.narrator", "options.narrator.notavailable")
 
     private fun label(element: Element) = when (element) {
         is AbstractButtonElement -> element.textElement.chatComponent.message
@@ -207,8 +207,8 @@ class OptionScreenRowsTest {
             on("options.chat.links", true), on("options.chat.links.prompt", true),
             value("options.chat.opacity", "100%"), value("options.accessibility.text_background_opacity", "50%"),
             value("options.chat.scale", "100%"), value("options.chat.line_spacing", "0%"),
-            t("options.chat.delay", "1.5"), value("options.chat.width", "320px"),
-            value("options.chat.height.focused", "180px"), value("options.chat.height.unfocused", "90px"),
+            t("options.chat.delay", "1.5"), t("options.pixel_value", t("options.chat.width"), 320),
+            t("options.pixel_value", t("options.chat.height.focused"), 180), t("options.pixel_value", t("options.chat.height.unfocused"), 90),
             narrator(), on("options.autoSuggestCommands", true),
             on("options.hideMatchedNames", true), on("options.reducedDebugInfo", false),
             on("options.onlyShowSecureChat", false), on("options.chat.drafts", false),
@@ -277,8 +277,8 @@ class OptionScreenRowsTest {
         for (key in listOf("options.graphicsApi", "options.preferDXGIPresent.experimental", "options.macFullscreenMenuVisibility", "options.improvedTransparency", "options.autosaveIndicator")) {
             assertFalse(rows.any { it.startsWith(t(key)) }, key)
         }
-        assertEquals(rows.indexOf(t("options.video.quality")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 1)
-        val preferences = rows.indexOf(t("options.video.preferences"))
+        assertEquals(rows.indexOf(t("options.video.quality.header")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 1)
+        val preferences = rows.indexOf(t("options.video.preferences.header"))
         assertEquals(rows[preferences - 1], on("options.improvedFog", true))
         assertEquals(rows.subList(preferences + 1, preferences + 3), listOf(on("options.vignette", true), choice("options.attackIndicator", "options.attack.crosshair")))
         options.preferredGraphicsBackend.set("opengl")

@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -67,6 +68,32 @@ class AccessibilityOnboardingFlowTest {
             }
             assertFalse(option.value)
             assertFalse(Panorama.stopped)
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** other/gaps-6 statement 28 and ui/screens statement 50: after the language screen reloads the resources, the onboarding buttons read their labels again. */
+    fun `buttons read their labels again after a reload`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            GameOptionsManager.options.onboardAccessibility.set(true)
+            client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
+            val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            val buttons = mapOf(screen.sounds to "options.sounds", screen.accessibility to "accessibility.onboarding.accessibility.button", screen.language to "options.language", screen.proceed to "gui.continue")
+            client.context.rendering.runOnRenderThread { for (button in buttons.keys) button.textElement.text = "stale" }
+            ScreenText.invalidate()
+            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+            while (buttons.keys.any { it.textElement.chatComponent.message == "stale" }) {
+                check(!timeout.hasPassedNow()) { "Timed out" }
+                Thread.sleep(20)
+            }
+            for ((button, key) in buttons) assertEquals(button.textElement.chatComponent.message, ScreenText.tr(client.context, key).message)
         } finally {
             client.stop()
         }

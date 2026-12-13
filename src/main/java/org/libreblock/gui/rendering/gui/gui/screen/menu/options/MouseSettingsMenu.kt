@@ -32,7 +32,7 @@ class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         val wheel = tr("options.mouseWheelSensitivity").message
         small(
             slider(sensitivity, 0.0f, 1.0f, mouse.sensitivity.toFloat(), { sensitivityLabel(sensitivity, it.toDouble()) }) { mouse.sensitivity = it.toDouble() },
-            slider(wheel, -200.0f, 100.0f, ScrollInput.wheelSlider(mouse.scrollSensitivity).toFloat(), { OptionsSpec.generic(wheel, ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(it.roundToInt()))) }) { mouse.scrollSensitivity = ScrollInput.wheelSensitivity(it.roundToInt()) },
+            slider(wheel, -200.0f, 100.0f, ScrollInput.wheelSlider(mouse.scrollSensitivity).toFloat(), { OptionsSpec.generic(wheel, ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(it.roundToInt())), optionLabels) }) { mouse.scrollSensitivity = ScrollInput.wheelSensitivity(it.roundToInt()) },
             toggle(tr("options.discrete_mouse_scroll").message, { mouse.discreteScroll }) { mouse.discreteScroll = it },
             toggle(tr("options.invertMouseX").message, { mouse.invertX }) { mouse.invertX = it },
             toggle(tr("options.invertMouseY").message, { mouse.invertY }) { mouse.invertY = it },
@@ -42,7 +42,7 @@ class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** Statement 30: the min and max translations at the ends, else the percent label of 200 × s. */
     private fun sensitivityLabel(caption: String, value: Double): String {
-        val percent = MouseTurn.sensitivityPercent(value) ?: return OptionsSpec.generic(caption, tr(if (value == 0.0) "options.sensitivity.min" else "options.sensitivity.max").message)
-        return "$caption: $percent%"
+        val percent = MouseTurn.sensitivityPercent(value) ?: return OptionsSpec.generic(caption, tr(if (value == 0.0) "options.sensitivity.min" else "options.sensitivity.max").message, optionLabels)
+        return optionLabels.tr("options.percent_value", caption, percent)
     }
 }

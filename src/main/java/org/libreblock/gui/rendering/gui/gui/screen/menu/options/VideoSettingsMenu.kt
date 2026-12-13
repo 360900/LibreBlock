@@ -54,7 +54,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     }
 
     private fun rows() {
-        header(tr("options.video.display"))
+        header(tr("options.video.display.header"))
         big(resolution())
         small(
             mapped("options.framerateLimit", 1, VideoOptionsSpec.UNLIMITED_FPS / 10, { options.maxFps.value / 10 }, { options.maxFps.set(it * 10) }) { if (it * 10 >= VideoOptionsSpec.UNLIMITED_FPS) tr("options.framerateLimit.max").message else tr("options.framerate", it * 10).message },
@@ -63,9 +63,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             mapped("options.guiScale", 0, maxOf(1, options.maxGuiScale()), { options.guiScale.value }, { options.guiScale.set(it) }) { if (it == 0) tr("options.guiScale.auto").message else "$it" },
             toggle("options.fullscreen", options.fullscreen) { window.fullscreen = it; options.fullscreen.set(window.fullscreen) },
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
-            tr("options.gamma").message.let { caption -> slider(caption, 0.0f, 1.0f, options.gamma.value.toFloat(), { OptionsSpec.brightness(it.toDouble()) }) { changed(null) { options.gamma.set(it.toDouble()) } } },
+            tr("options.gamma").message.let { caption -> slider(caption, 0.0f, 1.0f, options.gamma.value.toFloat(), { OptionsSpec.brightness(it.toDouble(), optionLabels) }) { changed(null) { options.gamma.set(it.toDouble()) } } },
         )
-        header(tr("options.video.quality"))
+        header(tr("options.video.quality.header"))
         big(preset())
         small(
             mapped("options.biomeBlendRadius", 0, 7, { options.biomeBlendRadius.value }, { options.biomeBlendRadius.set(it) }, true) { ScreenText.trOrNull(context, OptionsSpec.biomeBlendKey(it))?.message ?: "${2 * it + 1}x${2 * it + 1}" },
@@ -86,7 +86,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             mapped("options.maxAnisotropy", 1, 3, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { "${1 shl it}x" },
             toggle("options.improvedFog", options.improvedFog),
         )
-        header(tr("options.video.preferences"))
+        header(tr("options.video.preferences.header"))
         small(
             toggle("options.vignette", options.vignette),
             cycle("options.attackIndicator", options.attackIndicator, listOf(0, 1, 2)) { if (it == 0) "OFF" else tr(if (it == 1) "options.attack.crosshair" else "options.attack.hotbar").message },
@@ -138,7 +138,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun toggle(key: String, option: GameOption<Boolean>, set: (Boolean) -> Unit = { option.set(it) }): ButtonElement {
         val caption = tr(key).message
         val button = toggle(caption, { option.value }) { changed(null) { set(it) } }
-        refreshers += Pair(button) { button.textElement.text = OptionsSpec.onOff(caption, option.value) }
+        refreshers += Pair(button) { button.textElement.text = OptionsSpec.onOff(caption, option.value, optionLabels) }
         return button
     }
 
@@ -148,7 +148,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         fun next() = values[(values.indexOf(option.value) + 1) % values.size]
         button = ButtonElement(guiRenderer, "") { changed(null) { option.set(next()) } }
         button.cycle = { CycleNarration(caption, label(option.value), label(next())) }
-        refreshers += Pair(button) { button.textElement.text = OptionsSpec.generic(caption, label(option.value)) }
+        refreshers += Pair(button) { button.textElement.text = OptionsSpec.generic(caption, label(option.value), optionLabels) }
         return button
     }
 
@@ -156,7 +156,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun mapped(key: String, min: Int, max: Int, get: () -> Int, set: (Int) -> Unit, delay: Boolean = false, off: Boolean = false, active: () -> Boolean = { true }, label: (Int) -> String): SliderElement {
         val caption = tr(key).message
         lateinit var slider: SliderElement
-        slider = intSlider(caption, min, max, get(), { if (off && it == 0) OptionsSpec.off(caption) else OptionsSpec.generic(caption, label(it)) }) {
+        slider = intSlider(caption, min, max, get(), { if (off && it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, label(it), optionLabels) }) {
             if (refreshing) return@intSlider
             if (delay) delayed(key) { set(it); refresh() } else changed(slider) { set(it) }
         }
@@ -172,7 +172,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private fun fovEffects(): SliderElement {
         val caption = tr("options.fovEffectScale").message
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, caption, 0.0f, 1.0f, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat(), { OptionsSpec.percentOrOff(caption, VideoOptionsSpec.quadraticValue(it.toDouble())) }) {
+        slider = SliderElement(guiRenderer, caption, 0.0f, 1.0f, VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat(), { OptionsSpec.percentOrOff(caption, VideoOptionsSpec.quadraticValue(it.toDouble()), optionLabels) }) {
             if (!refreshing) changed(slider) { options.fovEffectScale.set(VideoOptionsSpec.quadraticValue(it.toDouble())) }
         }
         refreshers += Pair(slider) { slider.value = VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat() }
@@ -189,7 +189,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
                 modes.isEmpty() -> tr("options.fullscreen.unavailable").message
                 it < 0 -> tr("options.fullscreen.current").message
                 else -> modes[it].let { mode -> tr("options.fullscreen.entry", mode.width, mode.height, mode.refreshRate, mode.red + mode.green + mode.blue).message }
-            })
+            }, optionLabels)
         }) { index -> options.fullscreenResolution.set(modes.getOrNull(index)?.let { FullscreenResolutionOption.VideoMode(it.width, it.height, it.red, it.green, it.blue, it.refreshRate.toFloat()).write() }) }
         slider.disabled = modes.isEmpty()
         return slider
@@ -200,7 +200,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         val caption = tr("options.graphics.preset").message
         fun index() = PRESETS.indexOf(options.graphicsPreset.value).coerceAtLeast(0)
         lateinit var slider: SliderElement
-        slider = SliderElement(guiRenderer, caption, 0.0f, 1.0f, OptionsSpec.toEnumSlider(index(), PRESETS.size), { OptionsSpec.generic(caption, tr("options.graphics.${PRESETS[OptionsSpec.fromEnumSlider(it, PRESETS.size)]}").message) }) {
+        slider = SliderElement(guiRenderer, caption, 0.0f, 1.0f, OptionsSpec.toEnumSlider(index(), PRESETS.size), { OptionsSpec.generic(caption, tr("options.graphics.${PRESETS[OptionsSpec.fromEnumSlider(it, PRESETS.size)]}").message, optionLabels) }) {
             val preset = PRESETS[OptionsSpec.fromEnumSlider(it, PRESETS.size)]
             if (preset == options.graphicsPreset.value) return@SliderElement
             changed(slider) {

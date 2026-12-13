@@ -50,7 +50,7 @@ class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer
         )
     }
 
-    private fun pixels(key: String, option: GameOption<Double>, pixels: (Double) -> Int) = unitOption(key, option) { caption, value -> OptionsSpec.pixels(caption, pixels(value)) }
+    private fun pixels(key: String, option: GameOption<Double>, pixels: (Double) -> Int) = unitOption(key, option) { caption, value -> OptionsSpec.pixels(caption, pixels(value), optionLabels) }
 
     companion object : GUIBuilder<LayoutedGUIElement<ChatSettingsMenu>> {
         private val VISIBILITY = listOf("full", "system", "hidden")

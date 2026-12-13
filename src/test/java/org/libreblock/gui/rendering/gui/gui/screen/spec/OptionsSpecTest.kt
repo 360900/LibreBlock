@@ -27,7 +27,7 @@ class OptionsSpecTest {
 
     @Test
     fun `narrator labels`() {
-        val names = mapOf("options.narrator.off" to "Off", "options.narrator.all" to "Everything", "options.narrator.notavailable" to "Unavailable")
+        val names = mapOf("options.off" to "OFF", "options.narrator.all" to "Everything", "options.narrator.notavailable" to "Unavailable")
         assertEquals("Narrator: OFF", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, true) { names[it]!! }))
         assertEquals("Narrator: Everything", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.ALL, true) { names[it]!! }))
         assertEquals("Narrator: Unavailable", OptionsSpec.generic("Narrator", OptionsSpec.narrator(NarratorModes.OFF, false) { names[it]!! }))
@@ -70,6 +70,22 @@ class OptionsSpecTest {
         assertEquals("Master Volume: OFF", OptionsSpec.percentOrOff("Master Volume", 0.0))
         assertEquals("Master Volume: 50%", OptionsSpec.percentOrOff("Master Volume", 0.5))
         assertEquals("Fullscreen: ON", OptionsSpec.onOff("Fullscreen", true))
+    }
+
+    /** Statement 34: the label formats and on and off are looked up, so a language changes them (texts of the ja_jp and de_de language files). */
+    @Test
+    fun `option labels in another language`() {
+        val japanese = mapOf("options.generic_value" to "%s：%s", "options.percent_value" to "%s：%s%%", "options.pixel_value" to "%s：%spx", "options.on" to "オン", "options.off" to "オフ")
+        val ja = OptionsSpec.Labels { key, data -> japanese[key]!!.format(*data) }
+        assertEquals("字幕の表示：オフ", OptionsSpec.onOff("字幕の表示", false, ja))
+        assertEquals("主音量：オフ", OptionsSpec.percentOrOff("主音量", 0.0, ja))
+        assertEquals("主音量：50%", OptionsSpec.percentOrOff("主音量", 0.5, ja))
+        assertEquals("幅：320px", OptionsSpec.pixels("幅", 320, ja))
+        val german = mapOf("options.generic_value" to "%s: %s", "options.percent_value" to "%s: %s %%", "options.gamma" to "Helligkeit", "options.gamma.default" to "Standard", "options.gamma.min" to "Düster", "options.gamma.max" to "Hell")
+        val de = OptionsSpec.Labels { key, data -> german[key]!!.format(*data) }
+        assertEquals("Musik: 100 %", OptionsSpec.percent("Musik", 1.0, de))
+        assertEquals("Helligkeit: Standard", OptionsSpec.brightness(0.5, de))
+        assertEquals("Helligkeit: 25", OptionsSpec.brightness(0.257, de))
     }
 
     @Test

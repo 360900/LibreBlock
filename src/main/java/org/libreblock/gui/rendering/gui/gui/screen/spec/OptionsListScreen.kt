@@ -93,9 +93,9 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     protected fun toggle(caption: String, get: () -> Boolean, set: (Boolean) -> Unit): ButtonElement {
         lateinit var button: ButtonElement
-        button = ButtonElement(guiRenderer, OptionsSpec.onOff(caption, get())) {
+        button = ButtonElement(guiRenderer, OptionsSpec.onOff(caption, get(), optionLabels)) {
             set(!get())
-            button.textElement.text = OptionsSpec.onOff(caption, get())
+            button.textElement.text = OptionsSpec.onOff(caption, get(), optionLabels)
         }
         button.cycle = { CycleNarration(caption, onOff(get()), onOff(!get())) }
         return button
@@ -111,16 +111,16 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         val caption = tr(key).message
         lateinit var button: ButtonElement
         fun next() = values[(values.indexOf(option.value) + 1) % values.size]
-        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(option.value))) {
+        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(option.value), optionLabels)) {
             option.set(next())
-            button.textElement.text = OptionsSpec.generic(caption, label(option.value))
+            button.textElement.text = OptionsSpec.generic(caption, label(option.value), optionLabels)
         }
         button.cycle = { CycleNarration(caption, label(option.value), label(next())) }
         return button
     }
 
     /** A 0 to 1 slider on an `options.txt` entry; [format] gets the caption and the value. */
-    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = OptionsSpec::percentOrOff) = tr(key).message.let { caption ->
+    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = { caption, value -> OptionsSpec.percentOrOff(caption, value, optionLabels) }) = tr(key).message.let { caption ->
         slider(caption, 0.0f, 1.0f, option.value.toFloat(), { format(caption, it.toDouble()) }) { option.set(it.toDouble()) }
     }
 
@@ -137,12 +137,13 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     /** An integer slider on an `options.txt` entry that reads OFF at 0 (Menu Background Blur). */
     protected fun intOption(key: String, option: GameOption<Int>, min: Int, max: Int) = tr(key).message.let { caption ->
-        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption) else OptionsSpec.generic(caption, it) }) { option.set(it) }
+        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, it, optionLabels) }) { option.set(it) }
     }
 
-    protected fun chatOpacityOption() = unitOption("options.chat.opacity", options.chatOpacity) { caption, value -> OptionsSpec.percent(caption, 0.9 * value + 0.1) }
-    protected fun lineSpacingOption() = unitOption("options.chat.line_spacing", options.chatLineSpacing, OptionsSpec::percent)
-    protected fun textBackgroundOpacityOption() = unitOption("options.accessibility.text_background_opacity", options.textBackgroundOpacity, OptionsSpec::percent)
+    protected fun percent(caption: String, value: Double) = OptionsSpec.percent(caption, value, optionLabels)
+    protected fun chatOpacityOption() = unitOption("options.chat.opacity", options.chatOpacity) { caption, value -> OptionsSpec.percent(caption, 0.9 * value + 0.1, optionLabels) }
+    protected fun lineSpacingOption() = unitOption("options.chat.line_spacing", options.chatLineSpacing, ::percent)
+    protected fun textBackgroundOpacityOption() = unitOption("options.accessibility.text_background_opacity", options.textBackgroundOpacity, ::percent)
 
     /** Chat Delay: the whole label comes from the delay keys, without a caption (ui/chat test vectors). */
     protected fun chatDelayOption() = steppedOption(options.chatDelay, 0, 60, 10.0) { seconds -> ChatDelayQueue.label(seconds).let { (key, argument) -> tr(key, *listOfNotNull(argument).toTypedArray()).message } }
@@ -162,7 +163,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     fun syncNarrator() {
         val narrator = context.narrator
-        narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, OptionsSpec.narrator(narrator.mode, narrator.backend.active) { tr(it).message })
+        narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, OptionsSpec.narrator(narrator.mode, narrator.backend.active) { tr(it).message }, optionLabels)
     }
 
     protected fun delayed(key: String, apply: () -> Unit) {
