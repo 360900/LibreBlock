@@ -55,7 +55,7 @@ CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean open
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
 HIDDEN = (DIRTY, Path.home() / ".claude/projects")
 MODELS = {"dirty": AUTO, "prereview": AUTO, "review": AUTO, "clean": AUTO}
-APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session <your session id>"` in the draft\'s front matter, and change nothing else.',
+APPROVAL = {"review": 'If approved, set `status: approved` and `reviewer: "{MODEL}, session {SESSION}"` in the draft\'s front matter, and change nothing else.',
             "prereview": "If approved, change nothing in the draft: a final review decides."}
 # dirty-room roles run on Claude Code: no user memory or instructions, file tools and the spec check only, confined and offline
 CLAUDE_SETTINGS = {
@@ -329,8 +329,9 @@ def agent(role: str, name: str, brief: Path, spec: str | None = None):
 RESUME = "An earlier run of this task stopped midway and left uncommitted changes in this worktree. Inspect them with git status and git diff first, keep what is right, fix what is incomplete or broken, and finish the task.\n\n"
 
 
-def prompt(role: str, model: str, brief: Path) -> str:
-    return (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", APPROVAL.get(role, "")).replace("{MODEL}", model) \
+def prompt(role: str, model: str, brief: Path, session: str = "<your session id>") -> str:
+    approval = APPROVAL.get(role, "").format(MODEL=model, SESSION=session)
+    return (HERE / "roles" / f"{'review' if role == 'prereview' else role}.md").read_text().replace("{APPROVAL}", approval) \
         .replace("{DIRTY}", str(DIRTY)).replace("{SPECS}", str(SPECS)).replace("{TEMPLATE}", (REPO / "doc/specs/TEMPLATE.md").read_text()) + "\n\n# Task\n\n" + brief.read_text()
 
 
@@ -364,11 +365,11 @@ def run_agent(role: str, name: str, model: str, brief: Path) -> tuple[int, float
     """Runs a dirty-room agent; returns outcome()."""
     environment = os.environ | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     instructions = INSTRUCTIONS.read_text() if INSTRUCTIONS.exists() else ""
-    message = (instructions + "\n\n" if instructions else "") + prompt(role, model, brief)
     (DIRTY / "logs").mkdir(exist_ok=True)
     log = DIRTY / "logs" / f"{role}-{name}.log"  # transcripts name the game's code: logged inside, only changed draft ids come out
     if "/" in model:  # opencode: a private server without the user's config but their providers, confined by the room's; its session is deleted afterwards
         session = f"ses_dirty_{secrets.token_hex(8)}"
+        message = (instructions + "\n\n" if instructions else "") + prompt(role, model, brief, session)
         (DIRTY / ".opencode").mkdir(exist_ok=True)
         for stale in [*(DIRTY / ".opencode").iterdir(), DIRTY / "AGENTS.md"]:  # nothing an agent left may load
             if stale.name != "opencode.json" and stale.suffix != ".tmp":  # .tmp: another run's config being written

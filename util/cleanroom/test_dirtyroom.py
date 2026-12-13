@@ -62,6 +62,16 @@ class AgentTest(unittest.TestCase):
         for spec in self.drafts:
             self.assertEqual([path.read_text() for path in (self.dirty / "history" / spec).iterdir()], [f"{spec} before\n"])
 
+    def test_review_credits_the_session_used_by_the_launcher(self):
+        brief = self.dirty / "brief.md"
+        brief.write_text("Review the draft.")
+        with mock.patch.object(dirtyroom, "user_providers", return_value={}), \
+                mock.patch.object(dirtyroom, "run_opencode", return_value=(0, "", "")) as run, mock.patch("subprocess.run"):
+            dirtyroom.run_agent("review", "review-x", "provider/model", brief)
+        command, message = run.call_args.args[:2]
+        session = command[command.index("--session") + 1]
+        self.assertIn(f'reviewer: "provider/model, session {session}"', message)
+
     def test_bwrap_hides_existing_directories(self):
         (transcripts := self.dirty / "transcripts").mkdir()
         args = dirtyroom.bwrap((self.dirty, transcripts, self.dirty / "missing"))
