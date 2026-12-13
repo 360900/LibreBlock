@@ -62,4 +62,63 @@ class LightEmissionTest {
         assertEquals(light("stone"), 0)
         assertEquals(light("redstone_block"), 0)
     }
+
+    fun `test vectors`() {
+        assertEquals(light("candle", "candles=3,lit=false"), 0)
+        assertEquals((1..3).map { light("respawn_anchor", "charges=$it") }, listOf(3, 7, 11))
+        assertEquals(listOf(light("trial_spawner", "trial_spawner_state=waiting_for_players"), light("trial_spawner", "trial_spawner_state=cooldown")), listOf(4, 0))
+        assertEquals(light("glow_lichen", "down=true,up=false,north=false,east=false,south=false,west=false"), 7)
+        assertEquals(light("glow_lichen", "down=false,up=false,north=false,east=false,south=false,west=false"), 0)
+    }
+
+    fun `every state matches the emission table`() {
+        val wrong = BlockStateTable.blocks.flatMap { block ->
+            block.states.mapNotNull { id ->
+                val values = block.schema.values(id - block.base)
+                val expected = expected(block.identifier.path, values)
+                val actual = CreativeTestUtil.vanilla.blockState.forceGet(id)!!.luminance
+                if (actual == expected) null else "${block.identifier}$values: $actual, expected $expected"
+            }
+        }
+        assertEquals(wrong, emptyList<String>())
+    }
+
+    private companion object {
+        val CONSTANT = mapOf(
+            "lava" to 15, "fire" to 15, "soul_fire" to 10, "brown_mushroom" to 1, "torch" to 14, "wall_torch" to 14, "soul_torch" to 10, "soul_wall_torch" to 10,
+            "copper_torch" to 14, "copper_wall_torch" to 14, "glowstone" to 15, "nether_portal" to 11, "jack_o_lantern" to 15, "enchanting_table" to 7, "brewing_stand" to 1,
+            "lava_cauldron" to 15, "end_portal" to 15, "end_portal_frame" to 1, "dragon_egg" to 1, "ender_chest" to 7, "beacon" to 15, "sea_lantern" to 15, "end_rod" to 14,
+            "end_gateway" to 15, "magma_block" to 3, "conduit" to 15, "lantern" to 15, "soul_lantern" to 10, "shroomlight" to 15, "crying_obsidian" to 10, "ice_crystal" to 4,
+            "amethyst_cluster" to 5, "large_amethyst_bud" to 4, "medium_amethyst_bud" to 2, "small_amethyst_bud" to 1, "sculk_sensor" to 1, "calibrated_sculk_sensor" to 1,
+            "sculk_catalyst" to 6, "ochre_froglight" to 15, "verdant_froglight" to 15, "pearlescent_froglight" to 15, "firefly_bush" to 2,
+        ) + listOf("", "exposed_", "weathered_", "oxidized_").flatMap { listOf("${it}copper_lantern" to 15, "waxed_${it}copper_lantern" to 15) }
+        val LIT = mapOf(
+            "furnace" to 13, "smoker" to 13, "blast_furnace" to 13, "redstone_ore" to 9, "deepslate_redstone_ore" to 9, "redstone_torch" to 7, "redstone_wall_torch" to 7,
+            "redstone_lamp" to 15, "campfire" to 15, "soul_campfire" to 10,
+        ) + listOf("" to 15, "exposed_" to 12, "weathered_" to 8, "oxidized_" to 4).flatMap { (stage, light) -> listOf("${stage}copper_bulb" to light, "waxed_${stage}copper_bulb" to light) }
+        val COLORS = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
+        val CANDLES = setOf("candle") + COLORS.map { "${it}_candle" }
+        val CANDLE_CAKES = setOf("candle_cake") + COLORS.map { "${it}_candle_cake" }
+        val FACES = listOf("north", "east", "south", "west", "up", "down")
+        val SPAWNER = mapOf("inactive" to 0, "waiting_for_players" to 4, "active" to 8, "waiting_for_reward_ejection" to 8, "ejecting_reward" to 8, "cooldown" to 0)
+        val VAULT = mapOf("inactive" to 6, "active" to 12, "unlocking" to 12, "ejecting" to 12)
+
+        fun expected(block: String, values: Map<String, String>): Int {
+            val lit = values["lit"] == "true"
+            CONSTANT[block]?.let { return it }
+            LIT[block]?.let { return if (lit) it else 0 }
+            return when (block) {
+                in CANDLE_CAKES -> if (lit) 3 else 0
+                in CANDLES -> if (lit) 3 * values["candles"]!!.toInt() else 0
+                "sea_pickle" -> if (values["waterlogged"] == "true") 3 + 3 * values["pickles"]!!.toInt() else 0
+                "glow_lichen" -> if (FACES.any { values[it] == "true" }) 7 else 0
+                "light" -> values["level"]!!.toInt()
+                "respawn_anchor" -> values["charges"]!!.toInt() * 15 / 4
+                "cave_vines", "cave_vines_plant" -> if (values["berries"] == "true") 14 else 0
+                "trial_spawner" -> SPAWNER[values["trial_spawner_state"]]!!
+                "vault" -> VAULT[values["vault_state"]]!!
+                else -> 0
+            }
+        }
+    }
 }
