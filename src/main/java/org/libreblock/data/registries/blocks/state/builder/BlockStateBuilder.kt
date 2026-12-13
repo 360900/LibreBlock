@@ -18,6 +18,8 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.registries.blocks.base.BlockBases
 import org.libreblock.data.registries.blocks.light.*
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -99,8 +101,12 @@ class BlockStateBuilder(
             return properties
         }
 
-        private fun JsonObject.getLuminance(): Int {
-            return this["luminance"]?.toInt() ?: 0
+        /** The state's `luminance`, else the light emission of block/properties for its properties. */
+        private fun JsonObject.getLuminance(block: Block): Int {
+            this["luminance"]?.toInt()?.let { return it }
+            if (!IntegratedAssets.DEFAULT.loaded) return 0
+            val properties = this["properties"]?.toJsonObject()?.entries?.associate { (key, value) -> key to value.toString().lowercase() } ?: emptyMap()
+            return BlockBases[block.identifier]?.light?.get(properties) ?: 0
         }
 
         private fun JsonObject.getLightProperties(outlineShape: Shape?): LightProperties {
@@ -145,7 +151,7 @@ class BlockStateBuilder(
 
             return BlockStateBuilder(
                 properties = properties,
-                luminance = data.getLuminance(),
+                luminance = data.getLuminance(block),
                 collisionShape = collisionShape,
                 outlineShape = outlineShape,
                 lightProperties = lightProperties,
