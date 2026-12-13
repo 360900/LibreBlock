@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.DepthFunctions
 
 /** Entity translucent draws, such as the elder guardian particle (rendering/particles rule 126), blend with the translucent function of rendering/shaders-core; the energy swirl adds (rule 27). */
 class SkeletalInstanceSettingsTest {
@@ -65,6 +66,8 @@ class SkeletalInstanceSettingsTest {
         assertTrue(settings.blending)
         assertFalse(settings.faceCulling)
         assertTrue(settings.depthMask)
+        assertTrue(settings.depthTest)
+        assertEquals(DepthFunctions.GREATER_OR_EQUAL, settings.depth)
         assertEquals(BlendingFunctions.ONE, settings.sourceRGB)
         assertEquals(BlendingFunctions.ONE, settings.destinationRGB)
         assertEquals(BlendingFunctions.ZERO, settings.sourceAlpha)

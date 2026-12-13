@@ -96,7 +96,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
 
     /**
      * Submits a model; without an explicit [tint] it is the base model in white with the living [overlay] of behavior 13, an explicit tint
-     * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy (behavior 15, [layerOverlay]).
+     * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy (behavior 15, [layerOverlay]). A [swirl] draw is the energy swirl (emissive: callers pass full light).
      */
     fun submit(
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,

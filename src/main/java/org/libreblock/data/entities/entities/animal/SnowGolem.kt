@@ -35,7 +35,7 @@ class SnowGolem(session: PlaySession, entityType: EntityType, data: EntityData, 
 
     companion object : EntityFactory<SnowGolem> {
         override val identifier = minecraft("snow_golem")
-        private val FLAGS_DATA = EntityDataField("SNOW_GOLEM_FLAGS")
+        val FLAGS_DATA = EntityDataField("SNOW_GOLEM_FLAGS")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): SnowGolem {
             return SnowGolem(session, entityType, data, position, rotation)

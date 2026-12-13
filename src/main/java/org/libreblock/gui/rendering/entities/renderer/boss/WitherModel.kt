@@ -19,6 +19,7 @@ import org.libreblock.data.entities.entities.boss.wither.WitherBoss
 import org.libreblock.data.entities.entities.projectile.WitherSkull
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -108,12 +109,11 @@ class WitherRenderer(renderer: EntitiesRenderer, entity: WitherBoss) : LivingMod
         WitherModel.animate(pose, state.age, state.headYaw, state.headPitch)
         val invuln = WitherModel.invulnerableTicks(entity.invulnerableTime, state.partial)
         val model = if (WitherModel.isInvulnerableTexture(invuln)) INVULNERABLE else BASE
-        val light = state.light
-        submitBase(model.name, model.mesh, pose, base, light = light)
+        submitBase(model.name, model.mesh, pose, base)
         val maxHp = entity.attributes[MinecraftAttributes.MAX_HEALTH]
         if (maxHp > 0.0 && entity.health <= maxHp * 0.5) {
             val offset = WitherModel.armorUvOffset(state.age)
-            submit(ARMOR.name, ARMOR.mesh, pose, base, RGBColor(0x808080), translucent = true, light = light, swirl = swirl(ARMOR, offset[0], offset[1]))
+            submit(ARMOR.name, ARMOR.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(ARMOR, offset[0], offset[1]))
         }
     }
 
