@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.monster.EvokerFangs
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -48,6 +49,13 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
             this.delta = Duration.ZERO
         }
         super.update(delta)
+    }
+
+    /** A closed renderer gate hides the tag and has the name computed on the first frame it opens. */
+    override fun isVisible(): Boolean {
+        if (renderer.showsName) return super.isVisible()
+        delta = UPDATE_INTERVAL
+        return false
     }
 
     private fun updateName() {
@@ -85,6 +93,12 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         return customName
     }
 
+    /** other/gaps-13 4.6: the custom name visible flag alone shows the display name; the invisible flag is ignored. */
+    private fun EvokerFangs.getName(): ChatComponent? {
+        if (!isNameVisible && (customName == null || !isTargeted())) return null
+        return displayName
+    }
+
     private fun ItemFrame.getName(): ChatComponent? {
         if (!isTargeted()) return null
         val item = this.item ?: return null
@@ -106,6 +120,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         return when (renderer.entity) {
             is ItemFrame -> renderer.entity.getName()
             is ArmorStand -> renderer.entity.getName()
+            is EvokerFangs -> renderer.entity.getName()
             is Mob, is Avatar -> renderer.entity.unsafeCast<LivingEntity>().getMobName(invisible)
             is LivingEntity -> renderer.entity.getName(invisible)
             else -> renderer.entity.getName(invisible)

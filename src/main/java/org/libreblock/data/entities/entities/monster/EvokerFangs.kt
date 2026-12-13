@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class EvokerFangs(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
@@ -37,9 +38,21 @@ class EvokerFangs(session: PlaySession, entityType: EntityType, data: EntityData
     var attackStarted = false
         private set
 
-    /** Evoker fangs client tick (entity/client-entities 49c). */
+    /** Bite progress at the entity partial tick [partial] (other/gaps-13 2). */
+    fun bite(partial: Float) = bite(attackStarted, life, partial)
+
+    /** The name tag text: the custom name or the type name, with team formatting (other/gaps-13 4.6). */
+    val displayName: ChatComponent
+        get() {
+            val id = type.identifier
+            val name = customName ?: session.language.forceTranslate(type.translationKey ?: minecraft("entity.${id.namespace}.${id.path}"))
+            return team?.formatting?.decorate(name) ?: name
+        }
+
+    /** Evoker fangs client tick (entity/client-entities 49c), with the below-world discard (other/gaps-13 5). */
     override fun tick() {
         super.tick()
+        if (physics.position.y < session.world.dimension.minY - 64) return discard()
         if (!attackStarted) return
         if (--life != 14) return
         val position = physics.position
@@ -53,7 +66,7 @@ class EvokerFangs(session: PlaySession, entityType: EntityType, data: EntityData
         }
     }
 
-    /** Event 4 (entity/client-entities 52). */
+    /** Event 4 (entity/client-entities 52, other/gaps-13 1): a repeated event keeps the life counter. */
     fun startAttack() {
         attackStarted = true
         if (!isSilent) localSound(ATTACK, physics.position, 1.0f, 0.85f + 0.2f * random.nextFloat())
@@ -64,6 +77,13 @@ class EvokerFangs(session: PlaySession, entityType: EntityType, data: EntityData
         private val CRIT = minecraft("crit")
         private val ATTACK = minecraft("entity.evoker_fangs.attack")
         override val identifier = minecraft("evoker_fangs")
+
+        /** other/gaps-13 2: 0 before event 4, 1 at a life of 2 or less, else 1 − (life − 2 − [partial]) / 20 in single precision. */
+        fun bite(started: Boolean, life: Int, partial: Float): Float {
+            if (!started) return 0.0f
+            val remaining = life - 2
+            return if (remaining <= 0) 1.0f else 1.0f - (remaining - partial) / 20.0f
+        }
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): EvokerFangs {
             return EvokerFangs(session, entityType, data, position, rotation)

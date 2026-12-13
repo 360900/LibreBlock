@@ -44,12 +44,15 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
     /** Submits the models of this frame; [base] is the camera-relative entity position. */
     protected abstract fun submit(base: MMat4f)
 
+    /** Whether the invisible flag keeps [submit] from running. */
+    protected open val hidesInvisible: Boolean get() = true
+
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
         partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         age = entity.age + partial
         packedLight = light
-        if (!entity.isInvisible) submit(MMat4f(matrix))
+        if (!hidesInvisible || !entity.isInvisible) submit(MMat4f(matrix))
         opaque.commit()
         translucent.commit()
     }

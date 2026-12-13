@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** Behavior 84: the leash knot, drawn after scaling X and Y by −1. */
 class LeashKnotRenderer(renderer: EntitiesRenderer, entity: LeashFenceKnotEntity) : ModelEntityRenderer<LeashFenceKnotEntity>(renderer, entity) {
@@ -44,13 +45,20 @@ class LeashKnotRenderer(renderer: EntitiesRenderer, entity: LeashFenceKnotEntity
     }
 }
 
-/**
- * Behavior 84: evoker fangs. No spec defines the bite progress (entity/client-entities 49c only keeps the life counter),
- * so it stays 0 and the fangs, drawn only for a nonzero progress, draw nothing.
- */
+/** Behavior 84: evoker fangs, drawn with the name tag only for a nonzero bite progress of other/gaps-13 2, also when invisible (4). */
 class EvokerFangsRenderer(renderer: EntitiesRenderer, entity: EvokerFangs) : ModelEntityRenderer<EvokerFangs>(renderer, entity) {
     private val pose = ModelPose(MESH)
     var bite = 0.0f
+        private set
+
+    override val hidesInvisible get() = false
+    override val showsName get() = bite != 0.0f
+    override fun isHidden() = false
+
+    override fun updateRenderInfo(time: ValueTimeMark) {
+        super.updateRenderInfo(time)
+        bite = entity.bite(entity.renderInfo.partial)
+    }
 
     override fun submit(base: MMat4f) {
         if (bite == 0.0f) return

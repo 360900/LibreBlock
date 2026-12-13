@@ -67,6 +67,9 @@ abstract class EntityRenderer<E : Entity>(
     open val shadowRadius: Float get() = EntityShadows.radius(entity)
     open val shadowStrength: Float get() = 1.0f
 
+    /** A renderer gate on the name tag, checked every frame, such as the bite progress of evoker fangs (other/gaps-13 4.6). */
+    open val showsName: Boolean get() = true
+
     /** The renderer's render offset, added to the render position (rendering/entity-models, rendering/entity-flames 11). */
     open val renderOffset: Vec3f get() = Vec3f.EMPTY
 
