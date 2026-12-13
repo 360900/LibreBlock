@@ -42,7 +42,7 @@ class PackStackAssetsManager(
     var languages: Map<String, LanguageInfo> = PackLanguages.DEFAULT
         private set
 
-    override val loaded get() = vanilla.loaded
+    override val loaded get() = vanilla.loaded && stack.packs.isNotEmpty()
 
     override val image get() = vanilla.image
     override val properties get() = vanilla.properties

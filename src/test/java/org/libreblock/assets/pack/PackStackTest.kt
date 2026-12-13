@@ -42,6 +42,17 @@ class PackStackTest {
     private val stone = ResourceLocation("minecraft", "textures/block/stone.png")
 
     @Test
+    fun `a parent loads the pack stack even when vanilla is already loaded`() {
+        val directory = TestPacks.directory(root, mapOf("assets/minecraft/textures/block/stone.png" to "stone"))
+        val vanilla = DirectoryAssetsManager(directory).apply { load() }
+        val assets = PriorityAssetsManager(PackStackAssetsManager(vanilla, emptyList()))
+
+        assets.load()
+
+        assertEquals("stone", assets[stone].use { it.readBytes().decodeToString() })
+    }
+
+    @Test
     fun `filter hides lower files of covered paths`() {
         val vanilla = pack("vanilla", "minecraft/textures/block/stone.png", "minecraft/textures/item/x.png")
         val stack = PackStack(listOf(StackedPack(vanilla), StackedPack(pack("p", "minecraft/other.txt"), filter("minecraft", "textures/block/"))))
