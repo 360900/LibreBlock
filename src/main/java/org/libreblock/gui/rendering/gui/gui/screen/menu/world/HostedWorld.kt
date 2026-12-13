@@ -37,10 +37,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as
 object HostedWorld {
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "world-options-host").apply { isDaemon = true } }
 
-    /** Statement 32 steps 3 and 4. */
+    /** Statement 32 steps 1, 3 and 4. */
     fun apply(host: WorldHost, changes: Spec.Changes, scope: (Spec.Scope) -> Unit) {
         executor.execute {
             try {
+                changes.difficulty?.let(host::setDifficulty)
                 changes.allowCommands?.let(host::setAllowCommands)
                 changes.forcedGameMode?.let(host::setForcedGameMode)
                 changes.defaultGameMode?.let(host::setDefaultGameMode)

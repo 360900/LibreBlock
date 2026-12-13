@@ -225,12 +225,13 @@ class WorldOptionsScreen(
         sync()
     }
 
-    /** Spec ui/lan-host statement 32: the packets, then on a hosted world the host steps. */
+    /** Spec ui/lan-host statement 32: the packets, then on a hosted world the host steps; the host sets the difficulty (statement 10). */
     private fun send() {
-        for (packet in state.packets()) session.connection.send(packet)
+        val worldHost = worldHost?.takeIf { host != null }
+        for (packet in state.packets(difficulty = worldHost == null)) session.connection.send(packet)
         val host = host ?: return
-        val worldHost = worldHost ?: return
-        val changes = host.changes()
+        worldHost ?: return
+        val changes = host.changes().copy(difficulty = state.changedDifficulty)
         if (changes.any) HostedWorld.apply(worldHost, changes) { scope(worldHost, it) }
     }
 

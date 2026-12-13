@@ -112,9 +112,12 @@ object WorldOptionsSpec {
             apply = wantedDifficulty != initialDifficulty || wantedLock != initialLock
         }
 
-        /** Statement 10 step 3: difficulty before lock, the lock always as true. */
-        fun packets(): List<PlayC2SPacket> = listOfNotNull(
-            if (wantedDifficulty != initialDifficulty) DifficultyC2SP(wantedDifficulty) else null,
+        /** The wanted difficulty when it differs from the initial one. */
+        val changedDifficulty get() = wantedDifficulty.takeIf { it != initialDifficulty }
+
+        /** Statement 10 step 3: difficulty before lock, the lock always as true; without [difficulty] when a host takes it (spec ui/lan-host statement 10). */
+        fun packets(difficulty: Boolean = true): List<PlayC2SPacket> = listOfNotNull(
+            changedDifficulty?.takeIf { difficulty }?.let { DifficultyC2SP(it) },
             if (wantedLock != initialLock) LockDifficultyC2SP(true) else null,
         )
 

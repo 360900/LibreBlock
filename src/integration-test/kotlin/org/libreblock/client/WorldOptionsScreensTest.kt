@@ -469,6 +469,7 @@ class WorldOptionsScreensTest {
         val calls = CopyOnWriteArrayList<String>()
         val scopes = CopyOnWriteArrayList<HostOptionsSpec.Scope>()
         override val hostName = "Player"
+        override fun setDifficulty(difficulty: Difficulties) { calls += "difficulty ${difficulty.name.lowercase()}" }
         override fun setAllowCommands(allow: Boolean) { calls += "allow commands $allow" }
         override fun setForcedGameMode(forced: Boolean) { calls += "forced game mode $forced" }
         override fun setDefaultGameMode(mode: Gamemodes) { calls += "default ${mode.name.lowercase()}" }
@@ -618,6 +619,20 @@ class WorldOptionsScreensTest {
         await { host.scopes.isNotEmpty() }
         assertEquals(host.scopes.single(), HostOptionsSpec.Scope(true, null))
         assertEquals(host.calls, emptyList<String>())
+    }
+
+    /** Spec ui/lan-host statement 10: the host player changes the difficulty without operator level, so the host sets it instead of a packet the server would ignore. */
+    fun `hosted world options hand the difficulty to the host`() = run {
+        val host = FakeHost(allowCommands = false)
+        val screen = hosted(host, level = 0)
+        assertFalse(screen.difficulty.disabled)
+        sent()
+        press(screen.difficulty)
+        press(screen.apply)
+        await { host.calls.isNotEmpty() }
+        assertEquals(host.calls, listOf("difficulty hard"))
+        assertEquals(sent(), emptyList<String>())
+        assertTrue(top() is PauseMenu)
     }
 
     fun `hosted world options host notices`() = run {

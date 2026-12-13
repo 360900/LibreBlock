@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.c2s.play.difficulty.DifficultyC2SP
 import org.libreblock.protocol.packets.c2s.play.difficulty.LockDifficultyC2SP
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec as Spec
@@ -27,12 +28,12 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec a
 /** Test vectors of spec ui/world-options-remote part A. */
 class WorldOptionsSpecTest {
 
-    private fun sent(state: Spec.State) = state.packets().map {
-        when (it) {
-            is DifficultyC2SP -> "04 %02X".format(it.difficulty.ordinal)
-            is LockDifficultyC2SP -> "1D " + if (it.lock) "01" else "00"
-            else -> error("$it")
-        }
+    private fun sent(state: Spec.State) = state.packets().map { sent(it) }
+
+    private fun sent(packet: PlayC2SPacket) = when (packet) {
+        is DifficultyC2SP -> "04 %02X".format(packet.difficulty.ordinal)
+        is LockDifficultyC2SP -> "1D " + if (packet.lock) "01" else "00"
+        else -> error("$packet")
     }
 
     @Test
@@ -119,6 +120,21 @@ class WorldOptionsSpecTest {
         twice.toggleLock()
         twice.toggleLock()
         assertFalse(twice.apply)
+    }
+
+    /** Spec ui/lan-host statement 10: on a hosted world the host sets the difficulty, only the lock goes out as a packet. */
+    @Test
+    fun `hosted world leaves the difficulty to the host`() {
+        val both = Spec.State.of(Difficulties.NORMAL, false, false)
+        assertNull(both.changedDifficulty)
+        both.cycle(false)
+        both.toggleLock()
+        assertEquals(Difficulties.HARD, both.changedDifficulty)
+        assertEquals(listOf("1D 01"), both.packets(difficulty = false).map { sent(it) })
+        both.cycle(false)
+        both.cycle(false)
+        both.cycle(false)
+        assertNull(both.changedDifficulty)
     }
 
     @Test

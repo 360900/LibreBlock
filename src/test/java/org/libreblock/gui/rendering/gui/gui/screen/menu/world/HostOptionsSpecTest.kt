@@ -368,6 +368,8 @@ class HostOptionsSpecTest {
         difficulty.cycle(false)
         assertTrue(state.apply(difficulty))
         assertEquals(Host.Changes(), state.changes())
+        assertFalse(Host.Changes().any)
+        assertTrue(state.changes().copy(difficulty = difficulty.changedDifficulty).any)
         difficulty.cycle(true)
         assertFalse(state.apply(difficulty))
         difficulty.toggleLock()

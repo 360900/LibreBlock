@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.singleplayer.LanHost
 
 /** The host part of the world options screen on a hosted world (spec ui/lan-host statements 10 and 16 to 33). */
@@ -106,7 +107,7 @@ object HostOptionsSpec {
     /** Statement 33: unpublish (when [wasPublished]), then publish on [port] when not null. */
     data class Scope(val wasPublished: Boolean, val port: Int?)
 
-    /** Statement 32 step 3 values, each only when changed, and the step 4 scope change. */
+    /** Statement 32 step 1 handed to the host (statement 10), the step 3 values, each only when changed, and the step 4 scope change. */
     data class Changes(
         val allowCommands: Boolean? = null,
         val forcedGameMode: Boolean? = null,
@@ -114,8 +115,9 @@ object HostOptionsSpec {
         val personalGameMode: Gamemodes? = null,
         val commandAccess: Boolean? = null,
         val scope: Scope? = null,
+        val difficulty: Difficulties? = null,
     ) {
-        val any get() = allowCommands != null || forcedGameMode != null || defaultGameMode != null || personalGameMode != null || commandAccess != null || scope != null
+        val any get() = difficulty != null || allowCommands != null || forcedGameMode != null || defaultGameMode != null || personalGameMode != null || commandAccess != null || scope != null
     }
 
     /** Statement 30: [difficulty] differs, or the host part does; with a pending LAN scope the port box must be valid. */

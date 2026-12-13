@@ -20,6 +20,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
+import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -246,6 +247,8 @@ class SingleplayerManager(
         require(difficulty in LevelData.DIFFICULTIES) { "Invalid difficulty: $difficulty" }
         api(Setting.DIFFICULTY.setter) { it.set(Setting.DIFFICULTY, difficulty) } ?: console("difficulty $difficulty")
     }
+
+    override fun setDifficulty(difficulty: Difficulties) = difficulty(difficulty.name.lowercase())
 
     /** The world's game rules, or null without the management API (statement 51). */
     fun gameRules(): List<TypedGameRule>? = api("gamerules") { it.gameRules() }
