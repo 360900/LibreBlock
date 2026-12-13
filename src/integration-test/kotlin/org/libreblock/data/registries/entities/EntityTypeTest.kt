@@ -29,13 +29,16 @@ import org.libreblock.data.entities.entities.animal.Goat
 import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.Phantom
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Slime
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.registries.Motif
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.VanillaRegistries
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -316,6 +319,32 @@ class EntityTypeTest {
         frame.setObjectData(2)
         frame.snap(Vec3d(709.0, 125.0, 214.0), 0.0f, 0.0f)
         assertEquals(frame.physics.position, Vec3d(709.5, 125.5, 214.96875))
+    }
+
+    fun `painting variant and direction updates use the original anchor block`() {
+        val painting = build("painting", Painting::class.java)
+        painting.init()
+        painting.forceTeleport(Vec3d(0.0, -28.0, -4.0))
+        painting.setObjectData(2)
+        painting.onSpawn(0.0f)
+        painting.data[9] = Motif(minecraft("wide"), 3, 2)
+        painting.refreshDimensions()
+        val physics = painting.physics
+        assertEquals(physics.position, Vec3d(0.5, -27.0, -3.03125))
+        assertEquals(physics.oldPosition, physics.position)
+        assertEquals(physics.aabb!!.min, Vec3d(-1.0, -28.0, -3.0625))
+        assertEquals(physics.aabb!!.max, Vec3d(2.0, -26.0, -3.0))
+
+        painting.data[9] = Motif(minecraft("square"), 2, 2)
+        assertEquals(physics.position, Vec3d(0.0, -27.0, -3.03125))
+        painting.data[8] = Directions.WEST
+        assertEquals(physics.position, Vec3d(0.96875, -27.0, -3.0))
+        painting.snap(Vec3d(-0.25, 3.9, 7.0), 0.0f, 45.0f)
+        assertEquals(physics.position, Vec3d(-0.03125, 4.0, 8.0))
+        assertEquals(physics.rotation, EntityRotation(90.0f, 0.0f))
+        painting.data[9] = Motif(minecraft("small"), 1, 1)
+        assertEquals(physics.position, Vec3d(-0.03125, 3.5, 7.5))
+        assertEquals(physics.oldPosition, physics.position)
     }
 
     fun `shulker peek 127`() {

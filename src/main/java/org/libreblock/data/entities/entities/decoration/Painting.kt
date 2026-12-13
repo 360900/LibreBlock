@@ -21,10 +21,13 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.Motif
-import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 
@@ -46,18 +49,48 @@ class Painting(
     val motif: Motif?
         get() = fixedMotif ?: data.get<Motif?>(MOTIF_DATA, null) ?: session.registries.motif.getOrNull(0)
 
-    override val defaultAABB: AABB
-        get() {
-            val motif = motif
-            val width = (motif?.width ?: Motif.DEFAULT_SIZE) / 2.0
-            val height = (motif?.height ?: Motif.DEFAULT_SIZE) / 2.0
-            val thickness = 0.0625 / 2.0
-            return when (direction.axis) {
-                org.libreblock.data.Axes.X -> AABB(-thickness, -height, -width, thickness, height, width)
-                org.libreblock.data.Axes.Z -> AABB(-width, -height, -thickness, width, height, thickness)
-                org.libreblock.data.Axes.Y -> AABB(-width, -thickness, -width, width, thickness, width)
+    override var defaultAABB: AABB? = null
+        private set
+
+    /** An even width or height can put the centre in a different block from the anchor (entity/interpolation-tracking 33j, 34a). */
+    override fun createPhysics() = object : EntityPhysics<Painting>(this@Painting) {
+        private var anchor = position.blockPosition
+
+        init {
+            data.observe<Directions>(DIRECTION_DATA) {
+                setRotation(direction.inverted.index.y * 90.0f, 0.0f)
+                recalculate()
+            }
+            data.observe<Motif>(MOTIF_DATA) {
+                recalculate()
+                resetOldPosition()
+                if (renderInfo != null) renderInfo.snapPosition(position)
             }
         }
+
+        override fun forceTeleport(position: Vec3d) {
+            anchor = position.blockPosition
+            recalculate()
+        }
+
+        private fun recalculate() {
+            val variant = motif
+            val box = PerItemPredictions.hangingBox(anchor, direction, variant?.width ?: Motif.DEFAULT_SIZE, variant?.height ?: Motif.DEFAULT_SIZE)
+            val center = box.center
+            defaultAABB = AABB(box.min - center, box.max - center)
+            super.forceTeleport(center)
+        }
+    }
+
+    override fun refreshDimensions() = Unit
+
+    override fun onSpawn(headYaw: Float) {
+        physics.resetOld()
+        if (renderInfo != null) renderInfo.reset()
+        setHeadRotation(headYaw)
+    }
+
+    override fun snap(position: Vec3d, yaw: Float, pitch: Float) = super.snap(position, physics.rotation.yaw, physics.rotation.pitch)
 
     override fun setObjectData(data: Int) {
         val direction = Directions.VALUES[abs(data % 6)]
