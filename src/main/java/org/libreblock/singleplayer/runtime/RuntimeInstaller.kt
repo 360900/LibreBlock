@@ -17,6 +17,8 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.singleplayer.process.DownloadLock
+import org.libreblock.singleplayer.runtime.RuntimeTasks.async
+import org.libreblock.singleplayer.runtime.RuntimeTasks.await
 import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
@@ -53,12 +55,15 @@ class RuntimeInstaller(
     private val http: RuntimeHttp = RuntimeHttp(),
     private val unpacker: ServerUnpacker = BundledServerUnpacker,
 ) {
-    fun install(manifest: RuntimeManifest, progress: (String) -> Unit = {}): InstalledRuntime {
-        val server = install(manifest.server, "server", manifest.gameVersion, progress)
-        val libraries = manifest.fabric.libraries.map { InstalledLibrary(it.path, install(it.file, root / "runtimes" / LIBRARIES / it.path.substringBeforeLast('/'), progress)) }
-        val mods = manifest.mods.map { install(it.file, it.project, it.version, progress) }
-        val unpacked = unpack(server, manifest, progress)
-        return InstalledRuntime(manifest, server, unpacked, libraries, mods)
+    /** Checks or downloads every file at once; the server unpacks while the libraries and mods download. */
+    fun install(manifest: RuntimeManifest, report: (String) -> Unit = {}): InstalledRuntime {
+        val progress: (String) -> Unit = { synchronized(report) { report(it) } }
+        val server = async { install(manifest.server, "server", manifest.gameVersion, progress).let { it to unpack(it, manifest, progress) } }
+        val libraries = manifest.fabric.libraries.map { async { InstalledLibrary(it.path, install(it.file, root / "runtimes" / LIBRARIES / it.path.substringBeforeLast('/'), progress)) } }
+        val mods = manifest.mods.map { async { install(it.file, it.project, it.version, progress) } }
+        RuntimeTasks.settle(listOf(server) + libraries + mods)
+        val (jar, unpacked) = server.await()
+        return InstalledRuntime(manifest, jar, unpacked, libraries.map { it.await() }, mods.map { it.await() })
     }
 
     /** Unpacks the server once into the shared runtime folder; worlds hard-link its files. */

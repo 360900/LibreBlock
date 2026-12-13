@@ -13,6 +13,8 @@
 
 package org.libreblock.singleplayer.runtime
 
+import org.libreblock.singleplayer.runtime.RuntimeTasks.async
+import org.libreblock.singleplayer.runtime.RuntimeTasks.await
 import java.net.URI
 
 class RuntimeResolver(
@@ -24,19 +26,28 @@ class RuntimeResolver(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
 
+    /** The server, Fabric and mod sources are asked at once. */
     fun resolve(gameVersion: String): RuntimeManifest {
-        val version = GameServerSource.version(http.text(URI.create(versionManifest)), gameVersion)
-        val release = GameServerSource.release(http.text(URI.create(version.url), version.hash))
-        val loader = FabricSource.newestLoader(http.text(FabricSource.loaders(fabricMeta, gameVersion)))
-            ?: throw RuntimeDownloadException("Fabric Loader has no stable release for $gameVersion")
-        val fabric = FabricSource.profile(http.text(FabricSource.profile(fabricMeta, gameVersion, loader)), loader)
-        val (mods, missing) = mods(gameVersion, projects)
+        val release = async {
+            val version = GameServerSource.version(http.text(URI.create(versionManifest)), gameVersion)
+            GameServerSource.release(http.text(URI.create(version.url), version.hash))
+        }
+        val fabric = async {
+            val loader = FabricSource.newestLoader(http.text(FabricSource.loaders(fabricMeta, gameVersion)))
+                ?: throw RuntimeDownloadException("Fabric Loader has no stable release for $gameVersion")
+            FabricSource.profile(http.text(FabricSource.profile(fabricMeta, gameVersion, loader)), loader)
+        }
+        val resolved = async { mods(gameVersion, projects) }
+        RuntimeTasks.settle(listOf(release, fabric, resolved))
+        val server = release.await()
+        val profile = fabric.await()
+        val (mods, missing) = resolved.await()
 
         return RuntimeManifest(
             gameVersion = gameVersion,
-            java = release.java,
-            server = release.server,
-            fabric = fabric,
+            java = server.java,
+            server = server.server,
+            fabric = profile,
             mods = mods,
             missing = missing,
             checked = clock(),

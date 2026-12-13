@@ -127,6 +127,12 @@ object ServerFiles {
         }
     }
 
+    /** Gives [target] the modification time of [source]: the JVM maps a class archive only for class path jars of the size and time it was made with. */
+    fun time(source: Path, target: Path) {
+        val time = Files.getLastModifiedTime(source)
+        if (Files.getLastModifiedTime(target) != time) Files.setLastModifiedTime(target, time)
+    }
+
     private fun key(line: String): String? {
         val trimmed = line.trimStart()
         if (trimmed.isEmpty() || trimmed[0] == '#' || trimmed[0] == '!') return null

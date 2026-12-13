@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.runtime
 import de.bixilon.kutil.file.PathUtil.div
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.singleplayer.process.ServerHandle
+import org.libreblock.singleplayer.server.ClassArchive
 import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.singleplayer.server.ServerMemory
@@ -80,7 +81,10 @@ class FabricRuntime(
         return runtime
     }
 
-    override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = FabricServer(directory, config, runtime, ServerMemory.heap())
+    override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle {
+        val memory = ServerMemory.heap()
+        return FabricServer(directory, config, runtime, memory, ClassArchive.of(runtime, FabricServer.options(runtime, memory)))
+    }
 
     private companion object {
         const val DAY = 24L * 60 * 60 * 1000

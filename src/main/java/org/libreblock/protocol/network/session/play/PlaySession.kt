@@ -109,6 +109,7 @@ class PlaySession(
     override val version: Version,
     val profiles: SelectedProfiles = SelectedProfiles(),
     val cookies: CookieStorage = CookieStorage(),
+    private val preload: SessionPreload? = null,
 ) : Session() {
     val sessionId = KUtil.secureRandomUUID()
     val settingsManager = ClientSettingsManager(this)
@@ -284,16 +285,18 @@ class PlaySession(
             state = PlaySessionStates.WAITING_MODS
             DefaultModPhases.BOOT.await()
             if (closed) {
+                this.preload?.close()
                 establish(latch)
                 return
             }
+            val preload = this.preload?.takeIf { it.version == version && it.profiles === profiles } ?: run { this.preload?.close(); null }
 
             state = PlaySessionStates.LOADING_ASSETS
             var error: Throwable? = null
             val worker = UnconditionalWorker(errorHandler = { exception -> if (error == null) error = exception })
             worker += {
                 events.fire(RegistriesLoadEvent(this, registries, RegistriesLoadEvent.States.PRE))
-                registries.parent = version.load(profiles.resources, latch.child(0))
+                registries.parent = preload?.registries() ?: version.load(profiles.resources, latch.child(0))
                 registries.fluid.updateWaterLava()
                 events.fire(RegistriesLoadEvent(this, registries, RegistriesLoadEvent.States.POST))
                 this::legacyTags.forceSet(FallbackTags.map(registries))
@@ -301,8 +304,9 @@ class PlaySession(
 
             worker += {
                 Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Downloading and verifying assets. This might take a while..." }
-                assets = AssetsLoader.create(profiles.resources, version)
-                assets.load(latch)
+                val preloaded = preload?.assets()
+                assets = preloaded ?: AssetsLoader.create(profiles.resources, version)
+                if (preloaded == null) assets.load(latch)
                 Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "Assets verified!" }
             }
 

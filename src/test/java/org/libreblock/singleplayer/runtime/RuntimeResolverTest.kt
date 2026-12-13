@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
@@ -79,6 +81,20 @@ class RuntimeResolverTest {
         val query = server.requests.first { it.path == "/modrinth/project/lithium/version" }.query
         assertTrue("loaders=[\"fabric\"]" in query && "game_versions=[\"26.4\"]" in query, query)
         assertEquals(0, server.requests("/maven/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar"))
+    }
+
+    @Test
+    fun `asks the server, fabric and mod sources at once`() {
+        val asked = CountDownLatch(2)
+        val manifest = server.routes["/mc/game/version_manifest_v2.json"]!!
+        val loaders = server.routes["/v2/versions/loader/26.4"]!!
+        val lithium = server.routes["/modrinth/project/lithium/version"]!!
+        server.routes["/v2/versions/loader/26.4"] = { asked.countDown(); loaders() }
+        server.routes["/modrinth/project/lithium/version"] = { asked.countDown(); lithium() }
+        server.routes["/mc/game/version_manifest_v2.json"] = { assertTrue(asked.await(10, TimeUnit.SECONDS)); manifest() }
+
+        assertEquals("0.20.1", resolver().resolve("26.4").fabric.loader)
+        assertEquals(1, server.requests("/mc/game/version_manifest_v2.json"))
     }
 
     @Test

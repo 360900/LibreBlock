@@ -63,5 +63,9 @@ class FabricLaunchTest {
             ),
             FabricServer.command(runtime, config, 2048, Path.of("java")),
         )
+        val archive = ClassArchive(Path.of("cds"), "key")
+        val command = FabricServer.command(runtime, config, 2048, Path.of("java"), archive)
+        assertEquals(listOf("java", "-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions") + archive.options() + "-Dfabric.gameJarPath=.fabric/server/26.4-server.jar", command.take(5))
+        assertEquals(listOf("-Xmx2048M", "-XX:+UnlockDiagnosticVMOptions"), FabricServer.options(runtime, 2048))
     }
 }

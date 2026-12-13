@@ -40,7 +40,8 @@ class FabricServer(
     val config: ServerConfig,
     val runtime: InstalledRuntime,
     memory: Int = ServerMemory.heap(0),
-    command: List<String> = command(runtime, config, memory),
+    private val archive: ClassArchive? = null,
+    command: List<String> = command(runtime, config, memory, archive = archive),
     readyTimeout: Duration = 5.minutes,
 ) : ServerHandle {
     private val process = ServerProcess(NAME, directory, command, readyTimeout = readyTimeout, onLine = ::line)
@@ -81,8 +82,12 @@ class FabricServer(
         val libraries = directory.resolve(RuntimeInstaller.LIBRARIES)
         ServerFiles.linkTree(runtime.unpacked.resolve(RuntimeInstaller.LIBRARIES), libraries)
         ServerFiles.linkTree(runtime.unpacked.resolve(VERSIONS), directory.resolve(VERSIONS))
-        for (library in runtime.libraries) ServerFiles.link(library.file, libraries.resolve(library.path))
+        for (library in runtime.libraries) {
+            ServerFiles.link(library.file, libraries.resolve(library.path))
+            ServerFiles.time(library.file, libraries.resolve(library.path))
+        }
         ServerFiles.link(runtime.server, directory.resolve(gameJar(runtime)))
+        archive?.prepare()
     }
 
     /** Starts the server; ready at `server/started` through the management API, or at the console's ready line without it (statements 7 and 8). */
@@ -162,11 +167,13 @@ class FabricServer(
         }
         process.stop(if (requested) null else ServerProcess.STOP, graceful, terminate, force)
         management?.let { ignoreAll { it.close() } }
+        archive?.let { ignoreAll { it.commit(process.exitCode) } }
     }
 
     override fun close() {
         management?.let { ignoreAll { it.close() } }
         process.close()
+        archive?.let { ignoreAll { it.commit(process.exitCode) } }
     }
 
     companion object {
@@ -191,15 +198,18 @@ class FabricServer(
 
         fun upgrade(progress: Double): String = "${(progress * 100).toInt().coerceIn(0, 100)}%"
 
-        fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java()): List<String> = buildList {
+        fun command(runtime: InstalledRuntime, config: ServerConfig, memory: Int, java: Path = java(), archive: ClassArchive? = null): List<String> = buildList {
             add(java.toString())
-            add("-Xmx${memory}M")
-            addAll(runtime.manifest.fabric.jvm)
+            addAll(options(runtime, memory))
+            archive?.let { addAll(it.options()) }
             add("-Dfabric.gameJarPath=${gameJar(runtime)}")
             add("-cp")
             add(runtime.libraries.joinToString(File.pathSeparator) { "${RuntimeInstaller.LIBRARIES}/${it.path}" })
             add(runtime.manifest.fabric.mainClass)
             addAll(config.arguments())
         }
+
+        /** The JVM options before the class path, without the class archive's. */
+        fun options(runtime: InstalledRuntime, memory: Int) = listOf("-Xmx${memory}M") + runtime.manifest.fabric.jvm
     }
 }

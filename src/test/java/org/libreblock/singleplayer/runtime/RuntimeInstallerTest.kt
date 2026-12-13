@@ -20,6 +20,8 @@ import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -106,6 +108,19 @@ class RuntimeInstallerTest {
         assertFalse(Files.exists(runtime.libraries[0].file.resolveSibling("asm-9.10.1.jar.sha256")))
         assertEquals(RuntimeInstaller.digest(runtime.libraries[1].file, org.libreblock.assets.util.HashTypes.SHA256), Files.readString(runtime.libraries[1].file.resolveSibling("fabric-loader-0.20.1.jar.sha256")))
         assertNoPartialDownloads()
+    }
+
+    @Test
+    fun `downloads the server, the libraries and the mods at once`() {
+        serveAll()
+        val mods = CountDownLatch(1)
+        server.routes["/lithium.jar"] = { mods.countDown(); FixtureServer.Response(200, mod) }
+        server.routes["/server.jar"] = { assertTrue(mods.await(10, TimeUnit.SECONDS)); FixtureServer.Response(200, serverJar) }
+
+        val runtime = installer().install(manifest())
+
+        assertContentEquals(serverJar, Files.readAllBytes(runtime.server))
+        assertEquals(1, server.requests("/server.jar"))
     }
 
     @Test

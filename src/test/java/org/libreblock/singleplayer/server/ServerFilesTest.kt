@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.util.json.Jackson
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -285,5 +286,17 @@ class ServerFilesTest {
 
         assertEquals("new", Files.readString(target))
         assertFalse(Files.exists(target.resolveSibling("26.4-server.jar.part")))
+    }
+
+    @Test
+    fun `a class path jar with the runtime's content keeps the runtime's time`() {
+        val source = Files.writeString(root.resolve("asm.jar"), "asm")
+        val target = Files.writeString(Files.createDirectories(root.resolve("libraries")).resolve("asm.jar"), "asm")
+        Files.setLastModifiedTime(source, FileTime.fromMillis(1_700_000_000_000))
+
+        ServerFiles.link(source, target)
+        ServerFiles.time(source, target)
+
+        assertEquals(Files.getLastModifiedTime(source), Files.getLastModifiedTime(target))
     }
 }

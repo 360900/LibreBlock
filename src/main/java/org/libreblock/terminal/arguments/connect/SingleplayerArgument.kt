@@ -15,10 +15,12 @@ package org.libreblock.terminal.arguments.connect
 
 import com.github.ajalt.clikt.parameters.groups.OptionGroup
 import com.github.ajalt.clikt.parameters.options.option
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
@@ -49,9 +51,13 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
         Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Starting singleplayer world \"${world.name}\" ($id)..." }
 
         val manager = SingleplayerManager(store)
+        val profiles = SelectedProfiles()
+        val preload = SessionPreload(profiles, Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")).start()
         val endpoint = try {
             manager.start(world, account)
-        } catch (failure: SingleplayerException) {
+        } catch (failure: Throwable) {
+            preload.close()
+            if (failure !is SingleplayerException) throw failure
             Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) {
                 buildString {
                     append(failure.message)
@@ -65,9 +71,12 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
             PlaySession(
                 connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
                 account = account,
-                version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded"),
+                version = preload.version,
+                profiles = profiles,
+                preload = preload,
             )
         } catch (failure: Throwable) {
+            preload.close()
             manager.stop()
             throw failure
         }

@@ -20,6 +20,7 @@ import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class FixtureServer : AutoCloseable {
     val routes = ConcurrentHashMap<String, () -> Response>()
@@ -39,6 +40,7 @@ class FixtureServer : AutoCloseable {
                 exchange.close()
             }
         }
+        executor = Executors.newCachedThreadPool { Thread(it, "fixture-server").apply { isDaemon = true } }
         start()
     }
     val base get() = "http://127.0.0.1:${http.address.port}"

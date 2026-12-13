@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScr
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerCrashException
@@ -87,25 +88,32 @@ class StartingWorldScreen(
     }
 
     private fun start() {
+        var preload: SessionPreload? = null
         try {
             val account = this.account ?: guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
+            val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
+            val profiles = guiRenderer.environment.profiles
+            val loading = SessionPreload(profiles, version).start()
+            preload = loading
             val endpoint = launch?.invoke(account) ?: manager.start(world, account)
             if (cancelled) {
+                loading.close()
                 manager.stop()
                 return
             }
-            val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
             val session = PlaySession(
                 connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
                 account = account,
                 version = version,
-                profiles = guiRenderer.environment.profiles,
+                profiles = profiles,
+                preload = loading,
             )
             manager.attach(session)
             SingleplayerSessions.attach(session, manager)
             session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
             context.queue += {
                 if (cancelled) {
+                    loading.close()
                     manager.stopAsync()
                 } else {
                     try {
@@ -113,12 +121,14 @@ class StartingWorldScreen(
                         joined(session)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
+                        loading.close()
                         manager.stopAsync()
                         showError(failure)
                     }
                 }
             }
         } catch (failure: Throwable) {
+            preload?.close()
             if (!cancelled) context.queue += { showError(failure) }
         }
     }
