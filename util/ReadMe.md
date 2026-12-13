@@ -53,11 +53,13 @@ To publish, create the GitHub release `sounds-1` and upload the zip as `libreblo
 
 Builds the default resource pack from our own files in `pack/assets/minecraft`, Pixel Perfection Legacy and the Pixel Perfection Fidelity files listed in `util/pack/fidelity.txt`: `python3 util/pack/generate_pack.py [<pixel perfection> <fidelity>] [--output <zip>]`.
 
-Without paths it downloads and verifies the pinned zips into `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Existing zips can be passed instead. Our files override both packs; Fidelity replaces Pixel Perfection only for the listed paths. `util/pack/exclude.txt` lists the Pixel Perfection paths to drop, among them everything showing the game's or the studio's name, logo or text (title logos, panorama, splashes, credits); `util/pack/vanilla_overlap.txt` lists the paths whose images copy or closely follow the game's own textures; they are dropped from Pixel Perfection, Fidelity and the derived textures together with their `.mcmeta`, so the client takes them from the game's assets until we draw our own (then remove the path from the list). `Thumbs.db`, `desktop.ini`, `.lnk` and `.xcf` files are dropped too. The zip contains the merged `assets/minecraft` tree, `pack.mcmeta` for the current pack format, `pack.png`, `CREDITS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/pack/libreblock-pack-1.zip`; the command prints its size and sha256.
+Without paths the generator downloads and verifies both pinned zips in `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Our files override both packs. `util/pack/exclude.txt` drops unwanted Legacy files, including branding. `util/pack/vanilla_overlap.txt` blocks stock textures and their metadata from either source and from derived assets. `restore_alternates` fills specific gaps with artwork verified against XSSheep's Pixel Perfection V3.6.
+
+The default output is `build/pack/libreblock-pack-1.zip`. Entries are sorted with fixed timestamps and permissions. The zip includes `pack.mcmeta`, `pack.png`, per-file credits and license texts.
 
 Test with `python3 util/pack/test_generate.py`.
 
-Before each release, `python3 util/pack/check_vanilla.py <client.jar> <pack.zip> [--threshold 0.2] [--tolerance 0]` lists the pack files whose bytes equal any file in the game's jar and the PNGs at the same path whose visible pixels are at least 20 percent identical to the game's after scaling to the same size; it exits with 1 if it finds any. Test with `python3 util/pack/test_check_vanilla.py`.
+Before release, run `python3 util/pack/check_vanilla.py <client.jar> <pack.zip> [--threshold 0.2] [--tolerance 0]`. It reports identical files and identical visible PNGs under any name. At matching paths it also checks for at least 20 percent visible pixel overlap after scaling. Any match returns exit code 1.
 
 To publish, create the GitHub release `pack-1` and upload the zip as `libreblock-pack-1.zip`, then update `URL`, `SIZE` and `SHA512` in `src/main/java/org/libreblock/assets/resource/DefaultResourcePack.kt`.
 

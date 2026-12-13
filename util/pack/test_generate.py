@@ -128,18 +128,31 @@ class GeneratePackTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack.merge({}, pp, fid, set(), {"models/missing.json"})
 
-    def test_classic_paintings_use_only_credited_alternates(self):
-        entries = {f"{pack.OLD_PAINTINGS}{name}.png": b"classic" for name in pack.CLASSIC_PAINTINGS}
+    def test_legacy_aliases_of_excluded_textures_stay_out(self):
+        names = ["textures/block/trip_wire.png", "textures/trims/color_palettes/trim_palette.png"]
+        with archive({pack.PREFIX + name: b"copy" for name in names}) as pp, archive({}) as fid:
+            self.assertEqual(pack.merge({}, pp, fid, pack.read_list(pack.EXCLUDE), set()), {})
+
+    def test_verified_alternates_are_source_specific(self):
+        entries = {f"{pack.OLD_PAINTINGS}{name}.png": b"classic" for name in pack.LEGACY_PAINTINGS}
         entries[f"{pack.OLD_PAINTINGS}back.png"] = b"other"
         entries["assets/minecraft/textures/painting/alban.png"] = b"overlap"
-        own = {"textures/painting/aztec.png": b"own"}
-        with archive(entries) as pp, archive({}) as fid:
+        entries["assets/minecraft/textures/painting/pool.png"] = b"overlap"
+        entries["assets/minecraft/textures/block/cake_top.png"] = b"overlap"
+        fidelity = {f"{pack.PREFIX}textures/{name}.png": b"alternate" for name in pack.FIDELITY_ALTERNATES}
+        fidelity["assets/minecraft/textures/painting/sea.png"] = b"duplicate"
+        own = {"textures/painting/aztec.png": b"own", "textures/painting/orb.png": b"own"}
+        with archive(entries) as pp, archive(fidelity) as fid:
             merged = pack.merge(own, pp, fid, set(), set())
-            pack.restore_classic_paintings(merged, pp)
+            pack.restore_alternates(merged, pp, fid)
         self.assertEqual(merged, {
             "textures/painting/aztec.png": (b"own", "own"),
+            "textures/painting/orb.png": (b"own", "own"),
             **{f"textures/painting/{name}.png": (b"classic", "pp")
-               for name in pack.CLASSIC_PAINTINGS if name != "aztec"},
+               for name in pack.LEGACY_PAINTINGS if name != "aztec"},
+            **{f"textures/painting/{name}.png": (b"alternate", "fidelity")
+               for name in ("donkey_kong", "pointer", "pool", "skeleton", "sunset")},
+            "textures/block/cake_top.png": (b"alternate", "fidelity"),
         })
 
     def test_legacy_models_keep_valid_variants_and_map_tints(self):

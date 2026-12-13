@@ -56,6 +56,17 @@ class CheckVanillaTest(unittest.TestCase):
         self.assertEqual(identical, [(PATH, "assets/minecraft/textures/item/b.png")])
         self.assertEqual(pixels, [])
 
+    def test_renamed_png_matches_despite_different_transparent_rgb(self):
+        game = png((8, 8), lambda x, y: pattern(x, y) if x else None)
+        copy = png((8, 8), lambda x, y: pattern(x, y) if x else (50, 5, 15, 0))
+        self.assertNotEqual(game, copy)
+        self.assertEqual(check.check({PATH: game}, {"old.png": copy}), ([("old.png", PATH)], []))
+
+    def test_renamed_png_must_have_the_same_dimensions_and_visible_content(self):
+        game = {PATH: png((8, 8), lambda x, y: (4, 1, 9, 255)), "empty.png": png((2, 2), lambda x, y: None)}
+        pack = {"strip.png": png((4, 16), lambda x, y: (4, 1, 9, 255)), "blank.png": png((2, 2), lambda x, y: (1, 0, 0, 0))}
+        self.assertEqual(check.check(game, pack), ([], []))
+
     def test_scaled_copy_is_found(self):
         game = png((8, 8), pattern)
         scaled = png((16, 16), lambda x, y: pattern(x // 2, y // 2))
@@ -86,7 +97,7 @@ class CheckVanillaTest(unittest.TestCase):
         strip = png((4, 12), lambda x, y: pattern(x, y) if y < 4 else other(x, y))
         self.assertEqual(check.overlap(strip, game), 1.0)
 
-    def test_different_paths_and_other_files_are_not_compared(self):
+    def test_different_paths_require_exact_image_matches(self):
         game = {PATH: png((8, 8), pattern)}
         pack = {"assets/minecraft/textures/block/c.png": png((8, 8), lambda x, y: (*pattern(x, y)[:3], 254)), "assets/minecraft/a.txt": b"text"}
         self.assertEqual(check.check(game, pack), ([], []))

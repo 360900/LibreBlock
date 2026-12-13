@@ -14,10 +14,9 @@
 
 Usage: python3 util/pack/check_vanilla.py CLIENT_JAR PACK_ZIP [--threshold 0.2] [--tolerance 0]
 
-Prints `identical PACK_PATH GAME_PATH` for pack files whose bytes equal any game
-file and `pixels PACK_PATH RATIO` for PNGs at the same path whose visible pixels
-are at least THRESHOLD identical once scaled to the game image's size. Exits
-with 1 if anything was found.
+Prints `identical PACK_PATH GAME_PATH` for matching bytes or identical visible
+PNG images at any path. `pixels PACK_PATH RATIO` reports same-path PNGs with at
+least THRESHOLD matching visible pixels after scaling. Exits 1 on any match.
 """
 import argparse
 import hashlib
@@ -59,13 +58,29 @@ def overlap(pack, game, tolerance=0):
     return same / visible if visible else 0.0
 
 
+def fingerprints(name, data):
+    yield hashlib.sha256(data).digest()
+    if not name.endswith(".png"):
+        return
+    try:
+        image = rgba(data)
+    except (OSError, ValueError):
+        return
+    alpha = image.getchannel("A")
+    if not alpha.getbbox():
+        return
+    image.paste((0, 0, 0, 0), mask=alpha.point(lambda a: 0 if a else 255))
+    yield image.size, hashlib.sha256(image.tobytes()).digest()
+
+
 def check(game, pack, threshold=0.2, tolerance=0):
     hashes = {}
     for name, data in sorted(game.items()):
-        hashes.setdefault(hashlib.sha256(data).digest(), name)
+        for key in fingerprints(name, data):
+            hashes.setdefault(key, name)
     identical, pixels = [], []
     for name, data in sorted(pack.items()):
-        match = hashes.get(hashlib.sha256(data).digest())
+        match = next((hashes[key] for key in fingerprints(name, data) if key in hashes), None)
         if match is not None:
             identical.append((name, match))
         elif name.endswith(".png") and name in game:

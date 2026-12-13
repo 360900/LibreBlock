@@ -97,6 +97,8 @@ textures/block/brown_bed_foot_west.png
 textures/block/brown_bed_head_east.png
 textures/block/brown_bed_head_up.png
 textures/block/brown_bed_head_west.png
+textures/block/cake_inner.png
+textures/block/cake_side.png
 textures/block/calcite_pillar_side.png
 textures/block/calcite_pillar_top.png
 textures/block/campfire_fire.png.mcmeta
