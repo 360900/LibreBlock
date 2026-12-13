@@ -26,7 +26,7 @@ class SnowGolem(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val leashOffset: Vec3d get() = leashOffset(0.75f * eyeHeight, 0.4f * dimensions.x)
 
     private fun getSnowGolemFlags(bitMask: Int): Boolean {
-        return data.getBitMask(FLAGS_DATA, bitMask, 0x00)
+        return data.getBitMask(FLAGS_DATA, bitMask, 0x10)
     }
 
     @get:SynchronizedEntityData

@@ -193,6 +193,12 @@ class LocalPlayerEntity(
         tickHands()
     }
 
+    /** The head turns with the view; body turning then keeps it within the max head yaw (entity/client-entities 26, item/client-behavior 9). */
+    override fun movementStep() {
+        super.movementStep()
+        setHeadRotation(physics.rotation.yaw)
+    }
+
     private fun tickHands() {
         if (session.camera.entity === this) hands.tickSway(physics.rotation.pitch, physics.rotation.yaw)
         val vehicle = attachment.vehicle

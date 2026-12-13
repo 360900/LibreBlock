@@ -541,6 +541,7 @@ class EntityInteractionsIT {
         val golem: Entity = setup.spawn("snow_golem", 11)
         golem.set("SNOW_GOLEM_FLAGS", 0.toByte())
         assertEquals(setup.interact(golem), Results.PASS)
+        assertEquals(setup.interact(setup.spawn("snow_golem", 13)), Results.SUCCESS)
         val bogged: Entity = setup.spawn("bogged", 12)
         bogged.set("BOGGED_SHEARED", true)
         assertEquals(setup.interact(bogged), Results.PASS)

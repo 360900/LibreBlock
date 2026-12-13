@@ -24,6 +24,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
+import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
@@ -45,5 +46,14 @@ class RotatingTest {
         }
         player.assertPosition(-9.210239419081203, 1.0, 13.325758312052058)
         player.assertVelocity(-0.0993232653281206, -0.0784000015258789, -0.06331786181075592)
+    }
+
+    fun `head follows the view yaw`() {
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(6.0, 1.0, 6.0))
+        player.forceRotate(EntityRotation(120.0f, 0.0f))
+        player.tick()
+        assertEquals(player.physics.headYaw, 120.0f)
+        assertEquals(player.bodyYaw, 70.0f)
     }
 }
