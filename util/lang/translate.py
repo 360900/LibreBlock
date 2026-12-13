@@ -4,7 +4,7 @@
 Usage: python3 util/lang/translate.py [--out DIR] [--models M1,M2] [--jobs N] [--chunk N] [--rephrase FILE] [LOCALE...]
 
 Resumable: keys already in DIR/<locale>.json (default ~/.cache/libreblock/lang) are kept. Without locales it translates every locale in locales.json.
---rephrase takes {locale: [keys]} and retranslates those keys with independent wording.
+--rephrase takes {locale: [keys]} and retranslates those keys with independent wording, away from their current one.
 """
 import argparse
 import os
@@ -44,18 +44,21 @@ def glossary(chunk, done, en):
     return {en[k]: done[k] for k in done if k.startswith(NAMES) and len(en[k]) > 2 and en[k].lower() in words}
 
 
-def agent(model, description, chunk, terms, rephrase=False):
+def agent(model, description, chunk, terms, avoid=None):
     with tempfile.TemporaryDirectory(prefix="libreblock-lang-") as work:
         work = Path(work)
         (work / "chunk.json").write_text(json.dumps(chunk, ensure_ascii=False, indent=1))
         (work / "glossary.json").write_text(json.dumps(terms, ensure_ascii=False, indent=1))
+        if avoid:
+            (work / "avoid.json").write_text(json.dumps(avoid, ensure_ascii=False, indent=1))
         prompt = (
             f"Translate user-interface text of LibreBlock, a free open-source block-building sandbox game, into {description}.\n"
             "chunk.json in the current directory maps keys to English strings. glossary.json maps English game terms to the translations already chosen for them: use those consistently.\n"
             "Write out.json in the current directory: a JSON object with exactly the same keys, each value translated.\n"
             "Rules: keep placeholders (%s, %1$s, %2$s, %d, %%) exactly and keep every \\n line break; translate naturally and concisely, as an experienced native-speaking game localizer, so text fits buttons and tooltips; "
             "leave a word in English only where speakers of the language normally do; use the key names as context for what each string is.\n"
-            + ("These strings need fresh, independent wording: phrase each one in your own words instead of reproducing a translation you may have seen before, keeping the meaning and tone.\n" if rephrase else "")
+            + ("These strings need fresh, independent wording: phrase each one in your own words instead of reproducing a translation you may have seen before, keeping the meaning and tone.\n" if avoid is not None else "")
+            + ("avoid.json holds wordings to move away from: use different sentence structure and word choices for those keys.\n" if avoid else "")
             + "Work only in this directory and read no other files. Stop only processes you started yourself."
         )
         try:
@@ -72,15 +75,15 @@ def translate(locale, args, en):
     if locale == "en_ud":
         done = {k: upside_down(v) for k, v in en.items()}
     redo = set(args.rephrase.get(locale, ()))
-    for k in redo:
-        done.pop(k, None)
+    old = {k: done.pop(k) for k in redo if k in done}
     keys = sorted((k for k in en if k not in done and not k.startswith("language.")), key=lambda k: not k.startswith(NAMES))
     models = args.models
     for attempt in range(4):
         chunks = [keys[i:i + args.chunk] for i in range(0, len(keys), args.chunk)]
         for i, chunk_keys in enumerate(chunks):
             chunk = {k: en[k] for k in chunk_keys}
-            result = agent(models[(i + attempt) % len(models)], description, chunk, glossary(chunk, done, en), bool(redo))
+            avoid = {k: old[k] for k in chunk_keys if k in old} if redo else None
+            result = agent(models[(i + attempt) % len(models)], description, chunk, glossary(chunk, done, en), avoid)
             done.update({k: result[k] for k in chunk_keys if k in result and valid(en[k], result[k])})
             save(path, done, en, locale, name, region)
         keys = [k for k in keys if k not in done]

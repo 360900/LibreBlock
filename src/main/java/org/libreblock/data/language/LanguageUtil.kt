@@ -75,10 +75,9 @@ object LanguageUtil {
         if (stack != null) {
             for ((code, info) in stack.languages) languages[code] = LanguageInfo(info.name, info.region, info.bidirectional)
         } else for (pack in packs().asReversed()) {
-            val section = pack.properties?.language ?: pack.getOrNull(PACK_META)?.readJsonObject()?.get("language") ?: continue
             val parsed = try {
-                parseLanguages(section)
-            } catch (error: IllegalArgumentException) {
+                parseLanguages(pack.properties?.language ?: pack.getOrNull(PACK_META)?.readJsonObject()?.get("language") ?: continue)
+            } catch (error: Exception) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid language metadata in $pack: ${error.message}" }
                 continue
             }

@@ -88,7 +88,25 @@ class BrandingTest {
         }
     }
 
+    @Test
+    fun `no bundled language names a vanilla brand`() {
+        val files = IntegratedAssets.DEFAULTS.list("lang").filter { it.path.endsWith(".json") }
+        assertTrue(minecraft("lang/de_de.json") in files && minecraft("lang/en_ud.json") in files && libreblock("lang/en_us.json") in files, files.toString())
+        for (file in files) {
+            for ((key, value) in IntegratedAssets.DEFAULTS[file].readJsonObject()) {
+                val text = if (file.path == "lang/en_ud.json") value.toString().unflip() else value.toString()
+                assertFalse(BRANDS.containsMatchIn(text), "$file: $key=$value")
+            }
+        }
+    }
+
     companion object {
+        private val BRANDS = Regex("minecraft|mojang|microsoft|xbox|майнкрафт|моджанг|майкрософт|マインクラフト|マイクラ|モヤン|マイクロソフト|我的世界|微软|微軟|마인크래프트|모장|마이크로소프트|ماينكرافت|ماینکرفت|موجانغ|موجانگ|مايكروسوفت|مایکروسافت|מיינקראפט|מיקרוסופט", RegexOption.IGNORE_CASE)
+        private val FLIPPED = "ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z".zip("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ").toMap()
+
+        /** Undoes util/lang/translate.py's upside_down for letters */
+        private fun String.unflip() = reversed().map { FLIPPED[it] ?: it }.joinToString("")
+
         @JvmStatic
         @BeforeAll
         fun loadAssets() {

@@ -75,4 +75,6 @@ Redraws the armor trims with their own key palette (`palettes/libreblock_trim_ke
 
 ## Translations
 
-`python3 util/lang/translate.py [LOCALE...]` translates the integrated English text into every locale in `util/lang/locales.json` (or the ones given) with opencode agents, into `$XDG_CACHE_HOME/libreblock/lang` (default `~/.cache/libreblock/lang`). It resumes where it stopped, translates game names first and reuses them as a glossary, and only keeps strings whose placeholders and line breaks match the English. `--rephrase <file>` retranslates the keys of a `{locale: [keys]}` file with independent wording. `--models`, `--jobs` and `--chunk` tune the run.
+`python3 util/lang/translate.py [LOCALE...]` translates the integrated English text into every locale in `util/lang/locales.json` (or the ones given) with opencode agents, into `$XDG_CACHE_HOME/libreblock/lang` (default `~/.cache/libreblock/lang`). It resumes where it stopped, translates game names first and reuses them as a glossary, and only keeps strings whose placeholders and line breaks match the English. `--rephrase <file>` retranslates the keys of a `{locale: [keys]}` file with independent wording, steering away from their current wording. `--models`, `--jobs` and `--chunk` tune the run.
+
+`python3 util/lang/bundle.py [DIR]` copies the complete translations into `src/main/resources/assets_defaults/minecraft/lang` and lists them in its `pack.mcmeta`, so the language menu shows them. Locales missing keys are skipped; translating them again fills the gap.
