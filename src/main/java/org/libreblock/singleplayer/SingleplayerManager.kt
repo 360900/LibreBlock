@@ -94,7 +94,7 @@ class SingleplayerManager(
         private set
     private var online = false
     private var playerId: UUID? = null
-    private var lan: String? = null
+    private var lan = false
     private var broadcast: LanHost.Broadcast? = null
     private val promoted = mutableSetOf<UUID>()
     private val tasks = Executors.newSingleThreadExecutor { Thread(it, "singleplayer-host").apply { isDaemon = true } }
@@ -145,7 +145,7 @@ class SingleplayerManager(
         this.usedPorts = mutableSetOf()
         this.online = online
         this.playerId = id.takeIf { online }
-        this.lan = null
+        this.lan = false
         this.published = false
         this.publishedPort = null
         this.commandAccess = false
@@ -382,7 +382,7 @@ class SingleplayerManager(
 
     /**
      * Unpublishes, then publishes on [port] when not null (statements 33 and 57). The server only listens on the address it started with, so this
-     * saves, stops and starts it again bound to the LAN address, or back on the loopback address (protocol/server-management rulings).
+     * saves, stops and starts it again listening on every interface, or back on the loopback address (protocol/server-management rulings).
      * A failed publish starts it unpublished again.
      */
     @Synchronized
@@ -398,27 +398,24 @@ class SingleplayerManager(
         cleanupServers()
         stopping = false
         if (port != null) {
-            val address = LanHost.address()?.hostAddress
-            if (address != null) {
-                lan = address
-                try {
-                    val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed)
-                    publishedPort = port
-                    broadcast = try {
-                        LanHost.Broadcast(LanHost.motd(player, world!!.name), port).start()
-                    } catch (error: IOException) {
-                        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not announce the world: ${error.message}" }
-                        return Rebind(endpoint, false)
-                    }
-                    published = true
-                    return Rebind(endpoint, true)
-                } catch (failure: StartupFailure) {
-                    Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not publish on $address:$port: ${failure.message}" }
-                    cleanupServers()
+            lan = true
+            try {
+                val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed)
+                publishedPort = port
+                broadcast = try {
+                    LanHost.Broadcast(LanHost.motd(player, world!!.name), port).start()
+                } catch (error: IOException) {
+                    Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not announce the world: ${error.message}" }
+                    return Rebind(endpoint, false)
                 }
+                published = true
+                return Rebind(endpoint, true)
+            } catch (failure: StartupFailure) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not publish on port $port: ${failure.message}" }
+                cleanupServers()
             }
         }
-        lan = null
+        lan = false
         return Rebind(launch(installed), false)
     }
 
@@ -547,7 +544,7 @@ class SingleplayerManager(
             managementPort = ports.management,
             player = player,
             gameMode = if (existing) level?.gameType else world.gameMode.lowercase(),
-            host = lan ?: HOST,
+            host = LanHost.bindAddress(lan),
             onlineMode = online,
             playerId = playerId,
             entityRange = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0)),
@@ -577,7 +574,7 @@ class SingleplayerManager(
         if (optimize == null) store.markPlayed(world) else store.save(world)
         startWatchdog()
         set(SingleplayerState.CONNECTING, "Server ready")
-        return SingleplayerEndpoint(config.host, server.port)
+        return SingleplayerEndpoint(HOST, server.port)
     }
 
     private fun creation(world: SingleplayerWorld): ServerConfig.Creation {

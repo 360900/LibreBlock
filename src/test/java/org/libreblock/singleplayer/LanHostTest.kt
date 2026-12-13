@@ -97,6 +97,12 @@ class LanHostTest {
     }
 
     @Test
+    fun `a published world listens on every interface, an unpublished one on the loopback address`() {
+        assertEquals("", LanHost.bindAddress(true))
+        assertEquals("127.0.0.1", LanHost.bindAddress(false))
+    }
+
+    @Test
     fun `server properties of a hosted world`() {
         val id = UUID.fromString("4566e69f-c907-48ee-8d71-d7ba5aa00d20")
         val local = ServerConfig(port = 25600, managementPort = 25601, player = "Steve").properties()
@@ -105,8 +111,8 @@ class LanHostTest {
         assertEquals("8", local["max-players"])
         assertEquals("false", local["force-gamemode"])
         assertEquals("100", local["entity-broadcast-range-percentage"])
-        val published = ServerConfig(port = 51234, managementPort = 25601, player = "Steve", host = "192.168.1.20", onlineMode = true, playerId = id, entityRange = ServerConfig.entityRange(0.75)).properties()
-        assertEquals("192.168.1.20", published["server-ip"])
+        val published = ServerConfig(port = 51234, managementPort = 25601, player = "Steve", host = LanHost.bindAddress(true), onlineMode = true, playerId = id, entityRange = ServerConfig.entityRange(0.75)).properties()
+        assertEquals("", published["server-ip"])
         assertEquals("51234", published["server-port"])
         assertEquals("true", published["online-mode"])
         assertEquals("127.0.0.1", published["management-server-host"])

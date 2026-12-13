@@ -13,15 +13,14 @@
 
 package org.libreblock.singleplayer
 
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
-import java.net.Inet4Address
 import java.net.InetAddress
-import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
 
@@ -56,15 +55,11 @@ object LanHost {
 
     fun payload(motd: String, port: Int) = "[MOTD]$motd[/MOTD][AD]$port[/AD]".toByteArray(StandardCharsets.UTF_8)
 
-    /** The address the published server binds: the first site-local IPv4 address of an active, non-loopback interface, else any non-loopback IPv4 address. */
-    fun address(): InetAddress? {
-        val addresses = try {
-            NetworkInterface.networkInterfaces().filter { it.isUp && !it.isLoopback && !it.isVirtual }.flatMap { it.inetAddresses() }.filter { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }.toList()
-        } catch (_: IOException) {
-            return null
-        }
-        return addresses.firstOrNull { it.isSiteLocalAddress } ?: addresses.firstOrNull()
-    }
+    /** An empty `server-ip`: the server listens on every interface. */
+    const val EVERY_INTERFACE = ""
+
+    /** Statement 57: a published world listens on every interface, an unpublished one only on the loopback address. */
+    fun bindAddress(published: Boolean) = if (published) EVERY_INTERFACE else ServerConfig.HOST
 
     /** Statements 37 and 39: one datagram at once, then every 1500 ms; a send error ends it for good. */
     class Broadcast(motd: String, val port: Int, private val socket: DatagramSocket = DatagramSocket()) {
