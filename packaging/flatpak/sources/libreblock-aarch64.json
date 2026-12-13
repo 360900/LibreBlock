@@ -1201,10 +1201,146 @@
   },
   {
     "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.jar",
+    "sha512": "e2eb4bf9f36f95a4d4c5ea344db5cd90a456e63bef8e52932b8f6f4ecfdd59cb2f6c2ce9e67b0070c82177e42885688b95afef591b16001f789b378f18afdf30",
+    "dest": "offline-repository/com/google/errorprone/error_prone_annotations/2.41.0",
+    "dest-filename": "error_prone_annotations-2.41.0.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.41.0/error_prone_annotations-2.41.0.pom",
+    "sha512": "07bb0fc1b8659cd8c9ffb49563d4ec5f86bb30f5515eb6951e272de83e64670b0490f2e40b33ff6673f0d603719430c3378630478686d5849242028285204cdc",
+    "dest": "offline-repository/com/google/errorprone/error_prone_annotations/2.41.0",
+    "dest-filename": "error_prone_annotations-2.41.0.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
     "url": "https://plugins.gradle.org/m2/com/google/errorprone/error_prone_parent/2.27.0/error_prone_parent-2.27.0.pom",
     "sha512": "7b96228ab69845b1bd9b5dc2bb61b7da2b76d157b6e2ce1b3b052c35cdbacce2acf21a09cd1cf24721ac3129519088d8ddd72b60caf082af48eac30c0ff53601",
     "dest": "offline-repository/com/google/errorprone/error_prone_parent/2.27.0",
     "dest-filename": "error_prone_parent-2.27.0.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_parent/2.41.0/error_prone_parent-2.41.0.pom",
+    "sha512": "ab85819cbab15554b3dbc1fd75eac6a13440178ee8c92a2b0fceeecac970f464d3aafc017842a2f7a692d15e7875389eb31ae9c0e08844990d7104f6c2f23f2a",
+    "dest": "offline-repository/com/google/errorprone/error_prone_parent/2.41.0",
+    "dest-filename": "error_prone_parent-2.41.0.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar",
+    "sha512": "72be228e7805da5623e42bf024ded7d9147023c66b22f4dbd04ac6898201af46ee82e1f92ea51eb0595f1b49151c4b8ecb862653d4906c17609c42544ee97abf",
+    "dest": "offline-repository/com/google/guava/failureaccess/1.0.3",
+    "dest-filename": "failureaccess-1.0.3.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.pom",
+    "sha512": "457683a8f293ec0a41eee3efec5dc6253d9dc7c67159e2fe7a0444dc57bdc43a76e9d1b924d0a1685d42dc55fb28b2ee13100be55565ce9c5b96273f96f74df8",
+    "dest": "offline-repository/com/google/guava/failureaccess/1.0.3",
+    "dest-filename": "failureaccess-1.0.3.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom",
+    "sha512": "1d786f14fbfa5c90eedcc160d1e0a71acb2141f372049b22ce62b0bd1e883c17cc24a59dc8b00e5037e959cccdb54d4d8dc8f252302d4bb7ce82dfdaff764476",
+    "dest": "offline-repository/com/google/guava/guava-parent/26.0-android",
+    "dest-filename": "guava-parent-26.0-android.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.4.0-android/guava-parent-33.4.0-android.pom",
+    "sha512": "730dc89ab67d443d2cfe1bedbe377b792fd76f3d1eba04142a0a5b91f6c943670566551316be0e37a464efa1f61e3e9d2669777ae08dad27435b3d6398f106b8",
+    "dest": "offline-repository/com/google/guava/guava-parent/33.4.0-android",
+    "dest-filename": "guava-parent-33.4.0-android.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/33.5.0-jre/guava-parent-33.5.0-jre.pom",
+    "sha512": "2be50ed9ae1e9db5397a209428363905222578d573c9ae674d9607c15f17e0646b176498e30a3b62185cb78dd6c6a7b5ee09b901bd97c7752958437093883eae",
+    "dest": "offline-repository/com/google/guava/guava-parent/33.5.0-jre",
+    "dest-filename": "guava-parent-33.5.0-jre.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.jar",
+    "sha512": "994a4dbcbd8e528ad3b4a7acf49b631a40dcebb03d9a8f5e1d3b74351f805f77774e9a19f7233e42036cb415b7838710f207ac1e18335e4a219b7f99ea22a44f",
+    "dest": "offline-repository/com/google/guava/guava/33.5.0-jre",
+    "dest-filename": "guava-33.5.0-jre.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.module",
+    "sha512": "b3c90b24fa98c1e5858e45f8c4aa9e826bfadf6f030d277248ca5c29e1c0debfea8fa385a1af38b355a97125f6508a96b5a6dad3ae071ac054ac588125a16eaf",
+    "dest": "offline-repository/com/google/guava/guava/33.5.0-jre",
+    "dest-filename": "guava-33.5.0-jre.module",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/guava/33.5.0-jre/guava-33.5.0-jre.pom",
+    "sha512": "d8600ca7a7bd304d33887ae6d06e2815da95bb726edda307ba5b7aa1362ab108aa619a1c0a8b463e3489cd3a95a7c9da9e6397e212f82cf513ef8c8e9e31aee6",
+    "dest": "offline-repository/com/google/guava/guava/33.5.0-jre",
+    "dest-filename": "guava-33.5.0-jre.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+    "sha512": "c5987a979174cbacae2e78b319f080420cc71bcdbcf7893745731eeb93c23ed13bff8d4599441f373f3a246023d33df03e882de3015ee932a74a774afdd0782f",
+    "dest": "offline-repository/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava",
+    "dest-filename": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom",
+    "sha512": "140544970539199c860d5e7e2d8096bbccd55980602773f29e8d74ab4f3e24c43aa369b0c7d06b026ba7a9db3353be285d7ffb9cd94b2bedf62820c3fdfd1d5f",
+    "dest": "offline-repository/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava",
+    "dest-filename": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.jar",
+    "sha512": "34ee5aad57b0b507e89c897306f73043f80fa0eb02b453e54d9052feb0808a0d2ed835d888946211921d2bf733780b19ff636479ce19b9f48814ba6008733ce1",
+    "dest": "offline-repository/com/google/j2objc/j2objc-annotations/3.1",
+    "dest-filename": "j2objc-annotations-3.1.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/google/j2objc/j2objc-annotations/3.1/j2objc-annotations-3.1.pom",
+    "sha512": "0d5dca1f36e5a17b3a42d716a778dd5f53655f653e25f2b3002260fa26018186c310c930c35d01fc8ba180e03c9aba82037ba0cfa0cefe82f542316717428371",
+    "dest": "offline-repository/com/google/j2objc/j2objc-annotations/3.1",
+    "dest-filename": "j2objc-annotations-3.1.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/79.1/icu4j-79.1.jar",
+    "sha512": "7b090000f9b8cfc2281366a3aafbb5eeec704b75c078b30ad6c8cd833d266e837fc5a70c902824077b30c48e4df161f623e27533d627d9c691cd3c606bad7a32",
+    "dest": "offline-repository/com/ibm/icu/icu4j/79.1",
+    "dest-filename": "icu4j-79.1.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/com/ibm/icu/icu4j/79.1/icu4j-79.1.pom",
+    "sha512": "5333337b3ae6630d5b14fd4781c327530941315cadedea1c78a157f48aac380a4a27574627924e46273fd4fbca73006a4ab83406d76fbcd447c0fe12db9e5732",
+    "dest": "offline-repository/com/ibm/icu/icu4j/79.1",
+    "dest-filename": "icu4j-79.1.pom",
     "only-arches": ["aarch64"]
   },
   {
@@ -1341,6 +1477,22 @@
     "sha512": "b28fab6b6ec5b72759815673e6ee9e8dfff3e9940a016588e671f4ef4e2f936117c7cef31c38459a5d702b217e57c47f91bea693a9b9072b3422b84515133fe6",
     "dest": "offline-repository/com/squareup/okio/okio/3.6.0",
     "dest-filename": "okio-3.6.0.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.viaversion.com/com/viaversion/viaversion-common/5.13.0/viaversion-common-5.13.0.jar",
+    "sha512": "4265bf970403e995404033cf484d00176a54cd3732686c9c115b724c83437f6ba22103d3c4c95740d6c8a39f302f614d07c9fca52d354bab8d58789aae74f83d",
+    "dest": "offline-repository/com/viaversion/viaversion-common/5.13.0",
+    "dest-filename": "viaversion-common-5.13.0.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.viaversion.com/com/viaversion/viaversion-common/5.13.0/viaversion-common-5.13.0.pom",
+    "sha512": "271b9b7fb4fe5b991a3eca5b7bdeaad8736e8baadd9fa9c0ef9040a6e0ef7285f707f58a7a2d784a2f9b7fcd5c00c234605a78c8c405397be02cee947d98700a",
+    "dest": "offline-repository/com/viaversion/viaversion-common/5.13.0",
+    "dest-filename": "viaversion-common-5.13.0.pom",
     "only-arches": ["aarch64"]
   },
   {
@@ -3493,6 +3645,22 @@
     "sha512": "01b091f85379f36ecd9570facd82cc4122f5621b45150d2ea9ed6de4d9344838692a3236e5d528127aa7914e1ed8b643a803b5ad660ce34283331e4b62c85a1b",
     "dest": "offline-repository/org/lwjgl/lwjgl-fmod/3.4.1",
     "dest-filename": "lwjgl-fmod-3.4.1.pom",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-freetype/3.4.1/lwjgl-freetype-3.4.1-natives-linux-arm64.jar",
+    "sha512": "504f672846379ac149f663adb733e0fedb7489d0f01a880e04670310e0ebff3a2776eeeb4a022283ca48c6446732d3716e02a297fb1bfa56532031cdcdab02e8",
+    "dest": "offline-repository/org/lwjgl/lwjgl-freetype/3.4.1",
+    "dest-filename": "lwjgl-freetype-3.4.1-natives-linux-arm64.jar",
+    "only-arches": ["aarch64"]
+  },
+  {
+    "type": "file",
+    "url": "https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-freetype/3.4.1/lwjgl-freetype-3.4.1.jar",
+    "sha512": "ff17c9a3869ac0afce0fff2e886e849783faabeb6f05e56ba9bec8add6cde5be1d694c08d3575174c08df2f8abaed13fbf1566a69f8cc421e3a786473f3b1a6f",
+    "dest": "offline-repository/org/lwjgl/lwjgl-freetype/3.4.1",
+    "dest-filename": "lwjgl-freetype-3.4.1.jar",
     "only-arches": ["aarch64"]
   },
   {

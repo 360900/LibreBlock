@@ -6,7 +6,7 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/360900/LibreBlock"
 license=('GPL-3.0-or-later')
 depends=('java-runtime>=25' 'libgl' 'gtk3' 'hicolor-icon-theme')
-makedepends=('java-environment>=25' 'git')
+makedepends=('java-environment=25' 'git')
 source=("$pkgname::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')
 

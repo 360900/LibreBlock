@@ -6,7 +6,7 @@ pkgbase = libreblock
 	arch = x86_64
 	arch = aarch64
 	license = GPL-3.0-or-later
-	makedepends = java-environment>=25
+	makedepends = java-environment=25
 	makedepends = git
 	depends = java-runtime>=25
 	depends = libgl
