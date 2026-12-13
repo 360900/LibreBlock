@@ -23,6 +23,7 @@ import org.libreblock.data.registries.blocks.types.building.FenceBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
@@ -317,10 +318,14 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     private var pistonTick = Long.MIN_VALUE
     private val pistonMoved = DoubleArray(3)
 
-    /** A piston push: limited to 0.51 per axis per game tick, ending early when nothing is left (physics/movement 111, sound/step-fall 3). */
-    fun pistonMove(movement: Vec3d) {
+    /** Movement direction of the moving piston moving this entity, set for the duration of that one move (block/shapes R5). */
+    var pistonDirection: Directions? = null
+        private set
+
+    /** A piston push by a moving piston going [direction]: limited to 0.51 per axis per game tick, ending early when nothing is left (physics/movement 111, sound/step-fall 3). */
+    fun pistonMove(movement: Vec3d, direction: Directions? = null) {
         if (movement.x.toRawBits() == 0L && movement.y.toRawBits() == 0L && movement.z.toRawBits() == 0L) return
-        if (movement.length2() <= 1.0E-7) return move(movement, pushed = true)
+        if (movement.length2() <= 1.0E-7) return pistonStep(direction, movement)
         val age = entity.session.world.time.age
         if (age != pistonTick) {
             pistonTick = age
@@ -331,7 +336,17 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val left = (pistonMoved[axis] + requested).coerceIn(-PISTON_LIMIT, PISTON_LIMIT) - pistonMoved[axis]
         pistonMoved[axis] += left
         if (abs(left) <= PISTON_EPSILON) return
-        move(Vec3d(if (axis == 0) left else 0.0, if (axis == 1) left else 0.0, if (axis == 2) left else 0.0), pushed = true)
+        pistonStep(direction, Vec3d(if (axis == 0) left else 0.0, if (axis == 1) left else 0.0, if (axis == 2) left else 0.0))
+    }
+
+    private fun pistonStep(direction: Directions?, movement: Vec3d) {
+        val previous = pistonDirection
+        pistonDirection = direction
+        try {
+            move(movement, pushed = true)
+        } finally {
+            pistonDirection = previous
+        }
     }
 
     open fun getRestitution(state: BlockState?, landing: Boolean, before: Double): Double = 0.0

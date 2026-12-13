@@ -19,13 +19,13 @@ import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.array.ArrayUtil.cast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
-import de.bixilon.kutil.math.simple.DoubleMath.ceil
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.memory.allocator.LongAllocator
 import de.bixilon.kutil.memory.allocator.TemporaryAllocator
 import org.libreblock.data.Axes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.properties.FluidWalker
+import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -67,24 +67,22 @@ class CollisionShape(
     private val offset = MVec3d()
 
 
+    /** Cells of the collision query over the box swept by [movement], one cell beyond it on every side (physics/movement 32b). */
     private fun iterator(aabb: AABB, movement: Vec3d): AABBIterator {
-        var minX = aabb.min.x - 0.1
-        var minY = aabb.min.y - 1.0 // only fences can have a higher box rn
-        var minZ = aabb.min.z - 0.1
-
-        var maxX = aabb.max.x + 0.1
-        var maxY = aabb.max.y + 0.1
-        var maxZ = aabb.max.z + 0.1
-
-
-        if (movement.x < 0) minX += movement.x else maxX += movement.x
-        if (movement.y < 0) minY += movement.y else maxY += movement.y
-        if (movement.z < 0) minZ += movement.z else maxZ += movement.z
-
-        val min = BlockPosition(minX.floor.clampX(), minY.floor.clampY(), minZ.floor.clampZ())
-        val max = BlockPosition(maxX.ceil.clampX(), maxY.ceil.clampY(), maxZ.ceil.clampZ())
+        val area = aabb.extend(movement)
+        val min = BlockPosition(((area.min.x - 1.0E-7).floor - 1).clampX(), ((area.min.y - 1.0E-7).floor - 1).clampY(), ((area.min.z - 1.0E-7).floor - 1).clampZ())
+        val max = BlockPosition(((area.max.x + 1.0E-7).floor + 1).clampX(), ((area.max.y + 1.0E-7).floor + 1).clampY(), ((area.max.z + 1.0E-7).floor + 1).clampZ())
 
         return AABBIterator(min, max)
+    }
+
+    private fun AABBIterator.faces(position: BlockPosition) =
+        (if (position.x == min.x || position.x == max.x) 1 else 0) + (if (position.y == min.y || position.y == max.y) 1 else 0) + (if (position.z == min.z || position.z == max.z) 1 else 0)
+
+    private fun Shape.outside(): Boolean = when (this) {
+        is AABB -> min.x < 0.0 || min.y < 0.0 || min.z < 0.0 || max.x > 1.0 || max.y > 1.0 || max.z > 1.0
+        is AABBList -> any { it.outside() }
+        else -> true
     }
 
     init {
@@ -122,7 +120,9 @@ class CollisionShape(
 
         for ((position, state, chunk) in WorldIterator(aabbs, world, chunk)) {
             val block = state.block
-            if (fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
+            val faces = aabbs.faces(position)
+            if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue
+            if (faces == 0 && fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
                 if (state[FluidBlock.LEVEL] == 0 && !entityContext.descending) {
                     if (entityContext.aabb.min.y > position.y + 0.5 - 9.999999747378752E-6) {
                         val above = world[position + Directions.UP]
@@ -148,6 +148,7 @@ class CollisionShape(
                 BlockStateFlags.OFFSET in state.flags -> block.getCollisionShape(world.session, context, position, state)
                 else -> block.collisionShape ?: block.getCollisionShape(state) ?: block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
             } ?: continue
+            if (faces == 1 && !shape.outside()) continue
 
             if (position in aabb && shape.intersects(aabb, -position)) {
                 continue

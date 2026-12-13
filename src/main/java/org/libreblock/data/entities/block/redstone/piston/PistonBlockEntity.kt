@@ -147,14 +147,14 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
                 if (d >= delta) break
             }
             if (d <= 0.0) continue
-            entity.physics.pistonMove(step(direction, minOf(d, delta.toDouble()) + 0.01))
+            entity.physics.pistonMove(step(direction, minOf(d, delta.toDouble()) + 0.01), direction)
             if (!source || extending) continue
             val after = entity.physics.aabb ?: continue
             val cell = AABB(Vec3d(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()), Vec3d(position.x + 1.0, position.y + 1.0, position.z + 1.0))
             if (!cell.intersects(after)) continue
             val k = far(cell, facing) - near(after, facing)
             val clipped = far(cell, facing) - near(AABB(Vec3d(maxOf(after.min.x, cell.min.x), maxOf(after.min.y, cell.min.y), maxOf(after.min.z, cell.min.z)), Vec3d(minOf(after.max.x, cell.max.x), minOf(after.max.y, cell.max.y), minOf(after.max.z, cell.max.z))), facing)
-            if (abs(k - clipped) < 0.01) entity.physics.pistonMove(step(facing, minOf(k + 0.01, delta.toDouble()) + 0.01))
+            if (abs(k - clipped) < 0.01) entity.physics.pistonMove(step(facing, minOf(k + 0.01, delta.toDouble()) + 0.01), direction)
         }
     }
 
@@ -171,7 +171,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             if (ignoresPistons(entity) || !entity.physics.onGround) continue
             val at = entity.physics.position
             if (entity.physics.supportingBlock != position && (at.x < box.min.x || at.x > box.max.x || at.z < box.min.z || at.z > box.max.z)) continue
-            entity.physics.pistonMove(step(direction, delta.toDouble()))
+            entity.physics.pistonMove(step(direction, delta.toDouble()), direction)
         }
     }
 

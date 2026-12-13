@@ -389,6 +389,60 @@ class BlockEntitySpecTest {
         assertEquals(pushed(state("honey_block"), Directions.EAST, Vec3d(2.5, 64.9375, 3.5)).physics.position.x, 2.5, 1.0E-9)
     }
 
+    private fun PlaySession.moving(position: BlockPosition, moved: BlockState, facing: Directions, source: Boolean) = PistonBlockEntity(this, position, state("moving_piston")).also {
+        block(position, state("moving_piston"))
+        world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = it
+        it.setMovement(moved, facing, extending = false, source = source, progress = 0.0f)
+    }
+
+    private fun retractHoney(facing: Directions, frontFirst: Boolean): LocalPlayerEntity {
+        val session = createSession(1, light = false)
+        val player = createPlayer(session)
+        val base = BlockPosition(if (facing == Directions.EAST) 3 else 5, 64, 3)
+        val source = session.moving(base, state("sticky_piston").withProperties(BlockProperties.FACING to facing), facing, source = true)
+        val honey = session.moving(base + facing, state("honey_block"), facing, source = false)
+        player.forceTeleport(Vec3d(base.x + 2.0 * facing.x + 0.5, 64.9375, 3.5))
+        repeat(2) {
+            player.physics.move(Vec3d(0.0, -0.0784, 0.0))
+            assertTrue(player.physics.onGround)
+            (if (frontFirst) listOf(honey, source) else listOf(source, honey)).forEach { it.tick() }
+            session.world.updateTime(session.world.time.age + 1)
+        }
+        return player
+    }
+
+    fun `10 retracting sticky piston drags an entity on honey by a full block`() {
+        assertEquals(retractHoney(Directions.EAST, frontFirst = false).physics.position.x, 4.5, 1.0E-9)
+        assertEquals(retractHoney(Directions.WEST, frontFirst = false).physics.position.x, 4.5, 1.0E-9)
+        assertEquals(retractHoney(Directions.EAST, frontFirst = true).physics.position.x, 4.48, 1.0E-9)
+        assertEquals(retractHoney(Directions.WEST, frontFirst = true).physics.position.x, 4.52, 1.0E-9)
+    }
+
+    fun `124 moving pistons going the piston move's way are only their base part during it`() {
+        val session = createSession(1, light = false)
+        val player = createPlayer(session)
+        val position = BlockPosition(3, 64, 3)
+        session.moving(position, state("sticky_piston").withProperties(BlockProperties.FACING to Directions.EAST), Directions.EAST, source = true)
+        player.forceTeleport(Vec3d(5.5, 64.0, 3.5))
+        assertEquals(player.physics.collide(Vec3d(-0.6, 0.0, 0.0)).x, -0.2, 1.0E-7)
+        player.physics.pistonMove(Vec3d(-0.5, 0.0, 0.0), Directions.WEST)
+        assertEquals(player.physics.position.x, 5.0, 1.0E-9)
+        session.world.updateTime(session.world.time.age + 1)
+        player.forceTeleport(Vec3d(5.5, 64.0, 3.5))
+        player.physics.pistonMove(Vec3d(-0.5, 0.0, 0.0), Directions.EAST)
+        assertEquals(player.physics.position.x, 5.3, 1.0E-7)
+    }
+
+    fun `moving piston collides from the cell beside the scanned box on either side`() {
+        for (facing in listOf(Directions.EAST, Directions.WEST)) {
+            val session = createSession(1, light = false)
+            val player = createPlayer(session)
+            session.moving(BlockPosition(4, 64, 3) + facing.inverted, state("stone"), facing, source = false)
+            player.forceTeleport(Vec3d(4.5, 66.0, 3.5))
+            assertEquals(player.physics.collide(Vec3d(0.0, -3.0, 0.0)).y, -1.0, 1.0E-9)
+        }
+    }
+
     fun `moving piston collides through its block entity`() {
         val session = createSession(1, light = false)
         val player = createPlayer(session)

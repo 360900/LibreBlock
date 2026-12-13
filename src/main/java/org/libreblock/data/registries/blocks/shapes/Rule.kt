@@ -394,7 +394,7 @@ private fun movingPistonCollision(context: ShapeContext): List<Box> {
         if (moved.rule == Rule.PISTON) listOf(box(0.0, 0.0, 4.0, 16.0, 16.0, 16.0)).allDirections(piston.direction) else emptyList()
     } else emptyList()
 
-    if (context.movingDirection == piston.direction && piston.progress < 1.0) return base
+    if (context.movingDirection == (if (piston.extending) piston.direction else opposite(piston.direction)) && piston.progress < 1.0) return base
 
     val moved = if (piston.source) {
         val short = piston.extending != (1.0 - piston.progress < 0.25)

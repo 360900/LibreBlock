@@ -101,9 +101,9 @@ object BlockSurvival {
         override fun shapeContext(position: BlockPosition) = context(world.getBlockEntityOrNull(position))
     }
 
-    fun context(entity: BlockEntity?): ShapeContext = when (entity) {
+    fun context(entity: BlockEntity?, movingDirection: Directions? = null): ShapeContext = when (entity) {
         is ShulkerBoxBlockEntity -> ShapeContext(lid = entity.progress.toDouble())
-        is PistonBlockEntity -> entity.movedState?.let { ShapeContext(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble())) } ?: ShapeContext.EMPTY
+        is PistonBlockEntity -> entity.movedState?.let { ShapeContext(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble()), movingDirection = movingDirection?.name?.lowercase()) } ?: ShapeContext.EMPTY
         else -> ShapeContext.EMPTY
     }
 

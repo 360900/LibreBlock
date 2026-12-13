@@ -387,7 +387,12 @@ class BlockShapesTest {
         val piston = MovingPiston(minecraft("sticky_piston"), mapOf("facing" to "north", "extended" to true), "north", false, true, 0.5)
         assertShape(listOf(b(0.0, 0.0, 4.0), b(0.0, 0.0, -8.0, 16.0, 16.0, -4.0), b(6.0, 6.0, -4.0, 10.0, 10.0, 12.0)), collision("moving_piston", context = ShapeContext(movingPiston = piston)))
         assertShape(listOf(b(0.0, 0.0, 4.0), b(0.0, 0.0, -2.0, 16.0, 16.0, 2.0), b(6.0, 6.0, 2.0, 10.0, 10.0, 14.0)), collision("moving_piston", context = ShapeContext(movingPiston = piston.copy(progress = 0.875))))
-        assertShape(listOf(b(0.0, 0.0, 4.0)), collision("moving_piston", context = ShapeContext(movingPiston = piston, movingDirection = "north")))
+        assertShape(listOf(b(0.0, 0.0, 4.0)), collision("moving_piston", context = ShapeContext(movingPiston = piston, movingDirection = "south")))
+        assertShape(listOf(b(0.0, 0.0, 4.0), b(0.0, 0.0, -8.0, 16.0, 16.0, -4.0), b(6.0, 6.0, -4.0, 10.0, 10.0, 12.0)), collision("moving_piston", context = ShapeContext(movingPiston = piston, movingDirection = "north")))
+        val stone = MovingPiston(minecraft("stone"), emptyMap(), "east", true, false, 0.5)
+        assertNone(collision("moving_piston", context = ShapeContext(movingPiston = stone, movingDirection = "east")))
+        assertShape(listOf(b(-8.0, 0.0, 0.0, 8.0, 16.0, 16.0)), collision("moving_piston", context = ShapeContext(movingPiston = stone, movingDirection = "west")))
+        assertFull(collision("moving_piston", context = ShapeContext(movingPiston = stone.copy(progress = 1.0), movingDirection = "east")))
     }
 
     // 48
