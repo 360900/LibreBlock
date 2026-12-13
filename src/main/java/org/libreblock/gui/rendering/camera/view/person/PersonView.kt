@@ -74,14 +74,21 @@ interface PersonView : CameraView {
         if (entity !is LocalPlayerEntity) {
             return null
         }
-        val rotation = camera.context.input.cameraInput.calculateRotation(delta, entity.physics.rotation)
-        entity.physics.forceSetRotation(rotation)
-        val vehicle = entity.attachment.vehicle as? Boat ?: return rotation
-        vehicle.clampView(entity)
-        return entity.physics.rotation
+        return turn(entity, camera.context.input.cameraInput.calculateRotation(delta, entity.physics.rotation))
     }
 
     companion object {
+
+        /** Mouse turn to [rotation]; the previous rotation moves by the same change (rendering/camera 10, other/gaps-11 statement 2). */
+        fun turn(entity: LocalPlayerEntity, rotation: EntityRotation): EntityRotation {
+            val previous = entity.physics.rotation
+            entity.physics.forceSetRotation(rotation)
+            val old = entity.physics.oldRotation
+            entity.physics.oldRotation = EntityRotation(old.yaw + (rotation.yaw - previous.yaw), old.pitch + (rotation.pitch - previous.pitch))
+            (entity.attachment.vehicle as? Boat)?.clampView(entity)
+            return entity.physics.rotation
+        }
+
         val BED_YAW = mapOf(Directions.SOUTH to 0.0f, Directions.WEST to 90.0f, Directions.NORTH to 180.0f, Directions.EAST to 270.0f)
     }
 }

@@ -48,8 +48,8 @@ data class SingleBlockStateApply(
     val rotation = BlockRotation(x, y, z)
 
     override fun load(textures: TextureManager) {
-        if (model.elements == null) return
         particle = model.getOrNullTexture("#particle", textures)
+        if (model.elements == null) return
 
         for (element in model.elements) {
             element.load(model, textures)
@@ -58,7 +58,7 @@ data class SingleBlockStateApply(
 
     override fun bake(): BakedModel? {
         cache?.let { return it }
-        if (model.elements == null) return null
+        if (model.elements == null) return particleOnly()
 
         val bakedFaces: Array<MutableList<BakedFace>> = Array(Directions.SIZE) { mutableListOf() }
         val properties: Array<MutableList<FaceProperties>> = Array(Directions.SIZE) { mutableListOf() }
@@ -77,6 +77,12 @@ data class SingleBlockStateApply(
         val baked = BakedModel(bakedFaces.compact(), properties.compactProperties(), model.display, this.particle, model.ambientOcclusion, quads.toTypedArray())
         this.cache = baked
         return baked
+    }
+
+    /** A texture-only model draws nothing but keeps its particle texture (other/gaps-11 statements 9 and 10). */
+    private fun particleOnly(): BakedModel? {
+        val particle = this.particle ?: return null
+        return BakedModel(Array(Directions.SIZE) { emptyArray() }, arrayOfNulls(Directions.SIZE), model.display, particle, model.ambientOcclusion, emptyArray()).also { cache = it }
     }
 
     private fun bake(element: ModelElement, direction: Directions, face: ModelFace): BakedFace? {

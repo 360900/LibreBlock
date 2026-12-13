@@ -53,9 +53,7 @@ class LightTaskQueue(private val world: World) {
 
     /** One frame's tasks and engine run; the headless tick and the first client frame never run tasks at the same time. */
     private fun run() = synchronized(running) {
-        val queued = synchronized(tasks) { tasks.size }
-        val count = if (queued >= 1000) queued else maxOf(10, queued / 10)
-        repeat(minOf(count, queued)) {
+        repeat(count(synchronized(tasks) { tasks.size })) {
             val task = synchronized(tasks) { tasks.removeFirstOrNull() } ?: return@repeat
             task.run()
         }
@@ -102,6 +100,9 @@ class LightTaskQueue(private val world: World) {
     }
 
     companion object {
+
+        /** Tasks run in a frame that starts with [queued] tasks (protocol/chunk-format 8.8, other/gaps-11 statement 17). */
+        fun count(queued: Int) = if (queued >= 1000) queued else minOf(queued, maxOf(10, queued / 10))
 
         /** Light update marks (protocol/chunk-format section 7 step 7): each light section with a bit in any of the four masks, with its 26 neighbours, whether loaded or not. */
         fun marks(position: ChunkPosition, data: LightData, minSection: Int, sections: Int): Set<SectionPosition> {

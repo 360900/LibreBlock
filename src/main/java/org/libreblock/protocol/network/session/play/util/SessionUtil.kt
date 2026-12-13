@@ -114,6 +114,7 @@ class SessionUtil(
         session.player.postEffects = emptyList()
         session.player.effects.clear()
         session.player.resetCombatStateForSpawn()
+        session.player.spawnHead()
         session.camera.set(session.player)
     }
 

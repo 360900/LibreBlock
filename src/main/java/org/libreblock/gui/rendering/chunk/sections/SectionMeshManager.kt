@@ -26,6 +26,7 @@ import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.chunk.manager.ChunkLoadingRecord
 import org.libreblock.data.world.container.block.occlusion.FaceVisibility
 import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
+import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
@@ -184,16 +185,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
 
     fun hasMesh(position: SectionPosition) = position in empty || renderer.loaded[position] != null
 
-    fun neighboursReady(position: SectionPosition): Boolean {
-        for (x in -1..1) {
-            for (z in -1..1) {
-                if (x == 0 && z == 0) continue
-                val chunk = world.chunks[ChunkPosition(position.x + x, position.z + z)] ?: return false
-                if (!chunk.light.enabled) return false
-            }
-        }
-        return true
-    }
+    fun neighboursReady(position: SectionPosition) = neighboursReady(world, position)
 
     private fun select() {
         val selected = SectionSelection.select(visible, tracker, this::hasMesh, this::neighboursReady)
@@ -377,5 +369,17 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     companion object {
         const val REBUILD_CELL = 8.0
         const val ANGLE_STEP = 2.0f
+
+        /** A first mesh waits for the 8 horizontally adjacent columns to be stored and lit; the own column is not checked (world/client-chunks 6.5, other/gaps-11 statement 16.3). */
+        fun neighboursReady(world: World, position: SectionPosition): Boolean {
+            for (x in -1..1) {
+                for (z in -1..1) {
+                    if (x == 0 && z == 0) continue
+                    val chunk = world.chunks[ChunkPosition(position.x + x, position.z + z)] ?: return false
+                    if (!chunk.light.enabled) return false
+                }
+            }
+            return true
+        }
     }
 }

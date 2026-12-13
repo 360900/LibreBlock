@@ -29,6 +29,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
@@ -243,8 +244,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.CHUNK_SOURCE_STATS -> {
-                val radius = world.view.viewDistance + 3
-                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Chunks", "${world.chunks.chunks.size} loaded (${(2 * radius + 1) * (2 * radius + 1)} max)")
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Chunks", clientChunks(world.chunks))
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Client Entities", "${world.entities.size} in ${world.chunks.chunks.size} sections (${world.chunks.chunks.size} ticking chunks)")
             }
 
@@ -408,6 +408,10 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
         private const val RAYCAST = 20.0
+
+        /** ui/debug-overlay 12: the storage slots holding a chunk and the slot count (other/gaps-11 statements 18 to 20). */
+        fun clientChunks(chunks: ChunkManager) = "${chunks.held} loaded (${chunks.capacity} max)"
+
         private val TRUE = RGBColor(0x00FF00)
         private val FALSE = RGBColor(0xFF0000)
         private val HEIGHTMAPS = listOf("(WG) Surface", "Surface", "(WG) Ocean Floor", "Ocean Floor", "Motion", "Motion (w/o Leaves)")

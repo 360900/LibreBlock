@@ -15,6 +15,7 @@ package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
@@ -95,6 +96,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.chunks.setRadius(viewDistance)
         session.util.prepareSpawn()
         val playerEntity = session.player
+        playerEntity.forceRotate(EntityRotation(-180.0f, 0.0f))
         playerEntity.healthReceived = false
         playerEntity.reducedDebugInfo = reducedDebugScreen
         playerEntity.limitedCrafting = limitedCrafting

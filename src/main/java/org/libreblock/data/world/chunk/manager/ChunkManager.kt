@@ -51,6 +51,10 @@ class ChunkManager(
     private var distance: Int? = null
     val radius get() = storage?.radius ?: Int.MAX_VALUE
     val capacity get() = storage?.slots?.size ?: 0
+
+    /** Storage slots holding a chunk, stale ones outside the window included (other/gaps-11 statement 20). */
+    val held get() = storage?.slots?.count { it != null } ?: chunks.unsafe.size
+
     @Volatile var center = ChunkPosition.EMPTY
         private set
 

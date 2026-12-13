@@ -20,6 +20,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
@@ -45,21 +46,29 @@ object AmbientDisplay {
         val origin = session.player.physics.positionInfo.position
         val random = Random()
         val input = world.environment.input()
+        val marker = marker(session)
         for (i in 0 until ITERATIONS) {
-            visit(session, origin, 16, random, input)
-            visit(session, origin, 32, random, input)
+            visit(session, origin, 16, random, input, marker)
+            visit(session, origin, 32, random, input, marker)
         }
     }
 
-    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, input: EnvironmentInput) {
+    /** The block the creative main hand marks this tick, tested once before the visits (other/gaps-11 statement 8). */
+    fun marker(session: PlaySession): ResourceLocation? {
+        val player = session.player
+        if (player.gamemode != Gamemodes.CREATIVE) return null
+        return player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier?.takeIf { it in MARKER_ITEMS }
+    }
+
+    private fun visit(session: PlaySession, origin: BlockPosition, radius: Int, random: Random, input: EnvironmentInput, marker: ResourceLocation?) {
         val shared = session.world.random
         val x = origin.x + shared.nextInt(radius) - shared.nextInt(radius)
         val y = origin.y + shared.nextInt(radius) - shared.nextInt(radius)
         val z = origin.z + shared.nextInt(radius) - shared.nextInt(radius)
-        visit(session, BlockPosition(x, y, z), random, input)
+        visit(session, BlockPosition(x, y, z), random, input, marker)
     }
 
-    fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input()) {
+    fun visit(session: PlaySession, position: BlockPosition, random: Random, input: EnvironmentInput = session.world.environment.input(), marker: ResourceLocation? = marker(session)) {
         val emit = AmbientEmit(session, position, AmbientEmit.state(session, position), random)
         val state = emit.state
         if (state != null) BlockEmitters.emit(emit)
@@ -68,7 +77,7 @@ object AmbientDisplay {
             fluid(emit, fluid)
             drip(emit, fluid)
         }
-        marker(emit)
+        if (marker != null && emit.state?.block?.identifier == marker) emit.particle(minecraft("block_marker"), emit.cx, emit.cy, emit.cz, data = { BlockParticleData(emit.state, it) })
         if (state == null || !AmbientEmit.fullCollision(state)) ambientParticles(emit, input)
     }
 
@@ -131,14 +140,6 @@ object AmbientDisplay {
     }
 
     fun lerp(t: Double, a: Double, b: Double) = a + t * (b - a)
-
-    private fun marker(emit: AmbientEmit) = with(emit) {
-        val player = session.player
-        if (player.gamemode != Gamemodes.CREATIVE) return
-        val item = player.equipment[EquipmentSlots.MAIN_HAND]?.item?.identifier ?: return
-        if (item !in MARKER_ITEMS || state?.block?.identifier != item) return
-        particle(minecraft("block_marker"), cx, cy, cz, data = { BlockParticleData(state, it) })
-    }
 
     private fun ambientParticles(emit: AmbientEmit, input: EnvironmentInput) = with(emit) {
         val entries = Environment.evaluate(EnvironmentAttributes.AMBIENT_PARTICLES, input, Vec3d(x, y, z))

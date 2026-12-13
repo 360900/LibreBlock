@@ -193,10 +193,16 @@ class LocalPlayerEntity(
         tickHands()
     }
 
-    /** The head turns with the view; body turning then keeps it within the max head yaw (entity/client-entities 26, item/client-behavior 9). */
+    /** The head copies the unwrapped view yaw right after the movement step; body turning then keeps it within the max head yaw (entity/client-entities 26, item/client-behavior 9, other/gaps-11 statement 1.3). */
     override fun movementStep() {
         super.movementStep()
         setHeadRotation(physics.rotation.yaw)
+    }
+
+    /** Head of a new local player: 360 × f, previous 0 (other/gaps-11 statement 4.4). */
+    fun spawnHead() {
+        setHeadRotation(360.0f * random.nextFloat())
+        oldHeadYaw = 0.0f
     }
 
     private fun tickHands() {

@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -72,7 +73,7 @@ class LivingRenderState {
         val head = EntityRenderLogic.rotLerpDegrees(partial, entity.oldHeadYaw, entity.physics.headYaw)
         bodyRotation = if (vehicle is LivingEntity) EntityRenderLogic.ridingBodyRotation(vehicle.bodyRotation(partial), head) else entity.bodyRotation(partial)
         headYaw = EntityRenderLogic.wrapDegrees(head - bodyRotation)
-        headPitch = rotation.pitch
+        headPitch = if (entity is LocalPlayerEntity) entity.physics.oldRotation.pitch + partial * (entity.physics.rotation.pitch - entity.physics.oldRotation.pitch) else rotation.pitch
         deathTime = if (entity.deathTime > 0) entity.deathTime + partial else 0.0f
         val dead = deathTime > 0.0f || entity.health <= 0.0
         this.walkPosition = if (passenger || dead) 0.0f else walkPosition
