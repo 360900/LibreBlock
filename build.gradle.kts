@@ -632,6 +632,9 @@ tasks.startScripts {
     }
 }
 
+// Sync rewrites files in place: a client still running from the install would read its jars at stale offsets (NoClassDefFoundError), unlinked ones stay intact
+tasks.installDist { doFirst { destinationDir.deleteRecursively() } }
+
 var destination: File? = null
 
 val fatJar = tasks.register("fatJar", fun Jar.() {
@@ -745,7 +748,7 @@ tasks.register<Sync>("runtimeImage") {
     group = "distribution"
     with(distributions.main.get().contents)
     from(jlinkRuntime) { into("runtime") }
-    doFirst { destinationDir.walk().forEach { it.setWritable(true) } } // jlink marks legal files read-only
+    doFirst { destinationDir.walk().forEach { it.setWritable(true) }; destinationDir.deleteRecursively() } // jlink marks legal files read-only; see installDist
     into(layout.buildDirectory.dir("image/${project.name}"))
 }
 

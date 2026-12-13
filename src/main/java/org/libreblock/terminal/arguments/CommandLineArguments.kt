@@ -14,15 +14,17 @@
 package org.libreblock.terminal.arguments
 
 import com.github.ajalt.clikt.core.CliktCommand
-import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.CliktError
+import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.parse as cliktParse
 import com.github.ajalt.clikt.parameters.groups.groupSwitch
 import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import com.github.ajalt.clikt.parameters.options.eagerOption
 import com.github.ajalt.clikt.parameters.options.option
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import org.libreblock.commands.stack.print.StringPrintTarget
+import org.libreblock.commands.stack.print.SystemPrintTarget
+import org.libreblock.properties.LibreBlockProperties
+import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.arguments.connect.AutoConnectArgument
 import org.libreblock.terminal.arguments.connect.AutoConnectFactory
@@ -60,7 +62,11 @@ object CommandLineArguments : CliktCommand(RunConfiguration.APPLICATION_NAME), A
     var raw: List<String> = unsafeNull()
 
     init {
-        eagerOption("--version") { throw PrintMessage(StringPrintTarget().printAbout().toString()) }
+        eagerOption("--version") {
+            LibreBlockProperties = LibreBlockPropertiesLoader.read() ?: LibreBlockPropertiesLoader.UNKNOWN
+            SystemPrintTarget.printAbout()
+            throw ProgramResult(0)
+        }
     }
 
     fun parse(args: Array<String>) {

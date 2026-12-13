@@ -13,9 +13,7 @@
 
 package org.libreblock.properties
 
-import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.properties.general.GeneralP
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.json.Jackson
@@ -28,12 +26,17 @@ object LibreBlockPropertiesLoader {
     val type = Jackson.MAPPER.constructType(LibreBlockP::class.java)
     val reader = Jackson.MAPPER.readerFor(type)
 
+    val UNKNOWN = LibreBlockP(GeneralP("unknown", 0L, false, false), null)
+
+    /** Straight from the classpath, so it does not wait for the integrated assets (--version runs before they are loaded) */
+    fun read(): LibreBlockP? = LibreBlockPropertiesLoader::class.java.getResourceAsStream("/assets/libreblock/version.json")?.readJson<LibreBlockP>(reader = reader)
+
     fun load() {
-        val properties = IntegratedAssets.DEFAULT.getOrNull(libreblock("version.json"))?.readJson<LibreBlockP>(reader = reader)
+        val properties = read()
         LibreBlockProperties = if (properties == null) {
             // it should be fatal, but then users report it as error if they use an ide or ...
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not load build info! Do you have git installed and compiled with gradle? Updater will not work." }
-            LibreBlockP(GeneralP("unknown", 0L, false, false), null)
+            UNKNOWN
         } else {
             properties
         }

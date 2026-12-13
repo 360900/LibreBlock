@@ -14,22 +14,23 @@
 package org.libreblock.terminal.commands.rendering
 
 import org.libreblock.commands.nodes.LiteralNode
+import org.libreblock.commands.stack.CommandStack
+import org.libreblock.data.chat.message.internal.DebugChatMessage
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.terminal.commands.CommandException
 
 object ReloadCommand : RenderingCommand {
     override var node = LiteralNode("reload", setOf("rl"))
-        .addChild(LiteralNode("shaders", executor = {
-            val context = Rendering.current ?: throw IllegalStateException("Rendering is not loaded!")
-            context.queue += {
-                context.system.shader.reload()
-                it.session.util.sendDebugMessage("Shaders reloaded!")
-            }
-        }))
-        .addChild(LiteralNode("textures", executor = {
-            val context = Rendering.current ?: throw IllegalStateException("Rendering is not loaded!")
-            context.queue += {
-                context.textures.reload()
-                it.session.util.sendDebugMessage("Textures reloaded!")
-            }
-        }))
+        .addChild(LiteralNode("shaders", executor = { it.reload("Shaders") { system.shader.reload() } }))
+        .addChild(LiteralNode("textures", executor = { it.reload("Textures") { textures.reload() } }))
+
+    private fun CommandStack.reload(name: String, reload: RenderContext.() -> Unit) {
+        val context = Rendering.current ?: throw CommandException("Rendering is not loaded!")
+        context.queue += {
+            context.reload()
+            print.print(DebugChatMessage(ChatComponent.of("$name reloaded!")))
+        }
+    }
 }

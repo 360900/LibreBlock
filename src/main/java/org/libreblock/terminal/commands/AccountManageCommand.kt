@@ -39,15 +39,15 @@ object AccountManageCommand : Command {
             })
                 .addChild(ArgumentNode("filter", AccountParser, executable = true)),
             LiteralNode("remove").apply {
-                addFilter { stack, sessions ->
+                addFilter { stack, accounts ->
                     var count = 0
-                    sessions.forEach { AccountProfileManager.selected.entries.remove(it.id); count++ }
-                    stack.print.print("Terminated $count sessions.")
+                    accounts.forEach { AccountProfileManager.selected.entries.remove(it.id); count++ }
+                    stack.print.print("Removed $count accounts.")
                 }
             },
             LiteralNode("select").apply {
-                addFilter(false) { stack, sessions ->
-                    val account = sessions.first()
+                addFilter(false) { stack, accounts ->
+                    val account = accounts.first()
                     AccountProfileManager.selected.selected = account
                     stack.print.print("Selected $account")
                 }
@@ -84,7 +84,7 @@ object AccountManageCommand : Command {
         )
 
 
-    private fun CommandNode.addFilter(multi: Boolean = true, executor: (stack: CommandStack, sessions: Collection<Account>) -> Unit): CommandNode {
+    private fun CommandNode.addFilter(multi: Boolean = true, executor: (stack: CommandStack, accounts: Collection<Account>) -> Unit): CommandNode {
         val node = ArgumentNode("filter", AccountParser, executor = {
             val filtered = it.collect()
             if (filtered.isEmpty()) throw CommandException("No accounts matched your filter!")

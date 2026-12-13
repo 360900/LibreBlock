@@ -13,12 +13,24 @@
 
 package org.libreblock.terminal.arguments
 
+import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.parse
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.libreblock.properties.LibreBlockProperties
+import org.libreblock.properties.LibreBlockPropertiesLoader
 
 class CommandLineArgumentsTest {
 
     @Test
     fun `no error during creation`() {
         CommandLineArguments.parse(emptyArray())
+    }
+
+    @Test
+    fun `version before the build info is loaded`() {
+        assertEquals(0, assertThrows<ProgramResult> { CommandLineArguments.parse(listOf("--version")) }.statusCode)
+        assertEquals(LibreBlockPropertiesLoader.read()!!.general.name, LibreBlockProperties.general.name)
     }
 }

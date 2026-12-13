@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.stack.StackableItem
 import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
+import org.libreblock.terminal.commands.CommandException
 
 object ItemCommand : SessionCommand {
     override var node = LiteralNode("item")
@@ -31,9 +32,9 @@ object ItemCommand : SessionCommand {
 
     private fun CommandStack.create() {
         val name = this.get<ResourceLocation>("type")!!
-        val type = session.registries.item[name] ?: throw IllegalArgumentException("Item type not found: $name")
+        val type = session.registries.item[name] ?: throw CommandException("Item type not found: $name")
 
-        if (session.player.gamemode != Gamemodes.CREATIVE) throw IllegalStateException("Not in creative mode!")
+        if (session.player.gamemode != Gamemodes.CREATIVE) throw CommandException("Not in creative mode!")
 
         val stack = ItemStack(type, count = if (type is StackableItem) type.maxStackSize else 1)
 
