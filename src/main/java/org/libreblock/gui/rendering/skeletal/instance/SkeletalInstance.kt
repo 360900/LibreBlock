@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -90,8 +91,7 @@ class SkeletalInstance(
         when {
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
-            blending -> context.system.set(TRANSLUCENT)
-            else -> context.system.reset(faceCulling = false)
+            else -> context.system.set(settings(blending))
         }
         val shader = context.skeletal.lightmapShader
         shader.use()
@@ -165,8 +165,11 @@ class SkeletalInstance(
 
     companion object {
         private val BLOCK_PIVOT = Vec3f(0.0f, 0.5f, 0.0f)
+        private val OPAQUE = RenderSettings(faceCulling = false)
 
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
+
+        fun settings(blending: Boolean) = if (blending) TRANSLUCENT else OPAQUE
     }
 }
