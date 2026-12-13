@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.client.quickplay.QuickPlayLog
+import org.libreblock.data.accounts.Account
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -26,6 +27,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.protocol.address.ServerAddress
@@ -34,6 +36,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerCrashException
+import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerEulaException
 import org.libreblock.singleplayer.SingleplayerJavaException
 import org.libreblock.singleplayer.SingleplayerManager
@@ -41,12 +44,17 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
 
+/** Starts a world; with [launch], restarts the running world of [manager] instead and hands the new session to [joined] before it connects. */
 class StartingWorldScreen(
     guiRenderer: GUIRenderer,
     private val world: SingleplayerWorld,
-    private val store: WorldStore,
+    store: WorldStore,
+    private val manager: SingleplayerManager = SingleplayerManager(store),
+    private val launch: ((Account) -> SingleplayerEndpoint)? = null,
+    title: Any? = null,
+    private val account: Account? = null,
+    private val joined: (PlaySession) -> Unit = {},
 ) : Menu(guiRenderer) {
-    private val manager = SingleplayerManager(store)
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { cancel() }
 
@@ -55,7 +63,7 @@ class StartingWorldScreen(
     private var started = false
 
     init {
-        this += TextElement(guiRenderer, "singleplayer.starting.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
+        this += TextElement(guiRenderer, title ?: ScreenText.tr(context, if (world.creation != null) PREPARING else READING), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
         this += status
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
@@ -80,8 +88,8 @@ class StartingWorldScreen(
 
     private fun start() {
         try {
-            val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
-            val endpoint = manager.start(world, account.username)
+            val account = this.account ?: guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected ?: throw IllegalStateException("No account selected")
+            val endpoint = launch?.invoke(account) ?: manager.start(world, account)
             if (cancelled) {
                 manager.stop()
                 return
@@ -95,12 +103,14 @@ class StartingWorldScreen(
             )
             manager.attach(session)
             SingleplayerSessions.attach(session, manager)
+            session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
             context.queue += {
                 if (cancelled) {
                     manager.stopAsync()
                 } else {
                     try {
                         QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, world.name)
+                        joined(session)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
                         manager.stopAsync()
@@ -149,6 +159,11 @@ class StartingWorldScreen(
     }
 
     companion object {
+        /** Spec ui/lan-host statement 41: a world made with the Create World screen, or an existing one. */
+        const val PREPARING = "createWorld.preparing"
+        const val READING = "selectWorld.data_read"
+        const val NEW_WORLD_CLOSE_DELAY = 500L
+
         fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore()) {
             guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store))
         }

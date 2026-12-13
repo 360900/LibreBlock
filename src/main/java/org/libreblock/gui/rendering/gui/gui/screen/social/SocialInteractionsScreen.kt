@@ -181,8 +181,8 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, WID
             return if (name != null) language.forceTranslate(minecraft("gui.player_interactions.title.full"), name) else language.forceTranslate(minecraft("gui.player_interactions.title"), "")
         }
 
-        /** Remote servers only: LibreBlock cannot publish its integrated server. */
-        fun available(session: PlaySession) = SingleplayerSessions.manager(session) == null
+        /** On a multiplayer server: remote, or a published hosted world (spec ui/lan-host statement 3a). */
+        fun available(session: PlaySession) = SingleplayerSessions.multiplayer(session)
 
         fun open(guiRenderer: GUIRenderer, keybind: Boolean) {
             val context = guiRenderer.context

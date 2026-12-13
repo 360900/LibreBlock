@@ -24,6 +24,7 @@ import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.singleplayer.SingleplayerException
 import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -49,7 +50,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
 
         val manager = SingleplayerManager(store)
         val endpoint = try {
-            manager.start(world, account.username)
+            manager.start(world, account)
         } catch (failure: SingleplayerException) {
             Log.log(LogMessageType.AUTO_CONNECT, LogLevels.FATAL) {
                 buildString {
@@ -71,6 +72,7 @@ class SingleplayerArgument : OptionGroup(), AutoConnectFactory {
             throw failure
         }
         manager.attach(play)
+        SingleplayerSessions.attach(play, manager)
         return play
     }
 }

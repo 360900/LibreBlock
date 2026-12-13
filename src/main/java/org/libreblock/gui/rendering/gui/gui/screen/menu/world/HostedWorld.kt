@@ -1,0 +1,100 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.menu.world
+
+import org.libreblock.data.language.LanguageUtil.i18n
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
+import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.singleplayer.LanHost
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.WorldHost
+import org.libreblock.singleplayer.WorldStore
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.Executors
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Spec
+
+/** Apply on a hosted world (spec ui/lan-host statements 32 to 36): the host calls run in order off the render thread, the scope change last. */
+object HostedWorld {
+    private val executor = Executors.newSingleThreadExecutor { Thread(it, "world-options-host").apply { isDaemon = true } }
+
+    /** Statement 32 steps 3 and 4. */
+    fun apply(host: WorldHost, changes: Spec.Changes, scope: (Spec.Scope) -> Unit) {
+        executor.execute {
+            try {
+                changes.allowCommands?.let(host::setAllowCommands)
+                changes.forcedGameMode?.let(host::setForcedGameMode)
+                changes.defaultGameMode?.let(host::setDefaultGameMode)
+                changes.personalGameMode?.let(host::setPersonalGameMode)
+                changes.commandAccess?.let(host::setCommandAccess)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Could not apply the world options: $error" }
+            }
+            changes.scope?.let(scope)
+        }
+    }
+
+    /** Statement 35: the messages of a scope change, in order. */
+    fun messages(context: (String, Array<out Any?>) -> ChatComponent, scope: Spec.Scope, published: Boolean): List<ChatComponent> = buildList {
+        if (scope.wasPublished) add(context(Spec.STOPPED, emptyArray()))
+        val port = scope.port ?: return@buildList
+        if (!published) {
+            add(context(Spec.FAILED, emptyArray()))
+            return@buildList
+        }
+        val text = port.toString()
+        val number = TextComponent(text).color(ChatColors.GREEN).clickEvent(CopyToClipboardClickEvent(text)).hoverEvent(TextHoverEvent(context("chat.copy.click", emptyArray()))).apply { insertion = text }
+        add(context(Spec.STARTED, arrayOf(context("chat.square_brackets", arrayOf(number)))))
+    }
+
+    /** Statement 36: each message as a client system message, narrated as system speech; the window title follows the published state. */
+    private fun post(session: PlaySession, messages: List<ChatComponent>) {
+        for (message in messages) session.util.sendSystem(message)
+    }
+
+    private fun translate(gui: GUIRenderer): (String, Array<out Any?>) -> ChatComponent = { key, data -> ScreenText.tr(gui.context, key, *data) }
+
+    /**
+     * Statement 33. The external server cannot start or stop listening while it runs, so the client lets go of the session, the server restarts on
+     * the new address after a save and the client joins it again behind the starting screen; the messages follow once it plays.
+     */
+    fun changeScope(gui: GUIRenderer, host: WorldHost, scope: Spec.Scope) {
+        val manager = host as? SingleplayerManager ?: return
+        val context = gui.context
+        val session = context.session ?: return
+        if (!scope.wasPublished && scope.port != null && !LanHost.available(scope.port)) {
+            context.queue += { post(session, messages(translate(gui), scope, false)) }
+            return
+        }
+        val world = manager.world ?: return
+        val client = context.rendering.client ?: return
+        var published = false
+        manager.detach()
+        client.suspendPlay { next ->
+            next.gui.push(StartingWorldScreen(next, world, WorldStore(), manager, launch = { manager.rebind(scope.port).also { published = it.published }.endpoint }, title = RESTARTING.i18n(), account = session.account) { joined ->
+                client.whenPlaying(joined) { post(joined, messages(translate(next), scope, published)) }
+            })
+        }
+    }
+
+    private const val RESTARTING = "singleplayer.restarting.title"
+}

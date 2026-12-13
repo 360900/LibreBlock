@@ -13,13 +13,15 @@
 
 package org.libreblock.data.registries.misc.event.game.handler.gamemode
 
+import org.libreblock.client.Client
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.protocol.packets.s2c.play.GameEventS2CP
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 
-/** Game event 3 (other/gaps-7 statement 32). */
+/** Game event 3 (other/gaps-7 statement 32); an open world options screen hears of it (spec ui/lan-host statement 28). */
 object GamemodeChangeHandler : GameEventHandler {
     override val identifier = minecraft("gamemode_change")
 
@@ -29,5 +31,6 @@ object GamemodeChangeHandler : GameEventHandler {
         if (previous != next) session.player.previousGamemode = previous
         session.player.additional.gamemode = next
         session.player.abilities = next.rewrite(session.player.abilities)
+        Client.active?.openScreen { WorldOptionsScreen.personalGameModeChanged(it, next) }
     }
 }

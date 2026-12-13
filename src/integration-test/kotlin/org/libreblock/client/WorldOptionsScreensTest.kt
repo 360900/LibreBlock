@@ -18,6 +18,15 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.WorldHost
+import org.libreblock.test.ITUtil.allocate
+import java.util.concurrent.CopyOnWriteArrayList
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.event.EntityEventHandler
@@ -447,5 +456,207 @@ class WorldOptionsScreensTest {
             fire { dialog.close() }
             assertTrue(top() === pause)
         }
+    }
+
+    private class FakeHost(
+        override val defaultGameMode: Gamemodes = Gamemodes.SURVIVAL,
+        override val allowCommands: Boolean = false,
+        override val published: Boolean = false,
+        override val publishedPort: Int? = null,
+        override val commandAccess: Boolean = false,
+        override val forcedGameMode: Boolean = true,
+    ) : WorldHost {
+        val calls = CopyOnWriteArrayList<String>()
+        val scopes = CopyOnWriteArrayList<HostOptionsSpec.Scope>()
+        override val hostName = "Player"
+        override fun setAllowCommands(allow: Boolean) { calls += "allow commands $allow" }
+        override fun setForcedGameMode(forced: Boolean) { calls += "forced game mode $forced" }
+        override fun setDefaultGameMode(mode: Gamemodes) { calls += "default ${mode.name.lowercase()}" }
+        override fun setPersonalGameMode(mode: Gamemodes) { calls += "personal ${mode.name.lowercase()}" }
+        override fun setCommandAccess(access: Boolean) { calls += "command access $access" }
+    }
+
+    private fun hosted(host: FakeHost, personal: Gamemodes = Gamemodes.SURVIVAL, level: Int = if (host.allowCommands) 4 else 0): WorldOptionsScreen {
+        session.player.additional.gamemode = personal
+        session.player.permissionLevel = level
+        fire { gui.gui.push(PauseMenu(gui)) }
+        fire { gui.gui.push(WorldOptionsScreen(gui, host) { _, scope -> host.scopes += scope }) }
+        return top() as WorldOptionsScreen
+    }
+
+    private fun await(condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 10.seconds
+        while (!condition()) {
+            check(!timeout.hasPassedNow()) { "Timed out" }
+            Thread.sleep(20)
+        }
+    }
+
+    private fun mode(key: String, mode: String) = "${t(key)}: ${t("selectWorld.gameMode.$mode")}"
+    private fun onOff(key: String, on: Boolean) = "${t(key)}: ${t(if (on) "options.on" else "options.off")}"
+    private fun tip(button: TipButton) = button.tooltipNarration?.invoke()
+
+    fun `hosted world options layout`() = run {
+        val screen = hosted(FakeHost(allowCommands = true))
+        assertEquals(pos(screen, screen.widgets.first()).y, 41.0f)
+        assertEquals(pos(screen, screen.defaultMode!!), Vec2f(59, 62))
+        assertEquals(screen.defaultMode!!.size, Vec2f(308, 20))
+        assertEquals(pos(screen, screen.personal!!), Vec2f(59, 86))
+        assertEquals(pos(screen, screen.allow!!), Vec2f(59, 110))
+        assertEquals(pos(screen, screen.difficulty), Vec2f(217, 110))
+        assertEquals(pos(screen, screen.lock), Vec2f(347, 110))
+        assertEquals(pos(screen, screen.gameRules), Vec2f(59, 134))
+        assertEquals(pos(screen, screen.restrictions), Vec2f(217, 134))
+        val header = screen.widgets[8]
+        assertEquals(pos(screen, header).y, 178.0f)
+        assertEquals(header.size.y, 17.0f)
+        assertEquals(pos(screen, screen.lan!!), Vec2f(59, 199))
+        assertEquals(pos(screen, screen.port!!), Vec2f(217, 199))
+        assertEquals(screen.port!!.size, Vec2f(150, 20))
+        assertEquals(pos(screen, screen.access!!), Vec2f(59, 223))
+        assertEquals(pos(screen, screen.force!!), Vec2f(217, 223))
+        assertEquals(pos(screen, screen.apply), Vec2f(59, 214))
+        assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
+
+        fire { screen.onScroll(Vec2f(200, 100), Vec2f(0, -10)) }
+        assertEquals(screen.scroll, 44)
+        fire { screen.layout(427, 240) }
+        assertEquals(pos(screen, screen.force!!), Vec2f(217, 179))
+        assertEquals(pos(screen, screen.widgets.first()).y, -3.0f)
+        assertEquals(pos(screen, screen.defaultMode!!), Vec2f(59, 18))
+    }
+
+    fun `hosted world options labels and rules`() = run {
+        val host = FakeHost(defaultGameMode = Gamemodes.CREATIVE, allowCommands = true)
+        val screen = hosted(host)
+        assertEquals(label(screen.defaultMode!!), mode("options.worldOptions.game_mode", "creative"))
+        assertEquals(label(screen.personal!!), mode("options.worldOptions.personal_game_mode", "survival"))
+        assertEquals(label(screen.allow!!), onOff("selectWorld.allowCommands", true))
+        assertEquals(label(screen.lan!!), onOff("menu.multiplayerOptions.lan", false))
+        assertEquals(label(screen.access!!), onOff("options.worldOptions.guest.command_access", false))
+        assertEquals(label(screen.force!!), onOff("options.worldOptions.guest.force_game_mode", true))
+        assertTrue(screen.access!!.disabled)
+        assertTrue(screen.force!!.disabled)
+        assertEquals(tip(screen.force!!), t("options.worldOptions.guest.force_game_mode.off.scope.tooltip"))
+        assertFalse(screen.port!!.active)
+        assertEquals(screen.port!!.placeholder, t("lanServer.port"))
+        assertFalse(screen.difficulty.disabled)
+        assertFalse(screen.gameRules.disabled)
+        assertTrue(screen.apply.disabled)
+
+        press(screen.defaultMode!!)
+        repeat(3) { press(screen.personal!!) }
+        assertEquals(label(screen.personal!!), mode("options.worldOptions.personal_game_mode", "spectator"))
+        press(screen.allow!!)
+        assertEquals(label(screen.defaultMode!!), mode("options.worldOptions.game_mode", "creative"))
+        assertEquals(label(screen.personal!!), mode("options.worldOptions.personal_game_mode", "creative"))
+        assertTrue(screen.defaultMode!!.disabled)
+        assertEquals(tip(screen.personal!!), t("options.worldOptions.game_mode.disabled.operator.tooltip"))
+        assertFalse(screen.gameRules.disabled)
+        press(screen.allow!!)
+        assertFalse(screen.defaultMode!!.disabled)
+        assertFalse(screen.personal!!.disabled)
+        press(screen.apply)
+        await { host.calls.isNotEmpty() }
+        assertEquals(host.calls, listOf("personal creative"))
+        assertTrue(top() is PauseMenu)
+        assertTrue(host.scopes.isEmpty())
+    }
+
+    fun `hosted world options apply order and publishing`() = run {
+        val host = FakeHost()
+        val screen = hosted(host)
+        assertTrue(screen.defaultMode!!.disabled)
+        assertTrue(screen.gameRules.disabled)
+        press(screen.allow!!)
+        assertFalse(screen.defaultMode!!.disabled)
+        assertTrue(screen.gameRules.disabled)
+        press(screen.lan!!)
+        assertTrue(screen.port!!.active)
+        fire { screen.port!!.value = "80" }
+        assertTrue(screen.apply.disabled)
+        assertEquals(screen.port!!.textColor, HostOptionsSpec.INVALID_COLOR)
+        fire { screen.port!!.value = "" }
+        assertFalse(screen.apply.disabled)
+        assertEquals(screen.port!!.textColor, HostOptionsSpec.VALID_COLOR)
+        val hint = screen.port!!.placeholder.toInt()
+        press(screen.access!!)
+        assertEquals(label(screen.force!!), onOff("options.worldOptions.guest.force_game_mode", false))
+        repeat(2) { press(screen.defaultMode!!) }
+        press(screen.personal!!)
+        press(screen.apply)
+        await { host.scopes.isNotEmpty() }
+        assertEquals(host.calls, listOf("allow commands true", "forced game mode false", "default adventure", "personal creative", "command access true"))
+        assertEquals(host.scopes.single(), HostOptionsSpec.Scope(false, hint))
+        assertTrue(top() is PauseMenu)
+    }
+
+    fun `hosted world options on a published world`() = run {
+        val host = FakeHost(published = true, publishedPort = 51234)
+        var screen = hosted(host)
+        assertEquals(screen.port!!.value, "51234")
+        assertEquals(label(screen.lan!!), onOff("menu.multiplayerOptions.lan", true))
+        assertFalse(screen.force!!.disabled)
+        press(screen.lan!!)
+        assertEquals(screen.port!!.value, "")
+        assertFalse(screen.apply.disabled)
+        press(screen.lan!!)
+        assertEquals(screen.port!!.value, "51234")
+        assertTrue(screen.apply.disabled)
+        press(screen.lock)
+        press(screen.apply)
+        val popup = top() as PopupScreen
+        press(popup.buttons[1])
+        assertTrue(top() === screen)
+        assertTrue(screen.lock.locked)
+        assertEquals(screen.port!!.value, "51234")
+        fire { screen.close() }
+
+        screen = hosted(host)
+        press(screen.lan!!)
+        press(screen.apply)
+        await { host.scopes.isNotEmpty() }
+        assertEquals(host.scopes.single(), HostOptionsSpec.Scope(true, null))
+        assertEquals(host.calls, emptyList<String>())
+    }
+
+    fun `hosted world options host notices`() = run {
+        val host = FakeHost(allowCommands = false)
+        val screen = hosted(host, level = 0)
+        fire { WorldOptionsScreen.personalGameModeChanged(gui, Gamemodes.CREATIVE) }
+        assertEquals(label(screen.personal!!), mode("options.worldOptions.personal_game_mode", "creative"))
+        assertTrue(screen.personal!!.disabled)
+        assertEquals(tip(screen.personal!!), t("options.worldOptions.personal_game_mode.tooltip"))
+        assertTrue(screen.apply.disabled)
+        fire { EntityEventHandler.handle(session, session.player, 26) }
+        assertTrue(top() === screen)
+        assertFalse(screen.gameRules.disabled)
+        assertFalse(screen.personal!!.disabled)
+        fire { EntityEventHandler.handle(session, session.player, 24) }
+        assertTrue(top() === screen)
+        assertTrue(screen.gameRules.disabled)
+        assertTrue(screen.apply.disabled)
+    }
+
+    fun `pause menu on a hosted world`() = run {
+        val manager = SingleplayerManager::class.java.allocate()
+        SingleplayerSessions.attach(session, manager)
+        fire { gui.gui.push(PauseMenu(gui)) }
+        var pause = top() as PauseMenu
+        var players = pause.buttons.filterIsInstance<IconButtonElement>().single { it.sprite == "pause_menu/other_players" }
+        assertTrue(players.disabled)
+        assertEquals(players.tooltip!!.message, t("menu.other_players.no_players"))
+        assertEquals(label(pause.buttons.last() as ButtonElement), t("menu.returnToMenu"))
+        assertTrue(SingleplayerSessions.pausable(session))
+        assertFalse(ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), true))
+        fire { pause.close() }
+
+        manager::published.forceSet(true)
+        fire { gui.gui.push(PauseMenu(gui)) }
+        pause = top() as PauseMenu
+        players = pause.buttons.filterIsInstance<IconButtonElement>().single { it.sprite == "pause_menu/other_players" }
+        assertFalse(players.disabled)
+        assertTrue(SingleplayerSessions.multiplayer(session))
+        assertTrue(ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), true))
     }
 }

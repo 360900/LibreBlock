@@ -29,6 +29,8 @@ import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerState
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -85,10 +87,12 @@ class ScreenshotTaker(
             lastThumbnailAttempt = nowMs - THUMBNAIL_INTERVAL
         }
         if (thumbnailDone || nowMs - lastThumbnailAttempt < THUMBNAIL_INTERVAL) return
-        val directory = SingleplayerSessions.manager(session)?.directory ?: return
+        val manager = SingleplayerSessions.manager(session) ?: return
         lastThumbnailAttempt = nowMs
-        val file = directory.resolve(ICON_FILE).toFile()
-        if (file.exists()) {
+        val directory = manager.directory ?: return
+        if (manager.state != SingleplayerState.RUNNING) return
+        val file = directory.resolve(ServerConfig.WORLD).resolve(ICON_FILE).toFile()
+        if (file.isFile) {
             thumbnailDone = true
             return
         }

@@ -31,7 +31,8 @@ object WorldOptionsSpec {
     const val DIFFICULTY_WIDTH = 130
     const val LOCK_SIZE = 20
     const val GRID_WIDTH = 2 * 150 + COLUMN_SPACING
-    const val GRID_HEIGHT = SECTION_HEIGHT + ROW_SPACING + 20 + ROW_SPACING + 20
+    const val ROW = 20 + ROW_SPACING
+    const val GRID_HEIGHT = SECTION_HEIGHT + 2 * ROW
     const val CONTENT_HEIGHT = GRID_HEIGHT + 2 * PADDING
     const val SCROLL_WIDTH = GRID_WIDTH + 2 * PADDING + 2 * RESERVE
     const val WHEEL_STEP = 10
@@ -44,15 +45,25 @@ object WorldOptionsSpec {
     /** Statement 3: the scroll area height ends at H − 66 after the final clamp. */
     fun scrollHeight(height: Int) = max(0, height - HEADER - FOOTER)
     fun scrollX(width: Int) = width / 2 - SCROLL_WIDTH / 2
-    fun maxScroll(height: Int) = max(0, CONTENT_HEIGHT - scrollHeight(height))
+    fun maxScroll(height: Int, content: Int = CONTENT_HEIGHT) = max(0, content - scrollHeight(height))
     fun gridX(width: Int) = scrollX(width) + RESERVE + PADDING
 
-    /** Top of grid row 0, 1 or 2 at scroll amount [scroll]. */
-    fun rowY(row: Int, scroll: Int) = HEADER + PADDING - scroll + when (row) {
-        0 -> 0
-        1 -> SECTION_HEIGHT + ROW_SPACING
-        else -> SECTION_HEIGHT + ROW_SPACING + 20 + ROW_SPACING
-    }
+    /** Height of a grid with its header and [rows] rows of buttons. */
+    fun gridHeight(rows: Int) = SECTION_HEIGHT + rows * ROW
+
+    /** Spec ui/lan-host formulas: the general grid has 4 button rows on a hosted world (3 without the personal button), the multiplayer grid 2. */
+    fun generalRows(hosted: Boolean, personal: Boolean) = if (!hosted) 2 else if (personal) 4 else 3
+
+    fun contentHeight(hosted: Boolean, personal: Boolean) = gridHeight(generalRows(hosted, personal)) + 2 * PADDING + if (hosted) PADDING + gridHeight(2) + 2 * PADDING else 0
+
+    /** Top of row [row] (0 the header) of the grid starting [grid] below the general grid's top, at scroll amount [scroll]. */
+    fun rowY(row: Int, scroll: Int, grid: Int = 0) = HEADER + PADDING - scroll + grid + if (row == 0) 0 else SECTION_HEIGHT + ROW_SPACING + (row - 1) * ROW
+
+    /** Offset of the multiplayer grid from the general grid: the general grid, its bottom padding, the stack spacing and the next top padding. */
+    fun multiplayerGrid(personal: Boolean) = gridHeight(generalRows(true, personal)) + 3 * PADDING
+
+    /** Spec ui/lan-host statement 13: the list background starts at texel (W, H − 33 + trunc(s)) modulo 32. */
+    fun textureStart(width: Int, height: Int, scroll: Int) = Pair(Math.floorMod(width, 32), Math.floorMod(height - FOOTER + scroll, 32))
 
     fun columnX(width: Int, column: Int) = gridX(width) + column * (150 + COLUMN_SPACING)
     fun sectionX(width: Int, sectionWidth: Int) = gridX(width) + (GRID_WIDTH - sectionWidth) / 2

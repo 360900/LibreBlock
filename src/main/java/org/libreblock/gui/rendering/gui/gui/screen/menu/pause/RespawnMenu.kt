@@ -55,10 +55,10 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     }
 
     private fun toTitle() {
-        if (hardcore) return PauseMenu.leaveWorld(guiRenderer)
+        if (hardcore) return PauseMenu.leaveWorld(guiRenderer, title = true)
         lateinit var confirm: ConfirmScreen
         confirm = ConfirmScreen(guiRenderer, tr("deathScreen.quit.confirm"), ChatComponent.EMPTY, tr("deathScreen.titleScreen"), tr("deathScreen.respawn"), Backgrounds.DEATH, Death.BUTTON_DELAY, onEscape = { confirm.close() }) { quit ->
-            if (quit) return@ConfirmScreen PauseMenu.leaveWorld(guiRenderer)
+            if (quit) return@ConfirmScreen PauseMenu.leaveWorld(guiRenderer, title = true)
             context.session?.util?.respawn()
             close(guiRenderer)
         }

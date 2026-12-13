@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -28,35 +30,112 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec as Spec
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Host
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipTextBox
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.singleplayer.LanHost
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.WorldHost
 
-/** The world options screen as shown without an integrated server (spec ui/world-options-remote part A). Keep class: a return keeps the wanted values and Apply. */
-class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+/**
+ * The world options screen (spec ui/world-options-remote part A); on a hosted world with the host part of spec ui/lan-host statements 7 to 33.
+ * Keep class: a return keeps the wanted values and Apply. [scope] runs the scope change of a hosted world's Apply.
+ */
+class WorldOptionsScreen(
+    guiRenderer: GUIRenderer,
+    val worldHost: WorldHost? = guiRenderer.context.session?.let { SingleplayerSessions.manager(it) },
+    private val scope: (WorldHost, Host.Scope) -> Unit = { host, scope -> HostedWorld.changeScope(guiRenderer, host, scope) },
+) : SpecScreen(guiRenderer) {
     private val session = context.session!!
     val state = session.world.difficulty.let { Spec.State.of(it?.difficulty, it?.locked, session.world.hardcore) }
+
+    /** Statement 16: the values read from the host when the screen is built. */
+    val host = worldHost?.let {
+        val published = it.published
+        Host.State(
+            Host.Initial(it.defaultGameMode, session.player.additional.gamemode, it.allowCommands, published, it.publishedPort ?: 0, it.commandAccess, it.forcedGameMode, session.world.hardcore, it.demo),
+            session.player.permissionLevel,
+            hostAccess = { it.commandAccess },
+            hostForce = { it.forcedGameMode },
+        )
+    }
     private val section = add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr("options.worldOptions.general.title").message).bold().underline()))
+    val defaultMode = host?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(it.default) }) { reverse -> it.cycleDefault(reverse); changed() }) }
+    val personal = host?.personal?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(host.personal) }) { reverse -> host.cyclePersonal(reverse); changed() }) }
+    val allow = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.allow) }) { _ -> it.toggleAllow(); refreshDifficulty(); changed() }) }
     val difficulty = add(TooltipButtonElement(guiRenderer, "", Spec.DIFFICULTY_WIDTH) { cycle() })
     val lock = add(LockButtonElement(guiRenderer, { BaseComponent(tr("narrator.button.difficulty_lock"), TextComponent(", "), tr(if (it) "narrator.button.difficulty_lock.locked" else "narrator.button.difficulty_lock.unlocked")) }) { toggleLock() })
     val gameRules = add(TooltipButtonElement(guiRenderer, tr("editGamerule.inGame.button"), ScreenSpec.BUTTON_WIDTH) { GameRulesScreen.open(guiRenderer) })
     val restrictions = button(tr("restrictions_screen.button")) { ChatRestrictionsScreen.open(guiRenderer) }
+    private val multiplayer = host?.let { add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline())) }
+    val lan = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.lan) }) { _ -> it.toggleLan(); changed() }) }
+    val port = host?.let { add(TipTextBox(guiRenderer, "", MAX_PORT_LENGTH, ScreenSpec.BUTTON_WIDTH, { tr(it.boxError ?: Host.PORT, LanHost.MIN_PORT, LanHost.MAX_PORT) }) { text -> if (!syncing) { it.typed(text); changed() } }) }
+    val access = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.access) }) { _ -> it.toggleAccess(); changed() }) }
+    val force = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.force) }) { _ -> it.toggleForce(); changed() }) }
     val apply = button(tr("menu.multiplayerOptions.applyChanges")) { applyChanges() }
     val cancel = button(tr("gui.cancel")) { close() }
-    private val content: List<Element> = listOf(section, difficulty, lock, gameRules, restrictions)
+    private val content: List<Element> = listOfNotNull(section, defaultMode, personal, allow, difficulty, lock, gameRules, restrictions, multiplayer, lan, port, access, force)
+    private val contentHeight = Spec.contentHeight(host != null, personal != null)
+    private var syncing = false
     var scroll = 0
         private set
 
     override val keepsState get() = true
     override val narrationTitle get() = tr("options.worldOptions.title").plain
 
-    private val gameMaster get() = Spec.gameMaster(session.player.permissionLevel)
+    /** Statement 10: the host player counts as gamemaster whatever its permission level. */
+    private val gameMaster get() = host != null || Spec.gameMaster(session.player.permissionLevel)
 
     init {
-        apply.disabled = true
         updateGameRules()
         refresh()
+        sync()
+        apply.disabled = true
+    }
+
+    private fun tip(control: Host.Control<*>?): ChatComponent? = control?.tooltip?.let { tr(it) }
+
+    private fun value(value: Any?): String = when (value) {
+        is Boolean -> tr(if (value) "options.on" else "options.off").message
+        is Gamemodes -> tr(Host.gameModeKey(value)).message
+        else -> value.toString()
+    }
+
+    private fun label(button: TipButton?, name: String, control: Host.Control<*>?) {
+        if (button == null || control == null) return
+        button.update(TextComponent(OptionsSpec.generic(tr(name).message, value(control.value))), control.active)
+    }
+
+    /** Shows the host part of the model on its widgets. */
+    private fun sync() {
+        val host = host ?: return
+        label(defaultMode, Host.DEFAULT_NAME, host.default)
+        label(personal, Host.PERSONAL_NAME, host.personal)
+        label(allow, Host.ALLOW_NAME, host.allow)
+        label(lan, Host.LAN_NAME, host.lan)
+        label(access, Host.ACCESS_NAME, host.access)
+        label(force, Host.FORCE_NAME, host.force)
+        val port = port ?: return
+        syncing = true
+        port.value = host.boxText
+        syncing = false
+        port.editable = host.boxActive
+        port.active = host.boxActive
+        port.placeholder = host.hint?.toString() ?: tr(Host.PORT).message
+        port.textColor = if (host.boxValid) Host.VALID_COLOR else Host.INVALID_COLOR
+        port.refresh()
+        if (host.unfocus) {
+            host.unfocus = false
+            if (focusedElement === port) {
+                focus(null)
+                port.onFocusChange(false)
+            }
+        }
+        cacheUpToDate = false
     }
 
     private fun name(difficulty: Difficulties) = tr("options.difficulty.${difficulty.name.lowercase()}")
@@ -71,9 +150,11 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         changed()
     }
 
+    /** Statement 30. */
     private fun changed() {
         labels()
-        apply.disabled = !state.apply
+        sync()
+        apply.disabled = !Host.apply(state, host)
     }
 
     private fun labels() {
@@ -81,10 +162,20 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         lock.locked = state.wantedLock
     }
 
-    /** Statement 8. */
+    /** Statement 8; on a hosted world spec ui/lan-host statement 10. */
     private fun updateGameRules() {
+        host?.let {
+            gameRules.disabled = !it.gameRulesActive
+            gameRules.tooltip = it.gameRulesTooltip?.let { key -> tr(key) }
+            return
+        }
         gameRules.disabled = !gameMaster
         gameRules.tooltip = if (gameMaster) null else tr(Spec.GAME_RULES_TOOLTIP)
+    }
+
+    private fun refreshDifficulty() {
+        state.refresh()
+        updateGroup()
     }
 
     /** Statement 7: the buttons show the wanted values, then the enable rules run. */
@@ -108,15 +199,39 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         updateGroup()
     }
 
-    /** Statement 13. */
+    /** Statement 13; a hosted world refreshes and stays open (spec ui/lan-host statement 22). */
     fun gameMasterChanged(gained: Boolean) {
+        host?.let {
+            it.refresh(gained, crossing = true)
+            updateGameRules()
+            refresh()
+            sync()
+            return
+        }
         updateGameRules()
         refresh()
         if (!gained) close()
     }
 
+    /** Spec ui/lan-host statement 28. */
+    fun personalGameModeChanged(mode: Gamemodes) {
+        host?.hostPersonal(mode) ?: return
+        sync()
+    }
+
+    /** Spec ui/lan-host statement 29. */
+    fun defaultGameModeChanged(mode: Gamemodes) {
+        host?.hostDefault(mode) ?: return
+        sync()
+    }
+
+    /** Spec ui/lan-host statement 32: the packets, then on a hosted world the host steps. */
     private fun send() {
         for (packet in state.packets()) session.connection.send(packet)
+        val host = host ?: return
+        val worldHost = worldHost ?: return
+        val changes = host.changes()
+        if (changes.any) HostedWorld.apply(worldHost, changes) { scope(worldHost, it) }
     }
 
     /** Statement 10. */
@@ -139,17 +254,33 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     override fun layout(width: Int, height: Int) {
-        scroll = scroll.coerceIn(0, Spec.maxScroll(height))
+        scroll = scroll.coerceIn(0, Spec.maxScroll(height, contentHeight))
         val clip = Rect(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height))
+        val left = Spec.columnX(width, 0)
+        val right = Spec.columnX(width, 1)
+        var row = 1
         move(section, Spec.sectionX(width, section.size.x.toInt()), Spec.rowY(0, scroll), clip = clip)
-        move(difficulty, Spec.columnX(width, 0), Spec.rowY(1, scroll), clip = clip)
-        move(lock, Spec.columnX(width, 0) + Spec.DIFFICULTY_WIDTH, Spec.rowY(1, scroll), clip = clip)
-        move(gameRules, Spec.columnX(width, 1), Spec.rowY(1, scroll), clip = clip)
-        move(restrictions, Spec.columnX(width, 0), Spec.rowY(2, scroll), clip = clip)
+        defaultMode?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
+        personal?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
+        val cells = listOfNotNull(allow, difficulty, gameRules, restrictions)
+        for ((index, cell) in cells.withIndex()) {
+            val x = if (index % 2 == 0) left else right
+            val y = Spec.rowY(row + index / 2, scroll)
+            move(cell, x, y, clip = clip)
+            if (cell === difficulty) move(lock, x + Spec.DIFFICULTY_WIDTH, y, clip = clip)
+        }
+        multiplayer?.let { header ->
+            val grid = Spec.multiplayerGrid(personal != null)
+            move(header, Spec.sectionX(width, header.size.x.toInt()), Spec.rowY(0, scroll, grid), clip = clip)
+            move(lan!!, left, Spec.rowY(1, scroll, grid), clip = clip)
+            move(port!!, right, Spec.rowY(1, scroll, grid), clip = clip)
+            move(access!!, left, Spec.rowY(2, scroll, grid), clip = clip)
+            move(force!!, right, Spec.rowY(2, scroll, grid), clip = clip)
+        }
         val footer = ScreenSpec.HeaderFooter(width, height, Spec.HEADER, Spec.FOOTER)
-        val left = footer.centerX(2 * ScreenSpec.BUTTON_WIDTH + Spec.COLUMN_SPACING)
-        move(apply, left, footer.footerButtonY)
-        move(cancel, left + ScreenSpec.BUTTON_WIDTH + Spec.COLUMN_SPACING, footer.footerButtonY)
+        val buttons = footer.centerX(2 * ScreenSpec.BUTTON_WIDTH + Spec.COLUMN_SPACING)
+        move(apply, buttons, footer.footerButtonY)
+        move(cancel, buttons + ScreenSpec.BUTTON_WIDTH + Spec.COLUMN_SPACING, footer.footerButtonY)
     }
 
     /** Wheel inside the scroll area scrolls it and never reaches its buttons (ui/widgets statement 79). */
@@ -157,12 +288,13 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         val x = position.x - Spec.scrollX(width)
         val y = position.y - Spec.HEADER
         if (x < 0 || y < 0 || x >= Spec.SCROLL_WIDTH || y >= Spec.scrollHeight(height)) return true
+        if (contentHeight <= Spec.scrollHeight(height)) return true
         scrollTo((scroll - scrollOffset.y * Spec.WHEEL_STEP).toInt())
         return true
     }
 
     private fun scrollTo(value: Int) {
-        scroll = value.coerceIn(0, Spec.maxScroll(height))
+        scroll = value.coerceIn(0, Spec.maxScroll(height, contentHeight))
         forceSilentApply()
     }
 
@@ -180,7 +312,8 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
 
     override fun drawBackground(canvas: HudCanvas) {
         super.drawBackground(canvas)
-        ScreenBackground.tile(canvas, LanguageSettingsMenu.LIST_IN_WORLD, 0, Spec.HEADER, width, height - Spec.HEADER - Spec.FOOTER, ScreenSpec.MENU_TILE, 0, -(scroll % ScreenSpec.MENU_TILE))
+        val (u, v) = Spec.textureStart(width, height, scroll)
+        ScreenBackground.tile(canvas, LanguageSettingsMenu.LIST_IN_WORLD, 0, Spec.HEADER, width, height - Spec.HEADER - Spec.FOOTER, ScreenSpec.MENU_TILE, -u, -v)
     }
 
     override fun drawForeground(canvas: HudCanvas) {
@@ -188,7 +321,7 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).titleY)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, Spec.HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - Spec.FOOTER, width, 2, ScreenSpec.MENU_TILE)
-        val bar = ScrollArea(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height), Spec.CONTENT_HEIGHT)
+        val bar = ScrollArea(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height), contentHeight)
         bar.amount = scroll.toDouble()
         if (!bar.canScroll) return
         canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.height.toFloat())
@@ -196,6 +329,8 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     companion object {
+        private const val MAX_PORT_LENGTH = 32
+
         fun open(guiRenderer: GUIRenderer) {
             if (guiRenderer.context.session == null) return
             guiRenderer.gui.push(WorldOptionsScreen(guiRenderer))
@@ -210,6 +345,11 @@ class WorldOptionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
                     (guiRenderer.gui.screens.firstOrNull() as? WorldOptionsScreen)?.gameMasterChanged(false)
                 }
             }
+        }
+
+        /** Spec ui/lan-host statement 28: game event 3 while the screen is open. */
+        fun personalGameModeChanged(guiRenderer: GUIRenderer, mode: Gamemodes) {
+            (guiRenderer.gui.screens.firstOrNull() as? WorldOptionsScreen)?.personalGameModeChanged(mode)
         }
 
         /** Statement 12. */

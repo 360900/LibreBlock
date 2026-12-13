@@ -28,11 +28,13 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Pause
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec
 import org.libreblock.gui.rendering.gui.gui.screen.statistics.StatisticsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -85,7 +87,8 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         }
     }
 
-    private val multiplayer get() = !local && context.session != null
+    /** Spec ui/lan-host statement 5: read when the menu is built. */
+    private val multiplayer get() = context.session?.let { SingleplayerSessions.multiplayer(it) } == true
 
     private fun link(url: String) = URLConfirmationDialog(guiRenderer, URI(url).toURL(), trusted = true).show()
 
@@ -146,22 +149,40 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
             return LayoutedGUIElement(PauseMenu(guiRenderer))
         }
 
-        /** Leaves the world: saves and quits a local world, disconnects from a server otherwise. */
-        fun leaveWorld(guiRenderer: GUIRenderer) {
+        /**
+         * Leaves the world: a hosted world closes the connection, shows "Saving world" until its server has shut down, then the title screen
+         * (spec ui/lan-host statements 45 to 47); a server disconnects, to the title screen with [title] (statement 48).
+         */
+        fun leaveWorld(guiRenderer: GUIRenderer, title: Boolean = false) {
             val session = guiRenderer.context.session ?: return
             val client = guiRenderer.context.rendering.client
             val manager = SingleplayerSessions.manager(session)
             if (manager != null) {
                 guiRenderer.context.queue += {
-                    client?.leavePlay()
-                    Thread({ manager.stop() }, "singleplayer-save-quit").apply {
-                        isDaemon = true
-                        start()
+                    if (client == null) {
+                        session.terminate()
+                        manager.stopAsync()
+                    } else {
+                        manager.detach()
+                        client.suspendPlay { it.gui.push(WorldMessageScreen(it, ScreenText.tr(it.context, SAVING))) }
+                        Thread({
+                            manager.stop()
+                            client.backToTitle()
+                        }, "singleplayer-save-quit").apply {
+                            isDaemon = true
+                            start()
+                        }
                     }
                 }
                 return
             }
-            if (client != null) client.disconnectToMultiplayer() else session.terminate()
+            when {
+                client == null -> session.terminate()
+                title -> guiRenderer.context.queue += { client.leavePlay() }
+                else -> client.disconnectToMultiplayer()
+            }
         }
+
+        const val SAVING = "menu.savingLevel"
     }
 }

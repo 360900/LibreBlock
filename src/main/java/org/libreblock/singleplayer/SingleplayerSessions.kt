@@ -25,4 +25,10 @@ object SingleplayerSessions {
     }
 
     fun manager(session: PlaySession): SingleplayerManager? = managers[session]
+
+    /** Spec ui/lan-host statement 3a: on a multiplayer server when not on a hosted world, or the hosted world is published. */
+    fun multiplayer(session: PlaySession) = manager(session)?.published != false
+
+    /** The game really pauses only on an unpublished hosted world (statement 3a). */
+    fun pausable(session: PlaySession) = !multiplayer(session)
 }

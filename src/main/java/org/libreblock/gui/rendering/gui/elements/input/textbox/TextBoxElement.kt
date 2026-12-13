@@ -49,7 +49,7 @@ import org.libreblock.util.system.SystemUtil
 open class TextBoxElement(
     guiRenderer: GUIRenderer,
     value: String = "",
-    private val placeholder: String = "",
+    placeholder: String = "",
     maxLength: Int = Int.MAX_VALUE,
     var onChangeCallback: () -> Unit = {},
     parent: Element? = null,
@@ -76,6 +76,15 @@ open class TextBoxElement(
     }
 
     var editable by model::editable
+    var active by model::active
+
+    /** The dark grey hint shown while the box is empty (ui/widgets statement 57). */
+    var placeholder = placeholder
+        set(value) {
+            if (field == value) return
+            field = value
+            cacheUpToDate = false
+        }
     var textColor by model::editableColor
 
     /** The composition this box holds (spec other/gaps-8 statement 9). */

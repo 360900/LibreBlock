@@ -42,6 +42,15 @@ class ServerFilesTest {
     private fun config(allowCommands: Boolean = false) = ServerConfig(port = 25601, managementPort = 25602, player = "Player", creation = ServerConfig.Creation("My World", "42"), allowCommands = allowCommands, motd = "My World")
 
     @Test
+    fun `an online account is the operator by its account id`() {
+        val id = java.util.UUID.fromString("4566e69f-c907-48ee-8d71-d7ba5aa00d20")
+        ServerFiles.operators(root, "Steve", true, id)
+        assertEquals(listOf(OperatorEntry(id, "Steve", 4)), OperatorFile.read(Files.readString(root.resolve(ServerFiles.OPERATORS))))
+        ServerFiles.operators(root, "Steve", false, id)
+        assertEquals(emptyList(), OperatorFile.read(Files.readString(root.resolve(ServerFiles.OPERATORS))))
+    }
+
+    @Test
     fun `writes the server properties`() {
         val config = config()
         ServerFiles.properties(root, config.properties())
@@ -156,7 +165,7 @@ class ServerFilesTest {
     fun `keeps the server's other keys and replaces its own`() {
         Files.writeString(
             root.resolve(ServerFiles.PROPERTIES),
-            "#Server properties\nlevel-type=minecraft\\:normal\nserver-port=25565\nwhite-list=true\nmanagement-server-secret=old\nmax-players=20\n",
+            "#Server properties\nlevel-type=minecraft\\:normal\nserver-port=25565\nwhite-list=true\nmanagement-server-secret=old\npvp=false\n",
         )
 
         ServerFiles.properties(root, config().properties())
@@ -165,7 +174,8 @@ class ServerFilesTest {
 
         assertTrue(text.startsWith("#Server properties\nlevel-type=minecraft\\:normal\nserver-port=25601\nwhite-list=false\n"), text)
         assertEquals("minecraft:normal", values["level-type"])
-        assertEquals("20", values["max-players"])
+        assertEquals("false", values["pvp"])
+        assertEquals("8", values["max-players"])
         assertNotEquals("old", values["management-server-secret"])
         assertEquals(1, text.lines().count { it.startsWith("server-port=") })
     }

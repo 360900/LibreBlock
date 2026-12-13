@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ServerManagement
 import java.nio.file.Path
 import kotlin.time.Duration
@@ -28,6 +29,7 @@ interface ServerHandle : AutoCloseable {
     val logPath: Path
     val management: ServerManagement? get() = null
 
+    fun listen(listener: (ManagementMessage.Notification) -> Unit) = Unit
     fun start(progress: (String) -> Unit = {})
     fun console(line: String)
     fun awaitExit(timeout: Duration = 30.seconds): Boolean

@@ -16,6 +16,7 @@ package org.libreblock.singleplayer.server
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.singleplayer.management.ManagementClient
 import org.libreblock.singleplayer.management.ManagementMessage
 import org.libreblock.singleplayer.management.ManagementSchema.Notification
@@ -57,6 +58,9 @@ class FabricServer(
     private var upgradeFailure: String? = null
 
     @Volatile
+    private var listener: (ManagementMessage.Notification) -> Unit = {}
+
+    @Volatile
     override var management: ServerManagement? = null
         private set
 
@@ -72,7 +76,7 @@ class FabricServer(
         ServerFiles.cleanup(directory)
         ServerFiles.eula(directory)
         ServerFiles.properties(directory, config.properties())
-        ServerFiles.operators(directory, config.player, config.allowCommands)
+        ServerFiles.operators(directory, config.player, config.allowCommands, config.playerId ?: ResolvableProfile.offline(config.player))
         ServerFiles.mods(directory, runtime.mods)
         val libraries = directory.resolve(RuntimeInstaller.LIBRARIES)
         ServerFiles.linkTree(runtime.unpacked.resolve(RuntimeInstaller.LIBRARIES), libraries)
@@ -127,7 +131,12 @@ class FabricServer(
         listening(line, ServerConfig.HOST)?.let { listening = it }
     }
 
+    override fun listen(listener: (ManagementMessage.Notification) -> Unit) {
+        this.listener = listener
+    }
+
     private fun notification(notification: ManagementMessage.Notification) {
+        listener(notification)
         when (Notification[notification.name]) {
             Notification.SERVER_STARTED -> started = true
             Notification.WORLD_UPGRADE_STARTED -> progress("Upgrading the world")

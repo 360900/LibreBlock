@@ -24,6 +24,7 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 object ServerFiles {
     const val EULA = "eula.txt"
@@ -61,10 +62,9 @@ object ServerFiles {
         return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
     }
 
-    /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read. */
-    fun operators(directory: Path, player: String, operator: Boolean) {
+    /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read; [uuid] is the id the server gives the player at login. */
+    fun operators(directory: Path, player: String, operator: Boolean, uuid: UUID = ResolvableProfile.offline(player)) {
         val file = directory.resolve(OPERATORS)
-        val uuid = ResolvableProfile.offline(player)
         val existing = try {
             OperatorFile.read(Files.readString(file))
         } catch (_: IOException) {

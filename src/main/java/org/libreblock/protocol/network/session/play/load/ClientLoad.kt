@@ -38,6 +38,10 @@ class ClientLoad(private val session: PlaySession) {
     @Volatile
     var positioned = false
 
+    /** The close delay of the next load only: 500 ms when the world was just created (spec ui/lan-host statement 41 item 4). */
+    @Volatile
+    var nextCloseDelay = 0L
+
     private val task = RepeatedTask(TickUtil.INTERVAL) { tick() }
 
     @Synchronized
@@ -45,7 +49,8 @@ class ClientLoad(private val session: PlaySession) {
         this.reason = reason
         positioned = false
         if (tracker == null) TaskScheduler += task
-        tracker = ClientLoadTracker(millis())
+        tracker = ClientLoadTracker(millis(), nextCloseDelay)
+        nextCloseDelay = 0L
     }
 
     fun chunksLoadStart() = tracker?.chunksLoadStart()

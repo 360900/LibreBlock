@@ -286,14 +286,14 @@ class GUIManager(
         session.camera.interactions.use.cancel()
         if (elementOrder.firstOrNull()?.pausesOnEscape() == false) return
         clear()
-        push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
+        push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isKeyDown(KeyCodes.KEY_F3))))
     }
 
     /** A pause request of focus loss (other/gaps-6 statement 3): cancels item use and opens the pause screen only when no screen is open. */
     fun pauseRequest() {
         val session = context.session ?: return
         session.camera.interactions.use.cancel()
-        if (elementOrder.isEmpty()) push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.manager(session) != null, context.input.isKeyDown(KeyCodes.KEY_F3))))
+        if (elementOrder.isEmpty()) push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isKeyDown(KeyCodes.KEY_F3))))
     }
 
     private val GUIElement.screen: Any get() = (this as? LayoutedGUIElement<*>)?.layout ?: this

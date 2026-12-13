@@ -276,7 +276,7 @@ libreblock:options.monochromeLogo=Monochrome Logo
 
 ### Singleplayer
 
-libreblock:singleplayer.starting.title=Starting the World
+libreblock:singleplayer.restarting.title=Restarting the World
 libreblock:singleplayer.starting=Preparing the world...
 libreblock:singleplayer.error.title=Could not start the world
 libreblock:singleplayer.error.java=Singleplayer needs Java %1$s or newer.\nLibreBlock runs on Java %2$s.

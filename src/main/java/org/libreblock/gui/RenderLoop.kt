@@ -62,6 +62,7 @@ class RenderLoop(
     private var titleSession: PlaySession? = null
     private var baseTitle: String? = null
     private var titleModified = false
+    private var titlePublished = false
     private var recovering = false
 
     init {
@@ -83,10 +84,13 @@ class RenderLoop(
     private fun updateTitle() {
         val session = context.session
         val modified = context.environmentOrNull?.profiles?.session?.fakeBrand != true
-        if (session !== titleSession || modified != titleModified || baseTitle == null) {
+        val manager = session?.let { SingleplayerSessions.manager(it) }
+        val published = manager?.published == true
+        if (session !== titleSession || modified != titleModified || published != titlePublished || baseTitle == null) {
             titleSession = session
             titleModified = modified
-            val connection = session?.let { if (SingleplayerSessions.manager(it) != null) WindowTitle.ConnectionType.SINGLEPLAYER else WindowTitle.ConnectionType.OTHER }
+            titlePublished = published
+            val connection = session?.let { if (manager == null) WindowTitle.ConnectionType.OTHER else if (published) WindowTitle.ConnectionType.LAN else WindowTitle.ConnectionType.SINGLEPLAYER }
             baseTitle = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.forceTranslate(minecraft(it)).message }
         }
         var title = baseTitle!!

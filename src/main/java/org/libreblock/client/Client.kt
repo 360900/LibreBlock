@@ -334,6 +334,23 @@ class Client(
         }
         rendering.runOnRenderThread { gui()?.gui?.let { it.clear(); it.openNoScreen() } }
         state = ClientStates.PLAYING
+        onPlay?.takeIf { it.first === session }?.let {
+            onPlay = null
+            rendering.runOnRenderThread(it.second)
+        }
+    }
+
+    /** Runs [action] on the render thread once [session] is attached and playing. */
+    fun whenPlaying(session: PlaySession, action: () -> Unit) {
+        onPlay = session to action
+    }
+
+    /** Lets go of the hosted world while its server restarts and opens a screen with [open]; the restarted world joins through [connect] again. */
+    fun suspendPlay(open: (GUIRenderer) -> Unit) {
+        release(session)
+        state = ClientStates.TITLE
+        retryAction = null
+        rendering.runOnRenderThread { gui()?.let { it.gui.clear(); open(it) } }
     }
 
     @Synchronized
@@ -525,6 +542,9 @@ class Client(
     }
 
     private fun gui(): GUIRenderer? = context.renderer[GUIRenderer]
+
+    @Volatile
+    private var onPlay: Pair<PlaySession, () -> Unit>? = null
 
     fun openScreen(open: (GUIRenderer) -> Unit) {
         rendering.runOnRenderThread { gui()?.let(open) }

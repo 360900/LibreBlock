@@ -16,12 +16,21 @@ package org.libreblock.singleplayer
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.accounts.Account
+import org.libreblock.data.accounts.AccountCapabilities
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.management.ManagementProtocolException
+import org.libreblock.singleplayer.management.ManagedOperator
+import org.libreblock.singleplayer.management.ManagedPlayer
+import org.libreblock.singleplayer.management.ManagementMessage
+import org.libreblock.singleplayer.management.ManagementSchema.Notification
 import org.libreblock.singleplayer.management.ManagementSchema.Setting
 import org.libreblock.singleplayer.management.ServerManagement
 import org.libreblock.singleplayer.management.TypedGameRule
@@ -38,7 +47,10 @@ import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Instant
 
@@ -50,7 +62,8 @@ class SingleplayerManager(
     private val accepted: () -> Boolean = { OtherProfileManager.selected.singleplayer.eula },
     private val javaVersion: Int = Runtime.version().feature(),
     private val gameVersion: String = VersionLoader.VANILLA,
-) {
+    private val entityScaling: () -> Double = { GameOptionsManager.options.entityDistanceScaling.value },
+) : WorldHost {
     var state by observed(SingleplayerState.IDLE)
         private set
     var progress by observed(SingleplayerProgress(SingleplayerState.IDLE))
@@ -60,7 +73,8 @@ class SingleplayerManager(
     var crash by observed<CrashReport?>(null)
         private set
 
-    private var world: SingleplayerWorld? = null
+    var world: SingleplayerWorld? = null
+        private set
     val worldName: String? get() = world?.name
     var directory: Path? = null
         private set
@@ -72,6 +86,34 @@ class SingleplayerManager(
     private var hook: Thread? = null
     private var startedAt = 0L
     private var usedPorts = mutableSetOf<Int>()
+    private var installed: InstalledRuntime? = null
+
+    /** The last start created the world (spec ui/lan-host statement 41). */
+    var created = false
+        private set
+    private var online = false
+    private var playerId: UUID? = null
+    private var lan: String? = null
+    private var broadcast: LanHost.Broadcast? = null
+    private val promoted = mutableSetOf<UUID>()
+    private val tasks = Executors.newSingleThreadExecutor { Thread(it, "singleplayer-host").apply { isDaemon = true } }
+
+    @Volatile
+    private var attached: PlaySession? = null
+
+    /** Spec ui/lan-host statement 2: a hosted world starts unpublished, with these guest values, on every start. */
+    @Volatile
+    override var published = false
+        private set
+    @Volatile
+    override var publishedPort: Int? = null
+        private set
+    @Volatile
+    override var commandAccess = false
+        private set
+    @Volatile
+    override var forcedGameMode = true
+        private set
 
     @Volatile
     private var stopping = false
@@ -84,7 +126,8 @@ class SingleplayerManager(
     data class Optimize(val eraseCache: Boolean)
 
     @Synchronized
-    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null): SingleplayerEndpoint {
+    /** [online]: the account is signed in online, so the server runs in online mode and knows the player by [id] (protocol/server-management statement 70). */
+    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null, online: Boolean = false, id: UUID? = null): SingleplayerEndpoint {
         check(state == SingleplayerState.IDLE || state.isTerminal) { "Singleplayer is already ${state.name.lowercase()}" }
 
         this.world = world
@@ -99,6 +142,15 @@ class SingleplayerManager(
         this.bonusChest = false
         this.startedAt = 0L
         this.usedPorts = mutableSetOf()
+        this.online = online
+        this.playerId = id.takeIf { online }
+        this.lan = null
+        this.published = false
+        this.publishedPort = null
+        this.commandAccess = false
+        this.forcedGameMode = true
+        this.promoted.clear()
+        this.attached = null
         this.retries.reset()
 
         if (!accepted()) {
@@ -143,6 +195,7 @@ class SingleplayerManager(
             val manifest = runtime.resolve(gameVersion)
             if (javaVersion < manifest.java) throw SingleplayerJavaException(manifest.java, javaVersion)
             val installed = runtime.install(manifest) { set(SingleplayerState.INSTALLING, it) }
+            this.installed = installed
 
             return launch(installed)
         } catch (failure: SingleplayerCrashException) {
@@ -162,6 +215,9 @@ class SingleplayerManager(
         }
     }
 
+    /** Online mode follows [account]: true for an account signed in online, false for an offline one. */
+    fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null) = start(world, account.username, optimize, online(account), account.uuid)
+
     @Synchronized
     fun stop() {
         if (state == SingleplayerState.IDLE || state.isTerminal) {
@@ -169,6 +225,7 @@ class SingleplayerManager(
             return
         }
 
+        ignoreAll { unpublish() }
         stopping = true
         watchdog?.interrupt()
         set(SingleplayerState.STOPPING, "Stopping the world")
@@ -204,6 +261,164 @@ class SingleplayerManager(
         api("server/save") { it.save(true) } ?: console("save-all flush")
     }
 
+    override val hostName get() = player
+
+    private val hostId get() = playerId ?: ResolvableProfile.offline(player)
+
+    private val hardcore get() = world?.hardcore == true
+
+    /** Statement 16 through protocol/server-management 67: `serversettings/game_mode`, the saved value without the API. */
+    override val defaultGameMode: Gamemodes
+        get() {
+            val name = api(Setting.GAME_MODE.getter) { it.call(Setting.GAME_MODE.getter, timeout = READ_TIMEOUT).asText() } ?: world?.gameMode?.lowercase()
+            return Gamemodes.VALUES.find { it.name.equals(name, true) } ?: Gamemodes.SURVIVAL
+        }
+
+    /** Whether the host player is in `operators`; the saved value without the API. */
+    override val allowCommands: Boolean
+        get() = api("operators") { management -> management.operators().any { it.player.id == hostId } } ?: (world?.allowCommands == true)
+
+    /** Statement 52: the operator file grants the host player level 4; the value is kept for the next start. */
+    override fun setAllowCommands(allow: Boolean) {
+        world?.let {
+            it.allowCommands = allow
+            ignoreAll { store.save(it) }
+        }
+        val host = ManagedPlayer(hostId, player)
+        val done = if (allow) api("operators/add") { it.addOperators(listOf(ManagedOperator(host, OPERATOR, false))) } else api("operators/remove") { it.removeOperators(listOf(host)) }
+        if (done == null) console(if (allow) "op $player" else "deop $player")
+        guests()
+        enforce()
+    }
+
+    /** Statement 53. */
+    override fun setForcedGameMode(forced: Boolean) {
+        forcedGameMode = forced
+        enforce()
+    }
+
+    /** Statement 54: `serversettings/game_mode/set`, or `/defaultgamemode` on the console. */
+    override fun setDefaultGameMode(mode: Gamemodes) {
+        val name = mode.name.lowercase()
+        api(Setting.GAME_MODE.setter) { it.set(Setting.GAME_MODE, name) } ?: console("defaultgamemode $name")
+        world?.gameMode = name.replaceFirstChar { it.uppercase() }
+        enforce()
+    }
+
+    /** Statement 55: no method exists, the console sets it (protocol/server-management 64 and 65). */
+    override fun setPersonalGameMode(mode: Gamemodes) = console("gamemode ${mode.name.lowercase()} $player")
+
+    /** Statement 56. */
+    override fun setCommandAccess(access: Boolean) {
+        commandAccess = access
+        guests()
+        enforce()
+    }
+
+    /** Statement 51: with forced game mode on, every online player below level 2 is put in the default game mode. */
+    private fun enforce(only: UUID? = null) {
+        if (!forcedGameMode) return
+        val levels = api("operators") { management -> management.operators().associate { it.player.id to (it.permissionLevel ?: 0) } } ?: return
+        val players = api("players") { it.players() } ?: return
+        val mode = defaultGameMode.name.lowercase()
+        for (online in players) {
+            if (only != null && online.id != only) continue
+            if ((levels[online.id] ?: 0) >= GAME_MASTER) continue
+            online.name?.let { ignoreAll { console("gamemode $mode $it") } }
+        }
+    }
+
+    /** Statement 56: every other player gets level 2 while commands are allowed and command access is on, else the operator file rules. */
+    @Synchronized
+    private fun guests() {
+        val players = api("players") { it.players() } ?: return
+        val wanted = published && commandAccess && (world?.allowCommands == true)
+        for (guest in players) {
+            val id = guest.id ?: continue
+            if (id == hostId) continue
+            if (wanted && id !in promoted) {
+                if (api("operators/add") { it.addOperators(listOf(ManagedOperator(guest, GAME_MASTER, false))) } != null) promoted += id
+            } else if (!wanted && id in promoted) {
+                api("operators/remove") { it.removeOperators(listOf(guest)) }
+                promoted -= id
+            }
+        }
+    }
+
+    @Synchronized
+    private fun demote() {
+        if (promoted.isEmpty()) return
+        api("operators/remove") { management -> management.removeOperators(promoted.map { ManagedPlayer(it) }) }
+        promoted.clear()
+    }
+
+    /** Statement 53: a joining guest gets its level first, then starts in the default game mode while forced, published and not hardcore. */
+    private fun notification(notification: ManagementMessage.Notification) {
+        if (Notification[notification.name] != Notification.PLAYERS_JOINED) return
+        val player = notification.params?.let { ServerManagement.decode(it, ManagedPlayer::class.java) } ?: return
+        if (player.id == hostId) return
+        tasks.execute {
+            ignoreAll {
+                guests()
+                if (published && !hardcore) enforce(player.id)
+            }
+        }
+    }
+
+    /** Statement 57, unpublish: the broadcast stops and guests lose the level command access gave them; the restart disconnects every player with "Server closed". */
+    @Synchronized
+    private fun unpublish() {
+        broadcast?.stop()
+        broadcast = null
+        demote()
+        published = false
+    }
+
+    /** The result of a [rebind]: where the client joins again and whether the world is now published. */
+    data class Rebind(val endpoint: SingleplayerEndpoint, val published: Boolean)
+
+    /**
+     * Unpublishes, then publishes on [port] when not null (statements 33 and 57). The server only listens on the address it started with, so this
+     * saves, stops and starts it again bound to the LAN address, or back on the loopback address (protocol/server-management rulings).
+     * A failed publish starts it unpublished again.
+     */
+    @Synchronized
+    fun rebind(port: Int?): Rebind {
+        val installed = installed ?: throw IllegalStateException("The world is not running")
+        attached = null
+        unpublish()
+        publishedPort = null
+        ignoreAll { save() }
+        stopping = true
+        watchdog?.interrupt()
+        set(SingleplayerState.STOPPING, "Restarting the server")
+        cleanupServers()
+        stopping = false
+        if (port != null) {
+            val address = LanHost.address()?.hostAddress
+            if (address != null) {
+                lan = address
+                try {
+                    val endpoint = launchOnce(PortPair(port, PortAllocator.allocate(excluded = usedPorts + port)), installed)
+                    publishedPort = port
+                    broadcast = try {
+                        LanHost.Broadcast(LanHost.motd(player, world!!.name), port).start()
+                    } catch (error: IOException) {
+                        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not announce the world: ${error.message}" }
+                        return Rebind(endpoint, false)
+                    }
+                    published = true
+                    return Rebind(endpoint, true)
+                } catch (failure: StartupFailure) {
+                    Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: could not publish on $address:$port: ${failure.message}" }
+                    cleanupServers()
+                }
+            }
+        }
+        lan = null
+        return Rebind(launch(installed), false)
+    }
+
     private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null
         return try {
@@ -235,9 +450,15 @@ class SingleplayerManager(
         return level
     }
 
+    /** Stops following the attached session, so closing it on purpose does not stop the world. */
+    fun detach() {
+        attached = null
+    }
+
     fun attach(session: PlaySession) {
+        attached = session
         session::state.observe(this) {
-            if (stopping || state.isTerminal) return@observe
+            if (attached !== session || stopping || state.isTerminal) return@observe
             when {
                 it == PlaySessionStates.JOINING || it == PlaySessionStates.SPAWNING || it == PlaySessionStates.PLAYING -> {
                     set(SingleplayerState.RUNNING, "Connected")
@@ -250,7 +471,7 @@ class SingleplayerManager(
                 it.disconnected -> stopAsync()
             }
         }
-        session::error.observe(this) { if (it != null) stopAsync() }
+        session::error.observe(this) { if (it != null && attached === session) stopAsync() }
     }
 
     fun stopAsync() {
@@ -323,6 +544,10 @@ class SingleplayerManager(
             managementPort = ports.management,
             player = player,
             gameMode = if (existing) level?.gameType else world.gameMode.lowercase(),
+            host = lan ?: HOST,
+            onlineMode = online,
+            playerId = playerId,
+            entityRange = ServerConfig.entityRange(runCatching(entityScaling).getOrDefault(1.0)),
             difficulty = if (existing) level?.difficulty else world.difficulty.lowercase(),
             allowCommands = world.allowCommands,
             creation = if (existing) null else creation(world),
@@ -336,18 +561,20 @@ class SingleplayerManager(
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
         val server = runtime.server(directory, config, installed)
         this.server = server
+        server.listen(::notification)
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
         recordProcesses()
         if (!existing) applyCreation(world)
+        created = !existing
 
         world.serverVersion = installed.manifest.serverVersion
         world.clientProtocol = VersionLoader.PROTOCOL
         if (optimize == null) store.markPlayed(world) else store.save(world)
         startWatchdog()
         set(SingleplayerState.CONNECTING, "Server ready")
-        return SingleplayerEndpoint(HOST, server.port)
+        return SingleplayerEndpoint(config.host, server.port)
     }
 
     private fun creation(world: SingleplayerWorld): ServerConfig.Creation {
@@ -512,8 +739,13 @@ class SingleplayerManager(
         const val HOST = ServerConfig.HOST
         const val COMPONENT = "server"
         private const val WATCHDOG_MILLIS = 100L
+        private const val GAME_MASTER = 2
+        private const val OPERATOR = 4
+        private val READ_TIMEOUT = 2.seconds
 
         /** The console runs at the world spawn, where the bonus chest feature places its chest on the surface nearby once the chunk is loaded. */
         const val BONUS_CHEST = "place feature minecraft:bonus_chest"
+
+        fun online(account: Account) = AccountCapabilities.ENCRYPTION in account.capabilities
     }
 }
