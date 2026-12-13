@@ -21,6 +21,7 @@ import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.READ
@@ -69,35 +70,42 @@ class WorldLock private constructor(
         /** Runs [probe] on [path] unless this process holds it, never during an acquire or release here: a probe's own lock fails a concurrent acquire. */
         fun <T> unlessHeld(path: Path, probe: () -> T): T? = synchronized(HELD) { if (held(path)) null else probe() }
 
-        fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()): WorldLock = synchronized(HELD) {
+        fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()) = acquire(directory, owner, session = false)
+
+        /** The server's save lock uses a UTF-8 snowman instead of our owner record (spec ui/world-list, Data and identifiers). */
+        internal fun acquireSession(save: Path) = acquire(save, currentOwner(), session = true)
+
+        private fun acquire(directory: Path, owner: WorldLockOwner, session: Boolean): WorldLock = synchronized(HELD) {
             Files.createDirectories(directory)
-            val path = directory.resolve(FILE)
-            HELD[path.toAbsolutePath().normalize()]?.let { throw WorldLockedException(it) }
-            val channel = FileChannel.open(path, CREATE, READ, WRITE)
-            val lock = try {
-                channel.tryLock()
-            } catch (_: OverlappingFileLockException) {
-                null
-            }
-
-            if (lock == null) {
-                val existing = readOwner(directory)
-                channel.close()
-                throw WorldLockedException(existing)
-            }
-
+            val path = directory.resolve(if (session) WorldFiles.SESSION_LOCK else FILE)
+            val key = path.toAbsolutePath().normalize()
+            HELD[key]?.let { throw WorldLockedException(it) }
+            val channel = if (session) FileChannel.open(path, CREATE, WRITE, NOFOLLOW_LINKS) else FileChannel.open(path, CREATE, READ, WRITE)
             try {
-                channel.truncate(0)
-                val buffer = ByteBuffer.wrap(serialize(owner).toByteArray(UTF_8))
-                while (buffer.hasRemaining()) channel.write(buffer)
-                channel.force(true)
+                if (session) channel.writeMarker("\u2603")
+                val lock = try {
+                    channel.tryLock()
+                } catch (_: OverlappingFileLockException) {
+                    null
+                }
+                if (lock == null) throw WorldLockedException(if (session) null else readOwner(directory))
+
+                if (!session) {
+                    channel.truncate(0)
+                    channel.writeMarker(serialize(owner))
+                }
+                HELD[key] = owner
+                WorldLock(path, owner, channel, lock)
             } catch (error: Throwable) {
-                ignoreAll { lock.release() }
                 channel.close()
                 throw error
             }
-            HELD[path.toAbsolutePath().normalize()] = owner
-            WorldLock(path, owner, channel, lock)
+        }
+
+        private fun FileChannel.writeMarker(contents: String) {
+            val buffer = ByteBuffer.wrap(contents.toByteArray(UTF_8))
+            while (buffer.hasRemaining()) write(buffer)
+            force(true)
         }
 
         fun currentOwner(): WorldLockOwner {

@@ -13,7 +13,9 @@
 
 package org.libreblock.singleplayer.process
 
+import java.nio.channels.FileChannel
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.WRITE
 
 object ProcessTestChild {
     @JvmStatic
@@ -26,6 +28,12 @@ object ProcessTestChild {
             }
 
             "hang" -> hang()
+            "lock" -> FileChannel.open(Path.of(args[1]), WRITE).use { channel ->
+                channel.lock().use {
+                    println("locked")
+                    echo()
+                }
+            }
             "tree" -> {
                 spawnDescendant()
                 echo()

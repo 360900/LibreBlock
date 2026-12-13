@@ -98,6 +98,22 @@ class WorldLockTest {
     }
 
     @Test
+    fun `a session lock keeps the server marker and excludes list probes until released`() {
+        val save = Files.createTempDirectory("libreblock-session-lock")
+        try {
+            val file = save.resolve(WorldFiles.SESSION_LOCK)
+            WorldLock.acquireSession(save).use {
+                assertNull(WorldFiles.probe(file))
+                assertThrows<WorldLockedException> { WorldLock.acquireSession(save) }
+            }
+            assertEquals("\u2603", Files.readString(file))
+            assertEquals(false, WorldFiles.probe(file))
+        } finally {
+            save.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `overwrites a stale diagnostic file`() {
         val directory = Files.createTempDirectory("libreblock-world-lock")
         try {

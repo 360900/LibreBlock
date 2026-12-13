@@ -18,16 +18,24 @@ import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
 import org.libreblock.config.profile.storage.StorageProfileManager
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.singleplayer.process.ManagedProcess
+import org.libreblock.singleplayer.process.ProcessTestChild
+import org.libreblock.singleplayer.server.FabricServer
 import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.WRITE
+import java.util.zip.GZIPOutputStream
 
 @Test(groups = ["singleplayer"])
 class WorldStoreTest {
@@ -97,6 +105,58 @@ class WorldStoreTest {
         reloaded.delete(loaded)
         assertNull(reloaded.get(world.id))
         assertFalse(Files.exists(directory))
+        assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
+    }
+
+    fun `delete refuses an overlapping session lock in this process`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "In Use"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "save data")
+        val sessionLock = Files.writeString(save.resolve(WorldFiles.SESSION_LOCK), "\u2603")
+
+        FileChannel.open(sessionLock, WRITE).use { channel ->
+            channel.lock().use {
+                assertFalse(store.delete(world))
+                assertEquals("save data", Files.readString(level))
+                assertTrue(Files.exists(sessionLock))
+                assertEquals(world, store.get(world.id))
+            }
+        }
+
+        assertTrue(store.delete(world))
+        assertFalse(Files.exists(store.directory(world)))
+        assertNull(store.get(world.id))
+    }
+
+    /** ui/world-list 31: another process may take the save lock between listing the world and confirming Delete. */
+    fun `delete preserves the save and profile when another process takes the session lock after listing`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Listed"))
+        val properties = Files.writeString(store.directory(world).resolve("server.properties"), "level-name=Listed")
+        val save = Files.createDirectories(store.saveFolder(world))
+        val level = save.resolve(WorldFiles.LEVEL)
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Listed")), false, true)
+        GZIPOutputStream(Files.newOutputStream(level)).use { it.write(buffer.toArray()) }
+        val before = Files.readAllBytes(level)
+        val sessionLock = Files.writeString(save.resolve(WorldFiles.SESSION_LOCK), "\u2603")
+        assertEquals(store.summaries().single().state, WorldSummary.State.NORMAL)
+
+        val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "lock", sessionLock.toString())
+        ManagedProcess("holder", command, data, data.resolve("holder.log")).start().use { holder ->
+            assertNotNull(holder.awaitLine { it.endsWith(" locked") })
+            assertFalse(store.delete(world))
+            assertEquals(store.summaries().single().state, WorldSummary.State.LOCKED)
+            assertEquals(Files.readAllBytes(level), before)
+            assertEquals(Files.readString(properties), "level-name=Listed")
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+            holder.stop("stop")
+        }
+
+        assertEquals(store.summaries().single().state, WorldSummary.State.NORMAL)
+        assertTrue(store.delete(world))
+        assertFalse(Files.exists(store.directory(world)))
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
     }
 
