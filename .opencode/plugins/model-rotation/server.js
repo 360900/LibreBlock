@@ -1,5 +1,3 @@
-// Moves sessions off a model that hit its usage limit: requests go to the next model in the rotation with quota left,
-// and an interactive session where every model is out continues by itself once the first one resets.
 // Limits are shared with util/cleanroom/dirtyroom.py through ~/.local/state/libreblock/limits.json.
 import fs from "node:fs"
 import os from "node:os"
@@ -62,21 +60,6 @@ export default {
   async setup(ctx) {
     const rotation = ctx.options?.rotation ?? ROTATION, lastResort = ctx.options?.lastResort ?? LAST_RESORT // options: tests
     const pick = (k) => choose(k, read(), rotation, lastResort)
-    const waiting = new Map() // interactive session: timer that continues it after a reset
-    const interactive = async (sessionID) => {
-      const session = await ctx.session.get({ sessionID }).catch(() => undefined)
-      return session && !session.parentID && !session.time?.archived
-    }
-    const resume = (sessionID) => {
-      if (waiting.has(sessionID)) return
-      const limits = read()
-      const at = Math.min(...[...rotation, ...lastResort].map((k) => limits[k] || 0))
-      waiting.set(sessionID, setTimeout(async () => {
-        waiting.delete(sessionID)
-        await ctx.session.wait({ sessionID }).catch(() => {})
-        await ctx.session.prompt({ sessionID, text: "Continue where you left off: every model was out of quota and one has reset." })
-      }, Math.max(at - now(), 60) * 1000))
-    }
     // opencode 2.5 can't move a session to another provider ("Model unavailable"): runners rerun those on the new model
     const next = (model) => {
       const picked = pick(key(model))
@@ -91,13 +74,7 @@ export default {
       if (!LIMIT.test(event.error.message || "")) return
       if (!rotation.includes(key(event.model)) && !lastResort.includes(key(event.model))) return
       mark(key(event.model), resetTime(event.error.message))
-      if (next(event.model)) {
-        event.decision = { retry: true, delay: 0 }
-        return
-      }
-      event.decision = { retry: false } // fail, so agent runners can move on
-      if (!pick(key(event.model)) && (await interactive(event.sessionID))) resume(event.sessionID)
+      event.decision = next(event.model) ? { retry: true, delay: 0 } : { retry: false }
     })
-    return () => waiting.forEach(clearTimeout)
   },
 }
