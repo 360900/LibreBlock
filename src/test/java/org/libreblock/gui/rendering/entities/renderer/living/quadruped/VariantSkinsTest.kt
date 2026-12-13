@@ -13,10 +13,12 @@
 package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 
 import org.libreblock.data.registries.entities.variants.CatVariant
+import org.libreblock.data.registries.entities.variants.FrogVariant
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.renderer.living.aquatic.NautilusRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.creature.FrogRenderer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -65,6 +67,16 @@ class VariantSkinsTest {
         assertEquals(minecraft("entity/wolf/t"), skins[WolfRenderer.skinIndex(tame = true, angry = true)][false].resource)
         assertEquals(minecraft("entity/wolf/a_baby"), skins[WolfRenderer.skinIndex(tame = false, angry = true)][true].resource)
         assertEquals(minecraft("entity/wolf/w"), skins[WolfRenderer.skinIndex(tame = false, angry = false)][false].resource)
+    }
+
+    @Test
+    fun frogUsesTheVariantAssetId() {
+        val skin = assertNotNull(FrogRenderer.SKINS[FrogVariant(minecraft("odd"), mapOf("asset_id" to "minecraft:entity/frog/frog_cold"))])
+        assertEquals(minecraft("entity/frog/frog_cold"), skin.resource)
+        assertEquals(FrogRenderer.MESH, skin.mesh)
+        val replacement = FrogVariant(minecraft("odd"), mapOf("asset_id" to "minecraft:entity/frog/frog_warm"))
+        assertEquals(minecraft("entity/frog/frog_warm"), FrogRenderer.SKINS[replacement]?.resource)
+        assertNull(FrogRenderer.SKINS[FrogVariant(minecraft("broken"), emptyMap())])
     }
 
     @Test

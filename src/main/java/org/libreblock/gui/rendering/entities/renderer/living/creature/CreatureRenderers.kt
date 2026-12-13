@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.entities.renderer.living.creature.CreatureAn
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.VariantSkins
 
 private const val MOVING = 1.0E-5f
 
@@ -247,15 +248,15 @@ class FrogRenderer(renderer: EntitiesRenderer, entity: Frog) : LivingModelRender
         states.idleWater.animateWhen(inWater && state.walkSpeed <= MOVING, state.age)
         pose.reset()
         CreatureAnimation.frog(pose, states, state.age, state.walkPosition, state.walkSpeed, inWater)
-        val model = VARIANTS[entity.variant?.identifier?.path] ?: VARIANTS.getValue("temperate")
+        val model = SKINS[entity.variant] ?: return
         submitBase(model.name, model.mesh, pose, base)
     }
 
     companion object {
         const val SHADOW = 0.3f
         val MESH = CreatureMeshes.frog()
-        val VARIANTS = listOf("temperate", "warm", "cold").associateWith { Textured("frog", MESH, "frog/frog_$it") }
-        val FACTORY = Factory<Frog>(Frog.identifier, { VARIANTS.values }) { r, e -> FrogRenderer(r, e) }
+        val SKINS = VariantSkins({ it.frogVariants }, { model: Textured -> listOf(model) }) { variant -> variant.asset?.let { Textured.asset("frog", MESH, it) } }
+        val FACTORY = Factory<Frog>(Frog.identifier, extra = SKINS::register) { r, e -> FrogRenderer(r, e) }
     }
 }
 

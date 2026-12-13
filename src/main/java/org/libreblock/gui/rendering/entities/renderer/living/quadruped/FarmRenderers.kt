@@ -67,11 +67,13 @@ class WolfSkins(private val skins: List<AgedSkin>) {
 
 /** Skins of the synced variants of one registry, registered for every variant known when the models load. */
 class VariantSkins<V : Any, S : Any>(private val variants: (Registries) -> Iterable<V>, private val models: (S) -> List<Textured>, private val build: (V) -> S?) {
-    private val skins = HashMap<V, S?>()
+    // Registry entries compare by name, which may refer to a different asset in another session.
+    private val skins = IdentityHashMap<V, S?>()
 
     operator fun get(variant: V?): S? = variant?.let { synchronized(skins) { skins.getOrPut(it) { build(it) } } }
 
     fun register(loader: ModelLoader) {
+        synchronized(skins) { skins.clear() }
         for (variant in variants(loader.context.requireSession().registries)) this[variant]?.let(models)?.forEach { it.register(loader) }
     }
 }
