@@ -103,6 +103,8 @@ class TrueTypeFontType(
             if (this != 0) throw IOException("Freetype error $this: $action")
         }
 
+        override fun files(data: JsonObject) = listOf(data.location("file").prefix("font/"))
+
         override fun build(context: RenderContext, manager: FontManager, data: JsonObject): TrueTypeFontType {
             val definition = parse(data)
             val bytes = context.environment.assets[data.location("file").prefix("font/")].use { it.readAllBytes() }

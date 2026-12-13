@@ -59,14 +59,17 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.PendingAudio
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.particle.AbstractParticleRenderer
+import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.gui.rendering.particle.types.FireworkSparkParticle
 import org.libreblock.gui.rendering.particle.types.FireworkStarterParticle
 import org.libreblock.gui.rendering.particle.types.FlashParticle
 import org.libreblock.gui.rendering.particle.types.Particle
+import org.libreblock.gui.rendering.particle.types.TrackingEmitter
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -347,6 +350,54 @@ class CombatVisualsTest {
         assertEquals(first.velocity.x, 0.0, 1.0E-5)
         assertEquals(first.velocity.y, 0.05, 1.0E-5)
         assertEquals(first.velocity.z, 0.15, 1.0E-5)
+    }
+
+    /** A totem used while the session's rendering is still being prepared: its emitter and sound are held and handed over on attaching, not dropped. */
+    fun `entity event 35 before the renderer and audio player are attached`() {
+        val (session, particles) = prepareSession()
+        val pendingParticles = PendingParticles()
+        val pendingAudio = PendingAudio()
+        session.world.particle = pendingParticles
+        session.world.audio = pendingAudio
+        val pig = spawn(session, Pig(session, entityType(session, "pig"), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY))
+        EntityEventHandler.handle(session, pig, 35)
+        assertEquals(pendingParticles.size, 1)
+        assertEquals(pendingAudio.size, 1)
+
+        val audio = RecordingAudio()
+        pendingParticles.attach(particles)
+        pendingAudio.attach(audio)
+        assertEquals((particles.added.single() as TrackingEmitter).entity, pig)
+        assertEquals(audio.calls.map { it.sound }, listOf(minecraft("item.totem.use")))
+        assertEquals(audio.calls[0].position, Vec3d(0.0, 64.0, 0.0))
+        assertEquals(pendingParticles.size, 0)
+        assertEquals(pendingAudio.size, 0)
+
+        EntityEventHandler.handle(session, pig, 35)
+        assertEquals(particles.added.size, 2)
+        assertEquals(audio.calls.size, 2)
+    }
+
+    /** Spawns while the rendering is prepared are held as requests: the particles are only created once the renderer, and the models their sprites come from, are attached. */
+    fun `entity event 47 before the renderer is attached spawns once attached`() {
+        val (session, particles) = prepareSession()
+        session.player.forceTeleport(Vec3d(0.0, 64.0, 0.0))
+        val pending = PendingParticles()
+        session.world.particle = pending
+        val pig = spawn(session, Pig(session, entityType(session, "pig", 0.9f, 0.9f, 1.62f), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation(0.0f, 90.0f)))
+        pig.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(itemOf(session, "stone"))
+        pig.random = object : Random() {
+            override fun nextFloat(): Float = 0.5f
+        }
+        EntityEventHandler.handle(session, pig, 47)
+        assertEquals(pending.size, 5)
+        assertEquals(particles.spawns.size, 0)
+
+        pending.attach(particles)
+        assertEquals(particles.spawns.size, 5)
+        assertEquals(particles.spawns[0].type, minecraft("item"))
+        assertEquals(particles.spawns[0].position.y, 65.02, 1.0E-4)
+        assertEquals(particles.spawns[0].velocity.z, 0.15, 1.0E-5)
     }
 
     fun `slot item break plays the default break sound of the item`() {

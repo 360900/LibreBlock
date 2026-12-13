@@ -38,6 +38,7 @@ abstract class TextureManager {
     abstract val maps: DynamicTextureArray
     abstract val font: FontTextureArray
 
+    @Volatile
     var atlases: TextureAtlasRegistry? = null
     lateinit var debugTexture: Texture
         private set

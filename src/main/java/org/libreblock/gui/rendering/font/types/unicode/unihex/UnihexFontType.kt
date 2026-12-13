@@ -82,6 +82,8 @@ class UnihexFontType(
             parseOverrides(data)
         }
 
+        override fun files(data: JsonObject) = listOf(data.location("hex_file"))
+
         override fun build(context: RenderContext, manager: FontManager, data: JsonObject): UnihexFontType {
             val overrides = parseOverrides(data)
             val glyphs = Int2ObjectOpenHashMap<HexGlyph>()

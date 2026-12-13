@@ -53,7 +53,7 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         val static = context.textures.static
         synchronized(this) {
             for (animation in animations) {
-                if (animation.step()) static.update(animation.texture)
+                if (animation.step() && animation.texture.uploaded) static.update(animation.texture)
             }
         }
     }

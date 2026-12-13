@@ -37,6 +37,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.ClientAssets
+import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -176,7 +177,7 @@ class Client(
                     environment.assets.unload()
                     return@runOnRenderThread
                 }
-                if (context.session != null) {
+                if (context.session != null || context.preparing != null) {
                     pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
                     pendingEnvironment = environment
                     val gui = context.renderer[GUIRenderer]
@@ -247,6 +248,8 @@ class Client(
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(this.session == null) { "A session is already connecting" }
         this.session = session
+        context.joinTimings = JoinTimings()
+        rendering.hold(session)
         session.chat.narrator.speaker = ChatNarrator.Speaker(context.narrator::speak)
         PackService.run { PackService.bind(session) }
         retryAction = retry
@@ -298,6 +301,7 @@ class Client(
     private fun onSessionState(session: PlaySession, sessionState: PlaySessionStates) {
         if (this.session !== session) return
         when {
+            sessionState == PlaySessionStates.SPAWNING -> if (context.session !== session) context.joinTimings?.mark("login")
             // never block the observer lock on the render thread
             sessionState == PlaySessionStates.PLAYING -> {
                 configured = true
@@ -331,16 +335,19 @@ class Client(
         this.session = session
         state = ClientStates.CONNECTING
         try {
-            rendering.attachSession(session)
+            rendering.attachSession(session) { this.session !== session }
         } catch (error: Throwable) {
             if (this.session === session) state = ClientStates.DISCONNECTED
             throw error
         }
-        if (this.session !== session) {
+        if (this.session !== session || context.session !== session) {
             if (context.session === session) ignoreAll { rendering.detachSession() }
             return
         }
-        rendering.runOnRenderThread { gui()?.gui?.let { it.clear(); it.openNoScreen() } }
+        rendering.runOnRenderThread {
+            gui()?.gui?.let { it.clear(); it.openNoScreen() }
+            context.joinTimings?.ready = true
+        }
         state = ClientStates.PLAYING
         onPlay?.takeIf { it.first === session }?.let {
             onPlay = null

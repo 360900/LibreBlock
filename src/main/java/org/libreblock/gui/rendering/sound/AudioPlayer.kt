@@ -26,6 +26,7 @@ import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.MusicManager
+import org.libreblock.data.world.audio.PendingAudio
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.SoundStartResult
@@ -128,9 +129,11 @@ class AudioPlayer(
     /** [session] joins: it plays through this engine and music player; a level it already set stops everything (sound/engine 12.3, sound/music-jukebox rule 1). */
     fun attach(session: PlaySession) {
         session.world.music = music
-        if (initialized) session.world.audio = this
+        val pending = session.world.audio as? PendingAudio
+        if (initialized) session.world.audio = this else if (pending != null) session.world.audio = null
         if (session.world.loaded) engine.stopAll()
         refresh()
+        if (initialized) pending?.attach(this)
     }
 
     /** [session] leaves: clearing the level stops everything (sound/engine 12.3). */

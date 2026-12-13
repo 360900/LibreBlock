@@ -69,6 +69,9 @@ class SkeletalLoader(private val loader: ModelLoader) {
         }
     }
 
+    /** One upload per baked model, to spread them over frames */
+    fun uploads(): List<() -> Unit> = baked.values.map { { it.load() } }
+
     fun cleanup() {
         this.registered.clear()
     }

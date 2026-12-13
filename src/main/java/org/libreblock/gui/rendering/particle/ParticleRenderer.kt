@@ -27,6 +27,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.particle.AbstractParticleRenderer
+import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
@@ -125,7 +126,9 @@ class ParticleRenderer(
     override fun postInit(latch: AbstractLatch) {
         shader.load()
         session.ticker += { tick() }
+        val pending = session.world.particle as? PendingParticles
         session.world.particle = this
+        pending?.attach(this)
     }
 
     fun tick() {

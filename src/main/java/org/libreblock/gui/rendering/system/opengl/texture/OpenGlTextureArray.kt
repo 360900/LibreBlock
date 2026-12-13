@@ -53,6 +53,8 @@ class OpenGlTextureArray(
     private val allocated: MutableMap<LayeredArray, Int> = mutableMapOf()
 
     private val resolution = Array<MutableList<Texture>>(RESOLUTIONS.size) { mutableListOf() }
+    private var placing = false
+    private val unfilled: MutableList<Pair<LayeredArray, Texture>> = mutableListOf()
 
 
     override fun checkReady() {
@@ -173,12 +175,31 @@ class OpenGlTextureArray(
                 val size = texture.size
                 val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
                 texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags(size.x, size.y, array.resolution))
-                glUpload(texture, array.resolution)
-                if (texture.animation == null) {
-                    texture.data = TextureData.NULL
-                }
+                if (placing) unfilled += array to texture else fill(texture, array.resolution)
             }
         }
+    }
+
+    private fun fill(texture: Texture, resolution: Int) {
+        glUpload(texture, resolution)
+        if (texture.animation == null) {
+            texture.data = TextureData.NULL
+        }
+    }
+
+    override fun place(latch: AbstractLatch?) {
+        placing = true
+        try {
+            upload(latch)
+        } finally {
+            placing = false
+        }
+    }
+
+    override fun uploads(): List<() -> Unit> {
+        val uploads = unfilled.map { (array, texture) -> { bind(array); fill(texture, array.resolution) } }
+        unfilled.clear()
+        return uploads
     }
 
     override fun uploaded() = layout.textures
@@ -194,6 +215,8 @@ class OpenGlTextureArray(
     override fun arrayCount(): Int = layout.size
 
     override fun unload(textures: Collection<Texture>) {
+        val unloaded = textures.toSet()
+        unfilled.removeAll { it.second in unloaded }
         for (array in layout.remove(textures)) {
             val handle = handles.remove(array) ?: continue
             allocated -= array

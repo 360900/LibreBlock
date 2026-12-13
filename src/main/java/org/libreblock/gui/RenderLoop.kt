@@ -185,6 +185,7 @@ class RenderLoop(
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
         context.session?.debugSamples?.frameEnd(System.nanoTime())
+        context.joinTimings?.let { if (it.frame(System.nanoTime(), it.ready)) context.joinTimings = null }
 
 
 

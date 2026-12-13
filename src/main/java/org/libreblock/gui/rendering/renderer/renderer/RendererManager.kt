@@ -38,6 +38,7 @@ class RendererManager(
 ) : Drawable, Iterable<Renderer> {
     private val list: MutableList<Renderer> = mutableListOf()
     private val renderers: MutableMap<RendererBuilder<*>, Renderer> = linkedMapOf()
+    private val pending: MutableList<Renderer> = mutableListOf()
     private val pipeline = RendererPipeline(this)
     private val initialized: MutableSet<Renderer> = mutableSetOf()
     private val postInitialized: MutableSet<Renderer> = mutableSetOf()
@@ -66,10 +67,28 @@ class RendererManager(
         }
     }
 
+    /** Builds the play renderers; they are initialized while pending and only drawn after [commitPlay] */
     fun registerPlay() {
         for (builder in DefaultRenderer.play) {
-            register(builder)
+            val renderer = builder.build(context) ?: continue
+            renderers.put(builder, renderer)?.let { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Renderer $it ($builder) got replaced by $renderer!" } }
+            pending += renderer
         }
+    }
+
+    /** The play renderers left to post initialize */
+    fun pendingPostInit(): List<Renderer> = pending.filter { it !in postInitialized }
+
+    fun postInit(renderer: Renderer, latch: AbstractLatch) = postInit(latch, listOf(renderer))
+
+    /** Draws the pending play renderers from now on */
+    fun commitPlay() {
+        list += pending
+        for (renderer in pending) {
+            if (renderer !is WorldRenderer) pipeline += renderer
+        }
+        pending.clear()
+        pipeline.world.rebuild()
         get(TitleBackgroundRenderer)?.let(::moveToEnd)
         get(GUIRenderer)?.let(::moveToEnd)
     }
@@ -77,6 +96,7 @@ class RendererManager(
     fun unregisterPlay() {
         for (builder in DefaultRenderer.play) {
             val renderer = renderers.remove(builder) ?: continue
+            pending -= renderer
             list -= renderer
             initialized -= renderer
             postInitialized -= renderer
@@ -135,7 +155,7 @@ class RendererManager(
     }
 
     fun initPlay(latch: AbstractLatch) {
-        init(latch, list.filter { it !in initialized })
+        init(latch, (list + pending).filter { it !in initialized })
     }
 
     private fun postInit(latch: AbstractLatch, renderers: List<Renderer>) {
@@ -151,7 +171,7 @@ class RendererManager(
     }
 
     fun postInitPlay(latch: AbstractLatch) {
-        postInit(latch, list.filter { it !in postInitialized })
+        postInit(latch, (list + pending).filter { it !in postInitialized })
     }
 
     private class ProfilerNames(name: String) {
@@ -198,6 +218,6 @@ class RendererManager(
     }
 
     fun unload() {
-        list.forEach { it.unload() }
+        (list + pending).forEach { it.unload() }
     }
 }

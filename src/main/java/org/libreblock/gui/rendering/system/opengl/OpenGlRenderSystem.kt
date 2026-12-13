@@ -260,7 +260,7 @@ class OpenGlRenderSystem(
 
     override lateinit var vendorString: String
         private set
-    override val maxTextureSize: Int get() = gl { glGetInteger(GL_MAX_TEXTURE_SIZE) }
+    override val maxTextureSize: Int by lazy { gl { glGetInteger(GL_MAX_TEXTURE_SIZE) } }
     override var maxAnisotropy = 1.0f
         private set
     private var terrainSampler = -1

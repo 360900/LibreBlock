@@ -34,7 +34,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
     private var value = 1.0f
 
     init {
-        context.session?.ticker?.plusAssign { tick() }
+        context.requireSession().ticker += { tick() }
     }
 
     /** One unpaused HUD tick (spec ui/hud statements 2c and 6). */

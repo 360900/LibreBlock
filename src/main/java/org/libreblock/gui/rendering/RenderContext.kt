@@ -22,11 +22,13 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.font.loader.FontLoader
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -74,7 +76,11 @@ class RenderContext(
     val environmentOrNull: RenderEnvironment? get() = _environment
     var profile = this.environment.profiles.rendering
 
-    fun requireSession(): PlaySession = session ?: throw IllegalStateException("No play session is attached to this render context")
+    /** The session being attached: the work that prepares it sees it through [requireSession], everything else only once it is [session] */
+    @Volatile
+    var preparing: PlaySession? = null
+
+    fun requireSession(): PlaySession = session ?: preparing ?: throw IllegalStateException("No play session is attached to this render context")
 
     /** Client wide event bus. Does not belong to the environment, so it survives environment switches. */
     val events = EventMaster()
@@ -154,10 +160,22 @@ class RenderContext(
     /**
      * Rebuilds the fonts and their glyph textures from the current assets, on the render thread.
      * Font definitions come from every enabled pack (rendering/text statements 1 to 3, data/translations-fonts statements 20 to 23), so this runs whenever the pack stack or the assets change.
+     * Skipped when [key], the [FontLoader.key] of the assets, equals the one of the fonts already built: they would be built again from the same files.
      */
-    fun reloadFonts() {
+    fun reloadFonts(key: String? = fontKey(environment.assets)) {
+        if (key != null && key == fontKey && !font.failed) return
+        fontKey = null
         font.reload(this)
+        fontKey = key
         renderer[GUIRenderer]?.onFontsChanged()
+    }
+
+    private var fontKey: String? = null
+
+    fun fontKey(assets: AssetsManager): String? = try {
+        FontLoader.key(assets)
+    } catch (error: Exception) {
+        null
     }
 
 
@@ -182,6 +200,11 @@ class RenderContext(
     /** Reduced debug info of spec ui/debug-overlay, Behavior 7.1. */
     val reducedDebugInfo: Boolean get() = session?.let { it.player.reducedDebugInfo || environment.profiles.gui.hud.reducedDebugInfo } ?: false
     var bootProgress: AbstractLatch? = null
+
+    @Volatile
+    var joinTimings: JoinTimings? = null
+
+    fun <T> joinStep(name: String, action: () -> T): T = joinTimings.let { if (it == null) action() else it.step(name, Thread.currentThread() === thread, action) }
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

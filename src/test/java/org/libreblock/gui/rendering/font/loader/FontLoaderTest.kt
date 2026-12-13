@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.font.loader
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
@@ -160,5 +161,22 @@ class FontLoaderTest {
         font.update(setOf(FontOptions.UNIFORM))
         assertEquals(9.0f, font['A'.code].advance)
         assertEquals(9.0f, font['Ж'.code].advance)
+    }
+
+    private fun bitmap(texture: String, other: String = "x") = MemoryPack(mapOf(
+        "minecraft:font/default.json" to providers("""{"type":"bitmap","file":"minecraft:font/ascii.png","ascent":7,"chars":["a"]}"""),
+        "minecraft:textures/font/ascii.png" to texture,
+        "minecraft:textures/block/stone.png" to other,
+    ))
+
+    private fun key(vararg packs: MemoryPack) = FontLoader.key(PriorityAssetsManager().apply { packs.forEach { this += it } })
+
+    @Test
+    fun `the key covers the definitions and the files the providers read`() {
+        assertEquals(key(bitmap("glyphs")), key(bitmap("glyphs")))
+        assertEquals(key(bitmap("glyphs", other = "a")), key(bitmap("glyphs", other = "b")))
+        assertNotEquals(key(bitmap("glyphs")), key(bitmap("other glyphs")))
+        assertNotEquals(key(bitmap("glyphs")), key(pack("minecraft:default" to providers(space("a" to 7))), bitmap("glyphs")))
+        assertNotEquals(key(pack("minecraft:default" to providers(space("a" to 7)))), key(pack("minecraft:default" to providers(space("a" to 8)))))
     }
 }

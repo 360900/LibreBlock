@@ -23,12 +23,15 @@ import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.text.KeybindContents
 import org.libreblock.gui.RenderLoop
-import org.libreblock.gui.rendering.RenderLoader.attachPlay
+import org.libreblock.gui.rendering.RenderLoader.commitPlay
 import org.libreblock.gui.rendering.RenderLoader.loadBase
+import org.libreblock.gui.rendering.RenderLoader.preparePlay
 import org.libreblock.gui.rendering.RenderLoader.unloadPlay
 import org.libreblock.gui.rendering.RenderUtil.unload
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.PendingAudio
+import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
@@ -179,46 +182,77 @@ class Rendering(
         thread.join()
     }
 
-    fun attachSession(session: PlaySession) {
-        val attached = runOnRenderThread {
-            check(context.session == null) { "A session is already attached" }
-            playListeners = context.events.toSet()
-            playBindings = context.input.bindings.names()
-            val baseShaders = context.system.shader.toSet()
-            context.session = session
-            session.events.addParent(context.events)
-            context.environment = RenderEnvironment(
-                profiles = environment.profiles,
-                assets = session.assets,
-                account = session.account,
-            )
-            audioPlayer?.attach(session)
-            context.models.updateEnvironment()
-            try {
-                context.reloadFonts()
-                context.attachPlay()
-            } catch (error: Throwable) {
-                session.events.removeParent(context.events)
-                audioPlayer?.detach(session)
-                ignoreAll { context.unloadPlay() }
-                removePlayListeners()
-                context.input.bindings.removeAllExcept(playBindings)
-                context.input.unloadPlay()
-                unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders())
-                playShaders = emptySet()
-                context.session = null
-                context.environment = environment
-                context.models.updateEnvironment()
-                ignoreAll { context.reloadFonts() }
-                throw error
-            }
-            playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
-            ignoreAll { BlockEntityRenderSystem.of(context).load() }
-        }
-        check(attached) { "The render loop is not running" }
+    /** [session] is going to be attached: until then its particles and sounds are held, not dropped */
+    fun hold(session: PlaySession) {
+        if (session.world.particle == null) session.world.particle = PendingParticles()
+        if (audioPlayer != null && session.world.audio == null) session.world.audio = PendingAudio()
     }
 
+    /**
+     * Attaches [session]. The render thread only runs the steps that need the GL context, in short steps between its frames, so the loading screen keeps drawing; the calling thread and the workers prepare everything else.
+     * The session is drawn (it becomes [RenderContext.session]) once all is prepared; once [cancelled] (checked before each step), the preparation is undone and it is not attached.
+     */
+    fun attachSession(session: PlaySession, cancelled: () -> Boolean = { false }) {
+        context.joinTimings?.mark("attach requested")
+        val fonts = context.joinStep("font key") { context.fontKey(session.assets) }
+        var baseShaders: Set<Shader> = emptySet()
+        gl {
+            context.joinTimings?.mark("attach started")
+            context.joinStep("attach start") {
+                check(context.session == null && context.preparing == null) { "A session is already attached" }
+                playListeners = context.events.toSet()
+                playBindings = context.input.bindings.names()
+                baseShaders = context.system.shader.toSet()
+                context.preparing = session
+                session.events.addParent(context.events)
+                context.environment = RenderEnvironment(
+                    profiles = environment.profiles,
+                    assets = session.assets,
+                    account = session.account,
+                )
+                audioPlayer?.attach(session)
+                context.models.updateEnvironment()
+            }
+        }
+        val step = { action: () -> Unit -> gl { if (cancelled()) throw Cancelled(); action() } }
+        try {
+            context.preparePlay(fonts, step)
+            step {
+                context.joinStep("commit") { context.commitPlay() }
+                playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+                context.joinStep("block entities") { ignoreAll { BlockEntityRenderSystem.of(context).load() } }
+                context.joinTimings?.mark("attached")
+            }
+        } catch (error: Throwable) {
+            runOnRenderThread { undoAttach(session, baseShaders) }
+            if (error !is Cancelled) throw error
+        }
+    }
+
+    private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>) {
+        session.events.removeParent(context.events)
+        audioPlayer?.detach(session)
+        ignoreAll { context.unloadPlay() }
+        removePlayListeners()
+        context.input.bindings.removeAllExcept(playBindings)
+        context.input.unloadPlay()
+        unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders())
+        playShaders = emptySet()
+        context.session = null
+        context.preparing = null
+        context.environment = environment
+        context.models.updateEnvironment()
+        session.onDetached()
+        ignoreAll { context.reloadFonts() }
+    }
+
+    private class Cancelled : Exception(null, null, false, false)
+
+    private fun gl(action: () -> Unit) = check(runOnRenderThread(action)) { "The render loop is not running" }
+
     fun detachSession() {
+        val assets = environment.assets
+        val fonts = if (context.session != null) context.fontKey(assets) else null
         runOnRenderThread {
             val session = context.session ?: return@runOnRenderThread
             session.events.removeParent(context.events)
@@ -235,7 +269,7 @@ class Rendering(
                 context.environment = environment
                 context.models.updateEnvironment()
                 session.onDetached()
-                context.queue += { ignoreAll { context.reloadFonts() } }
+                context.queue += { ignoreAll { context.reloadFonts(if (context.environment.assets === assets) fonts else context.fontKey(context.environment.assets)) } }
             }
         }
     }

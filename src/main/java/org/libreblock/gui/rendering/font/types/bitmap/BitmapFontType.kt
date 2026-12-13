@@ -85,6 +85,8 @@ class BitmapFontType(
             parse(data)
         }
 
+        override fun files(data: JsonObject) = listOf(parse(data).file.texture())
+
         override fun build(context: RenderContext, manager: FontManager, data: JsonObject): BitmapFontType {
             val definition = parse(data)
             val buffer = context.environment.assets[definition.file.texture()].readTexture()

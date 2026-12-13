@@ -105,33 +105,6 @@ object RenderLoader {
         initLatch.await()
     }
 
-    fun RenderContext.loadPlay(latch: AbstractLatch) {
-        val playSession = requireSession()
-        playSession.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
-        textures.atlases = buildAtlases()
-        camera = Camera(this)
-        skeletal = SkeletalManager(this)
-
-        camera.init()
-
-        tints.init(environment.assets)
-        textures.initializeSkins(environment)
-        mapAtlas.load()
-        mapDrawer = WorldMapDrawer(this, mapAtlas)
-        framebuffer.initWorld()
-
-        models.loadRegistry(latch)
-
-        light.init()
-        skeletal.init()
-
-        renderer.registerPlay()
-        renderer[GUIRenderer]?.initPlay()
-        renderer.initPlay(latch)
-
-        models.loadDynamic(latch)
-    }
-
     private fun RenderContext.buildAtlases(): TextureAtlasRegistry {
         val config = profile.textures
         return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, Long.MAX_VALUE))
@@ -144,35 +117,82 @@ object RenderLoader {
         textures.reload()
     }
 
-    fun RenderContext.finishPlay(latch: AbstractLatch) {
-        models.bake(latch)
-        models.upload()
-        models.cleanup()
-
-        skeletal.postInit()
-        mapDrawer?.postInit()
-        renderer.postInitPlay(latch)
-        renderer[GUIRenderer]?.postInitPlay()
-        framebuffer.postInitWorld()
+    /**
+     * Prepares the rendering of the [preparing][RenderContext.preparing] session, which only draws once [commitPlay] made it the session.
+     * Decoding, stitching, model loading and baking run on the calling thread and the workers; what needs the GL context runs in short steps through [gl], on the render thread, which draws a frame between two steps.
+     */
+    fun RenderContext.preparePlay(fonts: String?, gl: (() -> Unit) -> Unit) {
+        val session = requireSession()
+        val latch = SimpleLatch(1)
+        joinStep("atlases") { textures.atlases = buildAtlases() }
+        gl {
+            joinStep("fonts") { reloadFonts(fonts) }
+            joinStep("camera, tints, skins, maps") {
+                session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
+                camera = Camera(this)
+                skeletal = SkeletalManager(this)
+                camera.init()
+                tints.init(environment.assets)
+                textures.initializeSkins(environment)
+                mapAtlas.load()
+                mapDrawer = WorldMapDrawer(this, mapAtlas)
+                framebuffer.initWorld()
+                light.init()
+                skeletal.init()
+            }
+        }
+        joinStep("registry models") { models.loadRegistry(latch) }
+        gl {
+            joinStep("renderers init") {
+                renderer.registerPlay()
+                renderer.initPlay(latch)
+            }
+        }
+        joinStep("dynamic models") { models.loadDynamic(latch) }
+        joinStep("texture load") { textures.static.load(latch) }
+        gl { joinStep("texture upload") { textures.static.place(latch) } }
+        joinStep("model bake") { models.bake(latch) }
+        val steps = ArrayList<Pair<String, () -> Unit>>()
+        for (upload in textures.static.uploads()) steps += "texture upload" to upload
+        for (model in models.skeletal.uploads()) steps += "model upload" to model
+        steps += "model upload" to { models.cleanup() }
+        steps += "renderers post init" to { skeletal.postInit() }
+        steps += "renderers post init" to { mapDrawer?.postInit() }
+        for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
+        steps += "framebuffer post init" to { framebuffer.postInitWorld() }
+        spread(steps, gl)
+        joinStep("wait") {
+            latch.dec()
+            latch.await()
+        }
     }
 
-    fun RenderContext.attachPlay() {
-        val stopwatch = Stopwatch()
-        val latch = SimpleLatch(1)
-        loadPlay(latch)
-        textures.static.load(latch)
-        textures.static.upload(latch)
-        finishPlay(latch)
+    /** Runs [steps] through [gl], as many in one frame as fit into [FRAME_BUDGET] */
+    private fun RenderContext.spread(steps: List<Pair<String, () -> Unit>>, gl: (() -> Unit) -> Unit) {
+        val queue = ArrayDeque(steps)
+        while (queue.isNotEmpty()) gl {
+            val start = System.nanoTime()
+            do {
+                val (name, step) = queue.removeFirst()
+                joinStep(name, step)
+            } while (queue.isNotEmpty() && System.nanoTime() - start < FRAME_BUDGET)
+        }
+    }
 
+    private const val FRAME_BUDGET = 16_000_000L
+
+    /** Makes the prepared session the drawn one, on the render thread */
+    fun RenderContext.commitPlay() {
+        val session = requireSession()
+        this.session = session
+        preparing = null
+        renderer.commitPlay()
+        renderer[GUIRenderer]?.initPlay()
         input.initPlay()
         DebugKeyBindings.registerPlay(this)
-
-        textures.static.load(latch)
-        textures.static.upload(latch)
-
-        latch.dec()
-        latch.await()
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Attached play rendering in ${stopwatch.elapsed().format()}" }
+        textures.static.load(null)
+        textures.static.upload(null)
+        renderer[GUIRenderer]?.postInitPlay()
     }
 
     fun RenderContext.unloadPlay() {
@@ -187,7 +207,7 @@ object RenderLoader {
         mapDrawer?.unload()
         mapDrawer = null
         mapAtlas.unload()
-        session?.world?.maps?.textures?.let {
+        (session ?: preparing)?.world?.maps?.textures?.let {
             it.freeAll()
             it.backend = null
         }

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.base.texture.array
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
@@ -180,7 +181,7 @@ abstract class StaticTextureArray(
             return
         }
 
-        val textures = pending.toList()
+        val textures = lock.locked { pending.toList() }
         if (textures.isEmpty()) return
         val latch = latch.child(0)
         load(latch, textures)
@@ -198,15 +199,21 @@ abstract class StaticTextureArray(
             }
 
             TextureArrayStates.UPLOADED -> {
-                val textures = pending.toList()
+                val textures = lock.locked { pending.filter { it.state == TextureStates.LOADED } }
                 if (textures.isEmpty()) return
                 upload(textures)
-                pending.clear()
+                lock.locked { pending.removeAll(textures.toSet()) }
             }
 
             else -> throw IllegalStateException("Not loaded!")
         }
     }
+
+    /** [upload], but the pixels of the pending textures are left to [uploads]: they only get their layers, which is enough for their uv transforms */
+    open fun place(latch: AbstractLatch?) = upload(latch)
+
+    /** The pixel uploads [place] left, one per texture, for the render thread */
+    open fun uploads(): List<() -> Unit> = emptyList()
 
     fun textureCount(): Int = named.size + other.size + pending.size
 

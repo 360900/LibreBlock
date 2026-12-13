@@ -14,8 +14,10 @@
 package org.libreblock.gui.rendering.particle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
@@ -31,6 +33,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -139,6 +142,24 @@ class ParticleRendererTest {
         renderer.tick()
         assertEquals(renderer.size, 0)
         assertFalse(next.removed)
+    }
+
+    /** Particles a session spawned before its renderer was attached reach the renderer once it is, and so do later ones from emitters that kept the held sink. */
+    fun `particles spawned before attaching are handed over`() {
+        val renderer = create()
+        val session = renderer.context.requireSession()
+        val pending = PendingParticles()
+        session.world.particle = pending
+        session.world.particle!! += TestParticle(session)
+        session.world.particle!! += TestParticle(session)
+        assertEquals(pending.size, 2)
+
+        renderer.postInit(SimpleLatch(0))
+        assertSame(session.world.particle, renderer)
+        assertEquals(pending.size, 0)
+        pending += TestParticle(session)
+        renderer.tick()
+        assertEquals(renderer.size, 3)
     }
 
     private class TestParticle(session: PlaySession) : BillboardParticle(session, 0.0, 0.0, 0.0, Vec3d.EMPTY, ParticleTestUtil.Scripted()) {

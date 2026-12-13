@@ -31,6 +31,9 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 
@@ -87,6 +90,29 @@ object FontLoader {
             }
         }
         return fonts
+    }
+
+    /** A digest of everything a font load reads from [assets]: every definition copy and the files its providers name; equal keys build equal fonts */
+    fun key(assets: AssetsManager): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        fun add(path: ResourceLocation, data: ByteArray?) {
+            digest.update(path.toString().toByteArray())
+            digest.update(ByteBuffer.allocate(4).putInt(data?.size ?: -1).array())
+            data?.let { digest.update(it) }
+        }
+        for (path in assets.list(DIRECTORY).sortedBy { it.toString() }) {
+            if (!path.path.endsWith(".json")) continue
+            for (stream in assets.getAllOrNull(path) ?: continue) {
+                val data = stream.use { it.readAllBytes() }
+                add(path, data)
+                val entries = try { parse(data) } catch (_: Exception) { continue }
+                for (entry in entries) {
+                    val files = try { entry.factory.files(entry.data) } catch (_: Exception) { continue }
+                    for (file in files) add(file, assets.getOrNull(file)?.use { it.readAllBytes() })
+                }
+            }
+        }
+        return HexFormat.of().formatHex(digest.digest())
     }
 
     private val skipped: MutableSet<Triple<ResourceLocation, Int?, String>> = ConcurrentHashMap.newKeySet()

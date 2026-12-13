@@ -358,7 +358,7 @@ class PlaySession(
     /** The connection ended: the assets are unloaded, but not under a renderer that still draws this session and reads them (a reload, lazily loaded textures). */
     fun releaseAssets() = synchronized(assets) {
         assetsReleased = true
-        if (Rendering.current?.session !== this) assets.unload()
+        if (Rendering.current?.let { it.session === this || it.preparing === this } != true) assets.unload()
     }
 
     /** The renderer let go of this session. */
