@@ -30,6 +30,9 @@ PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "asse
 DEFAULT_OUTPUT = ROOT / "build" / "pack" / "libreblock-pack-1.zip"
 CACHE = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "libreblock" / "pack"
 PREFIX = "assets/minecraft/"
+OLD_PAINTINGS = "Pixel Perfection Legacy Old Paintings/" + PREFIX + "textures/painting/"
+# Pixel-identical to XSSheep's original V3.6 atlas.
+CLASSIC_PAINTINGS = ("alban", "aztec", "bust", "creebet", "stage", "void")
 
 PIXEL_PERFECTION = {
     "file": "pixel-perfection-legacy.zip",
@@ -192,6 +195,13 @@ def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=Non
     return merged
 
 
+def restore_classic_paintings(files, legacy):
+    for name in CLASSIC_PAINTINGS:
+        path = f"textures/painting/{name}.png"
+        if path not in files:
+            files[path] = (legacy.read(f"{OLD_PAINTINGS}{name}.png"), "pp")
+
+
 def mcmeta(format):
     data = {"pack": {"pack_format": format, "description": "LibreBlock default pack"}}
     return (json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
@@ -285,6 +295,7 @@ def main():
     pixel_perfection, fidelity = sources(args.pixel_perfection, args.fidelity, args.cache)
     with zipfile.ZipFile(pixel_perfection) as pp, zipfile.ZipFile(fidelity) as fid:
         files = merge(own_files(), pp, fid, read_list(EXCLUDE), read_list(FIDELITY), derive.derive(pp, fid))
+        restore_classic_paintings(files, pp)
     size, sha = write(files, args.output)
     print(f"{args.output}: {size} bytes sha256={sha}")
 

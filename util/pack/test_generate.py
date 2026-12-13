@@ -124,6 +124,20 @@ class GeneratePackTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack.merge({}, pp, fid, set(), {"models/missing.json"})
 
+    def test_classic_paintings_use_only_credited_alternates(self):
+        entries = {f"{pack.OLD_PAINTINGS}{name}.png": b"classic" for name in pack.CLASSIC_PAINTINGS}
+        entries[f"{pack.OLD_PAINTINGS}back.png"] = b"other"
+        entries["assets/minecraft/textures/painting/alban.png"] = b"overlap"
+        own = {"textures/painting/aztec.png": b"own"}
+        with archive(entries) as pp, archive({}) as fid:
+            merged = pack.merge(own, pp, fid, set(), set())
+            pack.restore_classic_paintings(merged, pp)
+        self.assertEqual(merged, {
+            "textures/painting/aztec.png": (b"own", "own"),
+            **{f"textures/painting/{name}.png": (b"classic", "pp")
+               for name in pack.CLASSIC_PAINTINGS if name != "aztec"},
+        })
+
     def files(self):
         return {
             "models/a.json": (b"own", "own"),
