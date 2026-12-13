@@ -405,7 +405,6 @@ textures/gui/sprites/social_interactions/report_button_highlighted.png
 textures/gui/sprites/widget/scroller.png
 textures/gui/sprites/widget/scroller.png.mcmeta
 textures/gui/tab_header_background.png
-textures/gui/title/minceraft.png
 textures/item/leather_chestplate_overlay.png
 textures/item/mace.png
 textures/item/music_disc_flurry.png

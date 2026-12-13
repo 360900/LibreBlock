@@ -598,6 +598,9 @@ def make_palettes():
             save(f"palettes/trim/{name}_darker.png", mask_to_image([[0, 1, 2, 3, 4, 5, 6, 7]], dark))
 
 
+BANNER_COLORS = {0: (255, 251, 238), 1: (251, 243, 229), 2: (242, 233, 222), 3: (226, 214, 201)}
+
+
 def banner_put(mask, x, y, key):
     if 0 <= y < 41 and 0 <= x < 42:
         mask[y][x] = key
@@ -642,13 +645,12 @@ def make_banner():
     banner_rect(mask, 30, 30, 32, 35, "0")
     banner_rect(mask, 8, 35, 11, 36, "2")
     banner_rect(mask, 30, 35, 33, 36, "2")
-    palette = {0: (255, 251, 238), 1: (251, 243, 229), 2: (242, 233, 222), 3: (226, 214, 201)}
     image = Image.new("RGBA", (64, 64))
     pixels = image.load()
     for y, row in enumerate(mask):
         for x, key in enumerate(row):
             if key is not None:
-                pixels[x, y] = (*palette[int(key)], 255)
+                pixels[x, y] = (*BANNER_COLORS[int(key)], 255)
     save("entity/banner/piglin.png", image)
 
 
@@ -689,6 +691,90 @@ def make_shield():
             if key is not None:
                 pixels[x + 2, y + 2] = (255, 255, 255, 255) if key == 0 else (191, 191, 191, 255)
     save("entity/shield/piglin.png", image)
+
+
+STAR_BANNER = (
+    ".......33.......",
+    ".......00.......",
+    "......3003......",
+    "......0110......",
+    "..3...0110...3..",
+    "...3.301103.3...",
+    "....30111103....",
+    "3300111221110033",
+    "3300111221110033",
+    "....30111103....",
+    "...3.301103.3...",
+    "..3...0110...3..",
+    "......0110......",
+    "......3003......",
+    ".......00.......",
+    ".......33.......",
+)
+STAR_SHIELD = (
+    "...00...",
+    "...00...",
+    ".1.00.1.",
+    "00011000",
+    "00011000",
+    ".1.00.1.",
+    "...00...",
+    "...00...",
+)
+SCROLL = (
+    "................",
+    "..0222222222220.",
+    ".632444444444236",
+    "..0111111111110.",
+    "...24444444441..",
+    "...24444444441..",
+    "...24444444441..",
+    "...24444444441..",
+    "...24444444441..",
+    "...24444444441..",
+    "...24444444411..",
+    "..0222222222220.",
+    ".632444444444236",
+    "..0111111111000.",
+    "................",
+    "................",
+)
+STAR_SCROLL = (
+    "...5...",
+    ".0.5.0.",
+    "..555..",
+    "5554555",
+    "..555..",
+    ".0.5.0.",
+    "...5...",
+)
+SCROLL_COLORS = {
+    "0": (188, 148, 116), "1": (208, 171, 141), "2": (223, 192, 162), "3": (101, 62, 44),
+    "4": (235, 210, 179), "5": (155, 113, 91), "6": (91, 53, 35),
+}
+
+
+def draw_rows(image, rows, x0, y0, colors):
+    pixels = image.load()
+    for y, row in enumerate(rows):
+        for x, key in enumerate(row):
+            if key != ".":
+                pixels[x0 + x, y0 + y] = (*colors[key], 255)
+
+
+def make_star_pattern():
+    banner = Image.new("RGBA", (64, 64))
+    colors = {str(key): color for key, color in BANNER_COLORS.items()}
+    for face in (0, 21):
+        draw_rows(banner, STAR_BANNER, 3 + face, 13, colors)
+    save("entity/banner/mojang.png", banner)
+    shield = Image.new("RGBA", (64, 64))
+    draw_rows(shield, STAR_SHIELD, 3, 8, {"0": (255, 255, 255), "1": (191, 191, 191)})
+    save("entity/shield/mojang.png", shield)
+    item = Image.new("RGBA", (16, 16))
+    draw_rows(item, SCROLL, 0, 0, SCROLL_COLORS)
+    draw_rows(item, STAR_SCROLL, 5, 4, SCROLL_COLORS)
+    save("item/mojang_banner_pattern.png", item)
 
 
 WIND_SHADES = ((196, 216, 210), (152, 184, 180), (110, 148, 150), (76, 104, 112))
@@ -809,6 +895,7 @@ def main():
     make_palettes()
     make_banner()
     make_shield()
+    make_star_pattern()
     make_conduit()
     make_beam()
     make_end_flash()

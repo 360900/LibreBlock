@@ -88,6 +88,9 @@ LICENSE_FILES = {
     "GPL-3.0": "GPL-3.0.txt",
 }
 
+JUNK_NAMES = {"Thumbs.db", "desktop.ini"}
+JUNK_SUFFIXES = (".lnk", ".xcf")
+
 ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 ZIP_MODE = 0o100644
 ICON_SIZE = 128
@@ -158,13 +161,17 @@ def zip_files(archive):
     }
 
 
+def junk(name):
+    return name.rsplit("/", 1)[-1] in JUNK_NAMES or name.endswith(JUNK_SUFFIXES)
+
+
 def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None):
     merged = {name: (data, "own") for name, data in own.items()}
     for name, data in sorted((derived or {}).items()):
         if name not in merged:
             merged[name] = (data, "derived")
     for name, data in sorted(zip_files(pixel_perfection).items()):
-        if name not in excludes and name not in merged:
+        if name not in excludes and name not in merged and not junk(name):
             merged[name] = (data, "pp")
     files = zip_files(fidelity)
     for name in fidelity_paths:

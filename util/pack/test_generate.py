@@ -77,6 +77,34 @@ class GeneratePackTest(unittest.TestCase):
         self.assertEqual(merged["texts/end.txt"], (b"poem", "end"))
         self.assertEqual(merged["models/a.json"], (b"own", "own"))
 
+    def test_drops_junk_files(self):
+        pp = archive({
+            "assets/minecraft/textures/block/Thumbs.db": b"thumbs",
+            "assets/minecraft/textures/block/desktop.ini": b"ini",
+            "assets/minecraft/textures/map/textures - Shortcut.lnk": b"lnk",
+            "assets/minecraft/textures/block/lamp.xcf": b"xcf",
+            "assets/minecraft/textures/block/lamp.png": b"png",
+        })
+        with pp, archive({}) as fid:
+            merged = pack.merge({}, pp, fid, set(), set())
+        self.assertEqual(set(merged), {"textures/block/lamp.png"})
+
+    def test_branding_is_excluded_or_redrawn(self):
+        excludes = pack.read_list(pack.EXCLUDE)
+        fidelity = pack.read_list(pack.FIDELITY)
+        own = pack.own_files()
+        for name in ("edition", "minecraft", "mojang", "mojangstudios", "realms"):
+            self.assertIn(f"textures/gui/title/{name}.png", excludes)
+        for index in range(6):
+            self.assertIn(f"textures/gui/title/background/panorama_{index}.png", excludes)
+        for name in ("texts/credits.txt", "texts/splashes.txt", "texts/end.txt", "mcpatcher/color.properties", "optifine/color.properties"):
+            self.assertIn(name, excludes)
+        for name in ("textures/entity/banner/mojang.png", "textures/entity/shield/mojang.png", "textures/item/mojang_banner_pattern.png"):
+            self.assertIn(name, excludes)
+            self.assertIn(name, own)
+        self.assertFalse([name for name in fidelity if name.startswith(("texts/", "textures/gui/title/")) or "mojang" in name])
+        self.assertFalse([name for name in own if name.startswith("textures/gui/title/") and not name.endswith("panorama_overlay.png")])
+
     def test_rejects_missing_fidelity_file(self):
         with archive({}) as pp, archive({}) as fid:
             with self.assertRaises(ValueError):
