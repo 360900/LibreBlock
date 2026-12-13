@@ -67,7 +67,7 @@ object ItemTooltipGenerator {
         val id: ResourceLocation,
         val maxLevel: Int = 1,
         val isCurse: Boolean = false,
-        val description: ChatComponent? = null,
+        val description: Any? = null,
         val attributeModifiers: Map<String, List<Map<String, Any?>>> = emptyMap(),
     )
 
@@ -781,7 +781,7 @@ object ItemTooltipGenerator {
         for ((_, entry) in EnchantmentValues.tooltipOrder(resolved, order)) emitEnchantmentLine(entry.first, entry.second, ctx, lines)
     }
 
-    private fun resolveEnchantment(key: Any?, ctx: TooltipContext): EnchantmentMeta? {
+    private fun resolveEnchantment(key: Any?, ctx: TooltipContext, modifierLevel: Int? = null): EnchantmentMeta? {
         if (key == null) return null
         ctx.enchantmentMeta(key)?.let { return it }
         val id = when (key) {
@@ -792,15 +792,33 @@ object ItemTooltipGenerator {
         } ?: return null
         val tag = ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))
         ctx.registries?.let { SyncedData.entry(it, minecraft("enchantment"), id) }?.let { entry ->
-            return EnchantmentMeta(id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = tag?.any { it.identifier == id } == true, description = ctx.textOf(entry["description"]))
+            return EnchantmentMeta(
+                id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = tag?.any { it.identifier == id } == true,
+                description = entry["description"],
+                attributeModifiers = modifierLevel?.let { enchantmentModifiers(entry, it) }.orEmpty(),
+            )
         }
         val isCurse = id.path.endsWith("_curse") || tag?.any { it.identifier == id } == true
         val maxLevel = if (id.path in SINGLE_LEVEL_ENCHANTMENTS) 1 else 5
         return EnchantmentMeta(id, maxLevel = maxLevel, isCurse = isCurse)
     }
 
+    private fun enchantmentModifiers(entry: Map<*, *>, level: Int): Map<String, List<Map<String, Any?>>> {
+        val attributes = (entry["effects"] as? Map<*, *>)?.get("minecraft:attributes") as? List<*> ?: return emptyMap()
+        val slots = entry["slots"] as? List<*> ?: return emptyMap()
+        return slots.filterIsInstance<String>().associateWith { slot ->
+            attributes.mapNotNull { effect ->
+                if (effect !is Map<*, *>) return@mapNotNull null
+                mapOf(
+                    "id" to "${effect["id"]}/$slot", "attribute" to effect["attribute"],
+                    "amount" to EnchantmentValues.level(effect["amount"], level), "operation" to effect["operation"],
+                )
+            }
+        }
+    }
+
     private fun emitEnchantmentLine(meta: EnchantmentMeta, level: Int, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
-        val base = (meta.description ?: ctx.translate("enchantment.${meta.id.namespace}.${meta.id.path}")).copy()
+        val base = meta.description ?: mapOf("translate" to "enchantment.${meta.id.namespace}.${meta.id.path}")
         lines.add(EnchantmentValues.name(base, level, meta.maxLevel, meta.isCurse, ctx.translator))
     }
 
@@ -847,17 +865,18 @@ object ItemTooltipGenerator {
         val rawModifiers = ItemData[stack, "minecraft:attribute_modifiers"] as? List<*> ?: emptyList<Any?>()
         val enchants = ItemData[stack, "minecraft:enchantments"] as? Map<*, *> ?: emptyMap<Any?, Any?>()
 
+        val modifiers = enchants.mapNotNull { (key, value) ->
+            val level = (value as? Number)?.toInt() ?: return@mapNotNull null
+            if (level <= 0) return@mapNotNull null
+            resolveEnchantment(key, ctx, level)?.attributeModifiers
+        }
         for (group in SLOT_GROUPS) {
             val entries = mutableListOf<Map<*, *>>()
             for (raw in rawModifiers) {
                 val map = raw as? Map<*, *> ?: continue
                 if (slotGroupName(map["slot"]) == group) entries += map
             }
-            for ((k, v) in enchants) {
-                if (((v as? Number)?.toInt() ?: 0) <= 0) continue
-                val meta = resolveEnchantment(k, ctx) ?: continue
-                meta.attributeModifiers[group]?.let { entries += it }
-            }
+            for (bySlot in modifiers) bySlot[group]?.let { entries += it }
 
             var headerEmitted = false
             for (entry in entries) {

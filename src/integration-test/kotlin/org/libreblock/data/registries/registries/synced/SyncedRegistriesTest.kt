@@ -296,6 +296,10 @@ class SyncedRegistriesTest {
         assertEquals(plain.message, "Mending")
         assertEquals(colors(plain).toSet(), setOf(ChatColors.GRAY))
 
+        val styled = EnchantmentValues.name(mapOf("text" to "Zap", "color" to "aqua", "bold" to true), 3, 7, true)
+        assertTrue(styled.message.startsWith("Zap "))
+        assertEquals(colors(styled).toSet(), setOf(ChatColors.AQUA))
+
         val curse = EnchantmentValues.name("Curse", 1, 3, true)
         assertTrue(curse.message.startsWith("Curse "))
         assertTrue(curse.message.length > "Curse ".length)
@@ -507,6 +511,24 @@ class SyncedRegistriesTest {
         assertEquals(lines[2].message, "Vanishing")
         assertEquals(colors(lines[2]).toSet(), setOf(ChatColors.RED))
         assertEquals(colors(lines[0]).toSet(), setOf(ChatColors.GRAY))
+    }
+
+    fun `custom enchantment keeps its colour on the numeral and shows its attributes`() {
+        val registries = registries()
+        val speed = mapOf("id" to "lb:zap", "attribute" to "minecraft:movement_speed", "amount" to mapOf("type" to "minecraft:linear", "base" to 0.1f, "per_level_above_first" to 0.05f), "operation" to "add_multiplied_total")
+        val zap = sharpness + mapOf("description" to mapOf("text" to "Zap", "color" to "aqua"), "max_level" to 7, "effects" to mapOf("minecraft:attributes" to listOf(speed)))
+        collector().apply { addEntries(enchantment, listOf(rl("zap") to zap)) }.finish(registries)
+        val lines = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("zap") to 3))
+        assertTrue(lines[0].message.startsWith("Zap "))
+        assertEquals(colors(lines[0]).toSet(), setOf(ChatColors.AQUA))
+        assertEquals(lines.last().message, "attribute.modifier.plus.2(20, attribute.name.movement_speed)")
+
+        val offhand = sharpness + mapOf("slots" to listOf("offhand"), "effects" to mapOf("minecraft:attributes" to listOf(speed)))
+        collector().apply { addEntries(enchantment, listOf(rl("zap") to offhand)) }.finish(registries)
+        val other = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("zap") to 3))
+        assertEquals(other.last().message, "attribute.modifier.plus.2(20, attribute.name.movement_speed)")
+        assertTrue(other.any { it.message == "item.modifiers.offhand" })
+        assertTrue(other.none { it.message == "item.modifiers.mainhand" })
     }
 
     fun `synchronized holders`() {

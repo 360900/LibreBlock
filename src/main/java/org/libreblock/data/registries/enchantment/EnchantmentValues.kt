@@ -14,8 +14,8 @@
 package org.libreblock.data.registries.enchantment
 
 import org.libreblock.data.language.translate.Translator
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import java.util.Random
 import kotlin.math.ceil
@@ -87,15 +87,12 @@ object EnchantmentValues {
         return floor(maxOf(0.0f, seconds) * 20.0f).toInt()
     }
 
-    fun name(description: Any?, level: Int, maxLevel: Int, curse: Boolean, translator: Translator? = null): BaseComponent {
-        val text = BaseComponent()
-        text += ChatComponent.ofTree(description, translator, null, false)
-        if (level != 1 || maxLevel != 1) {
-            text += " "
-            text += ChatComponent.of(mapOf("translate" to "enchantment.level.$level"), translator)
-        }
-        text.setFallbackColor(if (curse) ChatColors.RED else ChatColors.GRAY)
-        return text
+    /** Append the level before resolving the text tree so it inherits the description's style. */
+    fun name(description: Any?, level: Int, maxLevel: Int, curse: Boolean, translator: Translator? = null): ChatComponent {
+        val parent = TextComponent(color = if (curse) ChatColors.RED else ChatColors.GRAY)
+        val raw = if (description is ChatComponent) description.toNbt() else description
+        val text = if (level == 1 && maxLevel == 1) raw else (raw as? List<*> ?: listOf(raw)) + listOf(" ", mapOf("translate" to "enchantment.level.$level"))
+        return ChatComponent.ofTree(text, translator, parent, false)
     }
 
     /** Entries of [order] (the `#minecraft:tooltip_order` tag) present in [enchantments] first, in tag order, then the rest. */
