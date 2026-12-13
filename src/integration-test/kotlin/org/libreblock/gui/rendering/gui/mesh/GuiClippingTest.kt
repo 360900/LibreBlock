@@ -103,6 +103,13 @@ class GuiClippingTest {
         assertFalse(button.cache.animated)
     }
 
+    fun `button label glyphs start at the label text top`() {
+        val gui = GuiRenderTestUtil.create()
+        val button = ButtonElement(gui, "zz") {}.apply { size = Vec2f(60, 20) }
+        val inner = draw(gui, button, Vec2f(100, 100)).map { it.y }.filter { it > 100.0f + E && it < 120.0f - E }
+        assertEquals(inner.min(), 106.0f, E)
+    }
+
     fun `obfuscated text is drawn again every frame`() {
         val gui = GuiRenderTestUtil.create()
         gui.context.font = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'b'.code to 5.0f, 'c'.code to 5.0f))), EmptyCodeRenderer(6.0f)))

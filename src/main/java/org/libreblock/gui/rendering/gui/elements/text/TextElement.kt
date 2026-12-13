@@ -233,7 +233,7 @@ open class TextElement(
     /** Draws the text as a scrolling label in the box ([left], [top]) to ([right], [bottom]) relative to [offset]: centred when it fits, else moving and clipped to the box (ui/widgets statement 29) */
     fun renderLabel(offset: Vec2f, left: Int, right: Int, top: Int, bottom: Int, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val width = size.x.toInt()
-        val position = offset + Vec2f(ScrollingLabel.textLeft(left, right, (left + right) / 2, width, ScrollingLabel.clock()), ScrollingLabel.textTop(top, bottom))
+        val position = offset + Vec2f(ScrollingLabel.textLeft(left, right, (left + right) / 2, width, ScrollingLabel.clock()).toFloat(), ScrollingLabel.textTop(top, bottom) - properties.charSpacing.top * properties.scale)
         if (width <= right - left) return render(position, consumer, options)
         GuiAnimation.mark()
         render(position, consumer.scissor(offset.x + left, offset.y + top, offset.x + right, offset.y + bottom), options)

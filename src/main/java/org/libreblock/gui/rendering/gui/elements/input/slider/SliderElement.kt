@@ -51,9 +51,15 @@ class SliderElement(
 
     lateinit var textElement: TextElement
     private var isHovered = false
+    /** Runs after a mouse release, after the click sound; option sliders that apply at once re-sync to their option here (ui/widgets statement 40). */
+    var onRelease: (() -> Unit)? = null
     private val model = object : SliderModel(0, 0, normalize(initialValue), { WidgetSound.playClick(guiRenderer) }) {
         override fun applyValue() = onChange(this@SliderElement.value)
         override fun updateMessage() = updateText()
+        override fun release() {
+            super.release()
+            onRelease?.invoke()
+        }
     }
 
     var disabled: Boolean = false

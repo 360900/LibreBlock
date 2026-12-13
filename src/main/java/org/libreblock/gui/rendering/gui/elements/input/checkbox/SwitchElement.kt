@@ -20,20 +20,21 @@ import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.atlas.Atlas.Companion.get
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.VerticalAlignments
-import org.libreblock.gui.rendering.gui.elements.VerticalAlignments.Companion.getOffset
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
+/** A checkbox: the 17 × 17 box sprite followed by its label (ui/widgets statement 38) */
 open class SwitchElement(
     guiRenderer: GUIRenderer,
     text: Any,
@@ -43,13 +44,7 @@ open class SwitchElement(
     var onChange: (state: Boolean) -> Unit,
 ) : AbstractCheckboxElement(guiRenderer), NarratableWidget {
     protected val textElement = TextElement(guiRenderer, text, background = null).apply { this.parent = this@SwitchElement }
-    private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
-    private val disabledAtlas get() = atlas["disabled"]
-    private val normalAtlas get() = atlas["normal"]
-    private val hoveredAtlas get() = atlas["hovered"]
-
-    private val onStateAtlas get() = atlas["state_on"]
-    private val offStateAtlas get() = atlas["state_off"]
+    private val lines get() = maxOf(1, textElement.info.lines.size)
 
     var state: Boolean = state
         set(value) {
@@ -85,31 +80,14 @@ open class SwitchElement(
 
 
     init {
-        size = SIZE + Vec2f(5f + TEXT_MARGIN + textElement.size.x, 0f)
+        size = Vec2f(CheckboxLayout.BOX + CheckboxLayout.GAP + textElement.size.x, maxOf(CheckboxLayout.BOX, GlyphWidths.LINE_HEIGHT * lines).toFloat())
         this.parent = parent
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val texture = when {
-            disabled -> disabledAtlas
-            hovered -> hoveredAtlas
-            else -> normalAtlas
-        } ?: guiRenderer.context.textures.whiteTexture
-
-        val size = size
-        val background = AtlasImageElement(guiRenderer, texture)
-        background.size = SIZE
-
-        background.render(offset, consumer, options)
-
-
-        if (state) {
-            AtlasImageElement(guiRenderer, onStateAtlas, size = SLIDER_SIZE).render(offset + Vec2f(SIZE.x - SLIDER_SIZE.x, 0f), consumer, options)
-        } else {
-            AtlasImageElement(guiRenderer, offStateAtlas, size = SLIDER_SIZE).render(offset, consumer, options)
-        }
-
-        textElement.render(offset + Vec2f(SIZE.x + TEXT_MARGIN, VerticalAlignments.CENTER.getOffset(size.y, textElement.size.y)), consumer, options)
+        DialogSprites[guiRenderer, CheckboxLayout.sprite(state, hovered).path]?.let { AtlasImageElement(guiRenderer, it, Vec2f(CheckboxLayout.BOX, CheckboxLayout.BOX)).render(offset, consumer, options) }
+        val top = 8 - GlyphWidths.LINE_HEIGHT * lines / 2 - textElement.properties.charSpacing.top * textElement.properties.scale
+        textElement.render(offset + Vec2f((CheckboxLayout.BOX + CheckboxLayout.GAP).toFloat(), top), consumer, options)
     }
 
     override fun forceSilentApply() {
@@ -160,8 +138,5 @@ open class SwitchElement(
 
     companion object {
         val ATLAS = libreblock("elements/switch")
-        const val TEXT_MARGIN = 5
-        val SIZE = Vec2f(30, 20)
-        val SLIDER_SIZE = Vec2f(6, 20)
     }
 }

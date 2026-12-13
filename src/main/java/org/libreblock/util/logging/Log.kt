@@ -100,7 +100,7 @@ object Log {
     }
 
     private fun formatMessage(message: Any?, vararg formatting: Any) = when (message) {
-        is ChatComponent -> message
+        is ChatComponent -> message.copy()
         is TextFormattable -> ChatComponent.of(message.toText())
         is StacklessException -> TextComponent("StacklessException: " + message.message)
         is Throwable -> {

@@ -118,7 +118,7 @@ abstract class AbstractButtonElement(
 
 
     init {
-        size = textElement.size + Vec2f(TEXT_PADDING * 2, TEXT_PADDING * 2)
+        size = Vec2f(textElement.size.x, maxOf(textElement.size.y, textElement.properties.lineHeight)) + Vec2f(TEXT_PADDING * 2, TEXT_PADDING * 2)
         labelColor()
     }
 

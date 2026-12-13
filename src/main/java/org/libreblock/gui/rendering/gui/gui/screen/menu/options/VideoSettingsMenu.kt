@@ -164,6 +164,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             if (!isPending(key)) slider.value = min + VideoOptionsSpec.sliderPosition(get().coerceIn(min, max), min, max).toFloat() * (max - min)
             slider.disabled = !active()
         }
+        if (!delay) slider.onRelease = { refresh() }
         return slider
     }
 
@@ -175,6 +176,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             if (!refreshing) changed(slider) { options.fovEffectScale.set(VideoOptionsSpec.quadraticValue(it.toDouble())) }
         }
         refreshers += Pair(slider) { slider.value = VideoOptionsSpec.quadraticSlider(options.fovEffectScale.value).toFloat() }
+        slider.onRelease = { refresh() }
         return slider
     }
 
@@ -207,6 +209,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             }
         }
         refreshers += Pair(slider) { slider.value = OptionsSpec.toEnumSlider(index(), PRESETS.size) }
+        slider.onRelease = { refresh() }
         return slider
     }
 
