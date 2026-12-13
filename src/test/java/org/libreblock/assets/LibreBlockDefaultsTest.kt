@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.PackResources
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.lang.LanguageData
@@ -30,6 +31,10 @@ import org.libreblock.util.KUtil.toResourceLocation
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
+import kotlin.io.path.isRegularFile
 
 class LibreBlockDefaultsTest {
     private val languagePath = ResourceLocation.of("lang/")
@@ -154,5 +159,16 @@ class LibreBlockDefaultsTest {
     fun `vanilla fills keys our defaults lack`() {
         val assets = load(vanilla = pack(mapOf("vanilla.only.key" to "Vanilla only")))
         assertEquals("Vanilla only", translate(assets).text("vanilla.only.key"))
+    }
+
+    @Test
+    fun `every bundled asset has a valid identifier path`() {
+        for (prefix in listOf("assets", "assets_defaults", "assets_override")) {
+            val root = Path.of(javaClass.classLoader.getResource("$prefix/.assets")!!.toURI()).parent
+            val invalid = Files.walk(root).use { files ->
+                files.filter { it.isRegularFile() && it.parent != root }.map { root.relativize(it).invariantSeparatorsPathString.substringAfter('/') }.filter { !PackResources.validPath(it) }.toList()
+            }
+            assertEquals(emptyList<String>(), invalid, prefix)
+        }
     }
 }

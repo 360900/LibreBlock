@@ -101,7 +101,8 @@ def main() -> None:
     FONT_OUTPUT.mkdir(parents=True, exist_ok=True)
     INCLUDE_OUTPUT.mkdir(parents=True, exist_ok=True)
     (FONT_OUTPUT / "unifont.zip").write_bytes(build_zip(files))
-    (FONT_OUTPUT / "Unifont-LICENSE.txt").write_bytes(license_text)
+    (FONT_OUTPUT / "Unifont-LICENSE.txt").unlink(missing_ok=True)
+    (FONT_OUTPUT / "unifont-license.txt").write_bytes(license_text)
 
     # UnihexFontType measures the ink of every glyph, so no size_override is needed.
     provider = {"providers": [{"type": "unihex", "hex_file": "minecraft:font/unifont.zip"}]}

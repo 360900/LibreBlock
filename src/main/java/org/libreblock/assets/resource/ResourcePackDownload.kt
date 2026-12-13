@@ -28,11 +28,13 @@ class ResourcePackDownload(
     private val size: Long,
     private val hash: String,
     private val type: String = FileAssetsTypes.RESOURCE_PACK,
+    private val log: (LogLevels, String) -> Unit = { level, message -> Log.log(LogMessageType.ASSETS, level, message) },
 ) {
     private val hashType = hash.hashType
 
     @Volatile
     private var verified: Path? = null
+    private val failures: MutableSet<String> = mutableSetOf()
 
     fun path(source: () -> InputStream): Path? {
         verified?.let { return it }
@@ -58,7 +60,8 @@ class ResourcePackDownload(
                 verified = file
                 file
             } catch (error: Throwable) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to download asset: $error" }
+                val message = "Failed to download asset: $error"
+                log(if (failures.add(message)) LogLevels.WARN else LogLevels.VERBOSE, message)
                 null
             }
         }

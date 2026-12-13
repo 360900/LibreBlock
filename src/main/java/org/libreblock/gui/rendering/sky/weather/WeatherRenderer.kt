@@ -99,6 +99,7 @@ class WeatherRenderer(
         val lightmap = context.light.map.buffer
         val texel = { block: Int, sky: Int -> lightmap.color(sky, block) }
         val builder = WeatherMeshBuilder(context, (2 * radius + 1) * (2 * radius + 1) * 6)
+        var sheets = 0
         val snowColumns = ArrayList<Column>()
         val rainColumns = ArrayList<Column>()
         for ((dx, dz) in WeatherSheets.columns(radius)) {
@@ -143,10 +144,17 @@ class WeatherRenderer(
                     val (corner, uv) = corners[index]
                     builder.add(corner, uv, texture, max, color, alpha)
                 }
+                sheets++
             }
         }
         if (profile.rain) add(rainColumns, false)
         if (profile.snow) add(snowColumns, true)
+        if (sheets == 0) {
+            builder.drop()
+            pending = null
+            empty = true
+            return
+        }
         pending = builder
     }
 

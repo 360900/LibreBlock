@@ -21,7 +21,9 @@ import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.assets.util.FileAssetsTypes
 import org.libreblock.assets.util.HashTypes
 import org.libreblock.assets.util.PathUtil
+import org.libreblock.util.logging.LogLevels
 import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
@@ -109,5 +111,21 @@ class ResourcePackDownloadTest {
         val download = ResourcePackDownload(data.size.toLong(), sha512(data))
 
         assertNull(download.path { throw IllegalStateException("offline") })
+    }
+
+    @Test
+    fun `warns once per distinct failure and still retries`() {
+        val data = "missing resource pack".toByteArray()
+        val logged = mutableListOf<Pair<LogLevels, String>>()
+        val download = ResourcePackDownload(data.size.toLong(), sha512(data), log = { level, message -> logged += level to message })
+        var downloads = 0
+
+        repeat(3) { assertNull(download.path { downloads++; throw FileNotFoundException("https://example.invalid/pack.zip") }) }
+        assertNull(download.path { downloads++; throw IllegalStateException("offline") })
+
+        assertEquals(4, downloads)
+        val notFound = "Failed to download asset: java.io.FileNotFoundException: https://example.invalid/pack.zip"
+        assertEquals(listOf(LogLevels.WARN to notFound, LogLevels.VERBOSE to notFound, LogLevels.VERBOSE to notFound, LogLevels.WARN to "Failed to download asset: java.lang.IllegalStateException: offline"), logged)
+        assertNotNull(download.path { ByteArrayInputStream(data) })
     }
 }

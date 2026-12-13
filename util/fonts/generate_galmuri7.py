@@ -192,6 +192,7 @@ def main() -> None:
         for old in directory.glob("galmuri7*.png"):
             old.unlink()
     (FONT_OUTPUT / "Galmuri7-LICENSE.txt").unlink(missing_ok=True)
+    (TEXTURE_OUTPUT / "Galmuri7-LICENSE.txt").unlink(missing_ok=True)
 
     providers = sheets(normal, "galmuri7", NORMAL_HEIGHT, NORMAL_ASCENT)
     providers += sheets(tall, "galmuri7_tall", TALL_HEIGHT, TALL_ASCENT)
@@ -202,7 +203,7 @@ def main() -> None:
     providers.append({"type": "reference", "id": "minecraft:include/unifont"})
 
     (FONT_OUTPUT / "default.json").write_text(json.dumps({"providers": providers}, ensure_ascii=True, indent=2) + "\n")
-    (TEXTURE_OUTPUT / "Galmuri7-LICENSE.txt").write_bytes(license_text)
+    (TEXTURE_OUTPUT / "galmuri7-license.txt").write_bytes(license_text)
 
     print(f"{len(normal)} normal glyphs, {len(tall)} tall glyphs, {len(inkless)} space glyphs")
     print(f"wrote {len(providers) - 2} sheets to {TEXTURE_OUTPUT}")

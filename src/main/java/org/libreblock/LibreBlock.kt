@@ -88,7 +88,7 @@ object LibreBlock {
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 
         if (!LibreBlock::class.java.desiredAssertionStatus()) {
-            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Java assertions are disabled! This might lead to a performance improvement, but errors might not be detected!" }
+            Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Java assertions are disabled! This might lead to a performance improvement, but errors might not be detected!" }
         }
 
         val latch = SimpleLatch(1)

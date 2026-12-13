@@ -42,6 +42,7 @@ class SoundEngine(
     private val enabled: () -> Boolean = { true },
     private val events: () -> List<ResourceLocation> = { emptyList() },
     private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
+    private val detail: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE, it) },
 ) {
     private class Channel(val variant: ResolvedSound, val voice: SoundVoice, val removeAt: Int)
 
@@ -51,6 +52,7 @@ class SoundEngine(
     private val queued: MutableList<TickableSoundInstance> = mutableListOf()
     private val gains = EnumMap<SoundCategories, Float>(SoundCategories::class.java)
     private val warned: MutableSet<ResourceLocation> = mutableSetOf()
+    private val reported: MutableSet<ResourceLocation> = mutableSetOf()
     private var preview: SoundInstance? = null
 
     /** Engine tick counter T (sound/engine 5.1). */
@@ -101,7 +103,7 @@ class SoundEngine(
         Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE) { "Play sound ${sound.sound} (category=${sound.category}, volume=${sound.volume}, pitch=${sound.pitch}, position=${sound.position})" }
         val variant = definitions.select(sound.sound, sound.random)
         if (variant == null) {
-            if (warned.add(sound.sound)) warn("Unable to play sound ${sound.sound}")
+            if (warned.add(sound.sound) && reported.add(sound.sound)) warn("Unable to play sound ${sound.sound}")
             return StartResult.NOT_STARTED
         }
         caption(sound, volume(sound, variant), variant)
@@ -269,13 +271,21 @@ class SoundEngine(
         if (click) play(SoundInstance.ui(SoundInstance.CLICK))
     }
 
-    /** Every engine start: warns again, once, about each built-in sound event without a definition (data/sound-events rule 4). */
+    /**
+     * Every engine start marks each built-in sound event without a definition as warned (data/sound-events rule 4).
+     * Each missing event is logged once per engine at verbose level, under one warning per start that finds new ones; definitions without any event (assets still loading) log nothing.
+     */
     @Synchronized
     fun reload() {
         warned.clear()
-        for (sound in events()) {
-            if (definitions[sound] == null && warned.add(sound)) warn("Missing sound for event $sound")
-        }
+        val events = events()
+        val missing = events.filter { definitions[it] == null }
+        warned += missing
+        if (missing.size == events.size) return detail("No sound definitions loaded")
+        val new = missing.filter { reported.add(it) }
+        if (new.isEmpty()) return
+        warn("${new.size} of ${events.size} sound events have no sounds, such as ${new.take(3).joinToString()}")
+        for (sound in new) detail("Missing sound for event $sound")
     }
 
     /** Listener from the camera (sound/engine 4.6 and 5.6). */

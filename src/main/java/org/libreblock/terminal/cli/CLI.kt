@@ -103,8 +103,8 @@ object CLI {
     }
 
     private fun eol(exception: Throwable) {
-        Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { exception.printStackTrace() }
-        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "End of file error in cli thread. Disabling cli." }
+        Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { exception }
+        Log.log(LogMessageType.GENERAL, if (exception is EndOfFileException) LogLevels.VERBOSE else LogLevels.WARN) { "End of file error in cli thread. Disabling cli." }
     }
 
     fun execute(line: String) {
