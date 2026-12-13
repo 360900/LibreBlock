@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.glfw.GlfwUtil.standardCursor
 import org.lwjgl.glfw.GLFW.GLFW_CURSOR_UNAVAILABLE
@@ -51,5 +52,25 @@ class GlfwCursorTest {
     fun `only an unavailable cursor shape is not a fatal error`() {
         assertFalse(GlfwUtil.isFatal(GLFW_CURSOR_UNAVAILABLE))
         assertTrue(GlfwUtil.isFatal(GLFW_PLATFORM_ERROR))
+    }
+
+    private fun modeChange(previous: CursorModes, next: CursorModes) = mutableListOf<String>().apply { GlfwUtil.changeCursorMode(previous, next, { add("centre") }) { add("mode") } }
+
+    @Test
+    fun `capturing centres the pointer before relative mode starts`() {
+        assertEquals(listOf("centre", "mode"), modeChange(CursorModes.NORMAL, CursorModes.DISABLED))
+        assertEquals(listOf("centre", "mode"), modeChange(CursorModes.HIDDEN, CursorModes.DISABLED))
+    }
+
+    @Test
+    fun `releasing centres the pointer after relative mode ends`() {
+        assertEquals(listOf("mode", "centre"), modeChange(CursorModes.DISABLED, CursorModes.NORMAL))
+        assertEquals(listOf("mode", "centre"), modeChange(CursorModes.DISABLED, CursorModes.HIDDEN))
+    }
+
+    @Test
+    fun `switching between visible modes leaves the pointer alone`() {
+        assertEquals(listOf("mode"), modeChange(CursorModes.NORMAL, CursorModes.HIDDEN))
+        assertEquals(listOf("mode"), modeChange(CursorModes.HIDDEN, CursorModes.NORMAL))
     }
 }

@@ -92,10 +92,11 @@ class GlfwWindow(
             if (field == value) {
                 return
             }
-            glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
-            if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
             val released = field == CursorModes.DISABLED
-            if (released) glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0)
+            GlfwUtil.changeCursorMode(field, value, { glfwSetCursorPos(window, _size.x / 2.0, _size.y / 2.0) }) {
+                glfwSetInputMode(window, GLFW_CURSOR, value.glfw)
+                if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, (value == CursorModes.DISABLED).glfw)
+            }
             field = value
             skipMouse = true
             if (released) onMouseMove(window, _size.x / 2.0, _size.y / 2.0)

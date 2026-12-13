@@ -179,6 +179,13 @@ object GlfwUtil {
                 CursorModes.DISABLED -> GLFW_CURSOR_DISABLED
         }
 
+    /** ui/controls 24: the pointer goes to the window centre before relative mode starts and again after it ends. */
+    fun changeCursorMode(previous: CursorModes, next: CursorModes, centre: () -> Unit, apply: () -> Unit) {
+        if (next == CursorModes.DISABLED) centre()
+        apply()
+        if (previous == CursorModes.DISABLED) centre()
+    }
+
     val Boolean.glfw: Int
         get() = when (this) {
                 true -> GLFW_TRUE
