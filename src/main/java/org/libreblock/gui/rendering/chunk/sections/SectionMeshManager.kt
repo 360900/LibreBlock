@@ -220,7 +220,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             while (renderer.loadingQueue.size < renderer.loadingQueue.max) {
                 val task = queue.poll(camera) ?: break
                 if (task.cancelled) continue
-                running[task.position] = task
+                running.put(task.position, task)?.cancelled = true
                 try {
                     build(task)
                 } finally {
@@ -238,7 +238,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         val start = scheduled[position] ?: 0L
         val section = world.chunks[position.chunkPosition]?.get(position.y)
         if (section == null || section.blocks.isEmpty) {
-            if (!task.cancelled) installEmpty(position)
+            queue.commit(task) { installEmpty(position) }
             return
         }
         val cache = renderer.cache[position] ?: ChunkMeshCache(renderer.context, renderer.cache.references)
@@ -249,13 +249,18 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             throw error
         }
         if (closed) task.cancelled = true
-        if (!task.cancelled) renderer.loadingQueue -= position
         if (cache.isEmpty) cache.drop() else renderer.cache[position] = cache
-        if (task.cancelled) return mesh?.drop() ?: Unit
-        if (mesh == null) return installEmpty(position)
+        if (mesh == null) {
+            queue.commit(task) { installEmpty(position) }
+            return
+        }
         mesh.visibility = SectionOcclusionTracer.calculateVisibility(section.blocks)
         mesh.compileStart = start
-        renderer.loadingQueue += mesh
+        val committed = queue.commit(task) {
+            renderer.loadingQueue -= position
+            renderer.loadingQueue += mesh
+        }
+        if (!committed) mesh.drop()
     }
 
     private fun installEmpty(position: SectionPosition) {

@@ -122,6 +122,15 @@ class ClientChunksCompileTest {
         assertEquals(queue.poll(camera)!!.payload, "first")
     }
 
+    fun `a cancelled build never commits`() {
+        val queue = SectionCompileQueue<Unit>()
+        val old = queue.add(SectionPosition(1, 4, 0), false, Unit)
+        val commits = ArrayList<String>()
+        queue.add(SectionPosition(1, 4, 0), false, Unit).also { assertTrue(queue.commit(it) { commits += "new" }) }
+        assertFalse(queue.commit(old) { commits += "old" })
+        assertEquals(commits, listOf("new"))
+    }
+
     fun `adding a build cancels the pending one`() {
         val queue = SectionCompileQueue<String>()
         queue.add(SectionPosition(1, 4, 0), true, "old")

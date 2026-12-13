@@ -21,6 +21,7 @@ import org.libreblock.data.world.positions.SectionPosition
 /** Pending section builds, polled by each worker as it frees: nearest rebuilds first, but at most [QUOTA] in a row ahead of a nearer initial build. */
 class SectionCompileQueue<T> {
     private val tasks = ArrayList<Task<T>>()
+    private val commits = Any()
     private var order = 0L
     var quota = QUOTA
         private set
@@ -76,6 +77,13 @@ class SectionCompileQueue<T> {
         }
         taken?.let { tasks -= it }
         return taken
+    }
+
+    /** Runs [commit] unless [task] was cancelled. Commits are serialized, so a build cancelled before its replacement was created never commits after it. */
+    fun commit(task: Task<T>, commit: () -> Unit): Boolean = synchronized(commits) {
+        if (task.cancelled) return false
+        commit()
+        return true
     }
 
     class Task<T>(val position: SectionPosition, val initial: Boolean, val payload: T, val order: Long) {

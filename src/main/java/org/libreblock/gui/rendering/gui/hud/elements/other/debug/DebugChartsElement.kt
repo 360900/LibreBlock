@@ -48,7 +48,6 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     var profilerPath = "root"
         private set
     private var lastChildren: List<HudSpec.ProfilerChild> = emptyList()
-    private var lastFrame = 0L
     private var subscribed = false
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
@@ -79,9 +78,6 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     private val overlayShown get() = context.debug.overlayVisible
 
     override fun drawAsync() {
-        val now = System.nanoTime()
-        if (lastFrame != 0L) samples.frames += now - lastFrame
-        lastFrame = now
         cacheUpToDate = false
     }
 

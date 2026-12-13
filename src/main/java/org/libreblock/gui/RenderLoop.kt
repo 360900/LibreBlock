@@ -183,6 +183,7 @@ class RenderLoop(
         val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
+        context.session?.debugSamples?.frameEnd(System.nanoTime())
 
 
 

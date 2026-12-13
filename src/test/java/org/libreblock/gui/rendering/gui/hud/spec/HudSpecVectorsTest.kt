@@ -420,6 +420,16 @@ class HudSpecVectorsTest {
     }
 
     @Test
+    fun `frame log takes one sample per frame end`() {
+        val samples = DebugSamples()
+        samples.frameEnd(1_000L)
+        assertEquals(0, samples.frames.size)
+        samples.frameEnd(17_000L)
+        samples.frameEnd(60_017_000L)
+        assertEquals(listOf(16_000L, 60_000_000L), samples.frames.toList())
+    }
+
+    @Test
     fun `spyglass scope square`() {
         assertEquals(HudSpec.Square(345, 135, 615, 405), HudSpec.spyglassSquare(960, 540, HudSpec.SPYGLASS_IDLE))
         val scale = HudSpec.spyglassScale(HudSpec.SPYGLASS_IDLE, 1.0f)

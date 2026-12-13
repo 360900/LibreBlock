@@ -31,6 +31,12 @@ class DebugSamples {
     var receivedAverage = 0.0f
         private set
     private var connectionTicks = 0
+    private var lastFrameEnd = 0L
+
+    fun frameEnd(nanos: Long) {
+        if (lastFrameEnd != 0L) frames += nanos - lastFrameEnd
+        lastFrameEnd = nanos
+    }
 
     fun connectionTick() {
         bandwidth += received.getAndSet(0)
