@@ -24,13 +24,13 @@ data class TeamFormatting(
     var color: RGBColor? = null,
 ) {
 
+    /** One text of prefix, name and suffix, in the team colour where a part sets none (other/gaps-10 statement 26.2). */
     fun decorate(name: ChatComponent): ChatComponent {
         val displayName = BaseComponent()
-        prefix?.let { displayName += it }
-        displayName += name.apply {
-            color?.let { setFallbackColor(it) }
-        }
-        suffix?.let { displayName += it }
+        prefix?.let { displayName += it.copy() }
+        displayName += name.copy()
+        suffix?.let { displayName += it.copy() }
+        color?.let { displayName.setFallbackColor(it) }
         return displayName
     }
 }

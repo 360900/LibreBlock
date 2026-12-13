@@ -117,15 +117,16 @@ object EntityRenderLogic {
     ): Boolean {
         if (!shouldShow) return false
         if (discrete && distance2 >= 1024.0) return false
-        if (!isLocalPlayer && teamVisibility != null) {
-            return when (teamVisibility) {
-                NameTagVisibilities.ALWAYS -> visibleToLocal
-                NameTagVisibilities.NEVER -> false
-                NameTagVisibilities.HIDE_FOR_ENEMIES -> (!localHasTeam && visibleToLocal) || (allied && (friendlyInvisibles || visibleToLocal))
-                NameTagVisibilities.HIDE_FOR_MATES -> (!localHasTeam && visibleToLocal) || (!allied && visibleToLocal)
-            }
-        }
+        if (!isLocalPlayer && teamVisibility != null) return teamNameTag(teamVisibility, visibleToLocal, localHasTeam, allied, friendlyInvisibles)
         return !hudHidden && !isCamera && visibleToLocal && !isVehicle
+    }
+
+    /** Behavior 6: the team name tag visibility branch of a living entity on a team that is not the local player. */
+    fun teamNameTag(visibility: NameTagVisibilities, visibleToLocal: Boolean, localHasTeam: Boolean, allied: Boolean, friendlyInvisibles: Boolean) = when (visibility) {
+        NameTagVisibilities.ALWAYS -> visibleToLocal
+        NameTagVisibilities.NEVER -> false
+        NameTagVisibilities.HIDE_FOR_ENEMIES -> (!localHasTeam && visibleToLocal) || (allied && (friendlyInvisibles || visibleToLocal))
+        NameTagVisibilities.HIDE_FOR_MATES -> (!localHasTeam && visibleToLocal) || (!allied && visibleToLocal)
     }
 
     /** 48-bit LCG of rendering/block-entity-models behavior 88 and rendering/entity-models behaviors 32, 84, 90, 103, 140. */

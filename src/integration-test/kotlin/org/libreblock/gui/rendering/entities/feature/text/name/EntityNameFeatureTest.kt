@@ -52,6 +52,7 @@ import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.UUID
 
 @Test(groups = ["entities", "rendering"])
 class EntityNameFeatureTest {
@@ -79,7 +80,7 @@ class EntityNameFeatureTest {
 
     private fun EntityNameFeature.cameraTeam(same: Boolean) {
         val team = if (same) renderer.entity.unsafeCast<PlayerEntity>().additional.team ?: throw IllegalArgumentException("Not in a team") else Team("other")
-        renderer.renderer.session.camera.entity.unsafeCast<PlayerEntity>().additional.team = team
+        renderer.renderer.session.player.additional.team = team
     }
 
     private fun EntityNameFeature.team(invisibles: Boolean = true, name: NameTagVisibilities = NameTagVisibilities.ALWAYS) {
@@ -398,6 +399,36 @@ class EntityNameFeatureTest {
         name.isInvisible(true)
         name.updateName()
         name.assertText()
+    }
+
+    fun `same team, hide for other teams and invisible`() {
+        val name = create(RemotePlayerEntity)
+        name.team(invisibles = true, name = NameTagVisibilities.HIDE_FOR_ENEMIES)
+        name.cameraTeam(true)
+        name.isInvisible(true)
+        name.updateName()
+        name.assertText()
+    }
+
+    fun `different team, hide for own team and invisible`() {
+        val name = create(RemotePlayerEntity)
+        name.team(name = NameTagVisibilities.HIDE_FOR_MATES)
+        name.cameraTeam(false)
+        name.isInvisible(true)
+        name.updateName()
+        name.assertEmpty()
+    }
+
+    fun `zombie on a team with never shows no name`() {
+        val name = create(Zombie)
+        name.customName("Bob")
+        name.isNameVisible(true)
+        val team = Team("own", visibility = TeamVisibility(name = NameTagVisibilities.NEVER))
+        name.renderer.entity._uuid = UUID(2L, 2L)
+        team.members += name.renderer.entity.uuid.toString()
+        name.renderer.renderer.session.scoreboard.teams[team.name] = team
+        name.updateName()
+        name.assertEmpty()
     }
 
     fun `same team and invisible but invisible to mates`() {

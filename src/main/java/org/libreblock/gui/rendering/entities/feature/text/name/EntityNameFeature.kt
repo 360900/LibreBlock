@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.entities.feature.text.name
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.exception.Unreachable
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.entities.entities.Entity
@@ -25,13 +24,12 @@ import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.monster.EvokerFangs
 import org.libreblock.data.entities.entities.player.Avatar
-import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -135,30 +133,15 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         }
     }
 
+    /** Hidden by invisibility or, for a living entity on a team other than the local player, by its team's name tag visibility (rendering/entity-models 6). */
     private fun isInvisible(): Boolean {
-        val camera = renderer.renderer.session.camera.entity
+        val player = renderer.renderer.session.player
         val entity = renderer.entity
-        val invisible = !entity.isVisibleTo(camera)
-
-        if (entity !is PlayerEntity) return invisible
-        val team = entity.additional.team ?: return invisible
-        val name = team.visibility.name
-
-        when (name) {
-            NameTagVisibilities.ALWAYS -> return invisible
-            NameTagVisibilities.NEVER -> return true
-            else -> Unit
-        }
-
-        val cTeam = camera.nullCast<PlayerEntity>()?.additional?.team ?: return invisible
-        val sameTeam = team.name == cTeam.name
-
-
-        return when (name) {
-            NameTagVisibilities.HIDE_FOR_ENEMIES -> !sameTeam || (team.visibility.invisibleTeam && invisible)
-            NameTagVisibilities.HIDE_FOR_MATES -> sameTeam || invisible
-            else -> Unreachable()
-        }
+        val visible = entity.isVisibleTo(player)
+        if (entity !is LivingEntity || entity === player) return !visible
+        val team = entity.team ?: return !visible
+        val local = player.team
+        return !EntityRenderLogic.teamNameTag(team.visibility.name, visible, local != null, local?.name == team.name, team.visibility.invisibleTeam)
     }
 
     /** rendering/entity-models 7: below the name tag distance attribute of a living entity, 64 blocks for any other. */

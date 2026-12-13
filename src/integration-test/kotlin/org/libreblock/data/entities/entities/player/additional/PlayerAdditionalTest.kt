@@ -13,6 +13,8 @@
 
 package org.libreblock.data.entities.entities.player.additional
 
+import org.libreblock.data.scoreboard.NameTagVisibilities
+import org.libreblock.data.scoreboard.TeamCollisionRules
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.scoreboard.team.TeamFormatting
 import org.libreblock.data.text.BaseComponent
@@ -60,6 +62,14 @@ class PlayerAdditionalTest {
         val additional = PlayerAdditional("Me")
         additional.team = Team("test", TeamFormatting(ChatComponent.EMPTY, color = ChatColors.LIGHT_PURPLE.rgb(), prefix = TextComponent("[P]").color(ChatColors.RED), suffix = TextComponent("[S]").color(ChatColors.BLUE)))
         assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P]").color(ChatColors.RED), TextComponent("Me").color(ChatColors.LIGHT_PURPLE), TextComponent("[S]").color(ChatColors.BLUE)))
+    }
+
+    fun `team update after joining recolours the whole name`() {
+        val additional = PlayerAdditional("Me")
+        val team = Team("test", TeamFormatting(ChatComponent.EMPTY, prefix = TextComponent("[P] "), suffix = TextComponent(" *"), color = ChatColors.BLUE.rgb()))
+        additional.team = team
+        team.update(TextComponent("test"), TextComponent("[P] "), TextComponent(" *"), ChatColors.GREEN.rgb(), true, true, NameTagVisibilities.ALWAYS, TeamCollisionRules.ALWAYS)
+        assertEquals(additional.tabDisplayName, BaseComponent(TextComponent("[P] ").color(ChatColors.GREEN), TextComponent("Me").color(ChatColors.GREEN), TextComponent(" *").color(ChatColors.GREEN)))
     }
 
     // TODO: comparing

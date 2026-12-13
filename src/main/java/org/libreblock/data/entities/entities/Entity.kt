@@ -568,7 +568,7 @@ abstract class Entity(
     open fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.default(distance2, averageEdge, viewScale)
 
     /** The scoreboard team this entity belongs to, found by its uuid. */
-    protected open val team: Team? get() = uuid?.let { session.scoreboard.getTeam(it.toString()) }
+    open val team: Team? get() = uuid?.let { session.scoreboard.getTeam(it.toString()) }
 
     /** entity/client-entities 55: visible to a spectator and to a player of its own team that sees friendly invisibles, else unless invisible. */
     open fun isVisibleTo(camera: Entity) = when {

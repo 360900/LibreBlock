@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.hud.spec
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.junit.jupiter.api.Test
+import org.libreblock.data.scoreboard.team.TeamFormatting
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -103,5 +105,17 @@ class HudIndicatorScoreTest {
         assertEquals(listOf("c", "A", "b", "p0"), entries.take(4).map { it.first })
         assertEquals("Display", HudSpec.ownerText("owner", ChatComponent.of("Display"), null).message)
         assertEquals("owner", HudSpec.ownerText("owner", null, null).message)
+    }
+
+    @Test
+    fun `team decoration colours prefix, name and suffix where they set no colour`() {
+        val gold = ChatColors.GOLD.rgb()
+        val team = TeamFormatting(TextComponent("blue"), TextComponent("[B] "), TextComponent(" *").color(gold), ChatColors.BLUE.rgb())
+        val display = ChatComponent.of("Display")
+        val parts = (HudSpec.ownerText("owner", display, team) as BaseComponent).parts.map { it as TextComponent }
+        assertEquals(listOf("[B] ", "Display", " *"), parts.map { it.message })
+        assertEquals(listOf(ChatColors.BLUE.rgb(), ChatColors.BLUE.rgb(), gold), parts.map { it.color?.rgb() })
+        assertNull((display as TextComponent).color)
+        assertNull((team.prefix as TextComponent).color)
     }
 }

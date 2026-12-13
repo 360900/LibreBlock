@@ -13,8 +13,6 @@
 
 package org.libreblock.data.entities.entities.player.additional
 
-import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
@@ -50,19 +48,8 @@ class PlayerAdditional(
     /** The game mode of this player-list entry, set only by player info updates; re-adding the local player's entry replaces it (ui/spectator-menu statement 2a, other/gaps-7 statement 14). */
     var entry = ListEntry(gamemode)
 
-    var tabDisplayName: ChatComponent = unsafeNull()
-        private set
-
-    private fun updateTabName() {
-        tabDisplayName = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
-    }
-
-    init {
-        this::name.observe(this) { updateTabName() }
-        this::team.observe(this) { updateTabName() }
-        this::displayName.observe(this) { updateTabName() }
-        updateTabName()
-    }
+    /** Read on every use, so a team update (other/gaps-7 statement 7.3) shows at once. */
+    val tabDisplayName: ChatComponent get() = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
 
     /** Makes this the new player-list entry of statement 11 of other/gaps-7, keeping the local game mode. */
     fun reset(name: String, properties: PlayerProperties?) {

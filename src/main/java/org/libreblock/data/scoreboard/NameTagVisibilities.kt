@@ -18,9 +18,9 @@ import de.bixilon.kutil.enums.ValuesEnum
 
 enum class NameTagVisibilities {
     ALWAYS,
+    NEVER,
     HIDE_FOR_ENEMIES,
     HIDE_FOR_MATES,
-    NEVER,
     ;
 
     companion object : ValuesEnum<NameTagVisibilities> {

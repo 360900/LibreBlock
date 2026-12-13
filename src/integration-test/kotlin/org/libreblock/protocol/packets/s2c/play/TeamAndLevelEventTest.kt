@@ -49,6 +49,15 @@ class TeamAndLevelEventTest {
         assertEquals(update.collisionRule, TeamCollisionRules.ALWAYS)
         assertEquals(update.color, ChatColors.RED.rgb())
 
+        val names = listOf(NameTagVisibilities.ALWAYS, NameTagVisibilities.NEVER, NameTagVisibilities.HIDE_FOR_ENEMIES, NameTagVisibilities.HIDE_FOR_MATES)
+        val rules = listOf(TeamCollisionRules.ALWAYS, TeamCollisionRules.NEVER, TeamCollisionRules.PUSH_ENEMIES, TeamCollisionRules.PUSH_MATES)
+        for (id in 0..3) {
+            val rule = (3 - id)
+            val wire = team("70 01 74 02 $empty $empty $empty 0$id 0$rule 00 00") as UpdateTeamS2CP
+            assertEquals(wire.nameTagVisibility, names[id])
+            assertEquals(wire.collisionRule, rules[rule])
+        }
+
         val create = team("70 01 74 00 $empty $empty $empty 00 00 00 00 01 01 70") as CreateTeamS2CP
         assertNull(create.color)
         assertEquals(create.members, setOf("p"))

@@ -19,9 +19,9 @@ import de.bixilon.kutil.enums.ValuesEnum
 
 enum class TeamCollisionRules(vararg names: String) : AliasableEnum {
     ALWAYS,
+    NEVER,
     PUSH_ENEMIES("pushOtherTeams"),
     PUSH_MATES("pushOwnTeam"),
-    NEVER,
     ;
 
     override val names: Array<String> = names.toList().toTypedArray()
