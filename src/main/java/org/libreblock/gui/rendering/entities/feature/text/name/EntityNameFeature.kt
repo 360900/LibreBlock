@@ -56,13 +56,8 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
 
     private fun Entity.getName(invisible: Boolean): ChatComponent? {
         if (invisible) return null
-        if (this.isNameVisible) {
-            var name = this.name
-            if (name == null && this is LivingEntity) name = session.language.translate(type.translationKey) // TODO: Is that correct?
-            return name
-        }
-        if (!isTargeted()) return null
-        return name
+        if (this.isNameVisible || isTargeted()) return name
+        return null
     }
 
     private fun LivingEntity.isNameHidden(invisible: Boolean): Boolean {

@@ -42,7 +42,7 @@ class WeightedBlockRender(
     private val unpacked = unpack(totalWeight, models)
 
     override fun getProperties(direction: Directions): SideProperties? {
-        return properties[direction.ordinal] // TODO: get random block model
+        return properties[direction.ordinal]
     }
 
     override val translucent = models.any { it.model.translucent }

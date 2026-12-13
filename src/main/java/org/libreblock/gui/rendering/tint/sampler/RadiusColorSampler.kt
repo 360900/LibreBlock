@@ -49,7 +49,6 @@ abstract class RadiusColorSampler(val radius: Int) : TintSampler {
     protected abstract fun sampleFluid(chunk: Chunk, position: BlockPosition, provider: TintProvider)
 
     override fun getFluidTint(chunk: Chunk, position: BlockPosition, provider: TintProvider): RGBColor {
-        // TODO: check if biome source actually supports 3d biomes
         sampled.clear()
         sampleFluid(chunk, position, provider)
         return sampled.toColor()

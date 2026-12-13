@@ -91,9 +91,6 @@ open class BlockFeature(
             scaleAssign(scale)
             translateXAssign(-0.5f); translateZAssign(-0.5f)
         }
-
-        // TODO: rotate?
-
         this.matrix = renderer.matrix * matrix
     }
 

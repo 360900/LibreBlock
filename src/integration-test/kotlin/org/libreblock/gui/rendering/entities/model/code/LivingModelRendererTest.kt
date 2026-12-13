@@ -31,13 +31,15 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.Duration
 import kotlin.time.TimeSource
 
-/** rendering/entity-models behaviors 10 and 13 to 15, entity/combat-visuals behaviors 1 and 2, rendering/particles rule 145. */
+/** rendering/entity-models behaviors 10, 13 to 15 and 19, entity/combat-visuals behaviors 1 and 2, rendering/particles rule 145. */
 @Test(groups = ["entity_renderer", "rendering"])
 class LivingModelRendererTest {
     private val key = libreblock("test")
@@ -89,6 +91,15 @@ class LivingModelRendererTest {
         state.extract(pig, 0.5f, 0.0f, 0.0f, false)
         assertEquals(state.bodyRotation, 180.0f, 1.0E-4f)
         assertEquals(state.headYaw, 0.0f, 1.0E-4f)
+    }
+
+    fun `walk position and speed are the entity walk animation at the partial tick`() {
+        val pig = pig()
+        repeat(3) { pig.entity.walk.update(0.4f, 0.4f, 1.0f) }
+        pig.entity.lastTickTime = TimeSource.Monotonic.markNow()
+        pig.update(pig.entity.lastTickTime + TickTimer.GAME.interval / 2, Duration.ZERO)
+        assertEquals(pig.state.walkSpeed, 0.2848f, 1.0E-5f)
+        assertEquals(pig.state.walkPosition, 0.5728f, 1.0E-5f)
     }
 
     fun `picked up item is drawn moving to its collector`() {

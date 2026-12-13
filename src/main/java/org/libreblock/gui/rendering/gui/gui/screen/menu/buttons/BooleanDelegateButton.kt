@@ -17,12 +17,14 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.translate.Translatable
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import kotlin.reflect.KMutableProperty0
 
 class BooleanDelegateButton(guiRenderer: GUIRenderer, key: Translatable, delegate: KMutableProperty0<Boolean>) : DelegateButton<Boolean>(guiRenderer, key, delegate) {
 
-    override fun formatValue(value: Boolean) = if (value) TextComponent("ON").color(ChatColors.GREEN) else TextComponent("OFF").color(ChatColors.RED) // TODO: i18n
+    override fun formatValue(value: Boolean) = format(context, value)
 
     override fun submit() {
         super.submit()
@@ -32,5 +34,10 @@ class BooleanDelegateButton(guiRenderer: GUIRenderer, key: Translatable, delegat
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         if (!disabled && scrollOffset.y != 0.0f) delegate.set(!value)
         return true
+    }
+
+    companion object {
+
+        fun format(context: RenderContext?, value: Boolean) = TextComponent(ScreenText.tr(context, if (value) "options.on" else "options.off").message).color(if (value) ChatColors.GREEN else ChatColors.RED)
     }
 }

@@ -52,8 +52,6 @@ class ItemModel(
             val display = data["display"]?.toJsonObject()?.let { BlockModel.display(it, parent?.display) } ?: parent?.display
             val textures = data["textures"]?.toJsonObject()?.let { BlockModel.textures(it, parent?.textures) } ?: parent?.textures
 
-            // TODO: overrides, predicates
-
             return ItemModel(display, textures)
         }
     }

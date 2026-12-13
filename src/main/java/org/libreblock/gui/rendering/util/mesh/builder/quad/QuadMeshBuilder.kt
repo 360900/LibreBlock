@@ -13,8 +13,6 @@
 
 package org.libreblock.gui.rendering.util.mesh.builder.quad
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import de.bixilon.kutil.collections.primitive.ints.IntList
 import org.libreblock.gui.rendering.RenderContext
@@ -30,50 +28,6 @@ abstract class QuadMeshBuilder(
     index: IntList? = null,
 ) : MeshBuilder(context, struct, if (PrimitiveTypes.QUAD in context.system.primitives) PrimitiveTypes.QUAD else PrimitiveTypes.TRIANGLE, estimate, data, index), QuadConsumer {
     protected val remap = this.primitive == PrimitiveTypes.TRIANGLE
-
-    @Deprecated("They are just stupid")
-    inline fun addXQuad(start: Vec2f, x: Float, end: Vec2f, uvStart: Vec2f = Vec2f.EMPTY, uvEnd: Vec2f = Vec2f.ONE, vertexConsumer: (position: Vec3f, uv: Vec2f) -> Unit) {
-        val positions = arrayOf(
-            Vec3f(x, start.x, start.y),
-            Vec3f(x, start.x, end.y),
-            Vec3f(x, end.x, end.y),
-            Vec3f(x, end.x, start.y),
-        )
-        addQuad(positions, uvStart, uvEnd, vertexConsumer)
-    }
-
-    @Deprecated("They are just stupid")
-    inline fun addYQuad(start: Vec2f, y: Float, end: Vec2f, uvStart: Vec2f = Vec2f.EMPTY, uvEnd: Vec2f = Vec2f.ONE, vertexConsumer: (position: Vec3f, uv: Vec2f) -> Unit) {
-        val positions = arrayOf(
-            Vec3f(start.x, y, end.y),
-            Vec3f(end.x, y, end.y),
-            Vec3f(end.x, y, start.y),
-            Vec3f(start.x, y, start.y),
-        )
-        addQuad(positions, uvStart, uvEnd, vertexConsumer)
-    }
-
-    @Deprecated("They are just stupid")
-    inline fun addZQuad(start: Vec2f, z: Float, end: Vec2f, uvStart: Vec2f = Vec2f.EMPTY, uvEnd: Vec2f = Vec2f.ONE, vertexConsumer: (position: Vec3f, uv: Vec2f) -> Unit) {
-        val positions = arrayOf(
-            Vec3f(start.x, start.y, z),
-            Vec3f(start.x, end.y, z),
-            Vec3f(end.x, end.y, z),
-            Vec3f(end.x, start.y, z),
-        )
-        addQuad(positions, uvStart, uvEnd, vertexConsumer)
-    }
-
-    @Deprecated("They are just stupid")
-    inline fun addQuad(positions: Array<Vec3f>, uvStart: Vec2f = Vec2f.EMPTY, uvEnd: Vec2f = Vec2f.ONE, consumer: (position: Vec3f, uv: Vec2f) -> Unit) {
-        // TODO: verify render order
-        consumer.invoke(positions[0], uvStart)
-        consumer.invoke(positions[1], Vec2f(uvStart.x, uvEnd.y))
-        consumer.invoke(positions[2], uvEnd)
-        consumer.invoke(positions[3], Vec2f(uvEnd.x, uvStart.y))
-
-        addIndexQuad()
-    }
 
     override fun addIndexQuad(front: Boolean, reverse: Boolean) {
         val data = _data

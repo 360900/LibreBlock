@@ -32,7 +32,6 @@ class SimpleTintSampler(radius: Int = 5) : RadiusColorSampler(radius) {
         return this.radius
     }
 
-    // TODO: support 3d sampling
     override fun sampleFluid(chunk: Chunk, position: BlockPosition, provider: TintProvider) {
         sampleFluid(chunk, position, BlockPosition(0, 0, 0), 100, provider)
 

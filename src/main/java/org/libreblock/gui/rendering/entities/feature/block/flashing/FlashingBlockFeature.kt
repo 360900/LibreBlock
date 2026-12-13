@@ -21,9 +21,6 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import kotlin.math.abs
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 
 open class FlashingBlockFeature(
@@ -31,34 +28,14 @@ open class FlashingBlockFeature(
     state: BlockState?,
     scale: Vec3f = DEFAULT_SCALE,
     var flashColor: RGBColor = ChatColors.WHITE.rgb(),
-    var flashInterval: Duration = 200.milliseconds,
-    var maxFlash: Float = 0.5f,
 ) : BlockFeature(renderer, state, scale) {
-    private var progress = 0.0f
-
-    /** When set, the flash progress used instead of the timed flashing. */
-    var flash: Float? = null
-
-
-    override fun update(delta: Duration) {
-        super.update(delta)
-        updateFlashing(delta)
-    }
-
-    private fun updateFlashing(delta: Duration) {
-        if (delta > flashInterval) return
-        // TODO: exponential?
-        progress += (delta / flashInterval).toFloat()
-        if (progress > maxFlash) {
-            progress -= maxFlash * 2.0f
-        }
-    }
+    var flash = 0.0f
 
     override fun draw(mesh: Mesh, shader: BlockShader) {
         val shader = renderer.renderer.features.block.flashing
         shader.use()
         shader.flashColor = flashColor
-        shader.flashProgress = flash ?: abs(progress)
+        shader.flashProgress = flash
         super.draw(mesh, shader)
     }
 }

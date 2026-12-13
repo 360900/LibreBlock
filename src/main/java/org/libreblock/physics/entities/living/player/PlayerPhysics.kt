@@ -71,8 +71,6 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
         this.airSpeed = if (entity.isSprinting) 0.025999999f else 0.02f
         tickBob()
         super.tickMovement()
-
-        // TODO: cramming
     }
 
 

@@ -249,8 +249,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         push()
 
         powderSnow.tick()
-
-        // TODO: cramming
     }
 
     private fun updateSleepPosition(position: BlockPosition) {

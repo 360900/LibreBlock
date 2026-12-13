@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
-import org.libreblock.gui.rendering.entities.util.EntitySpeed
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -39,9 +38,6 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     val opaque = ModelDrawFeature(this).register()
     val translucent = ModelDrawFeature(this, EntityLayer.Translucent).register()
     val state = LivingRenderState()
-    private val speed = EntitySpeed(entity)
-    private var walkPosition = 0.0f
-    private var walkAge = -1
 
     /** The death fall angle of behavior 12. */
     open val flip get() = 90.0f
@@ -63,14 +59,8 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        speed.update(delta)
-        val age = entity.age
-        if (age != walkAge) {
-            if (walkAge >= 0) walkPosition += speed.value * (age - walkAge).coerceAtMost(20)
-            walkAge = age
-        }
         val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
-        state.extract(entity, partial, walkPosition + speed.value * partial, speed.value, entity.isFlipped())
+        state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped())
         portrait?.let { state.portrait(it) }
         state.light = light
         state.shaking = isShaking()
