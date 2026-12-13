@@ -193,6 +193,17 @@ object WorldListSpec {
     }
 
     object Upgrade {
+        const val TEXT = 0xFFA0A0A0.toInt()
+        const val BAR = 0xFF00FF00.toInt()
+        const val BAR_WIDTH = 200
+        const val BAR_HEIGHT = 2
+
+        /** The filled part of a bar for a progress fraction: round(progress × 200). */
+        fun filled(progress: Float) = Math.round(progress.coerceIn(0.0f, 1.0f) * BAR_WIDTH)
+
+        /** The percentage text value: floor(progress × 100). */
+        fun percentage(progress: Float) = floor(progress.coerceIn(0.0f, 1.0f) * 100.0f).toInt()
+
         class Layout(val title: Int, val bar: Point, val converted: Int, val total: Int, val stage: Int, val type: Int, val typeBar: Int, val percentage: Int, val cancel: Point)
 
         /** Statement 58. */

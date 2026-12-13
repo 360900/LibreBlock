@@ -142,6 +142,16 @@ class WorldListSpecTest {
     }
 
     @Test
+    fun `upgrade progress bar and percentage`() {
+        assertEquals(50, WorldListSpec.Upgrade.filled(0.25f))
+        assertEquals(1, WorldListSpec.Upgrade.filled(0.0025f))
+        assertEquals(200, WorldListSpec.Upgrade.filled(1.0f))
+        assertEquals(25, WorldListSpec.Upgrade.percentage(0.25f))
+        assertEquals(99, WorldListSpec.Upgrade.percentage(0.999f))
+        assertEquals(100, WorldListSpec.Upgrade.percentage(1.2f))
+    }
+
+    @Test
     fun `waiting screen`() {
         assertEquals(listOf(80, 120, 132), listOf(WorldListSpec.Waiting.TITLE, WorldListSpec.Waiting.DOTS, WorldListSpec.Waiting.MESSAGE))
     }

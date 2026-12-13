@@ -13,8 +13,10 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.SymlinkWarningScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
@@ -210,27 +212,87 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     /** Statement 41 step 8; the server loads the world's settings, so the client asks for worlds with legacy customized options or experimental features enabled. */
     private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock, customized: Boolean) {
-        if (!customized && !level.experimental) return diskSpace(world, lock)
+        if (!customized && !level.experimental) return worldPack(world, lock)
         val suffix = if (customized) "customized" else "experimental"
         list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
-            if (backup) backup(world, level.folder) { diskSpace(world, lock) } else diskSpace(world, lock)
+            if (backup) backup(world, level.folder) { worldPack(world, lock) } else worldPack(world, lock)
         })
+    }
+
+    /** Statement 41 step 9: the client applies the world's resource pack itself (spec data/resource-packs 70); the server pushes none. */
+    private fun worldPack(world: SingleplayerWorld, lock: WorldLock) {
+        val file = WorldFiles.worldPack(store.saveFolder(world)) ?: return diskSpace(world, lock)
+        PackService.pushWorld(file) { applied ->
+            later {
+                if (applied) return@later diskSpace(world, lock)
+                list.show(ConfirmScreen(gui, tr("multiplayer.texturePrompt.failure.line1"), tr("multiplayer.texturePrompt.failure.line2"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
+                    if (proceed) diskSpace(world, lock) else abandon(lock)
+                })
+            }
+        }
     }
 
     /** Statement 41 step 10. */
     private fun diskSpace(world: SingleplayerWorld, lock: WorldLock) {
         if (!WorldFiles.lowDiskSpace(WorldFiles.usableSpace(store.saveFolder(world)))) return start(world, lock)
         list.show(ConfirmScreen(gui, colored(tr("selectWorld.warning.lowDiskSpace.title"), WorldSummary.RED), tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
-            if (yes) start(world, lock) else cancel(lock)
+            if (yes) start(world, lock) else abandon(lock)
         })
     }
 
-    /** Statement 41 step 11: the server takes the lock itself, so the open flow releases it first. */
-    private fun start(world: SingleplayerWorld, lock: WorldLock) {
-        lock.close()
+    /** Removes the world's resource pack pushed by step 9, when no world is joined. */
+    fun abandon() = PackService.dropWorld()
+
+    private fun abandon(lock: WorldLock) {
+        abandon()
+        cancel(lock)
+    }
+
+    /** Statement 41 step 11: the server takes the lock itself, so the open flow releases it first; [safeMode] starts it with only the built-in data pack. */
+    private fun start(world: SingleplayerWorld, lock: WorldLock?, safeMode: Boolean = false) {
+        lock?.close()
         list.back(false)
         list.reloadOnReturn = true
-        ServerDownloadScreen.open(gui) { StartingWorldScreen.open(gui, world, store) }
+        ServerDownloadScreen.open(gui) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, safeMode = safeMode)) }
+    }
+
+    /**
+     * Statement 41 step 6 and statement 58: the server upgrades the world at start. A finished upgrade asks whether to join now; the server can
+     * not stop an upgrade, so Cancel takes effect once it ended. The server reports neither links nor existing files, so every failure shows the
+     * aborted screen with the general message.
+     */
+    fun upgraded(screen: StartingWorldScreen, outcome: UpgradeWorldScreen.Outcome) {
+        when (outcome) {
+            UpgradeWorldScreen.Outcome.FINISHED -> screen.over(ConfirmScreen(gui, tr("upgradeWorld.done"), tr("upgradeWorld.joinNow"), tr("gui.yes"), tr("gui.no")) { yes ->
+                if (yes) screen.join() else ended(screen, null)
+            })
+
+            UpgradeWorldScreen.Outcome.CANCELLED -> ended(screen, WorldAlertScreen(gui, tr("upgradeWorld.canceled.title"), tr("upgradeWorld.canceled.message"), tr("gui.ok"), toTitle = ::toTitle) { list.back(true) })
+            UpgradeWorldScreen.Outcome.ABORTED -> ended(screen, aborted())
+        }
+    }
+
+    /** The aborted screen; Report Bug opens LibreBlock's issue tracker (Open question 4) and returns here. */
+    private fun aborted() = ConfirmScreen(gui, tr("upgradeWorld.aborted.title"), tr("upgradeWorld.aborted.message"), tr("gui.back"), tr("upgradeWorld.aborted.reportBug"), onEscape = { list.back(true) }) { back ->
+        if (back) list.back(true) else URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show()
+    }
+
+    private fun ended(screen: StartingWorldScreen, next: LayoutedElement?) {
+        screen.abort()
+        abandon()
+        if (next == null) list.back(true) else list.show(next)
+    }
+
+    /** Statement 41 step 7 on the server: its data packs failed to load; Safe Mode starts it again with only the built-in data pack. */
+    fun dataPacks(world: SingleplayerWorld, safeMode: Boolean) {
+        if (safeMode) {
+            abandon()
+            return list.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { list.back(true) })
+        }
+        list.show(DataPackFailureScreen(gui, { start(world, null, true) }) {
+            abandon()
+            list.back(true)
+        })
     }
 
     /** Statements 46 to 50. */

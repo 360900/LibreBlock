@@ -30,6 +30,7 @@ interface ServerHandle : AutoCloseable {
     val management: ServerManagement? get() = null
 
     fun listen(listener: (ManagementMessage.Notification) -> Unit) = Unit
+    fun upgrades(listener: (WorldUpgrade) -> Unit) = Unit
     fun start(progress: (String) -> Unit = {})
     fun console(line: String)
     fun awaitExit(timeout: Duration = 30.seconds): Boolean

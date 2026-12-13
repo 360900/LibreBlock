@@ -75,6 +75,7 @@ class ServerFilesTest {
         assertEquals("normal", values["difficulty"])
         assertEquals("My World", values["motd"])
         assertEquals(listOf("--nogui", "--world", "world"), config.arguments())
+        assertEquals(listOf("--nogui", "--world", "world", "--safeMode"), config.copy(safeMode = true).arguments())
     }
 
     @Test

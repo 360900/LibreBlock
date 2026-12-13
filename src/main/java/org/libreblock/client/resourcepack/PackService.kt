@@ -160,6 +160,20 @@ object PackService {
         this.session = null
         headers = { emptyMap() }
         handler.leave(keep)
+        if (!keep) server.world = false
+    }
+
+    /** Opening a singleplayer world: applies its resource pack with the world source; [done] gets whether it was applied */
+    fun pushWorld(file: Path, done: (Boolean) -> Unit) = run {
+        server.world = true
+        handler.pushWorld(file, done)
+    }
+
+    /** Leaving the opening of a singleplayer world before it was joined: removes its resource pack */
+    fun dropWorld() = run {
+        if (session != null) return@run
+        handler.leave(false)
+        server.world = false
     }
 
     /** Startup: refreshes once and applies the options lists */

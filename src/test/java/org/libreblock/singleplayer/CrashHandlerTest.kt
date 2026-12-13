@@ -33,6 +33,17 @@ class CrashHandlerTest {
     }
 
     @Test
+    fun `a data pack failure is not retried`() {
+        val lines = listOf(
+            "[13:36:41] [ServerMain/WARN]: Failed to load datapacks, can't proceed with server load. You can either fix your datapacks or reset to vanilla with --safeMode",
+            "java.util.concurrent.ExecutionException: registry loading failed",
+        )
+        assertEquals(CrashKind.DATA_PACKS, CrashHandler.classify(lines, 1))
+        assertEquals(false, CrashKind.DATA_PACKS.retryable)
+        assertEquals(false, CrashKind.UPGRADE.retryable)
+    }
+
+    @Test
     fun `writes the last log lines and diagnostics`() {
         val root = Files.createTempDirectory("libreblock-crash")
         try {

@@ -37,6 +37,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.EditWorldS
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RecoveryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldAlertScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.UpgradeWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldErrorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
@@ -50,6 +52,7 @@ import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.singleplayer.process.WorldUpgrade
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -369,6 +372,104 @@ class WorldListScreenTest {
         await { screen<ConfirmScreen>(gui) != null }
         fire(context) { screen<ConfirmScreen>(gui)!!.yesButton.onSubmit() }
         await { screen<CreateWorldScreen>(gui) != null }
+    }
+
+    fun `the upgrade progress screen follows the server's upgrade`() = run { context, gui, _ ->
+        var upgrade: WorldUpgrade? = null
+        var failed = false
+        val outcomes = mutableListOf<UpgradeWorldScreen.Outcome>()
+        fun push(): UpgradeWorldScreen {
+            val screen = UpgradeWorldScreen(gui, { upgrade }, { failed }) { outcomes += it }
+            fire(context) { gui.gui.push(screen) }
+            awaitFrames(context, 2)
+            return screen
+        }
+
+        val first = push()
+        assertEquals(first.position(first.cancel), Vec2f(113, 220))
+        assertEquals(first.title.message, text(context, "upgradeWorld.title"))
+        upgrade = WorldUpgrade(0.25f)
+        fire(context) { first.cancel.onSubmit() }
+        awaitFrames(context, 2)
+        assertTrue(first.cancel.disabled)
+        fire(context) { first.onEscape() }
+        assertTrue(screen<UpgradeWorldScreen>(gui) === first)
+        upgrade = WorldUpgrade(1.0f, finished = true)
+        await { outcomes.isNotEmpty() }
+        assertEquals(outcomes, listOf(UpgradeWorldScreen.Outcome.CANCELLED))
+
+        outcomes.clear()
+        upgrade = WorldUpgrade(0.5f)
+        push()
+        upgrade = upgrade!!.copy(finished = true)
+        await { outcomes.isNotEmpty() }
+        assertEquals(outcomes, listOf(UpgradeWorldScreen.Outcome.FINISHED))
+
+        outcomes.clear()
+        upgrade = WorldUpgrade()
+        push()
+        failed = true
+        await { outcomes.isNotEmpty() }
+        assertEquals(outcomes, listOf(UpgradeWorldScreen.Outcome.ABORTED))
+    }
+
+    fun `an upgrade asks to join now, and a stopped one reports it`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        val starting = StartingWorldScreen(gui, alpha, store, flows = screen.flows)
+
+        fire(context) { screen.flows.upgraded(starting, UpgradeWorldScreen.Outcome.FINISHED) }
+        await { screen<ConfirmScreen>(gui) != null }
+        val done = screen<ConfirmScreen>(gui)!!
+        assertEquals(done.title.message, text(context, "upgradeWorld.done"))
+        assertEquals(done.message.chatComponent.message, text(context, "upgradeWorld.joinNow"))
+        assertEquals(done.yesButton.textElement.chatComponent.message, text(context, "gui.yes"))
+        fire(context) { done.noButton.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+
+        fire(context) { screen.flows.upgraded(StartingWorldScreen(gui, alpha, store, flows = screen.flows), UpgradeWorldScreen.Outcome.ABORTED) }
+        await { screen<ConfirmScreen>(gui) != null }
+        val aborted = screen<ConfirmScreen>(gui)!!
+        assertEquals(aborted.title.message, text(context, "upgradeWorld.aborted.title"))
+        assertEquals(aborted.yesButton.textElement.chatComponent.message, text(context, "gui.back"))
+        fire(context) { aborted.noButton.onSubmit() }
+        await { screen<URLConfirmationDialog>(gui) != null }
+        assertEquals(screen<URLConfirmationDialog>(gui)!!.url.toString(), WorldFlows.BUG_TRACKER)
+        fire(context) { gui.gui.pop() }
+        await { screen<ConfirmScreen>(gui) === aborted }
+        fire(context) { aborted.yesButton.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+
+        fire(context) { screen.flows.upgraded(StartingWorldScreen(gui, alpha, store, flows = screen.flows), UpgradeWorldScreen.Outcome.CANCELLED) }
+        await { screen<WorldAlertScreen>(gui) != null }
+        val cancelled = screen<WorldAlertScreen>(gui)!!
+        assertEquals(cancelled.title.message, text(context, "upgradeWorld.canceled.title"))
+        assertEquals(cancelled.button.textElement.chatComponent.message, text(context, "gui.ok"))
+        fire(context) { cancelled.button.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+    }
+
+    fun `data packs the server could not load offer safe mode`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.flows.dataPacks(alpha, false) }
+        await { screen<DataPackFailureScreen>(gui) != null }
+        val failure = screen<DataPackFailureScreen>(gui)!!
+        awaitFrames(context, 2)
+        assertEquals(failure.position(failure.safeMode), Vec2f(58, 136))
+        assertEquals(failure.position(failure.back), Vec2f(218, 136))
+        fire(context) { failure.onEscape() }
+        assertTrue(screen<DataPackFailureScreen>(gui) === failure)
+        fire(context) { failure.back.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+
+        fire(context) { screen.flows.dataPacks(alpha, true) }
+        await { screen<WorldAlertScreen>(gui) != null }
+        assertEquals(screen<WorldAlertScreen>(gui)!!.title.message, text(context, "datapackFailure.safeMode.failed.title"))
+        fire(context) { screen<WorldAlertScreen>(gui)!!.button.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
     }
 
     private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)

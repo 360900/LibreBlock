@@ -31,6 +31,7 @@ data class ServerConfig(
     val motd: String = "LibreBlock local world",
     val forceUpgrade: Boolean = false,
     val eraseCache: Boolean = false,
+    val safeMode: Boolean = false,
     val host: String = HOST,
     val onlineMode: Boolean = false,
     val playerId: UUID? = null,
@@ -93,8 +94,8 @@ data class ServerConfig(
         }
     }
 
-    /** Launch options after the main class: no console window, the world folder named separately from its name (statement 68). */
-    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList())
+    /** Launch options after the main class: no console window, the world folder named separately from its name, the optimize and safe mode options (statement 68). */
+    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList())
 
     override fun toString() = "ServerConfig(host=$host, port=$port, managementPort=$managementPort, player=$player, onlineMode=$onlineMode)"
 

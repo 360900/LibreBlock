@@ -240,4 +240,22 @@ class ServerPackManagerTest {
         assertEquals(1, source.packs.size)
         assertEquals("server/", source.packs.single().id.substring(0, 7))
     }
+
+    @Test
+    fun `the world pack reports once whether it was applied`() {
+        setup(ServerPackStatus.PROMPT)
+        val results = mutableListOf<Boolean>()
+        handler.pushWorld(TestPacks.zip(root / "resources.zip", mapOf("pack.mcmeta" to TestPacks.META))) { results += it }
+        drain()
+        manager.pushLocal(b, TestPacks.zip(root / "b.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        drain()
+        assertEquals(listOf(true), results)
+
+        setup(ServerPackStatus.PROMPT)
+        results.clear()
+        handler.pushWorld(TestPacks.zip(root / "broken.zip", mapOf("x" to ""))) { results += it }
+        drain()
+        assertEquals(listOf(false), results)
+        assertEquals(emptyList<Any>(), source.packs)
+    }
 }

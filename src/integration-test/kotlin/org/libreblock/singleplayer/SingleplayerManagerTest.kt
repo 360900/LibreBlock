@@ -433,6 +433,63 @@ class SingleplayerManagerTest {
         }
     }
 
+    fun `a data pack failure is not retried and safe mode reaches the server`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Data packs"))
+        val runtime = TestRuntime { fake("--datapack-failure") }
+        val manager = manager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+
+        val failure = try {
+            manager.start(world, "Player", safeMode = true)
+            throw AssertionError("The world started with broken data packs")
+        } catch (error: SingleplayerCrashException) {
+            error
+        }
+
+        assertEquals(CrashKind.DATA_PACKS, failure.crashReport.kind)
+        assertEquals(1, runtime.attempts)
+        assertTrue(runtime.config!!.safeMode)
+        assertTrue("--safeMode" in runtime.config!!.arguments())
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `follows the world upgrade through the api and the console`() {
+        for (options in listOf(arrayOf("--management", "--upgrade=ok"), arrayOf("--upgrade=ok"))) {
+            val store = store()
+            val world = store.create(SingleplayerWorld(name = "Old ${options.size}"))
+            val runtime = TestRuntime { fake(*options) }
+            val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player")
+                val upgrade = manager.upgrade!!
+                assertTrue(upgrade.finished)
+                assertFalse(upgrade.failed)
+                assertEquals(if (options.size == 2) 0.25f else null, upgrade.progress)
+            } finally {
+                manager.stop()
+            }
+        }
+    }
+
+    fun `a failed upgrade is not retried`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Broken upgrade"))
+        val runtime = TestRuntime { fake("--management", "--upgrade=fail") }
+        val manager = manager(store, runtime, retries = RetryPolicy(maxRestarts = 1, delays = listOf(Duration.ZERO)))
+
+        val failure = try {
+            manager.start(world, "Player")
+            throw AssertionError("The world started after a failed upgrade")
+        } catch (error: SingleplayerCrashException) {
+            error
+        }
+
+        assertEquals(CrashKind.UPGRADE, failure.crashReport.kind)
+        assertEquals("Failed to fix files", manager.upgrade?.failure)
+        assertEquals(1, runtime.attempts)
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
     private class TestRuntime(
         private val installFailure: Throwable? = null,
         private val command: () -> List<String>,

@@ -28,6 +28,8 @@ enum class CrashKind(val retryable: Boolean, val message: String, val hint: Stri
     EXIT_WITHOUT_STOP(true, "exited without a stop request", "Retry to restart the world."),
     UNKNOWN(true, "stopped unexpectedly", "Retry once. Check the crash log for details."),
     CONFIGURATION(false, "has an invalid configuration", "Fix the world settings before retrying."),
+    DATA_PACKS(false, "could not load the world's data packs", "Fix the data packs or load the world in safe mode."),
+    UPGRADE(false, "could not upgrade the world", "Restore a backup of the world before retrying."),
 }
 
 data class CrashReport(
@@ -103,7 +105,11 @@ class CrashHandler(
         const val MAX_LINES = 200
         private val PANIC = listOf("Exception in thread", "/FATAL]", "Crash Report")
 
+        /** The server's warning before it ends a start whose data packs failed to load (spec ui/world-list statement 41 step 7). */
+        const val DATA_PACK_FAILURE = "Failed to load datapacks, can't proceed with server load"
+
         fun classify(lines: List<String>, exitCode: Int?): CrashKind {
+            if (lines.any { DATA_PACK_FAILURE in it }) return CrashKind.DATA_PACKS
             if (lines.any { it.contains("Address already in use", ignoreCase = true) }) return CrashKind.BIND_CONFLICT
             if (lines.any { it.contains("OutOfMemoryError", ignoreCase = true) }) return CrashKind.OUT_OF_MEMORY
             if (lines.any { line -> PANIC.any { line.contains(it) } }) return CrashKind.PANIC

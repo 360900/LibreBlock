@@ -353,4 +353,15 @@ class WorldFilesTest {
         WorldFiles.resetIcon(save)
         assertFalse(Files.exists(save / "icon.png"))
     }
+
+    @Test
+    fun `the world pack is resources zip when it is not a directory`() {
+        assertNull(WorldFiles.worldPack(save))
+        val pack = Files.createDirectories(save / "resourcepacks") / "resources.zip"
+        Files.createDirectories(pack)
+        assertNull(WorldFiles.worldPack(save))
+        Files.delete(pack)
+        Files.writeString(pack, "zip")
+        assertEquals(pack, WorldFiles.worldPack(save))
+    }
 }

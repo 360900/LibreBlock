@@ -40,6 +40,11 @@ class FakeManagement(port: Int, private val secret: String, private val handler:
 
     fun push(text: String) = outputs.forEach { send(it, text) }
 
+    fun awaitClient(timeout: Long = 10_000L) {
+        val deadline = System.currentTimeMillis() + timeout
+        while (outputs.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
     private fun serve(client: Socket) = client.use {
         val input = DataInputStream(client.getInputStream())
         val output = client.getOutputStream()

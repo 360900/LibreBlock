@@ -25,6 +25,7 @@ import org.libreblock.singleplayer.process.ProcessState
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerProcess
 import org.libreblock.singleplayer.process.ServerStartException
+import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.RuntimeInstaller
 import org.libreblock.util.logging.Log
@@ -56,7 +57,10 @@ class FabricServer(
     private var progress: (String) -> Unit = {}
 
     @Volatile
-    private var upgradeFailure: String? = null
+    private var upgrade: WorldUpgrade? = null
+
+    @Volatile
+    private var upgrades: (WorldUpgrade) -> Unit = {}
 
     @Volatile
     private var listener: (ManagementMessage.Notification) -> Unit = {}
@@ -102,7 +106,7 @@ class FabricServer(
         try {
             awaitStarted(management)
         } catch (failure: ServerStartException) {
-            val reason = upgradeFailure ?: throw failure
+            val reason = upgrade?.failure ?: throw failure
             throw ServerStartException(failure.server, failure.exitCode, failure.logTail, "could not upgrade the world: $reason", failure)
         }
     }
@@ -132,6 +136,7 @@ class FabricServer(
     }
 
     private fun line(line: String) {
+        if (!started) upgrade { WorldUpgrade.line(line, it) }
         if (listening != null) return
         listening(line, ServerConfig.HOST)?.let { listening = it }
     }
@@ -140,14 +145,32 @@ class FabricServer(
         this.listener = listener
     }
 
+    override fun upgrades(listener: (WorldUpgrade) -> Unit) {
+        this.upgrades = listener
+    }
+
+    /** Console lines and notifications arrive on different threads; [change] gets the current state and gives the new one, or null to keep it. */
+    @Synchronized
+    private fun upgrade(change: (WorldUpgrade?) -> WorldUpgrade?) {
+        val state = change(upgrade) ?: return
+        if (state == upgrade) return
+        upgrade = state
+        progress(when {
+            state.finished -> "Loading the world"
+            state.progress != null -> "Upgrading the world: ${upgrade(state.progress.toDouble())}"
+            else -> "Upgrading the world"
+        })
+        upgrades(state)
+    }
+
     private fun notification(notification: ManagementMessage.Notification) {
         listener(notification)
         when (Notification[notification.name]) {
             Notification.SERVER_STARTED -> started = true
-            Notification.WORLD_UPGRADE_STARTED -> progress("Upgrading the world")
-            Notification.WORLD_UPGRADE_PROGRESS -> progress("Upgrading the world: ${upgrade(notification.params?.asDouble() ?: 0.0)}")
-            Notification.WORLD_UPGRADE_FINISHED -> progress("Loading the world")
-            Notification.WORLD_UPGRADE_FAILED -> upgradeFailure = notification.params?.asText()
+            Notification.WORLD_UPGRADE_STARTED -> upgrade { it ?: WorldUpgrade() }
+            Notification.WORLD_UPGRADE_PROGRESS -> upgrade { (it ?: WorldUpgrade()).progress(notification.params?.asDouble()?.toFloat() ?: 0.0f) }
+            Notification.WORLD_UPGRADE_FINISHED -> upgrade { (it ?: WorldUpgrade()).copy(finished = true) }
+            Notification.WORLD_UPGRADE_FAILED -> upgrade { (it ?: WorldUpgrade()).copy(failure = notification.params?.asText() ?: "") }
             else -> Unit
         }
     }

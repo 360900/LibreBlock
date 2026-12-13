@@ -37,6 +37,7 @@ import org.libreblock.singleplayer.management.ServerManagement
 import org.libreblock.singleplayer.management.TypedGameRule
 import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.ServerStartException
+import org.libreblock.singleplayer.process.WorldUpgrade
 import org.libreblock.singleplayer.runtime.FabricRuntime
 import org.libreblock.singleplayer.runtime.InstalledRuntime
 import org.libreblock.singleplayer.runtime.SingleplayerRuntime
@@ -74,6 +75,10 @@ class SingleplayerManager(
     var crash by observed<CrashReport?>(null)
         private set
 
+    /** The world file upgrade of the current start, null while none ran (spec ui/world-list statement 58). */
+    var upgrade by observed<WorldUpgrade?>(null)
+        private set
+
     var world: SingleplayerWorld? = null
         private set
     val worldName: String? get() = world?.name
@@ -82,6 +87,7 @@ class SingleplayerManager(
     private var lock: WorldLock? = null
     private var player = ""
     private var optimize: Optimize? = null
+    private var safeMode = false
     private var server: ServerHandle? = null
     private var watchdog: Thread? = null
     private var hook: Thread? = null
@@ -127,12 +133,17 @@ class SingleplayerManager(
     data class Optimize(val eraseCache: Boolean)
 
     @Synchronized
-    /** [online]: the account is signed in online, so the server runs in online mode and knows the player by [id] (protocol/server-management statement 70). */
-    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null, online: Boolean = false, id: UUID? = null): SingleplayerEndpoint {
+    /**
+     * [online]: the account is signed in online, so the server runs in online mode and knows the player by [id] (protocol/server-management statement 70).
+     * [safeMode]: the server loads only the built-in data pack (spec ui/world-list statement 41 step 7).
+     */
+    fun start(world: SingleplayerWorld, player: String, optimize: Optimize? = null, online: Boolean = false, id: UUID? = null, safeMode: Boolean = false): SingleplayerEndpoint {
         check(state == SingleplayerState.IDLE || state.isTerminal) { "Singleplayer is already ${state.name.lowercase()}" }
 
         this.world = world
         this.optimize = optimize
+        this.safeMode = safeMode
+        this.upgrade = null
         this.directory = null
         this.lock = null
         this.player = player
@@ -217,7 +228,7 @@ class SingleplayerManager(
     }
 
     /** Online mode follows [account]: true for an account signed in online, false for an offline one. */
-    fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null) = start(world, account.username, optimize, online(account), account.uuid)
+    fun start(world: SingleplayerWorld, account: Account, optimize: Optimize? = null, safeMode: Boolean = false) = start(world, account.username, optimize, online(account), account.uuid, safeMode)
 
     @Synchronized
     fun stop() {
@@ -504,6 +515,7 @@ class SingleplayerManager(
                     uptime = uptime(),
                     sourceLog = failure.logPath,
                     lines = failure.lines,
+                    kind = if (upgrade?.let { it.failed || !it.finished } == true) CrashKind.UPGRADE else CrashHandler.classify(failure.lines, failure.exitCode),
                 )
                 crash = report
                 val kind = report.kind
@@ -556,12 +568,14 @@ class SingleplayerManager(
             motd = world.name,
             forceUpgrade = optimize != null,
             eraseCache = optimize?.eraseCache == true,
+            safeMode = safeMode,
         )
 
         set(SingleplayerState.STARTING_SERVER, "Starting the server")
         val server = runtime.server(directory, config, installed)
         this.server = server
         server.listen(::notification)
+        server.upgrades { upgrade = it }
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }

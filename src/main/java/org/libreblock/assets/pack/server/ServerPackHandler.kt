@@ -127,9 +127,16 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         manager.update()
     }
 
-    /** Singleplayer: pushes the world's `resourcepacks/resources.zip` as already downloaded */
-    fun pushWorld(file: Path) {
-        manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "World pack $id: $response" } }
+    /** Singleplayer: pushes the world's `resourcepacks/resources.zip` as already downloaded; [done] gets once whether it was applied (data/resource-packs 70) */
+    fun pushWorld(file: Path, done: (Boolean) -> Unit = {}) {
+        var answered = false
+        manager.replies = { id, response ->
+            Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "World pack $id: $response" }
+            if (id == WORLD_PACK && !answered && response in FINAL) {
+                answered = true
+                done(response == PackResponse.APPLIED)
+            }
+        }
         manager.allow()
         manager.pushLocal(WORLD_PACK, file)
     }
@@ -137,5 +144,6 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
     companion object {
         const val REQUIRED_DISCONNECT = "multiplayer.requiredTexturePrompt.disconnect"
         val WORLD_PACK: UUID = UUID.fromString("640a6a92-b6cb-48a0-b391-831586500359")
+        private val FINAL = PackResponse.entries - PackResponse.ACCEPTED - PackResponse.DOWNLOADED
     }
 }

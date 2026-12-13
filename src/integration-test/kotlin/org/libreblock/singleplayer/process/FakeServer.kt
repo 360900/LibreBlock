@@ -21,7 +21,10 @@ import java.nio.file.Path
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
-/** Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API. */
+/**
+ * Stands in for the server process: binds the port from server.properties or the arguments, logs readiness like the server and stops on "stop"; with `--management` it also serves the management API.
+ * `--upgrade=ok` or `--upgrade=fail` upgrades the world first, `--datapack-failure` ends the start like data packs that failed to load.
+ */
 object FakeServer {
     @Volatile
     private var started = false
@@ -45,6 +48,12 @@ object FakeServer {
         }
 
         val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject") }
+
+        option(options, "--upgrade")?.let { upgrade(management, it == "fail") }
+        if ("--datapack-failure" in options) {
+            println("[00:00:01] [ServerMain/WARN]: Failed to load datapacks, can't proceed with server load. You can either fix your datapacks or reset to vanilla with --safeMode")
+            exitProcess(1)
+        }
 
         val socket = try {
             ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"))
@@ -91,6 +100,21 @@ object FakeServer {
             exitProcess(0)
         }
         Thread.sleep(Long.MAX_VALUE)
+    }
+
+    private fun upgrade(management: FakeManagement?, fail: Boolean) {
+        management?.awaitClient()
+        fun notify(name: String, param: String? = null) = management?.push("{\"jsonrpc\":\"2.0\",\"method\":\"minecraft:notification/world/$name\"${param?.let { ",\"params\":[$it]" } ?: ""}}")
+        println("[00:00:01] [ServerMain/INFO]: Starting upgrade for world \"world\"")
+        notify("upgrade_started")
+        notify("upgrade_progress", "0.25")
+        if (fail) {
+            notify("upgrade_failed", "\"Failed to fix files\"")
+            Thread.sleep(200)
+            exitProcess(1)
+        }
+        notify("upgrade_finished")
+        println("[00:00:01] [ServerMain/INFO]: Upgrade done for world \"world\"")
     }
 
     private fun management(reject: Boolean): FakeManagement {

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
@@ -36,6 +37,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionPreload
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.SingleplayerCrashException
 import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerEulaException
@@ -45,7 +47,11 @@ import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
 
-/** Starts a world; with [launch], restarts the running world of [manager] instead and hands the new session to [joined] before it connects. */
+/**
+ * Starts a world; with [launch], restarts the running world of [manager] instead and hands the new session to [joined] before it connects.
+ * Opened by the world list's [flows], the server's world upgrade and data pack failure follow spec ui/world-list statement 41 steps 6 and 7;
+ * [safeMode] starts with only the built-in data pack.
+ */
 class StartingWorldScreen(
     guiRenderer: GUIRenderer,
     private val world: SingleplayerWorld,
@@ -54,6 +60,8 @@ class StartingWorldScreen(
     private val launch: ((Account) -> SingleplayerEndpoint)? = null,
     title: Any? = null,
     private val account: Account? = null,
+    private val flows: WorldFlows? = null,
+    private val safeMode: Boolean = false,
     private val joined: (PlaySession) -> Unit = {},
 ) : Menu(guiRenderer) {
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -62,6 +70,11 @@ class StartingWorldScreen(
     @Volatile
     private var cancelled = false
     private var started = false
+
+    @Volatile
+    private var joinNow = false
+    private var upgrading = false
+    private var outcome: UpgradeWorldScreen.Outcome? = null
 
     init {
         this += TextElement(guiRenderer, title ?: ScreenText.tr(context, if (world.creation != null) PREPARING else READING), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
@@ -83,8 +96,50 @@ class StartingWorldScreen(
 
     override fun tick() {
         super.tick()
+        if (flows != null && !upgrading && manager.upgrade != null && !cancelled) {
+            upgrading = true
+            guiRenderer.gui.push(UpgradeWorldScreen(guiRenderer, { manager.upgrade }, { manager.state.isTerminal }, ::upgraded))
+        }
         val detail = manager.progress.detail ?: return
         if (status.text != detail) status.text = detail
+    }
+
+    private fun upgraded(outcome: UpgradeWorldScreen.Outcome) {
+        if (this.outcome == outcome || this.outcome == UpgradeWorldScreen.Outcome.ABORTED || this.outcome == UpgradeWorldScreen.Outcome.CANCELLED) return
+        this.outcome = outcome
+        flows?.upgraded(this, outcome)
+    }
+
+    /** Waits after an upgrade until the player chose to join now, or left. */
+    private fun awaitJoin() {
+        while (!joinNow && !cancelled) Thread.sleep(JOIN_POLL)
+    }
+
+    /** Statement 58: the player joins the upgraded world; the start goes on behind the screens shown since. */
+    fun join() {
+        joinNow = true
+        val self = guiRenderer.gui.find(this) ?: return
+        guiRenderer.gui.rearrange { stack -> stack.subList(0, stack.indexOf(self).coerceAtLeast(0)).clear() }
+    }
+
+    /** Shows [screen] over this one, in place of the screens shown since. */
+    fun over(screen: LayoutedElement) {
+        val self = guiRenderer.gui.find(this) ?: return guiRenderer.gui.push(screen)
+        val layouted = guiRenderer.gui.layout(screen)
+        guiRenderer.gui.rearrange { stack ->
+            stack.subList(0, stack.indexOf(self).coerceAtLeast(0)).clear()
+            stack.add(0, layouted)
+        }
+    }
+
+    /** Stops the start and its server without leaving; the caller shows what follows. */
+    fun abort() {
+        if (cancelled) return
+        cancelled = true
+        Thread({ manager.stop() }, "singleplayer-cancel").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun start() {
@@ -95,7 +150,8 @@ class StartingWorldScreen(
             val profiles = guiRenderer.environment.profiles
             val loading = SessionPreload(profiles, version).start()
             preload = loading
-            val endpoint = launch?.invoke(account) ?: manager.start(world, account)
+            val endpoint = launch?.invoke(account) ?: manager.start(world, account, safeMode = safeMode)
+            if (flows != null && manager.upgrade != null) awaitJoin()
             if (cancelled) {
                 loading.close()
                 manager.stop()
@@ -129,17 +185,30 @@ class StartingWorldScreen(
             }
         } catch (failure: Throwable) {
             preload?.close()
-            if (!cancelled) context.queue += { showError(failure) }
+            if (!cancelled) failed(failure)
+        }
+    }
+
+    /** Statement 41: a failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed. */
+    private fun failed(failure: Throwable) {
+        val flows = flows
+        val upgrade = manager.upgrade
+        if (flows != null && upgrade != null) {
+            if (upgrade.failed || !upgrade.finished) return run { context.queue += { upgraded(UpgradeWorldScreen.Outcome.ABORTED) } }
+            awaitJoin()
+            if (cancelled) return
+        }
+        if (flows != null && (failure as? SingleplayerCrashException)?.crashReport?.kind == CrashKind.DATA_PACKS) return run { context.queue += { flows.dataPacks(world, safeMode) } }
+        context.queue += {
+            flows?.abandon()
+            showError(failure)
         }
     }
 
     private fun cancel() {
         if (cancelled) return
-        cancelled = true
-        Thread({ manager.stop() }, "singleplayer-cancel").apply {
-            isDaemon = true
-            start()
-        }
+        abort()
+        flows?.abandon()
         guiRenderer.gui.pop()
     }
 
@@ -173,6 +242,7 @@ class StartingWorldScreen(
         const val PREPARING = "createWorld.preparing"
         const val READING = "selectWorld.data_read"
         const val NEW_WORLD_CLOSE_DELAY = 500L
+        private const val JOIN_POLL = 20L
 
         fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore()) {
             guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store))

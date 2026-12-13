@@ -54,6 +54,7 @@ object WorldFiles {
     const val LOW_DISK = 67108864L
     const val BACKUP_UNIT = 1048576L
     const val BACKUP_NAME = 251
+    const val WORLD_PACK = "resourcepacks/resources.zip"
     private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")
     private val RESERVED = charArrayOf('/', '\n', '\r', '\t', '\u0000', '\u000c', '`', '?', '*', '\\', '<', '>', '|', '"', ':', '.')
 
@@ -380,6 +381,9 @@ object WorldFiles {
 
     /** Statement 41 step 10: below 64 MiB of usable space; unknown space counts as enough. */
     fun lowDiskSpace(usable: Long?) = usable != null && usable < LOW_DISK
+
+    /** Statement 41 step 9: the world's `resourcepacks/resources.zip` when it exists and is not a directory. */
+    fun worldPack(save: Path): Path? = save.resolve(WORLD_PACK).takeIf { Files.exists(it) && !Files.isDirectory(it) }
 
     fun usableSpace(path: Path): Long? = try {
         var existing = path
