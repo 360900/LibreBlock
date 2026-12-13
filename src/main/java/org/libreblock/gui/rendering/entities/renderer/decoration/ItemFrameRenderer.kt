@@ -55,6 +55,9 @@ class ItemFrameRenderer<E : ItemFrame>(
 
     override val renderOffset: Vec3f get() = renderOffset(entity.facing)
 
+    /** rendering/entity-models behavior 85 and edge case 22: an invisible frame drops only its frame model, its item or map still draws. */
+    override fun isHidden() = false
+
     override fun updateMatrix(delta: Duration) {
         val offset = renderer.context.camera.offset.offset
         val pos = entity.renderInfo.position

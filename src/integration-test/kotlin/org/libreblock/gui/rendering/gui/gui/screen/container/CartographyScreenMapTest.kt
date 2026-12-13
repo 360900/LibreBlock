@@ -61,6 +61,16 @@ class CartographyScreenMapTest {
     }
 
     @Test
+    fun `screen decoration uv is packed with v1 on the top edge`() {
+        val uv = GuiMapDrawer.decorationUV(0.25f, 0.5f, 0.75f, 1.0f)
+        val expected = listOf(0.25f to 1.0f, 0.75f to 1.0f, 0.75f to 0.5f, 0.25f to 0.5f)
+        for ((index, corner) in expected.withIndex()) {
+            assertEquals(uv[index].u, corner.first, 1e-3f)
+            assertEquals(uv[index].v, corner.second, 1e-3f)
+        }
+    }
+
+    @Test
     fun `cartography preview modes error icon and missing record`() {
         val maps = WorldMaps()
         val filledMap = DummyItem("filled_map")

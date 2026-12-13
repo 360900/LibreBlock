@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.TextComponent
@@ -25,6 +26,9 @@ import org.libreblock.data.world.map.MapPin
 import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -108,5 +112,13 @@ class ItemFrameMapTest {
         assertEquals(drawn[1].type, MapPinTypes.BANNER_RED)
         assertEquals(drawn[1].displayName?.message, "Base")
         assertEquals(MapGeometry.decorationZ(1), -0.023f, 1e-6f)
+    }
+
+    @Test
+    fun `invisible frame still draws its content`() {
+        val renderer = EntityRendererTestUtil.create().create(ItemFrame)
+        renderer.entity.setInvisible(true)
+        assertTrue(renderer.entity.isInvisible)
+        assertFalse(renderer.isHidden())
     }
 }

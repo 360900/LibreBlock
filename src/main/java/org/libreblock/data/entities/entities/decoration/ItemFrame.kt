@@ -28,8 +28,10 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
+import kotlin.math.floor
 
 open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : HangingEntity(session, entityType, data, position, rotation), EntityWawlaProvider {
 
@@ -59,8 +61,14 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
         }
 
 
+    /** entity/types and entity/interpolation-tracking 34a: every set position snaps to its block, whose centre moved 0.46875 against the facing is the position. */
+    override fun createPhysics() = object : EntityPhysics<ItemFrame>(this@ItemFrame) {
+        override fun forceTeleport(position: Vec3d) = super.forceTeleport(anchored(position, facing))
+    }
+
     override fun setObjectData(data: Int) {
         facing = Directions.VALUES[abs(data % 6)]
+        physics.forceTeleport(physics.position)
     }
 
     override fun getWawlaInformation(session: PlaySession, target: EntityTarget): ChatComponent {
@@ -73,6 +81,11 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
         private val ITEM_DATA = EntityDataField("ITEM_FRAME_ITEM")
         private val ROTATION_DATA = EntityDataField("ITEM_FRAME_ROTATION")
         private val FILLED_MAP = minecraft("filled_map")
+
+        fun anchored(position: Vec3d, facing: Directions): Vec3d {
+            val step = facing.vector
+            return Vec3d(floor(position.x) + 0.5 - step.x * 0.46875, floor(position.y) + 0.5 - step.y * 0.46875, floor(position.z) + 0.5 - step.z * 0.46875)
+        }
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ItemFrame {

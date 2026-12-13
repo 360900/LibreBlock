@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.cos
 import kotlin.math.sin
@@ -56,6 +57,9 @@ object GuiMapDrawer {
         )
     }
 
+    /** Behavior 25: v1 on the top edge, v0 on the bottom edge, in the corner order of [decorationScreenQuad]. */
+    fun decorationUV(u0: Float, v0: Float, u1: Float, v1: Float) = PackedUVArray(floatArrayOf(PackedUV(u0, v1).raw, PackedUV(u1, v1).raw, PackedUV(u1, v0).raw, PackedUV(u0, v0).raw))
+
     fun draw(
         context: RenderContext,
         consumer: GuiVertexConsumer,
@@ -78,12 +82,7 @@ object GuiMapDrawer {
         for (pin in visible) {
             val sprite = atlas.sprite(pin.type)
             val positions = decorationScreenQuad(pin, offsetX, offsetY, scale)
-            val u0 = sprite.transformU(0.0f)
-            val u1 = sprite.transformU(1.0f)
-            val v0 = sprite.transformV(0.0f)
-            val v1 = sprite.transformV(1.0f)
-            val uv = PackedUVArray(floatArrayOf(u0, v1, u1, v1, u1, v0, u0, v0))
-            consumer.addQuad(positions, uv, sprite, ChatColors.WHITE, options)
+            consumer.addQuad(positions, decorationUV(sprite.transformU(0.0f), sprite.transformV(0.0f), sprite.transformU(1.0f), sprite.transformV(1.0f)), sprite, ChatColors.WHITE, options)
 
             val name = pin.displayName ?: continue
             val info = TextRenderInfo(MapMeshBuilder.MAX_LABEL_SIZE)

@@ -304,6 +304,20 @@ class EntityTypeTest {
         assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
     }
 
+    fun `item frame position is its anchor block centre moved toward the wall`() {
+        val frame = type("item_frame").build(session, Vec3d(709.0, 125.0, 214.0), EntityRotation.EMPTY, EntityData(session), UUID.randomUUID())!! as ItemFrame
+        frame.init()
+        frame.setObjectData(2)
+        assertEquals(frame.physics.position, Vec3d(709.5, 125.5, 214.96875))
+        frame.setObjectData(1)
+        assertEquals(frame.physics.position, Vec3d(709.5, 125.03125, 214.5))
+        frame.forceTeleport(Vec3d(-0.25, 3.9, 7.0))
+        assertEquals(frame.physics.position, Vec3d(-0.5, 3.03125, 7.5))
+        frame.setObjectData(2)
+        frame.snap(Vec3d(709.0, 125.0, 214.0), 0.0f, 0.0f)
+        assertEquals(frame.physics.position, Vec3d(709.5, 125.5, 214.96875))
+    }
+
     fun `shulker peek 127`() {
         val shulker = build("shulker", Shulker::class.java)
         shulker.init()
