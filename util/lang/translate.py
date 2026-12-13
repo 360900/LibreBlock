@@ -5,6 +5,7 @@ Usage: python3 util/lang/translate.py [--out DIR] [--models M1,M2] [--jobs N] [-
 
 Resumable: keys already in DIR/<locale>.json (default ~/.cache/libreblock/lang) are kept. Without locales it translates every locale in locales.json.
 --rephrase takes {locale: [keys]} and retranslates those keys with independent wording, away from their current one.
+DIR/<locale>.from.json records the English text each value was translated from; bundle.py refuses values translated from an older text.
 """
 import argparse
 import os
@@ -72,10 +73,14 @@ def translate(locale, args, en):
     description, name, region = LOCALES[locale]
     path = args.out / f"{locale}.json"
     done = json.loads(path.read_text()) if path.exists() else {}
+    sources = json.loads(source_path(path).read_text()) if source_path(path).exists() else {}
     if locale == "en_ud":
         done = {k: upside_down(v) for k, v in en.items()}
+        sources = dict(en)
     redo = set(args.rephrase.get(locale, ()))
     old = {k: done.pop(k) for k in redo if k in done}
+    for k in redo:
+        sources.pop(k, None)
     keys = sorted((k for k in en if k not in done and not k.startswith("language.")), key=lambda k: not k.startswith(NAMES))
     models = args.models
     for attempt in range(4):
@@ -84,19 +89,26 @@ def translate(locale, args, en):
             chunk = {k: en[k] for k in chunk_keys}
             avoid = {k: old[k] for k in chunk_keys if k in old} if redo else None
             result = agent(models[(i + attempt) % len(models)], description, chunk, glossary(chunk, done, en), avoid)
-            done.update({k: result[k] for k in chunk_keys if k in result and valid(en[k], result[k])})
-            save(path, done, en, locale, name, region)
+            kept = {k: result[k] for k in chunk_keys if k in result and valid(en[k], result[k])}
+            done.update(kept)
+            sources.update({k: en[k] for k in kept})
+            save(path, done, sources, en, locale, name, region)
         keys = [k for k in keys if k not in done]
         if not keys:
             break
-    save(path, done, en, locale, name, region)
+    save(path, done, sources, en, locale, name, region)
     with lock:
         print(f"{locale}: {len(en) - len(keys)}/{len(en)}", flush=True)
 
 
-def save(path, done, en, locale, name, region):
+def source_path(path):
+    return path.with_name(f"{path.stem}.from.json")
+
+
+def save(path, done, sources, en, locale, name, region):
     done.update({"language.code": locale, "language.name": name, "language.region": region})
     path.write_text(json.dumps({k: done[k] for k in en if k in done}, ensure_ascii=False, indent=2) + "\n")
+    source_path(path).write_text(json.dumps({k: sources[k] for k in en if k in sources and k in done}, ensure_ascii=False, indent=2) + "\n")
 
 
 def main():

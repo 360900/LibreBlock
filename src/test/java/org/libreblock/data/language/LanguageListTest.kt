@@ -26,6 +26,7 @@ import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.language.lang.LanguageInfo
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.json.Jackson
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
@@ -87,6 +88,33 @@ class LanguageListTest {
             val stream = IntegratedAssets.DEFAULTS.getOrNull(ResourceLocation(Namespaces.MINECRAFT, "lang/$code.json"))
             assertNotNull(stream, "missing bundled language file for $code")
             stream!!.close()
+        }
+    }
+
+    @Test
+    fun `bundled upside-down English is generated from the current English`() {
+        val dir = Path.of(IntegratedAssets::class.java.classLoader.getResource("assets_defaults/minecraft/lang")!!.toURI())
+        val english = Jackson.MAPPER.readTree(dir.resolve("en_us.json").toFile())
+        val flipped = Jackson.MAPPER.readTree(dir.resolve("en_ud.json").toFile())
+        val stale = english.properties().filter { (key, value) -> !key.startsWith("language.") && flipped[key]?.asText() != upsideDown(value.asText()) }.map { it.key }
+        assertEquals(emptyList<String>(), stale, "regenerate en_ud with util/lang/translate.py en_ud")
+    }
+
+    private companion object {
+        val FLIP = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?'\"()[]{}<>&_;".zip("ɐqɔpǝɟᵷɥᴉɾʞꞁɯuodbɹsʇnʌʍxʎzⱯᗺƆᗡƎℲ⅁HIՐꞰꞀWNOԀῸᴚSⱵ∩ΛMX⅄Z0ƖᄅƐㄣϛ9ㄥ86˙'¡¿,„)(][}{><⅋‾;").associate { (from, to) -> from.code to to.toString() }
+        val TOKEN = Regex("%(?:\\d+\\$)?[sd]|%%|\n")
+
+        /** util/lang/translate.py's upside_down */
+        fun upsideDown(text: String): String {
+            val tokens = mutableListOf<String>()
+            var last = 0
+            for (match in TOKEN.findAll(text)) {
+                tokens += text.substring(last, match.range.first)
+                tokens += match.value
+                last = match.range.last + 1
+            }
+            tokens += text.substring(last)
+            return tokens.asReversed().joinToString("") { token -> if (TOKEN.matches(token)) token else token.codePoints().toArray().reversed().joinToString("") { FLIP[it] ?: Character.toString(it) } }
         }
     }
 }

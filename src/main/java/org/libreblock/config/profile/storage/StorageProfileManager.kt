@@ -14,6 +14,9 @@
 package org.libreblock.config.profile.storage
 
 import com.fasterxml.jackson.databind.InjectableValues
+import com.fasterxml.jackson.databind.JsonMappingException
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
@@ -205,6 +208,11 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     fun unsafeUpdate(profile: P, data: ObjectNode) {
+        sanitize(profile.storage, data)
+        read(profile, data)
+    }
+
+    private fun read(profile: P, data: ObjectNode) {
         val injectable = InjectableValues.Std()
         injectable.addValue(type.clazz, profile)
         injectable.addValue(ProfileStorage::class.java, profile.storage)
@@ -215,6 +223,31 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
             .with(injectable)
             .readValue<P>(data)
     }
+
+    /** Removes each value that fails to read (a wrong type, for example) with a warning, or its entry when the value is missing, so the rest of the profile still loads. */
+    private fun sanitize(storage: ProfileStorage?, data: ObjectNode) {
+        while (true) {
+            val error = try {
+                read(type.create(null), data)
+                return
+            } catch (error: JsonMappingException) {
+                error
+            }
+            val path = error.path
+            val end = (path.size downTo 1).firstOrNull { end ->
+                val parent = path.subList(0, end - 1).fold<JsonMappingException.Reference, JsonNode?>(data) { node, reference -> node?.get(reference) }
+                val reference = path[end - 1]
+                when (parent) {
+                    is ObjectNode -> parent.remove(reference.fieldName ?: return@firstOrNull false) != null
+                    is ArrayNode -> reference.index in 0 until parent.size() && parent.remove(reference.index) != null
+                    else -> false
+                }
+            } ?: throw error
+            Log.log(LogMessageType.PROFILES, LogLevels.WARN) { "Profile $storage: skipping ${path.subList(0, end).joinToString("") { if (it.index >= 0) "[${it.index}]" else ".${it.fieldName}" }.removePrefix(".")}: ${error.originalMessage}" }
+        }
+    }
+
+    private fun JsonNode.get(reference: JsonMappingException.Reference): JsonNode? = if (reference.index >= 0) get(reference.index) else reference.fieldName?.let { get(it) }
 
     fun create(name: String): P {
         if (!name.isValidName()) throw IllegalArgumentException("Invalid profile name!")

@@ -32,9 +32,9 @@ object InstantSerializer : SimpleModule() {
 
     object Deserializer : StdDeserializer<Instant>(Instant::class.java) {
 
-        override fun deserialize(parser: JsonParser, context: DeserializationContext?) = when (parser.currentToken) {
+        override fun deserialize(parser: JsonParser, context: DeserializationContext) = when (parser.currentToken) {
             JsonToken.VALUE_NUMBER_INT -> Instant.fromEpochSeconds(parser.valueAsLong, 0L)
-            else -> TODO("Can not parse instant!")
+            else -> context.handleUnexpectedToken(Instant::class.java, parser) as Instant
         }
     }
 

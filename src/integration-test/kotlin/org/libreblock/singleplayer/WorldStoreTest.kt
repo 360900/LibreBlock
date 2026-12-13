@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.manager.ProfileManagers
@@ -189,6 +190,29 @@ class WorldStoreTest {
         }
 
         store.lock(world).close()
+    }
+
+    fun `resets values of a wrong type and skips broken entries`() {
+        val store = store()
+        val dated = store.create(SingleplayerWorld(name = "Dated"))
+        store.markPlayed(dated)
+        val far = store.create(SingleplayerWorld(name = "Far", viewDistance = 12))
+        val intact = store.create(SingleplayerWorld(name = "Intact", seed = "7"))
+
+        val node = Jackson.MAPPER.readTree(Files.readString(profileFile()))
+        val worlds = node["worlds"] as ArrayNode
+        (worlds[0] as ObjectNode).put("last_played", "2026-12-13 10:00")
+        (worlds[1] as ObjectNode).put("view_distance", "far").put("created", "yesterday")
+        worlds.insert(1, 5)
+        Files.writeString(profileFile(), Jackson.MAPPER.writeValueAsString(node))
+
+        val reloaded = store()
+        assertEquals(listOf(dated.id, far.id, intact.id), reloaded.worlds.map { it.id })
+        assertNull(reloaded.get(dated.id)!!.lastPlayed)
+        assertEquals(dated.created.epochSeconds, reloaded.get(dated.id)!!.created.epochSeconds)
+        assertEquals(8, reloaded.get(far.id)!!.viewDistance)
+        assertEquals("Far", reloaded.get(far.id)!!.name)
+        assertEquals("7", reloaded.get(intact.id)!!.seed)
     }
 
     fun `recovers from corrupt metadata`() {
