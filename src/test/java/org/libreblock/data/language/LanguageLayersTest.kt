@@ -15,11 +15,13 @@ package org.libreblock.data.language
 
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.libreblock.data.language.lang.LanguageData
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
@@ -82,6 +84,17 @@ class LanguageLayersTest {
     fun `user pack overrides ours`() {
         val translator = load(mapOf("addServer.add" to "Vanilla text"), mapOf("addServer.add" to "Pack text"))
         assertEquals("Pack text", translator.forceTranslate("addServer.add".toResourceLocation()).message)
+    }
+
+    /** rendering/text rule 56: a renamed `.new` item key replaces the item's name. */
+    @Test
+    fun `renamed item names are not placeholders`() {
+        val data = ours()
+        val renamed = data.keys.filter { it.startsWith("item.minecraft.") && it.endsWith(".new") }
+        data.applyDeprecations(renamed.joinToString(",", "{\"removed\":[],\"renamed\":{", "}}") { "\"$it\":\"${it.removeSuffix(".new")}\"" }.toByteArray())
+        assertEquals("Netherite Upgrade", data["item.minecraft.netherite_upgrade_smithing_template"])
+        assertEquals("Snout", data["item.minecraft.piglin_banner_pattern"])
+        for (key in renamed) assertNotEquals("New", data[key.removeSuffix(".new")], key)
     }
 
     @Test
