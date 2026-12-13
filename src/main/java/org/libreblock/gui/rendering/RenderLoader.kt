@@ -91,7 +91,7 @@ object RenderLoader {
         textures.maps.load(initLatch); textures.maps.upload(initLatch)
         textures.loadDefaultTextures()
 
-        initLatch.inc(); runAsync { font = FontManager.create(this, initLatch); initLatch.dec() }
+        initLatch.inc(); runAsync(initLatch) { font = FontManager.create(this, initLatch) }
 
 
         framebuffer.init()

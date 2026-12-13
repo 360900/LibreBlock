@@ -84,6 +84,7 @@ object LibreBlock {
         GameOptionsManager.enabled = true
         ShutdownWatchdog.enabled = true
         ClientCrashes.enabled = true
+        ClientCrashes.prepare()
         Log.log(LogMessageType.OTHER, LogLevels.INFO) { "Starting LibreBlock..." }
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "We are running on ${PlatformInfo.OS.name.lowercase()} with an ${PlatformInfo.ARCHITECTURE.name.lowercase()} cpu. Java version is ${Runtime.version()}!" }
 

@@ -20,6 +20,7 @@ import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
+import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import de.bixilon.kutil.math.simple.DoubleMath.rounded10
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
@@ -111,7 +112,7 @@ class RenderLoop(
 
         val frameStart = System.nanoTime()
         ClientCrashes.phase = ClientCrashes.PRE_RENDER
-        ClientCrashes.check()
+        ClientCrashes.check(tasks = !recovering)
         context.debugShortcuts?.profilingFrameStart(frameStart)
         context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive || context.debugShortcuts?.capture != null) StackedProfiler() else null
         context.renderStats.startFrame()
@@ -119,7 +120,7 @@ class RenderLoop(
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
         realtime.advanceReal(nowMs)
-        if (context.session?.ticker?.driving != true) {
+        if (!recovering && context.session?.ticker?.driving != true) {
             val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
             ClientCrashes.ticks += ticks
             context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick() } }
@@ -209,6 +210,19 @@ class RenderLoop(
     }
 
     companion object {
+
+        /** Whether [error] reaching the main loop starts the recovery: only the first out-of-memory error does. */
+        fun recovers(error: Throwable, recovering: Boolean) = error is OutOfMemoryError && !recovering
+
+        /** The reserve is released before the other steps, which run in this order (other/client-lifecycle-telemetry 8). */
+        fun emergency(halt: () -> Unit, disconnect: () -> Unit, gc: () -> Unit, open: () -> Unit) {
+            ClientCrashes.release()
+            halt()
+            disconnect()
+            gc()
+            open()
+        }
+
         fun flattenProfiler(segment: StackedSegment): Map<String, Long> {
             val map = linkedMapOf<String, Long>()
             fun visit(node: StackedSegment, path: String) {
@@ -236,32 +250,48 @@ class RenderLoop(
             }
             try {
                 loop()
-            } catch (error: OutOfMemoryError) {
-                if (recovering) crash(error)
-                recovering = true
-                recover(error)
             } catch (error: Throwable) {
-                crash(error)
+                fail(error)
             }
+        }
+    }
+
+    /** The first out-of-memory error recovers (other/client-lifecycle-telemetry 8), any other error, or one raised by the recovery itself, crashes. */
+    private fun fail(error: Throwable) {
+        ClientCrashes.release()
+        if (!recovers(error, recovering)) return crash(error)
+        recovering = true
+        try {
+            recover(error)
+        } catch (second: Throwable) {
+            crash(second)
         }
     }
 
     /** Statement 1.1 of spec other/gaps-9: a reported error keeps its report, anything else is an `Unexpected error`. */
     private fun crash(error: Throwable) {
         if (!ClientCrashes.enabled) throw error
-        ClientCrashes.crash(ClientCrashes.mainLoop(error))
+        ClientCrashes.crash(error)
     }
 
-    /** The emergency steps of other/client-lifecycle-telemetry 8, then the out-of-memory screen (other/gaps-8 statement 1); a second error crashes. */
-    private fun recover(error: OutOfMemoryError) {
+    /** The emergency steps of other/client-lifecycle-telemetry 8 in their order, then the out-of-memory screen (other/gaps-8 statement 1). */
+    private fun recover(error: Throwable) {
+        val client = context.rendering.client
+        val session = client?.session ?: context.session
+        val manager = session?.let { SingleplayerSessions.manager(it) }
+        emergency(
+            halt = { manager?.let { Thread({ it.stop() }, "singleplayer-save-quit").apply { isDaemon = true; start() } } },
+            disconnect = {
+                client?.leavePlay(title = false) ?: session?.terminate()
+                if (context.session != null) catchAll { context.rendering.detachSession() }
+                ClientCrashes.dropForwarded()
+            },
+            gc = System::gc,
+            open = {
+                if (context.font.failed) catchAll { context.reloadFonts() }
+                context.renderer[GUIRenderer]?.gui?.open(OutOfMemoryScreen)
+            },
+        )
         Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { error }
-        val session = context.session
-        if (session != null) {
-            val manager = SingleplayerSessions.manager(session)
-            context.rendering.client?.leavePlay() ?: session.terminate()
-            manager?.let { Thread({ it.stop() }, "singleplayer-save-quit").apply { isDaemon = true; start() } }
-        }
-        System.gc()
-        context.renderer[GUIRenderer]?.gui?.open(OutOfMemoryScreen)
     }
 }

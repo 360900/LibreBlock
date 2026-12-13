@@ -20,6 +20,7 @@ import de.bixilon.kutil.latch.ParentLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.reflection.ReflectionUtil.realName
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -30,7 +31,7 @@ import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ArrayBlockingQueue
 
 class RendererManager(
     val context: RenderContext,
@@ -164,14 +165,14 @@ class RendererManager(
     private fun names(renderer: Renderer) = names.getOrPut(renderer::class.java) { ProfilerNames(renderer::class.java.realName) }
 
     private fun prepare() {
-        val queue = LinkedBlockingQueue<Renderer>(this.list.size)
+        val queue = ArrayBlockingQueue<Renderer>(this.list.size)
         val total = list.size
 
         for (renderer in list) {
             val names = names(renderer)
             context.profiler(names.pre) { renderer.prePrepareDraw() }
             if (renderer is AsyncRenderer) {
-                context.profiler(names.async) { context.runAsync { renderer.prepareDrawAsync(); queue += renderer } }
+                context.profiler(names.async) { context.runAsync({ queue += renderer }) { renderer.prepareDrawAsync() } }
             } else {
                 queue += renderer
             }
@@ -181,6 +182,7 @@ class RendererManager(
         while (true) {
             if (done >= total) break
             val renderer = context.profiler("wait") { queue.take() }
+            ClientCrashes.check(tasks = false)
             context.profiler(names(renderer).post) { renderer.postPrepareDraw() }
             done++
         }

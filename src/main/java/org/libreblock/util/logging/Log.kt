@@ -35,6 +35,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 object Log {
+    private const val AWAIT_MS = 5000L
     private val LIBREBLOCK_START_TIME = now()
     private val TIME_FORMAT = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS")
     private val QUEUE = LinkedBlockingQueue<QueuedMessage>()
@@ -55,7 +56,10 @@ object Log {
         }
         Thread({
             while (true) {
-                QUEUE.take().print()
+                try {
+                    QUEUE.take().print()
+                } catch (_: Throwable) {
+                }
             }
         }, "Log").start()
         ShutdownManager.addHook { LogOptions.async = false; catchAll { await() } }
@@ -173,8 +177,10 @@ object Log {
         QUEUE += this
     }
 
+    /** Waits until the queue is printed, at most [AWAIT_MS], so a log thread that cannot print never holds up the shutdown. */
     fun await() {
-        while (this.QUEUE.isNotEmpty()) {
+        val end = System.nanoTime() + AWAIT_MS * 1_000_000
+        while (this.QUEUE.isNotEmpty() && System.nanoTime() < end) {
             sleep(1.milliseconds)
         }
     }

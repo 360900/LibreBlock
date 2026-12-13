@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.popper
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.gui.rendering.RenderUtil.awaitAsync
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.InputHandler
@@ -57,10 +58,10 @@ class PopperManager(
             }
             latch.inc()
             popper.prepare()
-            guiRenderer.context.runAsync { popper.prepareAsync(); latch.dec() }
+            guiRenderer.context.runAsync(latch) { popper.prepareAsync() }
         }
         latch.dec()
-        latch.await()
+        awaitAsync(latch)
 
         poppers -= toRemove
     }

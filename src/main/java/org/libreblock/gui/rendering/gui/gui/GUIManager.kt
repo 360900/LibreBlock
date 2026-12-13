@@ -22,6 +22,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.RenderUtil.awaitAsync
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -211,11 +212,11 @@ class GUIManager(
             if (element is LayoutedGUIElement<*>) {
                 element.prepare()
                 latch.inc()
-                context.runAsync { element.prepareAsync(); latch.dec() }
+                context.runAsync(latch) { element.prepareAsync() }
             }
         }
         latch.dec()
-        latch.await()
+        awaitAsync(latch)
     }
 
     override fun draw() {

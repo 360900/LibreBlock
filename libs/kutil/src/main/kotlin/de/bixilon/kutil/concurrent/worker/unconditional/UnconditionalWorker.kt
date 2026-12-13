@@ -67,9 +67,10 @@ class UnconditionalWorker(
             } else {
                 handler.invoke(error)
             }
+        } finally {
+            latch?.dec()
+            running.dec()
         }
-        latch?.dec()
-        running.dec()
     }
 
     fun work(latch: AbstractLatch? = null) {

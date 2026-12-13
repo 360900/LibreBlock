@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.narrator.NarratorWarning
 import de.bixilon.kutil.shutdown.ShutdownManager
@@ -268,7 +269,7 @@ class Client(
 
         session::state.observe(observers, instant = true) { onSessionState(session, it) }
         session::error.observe(observers) { error ->
-            if (error == null) return@observe
+            if (error == null || fatal(session, error)) return@observe
             setError(error)
             report(session, error)
         }
@@ -288,6 +289,7 @@ class Client(
             try {
                 starter(session)
             } catch (error: Throwable) {
+                if (fatal(session, error)) return@ThreadPoolRunnable
                 if (session.error == null) session.error = error
                 disconnect(session)
             }
@@ -303,7 +305,7 @@ class Client(
                 DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
             }
             sessionState.disconnected -> {
-                if (session.transferring) return
+                if (session.transferring || session.error?.let(ClientCrashes::fatalKind) == true) return
                 if (sessionState == PlaySessionStates.ERROR && session.error != null) {
                     setError(session.error!!)
                 }
@@ -317,6 +319,7 @@ class Client(
         try {
             enterPlay(session)
         } catch (error: Throwable) {
+            if (fatal(session, error)) return
             setError(error)
             disconnect(session)
         }
@@ -331,8 +334,12 @@ class Client(
         try {
             rendering.attachSession(session)
         } catch (error: Throwable) {
-            state = ClientStates.DISCONNECTED
+            if (this.session === session) state = ClientStates.DISCONNECTED
             throw error
+        }
+        if (this.session !== session) {
+            if (context.session === session) ignoreAll { rendering.detachSession() }
+            return
         }
         rendering.runOnRenderThread { gui()?.gui?.let { it.clear(); it.openNoScreen() } }
         state = ClientStates.PLAYING
@@ -399,7 +406,7 @@ class Client(
         val reports = reportFile?.parentFile?.toPath()
         context.queue += {
             if (state == ClientStates.DISCONNECTED) {
-                gui()?.let { DisconnectedScreen.open(it, title, reason, (if (server && !toTitle) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
+                gui()?.takeUnless { (it.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen }?.let { DisconnectedScreen.open(it, title, reason, (if (server && !toTitle) "gui.toMenu" else "gui.toTitle").i18n(), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
             }
         }
     }
@@ -418,6 +425,9 @@ class Client(
         reportFile = DisconnectReport.save(session, error)
         reportLink = session.serverLinks.find(ServerLink.REPORT_BUG)?.uri
     }
+
+    /** A fatal error kind of the session this client holds goes to the main loop (spec other/gaps-9 statement 1.8.3); one of a session already left is dropped. */
+    private fun fatal(session: PlaySession, error: Throwable) = ClientCrashes.fatalKind(error) && (this.session !== session || ClientCrashes.forward(error))
 
     private fun setError(error: Throwable) {
         generateSequence(error) { it.cause }.filterIsInstance<ChatDisconnectException>().firstOrNull()?.let { chat ->
@@ -455,10 +465,13 @@ class Client(
         openTitle()
     }
 
-    fun leavePlay() {
+    /** Leaves the session for the title screen, or, with [title] false (the out-of-memory recovery, which opens its own screen), only for the title state. */
+    fun leavePlay(title: Boolean = true) {
         val active = session
         release(active)
-        backToTitle()
+        if (title) return backToTitle()
+        state = ClientStates.TITLE
+        retryAction = null
     }
 
     /** Disconnects from [session] and shows [reason] on the disconnect screen */

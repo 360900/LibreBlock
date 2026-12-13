@@ -30,6 +30,8 @@ object TaskScheduler {
     private val repeated: MutableSet<RepeatedTask> = LinkedHashSet()
     private val queued: MutableSet<QueuedTask> = LinkedHashSet()
     private val lock = Lock.lock()
+    /** Receives a fatal error of one scheduling round instead of ending the scheduler; it must not throw. */
+    @Volatile var errorHandler: ((Throwable) -> Unit)? = null
     private val thread = Thread({ Thread.currentThread().setOptions(); loop() }, "TaskSchedulerThread").apply { start() }
 
     init {
@@ -108,6 +110,9 @@ object TaskScheduler {
                 sleep(sleep)
             } catch (_: InterruptedException) {
                 continue
+            } catch (error: VirtualMachineError) {
+                val handler = errorHandler ?: throw error
+                handler(error)
             }
         }
     }

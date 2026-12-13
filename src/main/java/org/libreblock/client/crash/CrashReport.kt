@@ -16,7 +16,7 @@ package org.libreblock.client.crash
 
 import org.libreblock.protocol.versions.VersionLoader
 import java.io.PrintWriter
-import java.io.StringWriter
+import java.io.Writer
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletionException
@@ -99,16 +99,21 @@ class CrashReport(val title: String, val error: Throwable) {
             builder.append('\n')
         }
         for (section in sections) {
+            if (builder.length > MAX_TEXT) break
             section.write(builder)
             builder.append("\n\n")
         }
         system.write(builder)
+        if (builder.length > MAX_TEXT) builder.setLength(MAX_TEXT)
         return builder.toString()
     }
 
     companion object {
         const val PRODUCT = "LibreBlock"
         const val UNKNOWN = "Unknown"
+        /** Bounds of the report text in chars, so a report made when memory ran out stays small. */
+        const val MAX_TRACE = 256 * 1024
+        const val MAX_TEXT = 1024 * 1024
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
         /** The version pair, recorded when the bootstrap step starts (statement 6.1). */
@@ -170,8 +175,8 @@ class CrashReport(val title: String, val error: Throwable) {
             return CrashReport(title, error)
         }
 
-        fun stackTrace(error: Throwable, title: String): String {
-            val writer = StringWriter()
+        fun stackTrace(error: Throwable, title: String, limit: Int = MAX_TRACE): String {
+            val writer = BoundedWriter(limit)
             error.printStackTrace(PrintWriter(writer))
             var text = writer.toString()
             if (error.message == null && (error is NullPointerException || error is StackOverflowError || error is OutOfMemoryError)) {
@@ -189,6 +194,20 @@ class CrashReport(val title: String, val error: Throwable) {
             return error.copyOfRange(0, index)
         }
     }
+}
+
+/** Keeps the first [limit] chars written and drops the rest. */
+private class BoundedWriter(private val limit: Int) : Writer() {
+    private val builder = StringBuilder()
+
+    override fun write(buffer: CharArray, offset: Int, length: Int) {
+        val room = limit - builder.length
+        if (room > 0) builder.appendRange(buffer, offset, offset + minOf(room, length))
+    }
+
+    override fun flush() = Unit
+    override fun close() = Unit
+    override fun toString() = builder.toString()
 }
 
 /** An error carrying its own report (spec other/gaps-9 statement 1). */

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
 import org.libreblock.gui.rendering.RenderConstants.UV_PRECISION_CORRECTION
@@ -34,6 +35,7 @@ object RenderUtil {
             try {
                 runnable.invoke()
             } catch (error: Throwable) {
+                if (ClientCrashes.forward(error)) return@ThreadPoolRunnable
                 if (ClientCrashes.enabled) return@ThreadPoolRunnable ClientCrashes.relayWorker(Thread.currentThread(), error)
                 window.cursorMode = CursorModes.NORMAL
                 error.printStackTrace()
@@ -42,6 +44,29 @@ object RenderUtil {
                 Exception("Exception in rendering: ${session?.id ?: "title"}", error).crash()
             }
         }
+    }
+
+    /** Main-thread frame work run on the pool, see [handOver]. */
+    inline fun RenderContext.runAsync(crossinline done: () -> Unit, crossinline runnable: () -> Unit) = runAsync { handOver(done, runnable) }
+
+    /** [done] runs whatever happens, after a fatal error kind was handed to the main thread, so a frame waiting for it never hangs and [awaitAsync] throws that error into the main loop (spec other/gaps-9 statement 1.7.1). */
+    inline fun handOver(done: () -> Unit, runnable: () -> Unit) {
+        try {
+            runnable()
+        } catch (error: Throwable) {
+            ClientCrashes.forward(error)
+            throw error
+        } finally {
+            done()
+        }
+    }
+
+    fun RenderContext.runAsync(latch: AbstractLatch, runnable: () -> Unit) = runAsync({ latch.dec() }, runnable)
+
+    /** Waits for the frame work of [runAsync] and throws a fatal error it handed over. */
+    fun awaitAsync(latch: AbstractLatch) {
+        latch.await()
+        ClientCrashes.check(tasks = false)
     }
 
     fun MVec2f.fixUVStart() {

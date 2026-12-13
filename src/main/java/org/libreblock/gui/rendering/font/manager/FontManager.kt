@@ -74,6 +74,9 @@ class FontManager(default: FontType? = null) {
     /** Every code point maps to the missing glyph */
     var missing: FontType = EmptyFont
         private set
+
+    /** Whether the last load left no default font, as when it ran out of memory */
+    val failed get() = default === missing
     var options: Set<FontOptions> = emptySet()
         set(value) {
             field = value

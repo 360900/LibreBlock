@@ -99,7 +99,7 @@ open class PriorityAssetsManager(
             }
             try {
                 manager.load(latch)
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load ${manager::class.simpleName}, continuing without it: $error" }
                 managers -= manager
             }

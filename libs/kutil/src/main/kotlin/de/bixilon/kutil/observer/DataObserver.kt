@@ -44,8 +44,11 @@ open class DataObserver<V>(
         }
         this.value = value
         lock.lock()
-        unsafeSet(value)
-        lock.unlock()
+        try {
+            unsafeSet(value)
+        } finally {
+            lock.unlock()
+        }
         return previous
     }
 

@@ -18,7 +18,6 @@ import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.client.crash.ClientCrashes
-import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.network.client.ClientNetwork
@@ -78,9 +77,7 @@ class PacketReceiver(
             ClientCrashes.store(error.report)
             return true
         }
-        if (error is Exception) return false
-        ClientCrashes.store(CrashReport("Unexpected error", error))
-        return true
+        return (session as? PlaySession)?.closed != true && ClientCrashes.forward(error)
     }
 
     private fun PacketType.handleAsync(): Boolean {

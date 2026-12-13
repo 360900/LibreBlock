@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui
 
 import de.bixilon.kutil.latch.SimpleLatch
+import org.libreblock.gui.rendering.RenderUtil.awaitAsync
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.elements.Pollable
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -33,18 +34,17 @@ interface GUIElementDrawer {
                     continue
                 }
                 latch.inc()
-                guiRenderer.context.runAsync {
+                guiRenderer.context.runAsync(latch) {
                     element.tick()
                     if (element is Pollable) {
                         if (element.poll()) {
                             element.apply()
                         }
                     }
-                    latch.dec()
                 }
             }
             latch.dec()
-            latch.await()
+            awaitAsync(latch)
         }
     }
 
@@ -65,11 +65,11 @@ interface GUIElementDrawer {
             if (element is LayoutedGUIElement<*>) {
                 latch.inc()
                 element.prepare()
-                guiRenderer.context.runAsync { element.prepareAsync(); latch.dec() }
+                guiRenderer.context.runAsync(latch) { element.prepareAsync() }
             }
         }
         latch.dec()
-        latch.await()
+        awaitAsync(latch)
     }
 
     fun drawElements(elements: Collection<GUIElement>) {

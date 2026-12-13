@@ -15,9 +15,11 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.math.simple.IntMath.clamp
+import org.libreblock.client.crash.ClientCrashes
 
 object RenderingThreadPool : ThreadPool(
     Runtime.getRuntime().availableProcessors().clamp(4, 12),
     "RenderingPool#%d",
     priority = Thread.NORM_PRIORITY + 1,
+    errorHandler = ClientCrashes::poolError,
 )

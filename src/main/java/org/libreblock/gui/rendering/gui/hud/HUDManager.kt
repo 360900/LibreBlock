@@ -82,7 +82,7 @@ class HUDManager(
         val latch = SimpleLatch(DEFAULT_ELEMENTS.size)
 
         for (builder in DEFAULT_ELEMENTS) {
-            context.runAsync { register(builder); latch.dec() }
+            context.runAsync(latch) { register(builder) }
         }
         latch.await()
     }
