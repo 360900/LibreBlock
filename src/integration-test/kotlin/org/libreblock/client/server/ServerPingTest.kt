@@ -105,13 +105,22 @@ class ServerPingTest {
         }
     }
 
-    fun `pinger marks an older release the translation reaches successful`() {
-        FakeStatusServer(online = 7, slots = 20).use { server ->
-            val data = ServerData("Test", "127.0.0.1:${server.port}")
-            ServerPinger().ping(data)
-            await { data.state == ServerPingState.SUCCESSFUL }
-            assertEquals(763, data.protocol)
-            assertEquals("1.20.1", data.version.message)
+    /** ui/multiplayer-realms §4.4: advertised status and latency. ViaVersion extends compatibility (15de34af8). */
+    fun `pinger keeps the advertised version and latency for translated releases`() {
+        val releases = mapOf(
+            774 to "1.21.11", 769 to "1.21.4", 766 to "1.20.6", 763 to "1.20.1",
+            762 to "1.19.4", 754 to "1.16.5", 340 to "1.12.2", 47 to "1.8.9",
+        )
+        for ((protocol, version) in releases) {
+            FakeStatusServer(online = 7, slots = 20, protocol = protocol, version = version).use { server ->
+                val data = ServerData("Test", "127.0.0.1:${server.port}")
+                ServerPinger().ping(data)
+                await { data.state == ServerPingState.SUCCESSFUL }
+                assertEquals(protocol, data.protocol)
+                assertEquals(version, data.version.message)
+                assertEquals(7 to 20, data.playerCount)
+                assertTrue(data.ping >= 0)
+            }
         }
     }
 
@@ -169,6 +178,7 @@ class ServerPingTest {
         private val slots: Int,
         private val protocol: Int = 763,
         private val sample: String = "",
+        private val version: String = "1.20.1",
     ) : AutoCloseable {
         private val socket = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
         val port get() = socket.localPort
@@ -186,7 +196,7 @@ class ServerPingTest {
                     input.readPacket() // handshake
                     input.readPacket() // status request
 
-                    val json = """{"version":{"name":"1.20.1","protocol":$protocol},"players":{"max":$slots,"online":$online$sample},"description":{"text":"Test server"}}"""
+                    val json = """{"version":{"name":"$version","protocol":$protocol},"players":{"max":$slots,"online":$online$sample},"description":{"text":"Test server"}}"""
                     val status = ByteArrayOutputStream()
                     writeVarInt(status, 0)
                     writeString(status, json)
