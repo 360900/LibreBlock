@@ -115,7 +115,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("locales", nargs="*")
     parser.add_argument("--out", type=Path, default=Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "libreblock/lang")
-    parser.add_argument("--models", default="commandcode/deepseek/deepseek-v4.1-flash,opencode-go/deepseek-v4.1-flash")
+    parser.add_argument("--models", default=json.loads((ROOT / ".opencode/opencode.json").read_text())["model"])
     parser.add_argument("--jobs", type=int, default=12)
     parser.add_argument("--chunk", type=int, default=600)
     parser.add_argument("--rephrase", type=Path)

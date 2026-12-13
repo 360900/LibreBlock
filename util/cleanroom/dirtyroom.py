@@ -41,11 +41,11 @@ MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 VINEFLOWER = ("https://github.com/Vineflower/vineflower/releases/download/1.12.0/vineflower-1.12.0.jar",
               "1dfcfe974395734fa467ce620661c7623d05ba83670de0529b1fbd63ff548b9d")
 EX_TEMPFAIL = 75  # usage limit reached
-DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
+OPENCODE = json.loads((REPO / ".opencode/opencode.json").read_text())
 AUTO = "auto"  # the first ROTATION model with quota left, sticking to the current one
-ROTATION = ("anthropic/claude-opus-5-5#high",)
-LAST_RESORT = ("commandcode/gpt-6.2-sol#max",)  # only while every ROTATION model is out of quota; defined in .opencode/opencode.json
-GATES = ("claude-agent/opus", "claude-opus-5-5")  # reviewers whose approval promotes under AUTO
+ROTATION = (OPENCODE["model"],)
+LAST_RESORT = ()
+GATES = (*ROTATION, "claude-agent/opus", "claude-opus-5-5")  # include past approvals
 CURRENT = LIMITS.parent / "agent-model"
 IDLE = 5400  # seconds without an opencode event after which a run counts as hung
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
@@ -74,7 +74,7 @@ DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     {"action": "external_directory", "resource": "*", "effect": "deny"},
     *({"action": "edit", "resource": path, "effect": "deny"} for path in ("*.opencode*", "*AGENTS.md", "*.claude*")),
 ], "plugins": [str(REPO / ".opencode/plugins/model-rotation")],  # moves off a model at its usage limit
-    "providers": json.loads((REPO / ".opencode/opencode.json").read_text())["providers"],  # models the rotation needs
+    "providers": OPENCODE["providers"],
     "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
                 *({"action": action, "resource": "*", "effect": "deny"} for action in ("mcp.use", "skill.use", "websearch.use"))]}
 DECLARATION = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|(\w+)\s*\(|(\w+)\s*(?:=|;)")

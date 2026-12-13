@@ -5,8 +5,8 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const ROTATION = ["anthropic/claude-opus-5-5#high"]
-const LAST_RESORT = ["commandcode/gpt-6.2-sol#max"] // only while every ROTATION model is out
+const ROTATION = [JSON.parse(fs.readFileSync(new URL("../../opencode.json", import.meta.url), "utf8")).model]
+const LAST_RESORT = []
 const LIMIT = /(hit|reached) your [^\n]*limit|usage limit|quota|credit balance/i
 const LIMITS = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local/state"), "libreblock/limits.json")
 
@@ -89,6 +89,7 @@ export default {
     })
     await ctx.session.hook("retry", async (event) => {
       if (!LIMIT.test(event.error.message || "")) return
+      if (!rotation.includes(key(event.model)) && !lastResort.includes(key(event.model))) return
       mark(key(event.model), resetTime(event.error.message))
       if (next(event.model)) {
         event.decision = { retry: true, delay: 0 }
