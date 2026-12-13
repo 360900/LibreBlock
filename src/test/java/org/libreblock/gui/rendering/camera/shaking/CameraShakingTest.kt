@@ -64,6 +64,24 @@ class CameraShakingTest {
     }
 
     @Test
+    fun `hurt tilt from the front tips the view down without moving the eye`() {
+        val matrix = MMat4f()
+        CameraShaking.damageTilt(matrix, 9.0f - 0.5f, 10, 90.0f, null, 1.0f)
+        assertMatrix(expected { rotateXAssign(13.967f.rad) }, matrix.unsafe)
+        val eye = matrix.unsafe * Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
+        assertEquals(0.0f, eye.x, 1.0E-6f); assertEquals(0.0f, eye.y, 1.0E-6f); assertEquals(0.0f, eye.z, 1.0E-6f)
+        val ahead = matrix.unsafe * Vec4f(0.0f, 0.0f, -2.0f, 1.0f)
+        assertEquals(0.0f, ahead.x, 1.0E-4f); assertEquals(0.48271f, ahead.y, 1.0E-4f); assertEquals(-1.94086f, ahead.z, 1.0E-4f)
+    }
+
+    @Test
+    fun `hurt tilt vector of entity combat-visuals`() {
+        val matrix = MMat4f()
+        CameraShaking.damageTilt(matrix, 5.0f, 10, 45.0f, null, 1.0f)
+        assertMatrix(expected { rotateYAssign((-45.0f).rad); rotateZAssign((-2.731264f).rad); rotateYAssign(45.0f.rad) }, matrix.unsafe, 1.0E-6f)
+    }
+
+    @Test
     fun `hurt tilt at start is zero`() {
         val matrix = MMat4f()
         CameraShaking.damageTilt(matrix, 10.0f, 10, 0.0f, null, 1.0f)

@@ -41,7 +41,8 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
 
     private fun getAccount(): Account {
         val profile = AccountProfileManager.selected
-        if (this.account == null) {
+        val account = this.account
+        if (account == null) {
             profile.selected?.let { return it }
 
             var name = System.getProperty("user.name").removeWhitespaces()
@@ -51,7 +52,7 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
             Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "No account specified, using temporary offline account: $name" }
             return OfflineAccount(name, null)
         }
-        return profile.entries[this.account] ?: throw IllegalArgumentException("Account ${this.account} not found! Did your create one before?")
+        return resolve(profile.entries, account)
     }
 
 
@@ -92,5 +93,15 @@ class AutoConnectArgument(val connect: () -> AutoConnectFactory?) : OptionGroup(
             return
         }
         Client.obtain(SelectedProfiles()).connect(::create, quickPlay = true)
+    }
+
+    companion object {
+
+        /** The stored account with the id [requested], else a temporary offline account with that name (doc/Headless.md). */
+        fun resolve(entries: Map<String, Account>, requested: String): Account {
+            entries[requested]?.let { return it }
+            Log.log(LogMessageType.AUTO_CONNECT, LogLevels.INFO) { "Account $requested not found, using temporary offline account: $requested" }
+            return OfflineAccount(requested, null)
+        }
     }
 }
