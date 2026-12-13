@@ -68,6 +68,7 @@ object ItemNbt {
             elements
         }
 
+        is Boolean -> (if (value) 1 else 0).toByte()
         else -> value
     }
 

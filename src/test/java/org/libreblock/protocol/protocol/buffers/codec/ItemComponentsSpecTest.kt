@@ -17,13 +17,23 @@ import de.bixilon.kutil.buffer.bytes.`in`.ByteBufferUnderflowException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.util.nbt.Snbt
 
 /** Wire vectors, hash vectors and SNBT vectors of protocol/item-components. */
 class ItemComponentsSpecTest {
+
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        }
+    }
 
     private fun bytes(hex: String): ByteArray {
         val clean = hex.replace(" ", "")
@@ -41,6 +51,16 @@ class ItemComponentsSpecTest {
     fun `plain and styled text`() {
         roundTrip("minecraft:custom_name", "08 00 02 48 69")
         roundTrip("minecraft:item_name", "0A 08 00 04 74 65 78 74 00 02 48 69 01 00 04 62 6F 6C 64 01 00")
+    }
+
+    @Test
+    fun `text style flags are booleans and keep false`() {
+        assertEquals(mapOf("text" to "Hi", "bold" to true), ItemComponentCodecs["minecraft:item_name"].read(InByteBuffer(bytes("0A 08 00 04 74 65 78 74 00 02 48 69 01 00 04 62 6F 6C 64 01 00"))))
+        val italic = HashNode.MapNode(listOf(HashNode.StringNode("text") to HashNode.StringNode("Hi"), HashNode.StringNode("italic") to HashNode.BooleanNode(true)))
+        assertEquals(ItemComponentHash.hashNode(italic), ItemComponentHash.hash(TextDataForm.of(mapOf("text" to "Hi", "italic" to 1.toByte()))))
+        val plain = "0A 08 00 04 74 65 78 74 00 05 46 61 6E 63 79 01 00 06 69 74 61 6C 69 63 00 00"
+        assertEquals(mapOf("text" to "Fancy", "italic" to false), ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(bytes(plain))))
+        roundTrip("minecraft:custom_name", plain)
     }
 
     @Test

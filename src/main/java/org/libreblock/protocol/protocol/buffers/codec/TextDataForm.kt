@@ -162,7 +162,7 @@ object TextDataForm {
             else -> throw IllegalArgumentException("Illegal shadow color")
         }
         for (key in listOf("bold", "italic", "underlined", "strikethrough", "obfuscated")) {
-            if (map.bool(key) == true) out[key] = 1.toByte()
+            map.bool(key)?.let { out[key] = it }
         }
         (map["click_event"] as Map<*, *>?)?.let { event ->
             val action = event["action"] as String

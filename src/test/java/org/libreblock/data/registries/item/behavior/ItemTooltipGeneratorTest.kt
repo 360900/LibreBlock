@@ -361,4 +361,33 @@ class ItemTooltipGeneratorTest {
         val storedLines = ItemTooltipGenerator.generate(storedStack, ItemTooltipGenerator.TooltipContext())
         assertEquals(ChatColors.WHITE, colorOf(storedLines[0]))
     }
+
+    @Test
+    fun `custom name and lore keep their own italic and colour over the wrapping style`() {
+        val stack = ItemStack(
+            TestItem("stone"),
+            components = ItemComponents(
+                added = mapOf(
+                    minecraft("custom_name") to mapOf("text" to "Fancy", "color" to "gold", "italic" to false),
+                    minecraft("rarity") to "epic",
+                    minecraft("lore") to listOf(mapOf("text" to "Plain", "italic" to false), "Styled", mapOf("text" to "Red", "color" to "red")),
+                ),
+            ),
+        )
+        val lines = ItemTooltipGenerator.generate(stack, ItemTooltipGenerator.TooltipContext())
+        assertEquals(listOf("Fancy", "Plain", "Styled", "Red"), lines.map { it.message })
+        assertEquals(ChatColors.GOLD, colorOf(lines[0]))
+        assertFalse(isItalic(lines[0]))
+        assertEquals(ChatColors.DARK_PURPLE, colorOf(lines[1]))
+        assertFalse(isItalic(lines[1]))
+        assertEquals(ChatColors.DARK_PURPLE, colorOf(lines[2]))
+        assertTrue(isItalic(lines[2]))
+        assertEquals(ChatColors.RED, colorOf(lines[3]))
+        assertTrue(isItalic(lines[3]))
+
+        val plainName = ItemStack(TestItem("stone"), components = ItemComponents(added = mapOf(minecraft("custom_name") to mapOf("text" to "Named"), minecraft("rarity") to "epic")))
+        val name = ItemTooltipGenerator.generate(plainName, ItemTooltipGenerator.TooltipContext())[0]
+        assertEquals(ChatColors.LIGHT_PURPLE, colorOf(name))
+        assertTrue(isItalic(name))
+    }
 }

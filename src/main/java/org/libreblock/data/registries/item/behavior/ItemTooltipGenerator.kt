@@ -126,6 +126,12 @@ object ItemTooltipGenerator {
         }
 
         fun textOf(raw: Any?): ChatComponent = ChatComponent.ofTree(raw, translator, null, false)
+
+        /** [raw] inside an empty component of [color] and [italic]: the text's own style takes precedence. */
+        fun textIn(raw: Any?, color: RGBAColor, italic: Boolean): ChatComponent {
+            if (raw is ChatComponent) return styled(raw, color, italic)
+            return ChatComponent.ofTree(raw, translator, TextComponent("", color).apply { if (italic) italic() }, false)
+        }
     }
 
     data class TooltipDisplay(
@@ -320,13 +326,9 @@ object ItemTooltipGenerator {
 
     /** Statement 44.3: styled line 0 hover name. */
     fun styledHoverName(stack: ItemStack, ctx: TooltipContext): ChatComponent {
-        val base = hoverName(stack, ctx).copy()
         val color = rarityColor(effectiveRarity(stack))
-        base.setFallbackColor(color)
-        if (ItemData.has(stack, "minecraft:custom_name")) {
-            base.italic()
-        }
-        return base
+        val customName = ItemData[stack, "minecraft:custom_name"] ?: return hoverName(stack, ctx).copy().setFallbackColor(color)
+        return ctx.textIn(customName, color, italic = true)
     }
 
     /** Bracketed rarity-colored display name (statement 46.10). */
@@ -832,12 +834,7 @@ object ItemTooltipGenerator {
     private fun appendLore(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
         val lore = ItemData[stack, "minecraft:lore"] as? List<*> ?: return
         val limit = min(lore.size, MAX_LORE_LINES)
-        for (i in 0 until limit) {
-            val line = ctx.textOf(lore[i]).copy()
-            line.setFallbackColor(ChatColors.DARK_PURPLE)
-            line.italic()
-            lines += line
-        }
+        for (i in 0 until limit) lines += ctx.textIn(lore[i], ChatColors.DARK_PURPLE, italic = true)
     }
 
     private fun appendSulfurCubeContent(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
