@@ -13,8 +13,8 @@
 
 package org.libreblock.data.bossbar
 
-import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.map.LockMap
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.map.MapObserver.Companion.observeMap
@@ -22,7 +22,7 @@ import de.bixilon.kutil.observer.map.MapObserver.Companion.observedMap
 import java.util.*
 
 class BossbarManager {
-    private val _bossbar: LockMap<UUID, Bossbar> = lockMapOf()
+    private val _bossbar: LockMap<UUID, Bossbar> = LockMap(LinkedHashMap())
     val bossbars by observedMap(_bossbar)
     var darkSky by observed(false)
     var fog by observed(false)
@@ -35,6 +35,9 @@ class BossbarManager {
             }
         }
     }
+
+    /** The bars in arrival order by UUID; a bar added again under a known UUID keeps its place (ui/hud statement 45). */
+    fun ordered(): List<Bossbar> = _bossbar.lock.acquired { _bossbar.unsafe.values.toList() }
 
     private fun processFlags(flags: BossbarFlags, ignoreRecalculate: Boolean = false) {
         var recalculate = false

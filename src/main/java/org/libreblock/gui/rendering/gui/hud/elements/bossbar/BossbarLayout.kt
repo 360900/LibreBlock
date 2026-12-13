@@ -26,25 +26,14 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
-import org.libreblock.modding.event.events.bossbar.BossbarAddEvent
-import org.libreblock.modding.event.events.bossbar.BossbarRemoveEvent
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.util.Initializable
+import java.util.IdentityHashMap
 
-/** Boss bars (spec ui/hud statements 45 to 47). */
-class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, Initializable {
-    private val bossbars: MutableMap<Bossbar, Smoothed> = LinkedHashMap()
+/** Boss bars (spec ui/hud statements 45 to 47), read from the session so bars received before the HUD existed show too. */
+class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
+    private val manager = context.requireSession().bossbarManager
+    private val smoothed: MutableMap<Bossbar, Smoothed> = IdentityHashMap()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
-
-    override fun postInit() {
-        context.events.listen<BossbarAddEvent> {
-            synchronized(bossbars) { bossbars[it.bossbar] = Smoothed(it.bossbar.progress) }
-        }
-        context.events.listen<BossbarRemoveEvent> {
-            synchronized(bossbars) { bossbars.remove(it.bossbar) }
-        }
-    }
 
     override fun drawAsync() {
         cacheUpToDate = false
@@ -56,16 +45,17 @@ class BossbarLayout(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val bars = synchronized(bossbars) { bossbars.toList() }
+        val bars = manager.ordered()
+        smoothed.keys.retainAll(bars.toSet())
         if (bars.isEmpty()) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val now = System.currentTimeMillis()
         val left = canvas.width / 2 - 91
         var y = 12
-        for ((bar, smoothed) in bars) {
+        for (bar in bars) {
             val color = COLORS[bar.color.ordinal]
             val notches = NOTCHES[bar.notches.ordinal]
-            val width = HudSpec.bossProgressWidth(smoothed.value(bar.progress, now))
+            val width = HudSpec.bossProgressWidth(smoothed.getOrPut(bar) { Smoothed(bar.progress) }.value(bar.progress, now))
             draw(canvas, left, y, 182, color, notches, "background")
             if (width > 0) draw(canvas, left, y, width, color, notches, "progress")
             val name = bar.title

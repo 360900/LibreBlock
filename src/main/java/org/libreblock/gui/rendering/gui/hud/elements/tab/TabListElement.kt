@@ -28,6 +28,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
@@ -108,15 +109,15 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         var top = 10
 
         val split = canvas.width - 50
-        val header = lines(session.tabList.header)
-        val footer = lines(session.tabList.footer)
+        val header = lines(session.tabList.header, split)
+        val footer = lines(session.tabList.footer, split)
         val maxWidth = (header + footer).maxOfOrNull { canvas.width(it) }?.let { maxOf(it, slot * columns + (columns - 1) * 5) } ?: (slot * columns + (columns - 1) * 5)
         val half = maxWidth / 2
         val centre = canvas.width / 2
         if (header.isNotEmpty()) {
             canvas.fill(centre - half - 1, top - 1, centre + half + 1, top + header.size * 9, BACKGROUND)
             for (line in header) {
-                canvas.text(line, centre - minOf(canvas.width(line), split) / 2, top)
+                canvas.text(line, centre - canvas.width(line) / 2, top)
                 top += 9
             }
             top++
@@ -214,9 +215,10 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
         if (this.uvEnd != uvEnd) this.uvEnd = uvEnd
     }
 
-    private fun lines(text: ChatComponent): List<ChatComponent> {
+    /** Header and footer lines split at GUI width minus 50 (statements 54 and 57), keeping their styles. */
+    private fun lines(text: ChatComponent, width: Int): List<ChatComponent> {
         if (text.message.isEmpty()) return emptyList()
-        return text.message.split('\n').map { ChatComponent.of(it) }.takeIf { it.size > 1 } ?: listOf(text)
+        return TextLayout.split(text, width.toFloat(), context.font).map { it.text }
     }
 
     private fun cellColor(): Int {
