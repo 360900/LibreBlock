@@ -604,6 +604,9 @@ object BlockEntityRenderLogic {
 
     fun structureCellIndex(x: Int, y: Int, z: Int, sizeX: Int, sizeY: Int) = z * sizeX * sizeY + y * sizeX + x
 
+    /** The box gate: a spectator, or a player with creative instant build and game master permission (level 2). */
+    fun structureBoxVisible(spectator: Boolean, instantBuild: Boolean, permissionLevel: Int) = spectator || instantBuild && permissionLevel >= 2
+
     // pistons
 
     fun pistonProgress(previous: Float, progress: Float, partial: Float) = previous + (progress - previous) * minOf(partial, 1.0f)

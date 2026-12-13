@@ -13,6 +13,7 @@
 package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -28,6 +29,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
+import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -38,7 +40,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.SpriteEntityLogic.ExperienceOrb as OrbLogic
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -128,7 +130,7 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
         return FishingLine.points(entity.renderInfo.position, hand)
     }
 
-    /** The 16 black line segments, in world coordinates relative to the camera offset. */
+    /** The 16 black line segments with the line render type, in world coordinates relative to the camera offset. */
     class LineFeature(renderer: FishingBobberRenderer) : MeshedFeature<Mesh>(renderer) {
         @Volatile
         var points: List<Vec3d>? = null
@@ -137,16 +139,24 @@ class FishingBobberRenderer(renderer: EntitiesRenderer, entity: FishingBobber) :
             super.update(delta)
             val points = points ?: run { mesh = null; return }
             val offset = renderer.renderer.context.camera.offset.offset
-            val mesh = LineMeshBuilder(renderer.renderer.context)
+            val mesh = ScreenLineMeshBuilder(renderer.renderer.context)
             for (i in 0 until points.size - 1) {
-                mesh.drawLine(Vec3f(points[i] - offset), Vec3f(points[i + 1] - offset), color = ChatColors.BLACK)
+                mesh.addLine(Vec3f(points[i] - offset), Vec3f(points[i + 1] - offset), 1.0f, ChatColors.BLACK)
             }
             this.mesh = mesh.bake()
         }
 
         override fun draw(mesh: Mesh) {
-            renderer.renderer.context.system.reset()
-            renderer.renderer.context.shaders.genericColorShader.use()
+            val context = renderer.renderer.context
+            val size = context.window.size
+            context.system.reset(faceCulling = false)
+            val shader = renderer.renderer.features.hitbox.shader
+            shader.use()
+            shader.viewMatrix = context.camera.matrix.viewMatrix
+            shader.projectionMatrix = context.camera.matrix.projectionMatrix
+            shader.screenSize = Vec2f(size.x.toFloat(), size.y.toFloat())
+            shader.lineWidth = FishingLine.width(size.x)
+            shader.color = ChatColors.WHITE
             super.draw(mesh)
         }
     }
@@ -165,6 +175,9 @@ object FishingLine {
 
     /** The holding arm: the main arm when the main hand holds a fishing rod, otherwise the opposite arm. */
     fun rightArm(mainRight: Boolean, rodInMainHand: Boolean) = if (rodInMainHand) mainRight else !mainRight
+
+    /** The window's line width in pixels for a framebuffer [width] pixels wide (rendering/shaders-core 38). */
+    fun width(width: Int) = BlockOutlineLogic.lineWidth(width)
 
     /** The third-person hand: eye position plus the body-yaw [yaw] (radians) turned offsets scaled by the owner [scale]. */
     fun thirdPerson(eye: Vec3d, yaw: Float, scale: Float, crouching: Boolean, sign: Float): Vec3d {

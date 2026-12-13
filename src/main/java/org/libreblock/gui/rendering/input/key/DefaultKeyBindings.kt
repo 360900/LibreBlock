@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
-import org.libreblock.util.KUtil.format
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.util.MonotonicClock
 
 object DefaultKeyBindings {
@@ -64,10 +64,13 @@ object DefaultKeyBindings {
             ignoreConsumer = true,
         )) {
             if (!canTriggerGlobal(context)) return@register
-            val next = !window.fullscreen
-            window.fullscreen = next
-            GameOptionsManager.options.fullscreen.set(next)
-            context.session?.util?.sendDebugMessage("Fullscreen: ${next.format()}")
+            toggleFullscreen(window)
         }
+    }
+
+    /** F11 (other/client-lifecycle-telemetry 31): flips the window's fullscreen state and the saved option, without any chat feedback. */
+    fun toggleFullscreen(window: Window) {
+        window.fullscreen = !window.fullscreen
+        GameOptionsManager.options.fullscreen.set(window.fullscreen)
     }
 }

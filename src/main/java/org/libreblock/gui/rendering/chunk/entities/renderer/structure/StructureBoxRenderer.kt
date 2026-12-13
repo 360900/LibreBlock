@@ -58,8 +58,8 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
     }
 
     private fun gameMaster(): Boolean {
-        val gamemode = context.requireSession().player.gamemode
-        return gamemode == Gamemodes.CREATIVE || gamemode == Gamemodes.SPECTATOR
+        val player = context.requireSession().player
+        return BlockEntityRenderLogic.structureBoxVisible(player.gamemode == Gamemodes.SPECTATOR, player.abilities.infiniteMaterials, player.permissionLevel)
     }
 
     private fun box(): Pair<Vec3f, Vec3f>? = when (val entity = entity) {

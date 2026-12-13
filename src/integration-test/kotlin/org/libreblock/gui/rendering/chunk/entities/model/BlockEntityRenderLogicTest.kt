@@ -258,6 +258,13 @@ class BlockEntityRenderLogicTest {
         assertClose(0.6f, 0.55f + BlockEntityRenderLogic.structureCellInflation("air"))
     }
 
+    fun `structure box needs game master blocks or spectator`() {
+        assertTrue(BlockEntityRenderLogic.structureBoxVisible(spectator = false, instantBuild = true, permissionLevel = 2))
+        assertTrue(BlockEntityRenderLogic.structureBoxVisible(spectator = true, instantBuild = false, permissionLevel = 0))
+        assertFalse(BlockEntityRenderLogic.structureBoxVisible(spectator = false, instantBuild = true, permissionLevel = 1))
+        assertFalse(BlockEntityRenderLogic.structureBoxVisible(spectator = false, instantBuild = false, permissionLevel = 4))
+    }
+
     fun `copper golem angle and texture`() {
         assertClose(-PI.toFloat() / 2, BlockEntityRenderLogic.golemAngle(Directions.EAST))
         assertEquals(BlockEntityRenderLogic.golemTexture("exposed"), "entity/copper_golem/copper_golem_exposed")

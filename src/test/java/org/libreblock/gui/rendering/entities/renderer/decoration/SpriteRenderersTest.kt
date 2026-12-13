@@ -85,6 +85,14 @@ class SpriteRenderersTest {
     }
 
     @Test
+    fun fishingLineUsesTheWindowLineWidth() {
+        assertEquals(2.5f, FishingLine.width(1280))
+        assertEquals(2.5f, FishingLine.width(1920))
+        assertEquals(3.3333335f, FishingLine.width(2560))
+        assertEquals(5.0f, FishingLine.width(3840))
+    }
+
+    @Test
     fun fishingLineThirdPersonHand() {
         val hand = FishingLine.thirdPerson(Vec3d(0.0, 1.62, 0.0), 0.0f, 1.0f, crouching = false, sign = 1.0f)
         assertClose(-0.35, hand.x); assertClose(1.17, hand.y); assertClose(0.8, hand.z)
