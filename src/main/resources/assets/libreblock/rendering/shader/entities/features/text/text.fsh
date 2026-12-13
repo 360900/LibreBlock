@@ -21,8 +21,9 @@ out lowp vec4 foutColor;
 #include "libreblock:tint"
 #include "libreblock:texture"
 #include "libreblock:alpha"
-#include "libreblock:fog"
+// animation before fog: with FOG defined, applyTexel would fog every pass, the see-through one included (rendering/text 34)
 #include "libreblock:animation"
+#include "libreblock:fog"
 
 uniform uint uFogged;
 

@@ -186,6 +186,27 @@ class GLSLShaderCompileTest {
         }
     }
 
+    private fun fogCalls(path: String): Pair<List<String>, String> {
+        val file = ResourceLocation("libreblock", path)
+        val code = preprocess(file, assets[file].readAsString())
+        return Regex("""\bfog_set\s*\([^)]*\)\s*;""").findAll(code).map { it.value }.toList() to code
+    }
+
+    /** rendering/text 34, rendering/shaders-core 33 and other/gaps-14 statements 6 to 8: the normal display mode is fogged once, the see-through mode not at all, as uFogged selects */
+    @Test
+    fun `world text is fogged only when uFogged is set, and once`() {
+        val (calls, code) = fogCalls("rendering/shader/entities/features/text/text.fsh")
+        assertEquals(1, calls.size, calls.toString())
+        assertTrue(Regex("""if\s*\(\s*uFogged\s*!=\s*0u\s*\)\s*fog_set\s*\(\s*\)\s*;""").containsMatchIn(code), code.substringAfter("void main"))
+    }
+
+    /** rendering/shaders-core 27: entity shading applies the standard fog once, the first-person arm included */
+    @Test
+    fun `first-person arm is fogged once`() {
+        val (calls, _) = fogCalls("rendering/shader/entities/player/arm/arm.fsh")
+        assertEquals(1, calls.size, calls.toString())
+    }
+
     @Test
     fun `undefined symbol from an include fails`() {
         val source = "#version 330 core\nout lowp vec4 foutColor;\n#include \"libreblock:fog\"\nvoid main() {\nfoutColor = vec4(1.0f);\nif ((uFogFlags & FOG_USE_COLOR) != 0u) fog_set();\n}\n"
