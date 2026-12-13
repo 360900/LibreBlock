@@ -49,6 +49,10 @@ def mixed(share):
     return lambda x, y: pattern(x, y) if y * 8 + x < share * 64 else other(x, y)
 
 
+def row(colors, alpha=None):
+    return png((len(colors), 1), lambda x, y: (colors[x], 0, 0, 255 if alpha is None else alpha[x]))
+
+
 class CheckVanillaTest(unittest.TestCase):
     def test_identical_bytes_anywhere(self):
         data = png((4, 4), pattern)
@@ -101,6 +105,63 @@ class CheckVanillaTest(unittest.TestCase):
         game = {PATH: png((8, 8), pattern)}
         pack = {"assets/minecraft/textures/block/c.png": png((8, 8), lambda x, y: (*pattern(x, y)[:3], 254)), "assets/minecraft/a.txt": b"text"}
         self.assertEqual(check.check(game, pack), ([], []))
+
+    def test_palette_recoloring_cli(self):
+        source = png((2, 2), lambda x, y: pattern(x ^ y, 0))
+        target = png((2, 2), lambda x, y: other(x ^ y, 0))
+        self.assertEqual(check.check({PATH: source}, {PATH: target}), ([], []))
+        with tempfile.TemporaryDirectory() as root:
+            game, pack = pathlib.Path(root) / "source.zip", pathlib.Path(root) / "pack.zip"
+            for path, data in ((game, source), (pack, target)):
+                with zipfile.ZipFile(path, "w") as zipped:
+                    zipped.writestr(PATH, data)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(check.main([str(game), str(pack)]), 1)
+            self.assertEqual(output.getvalue(), f"palette {PATH}\n")
+
+    def test_palette_can_collapse_colors(self):
+        game = {PATH: row([1, 2, 3, 1])}
+        pack = {PATH: row([7, 7, 8, 7])}
+        self.assertEqual(check.audit(game, pack), ([], [], [PATH]))
+
+    def test_palette_ignores_hidden_rgb_but_requires_the_same_alpha(self):
+        alpha = [255, 128, 255, 0, 0]
+        game = {PATH: row([1, 2, 1, 3, 3], alpha)}
+        colors = [7, 8, 7, 8, 9]
+        self.assertEqual(check.audit(game, {PATH: row(colors, alpha)}), ([], [], [PATH]))
+        for changed in ([255, 128, 255, 255, 0], [255, 127, 255, 0, 0]):
+            with self.subTest(alpha=changed):
+                self.assertEqual(check.audit(game, {PATH: row(colors, changed)}), ([], [], []))
+
+    def test_palette_requires_consistent_mapping_and_visible_detail(self):
+        for source, target in (
+            ([1, 2, 1, 2], [7, 7, 8, 8]),  # Same frequencies, inconsistent positions.
+            ([1, 2, 3], [7, 8, 7]),  # Only the output repeats.
+            ([1, 1, 1], [7, 7, 7]),
+            ([1, 2, 1], [7, 7, 7]),
+        ):
+            with self.subTest(source=source, target=target):
+                self.assertEqual(check.audit({PATH: row(source)}, {PATH: row(target)}), ([], [], []))
+
+    def test_palette_requires_same_path_and_original_dimensions(self):
+        game = {PATH: png((2, 2), lambda x, y: pattern(x, 0))}
+        renamed = {"other.png": png((2, 2), lambda x, y: other(x, 0))}
+        self.assertEqual(check.audit(game, renamed), ([], [], []))
+        scaled = png((4, 4), lambda x, y: other(x // 2, 0))
+        strip = png((2, 4), lambda x, y: other(x, 0))
+        for image in (scaled, strip):
+            self.assertEqual(check.audit(game, {PATH: image}), ([], [], []))
+
+    def test_palette_does_not_duplicate_alias_or_pixel_findings(self):
+        source = row([10, 20, 10, 20])
+        target = row([11, 80, 11, 80])
+        game = {PATH: source, "alias.png": target, "b.png": source}
+        pack = {PATH: target, "b.png": row([11, 90, 11, 90])}
+        self.assertEqual(check.audit(game, pack, threshold=0.5, tolerance=1),
+                         ([(PATH, "alias.png")], [("b.png", 0.5)], []))
+        self.assertEqual(check.audit(game, pack, threshold=0.6, tolerance=1),
+                         ([(PATH, "alias.png")], [], ["b.png"]))
 
     def test_main(self):
         root = pathlib.Path(tempfile.mkdtemp())
