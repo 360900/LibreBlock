@@ -21,6 +21,8 @@ import org.libreblock.assets.directory.DirectoryAssetsManager
 import org.libreblock.assets.file.ZipAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.*
+import org.libreblock.assets.pack.server.ServerPackEntry
+import org.libreblock.assets.pack.server.ServerPackSource
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -29,6 +31,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -131,6 +134,45 @@ class SessionAtlasSourcesTest {
     }
 
     private fun AtlasSprite.argb() = mipChain[0].let { (it.getA(0, 0) shl 24) or (it.getR(0, 0) shl 16) or (it.getG(0, 0) shl 8) or it.getB(0, 0) }
+
+    /** rendering/textures 3, 6: the trailing slash fails the atlas. data/resource-packs 35, 40, 68: retry with the recovered server source. */
+    @Test
+    fun `recovery rebuilds the blocks atlas without the failed server pack`() {
+        val pending = ServerPackEntry(UUID(0, 1), null, null).apply {
+            path = TestPacks.zip(root.resolve("pending.zip"), mapOf(
+                "pack.mcmeta" to TestPacks.META,
+                "assets/minecraft/atlases/blocks.json" to """{"sources":[{"type":"directory","source":"block/","prefix":"block/"}]}""",
+            ))
+        }
+        val server = ServerPackSource()
+        server.packs = server.build(listOf(pending))!!
+        val assets = PackStackAssetsManager(vanilla(), emptyList())
+        val base = PackSources.vanilla { AssetsManagerPackResources(assets.vanilla) }
+        val repository = PackRepository(listOf(PackSourceProvider { it(base) }, server))
+        val attempts = mutableListOf<List<Pack>>()
+        var stone: Int? = null
+        val hooks = object : ReloadHooks {
+            override fun apply(packs: List<Pack>) {
+                attempts += packs
+                assets.reload(packs)
+                val type = TextureAtlasType.BLOCKS
+                val atlas = BuiltTextureAtlas.build(type, assets, base = type.vanillaSources)
+                stone = atlas[minecraft("block/stone")].argb()
+            }
+
+            override fun recoverServerPacks() {
+                server.packs = emptyList()
+            }
+        }
+        val failed = server.packs.single()
+        try {
+            PackReloads(repository, hooks).reload()
+            assertEquals(listOf(listOf(base, failed), listOf(base)), attempts)
+            assertEquals(0xFF7F7F7F.toInt(), stone)
+        } finally {
+            assets.unload()
+        }
+    }
 
     @Test
     fun `session packs fill the blocks and items atlases`() {

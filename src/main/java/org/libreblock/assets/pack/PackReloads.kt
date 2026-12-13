@@ -78,6 +78,8 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         hooks.recoverServerPacks()
         repository.select(emptyList())
         hooks.clearOptions()
+        // Recovery is a non-startup reload: the server source may have dropped a failed activation (data/resource-packs 35, 40, 68).
+        repository.refresh()
         run(true, message)
     }
 
