@@ -103,6 +103,7 @@ Answers to questions asked during the session:
 - Agent count: "increase and decrease subagents dynamically, making sure you are not underutilizing the resources we have. launch as many subagents as possible so we can develop everything rapidly. The hard cap is 100 agents, anything below that is fine and you are in charge."
 - Pushing local commits (2026-12-11): "2. Yes." RAM cap (`lb-share`): "3. However you think would be the best."
 - Agent count (2026-12-11): "run as many subagents as possible to accelerate the development of LibreBlock. Hard subagent cap is 100. NEVER underutilize the resources you have."
+- Worker machines (2026-12-14): "make sure you are not underutilizing other machines"
 - Pushing (2026-12-11): "yes".
 - Models (2026-12-11): "opencode has all agents. rotate between these for both the orchestrator and all agents, all opencode: Claude Agent Opus 5.5 high, Anthropic Opus 5.5 high, [...]". Asked how the orchestrator should rotate: "Small opencode plugin". Asked where Anthropic (API key, billed per token) goes: "Last resort only".
 - Agents and merging (2026-12-11, after OOM kills and database locks stopped 28 agents): "no other apps are open anymore. restart the 28 agents. review and merge the 24 finished agents. build the plugin as designed. extra: continuously monitor everything and don't stop until they all do."
