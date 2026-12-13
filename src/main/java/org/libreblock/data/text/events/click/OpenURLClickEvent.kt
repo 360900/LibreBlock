@@ -20,6 +20,7 @@ import de.bixilon.kutil.url.URLUtil.toURL
 import org.libreblock.gui.eros.util.JavaFXUtil.hyperlink
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLayout
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
@@ -38,12 +39,12 @@ class OpenURLClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.environment.profiles.gui.confirmation.openURL) {
-            SystemUtil.api?.openURL(url)
-            return
+        val chat = guiRenderer.environment.profiles.gui.chat
+        when (ChatLayout.link(chat.webLinks, chat.promptLinks)) {
+            ChatLayout.LinkActions.NOTHING -> Unit
+            ChatLayout.LinkActions.CONFIRM -> URLConfirmationDialog(guiRenderer, url).show()
+            ChatLayout.LinkActions.OPEN -> SystemUtil.api?.openURL(url)
         }
-        val dialog = URLConfirmationDialog(guiRenderer, url)
-        dialog.show()
     }
 
     override fun serialize(json: Boolean) = mapOf("action" to name, "url" to url.toString())

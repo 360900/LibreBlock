@@ -680,7 +680,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             is OpenFileClickEvent -> SystemUtil.api?.openFile(event.file)
             is SendMessageClickEvent -> runCommand(event.message.removePrefix("/"))
             is SuggestChatClickEvent -> setInput(event.message.take(ChatText.MAX_LENGTH))
-            is CopyToClipboardClickEvent -> SystemUtil.api?.setClipboard(event.text)
+            is CopyToClipboardClickEvent -> CopyToClipboardClickEvent.copy(event.text)
             is ChangePageClickEvent -> Unit
             else -> event.onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
         }

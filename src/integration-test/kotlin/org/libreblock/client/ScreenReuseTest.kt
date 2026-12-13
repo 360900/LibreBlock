@@ -27,7 +27,6 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.PlaceholderScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.FontSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -161,7 +160,7 @@ class ScreenReuseTest {
         }
         awaitFrames(context, 1)
         assertTrue(!screen.box.capturesTextInput)
-        fire(context) { PlaceholderScreen.open(gui, "child") }
+        fire(context) { gui.gui.push(OptionsMenu(gui)) }
         awaitFrames(context, 1)
         assertSame(screen.focusedElement, screen.box)
         fire(context) { gui.gui.pop() }
@@ -175,7 +174,7 @@ class ScreenReuseTest {
             screen.focus(screen.box)
         }
         assertTrue(screen.box.capturesTextInput)
-        fire(context) { PlaceholderScreen.open(gui, "child") }
+        fire(context) { gui.gui.push(OptionsMenu(gui)) }
         awaitFrames(context, 1)
         assertNull(screen.focusedElement)
     }

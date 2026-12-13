@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.gui.eros.util.JavaFXUtil.file
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.OpenFileConfirmationDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
@@ -40,12 +39,7 @@ class OpenFileClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.environment.profiles.gui.confirmation.openFile) {
-            SystemUtil.api?.openFile(file)
-            return
-        }
-        val dialog = OpenFileConfirmationDialog(guiRenderer, file)
-        dialog.show()
+        SystemUtil.api?.openFile(file)
     }
 
     override fun hashCode(): Int {

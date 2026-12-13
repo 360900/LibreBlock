@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -24,7 +23,6 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
-import org.libreblock.util.system.SystemUtil
 
 abstract class AbstractConfirmationMenu(
     guiRenderer: GUIRenderer,
@@ -44,13 +42,6 @@ abstract class AbstractConfirmationMenu(
         guiRenderer.gui.push(this)
     }
 
-    protected fun createCopyToClipboardButton(text: String): ButtonElement {
-        return ButtonElement(guiRenderer, "Copy to clipboard") {
-            SystemUtil.api?.setClipboard(text)
-            close()
-        }
-    }
-
     protected fun initButtons() {
         add(TextElement(guiRenderer, text, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f)))
         add(TextElement(guiRenderer, subtext, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))
@@ -63,9 +54,5 @@ abstract class AbstractConfirmationMenu(
         add(ButtonElement(guiRenderer, "Cancel") {
             close()
         })
-    }
-
-    companion object {
-        val VALUE_COLOR = ChatColors.BLUE
     }
 }

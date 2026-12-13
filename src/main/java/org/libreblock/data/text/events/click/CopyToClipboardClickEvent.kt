@@ -16,7 +16,6 @@ package org.libreblock.data.text.events.click
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.CopyToClipboardDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.util.system.SystemUtil
@@ -29,12 +28,7 @@ class CopyToClipboardClickEvent(
         if (button != MouseButtons.LEFT || action != MouseActions.PRESS) {
             return
         }
-        if (!guiRenderer.environment.profiles.gui.confirmation.copyToClipboard) {
-            SystemUtil.api?.setClipboard(text)
-            return
-        }
-        val dialog = CopyToClipboardDialog(guiRenderer, text)
-        dialog.show()
+        copy(text)
     }
 
     override fun serialize(json: Boolean) = mapOf("action" to name, "value" to text)
@@ -50,6 +44,11 @@ class CopyToClipboardClickEvent(
 
     companion object : ClickEventFactory<CopyToClipboardClickEvent> {
         override val name = "copy_to_clipboard"
+
+        /** Copies at once, with no confirmation; an empty value leaves the clipboard as it is (rendering/text statement 52, ui/dialogs edge cases). */
+        fun copy(text: String) {
+            if (text.isNotEmpty()) SystemUtil.api?.setClipboard(text)
+        }
 
         override fun build(json: JsonObject, restricted: Boolean): CopyToClipboardClickEvent {
             return CopyToClipboardClickEvent(json.data.toString())
