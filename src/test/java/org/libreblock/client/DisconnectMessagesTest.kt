@@ -15,6 +15,7 @@ package org.libreblock.client
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -70,5 +71,15 @@ class DisconnectMessagesTest {
         assertEquals("The connection timed out", DisconnectMessages.reason(SocketTimeoutException()).message)
         assertEquals("The server closed the connection", DisconnectMessages.reason(RuntimeException(EOFException())).message)
         assertEquals("Internal Exception: java.lang.RuntimeException: boom", DisconnectMessages.reason(RuntimeException("boom")).message)
+    }
+
+    @Test
+    fun `log text only for connections that ended without a fault`() {
+        assertEquals("timed out, nothing received for 30s", DisconnectMessages.expected(ReadTimeoutException.INSTANCE))
+        assertEquals("timed out, nothing received for 30s", DisconnectMessages.expected(DecoderException(ReadTimeoutException.INSTANCE)))
+        assertEquals("timed out", DisconnectMessages.expected(SocketTimeoutException()))
+        assertEquals("the server closed the connection", DisconnectMessages.expected(RuntimeException(EOFException())))
+        assertNull(DisconnectMessages.expected(RuntimeException("boom")))
+        assertNull(DisconnectMessages.expected(PacketHandleException(IllegalStateException())))
     }
 }

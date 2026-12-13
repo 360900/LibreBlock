@@ -98,4 +98,34 @@ class RenderingSessionTest {
         rendering.attachSession(session)
         assertNotSame(context.camera, camera)
     }
+
+    /** A world load failing at any step throws its own error, the undo of the half prepared session raises none (a skeletal manager or camera not created yet), the session, ticking until it is released, no longer reads the camera, and the next attach works. */
+    fun `a failing attach keeps its error and undoes the half prepared session`() {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val session = context.session!!
+        rendering.detachSession()
+        var total = 0
+        rendering.attachSession(session) { total++; false }
+        rendering.detachSession()
+        try {
+            assertTrue(total > 2)
+            for (failing in 1..total) {
+                val error = IllegalStateException("broken step $failing")
+                var steps = 0
+                val thrown = runCatching { rendering.attachSession(session) { if (++steps == failing) throw error; false } }.exceptionOrNull()
+                assertSame(thrown, error, "step $failing of $total: ${thrown?.stackTraceToString()}")
+                assertEquals(error.suppressed.map { it.toString() }, emptyList<String>(), "step $failing of $total")
+                assertNull(context.session)
+                assertNull(context.preparing)
+                assertNull(context.cameraOrNull)
+                assertNull(context.skeletalOrNull)
+                session.world.environment.camera()
+                assertTrue(rendering.runOnRenderThread {}, "the render loop stopped")
+            }
+        } finally {
+            if (context.session == null) rendering.attachSession(session)
+        }
+        assertSame(context.session, session)
+    }
 }

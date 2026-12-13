@@ -58,6 +58,7 @@ class SkyRenderer(
 ) : Renderer, PreDrawable {
     override val framebuffer: IntegratedFramebuffer? = null
     private val environment = session.world.environment
+    private val sessionCamera = environment.camera
     private val profile = context.environment.profiles.rendering.sky
     private val shader = context.system.shader.create(libreblock("sky/environment")) { SkyShader(it) }
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
@@ -80,7 +81,9 @@ class SkyRenderer(
     private lateinit var screen: Mesh
     private var meshes: List<Mesh> = emptyList()
 
+    /** The session ticks on until it is released, also after a failed attach: its environment reads its own camera again. */
     override fun unload() {
+        environment.camera = sessionCamera
         for (mesh in meshes) mesh.dispose()
         meshes = emptyList()
     }
@@ -92,7 +95,7 @@ class SkyRenderer(
     }
 
     override fun init(latch: AbstractLatch) {
-        environment.camera = { context.camera.view.view.eyePosition }
+        environment.camera = { context.cameraOrNull?.view?.view?.eyePosition }
         white = context.textures.whiteTexture.texture
         sun = texture(minecraft("environment/celestial/sun"), minecraft("environment/sun"))
         endSky = texture(minecraft("environment/end_sky"))

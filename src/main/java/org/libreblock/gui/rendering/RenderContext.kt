@@ -88,6 +88,7 @@ class RenderContext(
     val window = WindowFactory.factory?.create(this) ?: throw IllegalStateException("Expected a window factory, but none is set.")
     val system = RenderSystemFactory.factory?.create(this) ?: throw IllegalStateException("Expected a rendering api factory, but none is set.")
     lateinit var camera: Camera
+    val cameraOrNull: Camera? get() = if (this::camera.isInitialized) camera else null
 
     val input = InputManager(this)
     /** Survives disconnects and world changes (ui/spectator-menu statement 2). */
@@ -143,6 +144,7 @@ class RenderContext(
     }
 
     lateinit var skeletal: SkeletalManager
+    val skeletalOrNull: SkeletalManager? get() = if (this::skeletal.isInitialized) skeletal else null
 
     var renderStats: AbstractRenderStats = RenderStats()
         private set

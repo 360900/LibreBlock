@@ -33,9 +33,13 @@ data class BakedSkeletalModel(
         state = SkeletalModelStates.LOADED
     }
 
+    /** A model baked but never uploaded (its preparation stopped) drops its mesh data. */
     fun unload() {
-        if (state != SkeletalModelStates.LOADED) throw IllegalStateException("Can not unload model!")
-        mesh.unload()
+        when (state) {
+            SkeletalModelStates.LOADED -> mesh.unload()
+            SkeletalModelStates.PREPARING -> mesh.drop()
+            else -> throw IllegalStateException("Can not unload model!")
+        }
         state = SkeletalModelStates.UNLOADED
     }
 

@@ -103,14 +103,14 @@ object Log {
         return setLevel.ordinal < level.ordinal
     }
 
-    private fun formatMessage(message: Any?, vararg formatting: Any) = when (message) {
+    internal fun formatMessage(message: Any?, vararg formatting: Any) = when (message) {
         is ChatComponent -> message.copy()
         is TextFormattable -> ChatComponent.of(message.toText())
         is StacklessException -> TextComponent("StacklessException: " + message.message)
         is Throwable -> {
             val stringWriter = StringWriter()
             message.printStackTrace(PrintWriter(stringWriter))
-            ChatComponent.of(stringWriter.toString(), ignoreJson = true)
+            ChatComponent.of(stringWriter.toString().trimEnd(), ignoreJson = true)
         }
 
         is String -> when {

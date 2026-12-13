@@ -17,6 +17,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.protocol.ProtocolDefinition
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.EOFException
 import java.net.SocketTimeoutException
@@ -59,6 +60,14 @@ object DisconnectMessages {
             is EOFException, is ClosedChannelException -> context.translate("disconnect.endOfStream")
             else -> context.translate("disconnect.genericReason", "Internal Exception: $cause")
         }
+    }
+
+    /** The log text of a connection that ended without a fault of the client (a timeout, the end of the stream), null for any other [error]. */
+    fun expected(error: Throwable?): String? = when (cause(error)) {
+        is ReadTimeoutException -> "timed out, nothing received for ${ProtocolDefinition.SOCKET_TIMEOUT}"
+        is SocketTimeoutException, is TimeoutException -> "timed out"
+        is EOFException, is ClosedChannelException -> "the server closed the connection"
+        else -> null
     }
 
     /** Whether [error] is a packet handling error or an internal exception, which get a disconnection report. */

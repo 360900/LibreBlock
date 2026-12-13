@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.util.Cleanup
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
@@ -195,28 +196,33 @@ object RenderLoader {
         renderer[GUIRenderer]?.postInitPlay()
     }
 
+    /** Every step runs, also for a session whose preparation stopped half way; the first error is thrown, later ones are suppressed in it. */
     fun RenderContext.unloadPlay() {
-        renderer[GUIRenderer]?.unloadPlay()
-        renderer.unregisterPlay()
-        BlockEntityRenderSystem.unload(this)
+        val cleanup = Cleanup()
+        cleanup.step { renderer[GUIRenderer]?.unloadPlay() }
+        cleanup.step { renderer.unregisterPlay() }
+        cleanup.step { BlockEntityRenderSystem.unload(this) }
 
-        framebuffer.unloadWorld()
-        models.unload()
-        skeletal.unload()
-        light.unload()
-        mapDrawer?.unload()
+        cleanup.step { framebuffer.unloadWorld() }
+        cleanup.step { models.unload() }
+        cleanup.step { skeletalOrNull?.unload() }
+        cleanup.step { light.unload() }
+        cleanup.step { mapDrawer?.unload() }
         mapDrawer = null
-        mapAtlas.unload()
-        (session ?: preparing)?.world?.maps?.textures?.let {
-            it.freeAll()
-            it.backend = null
+        cleanup.step { mapAtlas.unload() }
+        cleanup.step {
+            (session ?: preparing)?.world?.maps?.textures?.let {
+                it.freeAll()
+                it.backend = null
+            }
         }
-        textures.static.unloadSession()
-        textures.atlases = null
+        cleanup.step { textures.static.unloadSession() }
+        cleanup.step { textures.atlases = null }
         // the context outlives its sessions: what still references the session would keep its whole world alive on the menus
         debugShortcuts = null
         this::camera.forceSet(unsafeNull())
         this::skeletal.forceSet(unsafeNull())
+        cleanup.finish()
     }
 
     private fun RenderContext.finish(latch: AbstractLatch) {

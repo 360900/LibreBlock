@@ -101,6 +101,7 @@ class SkeletalLoader(private val loader: ModelLoader) {
             baked.unload()
         }
         baked.clear()
+        registered.clear()
         loaded = false
     }
 

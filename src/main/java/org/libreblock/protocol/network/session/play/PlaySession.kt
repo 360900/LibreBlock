@@ -28,6 +28,7 @@ import org.libreblock.advancements.ClientAdvancements
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
+import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.server.ServerData
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandParseContext
@@ -203,7 +204,13 @@ class PlaySession(
         var errored = false
         this::error.observe(this) {
             if (it == null) return@observe
-            Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
+            val expected = DisconnectMessages.expected(it)
+            if (expected == null) {
+                Log.log(LogMessageType.GENERAL, LogLevels.FATAL) { it }
+            } else {
+                val address = (connection as? NetworkConnection)?.address?.let { address -> " to $address" } ?: ""
+                Log.log(LogMessageType.NETWORK, LogLevels.WARN) { "Connection$address lost: $expected" }
+            }
             if (errored) return@observe
             ERRORED_CONNECTIONS += this
             cleanupErrors()

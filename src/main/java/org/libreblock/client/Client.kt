@@ -68,6 +68,9 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.DNSUtil
 import org.libreblock.util.MonotonicClock
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.File
 import java.net.ConnectException
@@ -323,6 +326,7 @@ class Client(
             enterPlay(session)
         } catch (error: Throwable) {
             if (fatal(session, error)) return
+            Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { "Could not load the world: ${error.stackTraceToString().trimEnd()}" }
             setError(error)
             disconnect(session)
         }

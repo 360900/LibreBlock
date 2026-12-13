@@ -12,7 +12,10 @@
  */
 package org.libreblock.util.logging
 
+import io.netty.handler.timeout.ReadTimeoutException
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
@@ -27,5 +30,11 @@ internal class LogTest {
         Log.await()
         Thread.sleep(50)
         assertNull(part.color)
+    }
+
+    @Test
+    fun `an error without a stack trace is one line, without an empty one after it`() {
+        assertEquals(listOf("io.netty.handler.timeout.ReadTimeoutException"), Log.formatMessage(ReadTimeoutException.INSTANCE).message.lines())
+        assertTrue(Log.formatMessage(IllegalStateException("broken")).message.lines().none { it.isBlank() })
     }
 }

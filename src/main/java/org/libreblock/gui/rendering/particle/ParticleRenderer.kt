@@ -137,7 +137,7 @@ class ParticleRenderer(
         lastTick = System.nanoTime()
     }
 
-    override val camera: Vec3d? get() = context.camera.view.view.eyePosition
+    override val camera: Vec3d? get() = context.cameraOrNull?.view?.view?.eyePosition
 
     override fun add(particle: Particle) {
         if (!context.state.running || !enabled) return

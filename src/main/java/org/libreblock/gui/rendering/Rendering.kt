@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.modding.event.listener.EventListener
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -224,26 +225,30 @@ class Rendering(
                 context.joinTimings?.mark("attached")
             }
         } catch (error: Throwable) {
-            runOnRenderThread { undoAttach(session, baseShaders) }
-            if (error !is Cancelled) throw error
+            val cleanup = Cleanup(error.takeUnless { it is Cancelled })
+            cleanup.step { runOnRenderThread { undoAttach(session, baseShaders) } }
+            cleanup.finish()
         }
     }
 
+    /** Undoes what the preparation did before it stopped, whatever step that was; every step runs, the first error is thrown with the later ones suppressed. */
     private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>) {
-        session.events.removeParent(context.events)
-        audioPlayer?.detach(session)
-        ignoreAll { context.unloadPlay() }
-        removePlayListeners()
-        context.input.bindings.removeAllExcept(playBindings)
-        context.input.unloadPlay()
-        unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders())
+        val cleanup = Cleanup()
+        cleanup.step { session.events.removeParent(context.events) }
+        cleanup.step { audioPlayer?.detach(session) }
+        cleanup.step { context.unloadPlay() }
+        cleanup.step { removePlayListeners() }
+        cleanup.step { context.input.bindings.removeAllExcept(playBindings) }
+        cleanup.step { context.input.unloadPlay() }
+        cleanup.step { unloadShaders(context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()) }
         playShaders = emptySet()
         context.session = null
         context.preparing = null
         context.environment = environment
-        context.models.updateEnvironment()
-        session.onDetached()
-        ignoreAll { context.reloadFonts() }
+        cleanup.step { context.models.updateEnvironment() }
+        cleanup.step { session.onDetached() }
+        cleanup.step { context.reloadFonts() }
+        cleanup.finish()
     }
 
     private class Cancelled : Exception(null, null, false, false)
