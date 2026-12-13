@@ -153,6 +153,28 @@ class ServerPackDownloadTest {
         assertEquals(listOf("download_failed", "download_failed"), log.map { it["error"] })
     }
 
+    @Test
+    fun `toast shows each change and hides after a successful batch`() {
+        val shown = mutableListOf<Pair<ToastText, ToastText?>>()
+        var hidden = 0
+        val data = ByteArray(ServerPackDownload.BUFFER * 2)
+        val downloader = ServerPackDownloader(root, { emptyMap() }, { ToastProgress({ title, message -> shown += title to message }) { hidden++ } }) { _, _ -> Pair(ByteArrayInputStream(data), data.size.toLong()) }
+        downloader.downloadBatch(listOf(DownloadRequest(id, url, null)))
+        val title = ToastText("download.pack.title", listOf(1, 1))
+        assertEquals(listOf(title to null) + listOf(0L, 50L, 100L).map { title to ToastText("download.pack.progress.percent", listOf(it)) }, shown)
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun `toast keeps the failure title without a message`() {
+        val shown = mutableListOf<Pair<ToastText, ToastText?>>()
+        var hidden = 0
+        val downloader = ServerPackDownloader(root, { emptyMap() }, { ToastProgress({ title, message -> shown += title to message }) { hidden++ } }) { _, _ -> throw DownloadFailedException("no") }
+        downloader.downloadBatch(listOf(DownloadRequest(id, url, null)))
+        assertEquals(ToastText("download.pack.failed", listOf(1, 1)) to null, shown.last())
+        assertEquals(0, hidden)
+    }
+
     private fun file(folder: String, time: Long): Path {
         val file = Files.createDirectories(root / folder) / "f$time"
         Files.writeString(file, "")

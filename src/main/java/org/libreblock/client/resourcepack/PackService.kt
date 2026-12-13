@@ -85,6 +85,9 @@ object PackService {
     var ui: ServerPackUi = NOOP_UI
     var progress: () -> DownloadProgress = { LogProgress }
 
+    /** Shows a system toast of a title key and an optional message key (data/resource-packs rules 40 to 42) */
+    var toast: (String, String?) -> Unit = ::logToast
+
     /** Leaves any world and opens the title screen (failed recovery) */
     var abort: () -> Unit = {}
 
@@ -113,9 +116,7 @@ object PackService {
 
         override fun abort() = this@PackService.abort()
 
-        override fun toast(title: String, message: String?) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { listOfNotNull(title, message).joinToString(": ") }
-        }
+        override fun toast(title: String, message: String?) = this@PackService.toast(title, message)
     })
 
     val manager: ServerPackManager = ServerPackManager(ServerPackDownloader(downloads, { headers() }, { progress() }), ServerPackReloads(server) { reloads.reload() }) { task -> run(task) }
@@ -206,9 +207,11 @@ object PackService {
         SystemUtil.api?.openFile(folder.toAbsolutePath().normalize().toFile())
     }
 
-    private object LogProgress : DownloadProgress {
+    object LogProgress : DownloadProgress {
         override fun title(key: String, vararg args: Any) {
             Log.log(LogMessageType.ASSETS, LogLevels.INFO) { "$key ${args.joinToString()}" }
         }
     }
+
+    fun logToast(title: String, message: String?) = Log.log(LogMessageType.ASSETS, LogLevels.WARN) { listOfNotNull(title, message).joinToString(": ") }
 }

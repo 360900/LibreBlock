@@ -75,7 +75,9 @@ class LightmapBuffer(private val system: RenderSystem) {
         upload = false
     }
 
+    /** Nothing to bind once the world left and unloaded the buffer, e.g. when a pack reload after leaving a server reloads every shader; [init] makes a new one */
     fun use(shader: LightShader, name: String) {
+        if (buffer.state == GpuBufferStates.UNLOADED) return
         buffer.use(shader, name)
     }
 

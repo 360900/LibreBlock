@@ -50,6 +50,26 @@ interface DownloadProgress {
     fun hide() = Unit
 }
 
+/** A translation key with its arguments */
+data class ToastText(val key: String, val args: List<Any>)
+
+/** The progress toast of one batch (data/resource-packs rule 76): [show] gets the title and message whenever one of them changes, [hide] removes the toast */
+class ToastProgress(private val show: (ToastText, ToastText?) -> Unit, private val hide: () -> Unit) : DownloadProgress {
+    private var title: ToastText? = null
+    private var message: ToastText? = null
+
+    override fun title(key: String, vararg args: Any) = update(ToastText(key, args.toList()), message)
+    override fun message(key: String?, vararg args: Any) = update(title, key?.let { ToastText(it, args.toList()) })
+    override fun hide() = hide.invoke()
+
+    private fun update(title: ToastText?, message: ToastText?) {
+        if (title == this.title && message == this.message) return
+        this.title = title
+        this.message = message
+        show(title ?: return, message)
+    }
+}
+
 class DownloadFailedException(message: String) : IOException(message)
 
 object ServerPackDownload {

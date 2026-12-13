@@ -16,6 +16,8 @@ package org.libreblock.client.resourcepack
 import org.libreblock.assets.pack.server.PackPrompt
 import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
+import org.libreblock.assets.pack.server.ToastProgress
+import org.libreblock.assets.pack.server.ToastText
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
 import org.libreblock.client.server.ServerData.ResourcePackPolicy
@@ -29,6 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import java.util.concurrent.atomic.AtomicBoolean
@@ -47,6 +50,8 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             client.leavePlay()
         }
         PackService.overlay = ::overlay
+        PackService.progress = { ToastProgress({ title, message -> toast(title, message, ToastsElement.Kinds.PACK_DOWNLOAD) }) { gui { it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD) } } }
+        PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }) }
     }
 
     fun uninstall() {
@@ -55,7 +60,15 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             PackService.ui = PackService.NOOP_UI
             PackService.abort = {}
             PackService.overlay = { {} }
+            PackService.progress = { PackService.LogProgress }
+            PackService.toast = PackService::logToast
         }
+    }
+
+    private fun gui(action: (GUIRenderer) -> Unit) = client.rendering.runOnRenderThread { client.context.renderer[GUIRenderer]?.let(action) }
+
+    private fun toast(title: ToastText, message: ToastText?, kind: ToastsElement.Kinds? = null) = gui {
+        it.systemToast(PackTexts.text(title.key, *title.args.toTypedArray()), message?.let { message -> PackTexts.text(message.key, *message.args.toTypedArray()) }, kind)
     }
 
     private fun onReload() {

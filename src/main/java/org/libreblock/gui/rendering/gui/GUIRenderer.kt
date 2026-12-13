@@ -267,9 +267,14 @@ class GUIRenderer(
     }
 
     /** A system toast (spec ui/screens statement 70); outside a play session, where there is no HUD, a toast layer of its own shows it. */
-    fun systemToast(title: ChatComponent, message: ChatComponent?) {
+    fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null) {
         val toasts = hud?.get(ToastsElement)?.layout ?: (menuToasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }).layout
-        toasts.add(toasts.SystemToast(null, title, message))
+        toasts.add(toasts.SystemToast(kind, title, message))
+    }
+
+    fun dismissToast(kind: ToastsElement.Kinds) {
+        hud?.get(ToastsElement)?.layout?.dismiss(kind)
+        menuToasts?.layout?.dismiss(kind)
     }
 
     /** The loading-level screen is open: the HUD block, camera overlays included, is not drawn (ui/hud statement 2). */
