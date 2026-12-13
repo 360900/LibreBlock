@@ -85,7 +85,7 @@ class VillagerRenderer(renderer: EntitiesRenderer, entity: Villager) : LivingMod
         worn.submit(base, pose, state.baby, state.walkPosition)
         crossed.submit(entity, base, pose)
         if (state.invisible) return
-        for (overlay in VillagerOverlays.overlays("villager", entity.villagerData, state.baby)) {
+        for (overlay in VillagerOverlays.overlays("villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {
             val textured = OVERLAYS[overlay] ?: continue
             submit(textured.name, textured.mesh, pose, base)
         }
@@ -144,7 +144,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         if (state.invisible) return
-        for (overlay in VillagerOverlays.overlays("zombie_villager", entity.villagerData, state.baby)) {
+        for (overlay in VillagerOverlays.overlays("zombie_villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {
             val textured = OVERLAYS[overlay] ?: continue
             submit(textured.name, textured.mesh, pose, base)
         }

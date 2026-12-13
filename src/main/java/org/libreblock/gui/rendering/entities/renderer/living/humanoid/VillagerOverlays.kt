@@ -13,11 +13,17 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
+import org.libreblock.assets.AssetsManager
 import org.libreblock.data.entities.entities.npc.villager.data.VillagerData
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
+import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
+import org.libreblock.gui.rendering.textures.atlas.VillagerHat
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /** Behavior 50: the villager profession layer (type, profession and level overlays). */
 object VillagerOverlays {
@@ -33,8 +39,27 @@ object VillagerOverlays {
     /** One overlay texture below textures/entity and whether it uses the no-hat model. */
     data class Overlay(val texture: String, val noHat: Boolean = false)
 
-    /** The texture metadata hat of an adult type or profession texture; the metadata is not read, so every texture is hat none. */
+    /** A hat source that knows no metadata: every texture is hat none. */
     val UNKNOWN_HAT: (String) -> Hat = { Hat.NONE }
+
+    private val hats = Collections.synchronizedMap(WeakHashMap<AssetsManager, (String) -> Hat>())
+
+    /** The metadata hat of a texture below textures/entity in [assets]; none when the texture has no readable villager section. */
+    fun hat(assets: AssetsManager, texture: String): Hat {
+        val bytes = assets.getOrNull(ResourceLocation(Namespaces.MINECRAFT, "textures/entity/$texture.png.mcmeta"))?.use { it.readAllBytes() } ?: return Hat.NONE
+        val hat = runCatching { TextureMetadataParser.parseVillagerSection(bytes).hat }.getOrNull() ?: return Hat.NONE
+        return when (hat) {
+            VillagerHat.NONE -> Hat.NONE
+            VillagerHat.PARTIAL -> Hat.PARTIAL
+            VillagerHat.FULL -> Hat.FULL
+        }
+    }
+
+    /** The cached hat source of [assets] (behavior 50: hats come from the adult type and profession texture metadata). */
+    fun hats(assets: AssetsManager): (String) -> Hat = hats.getOrPut(assets) {
+        val cache = ConcurrentHashMap<String, Hat>()
+        return@getOrPut { texture -> cache.getOrPut(texture) { hat(assets, texture) } }
+    }
 
     private fun ResourceLocation?.known(names: List<String>) = this?.takeIf { it.namespace == Namespaces.MINECRAFT && it.path in names }?.path
 
@@ -57,7 +82,7 @@ object VillagerOverlays {
         return overlays
     }
 
-    fun overlays(prefix: String, data: VillagerData?, baby: Boolean) = overlays(prefix, data?.type, data?.profession?.identifier, data?.level ?: 1, baby)
+    fun overlays(prefix: String, data: VillagerData?, baby: Boolean, hat: (String) -> Hat = UNKNOWN_HAT) = overlays(prefix, data?.type, data?.profession?.identifier, data?.level ?: 1, baby, hat)
 
     /** The registered overlay models of one villager-like body (adult, baby and their no-hat forms). */
     class Layer(val prefix: String, key: String, adult: BlockEntityModel, baby: BlockEntityModel) {
