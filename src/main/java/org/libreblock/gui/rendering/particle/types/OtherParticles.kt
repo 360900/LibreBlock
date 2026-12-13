@@ -257,6 +257,10 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
     /** rendering/entity-light-shadows A13.1: the light extracted once, with partial tick 1, when the animation starts. */
     val light = EntityLight.light(item, 1.0f, session.world::getLight)
 
+    /** other/gaps-14 Edge case 9: the name tag the item shows when the animation starts, with its discrete flag. */
+    val name = item.renderer?.name?.takeIf { it.isVisible() }?.text
+    val discrete = item.renderer?.name?.discrete ?: item.isSneaking
+
     init {
         updateTarget()
         saveTarget()

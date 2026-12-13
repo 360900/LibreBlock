@@ -65,6 +65,8 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
 
     val score = EntityScoreFeature(this).register()
 
+    override val nameTagEars get() = (model?.mask ?: 0) and PlayerModelMeshBuilder.EARS_BIT != 0
+
     init {
         entity.additional::properties.observe(this) { lookup = null }
     }

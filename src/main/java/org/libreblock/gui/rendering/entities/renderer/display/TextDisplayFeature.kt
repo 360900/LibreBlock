@@ -22,7 +22,9 @@ import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
@@ -52,9 +54,20 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     /** The camera-relative text pose; nothing is drawn while null. */
     var transform: MMat4f? = null
 
-    override val layer get() = EntityLayer.Translucent
-
     private val seeThrough get() = key?.let { it.flags and DisplayRenderLogic.SEE_THROUGH != 0 } == true
+
+    /** other/gaps-14 statements 8.3 and 11: see-through text joins every other see-through world text, farthest first; other text follows the name tags. */
+    override val layer get() = if (seeThrough) EntityLayer.SeeThrough else EntityLayer.Translucent
+    override val priority get() = if (seeThrough) EntityLayer.SeeThrough.KEY else BillboardTextFeature.PRIORITY + 1
+    override val sort get() = if (seeThrough) EntityLayer.SeeThrough.KEY else super.sort
+    override val distance2: Double
+        get() {
+            val transform = transform?.takeIf { seeThrough } ?: return super.distance2
+            val camera = renderer.renderer.context.camera
+            val eye = camera.view.view.eyePosition
+            val offset = camera.offset.offset
+            return NameTagLogic.origin2(transform.unsafe, 0.0f, 0.0f, 0.0f, Vec3f((eye.x - offset.x).toFloat(), (eye.y - offset.y).toFloat(), (eye.z - offset.z).toFloat()))
+        }
 
     fun set(text: ChatComponent?, lineWidth: Int, flags: Int, background: Int, alpha: Int) {
         val key = Key(text ?: EmptyComponent, lineWidth, flags, background, alpha)
@@ -111,6 +124,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         shader.use()
         shader.matrix = matrix.unsafe
         shader.tint = renderer.lightColor
+        shader.fogged = 0
         super.draw(mesh)
     }
 

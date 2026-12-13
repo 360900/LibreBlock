@@ -97,11 +97,12 @@ object GuiPortrait {
         return Vec3f(sign * x / length, sign * y / length, sign * z / length)
     }
 
-    /** Draws [quads] under [matrix] at [offset], clipped to the rectangle ([x0], [y0]) to ([x1], [y1]) in GUI pixels. */
+    /** Draws [quads] under [matrix] at [offset], clipped to the rectangle ([x0], [y0]) to ([x1], [y1]) in GUI pixels; see-through text last, in order (other/gaps-14 statement 20.4). */
     fun draw(quads: List<EntityPortrait.Quad>, matrix: Mat4f, x0: Int, y0: Int, x1: Int, y1: Int, offset: Vec2f, scale: Float, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val projected = ArrayList<Projected>(quads.size)
+        val seeThrough = ArrayList<Projected>()
         for (quad in quads) {
-            val normal = normal(matrix, quad) ?: continue
+            val normal = if (quad.text != null) null else normal(matrix, quad) ?: continue
             val positions = FloatArray(8)
             var depth = 0.0f
             for (vertex in 0 until 4) {
@@ -110,11 +111,17 @@ object GuiPortrait {
                 positions[vertex * 2 + 1] = offset.y + point.y * scale
                 depth += point.z / 4.0f
             }
-            projected += Projected(positions, depth, quad, diffuse(normal))
+            val entry = Projected(positions, depth, quad, normal?.let { diffuse(it) } ?: 1.0f)
+            if (quad.text?.seeThrough == true) seeThrough += entry else projected += entry
         }
         projected.sortBy { it.depth }
+        projected += seeThrough
         val bounds = floatArrayOf(offset.x + x0 * scale, offset.y + y0 * scale, offset.x + x1 * scale, offset.y + y1 * scale)
         for (entry in projected) {
+            if (entry.quad.text != null) {
+                ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, entry.quad.texture, tint(entry.quad.color), options) }
+                continue
+            }
             val glint = options.glint(entry.quad.glint)
             if (entry.quad.pass) {
                 ItemStackDrawer.clip(entry.positions, entry.quad.uv, bounds) { positions, uv -> consumer.addQuad(positions, uv, pass(entry.quad.texture), WHITE, glint) }

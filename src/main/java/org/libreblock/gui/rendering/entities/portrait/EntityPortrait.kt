@@ -15,17 +15,21 @@ package org.libreblock.gui.rendering.entities.portrait
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityFlames
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityModels
@@ -38,6 +42,8 @@ import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelM
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
@@ -46,12 +52,13 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.PI
 
 /**
  * A GUI entity portrait (inventory/containers, follow rule): a private renderer of [entity] extracts the live state each frame in the entity's
- * own space at full light (rendering/entity-light-shadows A13.2), without shadow, outline or name, and hands over its models, items and flame as quads.
+ * own space at full light (rendering/entity-light-shadows A13.2), without shadow or outline, and hands over its models, items and flame as quads.
  */
 class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity) {
     private val renderer = entities.renderers.create(entity)
@@ -63,9 +70,13 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
      * A quad in the entity's own space (blocks, y up, origin at the feet); [normal] is set for single-sided lighting. A [pass] quad is the separate glint pass
      * of [glint] over the quad drawn before it at the same place, masked by its [texture].
      */
-    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false)
+    class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val glint: Int = 0, val normal: Vec3f? = null, val overlay: Int = OverlayTexture.NO_OVERLAY, val pass: Boolean = false, val text: Text? = null)
 
-    fun quads(pose: Pose): List<Quad> {
+    /** A name tag quad, unshaded; a [seeThrough] quad is drawn after every other quad, in order (other/gaps-14 statement 20.4). */
+    enum class Text(val seeThrough: Boolean) { DEPTH_TESTED(false), SEE_THROUGH(true) }
+
+    /** The quads of [pose]; with the follow rule's mouse [tilt] (degrees about X) the world entity's name tag and score line come with them (other/gaps-14 statement 20). */
+    fun quads(pose: Pose, tilt: Float? = null): List<Quad> {
         val renderer = renderer ?: return emptyList()
         renderer.portrait = pose
         renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
@@ -77,7 +88,74 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
             is ItemFeature -> item(renderer, feature, quads)
         }
         if (EntityLight.flame(entity)) flame(renderer, quads)
+        if (tilt != null) tags(renderer, tilt, quads)
         return quads
+    }
+
+    /** Statement 20: the texts the world entity shows, the local player's only while it is not the camera entity; score line first (statement 10). */
+    private fun tags(renderer: EntityRenderer<*>, tilt: Float, quads: MutableList<Quad>) {
+        if (entity === entities.session.camera.entity) return
+        val name = entity.renderer?.name?.takeIf { it.isVisible() && it.text != null } ?: return
+        val discrete = name.discrete
+        val seeThrough = ArrayList<Quad>()
+        name.below?.takeIf { it.isVisible() && it.text != null }?.let { tag(renderer, it, tilt, discrete, quads, seeThrough) }
+        tag(renderer, name, tilt, discrete, quads, seeThrough)
+        quads += seeThrough
+    }
+
+    /**
+     * Statements 20.1 to 20.3: full bright and unfogged; pass 1 (or the discrete pass) depth tested with the model, pass 2 after it. The text is turned by the inverse
+     * of [tilt] and a half turn about Y, so it faces the screen upright while its position follows the tilted model.
+     */
+    private fun tag(renderer: EntityRenderer<*>, feature: BillboardTextFeature, tilt: Float, discrete: Boolean, quads: MutableList<Quad>, seeThrough: MutableList<Quad>) {
+        val text = feature.text ?: return
+        val chat = entities.session.profiles.gui.chat
+        val opacity = NameTagLogic.opacity(chat.backgroundForChatOnly, chat.textBackgroundOpacity)
+        val render = renderer.renderOffset
+        val y = render.y + NameTagLogic.height(entity.dimensions.y, feature.offset)
+        val penY = NameTagLogic.penY(renderer.nameTagEars || entity.renderer?.nameTagEars == true)
+        fun pass(alpha: Int, background: Int, kind: Text, target: MutableList<Quad>) {
+            val collector = TextCollector(entities.context.textures.whiteTexture.texture)
+            val width = BillboardTextFeature.render(entities.context.font, text, alpha, background, collector)
+            val matrix = MMat4f().apply {
+                translateAssign(Vec3f(render.x, y, render.z))
+                with(GuiPortrait) { rotateX(-tilt); rotateY(180.0f) }
+                scaleAssign(Vec3f(NameTagLogic.SCALE, -NameTagLogic.SCALE, NameTagLogic.SCALE))
+                translateAssign(Vec3f(NameTagLogic.penX(width), penY, 0.0f))
+            }.unsafe
+            collector.emit(matrix, kind, target)
+        }
+        if (discrete) return pass(NameTagLogic.textAlpha(opacity), NameTagLogic.background(opacity), Text.DEPTH_TESTED, quads)
+        pass(0xFF, 0, Text.DEPTH_TESTED, quads)
+        pass(NameTagLogic.textAlpha(opacity), NameTagLogic.background(opacity), Text.SEE_THROUGH, seeThrough)
+    }
+
+    /** Collects text quads in text units, the background with the [white] texture. */
+    private class TextCollector(val white: ShaderTexture) : CharVertexConsumer {
+        private class Raw(val points: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int)
+
+        private val raw = ArrayList<Raw>()
+
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
+            raw += Raw(floatArrayOf(start.x, start.y, start.x, end.y, end.x, end.y, end.x, start.y), PackedUVArray(), white, tint.argb)
+        }
+
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            val uv = PackedUVArray()
+            uv[0] = PackedUV(uvStart.x, uvStart.y); uv[1] = PackedUV(uvStart.x, uvEnd.y); uv[2] = PackedUV(uvEnd.x, uvEnd.y); uv[3] = PackedUV(uvEnd.x, uvStart.y)
+            raw += Raw(floatArrayOf(start.x + topShift, start.y, start.x + bottomShift, end.y, end.x + bottomShift, end.y, end.x + topShift, start.y), uv, texture, tint.argb)
+        }
+
+        fun emit(matrix: Mat4f, kind: Text, target: MutableList<Quad>) {
+            for (quad in raw) {
+                val positions = FloatArray(12)
+                for (vertex in 0 until 4) {
+                    val point = CodeModelEmitter.transform(matrix, quad.points[vertex * 2], quad.points[vertex * 2 + 1], 0.0f)
+                    positions[vertex * 3] = point.x; positions[vertex * 3 + 1] = point.y; positions[vertex * 3 + 2] = point.z
+                }
+                target += Quad(positions, quad.uv, quad.texture, quad.color, text = kind)
+            }
+        }
     }
 
     /**

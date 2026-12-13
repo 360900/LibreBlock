@@ -295,7 +295,7 @@ abstract class ContainerScreen<C : Container>(
         val height = entity.dimensions.y / divisor
         val (body, head, pitch) = ContainerFormulas.follow(left + x0, top + y0, left + x1, top + y1, scale, offset, height, entity.eyeHeight / divisor, mouseX, mouseY)
         val matrix = GuiPortrait.follow(left + x0, top + y0, left + x1, top + y1, scale, height / 2.0f + offset, -pitch)
-        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(body, head, pitch)), matrix, x0, y0, x1, y1)
+        drawPortrait(canvas, portrait.quads(EntityPortrait.Pose(body, head, pitch), -pitch), matrix, x0, y0, x1, y1)
     }
 
     /** The mount of a mount screen inside (26, 18) to (78, 70) at scale 17 with a vertical follow offset of 0.25 (Mount screens). */

@@ -35,4 +35,7 @@ class BillboardTextShader(
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
 
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
+
+    /** Whether the world fog applies (rendering/text 34: the normal display mode is fogged, the see-through mode is not). */
+    var fogged by uniform("uFogged", 0, NativeShader::setUInt)
 }

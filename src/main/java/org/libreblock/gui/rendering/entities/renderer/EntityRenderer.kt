@@ -72,6 +72,15 @@ abstract class EntityRenderer<E : Entity>(
     /** A renderer gate on the name tag, checked every frame, such as the bite progress of evoker fangs (other/gaps-13 4.6). */
     open val showsName: Boolean get() = true
 
+    /** A player showing the extra ears starts its name tag and score line at pen y minus 10 (other/gaps-14 statement 16). */
+    open val nameTagEars: Boolean get() = false
+
+    /** The offset of each copy the entity is drawn as, one name tag per copy (other/gaps-14 Edge case 7). */
+    open val copyOffsets: Array<Vec3f> get() = SINGLE
+
+    /** The squared camera distance of the name tag and score line gates: from a block entity's display to its own gate position (other/gaps-14 statement 19.2). */
+    val nameDistance2: Double get() = display?.position?.let { Vec3dUtil.distance2(it, renderer.context.camera.view.view.eyePosition) } ?: distance2
+
     /** The renderer's render offset, added to the render position (rendering/entity-models, rendering/entity-flames 11). */
     open val renderOffset: Vec3f get() = Vec3f.EMPTY
 
@@ -197,3 +206,5 @@ abstract class EntityRenderer<E : Entity>(
         features.updateVisibility(level)
     }
 }
+
+private val SINGLE = arrayOf(Vec3f.EMPTY)

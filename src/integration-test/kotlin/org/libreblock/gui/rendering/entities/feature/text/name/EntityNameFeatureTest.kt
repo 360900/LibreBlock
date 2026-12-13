@@ -20,6 +20,9 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
@@ -40,6 +43,10 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.feature.text.BillbaordTextTestUtil.assertEmpty
 import org.libreblock.gui.rendering.entities.feature.text.BillbaordTextTestUtil.assertText
+import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertSame
@@ -412,12 +419,20 @@ class EntityNameFeatureTest {
         renderer.entity.data[Entity.FLAGS_DATA] = 0x02
     }
 
+    fun `player name below the default name tag distance`() {
+        val name = create(RemotePlayerEntity)
+        name.distance(63.9)
+        name.updateName()
+        name.assertText()
+        assertTrue(name.isInRenderDistance())
+    }
+
     fun `player name at the default name tag distance`() {
         val name = create(RemotePlayerEntity)
         name.distance(64.0)
         name.updateName()
-        name.assertText()
-        assertTrue(name.isInRenderDistance())
+        name.assertEmpty()
+        assertFalse(name.isInRenderDistance())
     }
 
     fun `player name beyond the default name tag distance`() {
@@ -465,6 +480,135 @@ class EntityNameFeatureTest {
         name.distance(65.0)
         name.updateName()
         name.assertEmpty()
+    }
+
+    private fun EntityNameFeature.assertSeeThrough() {
+        assertFalse(discrete)
+        assertSame(solid.layer, EntityLayer.Opaque)
+        assertSame(faded.layer, EntityLayer.SeeThrough)
+    }
+
+    private fun EntityNameFeature.assertDiscrete() {
+        assertTrue(discrete)
+        assertSame(faded.layer, EntityLayer.Translucent)
+    }
+
+    fun `remote player with the sneak flag draws the depth-tested look`() {
+        val name = create(RemotePlayerEntity)
+        name.sneaking()
+        name.distance(20.0)
+        name.updateName()
+        name.assertText()
+        name.assertDiscrete()
+    }
+
+    fun `remote player in the crouch pose without the sneak flag draws the see-through look`() {
+        val name = create(RemotePlayerEntity)
+        name.renderer.entity.data[Entity.POSE_DATA] = Poses.SNEAKING
+        name.updateName()
+        name.assertText()
+        name.assertSeeThrough()
+    }
+
+    fun `remote player with the sneak flag at 40 blocks shows no name`() {
+        val name = create(RemotePlayerEntity)
+        name.sneaking()
+        name.distance(40.0)
+        name.updateName()
+        name.assertEmpty()
+    }
+
+    fun `zombie with a visible custom name draws the see-through look`() {
+        val name = create(Zombie)
+        name.customName("Bob")
+        name.isNameVisible(true)
+        name.updateName()
+        name.assertText()
+        name.assertSeeThrough()
+    }
+
+    fun `invisible armor stand with a visible custom name draws the see-through look`() {
+        val name = create(ArmorStand)
+        name.customName("Stand")
+        name.isNameVisible(true)
+        name.isInvisible(true)
+        name.updateName()
+        name.assertText()
+        name.assertSeeThrough()
+    }
+
+    fun `spectator sees an invisible remote player in the see-through look`() {
+        val name = create(RemotePlayerEntity)
+        name.isInvisible(true)
+        val session = name.renderer.renderer.session
+        session.player.additional.gamemode = Gamemodes.SPECTATOR
+        session.camera.entity = session.player
+        name.updateName()
+        name.assertText()
+        name.assertSeeThrough()
+    }
+
+    fun `armor stand with the sneak flag has no 32-block gate`() {
+        val name = create(ArmorStand)
+        name.customName("Stand")
+        name.isNameVisible(true)
+        name.sneaking()
+        name.distance(40.0)
+        name.updateName()
+        name.assertText()
+        name.assertDiscrete()
+    }
+
+    fun `text display with the sneak flag has no 32-block gate`() {
+        val name = create(TextDisplayEntity)
+        name.customName("Sign")
+        name.isNameVisible(true)
+        name.sneaking()
+        name.distance(40.0)
+        name.updateName()
+        name.assertText()
+        name.assertDiscrete()
+    }
+
+    fun `text display without the sneak flag draws the see-through look`() {
+        val name = create(TextDisplayEntity)
+        name.customName("Sign")
+        name.isNameVisible(true)
+        name.updateName()
+        name.assertText()
+        name.assertSeeThrough()
+    }
+
+    fun `display entity without a render state shows no name`() {
+        val renderer = create().create(TextDisplayEntity)
+        renderer.entity.data[Entity.CUSTOM_NAME_DATA] = ChatComponent.of("Sign")
+        renderer.entity.data[Entity.CUSTOM_NAME_VISIBLE_DATA] = true
+        renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+        assertFalse(renderer.showsName)
+        assertFalse(renderer.name.isVisible())
+    }
+
+    fun `captured name keeps its text and discrete flag`() {
+        val name = create(Boat)
+        name.capture(TextComponent("Flying"), true)
+        name.customName("Other")
+        name.isNameVisible(true)
+        name.renderer.entity.data[Entity.FLAGS_DATA] = 0x00
+        assertEquals(name.text?.message, "Flying")
+        name.assertDiscrete()
+    }
+
+    fun `spawner display gates from its own position`() {
+        val name = create(Zombie)
+        name.customName("Bob")
+        name.isNameVisible(true)
+        name.distance(1.0)
+        name.renderer.display = EntityDisplay().apply { position = Vec3d(1.0E6, 0.0, 0.0) }
+        name.updateName()
+        name.assertEmpty()
+        name.renderer.display = null
+        name.updateName()
+        name.assertText()
     }
 
     // TODO: item frame

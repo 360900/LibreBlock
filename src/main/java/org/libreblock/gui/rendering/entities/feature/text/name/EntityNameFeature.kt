@@ -31,20 +31,29 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(renderer, null) {
     private var delta = Duration.ZERO
+    private var captured = false
 
     init {
         renderer.entity::customName.observe(this) { delta = Duration.ZERO }
     }
 
+    /** other/gaps-14 Edge case 9: keeps [text] and the [discrete] flag captured when an item pickup animation starts. */
+    fun capture(text: ChatComponent?, discrete: Boolean) {
+        captured = true
+        this.text = text
+        capturedDiscrete = discrete
+    }
+
     override fun update(delta: Duration) {
         this.delta += delta
-        if (this.delta >= UPDATE_INTERVAL) {
+        if (this.delta >= UPDATE_INTERVAL && !captured) {
             updateName()
             this.delta = Duration.ZERO
         }
@@ -112,7 +121,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
 
         val entity = renderer.entity
 
-        if (!isInRenderDistance() || entity is LivingEntity && entity.isSneaking && renderer.distance2 >= DISCRETE_DISTANCE * DISCRETE_DISTANCE) return null
+        if (!isInRenderDistance() || !NameTagLogic.discreteGate(entity is LivingEntity, entity is ArmorStand, discrete, renderer.nameDistance2)) return null
 
         val invisible = isInvisible()
 
@@ -152,10 +161,10 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         }
     }
 
-    /** rendering/entity-models 7: the name tag distance attribute of a living entity, 64 blocks for any other. */
+    /** rendering/entity-models 7: below the name tag distance attribute of a living entity, 64 blocks for any other. */
     override fun isInRenderDistance(): Boolean {
         val distance = renderer.entity.nullCast<LivingEntity>()?.attributes?.get(MinecraftAttributes.NAME_TAG_DISTANCE) ?: DISTANCE
-        return renderer.distance2 <= distance * distance
+        return NameTagLogic.within(renderer.nameDistance2, distance)
     }
 
     private fun isTargeted(): Boolean {
@@ -170,7 +179,6 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
 
     companion object {
         const val DISTANCE = 64.0
-        const val DISCRETE_DISTANCE = 32
         val UPDATE_INTERVAL = 200.milliseconds
     }
 }

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import kotlin.time.Duration.Companion.milliseconds
@@ -27,6 +28,10 @@ class EntityDisplay {
     /** The block entity's own light, used instead of the entity light by the flame (rendering/entity-flames 16.3.4). */
     @Volatile
     var light: LightLevel? = null
+
+    /** The entity's own position, which the name tag distance gates measure from (other/gaps-14 statement 19.2). */
+    @Volatile
+    var position: Vec3d? = null
 
     @Volatile
     private var last: ValueTimeMark? = null

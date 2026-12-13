@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.visibility
 
+import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -37,12 +38,22 @@ interface EntityLayer : RenderLayer {
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
 
+    /** other/gaps-14 statements 7 and 11: every see-through world text, after all world geometry, clouds, weather and the world border; colour only, farthest first. */
+    object SeeThrough : EntityLayer {
+        override val settings = TranslucentLayer.settings.copy(faceCulling = false, depthMask = false, depth = DepthFunctions.ALWAYS)
+        override val priority: Int get() = 3500
+        override val sort get() = EntitySortOrders.FURTHEST_FIRST
+
+        /** The priority and sort key every drawable of this layer shares, so the distance alone orders them. */
+        const val KEY = 0
+    }
+
     enum class EntitySortOrders(val sign: Int) {
         NEAREST_FIRST(+1),
         FURTHEST_FIRST(-1),
     }
 
     companion object {
-        val LAYERS by lazy { arrayOf(Opaque, Shadow, Translucent) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
+        val LAYERS by lazy { arrayOf(Opaque, Shadow, Translucent, SeeThrough) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
     }
 }

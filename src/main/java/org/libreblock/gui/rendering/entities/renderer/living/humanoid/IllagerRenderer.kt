@@ -137,6 +137,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
     private val illusionPrev = Array(4) { Vec3f.EMPTY }
     private val illusionCurr = Array(4) { Vec3f.EMPTY }
     private var illusionTicks = 0
+    private var copies: Array<Vec3f>? = null
     private var lastAge = -1
     private val random = Random()
     private val worn = WornHead.Layer(this)
@@ -162,6 +163,9 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
             }
         }
     }
+
+    /** other/gaps-14 Edge case 7: a name tag for each copy of an invisible illusioner. */
+    override val copyOffsets get() = copies ?: super.copyOffsets
 
     private fun armPose(): IllagerAnimation.Pose = when (entity) {
         is Pillager -> when {
@@ -204,17 +208,21 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
         worn.submit(base, pose, state.baby, state.walkPosition)
         if (drawsHeld()) held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) } else held.hide()
         if (entity is Illusioner) {
+            copies = null
             if (!state.invisible) {
                 submit(model.name, model.mesh, pose, base, translucent = false)
             } else {
+                val copies = Array(4) { Vec3f.EMPTY }
                 val k = if (illusionTicks == 0) 0.0f else ((illusionTicks - state.partial) / 3.0f).coerceAtLeast(0.0f).pow(0.25f)
                 for (i in 0 until 4) {
                     val ox = lerp(k, illusionCurr[i].x, illusionPrev[i].x) + cos(i + state.age * 0.5f) * 0.025f
                     val oy = lerp(k, illusionCurr[i].y, illusionPrev[i].y) + cos(i + state.age * 0.75f) * 0.0125f
                     val oz = lerp(k, illusionCurr[i].z, illusionPrev[i].z) + cos(i + state.age * 0.7f) * 0.025f
-                    val copy = MMat4f(base).apply { translateAssign(Vec3f(ox, oy, oz)) }
+                    copies[i] = Vec3f(ox, oy, oz)
+                    val copy = MMat4f(base).apply { translateAssign(copies[i]) }
                     submit(model.name, model.mesh, pose, copy, translucent = false)
                 }
+                this.copies = copies
             }
             return
         }

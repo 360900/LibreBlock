@@ -20,9 +20,9 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
-import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
-import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -31,6 +31,9 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
     private var delta = Duration.ZERO
     private val manager = renderer.renderer.features.score
 
+    init {
+        renderer.name.below = this
+    }
 
     override fun update(delta: Duration) {
         this.delta += delta
@@ -42,10 +45,13 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
         super.update(delta)
     }
 
+    /** other/gaps-14 statement 15: the name goes one step above a shown score line. */
     private fun updateNameOffset() {
-        val ears = (renderer.unsafeCast<PlayerRenderer<*>>().model?.mask ?: 0) and PlayerModelMeshBuilder.EARS_BIT != 0
-        renderer.name.offset = (if (this.text != null) NAME_OFFSET else DEFAULT_OFFSET) + if (ears) EARS_OFFSET else 0.0f
+        renderer.name.offset = if (this.text != null) NAME_OFFSET else DEFAULT_OFFSET
     }
+
+    /** Submitted by the name, right before it (other/gaps-14 statement 10). */
+    override fun collect(drawer: EntityDrawer) = Unit
 
     private fun updateScore() {
         if (!renderScore()) {
@@ -66,10 +72,10 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
         return this.renderer.name.text != null
     }
 
-    /** rendering/entity-models 7: the below-name distance attribute. */
+    /** rendering/entity-models 7: below the below-name distance attribute. */
     override fun isInRenderDistance(): Boolean {
         val distance = renderer.entity.unsafeCast<LivingEntity>().attributes[MinecraftAttributes.BELOW_NAME_DISTANCE]
-        return renderer.distance2 <= distance * distance
+        return NameTagLogic.within(renderer.nameDistance2, distance)
     }
 
     private fun getScore(): ChatComponent? {
@@ -85,7 +91,6 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
 
     companion object {
         val UPDATE_INTERVAL = 500.milliseconds
-        val NAME_OFFSET = DEFAULT_OFFSET + org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.NAME_TAG_STEP
-        const val EARS_OFFSET = 10 * BillboardTextMeshBuilder.SCALE
+        const val NAME_OFFSET = NameTagLogic.STEP
     }
 }

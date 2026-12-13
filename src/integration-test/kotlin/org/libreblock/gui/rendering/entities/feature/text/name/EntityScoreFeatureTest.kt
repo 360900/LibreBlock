@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeature
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
 import org.testng.annotations.Test
 
 @Test(groups = ["entities", "rendering"])
@@ -98,12 +99,25 @@ class EntityScoreFeatureTest {
         score.assertEmpty()
     }
 
+    fun `score below the below-name distance`() {
+        val score = createScore()
+        score.setScore()
+        score.renderer.distance2 = 9.9 * 9.9
+        score.updateScore()
+        score.assertText()
+    }
+
     fun `score at the below-name distance`() {
         val score = createScore()
         score.setScore()
         score.renderer.distance2 = 10.0 * 10.0
         score.updateScore()
-        score.assertText()
+        score.assertEmpty()
+    }
+
+    fun `score line is submitted by the name`() {
+        val score = createScore()
+        assertSame(score.renderer.name.below, score)
     }
 
     fun `score beyond the below-name distance`() {

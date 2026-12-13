@@ -50,6 +50,9 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
         private set
 
     override val shadowRadius get() = state?.shadowRadius ?: 0.0f
+
+    /** other/gaps-14 statements 1.1 and 18: no name tag or score line without a render state. */
+    override val showsName get() = state != null
     override val cullingExempt get() = entity.cullingWidth == 0.0f || entity.cullingHeight == 0.0f
 
     /** The culling width centred on X and Z and the culling height upward, at the interpolated position (rendering/entity-models 86). */

@@ -24,9 +24,12 @@ out lowp vec4 foutColor;
 #include "libreblock:fog"
 #include "libreblock:animation"
 
+uniform uint uFogged;
+
 void main() {
     applyDefaults();
     applyTint();
     applyTexel();
     if (foutColor.a < 0.1f) discard;
+    if (uFogged != 0u) fog_set();
 }
