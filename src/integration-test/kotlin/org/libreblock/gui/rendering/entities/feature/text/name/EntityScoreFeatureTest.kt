@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.scoreboard.ScoreboardPositions
 import org.libreblock.data.scoreboard.ScoreboardScore
@@ -95,6 +96,31 @@ class EntityScoreFeatureTest {
         score.setScore()
         score.updateScore()
         score.assertEmpty()
+    }
+
+    fun `score at the below-name distance`() {
+        val score = createScore()
+        score.setScore()
+        score.renderer.distance2 = 10.0 * 10.0
+        score.updateScore()
+        score.assertText()
+    }
+
+    fun `score beyond the below-name distance`() {
+        val score = createScore()
+        score.setScore()
+        score.renderer.distance2 = 10.1 * 10.1
+        score.updateScore()
+        score.assertEmpty()
+    }
+
+    fun `score follows the below-name distance attribute`() {
+        val score = createScore()
+        score.setScore()
+        score.renderer.unsafeCast<PlayerRenderer<*>>().entity.attributes.getOrCreate(MinecraftAttributes.BELOW_NAME_DISTANCE, 60.0)
+        score.renderer.distance2 = 59.0 * 59.0
+        score.updateScore()
+        score.assertText()
     }
 
     fun `correct text`() {

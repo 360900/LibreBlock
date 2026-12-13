@@ -14,7 +14,9 @@
 package org.libreblock.gui.rendering.entities.feature.text.score
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -55,13 +57,19 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
     }
 
     private fun renderScore(): Boolean {
-        if (renderer.distance2 > RENDER_DISTANCE * RENDER_DISTANCE) return false
+        if (!isInRenderDistance()) return false
         val renderer = renderer.renderer
         val profile = renderer.profile.features.score
         if (!profile.enabled) return false
         if (this.renderer.entity === renderer.session.camera.entity && (!renderer.context.camera.view.view.renderSelf || !profile.local)) return false
 
         return this.renderer.name.text != null
+    }
+
+    /** rendering/entity-models 7: the below-name distance attribute. */
+    override fun isInRenderDistance(): Boolean {
+        val distance = renderer.entity.unsafeCast<LivingEntity>().attributes[MinecraftAttributes.BELOW_NAME_DISTANCE]
+        return renderer.distance2 <= distance * distance
     }
 
     private fun getScore(): ChatComponent? {
@@ -76,7 +84,6 @@ class EntityScoreFeature(renderer: PlayerRenderer<*>) : BillboardTextFeature(ren
     }
 
     companion object {
-        const val RENDER_DISTANCE = 10
         val UPDATE_INTERVAL = 500.milliseconds
         val NAME_OFFSET = DEFAULT_OFFSET + org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.NAME_TAG_STEP
         const val EARS_OFFSET = 10 * BillboardTextMeshBuilder.SCALE

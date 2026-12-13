@@ -28,6 +28,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.scoreboard.NameTagVisibilities
@@ -39,13 +40,16 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.feature.text.BillbaordTextTestUtil.assertEmpty
 import org.libreblock.gui.rendering.entities.feature.text.BillbaordTextTestUtil.assertText
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["entities", "rendering"])
 class EntityNameFeatureTest {
     private val updateName = EntityNameFeature::class.java.getDeclaredMethod("updateName").apply { setUnsafeAccessible() }
+    private val inRenderDistance = EntityNameFeature::class.java.getDeclaredMethod("isInRenderDistance").apply { setUnsafeAccessible() }
 
     private fun create(entity: EntityFactory<*>): EntityNameFeature {
         val renderer = create().create(entity)
@@ -398,7 +402,71 @@ class EntityNameFeatureTest {
         name.assertEmpty()
     }
 
+    private fun EntityNameFeature.isInRenderDistance() = inRenderDistance.invoke(this) as Boolean
+
+    private fun EntityNameFeature.distance(blocks: Double) {
+        renderer.distance2 = blocks * blocks
+    }
+
+    private fun EntityNameFeature.sneaking() {
+        renderer.entity.data[Entity.FLAGS_DATA] = 0x02
+    }
+
+    fun `player name at the default name tag distance`() {
+        val name = create(RemotePlayerEntity)
+        name.distance(64.0)
+        name.updateName()
+        name.assertText()
+        assertTrue(name.isInRenderDistance())
+    }
+
+    fun `player name beyond the default name tag distance`() {
+        val name = create(RemotePlayerEntity)
+        name.distance(64.1)
+        name.updateName()
+        name.assertEmpty()
+        assertFalse(name.isInRenderDistance())
+    }
+
+    fun `player name follows the name tag distance attribute`() {
+        val name = create(RemotePlayerEntity)
+        name.renderer.entity.unsafeCast<RemotePlayerEntity>().attributes.getOrCreate(MinecraftAttributes.NAME_TAG_DISTANCE, 100.0)
+        name.distance(99.0)
+        name.updateName()
+        name.assertText()
+        name.distance(101.0)
+        name.updateName()
+        name.assertEmpty()
+    }
+
+    fun `discrete player name below 32 blocks`() {
+        val name = create(RemotePlayerEntity)
+        name.sneaking()
+        name.distance(31.9)
+        name.updateName()
+        name.assertText()
+    }
+
+    fun `discrete player name at 32 blocks`() {
+        val name = create(RemotePlayerEntity)
+        name.sneaking()
+        name.distance(32.0)
+        name.updateName()
+        name.assertEmpty()
+    }
+
+    fun `non-living name tag distance is 64 blocks`() {
+        val name = create(Boat)
+        name.customName("Titanic")
+        name.isNameVisible(true)
+        name.distance(63.0)
+        name.updateName()
+        name.assertText()
+        name.distance(65.0)
+        name.updateName()
+        name.assertEmpty()
+    }
+
     // TODO: item frame
     // TODO: profile
-    // TODO: render distance, sneaking
 }

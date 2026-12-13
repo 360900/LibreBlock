@@ -18,7 +18,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Unreachable
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.target.targets.EntityTarget
-import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
@@ -28,6 +27,7 @@ import org.libreblock.data.entities.entities.monster.EvokerFangs
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
@@ -112,8 +112,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
 
         val entity = renderer.entity
 
-        val distance = if (entity is LivingEntity && entity.pose == Poses.SNEAKING) SNEAKING_DISTANCE * SNEAKING_DISTANCE else RENDER_DISTANCE * RENDER_DISTANCE
-        if (renderer.distance2 >= distance) return null
+        if (!isInRenderDistance() || entity is LivingEntity && entity.isSneaking && renderer.distance2 >= DISCRETE_DISTANCE * DISCRETE_DISTANCE) return null
 
         val invisible = isInvisible()
 
@@ -153,6 +152,12 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         }
     }
 
+    /** rendering/entity-models 7: the name tag distance attribute of a living entity, 64 blocks for any other. */
+    override fun isInRenderDistance(): Boolean {
+        val distance = renderer.entity.nullCast<LivingEntity>()?.attributes?.get(MinecraftAttributes.NAME_TAG_DISTANCE) ?: DISTANCE
+        return renderer.distance2 <= distance * distance
+    }
+
     private fun isTargeted(): Boolean {
         val camera = renderer.renderer.session.camera
         val target = camera.target.target
@@ -164,7 +169,8 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
     }
 
     companion object {
-        const val SNEAKING_DISTANCE = 32
+        const val DISTANCE = 64.0
+        const val DISCRETE_DISTANCE = 32
         val UPDATE_INTERVAL = 200.milliseconds
     }
 }
