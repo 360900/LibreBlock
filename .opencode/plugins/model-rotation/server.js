@@ -77,20 +77,25 @@ export default {
         await ctx.session.prompt({ sessionID, text: "Continue where you left off: every model was out of quota and one has reset." })
       }, Math.max(at - now(), 60) * 1000))
     }
+    // opencode 2.5 can't move a session to another provider ("Model unavailable"): runners rerun those on the new model
+    const next = (model) => {
+      const picked = pick(key(model))
+      return picked && ref(picked).providerID === model.providerID ? picked : null
+    }
     await ctx.session.hook("experimental.model.resolve", (event) => {
       if (event.kind !== "primary") return
-      const picked = pick(key(event.model))
+      const picked = next(event.model)
       if (picked && picked !== key(event.model)) event.model = ref(picked)
     })
     await ctx.session.hook("retry", async (event) => {
       if (!LIMIT.test(event.error.message || "")) return
       mark(key(event.model), resetTime(event.error.message))
-      if (pick(key(event.model))) {
+      if (next(event.model)) {
         event.decision = { retry: true, delay: 0 }
         return
       }
-      event.decision = { retry: false } // every model is out: fail, so agent runners can move on
-      if (await interactive(event.sessionID)) resume(event.sessionID)
+      event.decision = { retry: false } // fail, so agent runners can move on
+      if (!pick(key(event.model)) && (await interactive(event.sessionID))) resume(event.sessionID)
     })
     return () => waiting.forEach(clearTimeout)
   },
