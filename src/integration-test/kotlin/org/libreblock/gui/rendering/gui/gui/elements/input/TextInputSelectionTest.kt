@@ -19,6 +19,10 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.elements.text.mark.MarkTextElement
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -41,8 +45,11 @@ class TextInputSelectionTest {
         }
     }
 
-    private class Box(guiRenderer: GUIRenderer, value: String, parent: Element) : TextInputElement(guiRenderer, value, parent = parent) {
+    private class Box(guiRenderer: GUIRenderer, value: String, parent: Element, maxLength: Int = Int.MAX_VALUE) : TextInputElement(guiRenderer, value, maxLength, parent = parent) {
         val mark get() = Pair(textElement.markStartPosition, textElement.markEndPosition)
+        val glyph get() = TextElement(guiRenderer, "k", background = null, properties = textElement.properties).info.lines.first().width
+
+        fun press(x: Float, count: Int = 1) = onMouseAction(Vec2f(x, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, count)
     }
 
     private fun renderer(vararg pressed: KeyCodes): GUIRenderer {
@@ -110,6 +117,70 @@ class TextInputSelectionTest {
         assertEquals(box._pointer, 3)
         box.onKey(KeyCodes.KEY_DELETE, KeyChangeTypes.PRESS)
         assertEquals(box.value, "abc")
+    }
+
+    fun `a press lands before the glyph under it and collapses the selection`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_CONTROL)
+        val box = Box(renderer, "kkkk", Parent(renderer))
+        box.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+        box.press(box.glyph * 2.5f)
+        assertEquals(box._pointer, 2)
+        assertEquals(box.mark, Pair(-1, -1))
+        box.press(box.glyph * 2.0f)
+        assertEquals(box._pointer, 2)
+        box.press(-3.0f)
+        assertEquals(box._pointer, 0)
+        box.press(box.glyph * 9.0f)
+        assertEquals(box._pointer, 4)
+    }
+
+    fun `a shift press extends the selection from the cursor`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_SHIFT)
+        val box = Box(renderer, "kkkk", Parent(renderer))
+        box.press(box.glyph * 1.5f)
+        assertEquals(box._pointer, 1)
+        assertEquals(box.mark, Pair(1, 4))
+    }
+
+    fun `a double click selects from the previous to the next word boundary`() {
+        val renderer = renderer()
+        val box = Box(renderer, "kk kk  kk", Parent(renderer))
+        box.press(0.0f, count = 2)
+        assertEquals(box.mark, Pair(0, 3))
+        assertEquals(box._pointer, 3)
+    }
+
+    fun `a drag extends the selection while the left button is held`() {
+        val renderer = renderer(KeyCodes.MOUSE_BUTTON_LEFT)
+        val box = Box(renderer, "kkkkk", Parent(renderer))
+        box.press(0.0f)
+        assertTrue(box.isCapturingMouse)
+        box.onMouseMove(Vec2f(box.glyph * 3.5f, 30.0f), Vec2f.EMPTY)
+        assertEquals(box.mark, Pair(0, 3))
+        assertEquals(box._pointer, 3)
+        assertTrue(box.onMouseActionOutside(Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.RELEASE))
+        box.onMouseMove(Vec2f(box.glyph, 1.0f), Vec2f.EMPTY)
+        assertEquals(box._pointer, 3)
+
+        val released = renderer()
+        val other = Box(released, "kkkkk", Parent(released))
+        other.press(0.0f)
+        other.onMouseMove(Vec2f(other.glyph * 3.5f, 1.0f), Vec2f.EMPTY)
+        assertEquals(other._pointer, 0)
+    }
+
+    fun `typing over a selection at the maximum length replaces it`() {
+        val renderer = renderer(KeyCodes.KEY_LEFT_CONTROL)
+        val box = Box(renderer, "kkkk", Parent(renderer), maxLength = 4)
+        box.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+        box.onCharPress('a'.code)
+        assertEquals(box.value, "a")
+    }
+
+    fun `a selection is highlighted on each wrapped line it covers`() {
+        assertEquals(MarkTextElement.spans("kk kk kk", listOf("kk", "kk", "kk"), 4, 7), listOf(Triple(1, 1, 2), Triple(2, 0, 1)))
+        assertEquals(MarkTextElement.spans("ab\ncd", listOf("ab", "cd"), 1, 4), listOf(Triple(0, 1, 2), Triple(1, 0, 1)))
+        assertEquals(MarkTextElement.spans("kkkk", listOf("kk", "kk"), 0, 4), listOf(Triple(0, 0, 2), Triple(1, 0, 2)))
     }
 
     fun `a without control selects nothing`() {

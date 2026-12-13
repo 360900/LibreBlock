@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.gui.gui.elements.input
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.string.StringUtil.codePointAtOrNull
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -28,6 +27,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.MarkTextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.TextCursorStyles
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
+import kotlin.math.floor
 
 open class TextInputElement(
     guiRenderer: GUIRenderer,
@@ -50,7 +51,7 @@ open class TextInputElement(
     properties: TextRenderProperties = TextRenderProperties.DEFAULT,
     val cutAtSize: Boolean = false,
     parent: Element? = null,
-) : Element(guiRenderer) {
+) : Element(guiRenderer), MouseCapturing {
     protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), properties.lineHeight))
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
     protected val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, RenderConstants.TEXT_BACKGROUND_COLOR)
@@ -79,6 +80,8 @@ open class TextInputElement(
         }
     var _pointer = 0
     private var cursorTick = 0
+    private var dragging = false
+    override val isCapturingMouse get() = dragging
     val preedit = CompositionHolder(System::currentTimeMillis)
 
     init {
@@ -210,7 +213,7 @@ open class TextInputElement(
     }
 
     override fun onCharPress(char: Int): Boolean {
-        if (_value.length >= maxLength || !editable || !EditText.allowed(char)) {
+        if (!editable || !EditText.allowed(char)) {
             return true
         }
         cursorTick = CURSOR_TICK_ON_ACTION
@@ -220,7 +223,7 @@ open class TextInputElement(
     }
 
     /** Moves the cursor, extending the selection from its anchor or collapsing it at the new cursor (ui/widgets statement 50). */
-    private fun moveTo(target: Int, extend: Boolean) {
+    protected open fun moveTo(target: Int, extend: Boolean) {
         val anchor = if (!textElement.marked) _pointer else if (textElement.markStartPosition == _pointer) textElement.markEndPosition else textElement.markStartPosition
         _pointer = target.coerceIn(0, _value.length)
         if (extend && anchor != _pointer) textElement.mark(anchor, _pointer) else textElement.unmark()
@@ -285,33 +288,61 @@ open class TextInputElement(
         return true
     }
 
+    /** The index a press at [position] lands on: the longest prefix not wider than its column, so a press inside a glyph lands before it (ui/widgets statement 56). */
+    protected open fun indexAt(position: Vec2f): Int = prefixLength(value, floor(position.x))
+
+    protected fun prefixLength(text: String, column: Float): Int {
+        var low = 0
+        var high = text.codePointCount(0, text.length)
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (textWidth(text.substring(0, text.offsetByCodePoints(0, middle))) <= column) low = middle else high = middle - 1
+        }
+        return text.offsetByCodePoints(0, low)
+    }
+
+    private fun textWidth(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false)).info.lines.firstOrNull()?.width ?: 0.0f
+
+    /** A double click selects from the previous to the next word boundary around [index], the cursor at the end (ui/widgets statement 56). */
+    protected open fun selectWord(index: Int) {
+        val text = value
+        moveTo(EditText.previousWord(text, index), false)
+        moveTo(EditText.nextWord(text, index), true)
+    }
+
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+        if (button != MouseButtons.LEFT) return true
         if (action != MouseActions.PRESS) {
+            dragging = false
             return true
         }
-        val properties = textElement.properties
-        val leftText = TextElement(guiRenderer, value, background = null, properties = properties.copy(wordWrap = false))
-        leftText.prefMaxSize = Vec2f(position.x, size.y)
-        var pointer = 0
-        var heightLeft = position.y
-        for (line in leftText.info.lines) {
-            val message = line.text.message
-            pointer += message.length // ToDo: No formatting
-            heightLeft -= properties.lineHeight
-            if (heightLeft > 0) {
-                continue
-            }
-            val charDelta = position.x - line.width
-            val width = (properties.font ?: guiRenderer.context.font.default)[value.codePointAtOrNull(pointer) ?: break]?.advance ?: break
-            if (charDelta != 0.0f && charDelta >= width / 2) {
-                pointer++
-            }
-            break
-        }
-        this._pointer = pointer
-        forceSilentApply()
+        val index = indexAt(position)
+        if (count >= 2) selectWord(index) else moveTo(index, guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+        dragging = true
+        cursorTick = CURSOR_TICK_ON_ACTION
+        forceApply()
         return true
     }
+
+    /** Each drag event extends the selection to the dragged index (ui/widgets statements 12, 56 and 65). */
+    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
+        if (!dragging) return false
+        if (!guiRenderer.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT)) {
+            dragging = false
+            return false
+        }
+        moveTo(indexAt(position), true)
+        forceApply()
+        return true
+    }
+
+    override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
+        if (button != MouseButtons.LEFT || action != MouseActions.RELEASE) return false
+        dragging = false
+        return true
+    }
+
+    override fun onMouseMoveOutside(position: Vec2f) = onMouseMove(position, position)
 
     override fun onChildChange(child: Element) {
         forceSilentApply()

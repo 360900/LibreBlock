@@ -151,6 +151,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
     val field = AnvilField(container, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { box.model.compositions = gui.preedit }
 
     val fieldText get() = field.text
+    override val editBoxes get() = listOf(field.box)
 
     override fun addExtraTabStops() {
         tabOrder.add(RENAME_STOP, 0) { if (field.editable) RENAME_STOP else null }
@@ -203,7 +204,7 @@ class AnvilScreen(gui: GUIRenderer, container: AnvilMenu) : ContainerScreen<Anvi
                 false
             }
             AnvilField.Press.FIELD -> {
-                if (field.editable) field.box.model.onClick(x, mods.shift)
+                if (field.editable) field.box.press(x, mods.shift, pressCount)
                 tabOrder.focus(RENAME_STOP)
                 true
             }

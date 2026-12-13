@@ -14,10 +14,22 @@
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
+
+private fun renderer() = GuiRenderTestUtil.create().apply {
+    val input = InputManager::class.java.allocate()
+    InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set())
+    context::input.forceSet(input)
+}
 
 @Test(groups = ["font", "gui"])
 class EditTextInputTest {
@@ -28,7 +40,7 @@ class EditTextInputTest {
         fun type(text: String) = text.forEach { onCharPress(it.code) }
     }
 
-    private class Page(value: String) : EditTextInput(GuiRenderTestUtil.create(), value, EditScreenSpec.PAGE_LENGTH, TextRenderProperties(shadow = false), multiline = true) {
+    private class Page(value: String) : EditTextInput(renderer(), value, EditScreenSpec.PAGE_LENGTH, TextRenderProperties(shadow = false), multiline = true) {
         val lines get() = textElement.info.lines.map { it.text.message }
         val caret get() = cursorOffset
 
@@ -36,6 +48,8 @@ class EditTextInputTest {
             _pointer = pointer
             forceSilentApply()
         }
+
+        fun press(x: Float, y: Float, count: Int = 1) = onMouseAction(Vec2f(x, y), MouseButtons.LEFT, MouseActions.PRESS, count)
     }
 
     fun `book page wraps at spaces and places the cursor on the wrapped line`() {
@@ -48,6 +62,20 @@ class EditTextInputTest {
         assertEquals(page.caret.y, line)
         page.moveTo(3)
         assertEquals(page.caret, Vec2f(0.0f, line))
+    }
+
+    fun `a book double click selects the whitespace separated word on the clicked line and a click collapses it`() {
+        val page = Page("kk kk\nkkk kk")
+        page.prefMaxSize = Vec2f(100.0f, -1.0f)
+        page.forceSilentApply()
+        val line = TextRenderProperties(shadow = false).lineHeight
+        page.press(0.0f, line + 1.0f, count = 2)
+        assertEquals(Pair(page.selectionStart, page.selectionEnd), Pair(6, 9))
+        assertEquals(page._pointer, 9)
+        page.press(0.0f, 1.0f)
+        assertEquals(Pair(page.selectionStart, page.selectionEnd), Pair(0, 0))
+        page.press(0.0f, line * 5)
+        assertEquals(page._pointer, 6)
     }
 
     fun `book title is cut to fifteen units`() {

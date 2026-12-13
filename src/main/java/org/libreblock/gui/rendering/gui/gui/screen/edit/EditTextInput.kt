@@ -22,11 +22,10 @@ import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
-import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
-import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import kotlin.math.floor
 
 /** Edit box whose insertions pass [filter] and whose edits [accept] may reject; [multiline] boxes wrap, scroll and insert a line feed on Enter. */
 open class EditTextInput(
@@ -229,14 +228,26 @@ open class EditTextInput(
         return true
     }
 
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        val prev = _pointer
-        val handled = super.onMouseAction(position, button, action, count)
-        if (_pointer != prev) {
-            selectionAnchor = -1
-            onCursorMove()
-        }
-        return handled
+    override fun moveTo(target: Int, extend: Boolean) = moveCursor(target, extend)
+
+    /** Multi-line boxes take the line under the press first (ui/widgets statement 65). */
+    override fun indexAt(position: Vec2f): Int {
+        if (!multiline) return super.indexAt(position)
+        val ranges = visualRanges(value)
+        val range = ranges[(floor(position.y / textElement.properties.lineHeight).toInt() + scrollLine).coerceIn(0, ranges.size - 1)]
+        return range.first + prefixLength(value.substring(range.first, range.last), floor(position.x))
+    }
+
+    /** Multi-line boxes select the whitespace-separated word around the clicked index (ui/widgets statement 65). */
+    override fun selectWord(index: Int) {
+        if (!multiline) return super.selectWord(index)
+        val text = value
+        var start = index
+        while (start > 0 && !Character.isWhitespace(text[start - 1])) start--
+        var end = start
+        while (end < text.length && !Character.isWhitespace(text[end])) end++
+        moveCursor(start, false)
+        moveCursor(end, true)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {

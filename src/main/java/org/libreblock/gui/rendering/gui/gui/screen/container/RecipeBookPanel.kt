@@ -142,7 +142,7 @@ class RecipeBookPanel(
         return true
     }
 
-    fun onMousePress(x: Double, y: Double, button: Int): Boolean {
+    fun onMousePress(x: Double, y: Double, button: Int, count: Int = 1): Boolean {
         if (screen.container.spectator) return false
         val mouseX = x.toInt()
         val mouseY = y.toInt()
@@ -150,7 +150,7 @@ class RecipeBookPanel(
             toggle()
             return !playerInventory
         }
-        return element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false)
+        return element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
     }
 
     fun onScroll(x: Double, y: Double, dy: Double): Boolean {

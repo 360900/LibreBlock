@@ -298,6 +298,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         }
     private val search = ContainerEditBox(80, 9, 50, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply { model.listener = { if (it != container.searchText) updateSearch(it) }; model.compositions = gui.preedit }
     private var draggingScrollbar = false
+    override val editBoxes get() = listOf(search)
 
     val searchText get() = container.searchText
 
@@ -474,7 +475,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             val inSearch = x >= left + 82 && x < left + 162 && y >= top + 6 && y < top + 15
             if (inSearch) {
                 searchFocused = true
-                search.model.onClick(x, mods.shift)
+                search.press(x, mods.shift, pressCount)
                 return true
             }
             if (slotAt(x, y) is CreativeMenu.CreativeGridSlot) search.selectAll()

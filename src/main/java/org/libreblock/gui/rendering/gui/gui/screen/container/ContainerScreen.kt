@@ -101,6 +101,12 @@ abstract class ContainerScreen<C : Container>(
     protected open val showEffects get() = false
     protected open val recipeBook: RecipeBookPanel? get() = null
 
+    /** The edit boxes that mouse drags and releases go to, besides the recipe book search. */
+    protected open val editBoxes: List<ContainerEditBox> get() = emptyList()
+
+    /** The click count of the current press, 2 or more for a double click (ui/widgets statement 5). */
+    protected var pressCount = 1
+
     private val bundleScrolls = HashMap<Int, ContainerFormulas.BundleScroll>()
     private var lastHoveredBundle = -1
     private val effectIcons = HashMap<ResourceLocation, DynamicTexture>()
@@ -560,6 +566,8 @@ abstract class ContainerScreen<C : Container>(
         hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
         updateBundleHover()
         if (!narrowBook) input.drag(hoveredSlot)
+        for (box in editBoxes) box.drag(mouseX)
+        recipeBook?.element?.searchBox?.drag(mouseX)
         onScreenMouseMove(mouseX, mouseY)
         cacheUpToDate = false
         return true
@@ -579,8 +587,9 @@ abstract class ContainerScreen<C : Container>(
         hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
 
         if (action == MouseActions.PRESS) {
+            pressCount = count
             val book = recipeBook
-            if (book != null && book.onMousePress(mouseX, mouseY, btn)) {
+            if (book != null && book.onMousePress(mouseX, mouseY, btn, count)) {
                 updateLayout()
                 cacheUpToDate = false
                 return true
@@ -597,6 +606,8 @@ abstract class ContainerScreen<C : Container>(
             return true
         }
         if (action == MouseActions.RELEASE) {
+            for (box in editBoxes) box.release()
+            recipeBook?.element?.searchBox?.release()
             onScreenMouseRelease(mouseX, mouseY, btn)
             onSlotRelease(btn, hoveredSlot, isOutside(mouseX, mouseY), mods, pick)
             cacheUpToDate = false

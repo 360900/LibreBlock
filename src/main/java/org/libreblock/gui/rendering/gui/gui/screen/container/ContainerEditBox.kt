@@ -31,6 +31,21 @@ class ContainerEditBox(width: Int, height: Int, maxLength: Int, glyphs: GlyphWid
     }
 
     val value get() = model.value
+    private var dragging = false
+
+    /** A press on the box places the cursor, or with [count] 2 or more selects the word; later drags extend the selection (ui/widgets statements 5, 12 and 56). */
+    fun press(x: Double, shift: Boolean, count: Int) {
+        model.onClick(x, shift, count >= 2)
+        dragging = true
+    }
+
+    fun drag(x: Double) {
+        if (dragging) model.onDrag(x)
+    }
+
+    fun release() {
+        dragging = false
+    }
 
     fun key(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         var flags = 0

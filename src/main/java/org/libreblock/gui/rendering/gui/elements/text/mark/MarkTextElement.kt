@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.gui.elements.text.mark
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
@@ -72,24 +71,18 @@ class MarkTextElement(
         forceSilentApply()
     }
 
+    /** The selection is highlighted on each wrapped line from its start to its end on that line (ui/widgets statement 66). */
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
-        if (markStartPosition >= 0) {
-            val message = chatComponent.message // ToDo: This does not include formatting
-            val preMark = TextElement(guiRenderer, message.substring(0, markStartPosition), properties = properties, parent = _parent)
-            val mark = TextElement(guiRenderer, message.substring(markStartPosition, markEndPosition), properties = properties, parent = _parent)
-            val markOffset = MVec2f(preMark.info.lines.lastOrNull()?.width ?: 0f, preMark.size.y)
-            if (markOffset.y > 0 && (preMark.info.lines.lastOrNull()?.width ?: 0.0f) <= (info.lines.lastOrNull()?.width ?: 0.0f)) {
-                markOffset.y -= (properties.lineHeight).toInt()
-            }
-
-            for (line in mark.info.lines) {
-                SelectionHighlight.render(context.textures.whiteTexture, offset + markOffset, Vec2f(line.width, properties.lineHeight), consumer, options)
-                markOffset.x = 0.0f
-                markOffset.y += properties.lineHeight
-            }
+        if (markStartPosition < 0) return
+        val lines = info.lines.map { it.text.message }
+        for ((line, from, to) in spans(chatComponent.message, lines, markStartPosition, markEndPosition)) {
+            val x = width(lines[line].substring(0, from))
+            SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(x, line * properties.lineHeight), Vec2f(width(lines[line].substring(0, to)) - x, properties.lineHeight), consumer, options)
         }
     }
+
+    private fun width(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, text, background = null, parent = _parent, properties = properties.copy(wordWrap = false)).info.lines.firstOrNull()?.width ?: 0.0f
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         val controlDown = guiRenderer.isKeyDown(ModifierKeys.CONTROL)
@@ -120,5 +113,21 @@ class MarkTextElement(
             return
         }
         SystemUtil.api?.setClipboard(markedText)
+    }
+
+    companion object {
+        /** The selected part of each wrapped line of [message] as (line, from, to) offsets in that line; a break between lines drops one line feed or space. */
+        fun spans(message: String, lines: List<String>, start: Int, end: Int): List<Triple<Int, Int, Int>> {
+            val spans = ArrayList<Triple<Int, Int, Int>>()
+            var begin = 0
+            for ((index, text) in lines.withIndex()) {
+                val from = maxOf(start, begin) - begin
+                val to = minOf(end, begin + text.length) - begin
+                if (from < to) spans += Triple(index, from, to)
+                begin += text.length
+                if (begin < message.length && (message[begin] == '\n' || message[begin] == ' ')) begin++
+            }
+            return spans
+        }
     }
 }

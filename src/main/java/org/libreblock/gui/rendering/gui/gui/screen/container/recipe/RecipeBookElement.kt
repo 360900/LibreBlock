@@ -51,7 +51,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     private var lastFrame = TimeSource.Monotonic.markNow()
     private var swallowChar = false
     private var language = session.language
-    private val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
+    val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
         model.bordered = true
         model.listener = { widget.setSearch(it) }
         model.compositions = gui.preedit
@@ -286,7 +286,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     fun toggleTooltip() = listOf(session.language.forceTranslate(minecraft("gui.recipebook.tooltip")))
 
     /** A mouse press (rules 13, 16, 18 and 25 and inventory/containers Recipe book rule 8); true when taken. */
-    fun press(x: Int, y: Int, button: MouseButtons): Boolean {
+    fun press(x: Int, y: Int, button: MouseButtons, count: Int = 1): Boolean {
         if (!widget.visible || widget.spectator) return false
         widget.overlay?.let {
             widget.pressOverlayAt(it.at(x, y), button == MouseButtons.LEFT, shift)
@@ -296,7 +296,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         widget.searchFocused = search || (button == MouseButtons.LEFT && inside(x, y, panelX + 8, panelY + 13, 17, 14))
         if (widget.searchFocused) {
             syncSearch()
-            if (search) searchBox.model.onClick(x.toDouble(), shift)
+            if (search) searchBox.press(x.toDouble(), shift, count)
             return true
         }
         if (button == MouseButtons.LEFT) {
