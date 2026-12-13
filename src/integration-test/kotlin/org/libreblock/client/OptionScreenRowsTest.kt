@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.GUISettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
@@ -271,18 +272,45 @@ class OptionScreenRowsTest {
         assertTrue(saved().containsAll(listOf("allowServerListing:false", "inGameNotification:false", "realmsNotifications:true")))
     }
 
-    fun `options without a feature keep their line and get no row`() = run { _ ->
+    fun `video settings from the title open GUI settings but disable world actions`() = run { _ ->
+        val screen = open { VideoSettingsMenu(gui) }
+        assertTrue(button(screen, t("menu.pause.options.debug")).disabled)
+        press(screen, t("menu.options.video.gui"))
+        val settings = top<GUISettingsMenu>()
+        val last = button(settings, on("menu.options.gui.wawla_entity_hand", false))
+        assertTrue(last.disabled)
+        press(settings, on("menu.options.gui.wawla", false))
+        assertFalse(last.disabled)
+        val done = button(settings, t("gui.done"))
+        val footer = settings.position(done)!!
+        assertTrue(footer.y >= 0 && footer.y + done.size.y <= settings.height)
+        fire { settings.onScroll(Vec2f(100, 100), Vec2f(0, -50)) }
+        awaitFrames(2)
+        assertTrue(settings.getAt(settings.position(last)!! + Vec2f(10, 10))?.first === last)
+        assertEquals(settings.position(done), footer)
+        press(settings, t("gui.done"))
+        assertTrue(top<VideoSettingsMenu>() === screen)
+    }
+
+    fun `video rows expose supported features and preserve unsupported options`() = run { profiles ->
         val screen = open { VideoSettingsMenu(gui) }
         val rows = rows(screen)
-        for (key in listOf("options.graphicsApi", "options.preferDXGIPresent.experimental", "options.macFullscreenMenuVisibility", "options.improvedTransparency", "options.autosaveIndicator")) {
+        for (key in listOf("options.graphicsApi", "options.preferDXGIPresent.experimental", "options.macFullscreenMenuVisibility")) {
             assertFalse(rows.any { it.startsWith(t(key)) }, key)
         }
         assertEquals(rows.indexOf(t("options.video.quality.header")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 1)
         val preferences = rows.indexOf(t("options.video.preferences.header"))
-        assertEquals(rows[preferences - 1], on("options.improvedFog", true))
-        assertEquals(rows.subList(preferences + 1, preferences + 3), listOf(on("options.vignette", true), choice("options.attackIndicator", "options.attack.crosshair")))
+        assertEquals(rows.subList(preferences - 2, preferences), listOf(on("options.improvedFog", true), on("options.improvedTransparency", false)))
+        assertEquals(rows.subList(preferences + 1, preferences + 4), listOf(on("options.autosaveIndicator", true), on("options.vignette", true), choice("options.attackIndicator", "options.attack.crosshair")))
         options.preferredGraphicsBackend.set("opengl")
-        options.showAutosaveIndicator.set(false)
+        press(screen, on("options.autosaveIndicator", true))
+        assertFalse(profiles.gui.hud.autosaveIndicator)
+        press(screen, on("options.improvedTransparency", false))
+        assertTrue(profiles.gui.hud.oit)
+        assertEquals(options.graphicsPreset.value, GameOptions.CUSTOM)
+        assertTrue(reloaded().improvedTransparency.value)
+        press(screen, on("options.improvedTransparency", true))
+        assertFalse(profiles.gui.hud.oit)
         press(screen, on("options.vignette", true))
         assertTrue(saved().containsAll(listOf("preferredGraphicsBackend:\"opengl\"", "showAutosaveIndicator:false", "improvedTransparency:false", "vignette:false")))
         val next = reloaded()

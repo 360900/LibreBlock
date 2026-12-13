@@ -37,7 +37,7 @@ import kotlin.math.sign
 
 /**
  * Video Settings (spec ui/screens statement 40, ui/options-video): the rows of every option whose feature LibreBlock has, bound to `options.txt`.
- * Graphics API, Prefer DXGI, the Mac fullscreen menu, Improved Transparency and Autosave Indicator are left out until their features exist; LibreBlock's own screens and toggles sit at the end.
+ * Graphics API, Prefer DXGI and the Mac fullscreen menu are left out until their features exist; LibreBlock's own screens and toggles sit at the end.
  */
 class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
     private val rendering = guiRenderer.context.profile
@@ -85,9 +85,11 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             cycle("options.textureFiltering", options.textureFiltering, listOf(0, 1, 2)) { tr("options.textureFiltering.${FILTERING[it]}").message },
             mapped("options.maxAnisotropy", 1, 3, { options.maxAnisotropyBit.value }, { options.maxAnisotropyBit.set(it) }, active = { options.textureFiltering.value == ANISOTROPIC }) { "${1 shl it}x" },
             toggle("options.improvedFog", options.improvedFog),
+            toggle("options.improvedTransparency", options.improvedTransparency),
         )
         header(tr("options.video.preferences.header"))
         small(
+            toggle("options.autosaveIndicator", options.showAutosaveIndicator),
             toggle("options.vignette", options.vignette),
             cycle("options.attackIndicator", options.attackIndicator, listOf(0, 1, 2)) { if (it == 0) "OFF" else tr(if (it == 1) "options.attack.crosshair" else "options.attack.hotbar").message },
             SliderElement(guiRenderer, "", 0.0f, 40.0f, (options.chunkSectionFadeInTime.value * 20.0).toFloat(), { OptionsSpec.chunkFade(it.toInt() / 20.0) }) { changed(null) { options.chunkSectionFadeInTime.set(it.toInt() / 20.0) } }.also { slider -> refreshers += Pair(slider) { slider.value = (options.chunkSectionFadeInTime.value * 20.0).toFloat() } },
@@ -96,7 +98,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle(tr("menu.options.video.fog").message, { rendering.fog.enabled }) { rendering.fog.enabled = it },
             toggle(tr("menu.options.video.fullbright").message, { rendering.light.fullbright }) { rendering.light.fullbright = it },
             fovEffects(),
-            ButtonElement(guiRenderer, tr("menu.pause.options.debug")) { guiRenderer.gui.push(DebugMenu) },
+            ButtonElement(guiRenderer, tr("menu.pause.options.debug"), disabled = context.session == null) { guiRenderer.gui.push(DebugMenu) },
             ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
         )
         refresh()

@@ -13,107 +13,53 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.LanguageUtil.i18n
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.buttons.BooleanDelegateButton
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRenderer, PREFERRED_WIDTH) {
+class GUISettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "menu.options.gui.title")) {
     private val guiProfile = guiRenderer.context.environment.profiles.gui
     private val wawlaProfile = guiProfile.hud.wawla
 
-    private val hudScaleButton: ButtonElement
-    private val wawlaEnabledButton: ButtonElement
-    private val wawlaLimitReachButton: ButtonElement
-    private val wawlaIdentifierButton: ButtonElement
-    private val wawlaBlockEnabledButton: ButtonElement
-    private val wawlaEntityEnabledButton: ButtonElement
-    private val wawlaEntityHealthButton: ButtonElement
-    private val wawlaEntityHandButton: ButtonElement
-
     init {
-        this += TextElement(guiRenderer, "menu.options.gui.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-
-        val currentHudScale = guiProfile.scale.toInt().coerceIn(1, 4)
-        hudScaleButton = ButtonElement(guiRenderer, "${translate("menu.options.gui.hud_scale")}: ${currentHudScale}x") {
+        fun scaleLabel() = "${tr("menu.options.gui.hud_scale").message}: ${guiProfile.scale.toInt().coerceIn(1, 4)}x"
+        lateinit var hudScaleButton: ButtonElement
+        hudScaleButton = ButtonElement(guiRenderer, scaleLabel()) {
             val currentIndex = HUD_SCALE_OPTIONS.indexOf(guiProfile.scale).let { if (it == -1) 0 else it }
             val nextIndex = (currentIndex + 1) % HUD_SCALE_OPTIONS.size
             guiProfile.scale = HUD_SCALE_OPTIONS[nextIndex]
-            hudScaleButton.textElement.text = "${translate("menu.options.gui.hud_scale")}: ${HUD_SCALE_OPTIONS[nextIndex].toInt()}x"
+            hudScaleButton.textElement.text = scaleLabel()
         }
-        this += hudScaleButton
-        this += BooleanDelegateButton(guiRenderer, "menu.options.gui.force_unicode_font".i18n(), delegate = guiProfile::forceUnicodeFont)
-        this += BooleanDelegateButton(guiRenderer, "menu.options.gui.japanese_glyph_variants".i18n(), delegate = guiProfile::japaneseGlyphVariants)
+        big(hudScaleButton)
+        big(BooleanDelegateButton(guiRenderer, "menu.options.gui.force_unicode_font".i18n(), delegate = guiProfile::forceUnicodeFont))
+        big(BooleanDelegateButton(guiRenderer, "menu.options.gui.japanese_glyph_variants".i18n(), delegate = guiProfile::japaneseGlyphVariants))
 
-        wawlaEnabledButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla", wawlaProfile.enabled)) {
-            wawlaProfile.enabled = !wawlaProfile.enabled
-            wawlaEnabledButton.textElement.text = formatEnabled("menu.options.gui.wawla", wawlaProfile.enabled)
-            updateDisabledStates()
+        val details = with(wawlaProfile) {
+            listOf(
+                toggle(tr("menu.options.gui.wawla_limit_reach").message, { limitReach }) { limitReach = it },
+                toggle(tr("menu.options.gui.wawla_identifier").message, { identifier }) { identifier = it },
+                toggle(tr("menu.options.gui.wawla_block").message, { block.enabled }) { block.enabled = it },
+                toggle(tr("menu.options.gui.wawla_entity").message, { entity.enabled }) { entity.enabled = it },
+                toggle(tr("menu.options.gui.wawla_entity_health").message, { entity.health }) { entity.health = it },
+                toggle(tr("menu.options.gui.wawla_entity_hand").message, { entity.hand }) { entity.hand = it },
+            )
         }
-        this += wawlaEnabledButton
-
-        wawlaLimitReachButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_limit_reach", wawlaProfile.limitReach)) {
-            wawlaProfile.limitReach = !wawlaProfile.limitReach
-            wawlaLimitReachButton.textElement.text = formatEnabled("menu.options.gui.wawla_limit_reach", wawlaProfile.limitReach)
+        big(toggle(tr("menu.options.gui.wawla").message, { wawlaProfile.enabled }) { enabled ->
+            wawlaProfile.enabled = enabled
+            details.forEach { it.disabled = !enabled }
+        })
+        for (button in details) {
+            button.disabled = !wawlaProfile.enabled
+            big(button)
         }
-        this += wawlaLimitReachButton
-
-        wawlaIdentifierButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_identifier", wawlaProfile.identifier)) {
-            wawlaProfile.identifier = !wawlaProfile.identifier
-            wawlaIdentifierButton.textElement.text = formatEnabled("menu.options.gui.wawla_identifier", wawlaProfile.identifier)
-        }
-        this += wawlaIdentifierButton
-
-        wawlaBlockEnabledButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_block", wawlaProfile.block.enabled)) {
-            wawlaProfile.block.enabled = !wawlaProfile.block.enabled
-            wawlaBlockEnabledButton.textElement.text = formatEnabled("menu.options.gui.wawla_block", wawlaProfile.block.enabled)
-        }
-        this += wawlaBlockEnabledButton
-
-        wawlaEntityEnabledButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_entity", wawlaProfile.entity.enabled)) {
-            wawlaProfile.entity.enabled = !wawlaProfile.entity.enabled
-            wawlaEntityEnabledButton.textElement.text = formatEnabled("menu.options.gui.wawla_entity", wawlaProfile.entity.enabled)
-        }
-        this += wawlaEntityEnabledButton
-
-        wawlaEntityHealthButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_entity_health", wawlaProfile.entity.health)) {
-            wawlaProfile.entity.health = !wawlaProfile.entity.health
-            wawlaEntityHealthButton.textElement.text = formatEnabled("menu.options.gui.wawla_entity_health", wawlaProfile.entity.health)
-        }
-        this += wawlaEntityHealthButton
-
-        wawlaEntityHandButton = ButtonElement(guiRenderer, formatEnabled("menu.options.gui.wawla_entity_hand", wawlaProfile.entity.hand)) {
-            wawlaProfile.entity.hand = !wawlaProfile.entity.hand
-            wawlaEntityHandButton.textElement.text = formatEnabled("menu.options.gui.wawla_entity_hand", wawlaProfile.entity.hand)
-        }
-        this += wawlaEntityHandButton
-
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, "menu.options.done".i18n()) { guiRenderer.gui.pop() }
-
-        updateDisabledStates()
-    }
-
-    private fun updateDisabledStates() {
-        val wawlaDisabled = !wawlaProfile.enabled
-        wawlaLimitReachButton.disabled = wawlaDisabled
-        wawlaIdentifierButton.disabled = wawlaDisabled
-        wawlaBlockEnabledButton.disabled = wawlaDisabled
-        wawlaEntityEnabledButton.disabled = wawlaDisabled
-        wawlaEntityHealthButton.disabled = wawlaDisabled
-        wawlaEntityHandButton.disabled = wawlaDisabled
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<GUISettingsMenu>> {
-        private const val PREFERRED_WIDTH = 200.0f
         private val HUD_SCALE_OPTIONS = listOf(1.0f, 2.0f, 3.0f, 4.0f)
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<GUISettingsMenu> {
