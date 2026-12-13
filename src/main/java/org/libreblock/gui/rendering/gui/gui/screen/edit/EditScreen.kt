@@ -50,6 +50,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     protected val session = guiRenderer.context.requireSession()
     open val isInGame: Boolean get() = true
     open val pausesGame: Boolean get() = true
+    override val menuBlur get() = !isInGame
 
     class Widget(
         val element: Element,

@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import org.libreblock.data.entities.block.JigsawBlockEntity
+import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.block.structure.StructureBlockEntity
@@ -53,10 +54,12 @@ object EditScreens {
             guiRenderer.open { (it.session.world.getBlockEntity(it.position) as? SignBlockEntity)?.let { entity -> SignEditScreen(guiRenderer, it.position, it.side, entity) } }
         }
         events.listen<OpenBlockEditorEvent> {
+            val entity = it.position?.let { position -> it.session.world.getBlockEntity(position) }
+            val editor = (entity as? CommandBlockEntity)?.let { command -> CommandBlockEditor.open(it.session, command) }
             guiRenderer.open {
                 it.minecart?.let { minecart -> return@open CommandMinecartScreen(guiRenderer, minecart) }
-                when (val entity = it.position?.let { position -> it.session.world.getBlockEntity(position) }) {
-                    is CommandBlockEntity -> CommandBlockScreen(guiRenderer, entity)
+                when (entity) {
+                    is CommandBlockEntity -> CommandBlockScreen(guiRenderer, entity, editor ?: return@open null)
                     is JigsawBlockEntity -> JigsawScreen(guiRenderer, entity)
                     is StructureBlockEntity -> StructureBlockScreen(guiRenderer, entity)
                     is TestBlockBlockEntity -> TestBlockScreen(guiRenderer, entity)

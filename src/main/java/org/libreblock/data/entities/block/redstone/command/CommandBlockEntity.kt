@@ -93,6 +93,7 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     var enabled = false
     @Volatile
     var refreshes = 0
+    private var seen = 0
 
     init {
         OPEN[session] = this
@@ -113,6 +114,14 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
         automatic = source.auto
         enabled = true
         refreshes++
+    }
+
+    /** Whether a data packet refreshed this editor since the last call, also one that arrived before its screen was built. */
+    fun consumeRefresh(): Boolean {
+        val refreshes = refreshes
+        if (seen == refreshes) return false
+        seen = refreshes
+        return true
     }
 
     fun close() {

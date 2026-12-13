@@ -46,7 +46,7 @@ class TestBlockBlockEntity(session: PlaySession, position: BlockPosition, state:
     }
 
     override fun read(nbt: JsonObject) {
-        mode = runCatching { Mode.valueOf(nbt.string("mode", "")) }.getOrDefault(Mode.FAIL)
+        mode = runCatching { Mode.valueOf(nbt.string("mode", "").uppercase()) }.getOrDefault(Mode.FAIL)
         message = nbt.string("message", "")
         powered = nbt.boolean("powered", false)
     }

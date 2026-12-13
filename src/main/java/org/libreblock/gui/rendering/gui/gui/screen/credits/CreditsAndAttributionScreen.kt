@@ -34,7 +34,7 @@ class CreditsAndAttributionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRend
     override fun layout(width: Int, height: Int) {
         val layout = ScreenSpec.HeaderFooter(width, height)
         val stack = 3 * ScreenSpec.BUTTON_HEIGHT + 2 * SPACING
-        var y = layout.header + ScreenSpec.alignY(layout.contentHeight, stack)
+        var y = layout.contentTop(stack)
         for (button in listOf(credits, attribution, licenses)) {
             move(button, layout.centerX(WIDTH), y)
             y += ScreenSpec.BUTTON_HEIGHT + SPACING

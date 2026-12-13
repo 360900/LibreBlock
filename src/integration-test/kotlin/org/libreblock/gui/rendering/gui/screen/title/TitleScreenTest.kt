@@ -218,6 +218,17 @@ class TitleScreenTest {
         assertEquals(screen.credits.size, Vec2f(210, 20))
     }
 
+    /** ui/title-loading statement 25 with the content top of ui/screens statement 3: min(33 + 30, 240 − 33 − 76). */
+    fun `credits and attribution stack starts at the header and footer content top`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val screen = CreditsAndAttributionScreen(GuiRenderTestUtil.create())
+        screen.layout(427, 240)
+        assertEquals(listOf(screen.credits, screen.attribution, screen.licenses).map { screen.position(it) }, listOf(Vec2f(108, 63), Vec2f(108, 91), Vec2f(108, 119)))
+        screen.layout(427, 150)
+        assertEquals(screen.position(screen.credits), Vec2f(108, 41))
+    }
+
     private fun gated(properties: AccountProperties, actions: () -> Set<String> = { emptySet() }): TitleScreen {
         LibreBlockSIT.setup()
         IntegratedLanguage.load("en_us")

@@ -301,9 +301,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
 }
 
 /** Command block editor (statement 27). */
-class CommandBlockScreen(guiRenderer: GUIRenderer, val entity: CommandBlockEntity) : AbstractCommandScreen(guiRenderer, false) {
-    private val editor = CommandBlockEditor.open(session, entity)
-    private var refreshes = editor.refreshes
+class CommandBlockScreen(guiRenderer: GUIRenderer, val entity: CommandBlockEntity, private val editor: CommandBlockEditor) : AbstractCommandScreen(guiRenderer, false) {
     private var mode = CommandBlockTypes.REDSTONE
     private var conditional = false
     private var automatic = false
@@ -372,10 +370,7 @@ class CommandBlockScreen(guiRenderer: GUIRenderer, val entity: CommandBlockEntit
     }
 
     override fun tick() {
-        if (editor.refreshes != refreshes) {
-            refreshes = editor.refreshes
-            refresh()
-        }
+        if (editor.consumeRefresh()) refresh()
         if (session.world.getBlockEntityOrNull(entity.position) !== entity) close()
         super.tick()
     }

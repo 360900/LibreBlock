@@ -301,6 +301,28 @@ class BlockEntitySpecTest {
         assertTrue(editor.enabled)
     }
 
+    /** The data packet sent right after the use can be handled before the editor screen is built; the refresh waits for it. */
+    fun `command block editor keeps a refresh that arrives before its screen`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("command_block"))
+        val entity = session.world.getBlockEntity(position) as CommandBlockEntity
+        val editor = CommandBlockEditor.open(session, entity)
+        entity.load(mapOf("Command" to "say hi"))
+        CommandBlockEditor.refresh(session, entity)
+        assertTrue(editor.consumeRefresh())
+        assertEquals(editor.command, "say hi")
+        assertFalse(editor.consumeRefresh())
+    }
+
+    fun `test block loads the lower case mode name the server sends`() {
+        val test = TestBlockBlockEntity(session(), BlockPosition.EMPTY, state("test_block"))
+        for ((name, mode) in mapOf("start" to TestBlockBlockEntity.Mode.START, "log" to TestBlockBlockEntity.Mode.LOG, "accept" to TestBlockBlockEntity.Mode.ACCEPT, "bad" to TestBlockBlockEntity.Mode.FAIL)) {
+            test.load(mapOf("mode" to name, "message" to ""))
+            assertEquals(test.mode, mode)
+        }
+    }
+
     fun `9 campfire times`() {
         val session = session()
         val entity = CampfireBlockEntity(session, BlockPosition(10, 64, 20), state("campfire"))
