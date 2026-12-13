@@ -23,6 +23,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.channel.ChannelOutboundHandlerAdapter
 import io.netty.channel.embedded.EmbeddedChannel
 import org.junit.jupiter.api.Test
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
@@ -32,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The embedded ViaVersion joins servers of older releases: which releases it covers, and how it sits in the network pipeline. */
@@ -83,6 +85,21 @@ class ViaTranslationTest {
         assertTrue(releases.size > 40)
         assertEquals(listOf(ProtocolVersion.v1_9_1), releases.filterNot { ViaTranslation.supports(it.originalVersion) })
         for (release in releases - ProtocolVersion.v1_9_1) assertNotNull(Via.getManager().protocolManager.getProtocolPath(ViaTranslation.CLIENT, release), "No path to ${release.name}")
+    }
+
+    /** data/core-pack-variants 5: temperate (model normal) and warm (model warm, coral texture). */
+    @Test
+    fun `zombie nautilus variants made up for a server before 1_21_11 are the core pack's`() {
+        val registry = minecraft("zombie_nautilus_variant")
+        val placeholder = listOf(minecraft("pale") to mapOf("asset_id" to "entity/zombie_nautilus/temperate", "spawn_conditions" to emptyList<Any>()))
+        val entries = ViaTranslation.registryEntries(ProtocolVersion.v1_21_4.version, registry, placeholder)
+        assertEquals(listOf(minecraft("temperate"), minecraft("warm")), entries.map { it.first })
+        assertEquals(listOf("minecraft:entity/nautilus/zombie_nautilus", "minecraft:entity/nautilus/zombie_nautilus_coral"), entries.map { (it.second as Map<*, *>)["asset_id"] })
+        assertEquals(listOf("normal", "warm"), entries.map { (it.second as Map<*, *>)["model"] })
+        assertEquals(entries, ViaTranslation.registryEntries(ProtocolVersion.v1_20_5.version, registry, placeholder))
+        assertSame(placeholder, ViaTranslation.registryEntries(ProtocolVersion.v1_21_11.version, registry, placeholder))
+        assertSame(placeholder, ViaTranslation.registryEntries(778, registry, placeholder))
+        assertSame(placeholder, ViaTranslation.registryEntries(ProtocolVersion.v1_21_4.version, minecraft("pig_variant"), placeholder))
     }
 
     @Test

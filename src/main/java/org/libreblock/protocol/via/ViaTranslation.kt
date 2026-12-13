@@ -24,6 +24,9 @@ import com.viaversion.viaversion.connection.UserConnectionImpl
 import com.viaversion.viaversion.protocol.ProtocolManagerImpl
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl
 import io.netty.channel.Channel
+import org.libreblock.data.builtin.CorePackTable
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketDecoder
 import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
@@ -39,6 +42,8 @@ object ViaTranslation {
     @Volatile
     private var loaded = false
 
+    private val INTRODUCED = mapOf(minecraft("zombie_nautilus_variant") to ProtocolVersion.v1_21_11)
+
     /** Whether a server announcing [protocol] can be joined through the translation: an older release that ViaVersion has a path to (1.8 and later, except 1.9.1). */
     fun supports(protocol: Int): Boolean {
         if (protocol == ProtocolDefinition.PROTOCOL_VERSION || !ProtocolVersion.isRegistered(VersionType.RELEASE, protocol)) return false
@@ -46,6 +51,16 @@ object ViaTranslation {
         if (version.olderThan(ProtocolVersion.v1_8) || !version.olderThan(CLIENT)) return false
         load()
         return Via.getManager().protocolManager.getProtocolPath(CLIENT, version) != null
+    }
+
+    /**
+     * The entries of synchronized [registry] for a server speaking [protocol]. For a release older than the registry, the translation makes it up with placeholder entries
+     * (the zombie nautilus variants as one `minecraft:pale` entry with the missing texture `entity/zombie_nautilus/temperate`); the client's own core pack entries replace them.
+     */
+    fun registryEntries(protocol: Int, registry: ResourceLocation, entries: List<Pair<ResourceLocation, Any?>>): List<Pair<ResourceLocation, Any?>> {
+        val since = INTRODUCED[registry] ?: return entries
+        if (!supports(protocol) || !ProtocolVersion.getProtocol(VersionType.RELEASE, protocol).olderThan(since)) return entries
+        return CorePackTable.entries(registry.path).map { (name, data) -> minecraft(name) to data }
     }
 
     /** Starts ViaVersion once and waits until the mappings for [protocol] are loaded, so that joining does not stall the network thread. */

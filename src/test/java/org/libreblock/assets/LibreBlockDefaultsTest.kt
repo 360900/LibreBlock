@@ -133,6 +133,23 @@ class LibreBlockDefaultsTest {
         assertEquals("Done", language.text("gui.done"))
     }
 
+    /** A villager is named `entity.minecraft.villager.<profession>` (profession ids of data/builtin-registries 4), as in the summon message (entity/types, Summoning 8); an unemployed one reads as a villager. */
+    @Test
+    fun `villager names for every profession and the wandering trader`() {
+        val language = translate(load())
+        val professions = listOf("none", "armorer", "butcher", "cartographer", "cleric", "farmer", "fisherman", "fletcher", "leatherworker", "librarian", "mason", "nitwit", "shepherd", "toolsmith", "weaponsmith")
+        val names = professions.associateWith { language.text("entity.minecraft.villager.$it") }
+        for ((profession, name) in names) assertNotNull(ours()["entity.minecraft.villager.$profession"], profession)
+        assertEquals("Villager", names["none"])
+        assertEquals(language.text("entity.minecraft.villager"), names["none"])
+        assertEquals("Farmer", names["farmer"])
+        assertEquals(professions.size, names.values.toSet().size)
+        val summoned = { name: String? -> language.forceTranslate("commands.summon.success".toResourceLocation(), name).message }
+        assertEquals("Summoned Villager", summoned(names["none"]))
+        assertEquals("Summoned Armorer", summoned(names["armorer"]))
+        assertEquals("Summoned Wandering Trader", summoned(language.text("entity.minecraft.wandering_trader")))
+    }
+
     @Test
     fun `vanilla fills keys our defaults lack`() {
         val assets = load(vanilla = pack(mapOf("vanilla.only.key" to "Vanilla only")))

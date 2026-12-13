@@ -14,9 +14,11 @@
 package org.libreblock.protocol.packets.s2c.configuration
 
 import org.libreblock.data.dialog.DialogRegistry
+import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.via.ViaTranslation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -38,7 +40,7 @@ class RegistriesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     }
 
     override fun handle(session: PlaySession) {
-        session.configuration.addEntries(registry, entries)
+        session.configuration.addEntries(registry, (session.connection as? NetworkConnection)?.let { ViaTranslation.registryEntries(it.serverProtocol, registry, entries) } ?: entries)
         if (registry == DialogRegistry.REGISTRY) session.dialogs.entries = session.configuration.entries[registry]!!.toList()
     }
 
