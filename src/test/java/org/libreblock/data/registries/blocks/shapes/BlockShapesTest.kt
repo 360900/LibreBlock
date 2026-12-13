@@ -16,6 +16,8 @@ package org.libreblock.data.registries.blocks.shapes
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.registries.blocks.properties.Halves
+import org.libreblock.data.registries.blocks.properties.MultipartDirections
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
@@ -178,6 +180,14 @@ class BlockShapesTest {
         val p = props("up" to true, "north" to "low", "south" to "tall", "east" to "none", "west" to "none")
         assertShape(listOf(b(4.0, 0.0, 4.0, 12.0, 16.0, 12.0), b(5.0, 0.0, 0.0, 11.0, 14.0, 11.0), b(5.0, 0.0, 5.0, 11.0, 16.0, 16.0)), outline("cobblestone_wall", p))
         assertShape(listOf(b(4.0, 0.0, 4.0, 12.0, 24.0, 12.0), b(5.0, 0.0, 0.0, 11.0, 24.0, 11.0), b(5.0, 0.0, 5.0, 11.0, 24.0, 16.0)), collision("cobblestone_wall", p))
+    }
+
+    @Test
+    fun `decoded multipart connections give the wall post and fence arms their collision boxes`() {
+        val connected = MultipartDirections.SIDE
+        val absent = MultipartDirections.NONE
+        assertShape(listOf(b(4.0, 0.0, 4.0, 12.0, 24.0, 12.0)), collision("cobblestone_wall", props("up" to connected)))
+        assertShape(listOf(b(6.0, 0.0, 0.0, 10.0, 24.0, 10.0)), collision("oak_fence", props("north" to connected, "south" to absent)))
     }
 
     // 9
@@ -439,6 +449,9 @@ class BlockShapesTest {
     fun pitcherCrop() {
         assertNone(outline("pitcher_crop", props("half" to "upper", "age" to 1)))
         assertNone(collision("pitcher_crop", props("half" to "upper", "age" to 1)))
+        val upper = props("half" to Halves.UPPER, "age" to 3)
+        assertShape(listOf(b(3.0, 0.0, 3.0, 13.0, 11.0, 13.0)), outline("pitcher_crop", upper))
+        assertNone(collision("pitcher_crop", upper))
         assertShape(listOf(b(3.0, -1.0, 3.0, 13.0, 16.0, 13.0)), outline("pitcher_crop", props("half" to "lower", "age" to 4)))
         assertShape(listOf(b(3.0, -1.0, 3.0, 13.0, 5.0, 13.0)), collision("pitcher_crop", props("half" to "lower", "age" to 4)))
     }

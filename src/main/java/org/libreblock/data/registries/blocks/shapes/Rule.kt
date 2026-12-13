@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.blocks.shapes
 
+import org.libreblock.data.registries.blocks.properties.MultipartDirections
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
@@ -29,8 +30,16 @@ internal fun StateProperties.str(key: String): String? = when (val value = this[
 
 internal fun StateProperties.bool(key: String, default: Boolean = false): Boolean = when (val value = this[key]) {
     is Boolean -> value
+    MultipartDirections.SIDE -> true
+    MultipartDirections.NONE -> false
     null -> default
     else -> value.toString().toBooleanStrictOrNull() ?: default
+}
+
+// Stairs and trapdoors serialize the same half as "top" that pitcher crops call "upper".
+private fun StateProperties.upperHalf() = when (str("half")) {
+    "top", "upper" -> true
+    else -> false
 }
 
 internal fun StateProperties.int(key: String, default: Int = 0): Int = when (val value = this[key]) {
@@ -456,7 +465,7 @@ private fun stairs(p: StateProperties): List<Box> {
         else -> listOf(box(0.0, 0.0, 0.0, 16.0, 8.0, 16.0), box(0.0, 8.0, 0.0, 16.0, 16.0, 8.0))
     }
     val facing = p.str("facing")
-    val flipped = if (p.str("half") == "top") form.map { box(it.x1, 16.0 - it.y2, it.z1, it.x2, 16.0 - it.y1, it.z2) } else form
+    val flipped = if (p.upperHalf()) form.map { box(it.x1, 16.0 - it.y2, it.z1, it.x2, 16.0 - it.y1, it.z2) } else form
     val key = when (shape) {
         "inner_left" -> counterClockwise(facing)
         "outer_right" -> clockwise(facing)
@@ -507,7 +516,7 @@ private fun doorFacing(p: StateProperties): String {
 
 private fun trapdoor(p: StateProperties): List<Box> {
     if (p.bool("open")) return NORTH_DOOR.horizontal(p.str("facing"))
-    return if (p.str("half") == "top") listOf(box(0.0, 13.0, 0.0, 16.0, 16.0, 16.0)) else listOf(box(0.0, 0.0, 0.0, 16.0, 3.0, 16.0))
+    return if (p.upperHalf()) listOf(box(0.0, 13.0, 0.0, 16.0, 16.0, 16.0)) else listOf(box(0.0, 0.0, 0.0, 16.0, 3.0, 16.0))
 }
 
 private fun button(p: StateProperties): List<Box> {
@@ -637,7 +646,7 @@ private fun candle(p: StateProperties): List<Box> = when (p.int("candles")) {
 private fun crop(shape: BlockShape, p: StateProperties): List<Box> {
     val age = p.int("age")
     return when (shape.block.path) {
-        "pitcher_crop" -> if (p.str("half") == "upper") pitcherUpper(age) else pitcherLower(age)
+        "pitcher_crop" -> if (p.upperHalf()) pitcherUpper(age) else pitcherLower(age)
         "attached_pumpkin_stem", "attached_melon_stem" -> listOf(box(6.0, 0.0, 0.0, 10.0, 10.0, 10.0)).horizontal(p.str("facing"))
         "cocoa" -> listOf(box(6.0 - age, 7.0 - 2 * age, 1.0, 10.0 + age, 12.0, 5.0 + 2 * age)).horizontal(p.str("facing"))
         "wheat", "beetroots" -> listOf(box(0.0, 0.0, 0.0, 16.0, 2.0 + 2 * age, 16.0))
@@ -656,7 +665,7 @@ private fun crop(shape: BlockShape, p: StateProperties): List<Box> {
 
 private fun cropCollision(shape: BlockShape, p: StateProperties): List<Box> {
     if (shape.block.path == "cocoa") return crop(shape, p)
-    if (shape.block.path != "pitcher_crop" || p.str("half") == "upper") return emptyList()
+    if (shape.block.path != "pitcher_crop" || p.upperHalf()) return emptyList()
     return if (p.int("age") == 0) listOf(box(5.0, -1.0, 5.0, 11.0, 3.0, 11.0)) else listOf(box(3.0, -1.0, 3.0, 13.0, 5.0, 13.0))
 }
 

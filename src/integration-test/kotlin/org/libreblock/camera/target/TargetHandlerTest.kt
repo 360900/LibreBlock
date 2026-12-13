@@ -17,9 +17,11 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
@@ -28,6 +30,18 @@ import org.testng.annotations.Test
 
 @Test(groups = ["raycasting"])
 class TargetHandlerTest {
+
+    /** block/shapes, wall: the post of a free-standing wall is selectable, the empty corners are not. */
+    fun `an isolated wall post is hit before the floor`() {
+        val session = createSession(1)
+        session.registries.parent = CreativeTestUtil.vanilla
+        val wall = BlockPosition(0, 120, 2)
+        session.world[wall] = session.registries.block[minecraft("cobblestone_wall")]!!.states.default
+        session.world[0, 119, 2] = session.registries.block[minecraft("smooth_stone")]!!.states.default
+        fun hit(x: Double) = session.camera.target.blockRay(Vec3d(x, 121.62, 0.5), Vec3d(x, 119.52, 3.5)).target as BlockTarget
+        assertEquals(hit(0.5).blockPosition, wall)
+        assertEquals(hit(0.1).blockPosition, BlockPosition(0, 119, 2))
+    }
 
     fun first() {
         val session = createSession(2)
