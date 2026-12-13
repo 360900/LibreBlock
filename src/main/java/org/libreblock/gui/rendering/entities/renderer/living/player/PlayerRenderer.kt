@@ -153,12 +153,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         return entity.equipment[hand.slot]
     }
 
-    /** Behavior 34; the use animation is chosen by item identifier since the client has no use-animation data. */
-    private fun armPose(arm: Arms, state: LivingRenderState): ArmPose {
-        val stack = held(arm, state) ?: return ArmPose.EMPTY
-        if (input.using != arm) return ArmPose.ITEM
-        return USE_POSES[stack.item.identifier] ?: ArmPose.ITEM
-    }
+    private fun armPose(arm: Arms, state: LivingRenderState) = armPose(entity, arm, state.mainArm)
 
     companion object : RegisteredEntityModelFactory<PlayerEntity>, Identified, SkeletalMeshBuilder {
         override val identifier get() = PlayerEntity.identifier
@@ -174,15 +169,9 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
         private const val EARS_NAME = "deadmau5"
         val AVATAR_WIDE by lazy { PlayerMeshes.avatar(false) }
         val AVATAR_SLIM by lazy { PlayerMeshes.avatar(true) }
-        private val USE_POSES = mapOf(
-            minecraft("shield") to ArmPose.BLOCK,
-            minecraft("bow") to ArmPose.BOW_AND_ARROW,
-            minecraft("trident") to ArmPose.THROW_TRIDENT,
-            minecraft("crossbow") to ArmPose.CROSSBOW_CHARGE,
-            minecraft("spyglass") to ArmPose.SPYGLASS,
-            minecraft("goat_horn") to ArmPose.TOOT_HORN,
-            minecraft("brush") to ArmPose.BRUSH,
-        )
+
+        /** Behavior 34: the pose of [arm], chosen by the entity from its held items and use state. */
+        fun armPose(entity: PlayerEntity, arm: Arms, mainArm: Arms) = ArmPose.valueOf(entity.armPose(if (arm == mainArm) Hands.MAIN else Hands.OFF).name)
 
         override fun create(renderer: EntitiesRenderer, entity: PlayerEntity) = PlayerRenderer(renderer, entity)
         override fun buildMesh(context: RenderContext) = PlayerModelMeshBuilder(context)

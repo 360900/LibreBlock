@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity.ArmPose
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
@@ -28,6 +29,7 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -85,6 +87,18 @@ class UseAnimationsTest {
         val charged = stack("crossbow", mapOf("charged_projectiles" to listOf(mapOf("item" to 1))))
         player.equipment[EquipmentSlots.MAIN_HAND] = charged
         assertEquals(player.armPose(Hands.MAIN), ArmPose.CROSSBOW_HOLD)
+    }
+
+    fun `player model takes the entity's pose for each arm`() {
+        val player = world().spawn()
+        player.equipment[EquipmentSlots.MAIN_HAND] = stack("crossbow", mapOf("charged_projectiles" to listOf(mapOf("item" to 1))))
+        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
+        assertEquals(PlayerRenderer.armPose(player, Arms.LEFT, Arms.RIGHT), HumanoidAnimation.ArmPose.EMPTY)
+        assertEquals(PlayerRenderer.armPose(player, Arms.LEFT, Arms.LEFT), HumanoidAnimation.ArmPose.CROSSBOW_HOLD)
+        player.use(stack("shield", mapOf("blocks_attacks" to emptyMap<String, Any?>())), 5)
+        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BLOCK)
+        player.use(stack("stick", mapOf("consumable" to mapOf("consume_seconds" to 2.0f, "animation" to "brush"))), 5)
+        assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BRUSH)
     }
 
     fun `use ticks of the item owner follow the entity`() {
