@@ -3575,7 +3575,7 @@
   "deathScreen.score.value": "Score: %1$s",
   "deathScreen.spectate": "Spectate World",
   "deathScreen.title": "You Died!",
-  "deathScreen.title.hardcore": "You Died!",
+  "deathScreen.title.hardcore": "Game Over!",
   "deathScreen.titleScreen": "Title Screen",
   "debug.advanced_tooltips.help": "F3+H toggles detailed tooltips",
   "debug.advanced_tooltips.off": "Advanced item tooltips: off",

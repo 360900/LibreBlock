@@ -131,6 +131,15 @@ class LibreBlockDefaultsTest {
         assertEquals(language.text("effect.minecraft.strength") + " II", strength.message)
     }
 
+    /** ui/screens statement 24: a hardcore death shows its own title, not the ordinary one. */
+    @Test
+    fun `hardcore death screen title differs from the ordinary one`() {
+        val language = translate(load())
+        assertEquals("You Died!", language.text("deathScreen.title"))
+        assertEquals("Game Over!", language.text("deathScreen.title.hardcore"))
+        assertEquals("Spectate World", language.text("deathScreen.spectate"))
+    }
+
     @Test
     fun `book editor buttons read as ui screens 63 names them`() {
         val language = translate(load())
