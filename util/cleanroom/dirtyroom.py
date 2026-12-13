@@ -44,13 +44,13 @@ EX_TEMPFAIL = 75  # usage limit reached
 DEEPSEEK = "commandcode/deepseek/deepseek-v4.1-flash"
 AUTO = "auto"  # the first ROTATION model with quota left, sticking to the current one
 ROTATION = ("anthropic/claude-opus-5-5#high",)
-LAST_RESORT = ("anthropic/claude-opus-5-5#high",)  # billed per token: only while every ROTATION model is out of quota
+LAST_RESORT = ("commandcode/gpt-6.2-sol#max",)  # only while every ROTATION model is out of quota; defined in .opencode/opencode.json
 GATES = ("claude-agent/opus", "claude-opus-5-5")  # reviewers whose approval promotes under AUTO
 CURRENT = LIMITS.parent / "agent-model"
 IDLE = 5400  # seconds without an opencode event after which a run counts as hung
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
 RETRIES = 5
-LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|\b429\b)[^\n]*")
+LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|\b429\b|credit balance)[^\n]*")
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
 HIDDEN = (DIRTY, Path.home() / ".claude/projects")
@@ -74,6 +74,7 @@ DIRTY_OPENCODE = {"$schema": "https://opencode.ai/config.json", "permissions": [
     {"action": "external_directory", "resource": "*", "effect": "deny"},
     *({"action": "edit", "resource": path, "effect": "deny"} for path in ("*.opencode*", "*AGENTS.md", "*.claude*")),
 ], "plugins": [str(REPO / ".opencode/plugins/model-rotation")],  # moves off a model at its usage limit
+    "providers": json.loads((REPO / ".opencode/opencode.json").read_text())["providers"],  # models the rotation needs
     "policies": [{"action": "tool.use", "resource": "opencode_*", "effect": "deny"},
                 *({"action": action, "resource": "*", "effect": "deny"} for action in ("mcp.use", "skill.use", "websearch.use"))]}
 DECLARATION = re.compile(r"\b(?:class|interface|enum|record)\s+(\w+)|(\w+)\s*\(|(\w+)\s*(?:=|;)")

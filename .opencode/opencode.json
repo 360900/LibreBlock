@@ -5,5 +5,16 @@
     { "action": "read", "resource": "*libreblock-dirtyroom*", "effect": "deny" },
     { "action": "edit", "resource": "*libreblock-dirtyroom*", "effect": "deny" },
     { "action": "shell", "resource": "*libreblock-dirtyroom*", "effect": "deny" }
-  ]
+  ],
+  "providers": {
+    "commandcode": {
+      "models": {
+        "gpt-6.2-sol": {
+          "name": "GPT-6.2 Sol",
+          "capabilities": { "tools": true, "input": ["text", "image", "pdf"], "output": ["text"], "temperature": false },
+          "variants": [{ "id": "max", "settings": { "reasoningEffort": "max" } }]
+        }
+      }
+    }
+  }
 }

@@ -6,8 +6,8 @@ import os from "node:os"
 import path from "node:path"
 
 const ROTATION = ["anthropic/claude-opus-5-5#high"]
-const LAST_RESORT = ["anthropic/claude-opus-5-5#high"] // billed per token: only while every ROTATION model is out
-const LIMIT = /(hit|reached) your [^\n]*limit|usage limit|quota/i
+const LAST_RESORT = ["commandcode/gpt-6.2-sol#max"] // only while every ROTATION model is out
+const LIMIT = /(hit|reached) your [^\n]*limit|usage limit|quota|credit balance/i
 const LIMITS = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local/state"), "libreblock/limits.json")
 
 const key = (m) => `${m.providerID}/${m.id}${m.variant && m.variant !== "default" ? `#${m.variant}` : ""}`

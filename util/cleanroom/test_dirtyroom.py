@@ -118,6 +118,8 @@ class AgentTest(unittest.TestCase):
         self.assertIsNone(dirtyroom.limited("claude-agent/opus#high", 0, diag))
         weekly = dirtyroom.limited("claude-agent/opus#high", 1, "Weekly usage limit reached. Resets in 152h54m58s.")
         self.assertAlmostEqual(weekly, dirtyroom.time.time() + 152 * 3600 + 54 * 60 + 58, delta=5)
+        broke = dirtyroom.limited("anthropic/x", 1, "Your credit balance is too low to access the Anthropic API.")
+        self.assertAlmostEqual(broke, dirtyroom.time.time() + 1800, delta=5)
 
 
 if __name__ == "__main__":
