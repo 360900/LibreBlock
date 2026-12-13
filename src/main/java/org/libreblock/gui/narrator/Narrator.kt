@@ -14,6 +14,9 @@
 package org.libreblock.gui.narrator
 
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 /** Routes speech to the backend by channel and mode (ui/social-accessibility 2.2 and 2.3). */
 class Narrator(
@@ -39,12 +42,17 @@ class Narrator(
     fun speak(text: String, interrupt: Boolean, volume: Float) {
         if (text.isEmpty()) return
         if (interrupt) backend.clear()
-        backend.say(text, interrupt, volume)
+        send(text, interrupt, volume)
     }
 
     /** Speaks [text] with the interrupt flag, whatever the mode. */
     fun sayDirect(text: String) {
-        if (text.isNotEmpty()) backend.say(text, true, volume())
+        if (text.isNotEmpty()) send(text, true, volume())
+    }
+
+    private fun send(text: String, interrupt: Boolean, volume: Float) {
+        Log.log(LogMessageType.GENERAL, LogLevels.VERBOSE) { "Narrator${if (interrupt) " (interrupt)" else ""}: ${text.replace("\n", "\\n")}" }
+        backend.say(text, interrupt, volume)
     }
 
     fun clear() {

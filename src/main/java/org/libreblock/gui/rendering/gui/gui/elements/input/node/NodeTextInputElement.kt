@@ -29,6 +29,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -73,6 +75,17 @@ class NodeTextInputElement(
 
     /** Set while a text is put in that must not bring up the list on its own (ui/chat statement 27). */
     var suppressed = false
+
+    init {
+        suggestions.onChoose = { narrate(it) }
+    }
+
+    /** Speaks a chosen suggestion at once (ui/narration 54). */
+    private fun narrate(index: Int) {
+        val item = suggestions.items[index]
+        val narrator = guiRenderer.context.narrator
+        narrator.say(NarratorChannels.SYSTEM_NOW, WidgetNarration.suggestion(narrator.translator, index, suggestions.items.size, item.text, item.tooltip?.plain))
+    }
 
     private fun getBoxController(): CommandBoxController? {
         cachedController?.let { return it }

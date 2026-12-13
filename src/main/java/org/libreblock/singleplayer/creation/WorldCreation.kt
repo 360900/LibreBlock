@@ -113,12 +113,16 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
     val worldTypeActive get() = worldType != null
     val customizeActive get() = !debug && (worldType == FLAT || worldType == SINGLE_BIOME)
 
+    fun nextMode(back: Boolean = false) = Mode.entries[Math.floorMod(mode.ordinal + if (back) -1 else 1, Mode.entries.size)]
+
     fun cycleMode(back: Boolean) {
-        mode = Mode.entries[Math.floorMod(mode.ordinal + if (back) -1 else 1, Mode.entries.size)]
+        mode = nextMode(back)
     }
 
+    fun nextDifficulty(back: Boolean = false) = DIFFICULTIES[Math.floorMod(DIFFICULTIES.indexOf(effectiveDifficulty) + if (back) -1 else 1, DIFFICULTIES.size)]
+
     fun cycleDifficulty(back: Boolean) {
-        difficulty = DIFFICULTIES[Math.floorMod(DIFFICULTIES.indexOf(effectiveDifficulty) + if (back) -1 else 1, DIFFICULTIES.size)]
+        difficulty = nextDifficulty(back)
     }
 
     fun toggleAllowCommands() {
@@ -138,6 +142,12 @@ class WorldCreation(defaultName: String, recreation: WorldRecreation? = null, pr
         val list = if (alternate) ALTERNATE_TYPES else DEFAULT_TYPES
         worldTypeIndex = Math.floorMod(worldTypeIndex + if (back) -1 else 1, list.size)
         selectWorldType(list[worldTypeIndex])
+    }
+
+    /** The world type one forward step would choose. */
+    fun nextWorldType(alternate: Boolean): ResourceLocation {
+        val list = if (alternate) ALTERNATE_TYPES else DEFAULT_TYPES
+        return list[Math.floorMod(worldTypeIndex + 1, list.size)]
     }
 
     /** Statement 21. */

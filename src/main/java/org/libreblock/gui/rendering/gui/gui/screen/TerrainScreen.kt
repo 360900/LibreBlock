@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -42,6 +43,7 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     }
 
     private var narrated = 0L
+    private var closing = false
 
     override val narrateNavigation get() = false
 
@@ -82,7 +84,11 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     /** Closes once the client load sent player_loaded and the session plays (statement 24). */
     override fun tick() {
         super.tick()
-        if (session.state != PlaySessionStates.SPAWNING || context.session !== session) return close()
+        if (session.state != PlaySessionStates.SPAWNING || context.session !== session) {
+            if (!closing && context.session === session && session.state == PlaySessionStates.PLAYING) context.narrator.say(NarratorChannels.SYSTEM_NOW, tr("narrator.ready_to_play").plain)
+            closing = true
+            return close()
+        }
         val now = System.currentTimeMillis()
         if (now - narrated <= WidgetNarration.LOADING_NARRATION_MS) return
         narrated = now

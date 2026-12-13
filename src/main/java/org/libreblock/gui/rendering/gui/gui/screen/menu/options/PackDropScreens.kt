@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
@@ -32,6 +33,7 @@ import java.net.URI
 class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, message: ChatComponent) : SpecScreen(guiRenderer), EscapeHandler {
     val message = add(TextElement(guiRenderer, message, background = null, properties = ConfirmScreen.WRAPPED))
     val back = button(tr("gui.back")) { close() }
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.chatComponent.plain)
 
     private val lines get() = if (message.chatComponent.message.isEmpty()) 0 else message.info.lines.size
 
@@ -57,6 +59,7 @@ class PackAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, messag
 class SymlinkWarningScreen(guiRenderer: GUIRenderer, kind: String = "pack", private val onBack: SymlinkWarningScreen.() -> Unit = { close() }) : SpecScreen(guiRenderer), EscapeHandler {
     private val title = TextComponent(tr("symlink_warning.title.$kind").message).bold()
     val message = add(TextElement(guiRenderer, tr("symlink_warning.message.$kind", HELP), background = null, properties = ConfirmScreen.WRAPPED))
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.chatComponent.plain)
     val buttons = listOf(
         button(tr("chat.link.open"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.openURL(URI(HELP).toURL()) },
         button(tr("gui.copy_link_to_clipboard"), PackScreenSpec.WARNING_BUTTON) { SystemUtil.api?.setClipboard(HELP) },

@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -40,6 +41,9 @@ open class ChatConfirmScreen(
 ) : Menu(guiRenderer, guiRenderer.scaledSize.x - MESSAGE_MARGIN, BUTTON_GAP, ROW_GAP) {
 
     val buttons = buttons.map { (text, action) -> ButtonElement(guiRenderer, text) { action() } }
+
+    /** Title and message joined, then the warning when there is one (ui/narration 48, ui/chat 35). */
+    override val narrationTitle = WidgetNarration.join(*listOfNotNull(title, message, warning).map { it.plain }.toTypedArray())
 
     init {
         add(TextElement(guiRenderer, title, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER)))

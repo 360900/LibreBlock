@@ -107,6 +107,10 @@ object ChatSpec {
             private set
         private var wanted = false
         private var inserted = false
+        private var spoken = -1
+
+        /** Called with a chosen row that differs from the last one spoken (ui/narration 54). */
+        var onChoose: (Int) -> Unit = {}
 
         val shown get() = wanted && items.isNotEmpty()
         val rows get() = minOf(items.size, MAX_ROWS)
@@ -124,15 +128,20 @@ object ChatSpec {
             selected = 0
             offset = 0
             inserted = false
+            spoken = -1
         }
 
-        /** Escape; returns whether a list was shown. */
-        fun hide() = shown.also { wanted = false }
+        /** Escape; returns whether a list was shown. A list shown again counts as new for narration. */
+        fun hide() = shown.also {
+            wanted = false
+            spoken = -1
+        }
 
-        /** Tab: shows a hidden list, else returns the suggestion to insert, the next (or previous) row right after an insertion. */
+        /** Tab: shows a hidden list and speaks its row, else returns the suggestion to insert, the next (or previous) row right after an insertion. */
         fun tab(backward: Boolean): T? {
             if (!shown) {
                 wanted = true
+                if (shown) choose(selected)
                 return null
             }
             if (inserted) move(if (backward) -1 else 1)
@@ -166,6 +175,13 @@ object ChatSpec {
             selected = index
             offset = scrollTo(offset, index, items.size)
             inserted = false
+            choose(index)
+        }
+
+        private fun choose(index: Int) {
+            if (index == spoken) return
+            spoken = index
+            onChoose(index)
         }
     }
 

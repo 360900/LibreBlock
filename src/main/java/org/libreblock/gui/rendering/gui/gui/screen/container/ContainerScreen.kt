@@ -160,7 +160,7 @@ abstract class ContainerScreen<C : Container>(
             initialized = true
             updateLayout()
             rebuildTabOrder()
-            if (ContainerGUIManager.lastInputKeyboard) {
+            if (guiRenderer.widgetInput.inputType.isKeyboard) {
                 keyboardInput = true
                 openFocus(tabOrder, true)
             }

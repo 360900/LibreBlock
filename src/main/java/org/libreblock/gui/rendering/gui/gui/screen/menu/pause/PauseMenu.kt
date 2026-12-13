@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -60,6 +61,9 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
         return true
     }
 
+    /** The label an icon-only button narrates (ui/narration 15, ui/screens 22). */
+    private fun IconButtonElement.labelled(key: String) = apply { narrationTitle = { WidgetNarration.buttonTitle(it, it.tr(key)) } }
+
     private fun build() {
         if (showMenu) {
             rows[Pause.Row.BACK] = listOf(button(tr("menu.returnToGame"), 204) { guiRenderer.gui.pop() })
@@ -68,10 +72,10 @@ class PauseMenu(guiRenderer: GUIRenderer, val showMenu: Boolean = true) : SpecSc
                 button(tr("gui.stats"), 98) { StatisticsScreen.open(guiRenderer) },
             )
             rows[Pause.Row.ICONS] = listOf(
-                add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {}),
-                add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer, tooltip = if (multiplayer) null else tr("menu.other_players.no_players")) { SocialInteractionsScreen.open(guiRenderer, false) }),
-                add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13) { link(BUGS) }),
-                add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20) { link(FEEDBACK) }),
+                add(IconButtonElement(guiRenderer, "friends/friends", 20, 20, disabled = true, tooltip = tr("gui.friends.open.tooltip")) {}.apply { narrationTitle = { it.tr("gui.friends.open.narration") } }),
+                add(IconButtonElement(guiRenderer, "pause_menu/other_players", 16, 16, disabled = !multiplayer, tooltip = if (multiplayer) null else tr("menu.other_players.no_players")) { SocialInteractionsScreen.open(guiRenderer, false) }.labelled("menu.playerReporting")),
+                add(IconButtonElement(guiRenderer, "pause_menu/bug", 13, 13) { link(BUGS) }.labelled("menu.reportBugs")),
+                add(IconButtonElement(guiRenderer, "pause_menu/feedback", 20, 20) { link(FEEDBACK) }.labelled("menu.sendFeedback")),
             )
             customButton()?.let { rows[Pause.Row.CUSTOM] = listOf(it) }
             rows[Pause.Row.OPTIONS] = listOf(

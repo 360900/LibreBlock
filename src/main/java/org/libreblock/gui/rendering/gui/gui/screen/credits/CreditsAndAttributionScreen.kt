@@ -25,6 +25,7 @@ import java.net.URI
 
 /** Credits, attribution and licenses (spec ui/title-loading, statement 25); Attribution shows LibreBlock's own credits page, Licenses links its license. */
 class CreditsAndAttributionScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+    override val narrationTitle get() = tr("credits_and_attribution.screen.title").plain
     val credits = button(tr("credits_and_attribution.button.credits"), WIDTH) { CreditsRollScreen.open(guiRenderer, poem = false) }
     val attribution = button(tr("credits_and_attribution.button.attribution"), WIDTH) { CreditsScreen.open(guiRenderer) }
     val licenses = button(tr("credits_and_attribution.button.licenses"), WIDTH) { URLConfirmationDialog(guiRenderer, URI(LICENSES).toURL()).show() }

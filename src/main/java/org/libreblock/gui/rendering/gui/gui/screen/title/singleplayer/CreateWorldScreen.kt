@@ -14,10 +14,15 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -101,6 +106,12 @@ class CreateWorldScreen(
 
     init {
         seed.narrationTitle = { WorldNarration.seedBox(it, it.tr("selectWorld.enterSeed"), seed.value) }
+        gameMode.cycle = { CycleNarration(tr("selectWorld.gameMode").plain, tr("selectWorld.gameMode.${state.shownMode}").plain, tr("selectWorld.gameMode.${state.nextMode().key}").plain) }
+        difficulty.cycle = { CycleNarration(tr("options.difficulty").plain, tr("options.difficulty.${state.effectiveDifficulty}").plain, tr("options.difficulty.${state.nextDifficulty()}").plain) }
+        allowCommands.cycle = { CycleNarration(tr("selectWorld.allowCommands").plain, onOff(state.allowCommands).plain, onOff(!state.allowCommands).plain) }
+        worldType.cycle = { CycleNarration(tr("selectWorld.mapType").plain, tr(WorldCreation.typeKey(state.worldType)).plain, tr(WorldCreation.typeKey(state.nextWorldType(guiRenderer.isKeyDown(ModifierKeys.ALT)))).plain) }
+        structures.narration = { output, focused -> WorldNarration.switch(output, tr("selectWorld.mapFeatures").plain, state.effectiveStructures, !structures.disabled, focused, tooltip = tr("selectWorld.mapFeatures.info").plain) }
+        bonusChest.narration = { output, focused -> WorldNarration.switch(output, tr("selectWorld.bonusItems").plain, state.effectiveBonusChest, !bonusChest.disabled, focused) }
         propose()
         for (widget in tabWidgets[tab]!!) add(widget)
         gameRules.update(tr("selectWorld.gameRules"), true)
@@ -294,6 +305,19 @@ class CreateWorldScreen(
     override fun focusOrder(): List<Placed> {
         val widgets = tabWidgets[tab]!!
         return placed.filter { it.element === tabs[tab.ordinal] } + placed.filter { it.element in widgets } + placed.filter { it.element === createButton || it.element === cancelButton }
+    }
+
+    override fun narrationRank(element: Element) = if (element === createButton || element === cancelButton) 1 else 0
+
+    /** One tab bar candidate in place of the tab buttons, then the current tab's widgets; Create and Cancel sort last (ui/narration 11, 23). */
+    override fun narratables(): List<NarratableEntry> {
+        val focusedTab = tabs.find { it === focusedElement }
+        val hoveredTab = tabs.find { hovered(it) }
+        val bar = NarratableEntry(tabs, focusedTab != null, hoveredTab != null) { output ->
+            val button = WidgetNarration.narratedRow(output.trigger, hoveredTab, tabs[tab.ordinal])!!
+            WidgetNarration.tab(output, tr(button.tab.key).plain, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null, PlatformInfo.OS == OSTypes.MAC)
+        }
+        return listOf(bar) + super.narratables().filter { it.element !is TabButton }
     }
 
     override fun onNavigated(element: Element) {

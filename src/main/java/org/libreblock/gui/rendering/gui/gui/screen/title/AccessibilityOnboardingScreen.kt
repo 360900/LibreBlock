@@ -21,6 +21,9 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -58,8 +61,8 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         cycle = { CycleNarration(tr("options.narrator").message, tr(narrator.mode.key).message, tr(narrator.mode.next().key).message) }
     }
     private val sounds = add(IconTextButton(tr("options.sounds"), "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
-    private val accessibility = add(IconTextButton(tr("accessibility.onboarding.accessibility.button"), "icon/accessibility", 15, 15, tr("options.accessibility.tooltip")) { open(AccessibilityMenu(guiRenderer)) })
-    private val language = add(IconTextButton(tr("options.language"), "icon/language", 15, 15, tr("options.language.tooltip")) { open(LanguageSettingsMenu(guiRenderer)) })
+    private val accessibility = add(IconTextButton(tr("accessibility.onboarding.accessibility.button"), "icon/accessibility", 15, 15, tr("options.accessibility.tooltip")) { open(AccessibilityMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("accessibility.onboarding.accessibility.button.narration") } })
+    private val language = add(IconTextButton(tr("options.language"), "icon/language", 15, 15, tr("options.language.tooltip")) { open(LanguageSettingsMenu(guiRenderer)) }.apply { narrationTitle = { it.tr("options.language.narration") } })
     private val proceed = button(tr("gui.continue")) { fades.startOut(System.currentTimeMillis()) }
     private val grid = listOf(narratorButton, sounds, accessibility, language)
     private var done = false
@@ -121,8 +124,8 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         next()
     }
 
-    /** The focusable title text panel (statement 24.1). */
-    private inner class TextPanel(val text: ChatComponent) : Element(guiRenderer) {
+    /** The focusable title text panel (statement 24.1), narrated as focusable text (ui/narration 34). */
+    private inner class TextPanel(val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
         val lines: List<String> = TextWrap.wrap(text.message, WRAP, GlyphWidths { context.font.default[it]?.advance?.toInt() ?: 0 }).map { text.message.substring(it.begin, it.end) }
         private var focused = false
 
@@ -131,6 +134,8 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
         }
 
         override val canFocus get() = true
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, text.plain)
 
         override fun forceSilentApply() = Unit
 
@@ -161,6 +166,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
 
         init {
             size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)
+            if (tooltip != null) tooltipNarration = { tooltip.plain }
         }
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {

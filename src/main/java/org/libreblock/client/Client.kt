@@ -31,6 +31,7 @@ import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.accounts.AccountAccess
+import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.signature.ChatDisconnectException
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -246,6 +247,7 @@ class Client(
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(this.session == null) { "A session is already connecting" }
         this.session = session
+        session.chat.narrator.speaker = ChatNarrator.Speaker(context.narrator::speak)
         PackService.run { PackService.bind(session) }
         retryAction = retry
         lastReason = null

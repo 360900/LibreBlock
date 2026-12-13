@@ -178,4 +178,10 @@ class WidgetNarrationTest {
     fun `skin preview adds only the screen position`() {
         assertEquals("Screen element 2 out of 4", pass { it.add(NarrationElements.POSITION, it.tr("narrator.position.screen", 2, 4)); it.nest() })
     }
+
+    @Test
+    fun `chosen command suggestion`() {
+        assertEquals("Selected suggestion 1 out of 5: give", WidgetNarration.suggestion(NarrationTexts::english, 0, 5, "give", null))
+        assertEquals("Selected suggestion 2 out of 5: @a (All players)", WidgetNarration.suggestion(NarrationTexts::english, 1, 5, "@a", "All players"))
+    }
 }

@@ -38,7 +38,10 @@ class DirectConnectScreen(
     val address = TextBoxElement(guiRenderer, profile.lastServer, maxLength = 128)
     private val join = ButtonElement(guiRenderer, "selectServer.select".i18n(), true) { submit() }
 
+    override val narratesOnResize get() = true
+
     init {
+        address.narrationName = { ServerPinger.translate("manageServer.enterIp").plain }
         this += TextElement(guiRenderer, "selectServer.direct".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += TextElement(guiRenderer, ServerPinger.translate("manageServer.enterIp"), background = null)
         this += address

@@ -58,7 +58,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
-import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.narrator.NarratorHotkey
 import org.libreblock.gui.narrator.ScreenNarrator
@@ -104,7 +103,6 @@ class GUIManager(
     }
 
     fun initPlay() {
-        context.session?.chat?.narrator?.speaker = ChatNarrator.Speaker(context.narrator::speak)
         ContainerGUIManager.register(guiRenderer)
         EditScreens.register(guiRenderer)
         RespawnMenu.register(guiRenderer)
@@ -484,7 +482,10 @@ class GUIManager(
             unloadTransient(element)
         }
         if (after.isNotEmpty()) context.input.handler.handler = guiRenderer
-        if (top !== next) next?.onOpen()
+        if (top !== next) {
+            next?.onOpen()
+            narrateTop()
+        }
         if (after.isEmpty()) {
             context.input.handler.handler = null
             guiRenderer.popper.clear()

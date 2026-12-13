@@ -35,6 +35,7 @@ import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Backgrounds.DEATH) {
     override val menuBlur get() = false
     private val hardcore = context.session?.world?.hardcore == true
+    override val narrationTitle get() = tr(if (hardcore) "deathScreen.title.hardcore" else "deathScreen.title").plain
     var cause: ChatComponent? = null
     val respawnButton = button(tr(if (hardcore) "deathScreen.spectate" else "deathScreen.respawn"), 200) { respawn() }
     val titleButton = button(tr("deathScreen.titleScreen"), 200) { toTitle() }

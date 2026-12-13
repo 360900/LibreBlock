@@ -174,4 +174,26 @@ class ChatSpecTest {
         assertNull(ChatSpec.preview("minecraft:stone", "sto"))
         assertEquals("give", ChatSpec.preview("give", ""))
     }
+
+    @Test
+    fun `a list opened with tab speaks its first row, one that opens by itself does not`() {
+        val list = ChatSpec.Suggestions<String>()
+        val spoken = ArrayList<Int>()
+        list.onChoose = { spoken += it }
+        list.set(listOf("give", "gamemode", "gamerule", "getblock", "gc"), false)
+        assertNull(list.tab(false))
+        assertEquals(listOf(0), spoken)
+        list.move(1)
+        list.move(-1)
+        list.hover(0)
+        assertEquals(listOf(0, 1, 0), spoken)
+        list.hide()
+        list.tab(false)
+        assertEquals(listOf(0, 1, 0, 0), spoken)
+        list.set(listOf("a", "b"), true)
+        assertEquals("a", list.tab(false))
+        assertEquals(listOf(0, 1, 0, 0), spoken)
+        assertEquals("b", list.tab(false))
+        assertEquals(listOf(0, 1, 0, 0, 1), spoken)
+    }
 }

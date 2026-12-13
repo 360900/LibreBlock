@@ -42,6 +42,7 @@ class EditWorldScreen(
     private val store = list.store
     private val save = store.saveFolder(world)
     private val title = tr("selectWorld.edit.title")
+    override val narrationTitle get() = title.plain
     private val label = colored(tr("selectWorld.enterName"), WorldListSpec.GRAY)
     val name = add(TextBoxElement(guiRenderer, summary.displayName.take(WorldListSpec.NAME_LENGTH), maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { updateSave() }).apply { size = Vec2f(WorldListSpec.Edit.WIDTH, ScreenSpec.BUTTON_HEIGHT) })
     val resetIcon = button(tr("selectWorld.edit.resetIcon"), WorldListSpec.Edit.WIDTH) { resetIcon() }

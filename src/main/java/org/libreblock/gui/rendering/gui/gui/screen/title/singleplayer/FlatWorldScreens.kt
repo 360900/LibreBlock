@@ -61,6 +61,7 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
 
 /** The superflat customization screen (spec ui/world-create statements 34 to 40); [done] receives the edited settings. */
 class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, private val done: (FlatSettings) -> Unit) : CreateSubScreen(guiRenderer) {
+    override val narrationTitle get() = tr("createWorld.customize.flat.title").plain
     var settings = settings
         private set
     val list = add(RowList(guiRenderer, ROW_WIDTH, { 1 + this.settings.layers.size }, { if (it == 0) HEADER_ROW else LAYER_ROW }, ::drawRow).apply { onSelect = { updateRemove() } })
@@ -151,6 +152,9 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
     val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow).apply { onSelect = { picked(it) } })
     val use = button(tr("createWorld.customize.presets.select")) { use() }
     val cancel = button(tr("gui.cancel")) { close() }
+
+    override val narrationTitle get() = tr("createWorld.customize.presets.title").plain
+    override val narratesOnResize get() = true
 
     /** Statement 44. */
     private fun picked(index: Int?) {

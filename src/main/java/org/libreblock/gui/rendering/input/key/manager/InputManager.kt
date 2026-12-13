@@ -27,9 +27,12 @@ import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.frame.LostFocusPause
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.CameraInput
 import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.input.controls.ScrollInput
 import org.libreblock.modding.EventPriorities
@@ -109,6 +112,7 @@ class InputManager(
         lastKeyCode = code
         input()
         val handler = this.handler.handler
+        if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
         this.handler.onKey(code, change)
 
         val pressed = when (change) {
@@ -147,9 +151,16 @@ class InputManager(
 
     fun input() = activity.input()
 
+    /** Mouse buttons and the wheel set the input type even with no screen open (ui/widgets 6). */
+    private fun widgetInput(): WidgetInputTracker? {
+        val renderer: RendererManager? = context.renderer
+        return renderer?.get(GUIRenderer)?.widgetInput
+    }
+
     private fun scroll(scrollOffset: Vec2f) {
         input()
         val mouse = context.environment.profiles.controls.mouse
+        if (handler.handler == null) widgetInput()?.onMouseWheel()
         handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))
     }
 

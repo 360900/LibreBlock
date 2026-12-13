@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -65,11 +66,16 @@ private class Tip(private val guiRenderer: GUIRenderer, private val element: Ele
 class TipButton(guiRenderer: GUIRenderer, width: Int, tooltip: () -> ChatComponent? = { null }, private val press: (Boolean) -> Unit) : ButtonElement(guiRenderer, "", onSubmit = {}) {
     private val tip = Tip(guiRenderer, this, tooltip)
 
+    /** Replaces the whole narration, for the switch grid buttons (ui/narration 55 (d)). */
+    var narration: ((NarrationOutput, Boolean) -> Unit)? = null
+
     init {
         size = Vec2f(width, ScreenSpec.BUTTON_HEIGHT)
         onSubmit = { press(guiRenderer.isKeyDown(org.libreblock.gui.rendering.gui.input.ModifierKeys.SHIFT)) }
         tooltipNarration = { tooltip()?.plain }
     }
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) = narration?.invoke(output, focused) ?: super.narrate(output, focused)
 
     fun update(text: ChatComponent, active: Boolean) {
         if (textElement.chatComponent.message != text.message) textElement.text = text

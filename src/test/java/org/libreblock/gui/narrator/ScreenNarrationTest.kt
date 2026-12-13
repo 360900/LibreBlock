@@ -166,6 +166,31 @@ class ScreenNarrationTest {
         assertEquals(listOf("S. Use mouse cursor or Tab button to select element"), setup.backend.spoken)
     }
 
+    @Test
+    fun `chat screen narrates its own parts, the typed message as a nested title, and again on resize`() {
+        val setup = Setup()
+        var message: String? = null
+        val chat = object : NarratableScreen {
+            override val narrationTitle = "Chat"
+            override val narrateNavigation = false
+            override val narratesOnResize = true
+            override fun narratables() = emptyList<NarratableEntry>()
+            override fun narrateTitle(output: NarrationOutput) = WidgetNarration.chatScreen(output, narrationTitle, "U", message)
+        }
+        setup.screens.open(chat)
+        assertEquals("Chat. U", setup.last())
+        message = "Message: hi"
+        for (time in listOf(100L, 160L, 220L)) {
+            setup.now = time
+            setup.screens.keyboardAction()
+        }
+        setup.now = 421
+        setup.screens.frame()
+        assertEquals(listOf("Chat. U", "Message: hi"), setup.backend.spoken)
+        setup.screens.resized()
+        assertEquals("Chat. Message: hi. U", setup.last())
+    }
+
     companion object {
 
         fun entry(title: String, focused: Boolean = false, hovered: Boolean = false, rank: Int = 0) = NarratableEntry(title, focused, hovered, rank = rank) { it.add(NarrationElements.TITLE, title) }

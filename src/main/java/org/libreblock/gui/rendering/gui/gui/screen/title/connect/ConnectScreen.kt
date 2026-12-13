@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.connect
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -34,6 +36,7 @@ class ConnectScreen(
 ) : SpecScreen(guiRenderer) {
     val status = add(TextElement(guiRenderer, status(), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val cancel = button(tr("gui.cancel"), 200) { onCancel() }
+    private var narrated = 0L
 
     init {
         canPop = false
@@ -62,9 +65,14 @@ class ConnectScreen(
 
     fun cancel() = onCancel()
 
+    /** Speaks `narrator.joining` whenever more than 2000 ms passed since the last time (ui/multiplayer-realms 7.1). */
     override fun tick() {
         session.deferred.tick()
         super.tick()
+        val now = System.currentTimeMillis()
+        if (now - narrated <= WidgetNarration.LOADING_NARRATION_MS) return
+        narrated = now
+        context.narrator.say(NarratorChannels.SYSTEM_NOW, tr("narrator.joining").plain)
     }
 
     companion object {

@@ -23,7 +23,6 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.chat.ChatHistory
-import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.chat.ChatText
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.ChatTrust
@@ -49,6 +48,10 @@ import org.libreblock.data.text.events.click.SuggestChatClickEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
@@ -94,7 +97,7 @@ import org.libreblock.util.system.SystemUtil
 import java.net.URL
 
 /** Chat display and chat screen (spec ui/hud statements 61 to 66, ui/chat). */
-class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable, ObserverOwner {
+class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayout<Element>, Initializable, LayoutedElement, Skippable, ObserverOwner, NarratableScreen {
     override val heldObservers = ObserverOwner.holder()
     private val profile = context.environment.profiles.gui
     private val chatProfile = profile.chat
@@ -449,13 +452,16 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         return BaseComponent(prompt(clipped).hoverEvent(TextHoverEvent(TextComponent(text))), TextComponent(ELLIPSIS))
     }
 
-    /** Screen narration (statement 29). */
-    fun narration(): String {
-        val usage = StringBuilder(translate("chat_screen.usage").plain)
-        if (restricted != null) usage.append(". ").append(translate("chat_screen.restricted.narration").plain)
-        val parts = mutableListOf(translate("chat_screen.title").plain, usage.toString())
-        if (input.value.isNotEmpty()) parts += translate("chat_screen.message", null, input.value).plain
-        return parts.joinToString(". ")
+    override val narrationTitle get() = translate("chat_screen.title").plain
+    override val narrateNavigation get() = false
+    override val narratesOnResize get() = true
+
+    override fun narratables() = emptyList<NarratableEntry>()
+
+    /** Screen narration (statement 29, ui/narration 51): the title, the usage and, while the input is not empty, the message one level deeper. */
+    override fun narrateTitle(output: NarrationOutput) {
+        val usage = translate("chat_screen.usage").plain
+        WidgetNarration.chatScreen(output, narrationTitle, if (restricted != null) WidgetNarration.join(usage, translate("chat_screen.restricted.narration").plain) else usage, input.value.takeIf { it.isNotEmpty() }?.let { translate("chat_screen.message", null, it).plain })
     }
 
     override fun forceSilentApply() {
@@ -503,7 +509,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         canPop = !bed
         input.onOpen()
         if (!chatProfile.internal.hidden) internal.onOpen()
-        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, narration())
     }
 
     override fun onHide() {
@@ -687,7 +692,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val back = { guiRenderer.gui.pop() }
         val title = translate("chat.link.confirm")
         val warning = translate("chat.link.warning")
-        session?.chat?.narrator?.narrate(ChatNarrator.Kind.SYSTEM, "${title.plain}. $url. ${warning.plain}")
         ChatConfirmScreen(guiRenderer, title, TextComponent(url.toString()), warning, ChatConfirmScreen.LINK_BUTTON_WIDTH, listOf(
             translate("gui.yes") to { SystemUtil.api?.openURL(url); back() },
             translate("chat.copy") to { SystemUtil.api?.setClipboard(url.toString()); back() },

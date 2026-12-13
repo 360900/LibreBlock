@@ -41,6 +41,7 @@ class IconButtonElement(
 
     init {
         size = Vec2f(width, height)
+        if (tooltip != null) tooltipNarration = { tooltip.plain }
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {

@@ -40,6 +40,8 @@ class OutOfMemoryScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val toTitle = button(tr("gui.toTitle")) { guiRenderer.gui.open(TitleScreen) }
     private val quit = button(tr("menu.quit")) { ShutdownManager.shutdown() }
 
+    override val narrationTitle get() = tr("outOfMemory.title").plain
+
     init {
         canPop = false
     }

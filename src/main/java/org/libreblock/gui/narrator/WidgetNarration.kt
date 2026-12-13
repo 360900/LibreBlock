@@ -175,6 +175,17 @@ object WidgetNarration {
 
     const val LOADING_NARRATION_MS = 2000L
 
+    /** Statement 54: the speech for a chosen command suggestion, with its tooltip when it has one. */
+    fun suggestion(translate: (String, Array<out Any?>) -> String, index: Int, count: Int, text: String, tooltip: String?) =
+        if (tooltip == null) translate("narration.suggestion", arrayOf<Any?>(index + 1, count, text)) else translate("narration.suggestion.tooltip", arrayOf<Any?>(index + 1, count, text, tooltip))
+
+    /** Statement 51, ui/chat 29: the chat screen's whole part list, the input as a nested title while it is not empty. */
+    fun chatScreen(output: NarrationOutput, title: String, usage: String, message: String?) {
+        output.add(TITLE, title)
+        output.add(USAGE, usage)
+        if (message != null) output.nest().add(TITLE, message)
+    }
+
     /** Joins title and extra text as one fragment, "A. B" (statement 47). */
     fun join(vararg parts: String) = parts.joinToString(SEPARATOR)
 }

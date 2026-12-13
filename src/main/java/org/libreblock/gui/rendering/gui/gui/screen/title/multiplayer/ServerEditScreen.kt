@@ -18,6 +18,7 @@ import org.libreblock.client.server.ServerPinger
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -39,7 +40,12 @@ class ServerEditScreen(
     val resourcePack = ButtonElement(guiRenderer, policyText()) { policy = policy.next(); updatePolicy() }
     val done = ButtonElement(guiRenderer, "gui.done".i18n(), disabled = true) { save() }
 
+    override val narratesOnResize get() = true
+
     init {
+        name.narrationName = { ServerPinger.translate("manageServer.enterName").plain }
+        address.narrationName = { ServerPinger.translate("manageServer.enterIp").plain }
+        resourcePack.cycle = { CycleNarration(ServerPinger.translate("manageServer.resourcePack").plain, ServerPinger.translate(policy.key).plain, ServerPinger.translate(policy.next().key).plain) }
         this += TextElement(guiRenderer, (if (server == null) "manageServer.add.title" else "manageServer.edit.title").i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += label("manageServer.enterName")
         this += name

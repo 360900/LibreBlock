@@ -19,6 +19,8 @@ import org.libreblock.assets.pack.PackText
 import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.WidgetNarration
+import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -30,9 +32,14 @@ import kotlin.math.min
 
 /** The experiments screen (spec ui/world-create statements 52 to 55); [done] receives the new enabled list. */
 class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPacks, private val enabled: List<String>, private val done: (List<String>) -> Unit) : CreateSubScreen(guiRenderer) {
+    override val narrationTitle get() = WidgetNarration.join(tr("selectWorld.experiments").plain, tr("selectWorld.experiments.info").plain)
     val features = packs.featurePacks
     val states = features.associateTo(LinkedHashMap()) { it.id to (it.id in enabled) }
-    val switches = features.map { pack -> TipButton(guiRenderer, SWITCH) { states[pack.id] = states[pack.id] != true; refresh() }.also { add(it) } }
+    val switches = features.map { pack ->
+        TipButton(guiRenderer, SWITCH) { states[pack.id] = states[pack.id] != true; refresh() }.also { add(it) }.apply {
+            narration = { output, focused -> WorldNarration.switch(output, label(pack).plain, states[pack.id] == true, true, focused, descriptionText(pack).plain) }
+        }
+    }
     val doneButton = button(tr("gui.done")) { finish() }
     val cancel = button(tr("gui.cancel")) { close() }
     private var areaHeight = 0
@@ -54,10 +61,9 @@ class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPac
 
     fun label(pack: Pack): ChatComponent = ScreenText.trOrNull(context, "dataPack.${pack.id}.name") ?: TextComponent(pack.title.toString())
 
-    fun description(pack: Pack): List<ChatComponent> {
-        val text = (pack.description as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.description.toString())
-        return lines(colored(text, WorldListSpec.GRAY), DESCRIPTION_WIDTH).take(2)
-    }
+    private fun descriptionText(pack: Pack) = (pack.description as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.description.toString())
+
+    fun description(pack: Pack): List<ChatComponent> = lines(colored(descriptionText(pack), WorldListSpec.GRAY), DESCRIPTION_WIDTH).take(2)
 
     fun infoLines() = lines(colored(tr("selectWorld.experiments.info"), RED), INFO_WIDTH)
 
@@ -113,6 +119,7 @@ class ExperimentsScreen(guiRenderer: GUIRenderer, private val packs: CreationPac
 
 /** The experimental features confirmation (statement 64); [answer] gets true for Proceed. */
 class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>, private val packs: CreationPacks, private val answer: (Boolean) -> Unit) : CreateSubScreen(guiRenderer) {
+    override val narrationTitle get() = WidgetNarration.join(tr("selectWorld.experimental.title").plain, tr("selectWorld.experimental.message").plain)
     val experimental = enabled.mapNotNull { packs.repository[it] }.filter { pack -> packs.features(pack.id).any { it != FeatureFlags.VANILLA } }
     val details = button(tr("selectWorld.experimental.details"), DETAILS) { guiRenderer.gui.push(ExperimentalDetailsScreen(guiRenderer, experimental, packs)) }
     val proceed = button(tr("gui.proceed")) { answer(true) }
@@ -151,6 +158,7 @@ class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>,
 
 /** The details of the experimental features confirmation (statement 65). */
 class ExperimentalDetailsScreen(guiRenderer: GUIRenderer, private val experimental: List<Pack>, private val packs: CreationPacks) : CreateSubScreen(guiRenderer) {
+    override val narrationTitle get() = tr("selectWorld.experimental.details.title").plain
     val list = add(RowList(guiRenderer, 0, { experimental.size }, { ROW }, ::drawRow))
     val back = button(tr("gui.back")) { close() }
 

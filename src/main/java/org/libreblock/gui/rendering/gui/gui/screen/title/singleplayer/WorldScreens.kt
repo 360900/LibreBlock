@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -52,6 +53,9 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 
 /** The generic message screen (spec ui/screens statement 11); Escape does nothing. */
 class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
+    override val narrationTitle get() = text.plain
+    override val narrateNavigation get() = false
+
     override fun layout(width: Int, height: Int) = Unit
 
     override fun drawForeground(canvas: HudCanvas) {
@@ -72,6 +76,7 @@ class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : Wo
 
 /** The alert screen (spec ui/world-list statement 53): Escape opens the title screen without running the button's action (statement 51). */
 class WorldAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val message: ChatComponent, button: ChatComponent, private val titleColor: Int = HudCanvas.WHITE, private val toTitle: () -> Unit, action: () -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     val button = button(button) { action() }
 
     override fun layout(width: Int, height: Int) {
@@ -88,6 +93,7 @@ class WorldAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val m
 
 /** The error screen (statement 54): Cancel opens the title screen, Escape does nothing. */
 class WorldErrorScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val message: ChatComponent, onCancel: () -> Unit) : WorldScreen(guiRenderer, Backgrounds.NONE), EscapeHandler {
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     val cancel = button(tr("gui.cancel"), 200) { onCancel() }
 
     override fun layout(width: Int, height: Int) = WorldListSpec.Error.cancel(width).let { move(cancel, it.x, it.y) }
@@ -104,6 +110,7 @@ class WorldErrorScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val m
 
 /** The waiting screen (statement 52): loading dots, no button, Escape does nothing. */
 class WorldWaitingScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val message: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     override val animated get() = true
 
     override fun layout(width: Int, height: Int) = Unit
@@ -128,6 +135,7 @@ class BackupConfirmScreen(
     private val onCancel: () -> Unit,
     private val onProceed: (backup: Boolean, eraseCache: Boolean) -> Unit,
 ) : WorldScreen(guiRenderer), EscapeHandler {
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     private val firstLabel = first ?: tr("selectWorld.backupJoinConfirmButton")
     private val hasCheckbox = checkbox
     var eraseCache: DialogCheckbox? = null
@@ -166,6 +174,7 @@ class BackupConfirmScreen(
 
 /** The recovery screen (statements 46 to 50); [report] opens LibreBlock's issue tracker. */
 class RecoveryScreen(guiRenderer: GUIRenderer, private val save: Path, folder: String, report: () -> Unit, private val onRestore: () -> Unit, private val onBack: () -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
+    override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     val title: ChatComponent = TextComponent(tr("recover_world.title").message).bold()
     val message = colored(tr("recover_world.message", folder), WorldListSpec.GRAY)
     val issues: List<ChatComponent> = listOf(issue(WorldFiles.LEVEL), issue(WorldFiles.LEVEL_OLD))
