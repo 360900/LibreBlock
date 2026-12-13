@@ -36,7 +36,8 @@ class ChunkSection(
     val biomes = BiomeSectionDataProvider(chunk.lock, this)
     val entities = BlockEntityDataProvider(chunk.lock, this)
 
-    val light: SectionLight get() = chunk.light.section(height)!!
+    private var cachedLight: SectionLight? = null
+    val light: SectionLight get() = cachedLight ?: chunk.light.section(height)!!.also { cachedLight = it }
     val neighbours = arrayOfNulls<ChunkSection>(Directions.SIZE)
 
     override fun tick() {

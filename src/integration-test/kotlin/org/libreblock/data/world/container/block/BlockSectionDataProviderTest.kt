@@ -116,6 +116,23 @@ class BlockSectionDataProviderTest {
         assertEquals(blocks.count, 1)
     }
 
+    fun `setting no blocks without an array equals setting all null blocks`() {
+        fun filled() = create().apply {
+            this[InSectionPosition(3, 2, 1)] = TestBlockStates.OPAQUE1
+            this[InSectionPosition(9, 8, 7)] = TestBlockStates.ENTITY1
+            this[InSectionPosition(15, 15, 15)] = TestBlockStates.TEST1
+        }
+        val array = filled().apply { setData(arrayOfNulls(ChunkSize.BLOCKS_PER_SECTION)) }
+        val empty = filled().apply { setEmpty() }
+        for (blocks in listOf(array, empty)) {
+            assertTrue(blocks.isEmpty)
+            assertNull(blocks[InSectionPosition(3, 2, 1)])
+        }
+        assertEquals(listOf(empty.count, empty.fluidCount, empty.entityCount, empty.luminantCount, empty.fullOpaqueCount), listOf(array.count, array.fluidCount, array.entityCount, array.luminantCount, array.fullOpaqueCount))
+        assertEquals(listOf(empty.minPosition, empty.maxPosition), listOf(array.minPosition, array.maxPosition))
+        assertEquals(empty.fullOpaque, array.fullOpaque)
+    }
+
     fun `initial min max position`() {
         val blocks = create()
         assertEquals(blocks.minPosition, InSectionPosition(15, 15, 15))

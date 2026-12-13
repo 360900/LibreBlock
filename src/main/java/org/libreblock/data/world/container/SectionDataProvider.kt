@@ -161,6 +161,17 @@ abstract class SectionDataProvider<T>(
     }
 
 
+    /** [setData] of entries that are all null, without allocating them */
+    fun setEmpty() {
+        lock?.lock()
+        this.data = null
+        minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
+        maxPosition = InSectionPosition(0, 0, 0)
+        recalculate()
+        lock?.unlock()
+    }
+
+
     fun clear() {
         if (isEmpty) return
         lock?.lock()

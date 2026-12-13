@@ -73,7 +73,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     private fun texture(size: Vec2i, internal: Int, format: Int, type: Int, data: ByteBuffer? = null): Int {
         val texture = gl { glGenTextures() }
-        gl { glActiveTexture(GL_TEXTURE0 + unit(0)) }
+        system.activeTexture(unit(0))
         gl { glBindTexture(GL_TEXTURE_2D, texture) }
         gl { glTexImage2D(GL_TEXTURE_2D, 0, internal, size.x, size.y, 0, format, type, data) }
         gl { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST) }
@@ -233,7 +233,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
                 source is GlSampled -> source.color
                 else -> throw IllegalArgumentException("Not an OpenGL texture: $source")
             }
-            gl { glActiveTexture(GL_TEXTURE0 + unit) }
+            system.activeTexture(unit)
             gl { glBindTexture(GL_TEXTURE_2D, texture) }
             gl { glBindSampler(unit, if (sampler.bilinear) linear else nearest) }
         }
@@ -270,7 +270,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
             system.viewport = system.context.window.size
         }
         for (unit in 0 until units) gl { glBindSampler(unit, 0) }
-        gl { glActiveTexture(GL_TEXTURE0 + system.framebufferTextureIndex) }
+        system.activeTexture(system.framebufferTextureIndex)
         system.boundTexture = -1
     }
 

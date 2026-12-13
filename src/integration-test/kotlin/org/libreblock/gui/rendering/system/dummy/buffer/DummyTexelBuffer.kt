@@ -26,6 +26,9 @@ class DummyTexelBuffer(val data: IntArray) : TexelBuffer {
     var unit = -1
         private set
 
+    /** The int ranges of every [update] */
+    val updates = ArrayList<IntRange>()
+
     constructor(data: IntBuffer) : this(IntArray(data.limit()).also { data.get(0, it); MemoryOptions.free(data) })
 
     fun texel(index: Int) = data.copyOfRange(index * TexelBuffer.INTS, (index + 1) * TexelBuffer.INTS)
@@ -35,9 +38,10 @@ class DummyTexelBuffer(val data: IntArray) : TexelBuffer {
         state = GpuBufferStates.INITIALIZED
     }
 
-    override fun update(offset: Int, data: IntArray) {
+    override fun update(offset: Int, data: IntArray, from: Int, to: Int) {
         check(state == GpuBufferStates.INITIALIZED) { "Not uploaded: $state" }
-        data.copyInto(this.data, offset * TexelBuffer.INTS)
+        data.copyInto(this.data, offset * TexelBuffer.INTS, from, to)
+        updates += offset * TexelBuffer.INTS until offset * TexelBuffer.INTS + to - from
     }
 
     override fun bind(unit: Int) {

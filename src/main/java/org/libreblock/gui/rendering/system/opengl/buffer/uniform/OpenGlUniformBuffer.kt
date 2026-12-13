@@ -40,6 +40,7 @@ abstract class OpenGlUniformBuffer(
     override fun init() {
         super.init()
         gl { glBindBufferRange(glType, bindingIndex, id, 0, bytes) }
+        system.boundBuffer.put(glType, id)
         initialSize = size
     }
 
@@ -50,10 +51,12 @@ abstract class OpenGlUniformBuffer(
 
         shader.native[bufferName] = this
         gl { glBindBufferBase(glType, bindingIndex, id) }
+        system.boundBuffer.put(glType, id)
     }
 
     override fun bind(offset: Int, size: Int) {
         gl { glBindBufferRange(glType, bindingIndex, id, offset.toLong(), size.toLong()) }
+        system.boundBuffer.put(glType, id)
     }
 
     override fun unload() {

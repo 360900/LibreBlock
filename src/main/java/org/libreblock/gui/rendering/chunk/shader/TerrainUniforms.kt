@@ -17,23 +17,31 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
+import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffer
 import org.lwjgl.system.MemoryUtil.memAddress
 import org.lwjgl.system.MemoryUtil.memAllocFloat
+import org.lwjgl.system.MemoryUtil.memAllocInt
 import org.lwjgl.system.MemoryUtil.memIntBuffer
 
 /**
- * The Terrain and Chunk section uniform blocks of rendering/shaders-core (Uniform buffer std140 byte layouts), single-draw mode.
- * The sections of a layer are written once per frame into its own buffer, each at a multiple of the device's offset alignment, and every draw binds its range.
+ * The Terrain uniform block and the chunk section values of rendering/shaders-core statement 25 in multidraw mode.
+ * Each draw of a layer reads its section origin, visibility and texel offsets from the layer's section buffer at its draw index; the buffer is written once per frame where it changed.
+ * Draws run in list order, as many at once as share a texture (rendering/terrain rule 83).
  */
 class TerrainUniforms(private val system: RenderSystem) {
     private var terrain: FloatUniformBuffer? = null
     private val matrix = FloatArray(16)
-    private val sections = arrayOfNulls<FloatUniformBuffer>(ChunkMeshTypes.VALUES.size)
-    val stride = (SECTION_SIZE + system.uniformBufferAlignment - 1) / system.uniformBufferAlignment * system.uniformBufferAlignment
+    private val sections = arrayOfNulls<TexelBuffer>(ChunkMeshTypes.VALUES.size)
+    private val written = arrayOfNulls<IntArray>(ChunkMeshTypes.VALUES.size)
+    private val uploaded = arrayOfNulls<IntArray>(ChunkMeshTypes.VALUES.size)
+    private val quads = IntArray(RenderSystem.MAX_DRAWS)
+    private var count = 0
+    private var base = 0
 
     /** Writes the view-projection [matrix] when it changed and binds the terrain block of [shader] */
     fun terrain(shader: TerrainShader, matrix: Mat4f) {
@@ -51,37 +59,92 @@ class TerrainUniforms(private val system: RenderSystem) {
         buffer.upload()
     }
 
-    /** Writes the section block of every mesh of [meshes] (in draw order) and binds the section block of [shader] */
-    fun sections(shader: TerrainShader, type: ChunkMeshTypes, meshes: List<ChunkMesh>, offset: BlockPosition, time: Long, fade: Float) {
-        val buffer = buffer(type, meshes.size)
-        val data = memIntBuffer(memAddress(buffer.data), buffer.data.capacity())
-        val ints = stride / Int.SIZE_BYTES
-        for ((index, mesh) in meshes.withIndex()) {
-            val start = index * ints
-            data.put(start + 0, (mesh.section.x shl 4) - offset.x)
-            data.put(start + 1, (mesh.section.y shl 4) - offset.y)
-            data.put(start + 2, (mesh.section.z shl 4) - offset.z)
-            data.put(start + 3, ChunkFade.visibility(time - mesh.fadeStart, fade).toRawBits())
-            data.put(start + 4, 0)
-            data.put(start + 5, mesh.quads)
+    /** Writes the section values of every draw of [meshes] (in draw order) to the section buffer of [type] */
+    fun sections(type: ChunkMeshTypes, meshes: List<ChunkMesh>, offset: BlockPosition, time: Long, fade: Float) {
+        var draws = 0
+        for (mesh in meshes) draws += draws(mesh)
+        val data = written(type, draws * SECTION_INTS)
+        var index = 0
+        for (mesh in meshes) {
+            val x = (mesh.section.x shl 4) - offset.x
+            val y = (mesh.section.y shl 4) - offset.y
+            val z = (mesh.section.z shl 4) - offset.z
+            val visibility = ChunkFade.visibility(time - mesh.fadeStart, fade).toRawBits()
+            val start = mesh.buffer.start
+            for (draw in 0 until draws(mesh)) {
+                data[index] = x
+                data[index + 1] = y
+                data[index + 2] = z
+                data[index + 3] = visibility
+                data[index + 4] = start + draw * RenderSystem.MAX_DRAW_QUADS * TerrainPacking.FACE_TEXELS
+                data[index + 5] = start + mesh.quads
+                index += SECTION_INTS
+            }
         }
-        if (meshes.isNotEmpty()) buffer.upload(0, meshes.size * ints - 1)
-        buffer.use(shader, TerrainShader.SECTION)
+        upload(type, data, index)
     }
 
-    /** Binds the section block of the [index]th mesh of the last [sections] of [type] */
-    fun bind(type: ChunkMeshTypes, index: Int) {
-        sections[type.ordinal]!!.bind(index * stride, SECTION_SIZE)
+    /** Draws [meshes] with the values of the last [sections] of [type]; [base] sets the shader's index of the first section value of the next draws */
+    fun draw(type: ChunkMeshTypes, meshes: List<ChunkMesh>, base: (Int) -> Unit) {
+        sections[type.ordinal]?.bind(system.textureUnits.sectionBuffer) ?: return
+        val unit = system.textureUnits.texelBuffer
+        var texture: Any? = null
+        this.base = 0
+        for (mesh in meshes) {
+            if (mesh.buffer.texture !== texture) {
+                flush(base)
+                mesh.buffer.bind(unit)
+                texture = mesh.buffer.texture
+            }
+            for (draw in 0 until draws(mesh)) {
+                quads[count++] = minOf(RenderSystem.MAX_DRAW_QUADS, mesh.faces - draw * RenderSystem.MAX_DRAW_QUADS)
+                if (count == RenderSystem.MAX_DRAWS) flush(base)
+            }
+        }
+        flush(base)
     }
 
-    private fun buffer(type: ChunkMeshTypes, count: Int): FloatUniformBuffer {
-        val current = sections[type.ordinal]
-        if (current != null && current.data.capacity() >= count * stride / Float.SIZE_BYTES) return current
-        if (current?.state == GpuBufferStates.INITIALIZED) current.unload()
-        val buffer = system.createFloatUniformBuffer(memAllocFloat(maxOf(64, count * 2) * stride / Float.SIZE_BYTES))
-        buffer.init()
-        sections[type.ordinal] = buffer
-        return buffer
+    private fun flush(base: (Int) -> Unit) {
+        if (count == 0) return
+        base(this.base)
+        system.drawQuads(quads, count)
+        this.base += count
+        count = 0
+    }
+
+    private fun draws(mesh: ChunkMesh) = maxOf(1, (mesh.faces + RenderSystem.MAX_DRAW_QUADS - 1) / RenderSystem.MAX_DRAW_QUADS)
+
+    private fun written(type: ChunkMeshTypes, ints: Int): IntArray {
+        val current = written[type.ordinal]
+        if (current != null && current.size >= ints) return current
+        return IntArray(maxOf(64 * SECTION_INTS, ints * 2)).also { written[type.ordinal] = it }
+    }
+
+    /** Uploads the [RenderSystem.UPLOAD_INTS] blocks of the first [count] ints of [data] that differ from the last upload: a threaded driver queues a small upload but waits for its whole command queue before a large one. */
+    private fun upload(type: ChunkMeshTypes, data: IntArray, count: Int) {
+        var buffer = sections[type.ordinal]
+        if (buffer == null || buffer.texels * TexelBuffer.INTS < data.size) {
+            if (buffer?.state == GpuBufferStates.INITIALIZED) buffer.unload()
+            buffer = system.createTexelBuffer(memAllocInt(data.size)).apply { init() }
+            sections[type.ordinal] = buffer
+            uploaded[type.ordinal] = null
+        }
+        val previous = uploaded[type.ordinal]
+        val fresh = previous == null
+        val shadow = previous ?: IntArray(data.size).also { uploaded[type.ordinal] = it }
+        var start = 0
+        while (start < count) {
+            val end = minOf(start + RenderSystem.UPLOAD_INTS, count)
+            var changed = fresh
+            for (index in start until end) {
+                val value = data[index]
+                if (shadow[index] == value) continue
+                shadow[index] = value
+                changed = true
+            }
+            if (changed) buffer.update(start / TexelBuffer.INTS, data, start, end)
+            start = end
+        }
     }
 
     fun unload() {
@@ -90,6 +153,7 @@ class TerrainUniforms(private val system: RenderSystem) {
         for ((index, buffer) in sections.withIndex()) {
             if (buffer?.state == GpuBufferStates.INITIALIZED) buffer.unload()
             sections[index] = null
+            uploaded[index] = null
         }
     }
 
@@ -97,7 +161,7 @@ class TerrainUniforms(private val system: RenderSystem) {
         /** mat4 model-view, ivec2 block atlas size: 72 bytes, aligned to 80 */
         const val TERRAIN_SIZE = 80
 
-        /** ivec3 section origin, float visibility, ivec2 buffer start offsets in texels: 24 bytes, aligned to 32 */
-        const val SECTION_SIZE = 32
+        /** Two texels per draw: ivec3 section origin, float visibility; int start of the face records and of the baked-quad table in texels */
+        const val SECTION_INTS = 8
     }
 }

@@ -32,8 +32,6 @@ import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.glTexImage3D
 import org.lwjgl.opengl.GL12.glTexSubImage3D
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL13.glActiveTexture
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
 import java.nio.ByteBuffer
 
@@ -53,7 +51,7 @@ class OpenGlDynamicTextureArray(
             return
         }
 
-        gl { glActiveTexture(GL_TEXTURE0 + this.index) }
+        system.activeTexture(this.index)
         if (system.boundTexture != handle) {
             gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
             system.boundTexture = handle
@@ -112,7 +110,7 @@ class OpenGlDynamicTextureArray(
 
     override fun unload() {
         if (handle < 0) throw IllegalStateException("Not loaded!")
-        gl { glActiveTexture(GL_TEXTURE0 + index) }
+        system.activeTexture(index)
         gl { glDeleteTextures(handle) }
         this.handle = -1
     }

@@ -96,6 +96,26 @@ class BakedFaceTest {
         assertEquals((0 until 4).map { mesh.opaque.face(it)[5] }, listOf(0, 0, 0, 1))
     }
 
+    fun `a builder with arrays of earlier builds stores the same records`() {
+        val texture = texture()
+        fun build(quads: Int): List<List<Int>> {
+            val mesh = mesh()
+            for (index in 0 until quads) {
+                val v = (index % 97) / 97.0f
+                BakedFace(floatArrayOf(0f, 0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f), UnpackedUVArray(floatArrayOf(0f, 0f, 0f, v, 1f, v, 1f, 0f)), Shades.UP, -1, null, texture)
+                    .render(Vec3f((index % 16).toFloat(), (index / 16 % 16).toFloat(), (index / 256 % 16).toFloat()), mesh, null, null, null)
+            }
+            val builder = mesh.opaque
+            val records = (0 until builder.size).map { builder.face(it).toList() } + (0 until builder.unique).map { builder.quad(it).toList() }
+            builder.drop()
+            return records
+        }
+        val fresh = java.util.concurrent.CompletableFuture.supplyAsync { build(300) }.get()
+        build(5000)
+        assertEquals(build(300), fresh)
+        assertEquals(build(300), fresh)
+    }
+
     fun `light and brightness of each corner`() {
         val mesh = mesh()
         val face = south()

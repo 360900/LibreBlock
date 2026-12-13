@@ -77,7 +77,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             }
             val instance = list.getOrNull(index) ?: continue
             instance.matrix.set(draw.matrix)
-            instance.updateModel(draw.definition, draw.poses)
+            instance.updateModel(draw.definition, draw.poses, renderer.renderer.time)
             when (draw.mode) {
                 Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl)
                 Mode.DEPTH -> {

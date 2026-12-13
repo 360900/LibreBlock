@@ -23,12 +23,9 @@ layout(std140) uniform uTerrain {
     ivec2 uAtlasSize;
 };
 
-// Chunk section uniform; the origin is relative to LibreBlock's world offset
-layout(std140) uniform uChunkSection {
-    ivec3 uSectionOrigin;
-    float uSectionVisibility;
-    ivec2 uBufferOffsets;
-};
+// Chunk section values of each draw (multidraw mode): two texels at draw index × 2, ivec3 origin relative to LibreBlock's world offset and float visibility, then the starts of the face records and of the baked-quad table
+uniform usamplerBuffer uSectionBuffer;
+uniform int uSectionBase;
 
 uniform vec3 uCameraPosition;
 
@@ -44,20 +41,24 @@ float terrain_unpack(uint value) {
 }
 
 void main() {
-    int face = gl_VertexID >> 2;
-    int corner = gl_VertexID & 3;
-    int record = uBufferOffsets.x + face * 2;
+    int draw = (uSectionBase + (gl_VertexID >> 20)) * 2;
+    uvec4 section = texelFetch(uSectionBuffer, draw);
+    uvec4 offsets = texelFetch(uSectionBuffer, draw + 1);
+    int vertex = gl_VertexID & 0xFFFFF;
+    int face = vertex >> 2;
+    int corner = vertex & 3;
+    int record = int(offsets.x) + face * 2;
     uvec4 first = texelFetch(uTerrainBuffer, record);
     uvec4 second = texelFetch(uTerrainBuffer, record + 1);
-    int quad = uBufferOffsets.y + int(second.y) * 8 + corner * 2;
+    int quad = int(offsets.y) + int(second.y) * 8 + corner * 2;
     uvec4 position = texelFetch(uTerrainBuffer, quad);
     uvec4 extra = texelFetch(uTerrainBuffer, quad + 1);
 
     vec3 block = vec3(terrain_unpack(first.x), terrain_unpack(first.x >> 8u), terrain_unpack(first.x >> 16u));
-    vec3 world = block + uintBitsToFloat(position.xyz) + vec3(uSectionOrigin);
+    vec3 world = block + uintBitsToFloat(position.xyz) + vec3(ivec3(section.xyz));
     gl_Position = uTerrainMatrix * vec4(world, 1.0f);
     finFragmentPosition = world;
-    finFade = mix(1.0f, uSectionVisibility, clamp((length(world - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
+    finFade = mix(1.0f, uintBitsToFloat(section.w), clamp((length(world - uCameraPosition) - 16.0f) / 16.0f, 0.0f, 1.0f));
 
     float brightness = float((first.z >> (uint(corner) * 8u)) & 0xFFu) / 255.0f;
     uint light = ((corner < 2) ? first.w : second.x) >> (uint(corner & 1) * 16u);

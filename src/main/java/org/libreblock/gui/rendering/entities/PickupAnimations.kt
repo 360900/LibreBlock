@@ -17,7 +17,6 @@ import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
-import org.libreblock.gui.rendering.particle.ParticleGroups
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -31,7 +30,7 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
 
     fun collect(time: ValueTimeMark, drawer: EntityDrawer) {
         val particles = renderer.context.renderer[ParticleRenderer]
-        val active = particles?.engine?.let { engine -> engine.lock.lock(); try { engine[ParticleGroups.ITEM_PICKUP].filterIsInstance<ItemPickupParticle>() } finally { engine.lock.unlock() } } ?: emptyList()
+        val active = particles?.engine?.pickups?.filterIsInstance<ItemPickupParticle>() ?: emptyList()
         for (copy in sync(active, particles?.partial ?: 0.0f)) {
             copy.updateVisibility(EntityVisibilityLevels.VISIBLE)
             copy.enqueueUnload()

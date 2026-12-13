@@ -363,6 +363,29 @@ class ParticleInsertionTest {
         assertTrue(pickup.removed)
     }
 
+    fun `item pickups are readable while the engine is locked`() {
+        val (session, renderer) = setup()
+        val item = org.libreblock.data.entities.entities.item.ItemEntity(session, session.registries.entityType[minecraft("item")]!!, org.libreblock.data.entities.data.EntityData(session), Vec3d(0.0, 64.0, 0.0), org.libreblock.data.entities.EntityRotation.EMPTY).apply { init() }
+        val pickup = org.libreblock.gui.rendering.particle.types.ItemPickupParticle(session, item, session.player)
+        val engine = renderer.engine
+        engine.add(pickup)
+        assertEquals(engine.pickups, emptyList<Particle>())
+        engine.tick()
+        assertEquals(engine.pickups, engine[ParticleGroups.ITEM_PICKUP])
+        engine.lock.lock()
+        try {
+            assertEquals(java.util.concurrent.CompletableFuture.supplyAsync { engine.pickups }.get(), listOf(pickup))
+        } finally {
+            engine.lock.unlock()
+        }
+        repeat(3) { engine.tick() }
+        assertEquals(engine.pickups, emptyList<Particle>())
+        engine.add(org.libreblock.gui.rendering.particle.types.ItemPickupParticle(session, item, session.player))
+        engine.tick()
+        engine.clear()
+        assertEquals(engine.pickups, emptyList<Particle>())
+    }
+
     fun `biome precipitation from has_precipitation`() {
         fun precipitation(temperature: Float, has: Any) = Biome.deserialize(null, minecraft("test"), mapOf("temperature" to temperature, "downfall" to 0.4f, "has_precipitation" to has)).precipitation
         assertEquals(precipitation(0.8f, true), BiomePrecipitation.RAIN)

@@ -32,6 +32,9 @@ class TextureUnits(limit: Int = MINIMUM) {
     /** The unit texel buffers bind to, past those of uTextures, so no sampler of another type shares it */
     val texelBuffer: Int get() = limit
 
+    /** The unit of the terrain section buffer, next to [texelBuffer] */
+    val sectionBuffer: Int get() = limit + 1
+
     val used: Int get() = next - free.size
     val available: Boolean get() = free.isNotEmpty() || next < limit
 

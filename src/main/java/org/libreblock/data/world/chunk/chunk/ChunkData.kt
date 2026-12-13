@@ -87,7 +87,7 @@ class ChunkData(
             section.blocks.clear()
             section.entities.clear()
 
-            section.blocks.setData(data.blocks ?: arrayOfNulls(ChunkSize.BLOCKS_PER_SECTION))
+            data.blocks?.let { section.blocks.setData(it) } ?: section.blocks.setEmpty()
             section.blocks.overrideCounts(data.nonAirCount, data.fluidCount, data.invalid)
 
             affected?.add(section)

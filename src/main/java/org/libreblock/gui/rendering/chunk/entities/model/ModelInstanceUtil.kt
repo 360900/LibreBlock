@@ -14,14 +14,16 @@
 package org.libreblock.gui.rendering.chunk.entities.model
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.TransformInstance
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 typealias PoseMap = Map<String, CodeModelRenderer.PartPose>
 
-fun SkeletalInstance.updateModel(definition: BlockEntityModel, poses: PoseMap = emptyMap()) {
-    update {
+fun SkeletalInstance.updateModel(definition: BlockEntityModel, poses: PoseMap = emptyMap(), time: ValueTimeMark = now()) {
+    update(time) {
         for ((name, part) in definition.parts) {
             val node = it.children[name] ?: continue
             configureModel(node, part, name, poses)

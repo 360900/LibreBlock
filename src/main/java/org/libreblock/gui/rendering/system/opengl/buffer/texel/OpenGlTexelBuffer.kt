@@ -21,12 +21,8 @@ import org.libreblock.gui.rendering.system.opengl.buffer.OpenGlGpuBuffer
 import org.libreblock.util.collections.MemoryOptions
 import org.lwjgl.opengl.GL11.glBindTexture
 import org.lwjgl.opengl.GL11.glDeleteTextures
-import org.lwjgl.opengl.GL11.glGenTextures
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL13.glActiveTexture
 import org.lwjgl.opengl.GL15.GL_STATIC_DRAW
 import org.lwjgl.opengl.GL15.glBufferData
-import org.lwjgl.opengl.GL15.glBufferSubData
 import org.lwjgl.opengl.GL15C
 import org.lwjgl.opengl.GL30.GL_RGBA32UI
 import org.lwjgl.opengl.GL31.GL_TEXTURE_BUFFER
@@ -41,13 +37,13 @@ class OpenGlTexelBuffer(
 ) : OpenGlGpuBuffer(system), TexelBuffer {
     override val texels = data.limit() / TexelBuffer.INTS
     override val glType get() = GL_TEXTURE_BUFFER
-    private var texture = -1
+    private var handle = -1
 
     override fun init() {
         super.init()
-        texture = gl { glGenTextures() }
-        gl { glActiveTexture(GL_TEXTURE0 + system.textureUnits.texelBuffer) }
-        gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
+        handle = system.textureNames.next()
+        system.activeTexture(system.textureUnits.texelBuffer)
+        gl { glBindTexture(GL_TEXTURE_BUFFER, handle) }
         gl { glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32UI, id) }
         system.boundTexture = -1
     }
@@ -57,21 +53,21 @@ class OpenGlTexelBuffer(
         unsafeDrop()
     }
 
-    override fun update(offset: Int, data: IntArray) {
+    override fun update(offset: Int, data: IntArray, from: Int, to: Int) {
         bind()
-        gl { glBufferSubData(glType, offset.toLong() * TexelBuffer.BYTES, data) }
+        system.bufferSubData(glType, offset.toLong() * TexelBuffer.BYTES, IntBuffer.wrap(data, from, to - from))
     }
 
     override fun bind(unit: Int) {
-        gl { glActiveTexture(GL_TEXTURE0 + unit) }
-        gl { glBindTexture(GL_TEXTURE_BUFFER, texture) }
+        system.activeTexture(unit)
+        gl { glBindTexture(GL_TEXTURE_BUFFER, handle) }
         system.boundTexture = -1
     }
 
     override fun unload() {
         super.unload()
-        gl { glDeleteTextures(texture) }
-        texture = -1
+        gl { glDeleteTextures(handle) }
+        handle = -1
     }
 
     override fun unsafeDrop() {

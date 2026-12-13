@@ -19,8 +19,15 @@ import org.libreblock.gui.rendering.system.base.buffer.GpuBuffer
 interface TexelBuffer : GpuBuffer {
     val texels: Int
 
+    /** The texel of the bound texture this buffer starts at; buffers of the same [texture] share one, so draws of them need no bind in between */
+    val start: Int get() = 0
+    val texture: Any get() = this
+
     /** Replaces the texels from [offset] on of an uploaded buffer by [data], four ints per texel */
-    fun update(offset: Int, data: IntArray)
+    fun update(offset: Int, data: IntArray) = update(offset, data, 0, data.size)
+
+    /** Replaces the texels from [offset] on of an uploaded buffer by the ints [from] until [to] of [data] */
+    fun update(offset: Int, data: IntArray, from: Int, to: Int)
 
     /** Binds the buffer to the texture [unit] */
     fun bind(unit: Int)

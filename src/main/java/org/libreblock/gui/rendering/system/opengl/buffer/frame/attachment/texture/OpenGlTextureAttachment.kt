@@ -34,7 +34,7 @@ class OpenGlTextureAttachment(
         if (state != AttachmentStates.PREPARING) throw IllegalStateException("Already initialized (state=$state)")
 
         id = gl { glGenTextures() }
-        gl { glActiveTexture(GL_TEXTURE0 + system.framebufferTextureIndex) }
+        system.activeTexture(system.framebufferTextureIndex)
         gl { glBindTexture(GL_TEXTURE_2D, id) }
         system.boundTexture = id
         gl { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
@@ -50,7 +50,7 @@ class OpenGlTextureAttachment(
 
 
         if (system.boundTexture != id) {
-            gl { glActiveTexture(GL_TEXTURE0 + system.framebufferTextureIndex) }
+            system.activeTexture(system.framebufferTextureIndex)
             gl { glBindTexture(GL_TEXTURE_2D, id) }
             system.boundTexture = id
         }

@@ -94,6 +94,7 @@ class ChunkRenderer(
     private var sortIndex = 0
 
     private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
+        val base: (Int) -> Unit = { shader.sectionBase = it }
         layers.register(layer, shader, {
             val meshes = meshes
             val time = System.currentTimeMillis()
@@ -107,11 +108,8 @@ class ChunkRenderer(
             uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
             meshes.lock.locked {
                 val list = meshes.meshes[type.ordinal]
-                uniforms.sections(shader, type, list, context.camera.offset.offset, time, fade)
-                for ((index, mesh) in list.withIndex()) {
-                    uniforms.bind(type, index)
-                    mesh.draw(context.system)
-                }
+                uniforms.sections(type, list, context.camera.offset.offset, time, fade)
+                uniforms.draw(type, list, base)
             }
             if (shader.sampling) context.system.terrainSampler(units, null)
         }) { meshes.meshes[type.ordinal].isEmpty() }

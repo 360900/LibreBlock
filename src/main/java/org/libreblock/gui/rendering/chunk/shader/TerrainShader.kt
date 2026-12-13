@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
-/** The terrain shader (rendering/shaders-core statement 25), which decodes the vertices of [TerrainUniforms] sections from their texel buffers; [sampling] layers sample through the terrain sampler (rendering/terrain rule 28). */
+/** The terrain shader (rendering/shaders-core statement 25), which decodes the vertices of [TerrainUniforms] draws from their texel buffers; [sampling] layers sample through the terrain sampler (rendering/terrain rule 28). */
 class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader(native), TextureShader, LightShader, FogShader {
     override val terrainFog get() = true
     override var textures: TextureManager by textureManager()
@@ -31,6 +31,8 @@ class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader
     override var cameraPosition: Vec3f by cameraPosition()
     override var fog: FogManager by fog()
     private val buffer = uniform(BUFFER, Unit) { native, name, _ -> native.setTexture(name, native.context.system.textureUnits.texelBuffer) }
+    private val sections = uniform(SECTIONS, Unit) { native, name, _ -> native.setTexture(name, native.context.system.textureUnits.sectionBuffer) }
+    var sectionBase by uniform(SECTION_BASE, 0) { native, name, value -> native.setInt(name, value) }
     private val filtering = if (sampling) uniform("uUseRGSS", false) { native, name, value -> native.setBoolean(name, value) } else null
 
     var rgss: Boolean
@@ -42,6 +44,7 @@ class TerrainShader(native: NativeShader, val sampling: Boolean = true) : Shader
     companion object {
         const val BUFFER = "uTerrainBuffer"
         const val TERRAIN = "uTerrain"
-        const val SECTION = "uChunkSection"
+        const val SECTIONS = "uSectionBuffer"
+        const val SECTION_BASE = "uSectionBase"
     }
 }

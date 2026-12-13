@@ -19,7 +19,6 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.world.container.block.occlusion.FaceVisibility
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -33,7 +32,7 @@ class SectionGraph(
     val smartCulling: Boolean,
 ) {
     val tree = VisibleSectionTree(center, distance, source.minSection * 16, source.sections)
-    val nodes: MutableMap<SectionPosition, Node> = ConcurrentHashMap()
+    val nodes = Nodes(center, distance, source.minSection, source.sections)
     private val queue = ArrayDeque<Node>()
     private val waiting = HashMap<ChunkPosition, ArrayList<Node>>()
 
@@ -172,6 +171,36 @@ class SectionGraph(
     }
 
     class Node(val position: SectionPosition, @Volatile var entry: Int, val travel: Int)
+
+    /** The nodes by position, in an array over the sections a graph of [distance] around [center] can reach, so lookups allocate nothing */
+    class Nodes(private val center: SectionPosition, private val distance: Int, private val minSection: Int, sections: Int) {
+        private val width = 2 * distance + 3
+        private val height = sections + 2
+        private val dense = arrayOfNulls<Node>(width * width * height)
+        private val outside = HashMap<SectionPosition, Node>()
+
+        private fun index(position: SectionPosition): Int {
+            val x = position.x - center.x + distance + 1
+            val y = position.y - minSection + 1
+            val z = position.z - center.z + distance + 1
+            if (x !in 0 until width || y !in 0 until height || z !in 0 until width) return -1
+            return (y * width + z) * width + x
+        }
+
+        operator fun get(position: SectionPosition): Node? {
+            val index = index(position)
+            return if (index < 0) outside[position] else dense[index]
+        }
+
+        operator fun set(position: SectionPosition, node: Node) {
+            val index = index(position)
+            if (index < 0) outside[position] = node else dense[index] = node
+        }
+
+        operator fun contains(position: SectionPosition) = get(position) != null
+
+        val keys: Set<SectionPosition> get() = HashSet<SectionPosition>(outside.keys).apply { for (node in dense) if (node != null) add(node.position) }
+    }
 
     interface Source {
         val minSection: Int

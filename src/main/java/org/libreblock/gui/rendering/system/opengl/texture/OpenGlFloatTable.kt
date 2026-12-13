@@ -20,8 +20,6 @@ import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE
 import org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL
 import org.lwjgl.opengl.GL12.glTexImage3D
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL13.glActiveTexture
 import org.lwjgl.opengl.GL30.GL_RGBA32F
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
 import java.nio.FloatBuffer
@@ -32,7 +30,7 @@ class OpenGlFloatTable(private val system: OpenGlRenderSystem) : FloatTable {
     private var handle = -1
 
     override fun upload(width: Int, height: Int, data: FloatBuffer) {
-        gl { glActiveTexture(GL_TEXTURE0 + unit) }
+        system.activeTexture(unit)
         if (handle < 0) {
             handle = gl { glGenTextures() }
             gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }

@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.tint.sampler
 
+import java.util.function.IntSupplier
+
 /** Blended biome colors per color resolver and block, FIFO over at most [columns] chunk columns (rendering/item-glint-dye, rule 16). */
 class BiomeTintCache(val columns: Int = 256) {
     private val resolvers: MutableMap<Any, LinkedHashMap<Long, HashMap<Int, IntArray>>> = HashMap()
@@ -28,10 +30,10 @@ class BiomeTintCache(val columns: Int = 256) {
     }
 
     /** The cached color, or [compute] when it is unset; white (-1) is the unset sentinel and is thus never cached. */
-    fun get(resolver: Any, x: Int, y: Int, z: Int, compute: () -> Int): Int {
+    fun get(resolver: Any, x: Int, y: Int, z: Int, compute: IntSupplier): Int {
         val index = (z and 0x0F shl 4) or (x and 0x0F)
         synchronized(this) { layer(resolver, x, y, z)[index] }.let { if (it != UNSET) return it }
-        val color = compute()
+        val color = compute.asInt
         synchronized(this) { layer(resolver, x, y, z)[index] = color }
         return color
     }
@@ -52,7 +54,7 @@ class BiomeTintCache(val columns: Int = 256) {
         private fun key(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
 
         /** The integer mean of the 8 bit channels over the (2r + 1)² square at constant y, opaque; radius 0 returns the single sample as is (world/biome-blending 5.2). */
-        fun blend(radius: Int, x: Int, y: Int, z: Int, sample: (x: Int, y: Int, z: Int) -> Int): Int {
+        inline fun blend(radius: Int, x: Int, y: Int, z: Int, sample: (x: Int, y: Int, z: Int) -> Int): Int {
             if (radius <= 0) return sample(x, y, z)
             var red = 0
             var green = 0

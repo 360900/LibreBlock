@@ -37,7 +37,7 @@ abstract class OpenGlGpuBuffer(
     override fun init() {
         if (this.state != GpuBufferStates.PREPARING) throw IllegalStateException("Already initialized (buffer=$this, state=$state)")
         system.log { "Init gpu buffer $this" }
-        id = gl { glGenBuffers() }
+        id = system.bufferNames.next()
 
         unsafeBind()
         initialUpload()

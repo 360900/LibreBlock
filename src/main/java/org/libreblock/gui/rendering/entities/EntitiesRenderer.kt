@@ -47,6 +47,10 @@ class EntitiesRenderer(
 
     private var invalid = false
 
+    /** The time of this frame's entity update; code models, which play no skeletal animations, take it instead of reading the clock per draw */
+    var time = now()
+        private set
+
     override fun registerLayers() = drawer.registerLayers()
 
     override fun prePrepareDraw() {
@@ -56,6 +60,7 @@ class EntitiesRenderer(
     override fun prepareDrawAsync() {
         this.features.update()
         val time = now()
+        this.time = time
         this.visibility.update()
         drawer.clear()
 

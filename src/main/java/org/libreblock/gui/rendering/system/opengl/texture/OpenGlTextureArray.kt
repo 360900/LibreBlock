@@ -86,7 +86,7 @@ class OpenGlTextureArray(
 
     private fun bind(array: LayeredArray) {
         val handle = handles[array] ?: error("Texture array ${array.unit} is not uploaded!")
-        gl { glActiveTexture(GL_TEXTURE0 + array.unit) }
+        system.activeTexture(array.unit)
         gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
         system.boundTexture = handle
     }

@@ -129,14 +129,19 @@ interface RenderSystem {
 
     fun createFloatUniformBuffer(data: FloatBuffer): FloatUniformBuffer
 
-    /** A texel buffer of [data], four ints per texel; the buffer frees [data] once uploaded or dropped */
-    fun createTexelBuffer(data: IntBuffer): TexelBuffer
+    /** A texel buffer of [data], four ints per texel; the buffer frees [data] once uploaded or dropped. [shared] buffers may share one texture (see [TexelBuffer.start]). */
+    fun createTexelBuffer(data: IntBuffer, shared: Boolean = false): TexelBuffer
 
     /** Byte alignment of uniform buffer ranges */
     val uniformBufferAlignment: Int get() = 256
 
     /** Draws [quads] quads without vertex attributes as the triangles (0, 1, 2) and (2, 3, 0) of their corners: the vertex shader reads quad × 4 + corner as its vertex index */
     fun drawQuads(quads: Int)
+
+    /** Draws [count] (at most [MAX_DRAWS]) times [quads] quads like [drawQuads] in one call; the vertex index of draw i is i << [DRAW_SHIFT] plus quad × 4 + corner */
+    fun drawQuads(quads: IntArray, count: Int) {
+        for (index in 0 until count) drawQuads(quads[index])
+    }
 
     fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes? = null, depth: DepthModes? = null, stencil: StencilModes? = null): Framebuffer
 
@@ -158,5 +163,16 @@ interface RenderSystem {
     fun resetBlending() {
         disable(RenderingCapabilities.BLENDING)
         setBlendFunction(BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ZERO)
+    }
+
+    companion object {
+        /** 4 KiB, below the size from which Mesa's glthread executes a buffer upload synchronously */
+        const val UPLOAD_INTS = 1024
+
+        const val MAX_DRAWS = 256
+        const val DRAW_SHIFT = 20
+
+        /** The most quads of one draw of [drawQuads] with several draws, so its vertex indices stay below 1 << [DRAW_SHIFT] */
+        const val MAX_DRAW_QUADS = 1 shl (DRAW_SHIFT - 2)
     }
 }

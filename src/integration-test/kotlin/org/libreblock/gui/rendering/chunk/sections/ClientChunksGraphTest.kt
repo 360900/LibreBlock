@@ -186,4 +186,17 @@ class ClientChunksGraphTest {
         val corner = seeds.first { it.position == SectionPosition(-2, -4, 1) }
         assertEquals(corner.travel, bits(Directions.UP, Directions.WEST, Directions.SOUTH))
     }
+
+    fun `nodes are found wherever they are stored`() {
+        val nodes = SectionGraph.Nodes(center, 2, -4, 24)
+        val positions = listOf(center, SectionPosition(-3, -5, 3), SectionPosition(3, 20, -3), SectionPosition(4, 4, 0), SectionPosition(0, -6, 0), SectionPosition(0, 21, 0), SectionPosition(-100, 4, 7))
+        for (position in positions) {
+            assertNull(nodes[position])
+            nodes[position] = SectionGraph.Node(position, 0, 0)
+        }
+        for (position in positions) assertEquals(nodes[position]?.position, position)
+        assertEquals(nodes.keys, positions.toSet())
+        assertFalse(SectionPosition(1, 4, 0) in nodes)
+        assertTrue(SectionPosition(-100, 4, 7) in nodes)
+    }
 }

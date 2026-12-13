@@ -43,19 +43,31 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val offset = renderer.renderer.context.camera.offset.offset
         var pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
         if (renderer !is AvatarRenderer<*>) pose += info.passengerOffset.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }
-        val mesh = ShadowMeshBuilder(renderer, pieces.size)
+        val vertices = FloatArray(pieces.size * 4 * VERTEX_FLOATS)
+        var index = 0
         for (piece in pieces) {
             val quad = EntityShadowPieces.quad(piece, position.x, position.y, position.z, renderer.shadowRadius)
             val alpha = piece.alphaByte / 255.0f
             for (vertex in 0 until 4) {
-                val index = vertex * 5
-                mesh.data.add(pose.x + quad[index], pose.y + quad[index + 1], pose.z + quad[index + 2], quad[index + 3], quad[index + 4], alpha)
+                val corner = vertex * 5
+                vertices[index++] = pose.x + quad[corner]; vertices[index++] = pose.y + quad[corner + 1]; vertices[index++] = pose.z + quad[corner + 2]
+                vertices[index++] = quad[corner + 3]; vertices[index++] = quad[corner + 4]; vertices[index++] = alpha
             }
-            mesh.addIndexQuad(false, true)
         }
-        this.mesh = mesh.bake()
+        if (mesh == null || !vertices.contentEquals(this.vertices)) {
+            val mesh = ShadowMeshBuilder(renderer, pieces.size)
+            for (start in vertices.indices step 4 * VERTEX_FLOATS) {
+                for (vertex in start until start + 4 * VERTEX_FLOATS step VERTEX_FLOATS) mesh.data.add(vertices[vertex], vertices[vertex + 1], vertices[vertex + 2], vertices[vertex + 3], vertices[vertex + 4], vertices[vertex + 5])
+                mesh.addIndexQuad(false, true)
+            }
+            this.mesh = mesh.bake()
+            this.vertices = vertices
+        }
         super.collect(drawer)
     }
+
+    /** The vertices of [mesh]; a frame computing the same ones keeps it instead of uploading a copy */
+    private var vertices = FloatArray(0)
 
     /** B1 and B2: no pieces with the option off, for an invisible entity or one drawn by a block entity. */
     private fun pieces(): List<EntityShadowPieces.Piece> {
@@ -82,5 +94,9 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val alpha: Float,
     ) {
         companion object : MeshStruct(ShadowMeshStruct::class)
+    }
+
+    private companion object {
+        const val VERTEX_FLOATS = 6
     }
 }

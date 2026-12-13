@@ -32,10 +32,11 @@ class TerrainMeshBuilder(
     val section: SectionPosition,
     val sorted: Boolean = false,
 ) {
-    private var faces = IntArray(0)
-    private var quads = IntArray(0)
-    private var table = IntArray(0)
-    private var centres = FloatArray(0)
+    private val scratch = Scratch.take()
+    private var faces = scratch.faces
+    private var quads = scratch.quads
+    private var table = scratch.table
+    private var centres = scratch.centres
     private val entry = IntArray(TerrainPacking.QUAD_INTS)
     private val brightness = IntArray(4)
     private val light = IntArray(4)
@@ -134,16 +135,43 @@ class TerrainMeshBuilder(
             data.put(faces, 0, size * TerrainPacking.FACE_INTS)
         }
         data.put(quads, 0, unique * TerrainPacking.QUAD_INTS).flip()
-        val mesh = ChunkMesh(context.system.createTexelBuffer(data), section, size, records, centres)
+        val mesh = ChunkMesh(context.system.createTexelBuffer(data, shared = true), section, size, records, centres)
         drop()
         return mesh
     }
 
     fun drop() {
-        faces = IntArray(0); quads = IntArray(0); table = IntArray(0); centres = FloatArray(0)
+        if (faces === EMPTY) return
+        table.fill(0)
+        scratch.faces = faces; scratch.quads = quads; scratch.table = table; scratch.centres = centres
+        Scratch.give(scratch)
+        faces = EMPTY; quads = EMPTY; table = EMPTY; centres = FloatArray(0)
+    }
+
+    /** The growable arrays of a builder; a mesher thread reuses those of the meshes it baked, so the next ones need not grow from empty */
+    private class Scratch {
+        var faces = EMPTY
+        var quads = EMPTY
+        var table = EMPTY
+        var centres = FloatArray(0)
+
+        companion object {
+            private const val KEPT = 8
+            private const val MAX_INTS = 1 shl 20
+            private val free = ThreadLocal.withInitial { ArrayDeque<Scratch>(KEPT) }
+
+            fun take() = free.get().removeLastOrNull() ?: Scratch()
+
+            fun give(scratch: Scratch) {
+                val free = free.get()
+                if (free.size >= KEPT || scratch.faces.size > MAX_INTS || scratch.quads.size > MAX_INTS || scratch.table.size > MAX_INTS) return
+                free += scratch
+            }
+        }
     }
 
     companion object {
+        private val EMPTY = IntArray(0)
         private const val MIN = -7.0f / 15.0f
         private const val MAX = 248.0f / 15.0f
         private const val SNAP = 1.0e-3f

@@ -29,6 +29,11 @@ class ParticleEngine(val random: Random) {
     var spores = 0
         private set
 
+    /** The item-pickup group as of its last change; entity rendering reads it without waiting for [lock], which the particle mesh holds for a whole frame */
+    @Volatile
+    var pickups: List<Particle> = emptyList()
+        private set
+
     val size get() = groups.values.sumOf { it.size }
 
     operator fun get(group: ParticleGroups): List<Particle> = groups[group]!!
@@ -67,6 +72,7 @@ class ParticleEngine(val random: Random) {
             val group = groups[particle.group]!!
             if (admit(group)) group += particle else particle.remove()
         }
+        pickups = groups[ParticleGroups.ITEM_PICKUP]!!.toList()
     }
 
     private fun tick(particles: MutableList<out Particle>) {
@@ -86,6 +92,7 @@ class ParticleEngine(val random: Random) {
         for (particle in queue) particle.remove()
         queue.clear()
         emitters.clear()
+        pickups = emptyList()
     }
 
     private inline fun <T> Lock.locked(block: () -> T): T {

@@ -32,7 +32,7 @@ class OpenGlVao(
 
     fun init() {
         assert(state == GpuBufferStates.PREPARING)
-        handle = gl { glGenVertexArrays() }
+        handle = system.vertexArrayNames.next()
         unsafeBind()
 
         for (attribute in struct.attributes) {

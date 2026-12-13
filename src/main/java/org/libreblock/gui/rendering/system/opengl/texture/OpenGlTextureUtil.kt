@@ -23,19 +23,18 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.GL_TEXTURE_MAX_LEVEL
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL13.glActiveTexture
 import org.lwjgl.opengl.GL30.GL_TEXTURE_2D_ARRAY
 
 object OpenGlTextureUtil {
 
     fun createTextureArray(index: Int, mipmaps: Int): Int {
         assert(index >= 0)
+        val system = Rendering.currentContext!!.system.cast<OpenGlRenderSystem>()
         val textureId = gl { glGenTextures() }
 
-        gl { glActiveTexture(GL_TEXTURE0 + index) }
+        system.activeTexture(index)
         gl { glBindTexture(GL_TEXTURE_2D_ARRAY, textureId) }
-        Rendering.currentContext!!.system.cast<OpenGlRenderSystem>().boundTexture = textureId
+        system.boundTexture = textureId
 
         gl { glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT) }
         gl { glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT) }

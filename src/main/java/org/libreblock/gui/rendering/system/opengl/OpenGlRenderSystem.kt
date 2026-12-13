@@ -35,6 +35,8 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import org.libreblock.gui.rendering.system.opengl.OpenGlUtil.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.FloatOpenGlBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
+import org.libreblock.gui.rendering.system.opengl.buffer.texel.OpenGlArenaTexelBuffer
+import org.libreblock.gui.rendering.system.opengl.buffer.texel.OpenGlTexelArena
 import org.libreblock.gui.rendering.system.opengl.buffer.texel.OpenGlTexelBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.uniform.FloatOpenGlUniformBuffer
 import org.libreblock.gui.rendering.system.opengl.buffer.vertex.OpenGlIndexBuffer
@@ -53,6 +55,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.logging.LogOptions
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
+import org.lwjgl.PointerBuffer
 import org.lwjgl.opengl.EXTTextureFilterAnisotropic
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL20
@@ -64,6 +67,10 @@ import org.lwjgl.opengl.GL43.GL_DEBUG_OUTPUT
 import org.lwjgl.opengl.GL43.glDebugMessageCallback
 import org.lwjgl.opengl.GLDebugMessageCallback
 import org.lwjgl.opengl.GL45
+import org.lwjgl.opengl.GL15C.nglBufferSubData
+import org.lwjgl.system.MemoryUtil.memAddress0
+import org.lwjgl.system.MemoryUtil.memAllocInt
+import org.lwjgl.system.MemoryUtil.memAllocPointer
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 import java.util.TreeSet
@@ -93,6 +100,10 @@ class OpenGlRenderSystem(
     var boundBuffer = Int2IntOpenHashMap(3).apply { defaultReturnValue(-1) }
 
     var boundTexture = -1
+    private var activeTextureUnit = -1
+    val bufferNames = GlNamePool { gl { glGenBuffers(it) } }
+    val textureNames = GlNamePool { gl { glGenTextures(it) } }
+    val vertexArrayNames = GlNamePool { gl { glGenVertexArrays(it) } }
     var nextUniformBufferIndex = 0
     private val freeUniformBindings = TreeSet<Int>()
     override val textureUnits = TextureUnits()
@@ -294,7 +305,29 @@ class OpenGlRenderSystem(
 
     override fun createFloatTable() = OpenGlFloatTable(this)
 
-    override fun createTexelBuffer(data: IntBuffer) = OpenGlTexelBuffer(this, data)
+    private val arena = OpenGlTexelArena(this)
+
+    override fun createTexelBuffer(data: IntBuffer, shared: Boolean) = if (shared) OpenGlArenaTexelBuffer(this, arena, data) else OpenGlTexelBuffer(this, data)
+
+    fun bindBuffer(target: Int, buffer: Int) {
+        if (boundBuffer[target] == buffer) return
+        gl { glBindBuffer(target, buffer) }
+        boundBuffer.put(target, buffer)
+    }
+
+    private val staging by lazy { memAllocInt(RenderSystem.UPLOAD_INTS) }
+
+    /** Uploads [data] from its position to its limit to [offset] bytes of the buffer bound to [target], [RenderSystem.UPLOAD_INTS] at a time */
+    fun bufferSubData(target: Int, offset: Long, data: IntBuffer) {
+        val first = data.position()
+        var position = first
+        while (position < data.limit()) {
+            val ints = minOf(RenderSystem.UPLOAD_INTS, data.limit() - position)
+            val address = if (data.isDirect) memAddress0(data) + position.toLong() * Int.SIZE_BYTES else memAddress0(staging.clear().put(data.array(), data.arrayOffset() + position, ints))
+            gl { nglBufferSubData(target, offset + (position - first).toLong() * Int.SIZE_BYTES, ints.toLong() * Int.SIZE_BYTES, address) }
+            position += ints
+        }
+    }
 
     /** Binding points of unloaded uniform buffers are given to the next ones */
     fun releaseUniformBinding(index: Int) {
@@ -307,21 +340,58 @@ class OpenGlRenderSystem(
     private var quadIndex = -1
     private var quadCapacity = 0
 
+    fun activeTexture(unit: Int) {
+        if (unit == activeTextureUnit) return
+        gl { glActiveTexture(GL_TEXTURE0 + unit) }
+        activeTextureUnit = unit
+    }
+
     override fun drawQuads(quads: Int) {
         if (quads <= 0) return
+        quadIndices(quads)
+        gl { glDrawElements(GL_TRIANGLES, quads * 6, GL_UNSIGNED_INT, 0L) }
+    }
+
+    /** Binds the vertex array whose index buffer holds the corners of at least [quads] quads */
+    private fun quadIndices(quads: Int) {
         if (quadVao < 0) quadVao = gl { glGenVertexArrays() }
-        if (boundVao != quadVao) {
+        var bound = boundVao == quadVao
+        if (!bound) {
             gl { glBindVertexArray(quadVao) }
             boundVao = quadVao
         }
-        if (quadIndex < 0) quadIndex = gl { glGenBuffers() }
-        gl { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, quadIndex) }
-        boundBuffer.put(GL_ELEMENT_ARRAY_BUFFER, quadIndex)
+        if (quadIndex < 0) quadIndex = gl { glGenBuffers() }.also { bound = false }
+        if (!bound || boundBuffer[GL_ELEMENT_ARRAY_BUFFER] != quadIndex) {
+            gl { glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, quadIndex) }
+            boundBuffer.put(GL_ELEMENT_ARRAY_BUFFER, quadIndex)
+        }
         if (quads > quadCapacity) {
             quadCapacity = maxOf(quads, quadCapacity * 2, 1024)
             gl { glBufferData(GL_ELEMENT_ARRAY_BUFFER, IndexUtil.quads(quadCapacity), GL_STATIC_DRAW) }
         }
-        gl { glDrawElements(GL_TRIANGLES, quads * 6, GL_UNSIGNED_INT, 0L) }
+    }
+
+    private val multiDraw by lazy { MultiDraw() }
+
+    override fun drawQuads(quads: IntArray, count: Int) {
+        require(count <= RenderSystem.MAX_DRAWS) { "Too many draws: $count" }
+        var max = 0
+        for (index in 0 until count) max = maxOf(max, quads[index])
+        if (max <= 0) return
+        quadIndices(max)
+        val draw = multiDraw
+        draw.counts.clear()
+        for (index in 0 until count) draw.counts.put(quads[index] * 6)
+        draw.counts.flip()
+        draw.indices.limit(count)
+        draw.vertices.limit(count)
+        gl { GL32.glMultiDrawElementsBaseVertex(GL_TRIANGLES, draw.counts, GL_UNSIGNED_INT, draw.indices, draw.vertices) }
+    }
+
+    private class MultiDraw {
+        val counts: IntBuffer = memAllocInt(RenderSystem.MAX_DRAWS)
+        val indices: PointerBuffer = memAllocPointer(RenderSystem.MAX_DRAWS).apply { for (index in 0 until RenderSystem.MAX_DRAWS) put(index, 0L) }
+        val vertices: IntBuffer = memAllocInt(RenderSystem.MAX_DRAWS).apply { for (index in 0 until RenderSystem.MAX_DRAWS) put(index, index shl RenderSystem.DRAW_SHIFT) }
     }
 
     override fun createFloatUniformBuffer(data: FloatBuffer): FloatOpenGlUniformBuffer {
