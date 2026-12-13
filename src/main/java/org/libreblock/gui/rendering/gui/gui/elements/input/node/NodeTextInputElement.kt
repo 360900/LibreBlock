@@ -35,7 +35,6 @@ import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.TextCursorStyles
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ChatSpec
@@ -63,7 +62,7 @@ class NodeTextInputElement(
     parent: Element? = null,
     properties: TextRenderProperties = TextRenderProperties.DEFAULT,
     private val auto: () -> Boolean = { true },
-) : TextInputElement(guiRenderer, value, maxLength, cursorStyles, editable, onChange, background, properties, cutAtSize, parent) {
+) : TextInputElement(guiRenderer, value, maxLength, cursorStyles, editable, onChange, background, properties, cutAtSize, parent, scrolls = true) {
     val suggestions = ChatSpec.Suggestions<SuggestionItem>()
     private var usage: List<ChatComponent> = emptyList()
     private var usageStart = 0
@@ -134,8 +133,6 @@ class NodeTextInputElement(
         return super.formatText(value)
     }
 
-    private fun width(text: String) = if (text.isEmpty()) 0 else TextElement(guiRenderer, text, background = null, properties = textElement.properties).size.x.toInt()
-
     /** The selected suggestion's remaining text, shown after the cursor while it is at the end (ui/widgets statement 57 step 9). */
     private fun preview(): String? {
         val active = suggestions.active ?: return null
@@ -154,7 +151,7 @@ class NodeTextInputElement(
     fun list(left: Int): ChatSpec.SuggestionList? {
         if (!suggestions.shown) return null
         val items = suggestions.items
-        val start = left + width(base.substring(0, items.first().start.coerceIn(0, base.length)))
+        val start = left + screenX(items.first().start.coerceIn(0, base.length))
         if (widest < 0) widest = items.maxOf { HudCanvas.width(guiRenderer, TextComponent(it.text)) }
         return ChatSpec.suggestions(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt(), start, widest, items.size)
     }
@@ -187,7 +184,7 @@ class NodeTextInputElement(
         if (usage.isEmpty()) return
         val widest = usage.maxOf { canvas.width(it) }
         val text = value
-        val start = if (ChatSpec.isCommand(text)) left + width(text.substring(0, usageStart.coerceIn(0, text.length))) else 0
+        val start = if (ChatSpec.isCommand(text)) left + screenX(usageStart) else 0
         val position = start.coerceIn(0, maxOf(canvas.width - widest, 0))
         val (x0, x1) = ChatSpec.usageBox(position, widest)
         for ((index, line) in usage.withIndex()) {
@@ -266,6 +263,7 @@ class NodeTextInputElement(
             _set(text)
         } finally {
             _pointer = minOf(caret!!, _value.length)
+            follow()
             caret = null
         }
         forceApply()

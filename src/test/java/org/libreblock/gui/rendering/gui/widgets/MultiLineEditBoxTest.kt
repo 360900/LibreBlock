@@ -119,6 +119,18 @@ class MultiLineEditBoxTest {
     }
 
     @Test
+    fun `a selection continuing on later lines runs to the box's right edge`() {
+        val box = box("hello world again")
+        val width = { begin: Int, end: Int -> glyphs.width(box.value.substring(begin, end)) }
+        fun spans(start: Int, end: Int) = MultiLineEditModel.selectionSpans(box.lines, start, end, 4, 68, width)
+        assertEquals(listOf(Triple(0, 16, 68), Triple(1, 4, 68), Triple(2, 4, 16)), spans(2, 14))
+        assertEquals(listOf(Triple(0, 10, 22)), spans(1, 3))
+        assertEquals(listOf(Triple(0, 4, 34)), spans(0, 5))
+        assertEquals(listOf(Triple(0, 22, 68)), spans(3, 6))
+        assertEquals(emptyList(), spans(4, 4))
+    }
+
+    @Test
     fun `double click selects the word`() {
         val box = box("foo bar baz")
         box.onClick(4.0 + 6 * 5, 4.0, doubleClick = true)

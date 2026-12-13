@@ -135,6 +135,29 @@ class EditBoxTest {
     }
 
     @Test
+    fun `scrolling a styled field from its view start`() {
+        val glyphs = GlyphWidths { 6 }
+        val value = "a".repeat(25)
+        assertEquals(15, EditText.scroll(value, 0, 25, 60, glyphs))
+        assertEquals(15, EditText.scroll(value, 15, 16, 60, glyphs))
+        assertEquals(5, EditText.scroll(value, EditText.scroll(value, 15, 15, 60, glyphs), 15, 60, glyphs))
+        assertEquals(0, EditText.scroll(value, 15, 0, 60, glyphs))
+        assertEquals(10, EditText.visibleLength(value, 15, 60, glyphs))
+
+        val end = EditText.view(value, 15, 25, 25, 60, 32, glyphs)
+        assertEquals(FieldView(15, 25, 61, true, null), end)
+        val all = EditText.view(value, 0, 25, 0, 60, 32, glyphs)
+        assertEquals(FieldView(0, 10, 60, false, -1..60), all)
+        assertEquals(FieldView(5, 15, 60, true, null), EditText.view(value, 5, 15, 25, 60, 32, glyphs))
+        assertNull(EditText.view("a".repeat(15), 5, 5, 2, 60, 32, glyphs).selection)
+        assertEquals(0..23, EditText.view("a".repeat(15), 5, 5, 9, 60, 32, glyphs).selection)
+        assertEquals(18, EditText.view("abcdef", 0, 3, 3, 60, 32, glyphs).cursorX)
+
+        assertEquals(30, EditText.screenX(value, 15, 20, glyphs))
+        assertEquals(0, EditText.screenX(value, 15, 3, glyphs))
+    }
+
+    @Test
     fun `word moves and deletes`() {
         val box = box("foo  bar baz")
         box.key(WidgetKeys.KC_HOME)

@@ -19,11 +19,14 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.MultiLineEditModel
+import org.libreblock.gui.rendering.gui.widgets.TextLine
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
 
@@ -48,7 +51,10 @@ open class EditTextInput(
 
     init {
         cursor.color = properties.fallbackColor
-        if (multiline) textElement.properties = textElement.properties.copy(wordWrap = true)
+        if (multiline) {
+            textElement.properties = textElement.properties.copy(wordWrap = true)
+            textElement.highlight = false
+        }
     }
 
     val selectionStart get() = if (textElement.marked) textElement.markStartPosition else _pointer
@@ -106,6 +112,7 @@ open class EditTextInput(
         scrollLine = EditScreenSpec.scrollOffset(scrollLine, total, visibleLines)
         if (total <= visibleLines) {
             super.forceRender(offset, consumer, options)
+            renderSelection(ranges, offset, consumer, options)
             return
         }
         val lineHeight = textElement.properties.lineHeight
@@ -119,6 +126,7 @@ open class EditTextInput(
                 lineEl.render(offset + Vec2f(0.0f, (i - scrollLine) * lineHeight), consumer, options)
             }
         }
+        renderSelection(ranges, offset, consumer, options)
         val cursorLine = (cursorOffset.y / lineHeight).toInt()
         if (cursorLine in scrollLine until endLine) {
             val adjusted = Vec2f(cursorOffset.x, cursorOffset.y - scrollLine * lineHeight)
@@ -131,6 +139,18 @@ open class EditTextInput(
         val maxScroll = (total - visibleLines).coerceAtLeast(1)
         val thumbY = (scrollLine.toFloat() / maxScroll) * (trackHeight - thumbHeight)
         ColorElement(guiRenderer, Vec2f(6.0f, thumbHeight), EditScreen.argb(0xFFC0C0C0.toInt())).render(Vec2f(barX, offset.y + thumbY), consumer, options)
+    }
+
+    /** The selection on the visible lines, running to the box's right edge, 4 pixels past the text area, while it continues on later lines (ui/widgets statement 66). */
+    private fun renderSelection(ranges: List<IntRange>, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (!textElement.marked) return
+        val text = value
+        val lineHeight = textElement.properties.lineHeight
+        val lines = ranges.map { TextLine(it.first, it.last) }
+        for ((line, left, right) in MultiLineEditModel.selectionSpans(lines, selectionStart, selectionEnd, 0, prefMaxSize.x.toInt() + MultiLineEditModel.PADDING) { begin, end -> lineWidth(text.substring(begin, end)).toInt() }) {
+            if (line < scrollLine || line >= scrollLine + visibleLines) continue
+            SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(left.toFloat(), (line - scrollLine) * lineHeight), Vec2f((right - left).toFloat(), lineHeight), consumer, options)
+        }
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {

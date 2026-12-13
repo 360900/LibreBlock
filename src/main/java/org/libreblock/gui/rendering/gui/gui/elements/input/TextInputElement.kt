@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.gui.gui.elements.input
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -23,9 +25,11 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
+import org.libreblock.gui.rendering.gui.elements.primitive.SelectionHighlight
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.MarkTextElement
 import org.libreblock.gui.rendering.gui.elements.text.mark.TextCursorStyles
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatWrapper
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -35,6 +39,8 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.EditText
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
+import org.libreblock.gui.rendering.gui.widgets.FieldView
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
@@ -51,9 +57,17 @@ open class TextInputElement(
     properties: TextRenderProperties = TextRenderProperties.DEFAULT,
     val cutAtSize: Boolean = false,
     parent: Element? = null,
+    /** Shows one line from [viewStart], [prefMaxSize] wide, scrolled to follow the cursor (ui/widgets statements 48 to 50). */
+    val scrolls: Boolean = false,
 ) : Element(guiRenderer), MouseCapturing {
     protected val cursor = ColorElement(guiRenderer, size = Vec2f(minOf(1.0f, properties.scale), properties.lineHeight))
     protected val textElement = MarkTextElement(guiRenderer, "", background = null, parent = this, properties = properties.copy(wordWrap = false))
+    private val viewElement = TextElement(guiRenderer, "", background = null, properties = properties.copy(wordWrap = false))
+    private val glyphs = GlyphWidths { guiRenderer.context.font.glyph(textElement.properties.font ?: guiRenderer.context.font.default, it).advance.toInt() }
+    private var view: FieldView? = null
+    private var viewWidth = -1
+    var viewStart = 0
+        private set
     protected val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, RenderConstants.TEXT_BACKGROUND_COLOR)
     protected var cursorOffset: Vec2f = Vec2f.EMPTY
     val _value = StringBuffer(256)
@@ -95,9 +109,13 @@ open class TextInputElement(
         if (background != null) {
             backgroundElement.render(offset, consumer, options)
         }
-        textElement.render(offset, consumer, options)
+        val view = view
+        if (view == null) textElement.render(offset, consumer, options) else {
+            viewElement.render(offset, consumer, options)
+            view.selection?.let { SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(it.first, -1), Vec2f(it.last - it.first, 11), consumer, options) }
+        }
 
-        if (cursorTick < 20) {
+        if (cursorTick < 20 && view?.cursorOnScreen != false) {
             cursor.render(offset + cursorOffset, consumer, options)
         }
         if (preedit.composition != null) guiRenderer.preedit.register(preedit, offset.x + cursorOffset.x, offset.y + cursorOffset.y)
@@ -135,6 +153,7 @@ open class TextInputElement(
         val previous = _value.toString()
         val next = _value.replace(0, _value.length, value)
         _pointer = value.length
+        follow()
         if (previous != next.toString()) {
             onChange()
         }
@@ -158,7 +177,7 @@ open class TextInputElement(
         }
     }
 
-    protected open fun formatText(value: String): org.libreblock.data.text.ChatComponent = if (draft) TextComponent(value).color(ChatColors.GRAY).italic() else TextComponent(value)
+    protected open fun formatText(value: String): ChatComponent = if (draft) TextComponent(value).color(ChatColors.GRAY).italic() else TextComponent(value)
 
     override fun forceSilentApply() {
         if (!textUpToDate) {
@@ -168,6 +187,7 @@ open class TextInputElement(
             textUpToDate = true
             cutOffText()
         }
+        if (scrolls) return applyView()
         _size = textElement.size
         backgroundElement.size = prefMaxSize
 
@@ -182,6 +202,53 @@ open class TextInputElement(
             Vec2f(preCursorText.info.lines.lastOrNull()?.width ?: 0.0f, maxOf(preCursorText.info.lines.size - 1.0f, 0.0f) * preCursorText.properties.lineHeight)
         }
         cacheUpToDate = false
+    }
+
+    /** A new width scrolls the view from the start to the cursor again; the visible part of the styled text is drawn (ui/widgets statements 57 and 59). */
+    private fun applyView() {
+        val width = prefMaxSize.x.toInt()
+        if (width != viewWidth) {
+            viewWidth = width
+            viewStart = 0
+            scrollTo(_pointer)
+        }
+        val text = value
+        val view = EditText.view(text, viewStart, _pointer, anchor, width, maxLength, glyphs)
+        this.view = view
+        viewElement._chatComponent = slice(textElement.chatComponent, view.start, view.end)
+        viewElement.forceSilentApply()
+        _size = viewElement.size
+        backgroundElement.size = prefMaxSize
+        cursorOffset = Vec2f(if (view.cursorOnScreen) screenX(_pointer) else view.cursorX, 0)
+        cacheUpToDate = false
+    }
+
+    private fun slice(text: ChatComponent, start: Int, end: Int): ChatComponent {
+        val result = BaseComponent()
+        var index = 0
+        for (piece in ChatWrapper.flatten(text)) {
+            val message = piece.message
+            val from = maxOf(start - index, 0)
+            val to = minOf(end - index, message.length)
+            if (from < to) result += piece.copy(message = message.substring(from, to))
+            index += message.length
+        }
+        return result
+    }
+
+    /** X of the character at [index] from the text left, following the view. */
+    fun screenX(index: Int) = EditText.screenX(value, viewStart, index, glyphs)
+
+    private val anchor get() = if (!textElement.marked) _pointer else if (textElement.markStartPosition == _pointer) textElement.markEndPosition else textElement.markStartPosition
+
+    private fun scrollTo(position: Int) {
+        if (scrolls) viewStart = EditText.scroll(value, viewStart, position, prefMaxSize.x.toInt(), glyphs)
+    }
+
+    /** Scrolls to the moved cursor, a second time when the anchor moved with it (ui/widgets statement 50). */
+    protected fun follow(extend: Boolean = false) {
+        scrollTo(_pointer)
+        if (!extend) scrollTo(_pointer)
     }
 
     override fun tick() {
@@ -208,6 +275,7 @@ open class TextInputElement(
         }
         _value.insert(_pointer, insert)
         _pointer += insert.length
+        follow()
         textUpToDate = false
         onChange()
     }
@@ -224,9 +292,10 @@ open class TextInputElement(
 
     /** Moves the cursor, extending the selection from its anchor or collapsing it at the new cursor (ui/widgets statement 50). */
     protected open fun moveTo(target: Int, extend: Boolean) {
-        val anchor = if (!textElement.marked) _pointer else if (textElement.markStartPosition == _pointer) textElement.markEndPosition else textElement.markStartPosition
+        val anchor = anchor
         _pointer = target.coerceIn(0, _value.length)
         if (extend && anchor != _pointer) textElement.mark(anchor, _pointer) else textElement.unmark()
+        follow(extend)
     }
 
     private fun delete(target: Int) {
@@ -235,6 +304,7 @@ open class TextInputElement(
         if (start == end) return
         _value.delete(start, end)
         _pointer = start
+        follow()
         textUpToDate = false
         onChange()
     }
@@ -270,6 +340,8 @@ open class TextInputElement(
                 if (!controlDown || shiftDown || guiRenderer.isKeyDown(ModifierKeys.ALT)) return true
                 textElement.mark(0, _value.length)
                 _pointer = _value.length
+                follow()
+                scrollTo(0)
             }
             else -> if (!textElement.onKey(key, type)) return false
         }
@@ -288,8 +360,12 @@ open class TextInputElement(
         return true
     }
 
-    /** The index a press at [position] lands on: the longest prefix not wider than its column, so a press inside a glyph lands before it (ui/widgets statement 56). */
-    protected open fun indexAt(position: Vec2f): Int = prefixLength(value, floor(position.x))
+    /** The index a press at [position] lands on: the longest prefix not wider than its column, so a press inside a glyph lands before it, from the view start in a scrolling field (ui/widgets statement 56). */
+    protected open fun indexAt(position: Vec2f): Int {
+        if (!scrolls) return prefixLength(value, floor(position.x))
+        val start = viewStart.coerceAtMost(_value.length)
+        return start + glyphs.prefixLength(value.substring(start), minOf(floor(position.x).toInt(), prefMaxSize.x.toInt()))
+    }
 
     protected fun prefixLength(text: String, column: Float): Int {
         var low = 0

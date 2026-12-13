@@ -52,6 +52,16 @@ class TextInputSelectionTest {
         fun press(x: Float, count: Int = 1) = onMouseAction(Vec2f(x, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, count)
     }
 
+    /** 60 wide: ten 6-pixel `m` glyphs of the dummy font, as the edit box vectors of ui/widgets. */
+    private class Field(guiRenderer: GUIRenderer, parent: Element) : TextInputElement(guiRenderer, parent = parent, scrolls = true) {
+        init {
+            prefMaxSize = Vec2f(60.0f, 12.0f)
+        }
+
+        val mark get() = Pair(textElement.markStartPosition, textElement.markEndPosition)
+        val state get() = Pair(_pointer, viewStart)
+    }
+
     private fun renderer(vararg pressed: KeyCodes): GUIRenderer {
         val renderer = GuiRenderTestUtil.create()
         val input = InputManager::class.java.allocate()
@@ -181,6 +191,56 @@ class TextInputSelectionTest {
         assertEquals(MarkTextElement.spans("kk kk kk", listOf("kk", "kk", "kk"), 4, 7), listOf(Triple(1, 1, 2), Triple(2, 0, 1)))
         assertEquals(MarkTextElement.spans("ab\ncd", listOf("ab", "cd"), 1, 4), listOf(Triple(0, 1, 2), Triple(1, 0, 1)))
         assertEquals(MarkTextElement.spans("kkkk", listOf("kk", "kk"), 0, 4), listOf(Triple(0, 0, 2), Triple(1, 0, 2)))
+    }
+
+    fun `a long line scrolls from its view start`() {
+        val renderer = renderer()
+        val field = Field(renderer, Parent(renderer))
+        repeat(10) { field.onCharPress('m'.code) }
+        assertEquals(field.state, Pair(10, 0))
+        field.onCharPress('m'.code)
+        assertEquals(field.state, Pair(11, 1))
+        field.onKey(KeyCodes.KEY_BACKSPACE, KeyChangeTypes.PRESS)
+        assertEquals(field.state, Pair(10, 1))
+        field.value = "m".repeat(25)
+        assertEquals(field.state, Pair(25, 15))
+        repeat(9) { field.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS) }
+        assertEquals(field.state, Pair(16, 15))
+        field.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(field.state, Pair(15, 5))
+        field.onKey(KeyCodes.KEY_HOME, KeyChangeTypes.PRESS)
+        assertEquals(field.state, Pair(0, 0))
+        field.onKey(KeyCodes.KEY_END, KeyChangeTypes.PRESS)
+        assertEquals(field.state, Pair(25, 15))
+        assertEquals(field.screenX(20), 30)
+        assertEquals(field.screenX(3), 0)
+    }
+
+    fun `shift, select all and the mouse select in a scrolled line`() {
+        val shift = renderer(KeyCodes.KEY_LEFT_SHIFT)
+        val field = Field(shift, Parent(shift))
+        field.value = "m".repeat(25)
+        repeat(10) { field.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS) }
+        assertEquals(field.state, Pair(15, 5))
+        assertEquals(field.mark, Pair(15, 25))
+        field.onMouseAction(Vec2f(9.9f, 2.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(field.mark, Pair(6, 25))
+
+        val control = renderer(KeyCodes.KEY_LEFT_CONTROL)
+        val all = Field(control, Parent(control))
+        all.value = "m".repeat(25)
+        all.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+        assertEquals(all.state, Pair(25, 0))
+        assertEquals(all.mark, Pair(0, 25))
+
+        val mouse = renderer(KeyCodes.MOUSE_BUTTON_LEFT)
+        val drag = Field(mouse, Parent(mouse))
+        drag.value = "m".repeat(25)
+        drag.onMouseAction(Vec2f(9.9f, 2.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        assertEquals(drag.state, Pair(16, 15))
+        assertTrue(drag.isCapturingMouse)
+        drag.onMouseMove(Vec2f(30.0f, 2.0f), Vec2f.EMPTY)
+        assertEquals(drag.mark, Pair(16, 20))
     }
 
     fun `a without control selects nothing`() {

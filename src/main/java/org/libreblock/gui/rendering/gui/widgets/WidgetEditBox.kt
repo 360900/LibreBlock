@@ -75,6 +75,46 @@ object EditText {
         return i
     }
 
+    /** Length of the visible text of [value] from [viewStart] in a box [width] wide (ui/widgets statement 48). */
+    fun visibleLength(value: String, viewStart: Int, width: Int, glyphs: GlyphWidths) = glyphs.prefixLength(value.substring(viewStart.coerceIn(0, value.length)), width)
+
+    /** The view start after scrolling to [position] (ui/widgets statement 49). */
+    fun scroll(value: String, viewStart: Int, position: Int, width: Int, glyphs: GlyphWidths): Int {
+        var start = min(viewStart, value.length)
+        val end = start + visibleLength(value, start, width, glyphs)
+        if (position == start) start -= glyphs.suffixLength(value, width)
+        if (position > end) start += position - end else if (position <= start) start = position
+        return start.coerceIn(0, value.length)
+    }
+
+    /** X of the character at [index] from the text left, an index before the view start at the text left (suggestion list and usage of ui/screens statements 57 and 58). */
+    fun screenX(value: String, viewStart: Int, index: Int, glyphs: GlyphWidths): Int {
+        val start = viewStart.coerceIn(0, value.length)
+        return glyphs.width(value.substring(start, index.coerceIn(start, value.length)))
+    }
+
+    /** The view of a borderless box [width] wide, x from its text left (ui/widgets statement 57 steps 3 to 6 and 10). */
+    fun view(value: String, viewStart: Int, cursor: Int, anchor: Int, width: Int, maxLength: Int, glyphs: GlyphWidths): FieldView {
+        val start = viewStart.coerceIn(0, value.length)
+        val visible = value.substring(start, start + visibleLength(value, start, width, glyphs))
+        val r = cursor - start
+        val onScreen = r in 0..visible.length
+        val insertMode = cursor < value.length || value.length >= maxLength
+        val d = if (visible.isEmpty()) 0 else glyphs.width(if (onScreen) visible.substring(0, r) else visible) + 1
+        val cursorX = when {
+            !onScreen -> if (r > 0) width else 0
+            insertMode -> d - 1
+            else -> d
+        }
+        val a = (anchor - start).coerceIn(0, visible.length)
+        val selection = if (a == r) null else {
+            val x0 = min(cursorX, width)
+            val x1 = min(glyphs.width(visible.substring(0, a)) - 1, width)
+            IntRange(min(x0, x1), max(x0, x1))
+        }
+        return FieldView(start, start + visible.length, cursorX, onScreen, selection)
+    }
+
     fun blink(sinceFocusMs: Long) = (sinceFocusMs / BLINK_MS) % 2 == 0L
 
     const val BLINK_MS = 300L
@@ -194,11 +234,7 @@ class EditBoxModel(
     }
 
     private fun scrollTo(position: Int) {
-        viewStart = min(viewStart, value.length)
-        val end = viewStart + visibleText.length
-        if (position == viewStart) viewStart -= glyphs.suffixLength(value, innerWidth)
-        if (position > end) viewStart += position - end else if (position <= viewStart) viewStart = position
-        viewStart = viewStart.coerceIn(0, value.length)
+        viewStart = EditText.scroll(value, viewStart, position, innerWidth, glyphs)
     }
 
     fun setAnchor(position: Int) {
@@ -356,6 +392,9 @@ class EditBoxModel(
         val TEXT_FIELD_HIGHLIGHTED = minecraft("widget/text_field_highlighted")
     }
 }
+
+/** The visible range [start] to [end] of a box's value, its cursor x and the selection's x span. */
+data class FieldView(val start: Int, val end: Int, val cursorX: Int, val cursorOnScreen: Boolean, val selection: IntRange?)
 
 data class EditBoxLayout(
     val pieces: List<Pair<Int, String>>,

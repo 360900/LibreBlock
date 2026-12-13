@@ -210,6 +210,20 @@ class MultiLineEditModel(
     fun compositionAnchor(): Pair<Int, Int>? = if (preedit.composition == null) null else cursorPosition()
 
     companion object {
+        /** Highlights (line, left, right) of the selection [start] to [end]: from its start to its end on each line, or to [boxRight] while it continues on later lines (ui/widgets statement 66); [width] measures a range of the text. */
+        fun selectionSpans(lines: List<TextLine>, start: Int, end: Int, textLeft: Int, boxRight: Int, width: (Int, Int) -> Int): List<Triple<Int, Int, Int>> {
+            val spans: MutableList<Triple<Int, Int, Int>> = mutableListOf()
+            if (start >= end) return spans
+            for ((index, line) in lines.withIndex()) {
+                if (end < line.begin) break
+                if (start > line.end) continue
+                val left = textLeft + width(line.begin, max(start, line.begin))
+                val right = if (end > line.end) boxRight else textLeft + width(line.begin, end)
+                if (right > left) spans += Triple(index, left, right)
+            }
+            return spans
+        }
+
         const val PADDING = 4
         const val LINE_HEIGHT = 9
         const val WHEEL_STEP = 4

@@ -715,8 +715,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
         mouse = position
-        if (active) input.rowAt(position, INPUT_LEFT)?.let { input.suggestions.hover(it) }
         cacheUpToDate = false
+        if (active && input.isCapturingMouse) return input.onMouseMove(position - Vec2f(INPUT_LEFT.toFloat(), guiRenderer.scaledSize.y - 12.0f), absolute)
+        if (active) input.rowAt(position, INPUT_LEFT)?.let { input.suggestions.hover(it) }
         return super<AbstractLayout>.onMouseMove(position, absolute)
     }
 

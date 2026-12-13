@@ -38,6 +38,9 @@ class MarkTextElement(
     var markStartPosition = 0
     var markEndPosition = 0
 
+    /** Whether the mark is drawn here, off for owners that draw it themselves. */
+    var highlight = true
+
     val marked: Boolean
         get() = markStartPosition >= 0
 
@@ -74,7 +77,7 @@ class MarkTextElement(
     /** The selection is highlighted on each wrapped line from its start to its end on that line (ui/widgets statement 66). */
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
-        if (markStartPosition < 0) return
+        if (!highlight || markStartPosition < 0) return
         val lines = info.lines.map { it.text.message }
         for ((line, from, to) in spans(chatComponent.message, lines, markStartPosition, markEndPosition)) {
             val x = width(lines[line].substring(0, from))
