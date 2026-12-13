@@ -20,6 +20,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
@@ -330,7 +331,10 @@ object BlockEntityRenderLogic {
     /** The side models of [pot] from its current decorations, in [POT_SIDES] order. */
     fun potSides(pot: DecoratedPotBlockEntity) = POT_SIDES.map { BlockEntityModelRegistry.potSide(potPattern(pot.side(it)), it) }
 
-    fun bannerPatternAsset(pattern: String) = pattern.substringAfter(':')
+    fun bannerPatternSprite(pattern: String, prefix: String = "entity/banner/"): ResourceLocation {
+        val asset = ResourceLocation.of(pattern)
+        return ResourceLocation(asset.namespace, prefix + asset.path)
+    }
 
     // conduits
 

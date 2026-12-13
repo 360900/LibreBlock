@@ -567,12 +567,14 @@ object BlockEntityModels {
         else -> copperGolemStanding(texture)
     }
 
-    fun retexture(model: BlockEntityModel, texture: String): BlockEntityModel = model.copy(
+    fun retexture(model: BlockEntityModel, texture: String): BlockEntityModel = retexture(model, minecraft(texture))
+
+    fun retexture(model: BlockEntityModel, texture: ResourceLocation): BlockEntityModel = model.copy(
         parts = model.parts.mapValues { (_, part) -> part.retexture(texture) },
     )
 
-    private fun ModelPart.retexture(texture: String): ModelPart = copy(
-        cubes = cubes.map { it.copy(texture = minecraft(texture)) },
+    private fun ModelPart.retexture(texture: ResourceLocation): ModelPart = copy(
+        cubes = cubes.map { it.copy(texture = texture) },
         children = children.mapValues { (_, child) -> child.retexture(texture) },
     )
 

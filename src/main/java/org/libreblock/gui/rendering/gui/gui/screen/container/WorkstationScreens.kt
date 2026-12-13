@@ -41,7 +41,6 @@ import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
-import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait
 import org.libreblock.gui.rendering.entities.portrait.GuiPortrait.rotateX
@@ -55,6 +54,7 @@ import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.map.GuiMapDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.BeaconEffectC2SP
@@ -897,16 +897,16 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
 
         private val PATTERN_GRAY = BlockEntityRenderLogic.dyeTint(DyeColors.GRAY)
 
-        /** The asset id path of banner pattern registry id [id]: the synced entry's asset id, or its name for an entry without data. */
+        /** The synced pattern's asset id, or its name for an entry without data. */
         fun patternAsset(session: PlaySession, id: Int): String? {
             val (name, data) = session.registries.synced[LoomMenu.BANNER_PATTERN]?.getOrNull(id) ?: return null
-            return BlockEntityRenderLogic.bannerPatternAsset((data?.get("asset_id") ?: name).toString())
+            return ResourceLocation.of((data?.get("asset_id") ?: name).toString()).toMinifiedString()
         }
 
         /** The pattern icon of a button at ([x], [y]): a 5 × 10 fill in the gray dye tint at (x + 4, y + 2) under u 0 to 21/64, v 1/64 to 41/64 of the pattern's banner sprite. */
         fun patternIcon(asset: String, x: Int, y: Int) = listOf(
             Draw.Fill(x + 4, y + 2, x + 9, y + 12, PATTERN_GRAY),
-            Draw.Texture(SpecialModel.sprite("entity/banner/$asset"), x + 4, y + 2, 5, 10, 0.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f),
+            Draw.Texture(BlockEntityRenderLogic.bannerPatternSprite(asset).texture(), x + 4, y + 2, 5, 10, 0.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f),
         )
 
         /**
@@ -914,9 +914,9 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
          * tinted [color] and the first 16 pattern [layers] tinted with their dyes (rendering/block-entity-models 24 to 26).
          */
         fun previewPlan(color: DyeColors, layers: List<Pair<String, DyeColors>>, left: Int, top: Int): List<Draw> {
-            fun face(sprite: String, tint: Int) = Draw.Texture(SpecialModel.sprite("entity/banner/$sprite"), left + 141, top + 8, 20, 40, 1.0f / 64.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f, tint)
+            fun face(sprite: String, tint: Int) = Draw.Texture(BlockEntityRenderLogic.bannerPatternSprite(sprite).texture(), left + 141, top + 8, 20, 40, 1.0f / 64.0f, 1.0f / 64.0f, 21.0f / 64.0f, 41.0f / 64.0f, tint)
             val plan = arrayListOf(face("banner_base", HudCanvas.WHITE), face("base", BlockEntityRenderLogic.dyeTint(color)))
-            for ((pattern, dye) in layers.take(16)) plan += face(BlockEntityRenderLogic.bannerPatternAsset(pattern), BlockEntityRenderLogic.dyeTint(dye))
+            for ((pattern, dye) in layers.take(16)) plan += face(pattern, BlockEntityRenderLogic.dyeTint(dye))
             return plan
         }
     }

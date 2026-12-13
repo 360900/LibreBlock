@@ -94,7 +94,7 @@ sealed interface SpecialModel {
                 Submission(flag, sprite("entity/banner/base"), tint(color), poses),
             )
             for ((pattern, dye) in layers.take(16)) {
-                submissions += Submission(flag, sprite("entity/banner/" + BlockEntityRenderLogic.bannerPatternAsset(pattern)), tint(dye), poses)
+                submissions += Submission(flag, BlockEntityRenderLogic.bannerPatternSprite(pattern).texture(), tint(dye), poses)
             }
             return submissions
         }
@@ -137,7 +137,7 @@ sealed interface SpecialModel {
             if (!patterned) return submissions
             submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/base"), tint(base ?: DyeColors.WHITE))
             for ((pattern, dye) in layers.take(16)) {
-                submissions += Submission(BlockEntityModels.SHIELD, sprite("entity/shield/" + BlockEntityRenderLogic.bannerPatternAsset(pattern)), tint(dye))
+                submissions += Submission(BlockEntityModels.SHIELD, BlockEntityRenderLogic.bannerPatternSprite(pattern, "entity/shield/").texture(), tint(dye))
             }
             return submissions
         }

@@ -34,6 +34,9 @@ import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.ModelFixer.fixPrefix
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
 import org.libreblock.gui.rendering.models.loader.legacy.CustomModel
+import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
@@ -71,6 +74,11 @@ class ItemLoader(private val loader: ModelLoader) {
 
     fun load(latch: AbstractLatch?) {
         val session = loader.context.requireSession()
+        for (type in listOf(TextureAtlasType.BANNER_PATTERNS, TextureAtlasType.SHIELD_PATTERNS)) {
+            loader.context.textures.atlases?.get(type)?.sprites?.forEach { (id, sprite) ->
+                if (id.path.startsWith("entity/")) loader.context.textures.static.create(id.texture(), loader = PNGTextureLoader(sprite.file))
+            }
+        }
         for (texture in SpecialModel.TEXTURES) loader.context.textures.static.create(texture)
         loader.context.glint.register()
         models.clear()

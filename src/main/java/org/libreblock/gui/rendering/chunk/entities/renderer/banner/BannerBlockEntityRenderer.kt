@@ -45,7 +45,7 @@ class BannerBlockEntityRenderer(
     private val flag = pass(BlockEntityModelRegistry.bannerFlagBase(wall), flagDefinition)
     private val baseLayer = pass(BlockEntityModelRegistry.bannerFlag(wall, "base"), flagDefinition)
     private val layers = entity.patterns.take(16).mapNotNull { layer ->
-        val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, BlockEntityRenderLogic.bannerPatternAsset(layer.pattern)), flagDefinition) ?: return@mapNotNull null
+        val pass = passOrNull(BlockEntityModelRegistry.bannerFlag(wall, layer.pattern), flagDefinition) ?: return@mapNotNull null
         TintedPass(pass, BlockEntityRenderLogic.rgb(BlockEntityRenderLogic.dyeTint(layer.color)))
     }
 

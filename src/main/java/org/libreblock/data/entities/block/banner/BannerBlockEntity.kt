@@ -23,6 +23,7 @@ import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
@@ -37,6 +38,7 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     val patterns: MutableList<Layer> = mutableListOf()
     var customName: ChatComponent? = null
 
+    /** A pattern layer; [pattern] is the pattern's asset id. */
     data class Layer(val pattern: String, val color: DyeColors)
 
     override fun read(nbt: JsonObject) {
@@ -45,11 +47,7 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
         val data = nbt.list("patterns") ?: return
         for (value in data) {
             val layer = value?.toJsonObject() ?: continue
-            val pattern = when (val raw = layer["pattern"]) {
-                is String -> raw
-                is Map<*, *> -> raw["asset_id"]?.toString() ?: continue
-                else -> continue
-            }
+            val pattern = SyncedData.bannerPatternAsset(session.registries, layer["pattern"]) ?: continue
             val color = DyeColors.NAME_MAP[layer.stringOrNull("color")?.lowercase()] ?: continue
             patterns += Layer(pattern, color)
         }

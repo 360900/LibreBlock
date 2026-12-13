@@ -14,12 +14,14 @@
 package org.libreblock.data.registries.registries.synced
 
 import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
 /** Looks up decoded synchronized registry entries from holders (numeric id, `id or inline` value, identifier or inline compound). */
 object SyncedData {
+    private val BANNER_PATTERN = minecraft("banner_pattern")
 
     fun entry(registries: Registries, registry: ResourceLocation, holder: Any?): Map<*, *>? = when (holder) {
         null -> null
@@ -35,6 +37,16 @@ object SyncedData {
         is Codecs.IdOr<*> -> if (holder.id >= 0) identifier(registries, registry, holder.id) else null
         is Int -> registries.syncedRegistry(registry)?.getOrNull(holder)?.let { identifier(it) }
         else -> ResourceLocation.of(holder.toString())
+    }
+
+    /** Banners and shields use the pattern's asset id, falling back to its name for an entry without data. */
+    fun bannerPatternAsset(registries: Registries?, holder: Any?): String? {
+        if (registries == null) {
+            val raw = (holder as? Codecs.IdOr<*>)?.value ?: holder
+            return if (raw is Map<*, *>) raw["asset_id"]?.toString() else raw as? String
+        }
+        return entry(registries, BANNER_PATTERN, holder)?.get("asset_id")?.toString()
+            ?: identifier(registries, BANNER_PATTERN, holder)?.toString()
     }
 
     /** A sound event holder: a registry id, an identifier or an inline `{sound_id, range?}`. */

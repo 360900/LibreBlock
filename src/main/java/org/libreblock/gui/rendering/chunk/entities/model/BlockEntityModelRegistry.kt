@@ -18,6 +18,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 object BlockEntityModelRegistry {
     val BANNER_PATTERNS = listOf(
@@ -50,7 +51,11 @@ object BlockEntityModelRegistry {
 
     fun bannerBody(wall: Boolean) = libreblock("block/entities/banner/body_${if (wall) "wall" else "ground"}")
 
-    fun bannerFlag(wall: Boolean, pattern: String) = libreblock("block/entities/banner/flag_${if (wall) "wall" else "ground"}/$pattern")
+    fun bannerFlag(wall: Boolean, pattern: String) = bannerFlag(wall, BlockEntityRenderLogic.bannerPatternSprite(pattern))
+
+    private fun bannerFlag(wall: Boolean, sprite: ResourceLocation) =
+        ResourceLocation(sprite.namespace, "block/entities/banner/flag_${if (wall) "wall" else "ground"}/${sprite.path}")
+
     fun bannerFlagBase(wall: Boolean) = libreblock("block/entities/banner/flag_base_${if (wall) "wall" else "ground"}")
 
     fun bell() = libreblock("block/entities/bell")
@@ -89,9 +94,11 @@ object BlockEntityModelRegistry {
         skeletal.register(bannerBody(true), SkeletalModelBuilder.build(BlockEntityModels.BANNER_WALL))
         skeletal.register(bannerFlagBase(false), SkeletalModelBuilder.build(BlockEntityModels.BANNER_FLAG_STANDING))
         skeletal.register(bannerFlagBase(true), SkeletalModelBuilder.build(BlockEntityModels.BANNER_FLAG_WALL))
-        for (pattern in BANNER_PATTERNS) {
-            skeletal.register(bannerFlag(false, pattern), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, "entity/banner/$pattern")))
-            skeletal.register(bannerFlag(true, pattern), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, "entity/banner/$pattern")))
+        val bannerSprites = BANNER_PATTERNS.mapTo(linkedSetOf()) { BlockEntityRenderLogic.bannerPatternSprite(it) }
+        loader.context.textures.atlases?.get(TextureAtlasType.BANNER_PATTERNS)?.sprites?.keys?.filterTo(bannerSprites) { it.path.startsWith("entity/banner/") }
+        for (sprite in bannerSprites) {
+            skeletal.register(bannerFlag(false, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_STANDING, sprite)))
+            skeletal.register(bannerFlag(true, sprite), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.BANNER_FLAG_WALL, sprite)))
         }
 
         skeletal.register(bell(), SkeletalModelBuilder.build(BlockEntityModels.BELL))

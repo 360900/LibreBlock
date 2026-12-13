@@ -21,9 +21,9 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
 /** Builds the item forms of special models from item model data and the stack's components. */
@@ -32,7 +32,6 @@ object SpecialItemModels {
     private val BASE_COLOR = ResourceLocation.of("minecraft:base_color")
     private val POT_DECORATIONS = ResourceLocation.of("minecraft:pot_decorations")
     private val PROFILE = ResourceLocation.of("minecraft:profile")
-    private val BANNER_PATTERN_REGISTRY = ResourceLocation.of("minecraft:banner_pattern")
 
     fun create(type: String, data: JsonObject, stack: ItemStack, registries: Registries?): SpecialModel? = create(type, data, stack.components, registries)
 
@@ -85,16 +84,13 @@ object SpecialItemModels {
         else -> ChestTypes.SINGLE
     }
 
-    /** The banner pattern layers of [components] as pattern ids or asset ids with their dye colours. */
+    /** The banner pattern layers of [components] as asset ids with their dye colours. */
     fun patterns(components: ItemComponents, registries: Registries?): List<Pair<String, DyeColors>> {
         val layers = components[BANNER_PATTERNS] as? List<*> ?: return emptyList()
         return layers.mapNotNull { layer ->
             val layer = layer as? Map<*, *> ?: return@mapNotNull null
             val color = DyeColors.entries.getOrNull(layer["color"] as? Int ?: return@mapNotNull null) ?: return@mapNotNull null
-            val pattern = when (val pattern = layer["pattern"]) {
-                is Codecs.IdOr<*> -> if (pattern.id >= 0) name(registries?.registries?.get(BANNER_PATTERN_REGISTRY)?.getOrNull(pattern.id)) else (pattern.value as? Map<*, *>)?.get("asset_id")?.toString()
-                else -> pattern?.toString()
-            } ?: return@mapNotNull null
+            val pattern = SyncedData.bannerPatternAsset(registries, layer["pattern"]) ?: return@mapNotNull null
             Pair(pattern, color)
         }
     }

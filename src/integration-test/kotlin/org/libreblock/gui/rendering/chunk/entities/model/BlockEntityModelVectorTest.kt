@@ -21,6 +21,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
+import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -29,6 +30,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
@@ -176,6 +178,25 @@ class BlockEntityModelVectorTest {
         assertEquals(model, SpecialModel.Banner(false, DyeColors.RED))
         assertEquals(model!!.submissions().size, 3)
         assertEquals(model.submissions()[2].tint.rgb, -5231066 and 0xFFFFFF)
+    }
+
+    fun `banner pattern layers draw the registry entry's asset id`() {
+        val session = createSession(1)
+        val name = ResourceLocation.of("lb:cross2")
+        val data = mapOf("asset_id" to "minecraft:cross", "translation_key" to "lb.banner.cross2")
+        session.registries.putSynced(ResourceLocation.of("minecraft:banner_pattern"), listOf(name to data))
+        session.registries.bannerPattern.addItem(name, 0)
+        val components = ItemComponents(mapOf(ResourceLocation.of("minecraft:banner_patterns") to listOf(mapOf("pattern" to Codecs.IdOr(0, null), "color" to DyeColors.RED.ordinal))))
+        assertEquals(SpecialItemModels.patterns(components, session.registries), listOf("minecraft:cross" to DyeColors.RED))
+        val inline = ItemComponents(mapOf(ResourceLocation.of("minecraft:banner_patterns") to listOf(mapOf("pattern" to Codecs.IdOr(-1, mapOf("asset_id" to "lb:flower")), "color" to 0))))
+        val layers = SpecialItemModels.patterns(inline, null)
+        assertEquals(layers, listOf("lb:flower" to DyeColors.WHITE))
+        assertEquals(SpecialModel.Banner(false, DyeColors.WHITE, layers).submissions().last().texture, sprite("lb:entity/banner/flower"))
+        assertEquals(SpecialModel.Shield(null, layers).submissions().last().texture, sprite("lb:entity/shield/flower"))
+
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 0), state("white_banner"))
+        banner.load(mapOf("patterns" to listOf(mapOf("pattern" to "lb:cross2", "color" to "red"), mapOf("pattern" to "minecraft:stripe_top", "color" to "blue"))))
+        assertEquals(banner.patterns.map { it.pattern }, listOf("minecraft:cross", "minecraft:stripe_top"))
     }
 
     fun `bell body vertices`() {
