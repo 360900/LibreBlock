@@ -13,7 +13,8 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#define OIT_ADDITIVE
+#include "libreblock:transparency"
 
 in lowp vec4 finRayColor;
 
@@ -23,4 +24,5 @@ in lowp vec4 finRayColor;
 void main() {
     float amount = (uFogFlags & FOG_ENABLE) == 0u ? 0.0f : max(fog_environmental(), fog_render()) * uFogColor.a;
     foutColor = finRayColor * (1.0f - amount);
+    transparency_output();
 }

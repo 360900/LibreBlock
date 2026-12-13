@@ -13,7 +13,7 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -24,4 +24,5 @@ void main() {
     foutColor = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer)) * finTintColor;
     if (foutColor.a < 0.1f) discard;
     fog_set();
+    transparency_output();
 }

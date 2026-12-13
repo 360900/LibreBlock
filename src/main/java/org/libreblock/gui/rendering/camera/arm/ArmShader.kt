@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -32,6 +33,7 @@ class ArmShader(native: NativeShader) : Shader(native), TintedShader, TextureSha
     var skinParts by uniform("uSkinParts", 0xFF, NativeShader::setUInt)
     var transform by uniform("uTransform", Mat4f.EMPTY)
     var fogTransform by uniform("uFogTransform", Mat4f.EMPTY)
+    var lights by uniform("uLightDirections", CardinalLights.LEVEL) { native, _, value -> native["uLight0Direction"] = value.light0; native["uLight1Direction"] = value.light1 }
     override var fog: FogManager by fog()
     override var cameraPosition: Vec3f
         get() = Vec3f.EMPTY

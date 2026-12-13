@@ -21,6 +21,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -31,6 +32,7 @@ import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -43,6 +45,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.annotations.Test
 
 @Test(groups = ["rendering"])
@@ -191,6 +194,28 @@ class WorldRendererPipelineTest {
         assertEquals(list, listOf("a", "b", "c"))
     }
 
+    /** rendering/terrain rule 85: without improved transparency the pass-only layers (the cloud target) are skipped and the classic-only ones (clouds) drawn in order */
+    fun `classic transparency skips the improved transparency pass`() {
+        val manager = manager()
+        val list: MutableList<String> = mutableListOf()
+        val renderer = manager.register(renderer())
+        fun layer(priority: Int, transparency: LayerTransparency) = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority = priority
+            override val transparency = transparency
+        }
+        renderer.layers.register(layer(2500, LayerTransparency.IMPROVED), null, { list += "target" }, prepare = { list += "prepare" })
+        renderer.layers.register(layer(2500, LayerTransparency.CLASSIC), null, { list += "clouds" })
+        renderer.layers.register(TranslucentLayer, null, { list += "terrain" })
+        renderer.layers.register(OpaqueLayer, null, { list += "opaque" })
+        manager.pipeline.world.rebuild()
+
+        assertFalse(manager.context.transparency.active)
+        manager.pipeline.world.draw()
+
+        assertEquals(list, listOf("opaque", "terrain", "clouds"))
+    }
+
     private fun context(): RenderContext {
         val context = RenderContext::class.java.allocate()
         context.font = FontManager(DummyFontType)
@@ -207,6 +232,7 @@ class WorldRendererPipelineTest {
             this::context.forceSet(context)
         })
         context::framebuffer.forceSet(framebuffer)
+        context::transparency.forceSet(ImprovedTransparency(context))
 
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
 

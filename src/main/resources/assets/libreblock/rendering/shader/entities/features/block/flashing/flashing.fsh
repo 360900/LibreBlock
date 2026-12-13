@@ -14,7 +14,7 @@
 #version 330 core
 
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 uniform float uFlashProgress;
 
@@ -39,4 +39,5 @@ void main() {
     glint_overlay();
 
     foutColor = mix(foutColor, finFlashColor, uFlashProgress);
+    transparency_output();
 }

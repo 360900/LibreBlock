@@ -27,6 +27,7 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.loader.FontLoader
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -129,6 +130,7 @@ class RenderContext(
 
     val shaders = ShaderManager(this)
     val framebuffer = FramebufferManager(this)
+    val transparency = ImprovedTransparency(this)
     val renderer = RendererManager(this)
     val models = ModelLoader(this)
 

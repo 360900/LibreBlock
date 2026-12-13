@@ -13,7 +13,8 @@
 
 #version 330 core
 
-out vec4 foutColor;
+#define OIT_ADDITIVE
+#include "libreblock:transparency"
 
 uniform vec4 uTintColor;
 uniform uint uTexture;
@@ -25,6 +26,7 @@ in vec2 finUV;
 
 #include "libreblock:texture"
 
+// rendering/shaders-core 40: the depth bounds and transmittance stages of improved transparency take the texture alpha without the tint
 // rendering/textures rule 55: linear minification with linear mipmaps, linear magnification only with blur, repeat or clamp addressing, emulated on the shared texture array
 
 vec2 levelSize(int level) {
@@ -60,5 +62,10 @@ vec4 sampleWall(vec2 uv) {
 void main() {
     vec4 color = sampleWall(finUV);
     if (color.a == 0.0f) discard;
+    #if defined(OIT_STAGE) && OIT_STAGE < 3
+    foutColor = color;
+    #else
     foutColor = color * uTintColor;
+    #endif
+    transparency_output();
 }

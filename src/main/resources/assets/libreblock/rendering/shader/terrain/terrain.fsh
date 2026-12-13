@@ -16,11 +16,7 @@
 #define FOG
 #define FOG_TERRAIN
 
-#ifdef OIT_STAGE
-lowp vec4 foutColor;
-#else
-out lowp vec4 foutColor;
-#endif
+#include "libreblock:transparency"
 
 in float finFade;
 
@@ -30,9 +26,6 @@ in float finFade;
 #include "libreblock:alpha"
 #include "libreblock:fog"
 #include "libreblock:animation"
-#ifdef OIT_STAGE
-#include "libreblock:transparency"
-#endif
 
 void main() {
     applyDefaults();
@@ -45,7 +38,5 @@ void main() {
     foutColor.a = 1.0f;
     #endif
     if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade);
-    #ifdef OIT_STAGE
-    transparency_output(foutColor);
-    #endif
+    transparency_output();
 }

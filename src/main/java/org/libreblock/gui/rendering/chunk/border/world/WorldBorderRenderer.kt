@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
@@ -116,6 +117,7 @@ class WorldBorderRenderer(
             faceCulling = false,
         )
         override val priority get() = 3000
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     companion object : RendererBuilder<WorldBorderRenderer> {

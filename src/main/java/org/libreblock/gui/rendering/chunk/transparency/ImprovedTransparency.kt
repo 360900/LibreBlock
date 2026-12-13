@@ -13,12 +13,11 @@
 
 package org.libreblock.gui.rendering.chunk.transparency
 
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.CameraDefinition
-import org.libreblock.gui.rendering.chunk.shader.TerrainShader
+import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineElement
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.util.logging.Log
@@ -29,15 +28,16 @@ import kotlin.math.floor
 import kotlin.math.ln
 
 /**
- * Improved transparency (rendering/terrain rules 87 and 94 to 101): translucent terrain goes through the depth bounds, transmittance and accumulate stages
- * (one terrain shader each, OIT_STAGE 1 to 3 of transparency.glsl), then is composited over the scene. Other translucent geometry keeps classic blending.
+ * Improved transparency (rendering/terrain rules 86, 87 and 94 to 101, rendering/shaders-core 8 to 16): the pipeline elements of translucent layers (translucent terrain, entity shadows and translucent
+ * entity features, translucent particles, weather, the world border, translucent outlines and breaking overlays, and the cloud target) are drawn in each of the depth bounds, transmittance and
+ * accumulate stages with their shaders' variants of the stage (OIT_STAGE 1 to 3 of transparency.glsl), then composited over the scene.
  */
-class ImprovedTransparency(private val context: RenderContext, private val shaders: List<TerrainShader>) {
+class ImprovedTransparency(private val context: RenderContext) {
     private var targets: TransparencyTargets? = null
     private var unavailable = false
 
-    /** The option is on and wireframe terrain is off */
-    val enabled: Boolean get() = context.environment.profiles.gui.hud.oit && active(true, context.framebuffer.world.polygonMode)
+    /** The option is on and wireframe terrain is off; off without an environment */
+    val enabled: Boolean get() = (context.environmentOrNull ?: context.session?.let { context.environment })?.profiles?.gui?.hud?.oit == true && active(true, context.framebuffer.world.polygonMode)
 
     /** [enabled] and the render system has the targets */
     val active: Boolean get() = enabled && targets() != null
@@ -54,35 +54,38 @@ class ImprovedTransparency(private val context: RenderContext, private val shade
         }
     }
 
-    /** Runs the pass, [geometry] drawing the translucent terrain with the shader of each stage after it is in use. */
-    fun draw(geometry: (TerrainShader) -> Unit) {
+    /** Clears the cloud target and draws the clouds into it with [draw] (rendering/sky rule 39b) */
+    fun clouds(draw: () -> Unit) {
         val targets = targets() ?: return
+        targets.clouds(context.framebuffer.world.framebuffer)
+        draw()
+    }
+
+    /** Draws the cloud target as a layer of the current stage (rule 101) */
+    fun drawClouds() {
+        targets?.drawClouds()
+    }
+
+    /** Runs the pass over the [elements] it draws that are not skipped: prepares them, then draws them in every geometry stage, then composites */
+    fun draw(elements: Array<PipelineElement>) {
+        val targets = targets() ?: return
+        val drawn = elements.filter { it.layer.transparency.inPass(true) && !it.skipped() }
+        if (drawn.isEmpty()) return
         val framebuffer = context.framebuffer.world.framebuffer
-        val depth = depthTerms(CameraDefinition.NEAR_PLANE, context.camera.matrix.far, context.system.zeroToOneDepth)
-        targets.bounds(framebuffer)
-        stage(0, targets, depth, geometry)
-        targets.cull(depth)
+        for (element in drawn) element.prepare?.invoke()
+        targets.bounds(framebuffer, depthTerms(CameraDefinition.NEAR_PLANE, context.camera.matrix.far, context.system.zeroToOneDepth))
+        stage(drawn)
+        targets.cull()
         targets.transmittance()
-        stage(1, targets, depth, geometry)
+        stage(drawn)
         targets.accumulate()
-        stage(2, targets, depth, geometry)
+        stage(drawn)
         targets.composite(framebuffer)
     }
 
-    private fun stage(index: Int, targets: TransparencyTargets, depth: FloatArray, geometry: (TerrainShader) -> Unit) {
-        val shader = shaders[index]
-        shader.use()
-        val native = shader.native
-        native.setVec3f(DEPTH, Vec3f(depth[0], depth[1], depth[2]))
-        if (index >= 1) {
-            native.setUInt(BOUNDS, targets.boundsUnit)
-            native.setTexture("uTextures[${targets.boundsUnit}]", targets.boundsUnit)
-        }
-        if (index >= 2) {
-            native.setUInt(BINS, targets.binsUnit)
-            native.setTexture("uTextures[${targets.binsUnit}]", targets.binsUnit)
-        }
-        geometry(shader)
+    private fun stage(elements: List<PipelineElement>) {
+        context.system.shader.shader = null
+        for (element in elements) element.draw(context)
     }
 
     fun unload() {
@@ -92,16 +95,13 @@ class ImprovedTransparency(private val context: RenderContext, private val shade
 
     companion object {
         const val STAGES = 3
-        private const val DEPTH = "uOitDepth"
-        private const val BOUNDS = "uOitBounds"
-        private const val BINS = "uOitBins"
         const val BINS_COUNT = 8
 
         /** Rule 87 */
         fun active(option: Boolean, polygonMode: PolygonModes) = option && polygonMode == PolygonModes.FILL
 
-        /** The defines of the terrain shader of [stage] (0 to 2) */
-        fun defines(stage: Int) = mapOf("OIT_STAGE" to "${stage + 1}")
+        /** The defines of a shader's variant of [stage] (0 to 2) reading the culled depth bounds and the bins from the units [bounds] and [bins] of uTextures */
+        fun defines(stage: Int, bounds: Int, bins: Int) = mapOf("OIT_STAGE" to "${stage + 1}", "OIT_BOUNDS" to "$bounds", "OIT_BINS" to "$bins")
 
         /** (P[3][2], P[2][2], 1 for depth range −1..1 else 0) of the world projection, for linear depth P[3][2] ÷ (d + P[2][2]) (rule 95) */
         fun depthTerms(near: Float, far: Float, zeroToOne: Boolean): FloatArray {
@@ -142,6 +142,12 @@ class ImprovedTransparency(private val context: RenderContext, private val shade
             val previous = if (index >= 1) bins[index - 1] else 0.0f
             val front = previous + (if (b >= 8.0f) 1.0f else fraction) * (current - previous)
             return exp(-front).coerceIn(0.0001f, 1.0f)
+        }
+
+        /** Rule 99: what a fragment of [color] at normalized depth [n] adds to the accumulation over the summed [bins]; an [additive] surface adds its light without coverage and without dimming itself */
+        fun accumulate(color: Vec4f, bins: FloatArray, n: Float, additive: Boolean = false): Vec4f {
+            val transmittance = transmittance(bins, if (additive) 0.0f else absorbance(color.w), n)
+            return Vec4f(color.x * color.w * transmittance, color.y * color.w * transmittance, color.z * color.w * transmittance, if (additive) 0.0f else color.w * transmittance)
         }
 
         /** Rule 100: the composited colour of a pixel from its last bin and accumulation, null when it is discarded */

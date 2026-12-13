@@ -18,7 +18,7 @@
 #define ALPHA_CUTOUT 0.1f
 #endif
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -38,6 +38,9 @@ in vec2 finDissolveUV;
 void main() {
     applyDefaults();
     if ((finGlint & GLINT_OVERLAY) != 0u) {
+        #ifdef OIT_STAGE
+        discard;
+        #endif
         glint_pass();
         return;
     }
@@ -55,4 +58,5 @@ void main() {
     foutColor *= finLight;
     glint_apply();
     fog_set();
+    transparency_output();
 }

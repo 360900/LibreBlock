@@ -27,11 +27,10 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
 
     override var shader: Shader? = null
         set(value) {
-            if (value?.native === field?.native) return
-
             if (value == null) {
                 gl { glUseProgram(0) }
                 field = null
+                bound = null
                 return
             }
             val native = value.native
@@ -40,10 +39,19 @@ class OpenGlShaderManagement(val system: OpenGlRenderSystem) : ShaderManagement 
             check(native.loaded) { "Shader not loaded!" }
             check(system === native.system) { "Shader not part of this context!" }
 
-            native.unsafeUse()
-
             field = value
+            val transparency = system.transparency
+            val program = native.variant(transparency?.stage ?: 0)
+            if (program === bound) return
+            program.unsafeUse()
+            bound = program
+            if (native.transparent) native.sync(program)
+            if (program !== native) transparency?.uniforms(program)
         }
+
+    /** The program in use: the native shader of [shader] or, in a stage of the improved transparency pass, its variant */
+    var bound: OpenGlNativeShader? = null
+        private set
 
 
     override fun create(vertex: ResourceLocation, geometry: ResourceLocation?, fragment: ResourceLocation): OpenGlNativeShader {

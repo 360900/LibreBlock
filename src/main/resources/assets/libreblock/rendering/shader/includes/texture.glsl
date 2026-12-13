@@ -24,7 +24,10 @@
 #define TEXTURE_SAMPLER_MASK 96u
 #define TEXTURE_WRAP 1024u
 
+#ifndef DECLARED_TEXTURES
+#define DECLARED_TEXTURES
 uniform sampler2DArray uTextures[TEXTURE_UNITS];
+#endif
 
 float texture_layer(uint id) {
     return float((id >> 12u) & 0x7FFFu);

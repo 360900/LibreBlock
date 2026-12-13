@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
@@ -277,6 +278,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         shader.skinParts = player.skinParts.pack() or PlayerModelMeshBuilder.BASE_BIT
         shader.texture = texture?.shaderId ?: context.textures.debugTexture.shaderId
         shader.tint = context.light.map.buffer[light.index]
+        context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
 
         HandTransforms.armRoll(matrix, if (arm == Arms.RIGHT) 1.0f else -1.0f)
 

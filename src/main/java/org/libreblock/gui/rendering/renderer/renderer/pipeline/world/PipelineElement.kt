@@ -23,12 +23,16 @@ class PipelineElement(
     val layer: RenderLayer,
     val shader: Shader?,
     val renderer: () -> Unit,
-    val skip: (() -> Boolean)?
+    val skip: (() -> Boolean)?,
+    /** Runs before the improved transparency pass that draws this element, such as drawing the cloud target */
+    val prepare: (() -> Unit)? = null,
 ) : Comparable<PipelineElement> {
     private val name = renderer::class.java.realName
 
+    fun skipped() = skip != null && skip.invoke()
+
     fun draw(context: RenderContext) {
-        if (skip != null && skip.invoke()) return
+        if (skipped()) return
 
         context.system.set(layer.settings)
         shader?.use()

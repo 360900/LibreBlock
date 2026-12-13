@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
@@ -171,9 +172,10 @@ class BlockBreakRenderer(
     }
 
     private fun draw(translucent: Boolean) = lock.locked {
+        val oit = context.transparency.active
         for (instance in instances.values) {
             if (instance.translucent != translucent || instance.mesh.state != MeshStates.LOADED) continue
-            val texture = animation[instance.stage] ?: continue
+            val texture = animation[instance.stage, oit, translucent] ?: continue
             shader.texture = texture.shaderId
             shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
             instance.mesh.draw()
@@ -189,7 +191,8 @@ class BlockBreakRenderer(
         }
     }
 
-    private class DestroyLayer(override val priority: Int) : RenderLayer {
+    /** Translucent blocks' overlays go through the improved transparency pass, which replaces the blend and the depth bias (rendering/terrain rules 109 and 110) */
+    private class DestroyLayer(override val priority: Int, override val transparency: LayerTransparency) : RenderLayer {
         override val settings = RenderSettings(
             blending = true,
             sourceRGB = BlendingFunctions.DESTINATION_COLOR,
@@ -205,8 +208,8 @@ class BlockBreakRenderer(
 
     companion object : RendererBuilder<BlockBreakRenderer> {
         private val RANDOM = ThreadLocal.withInitial { Random() }
-        private val SolidDestroyLayer = DestroyLayer(1350)
-        private val TranslucentDestroyLayer = DestroyLayer(TranslucentLayer.priority - 1)
+        private val SolidDestroyLayer = DestroyLayer(1350, LayerTransparency.OPAQUE)
+        private val TranslucentDestroyLayer = DestroyLayer(TranslucentLayer.priority - 1, LayerTransparency.TRANSLUCENT)
 
         fun expired(age: Long, updated: Long) = BlockBreakingProgress.expired(age, updated)
 

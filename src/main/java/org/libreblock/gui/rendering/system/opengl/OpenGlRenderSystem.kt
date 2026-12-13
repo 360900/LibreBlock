@@ -95,6 +95,9 @@ class OpenGlRenderSystem(
         private set
     override var zeroToOneDepth = false
         private set
+
+    /** The improved transparency pass in one of its geometry stages: blending, the depth function and mask and the depth bias stay as the pass set them (rendering/shaders-core 9) */
+    var transparency: OpenGlTransparencyTargets? = null
     override val primitives = PrimitiveTypes.set(PrimitiveTypes.POINT, PrimitiveTypes.LINE, PrimitiveTypes.TRIANGLE)
 
     var blendingSource = BlendingFunctions.ONE
@@ -194,6 +197,7 @@ class OpenGlRenderSystem(
     }
 
     override fun set(capability: RenderingCapabilities, status: Boolean) {
+        if (transparency != null && capability != RenderingCapabilities.FACE_CULLING) return
         val enabled = capability in capabilities
         if (enabled == status) {
             return
@@ -215,6 +219,7 @@ class OpenGlRenderSystem(
     }
 
     override fun set(source: BlendingFunctions, destination: BlendingFunctions) {
+        if (transparency != null) return
         if (blendingDestination == destination && blendingSource == source) {
             return
         }
@@ -229,6 +234,7 @@ class OpenGlRenderSystem(
     private var destinationAlpha: BlendingFunctions = BlendingFunctions.ONE
 
     override fun setBlendFunction(sourceRGB: BlendingFunctions, destinationRGB: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) {
+        if (transparency != null) return
         if (this.sourceRGB == sourceRGB && this.destinationRGB == destinationRGB && this.sourceAlpha == sourceAlpha && this.destinationAlpha == destinationAlpha) {
             return
         }
@@ -241,7 +247,7 @@ class OpenGlRenderSystem(
 
     override var depth: DepthFunctions = DepthFunctions.LESS
         set(value) {
-            if (field == value) {
+            if (field == value || transparency != null) {
                 return
             }
             gl { glDepthFunc(value.gl) }
@@ -250,7 +256,7 @@ class OpenGlRenderSystem(
 
     override var depthMask: Boolean = true
         set(value) {
-            if (field == value) {
+            if (field == value || transparency != null) {
                 return
             }
             gl { glDepthMask(value) }
@@ -454,6 +460,7 @@ class OpenGlRenderSystem(
     val settings get() = RenderSettings(this[RenderingCapabilities.DEPTH_TEST], this[RenderingCapabilities.BLENDING], this[RenderingCapabilities.FACE_CULLING], this[RenderingCapabilities.POLYGON_OFFSET], depthMask, sourceRGB, destinationRGB, sourceAlpha, destinationAlpha, depth, clearColor, polygonOffsetFactor, polygonOffsetUnit)
 
     override fun polygonOffset(factor: Float, unit: Float) {
+        if (transparency != null) return
         if (this.polygonOffsetFactor != factor || this.polygonOffsetUnit != unit) {
             gl { glPolygonOffset(factor, unit) }
             this.polygonOffsetFactor = factor

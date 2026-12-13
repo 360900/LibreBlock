@@ -22,6 +22,7 @@ import de.bixilon.kutil.stream.InputStreamUtil.readAsString
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.system.base.buffer.uniform.UniformBuffer
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.code.glsl.GLSLShaderCode
@@ -41,6 +42,7 @@ class OpenGlNativeShader(
     private val vertex: ResourceLocation,
     private val geometry: ResourceLocation?,
     private val fragment: ResourceLocation,
+    private val parent: OpenGlNativeShader? = null,
 ) : NativeShader {
     override val context get() = system.context
     override var loaded: Boolean = false
@@ -52,6 +54,16 @@ class OpenGlNativeShader(
     var source: ProgramSource? = null
         private set
     private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap<String>().apply { defaultReturnValue(UNKNOWN) }
+
+    /** The fragment stage includes libreblock:transparency: the stages of the improved transparency pass draw with its [variant]s, which get every uniform set on this shader */
+    var transparent = false
+        private set
+    private var variants: Array<OpenGlNativeShader?> = EMPTY
+    private var warned = false
+    private val values = HashMap<String, Value>()
+    private val versions = Object2IntOpenHashMap<String>()
+
+    private class Value(var version: Int, var apply: (OpenGlNativeShader) -> Unit)
 
     private fun stage(file: ResourceLocation, type: ShaderType, code: String?): ProgramSource.Stage {
         val code = GLSLShaderCode(context.environment.assets, code ?: context.environment.assets[file].readAsString(), file)
@@ -80,7 +92,9 @@ class OpenGlNativeShader(
             geometry?.let { stages += stage(it, ShaderType.GEOMETRY, geometryCode); files += it }
         } catch (_: FileNotFoundException) {
         }
-        stages += stage(fragment, ShaderType.FRAGMENT, null); files += fragment
+        val fragmentCode = context.environment.assets[fragment].readAsString()
+        stages += stage(fragment, ShaderType.FRAGMENT, fragmentCode); files += fragment
+        transparent = parent == null && TRANSPARENCY in fragmentCode
 
         val source = ProgramSource(stages)
         handler = system.programs.link(source, files, "$vertex with $geometry with $fragment")
@@ -90,6 +104,10 @@ class OpenGlNativeShader(
 
     override fun unload() {
         check(loaded) { "Not loaded!" }
+        for (variant in variants) if (variant != null && variant.loaded) variant.unload()
+        variants = EMPTY
+        versions.clear()
+        uniformLocations.clear()
         system.programs.release(handler)
         gl { glDeleteProgram(this.handler) }
         loaded = false
@@ -101,6 +119,51 @@ class OpenGlNativeShader(
         load()
     }
 
+    /** The program to draw with in improved transparency [stage] (1 to 3, 0 outside of the pass), compiled on first use */
+    fun variant(stage: Int): OpenGlNativeShader {
+        if (stage == 0) return this
+        if (!transparent) {
+            if (!warned) Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "$this is drawn in the improved transparency pass without its stages" }
+            warned = true
+            return this
+        }
+        if (variants.isEmpty()) variants = arrayOfNulls(ImprovedTransparency.STAGES)
+        variants[stage - 1]?.let { return it }
+        val variant = OpenGlNativeShader(system, vertex, geometry, fragment, this)
+        variant.defines += defines
+        variant.defines += system.transparency?.defines(stage) ?: return this
+        variant.optionalUniforms = true
+        variant.load()
+        variants[stage - 1] = variant
+        return variant
+    }
+
+    /** Sets on [program], this shader or one of its variants, the uniforms set on this shader since it last got them */
+    fun sync(program: OpenGlNativeShader) {
+        for ((name, value) in values) {
+            if (program.versions.getInt(name) == value.version) continue
+            value.apply(program)
+            program.versions.put(name, value.version)
+        }
+    }
+
+    /** Sets [apply] on the bound program of this shader (one of its variants in the improved transparency pass) and later on the others */
+    private fun record(uniform: String, apply: (OpenGlNativeShader) -> Unit) {
+        val bound = system.shader.bound
+        val target = if (bound != null && bound.parent === this) bound else this
+        val value = values.getOrPut(uniform) { Value(0, apply) }
+        value.version++
+        value.apply = apply
+        target.versions.put(uniform, value.version)
+        apply(target)
+    }
+
+    /** Sets the uniforms of the improved transparency pass on this variant, which is bound (transparency.glsl) */
+    fun transparency(depth: FloatArray, bounds: Int, bins: Int) {
+        gl { glUniform3f(getUniformLocation(DEPTH), depth[0], depth[1], depth[2]) }
+        gl { glUniform1i(getUniformLocation("uTextures[$bounds]"), bounds) }
+        gl { glUniform1i(getUniformLocation("uTextures[$bins]"), bins) }
+    }
 
     private fun getUniformLocation(uniform: String): Int {
         uniformLocations.getInt(uniform).let { if (it != UNKNOWN) return it }
@@ -117,14 +180,17 @@ class OpenGlNativeShader(
     }
 
     override fun setFloat(uniform: String, value: Float) {
+        if (transparent) return record(uniform) { gl { glUniform1f(it.getUniformLocation(uniform), value) } }
         gl { glUniform1f(getUniformLocation(uniform), value) }
     }
 
     override fun setInt(uniform: String, value: Int) {
+        if (transparent) return record(uniform) { gl { glUniform1i(it.getUniformLocation(uniform), value) } }
         gl { glUniform1i(getUniformLocation(uniform), value) }
     }
 
     override fun setUInt(uniform: String, value: Int) {
+        if (transparent) return record(uniform) { gl { glUniform1ui(it.getUniformLocation(uniform), value) } }
         gl { glUniform1ui(getUniformLocation(uniform), value) }
     }
 
@@ -133,19 +199,29 @@ class OpenGlNativeShader(
     }
 
     override fun setMat4f(uniform: String, mat4: Mat4f) {
+        if (transparent) {
+            val array = mat4._0.array.copyOf()
+            return record(uniform) { gl { glUniformMatrix4fv(it.getUniformLocation(uniform), false, array) } }
+        }
         gl { glUniformMatrix4fv(getUniformLocation(uniform), false, mat4._0.array) }
     }
 
     override fun setVec2f(uniform: String, vec2: Vec2f) {
-        gl { glUniform2f(getUniformLocation(uniform), vec2.x, vec2.y) }
+        val x = vec2.x; val y = vec2.y
+        if (transparent) return record(uniform) { gl { glUniform2f(it.getUniformLocation(uniform), x, y) } }
+        gl { glUniform2f(getUniformLocation(uniform), x, y) }
     }
 
     override fun setVec3f(uniform: String, vec3: Vec3f) {
-        gl { glUniform3f(getUniformLocation(uniform), vec3.x, vec3.y, vec3.z) }
+        val x = vec3.x; val y = vec3.y; val z = vec3.z
+        if (transparent) return record(uniform) { gl { glUniform3f(it.getUniformLocation(uniform), x, y, z) } }
+        gl { glUniform3f(getUniformLocation(uniform), x, y, z) }
     }
 
     override fun setVec4f(uniform: String, vec4: Vec4f) {
-        gl { glUniform4f(getUniformLocation(uniform), vec4.x, vec4.y, vec4.z, vec4.w) }
+        val x = vec4.x; val y = vec4.y; val z = vec4.z; val w = vec4.w
+        if (transparent) return record(uniform) { gl { glUniform4f(it.getUniformLocation(uniform), x, y, z, w) } }
+        gl { glUniform4f(getUniformLocation(uniform), x, y, z, w) }
     }
 
     override fun setRGBColor(uniform: String, color: RGBColor) {
@@ -153,15 +229,23 @@ class OpenGlNativeShader(
     }
 
     override fun setRGBAColor(uniform: String, color: RGBAColor) {
-        gl { glUniform4f(getUniformLocation(uniform), color.redf, color.greenf, color.bluef, color.alphaf) }
+        val r = color.redf; val g = color.greenf; val b = color.bluef; val a = color.alphaf
+        if (transparent) return record(uniform) { gl { glUniform4f(it.getUniformLocation(uniform), r, g, b, a) } }
+        gl { glUniform4f(getUniformLocation(uniform), r, g, b, a) }
     }
 
     override fun setTexture(uniform: String, textureId: Int) {
+        if (transparent) return record(uniform) { gl { glUniform1i(it.getUniformLocation(uniform), textureId) } }
         gl { glUniform1i(getUniformLocation(uniform), textureId) }
     }
 
     override fun setUniformBuffer(uniform: String, buffer: UniformBuffer) {
         if (buffer !is OpenGlUniformBuffer) throw IllegalArgumentException("Not an opengl buffer: $buffer")
+        if (transparent) return record(uniform) { it.bindBlock(uniform, buffer) }
+        bindBlock(uniform, buffer)
+    }
+
+    private fun bindBlock(uniform: String, buffer: OpenGlUniformBuffer) {
         var location = uniformLocations.getInt(uniform)
         if (location == UNKNOWN) {
             location = gl { glGetUniformBlockIndex(handler, uniform) }
@@ -184,6 +268,9 @@ class OpenGlNativeShader(
 
     private companion object {
         const val UNKNOWN = Int.MIN_VALUE
+        const val TRANSPARENCY = "\"libreblock:transparency\""
+        const val DEPTH = "uOitDepth"
+        val EMPTY = arrayOfNulls<OpenGlNativeShader>(0)
     }
 
     private enum class ShaderType(

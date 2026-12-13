@@ -15,7 +15,7 @@
 
 #define DISABLE_MIPMAPS
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -30,4 +30,5 @@ void main() {
         discard;
     }
     fog_set();
+    transparency_output();
 }

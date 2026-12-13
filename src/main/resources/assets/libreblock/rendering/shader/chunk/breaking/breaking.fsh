@@ -13,7 +13,7 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 in vec2 finUV;
 
@@ -28,4 +28,5 @@ void main() {
     if (texel.a < 0.1f) discard;
     foutColor = texel;
     fog_set();
+    transparency_output();
 }

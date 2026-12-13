@@ -57,6 +57,7 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
@@ -116,6 +117,7 @@ class ChunkRendererTest {
         context::camera.forceSet(Camera(context))
         context::state.forceSet(DataObserver(RenderingStates.RUNNING))
         context::tints.forceSet(TintManager(context))
+        context::transparency.forceSet(ImprovedTransparency(context))
 
 
         return ChunkRenderer(session, context)

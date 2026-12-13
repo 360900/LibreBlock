@@ -27,6 +27,7 @@ uniform vec4 uTintColor;
 uniform uint uSkinParts;
 
 uniform mat4 uTransform;
+// the pose on world axes around the eye: fog position and, as for world entities, the normal lit by the level light directions (rendering/first-person-light 11)
 uniform mat4 uFogTransform;
 
 flat out uint finAllowTransparency;
@@ -41,9 +42,9 @@ flat out uint finAllowTransparency;
 void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     vec4 position = uTransform * vec4(inPosition, 1.0f);
     gl_Position = position;
-    vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), uTransform);
+    vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), uFogTransform);
 
-    finTintColor = vec4(vec3(getShade(normal)), 1.0f);
+    finTintColor = vec4(vec3(cardinalLight(normal)), 1.0f);
     finFragmentPosition = (uFogTransform * vec4(inPosition, 1.0f)).xyz;
 }
 

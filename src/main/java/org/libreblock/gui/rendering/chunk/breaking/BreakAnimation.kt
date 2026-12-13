@@ -17,17 +17,21 @@ import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
-/** The ten standard breaking stage textures; improved transparency covers translucent terrain only, so its OIT stage textures are not used. */
+/** The ten standard breaking stage textures and the ten drawn on translucent blocks through the improved transparency pass (rendering/terrain rule 107). */
 class BreakAnimation(
     val frames: Array<Texture>,
+    val transparency: Array<Texture> = frames,
 ) {
 
     operator fun get(stage: Int): Texture? = frames.getOrNull(stage)
 
+    /** The texture of [stage] on a [translucent] block, with improved transparency [oit] or not */
+    operator fun get(stage: Int, oit: Boolean, translucent: Boolean): Texture? = (if (oit && translucent) transparency else frames).getOrNull(stage)
+
     companion object {
 
         fun load(texture: TextureManager): BreakAnimation {
-            return BreakAnimation(Array(BlockBreakingProgress.STAGES) { texture.static.create(BreakingOverlayLogic.texture(it, false, false)) })
+            return BreakAnimation(Array(BlockBreakingProgress.STAGES) { texture.static.create(BreakingOverlayLogic.texture(it, false, false)) }, Array(BlockBreakingProgress.STAGES) { texture.static.create(BreakingOverlayLogic.texture(it, true, true)) })
         }
     }
 }

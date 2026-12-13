@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -204,6 +205,7 @@ class WeatherRenderer(
     private object WeatherLayer : RenderLayer {
         override val settings = RenderSettings(blending = true, faceCulling = false, depthMask = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
         override val priority get() = 2600
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     companion object : RendererBuilder<WeatherRenderer> {

@@ -15,7 +15,7 @@
 
 #define DISABLE_MIPMAPS
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 
 #include "libreblock:tint"
@@ -33,4 +33,5 @@ void main() {
     applyTexel();
     if (foutColor.a < 0.1f) discard;
     if (uFogged != 0u) fog_set();
+    transparency_output();
 }

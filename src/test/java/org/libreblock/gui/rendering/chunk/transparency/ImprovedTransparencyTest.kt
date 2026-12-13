@@ -85,4 +85,29 @@ class ImprovedTransparencyTest {
         assertEquals(0.5f, ImprovedTransparency.transmittance(sum, ImprovedTransparency.absorbance(0.5f), 1.0f), 1.0e-4f)
         assertEquals(1.0f, ImprovedTransparency.transmittance(sum, ImprovedTransparency.absorbance(0.5f), 0.0f), 1.0e-4f)
     }
+
+    @Test
+    fun `an additive surface adds light dimmed by what is in front of it, without coverage`() {
+        val glass = Vec4f(0.8f, 0.2f, 0.2f, 0.5f)
+        val border = Vec4f(0.2f, 0.4f, 1.0f, 0.5f)
+        val behind = ImprovedTransparency.bins(glass.w, 0.0f)
+        val light = ImprovedTransparency.accumulate(border, behind, 1.0f, true)
+        assertVec(Vec4f(0.05f, 0.1f, 0.25f, 0.0f), light)
+        val accumulated = ImprovedTransparency.accumulate(glass, behind, 0.0f) + light
+        assertVec(Vec4f(0.45f, 0.2f, 0.35f, 0.5f), ImprovedTransparency.composite(behind[7], accumulated))
+
+        val front = ImprovedTransparency.bins(glass.w, 1.0f)
+        assertVec(Vec4f(0.1f, 0.2f, 0.5f, 0.0f), ImprovedTransparency.accumulate(border, front, 0.0f, true))
+    }
+
+    @Test
+    fun `the accumulation does not depend on the drawing order`() {
+        val a = Vec4f(0.8f, 0.2f, 0.2f, 0.5f) to 0.2f
+        val b = Vec4f(0.2f, 0.8f, 0.2f, 0.7f) to 0.6f
+        val bins = FloatArray(8).also { sum -> for ((color, n) in listOf(a, b)) ImprovedTransparency.bins(color.w, n).forEachIndexed { index, value -> sum[index] += value } }
+        val forward = ImprovedTransparency.accumulate(a.first, bins, a.second) + ImprovedTransparency.accumulate(b.first, bins, b.second)
+        val backward = ImprovedTransparency.accumulate(b.first, bins, b.second) + ImprovedTransparency.accumulate(a.first, bins, a.second)
+        assertVec(forward, backward)
+        assertVec(Vec4f(0.8f * 0.5f + 0.2f * 0.7f * 0.5f, 0.2f * 0.5f + 0.8f * 0.7f * 0.5f, 0.2f * 0.5f + 0.2f * 0.7f * 0.5f, 0.5f + 0.7f * 0.5f), forward)
+    }
 }

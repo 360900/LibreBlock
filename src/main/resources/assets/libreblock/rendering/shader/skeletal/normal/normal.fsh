@@ -18,7 +18,7 @@
 #define ALPHA_CUTOUT 0.1f
 #endif
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 
 #include "libreblock:tint"
@@ -39,4 +39,5 @@ void main() {
     foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= uTintColor;
     fog_set();
+    transparency_output();
 }

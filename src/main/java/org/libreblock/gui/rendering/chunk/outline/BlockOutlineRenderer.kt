@@ -58,6 +58,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
@@ -241,7 +242,7 @@ class BlockOutlineRenderer(
         }
     }
 
-    private class OutlineLayer(override val priority: Int) : RenderLayer {
+    private class OutlineLayer(override val priority: Int, override val transparency: LayerTransparency) : RenderLayer {
         override val settings = RenderSettings(faceCulling = false)
     }
 
@@ -251,7 +252,7 @@ class BlockOutlineRenderer(
     companion object : RendererBuilder<BlockOutlineRenderer> {
         private val CAN_BREAK = ResourceLocation.of("minecraft:can_break")
         private val CAN_PLACE_ON = ResourceLocation.of("minecraft:can_place_on")
-        private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400), Phase.SHAPE_OUTLINES to OutlineLayer(1500), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50))
+        private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400, LayerTransparency.OPAQUE), Phase.SHAPE_OUTLINES to OutlineLayer(1500, LayerTransparency.TRANSLUCENT), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50, LayerTransparency.TRANSLUCENT))
         private val OPAQUE = RenderSettings(faceCulling = false)
         private val BIASED = RenderSettings(faceCulling = false, polygonOffset = true, polygonOffsetFactor = 1.0f, polygonOffsetUnit = 1.0f)
         private const val DEFAULT_WIDTH = 2.5f

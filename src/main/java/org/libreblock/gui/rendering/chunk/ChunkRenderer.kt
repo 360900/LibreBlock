@@ -45,7 +45,6 @@ import org.libreblock.gui.rendering.chunk.shader.ChunkShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainShader
 import org.libreblock.gui.rendering.chunk.shader.TerrainUniforms
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
-import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
@@ -74,8 +73,6 @@ class ChunkRenderer(
     private val cutoutShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
     private val translucentShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it) }
     private val textShader = context.system.shader.create(libreblock("terrain")) { TerrainShader(it, false) }
-    private val transparencyShaders = List(ImprovedTransparency.STAGES) { context.system.shader.create(libreblock("terrain")) { TerrainShader(it) } }
-    private val transparency = ImprovedTransparency(context, transparencyShaders)
     private val uniforms = TerrainUniforms(context.system)
     val world = session.world
 
@@ -100,7 +97,7 @@ class ChunkRenderer(
         layers.register(layer, shader, { drawMeshes(shader, type) }) { meshes.meshes[type.ordinal].isEmpty() }
     }
 
-    /** Draws the meshes of [type], translucent terrain through the improved transparency pass while it is active (rendering/terrain rules 85 and 86) */
+    /** Draws the meshes of [type]; translucent terrain draws once per stage of the improved transparency pass while it is active (rendering/terrain rules 85 and 86) */
     private fun drawMeshes(shader: TerrainShader, type: ChunkMeshTypes) {
         val meshes = meshes
         val time = System.currentTimeMillis()
@@ -108,14 +105,11 @@ class ChunkRenderer(
         val units = context.textures.static.arrayIndices()
         val textures = context.environment.profiles.rendering.textures
         if (shader.sampling) context.system.terrainSampler(units, anisotropy(textures.filtering, textures.anisotropy, context.system.maxAnisotropy))
-        val draw: (TerrainShader) -> Unit = { stage ->
-            if (stage.sampling) stage.rgss = textures.filtering == TextureFiltering.RGSS
-            uniforms.terrain(stage, context.camera.matrix.viewProjectionMatrix)
-            uniforms.draw(type, meshes.meshes[type.ordinal]) { stage.sectionBase = it }
-        }
         meshes.lock.locked {
             uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
-            if (type == ChunkMeshTypes.TRANSLUCENT && transparency.active) transparency.draw(draw) else draw(shader)
+            if (shader.sampling) shader.rgss = textures.filtering == TextureFiltering.RGSS
+            uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
+            uniforms.draw(type, meshes.meshes[type.ordinal]) { shader.sectionBase = it }
         }
         if (shader.sampling) context.system.terrainSampler(units, null)
     }
@@ -138,11 +132,6 @@ class ChunkRenderer(
         shader.load()
         for ((shader, type) in arrayOf(solidShader to ChunkMeshTypes.OPAQUE, cutoutShader to ChunkMeshTypes.CUTOUT, translucentShader to ChunkMeshTypes.TRANSLUCENT, textShader to ChunkMeshTypes.TEXT)) {
             shader.native.defines += layerDefines(type)
-            shader.load()
-        }
-        for ((stage, shader) in transparencyShaders.withIndex()) {
-            shader.native.defines += layerDefines(ChunkMeshTypes.TRANSLUCENT) + ImprovedTransparency.defines(stage)
-            shader.native.optionalUniforms = true
             shader.load()
         }
 
@@ -244,7 +233,7 @@ class ChunkRenderer(
 
     /** Translucent sections are resorted only without improved transparency (rendering/terrain rule 80) */
     private fun resortTranslucent() {
-        if (transparency.enabled) return
+        if (context.transparency.enabled) return
         val position = context.camera.matrix.position
         val offset = context.camera.offset.offset
         val block = BlockPosition(floor(position.x).toInt() + offset.x, floor(position.y).toInt() + offset.y, floor(position.z).toInt() + offset.z)
@@ -304,7 +293,7 @@ class ChunkRenderer(
         meshes = VisibleMeshes()
         unloadingQueue.close()
         uniforms.unload()
-        transparency.unload()
+        context.transparency.unload()
     }
 
     private object CutoutLayer : RenderLayer {

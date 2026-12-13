@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.visibility
 
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -30,11 +31,13 @@ interface EntityLayer : RenderLayer {
     object Shadow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(depthMask = false)
         override val priority: Int get() = TranslucentLayer.priority - 2
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     object Translucent : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false)
         override val priority: Int get() = TranslucentLayer.priority - 1 // otherwise not visible through water, etc
+        override val transparency get() = LayerTransparency.TRANSLUCENT
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
 

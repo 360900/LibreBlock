@@ -176,15 +176,39 @@ class GLSLShaderCompileTest {
         }
     }
 
+    /** rendering/terrain rules 94 to 101: every translucent pass draws in the three geometry stages with its shader's variants */
     @TestFactory
-    fun `terrain shader compiles for every improved transparency stage`(): List<DynamicTest> = (0 until ImprovedTransparency.STAGES).map { stage ->
-        DynamicTest.dynamicTest("stage ${stage + 1}") {
-            val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
-            val defines = ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT) + ImprovedTransparency.defines(stage)
-            compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
-            assertTrue(uninitializedReads(preprocess(file, assets[file].readAsString(), defines)).isEmpty())
+    fun `translucent shaders compile for every improved transparency stage`(): List<DynamicTest> {
+        val shaders = assets.list("rendering/shader").filter { it.path.endsWith(".fsh") && "\"libreblock:transparency\"" in assets[it].readAsString() }.sortedBy { it.toString() }
+        assertEquals(TRANSPARENT.map { ResourceLocation("libreblock", "rendering/shader/$it") }.sortedBy { it.toString() }, shaders)
+        return shaders.flatMap { file ->
+            (0 until ImprovedTransparency.STAGES).map { stage ->
+                DynamicTest.dynamicTest("$file stage ${stage + 1}") {
+                    val defines = (if (file.path.endsWith("terrain.fsh")) ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT) else emptyMap()) + ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT)
+                    compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
+                    val code = preprocess(file, assets[file].readAsString(), defines)
+                    assertTrue(uninitializedReads(code).isEmpty())
+                    assertEquals(emptySet(), samplers(code) - samplers(preprocess(file, assets[file].readAsString())) - "uTextures", "a variant may sample the pass' targets only through uTextures, drivers allow no sampler beyond its units")
+                }
+            }
         }
     }
+
+    /** rendering/shaders-core 35 and 40, rendering/terrain rule 98: additive surfaces add no absorbance; the world border's alpha-only stages skip its tint */
+    @Test
+    fun `additive surfaces discard in the transmittance stage`() {
+        for (path in listOf("entities/lightning/lightning.fsh", "entities/rays/rays.fsh", "world/border/border.fsh")) {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            val code = preprocess(file, assets[file].readAsString(), ImprovedTransparency.defines(1, BOUNDS_UNIT, BINS_UNIT))
+            assertTrue(Regex("""void transparency_output\(\)\s*\{[^}]*discard;\s*}""").containsMatchIn(code), path)
+            assertTrue("foutBins0" !in code.substringAfter("void transparency_output"), path)
+        }
+        val border = ResourceLocation("libreblock", "rendering/shader/world/border/border.fsh")
+        assertTrue("uTintColor" !in preprocess(border, assets[border].readAsString(), ImprovedTransparency.defines(0, BOUNDS_UNIT, BINS_UNIT)).substringAfter("void main"))
+        assertTrue("uTintColor" in preprocess(border, assets[border].readAsString(), ImprovedTransparency.defines(2, BOUNDS_UNIT, BINS_UNIT)).substringAfter("void main"))
+    }
+
+    private fun samplers(code: String) = Regex("""\buniform\s+\w*sampler\w*\s+(\w+)""").findAll(code).map { it.groupValues[1] }.toSet()
 
     private fun fogCalls(path: String): Pair<List<String>, String> {
         val file = ResourceLocation("libreblock", path)
@@ -198,6 +222,15 @@ class GLSLShaderCompileTest {
         val (calls, code) = fogCalls("rendering/shader/entities/features/text/text.fsh")
         assertEquals(1, calls.size, calls.toString())
         assertTrue(Regex("""if\s*\(\s*uFogged\s*!=\s*0u\s*\)\s*fog_set\s*\(\s*\)\s*;""").containsMatchIn(code), code.substringAfter("void main"))
+    }
+
+    /** rendering/first-person-light 11, rendering/entity-models 18: the arm is lit by the level light directions on its world-axis pose, like the player's own model */
+    @Test
+    fun `first-person arm takes the diffuse light of world entities`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/entities/player/arm/arm.vsh")
+        val code = preprocess(file, assets[file].readAsString()).substringAfter("void run_skeletal")
+        assertTrue(Regex("""transformNormal\([^;]*uFogTransform\)""").containsMatchIn(code), code)
+        assertTrue("cardinalLight(normal)" in code && "getShade(" !in code, code)
     }
 
     /** rendering/shaders-core 27: entity shading applies the standard fog once, the first-person arm included */
@@ -217,7 +250,16 @@ class GLSLShaderCompileTest {
 
     private companion object {
         val STAGES = setOf("vsh", "gsh", "fsh")
+        const val BOUNDS_UNIT = 14
+        const val BINS_UNIT = 15
         val OUTPUT = Regex("""(?m)^\s*(?:flat\s+|smooth\s+|noperspective\s+)?(?:layout\s*\([^)]*\)\s*)?out\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)\s*;""")
         val ASSIGNMENT = Regex("""(?:\.\w+|\[[^\]]*])*\s*[-+*/]?=(?!=)""")
+
+        /** The fragment stages of the passes improved transparency draws: translucent terrain, entity shadows and translucent entity features, particles, weather, the world border, outlines, breaking overlays and the cloud target */
+        val TRANSPARENT = listOf(
+            "terrain/terrain.fsh", "skeletal/normal/normal.fsh", "skeletal/lightmap/lightmap.fsh", "entities/player/player.fsh", "entities/features/block/block.fsh", "entities/features/block/flashing/flashing.fsh",
+            "entities/features/text/text.fsh", "entities/shadow/shadow.fsh", "entities/lightning/lightning.fsh", "entities/rays/rays.fsh", "particle/particle.fsh", "sky/weather/weather.fsh", "world/border/border.fsh",
+            "generic/line/line.fsh", "chunk/breaking/breaking.fsh", "map/map.fsh", "transparency/clouds/clouds.fsh",
+        )
     }
 }

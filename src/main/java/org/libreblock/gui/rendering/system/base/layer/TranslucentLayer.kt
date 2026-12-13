@@ -18,4 +18,5 @@ import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 object TranslucentLayer : RenderLayer {
     override val settings get() = DefaultSettings.TRANSLUCENT
     override val priority: Int get() = 2000
+    override val transparency get() = LayerTransparency.TRANSLUCENT
 }

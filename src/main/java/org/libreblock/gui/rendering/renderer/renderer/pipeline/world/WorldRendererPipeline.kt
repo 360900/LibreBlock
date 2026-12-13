@@ -45,9 +45,18 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
     override fun draw() {
         if (elements.isEmpty()) return
         framebuffer.bind()
+        val context = renderer.context
+        val improved = context.transparency.active
+        var pass = false
 
         for (element in elements) {
-            element.draw(renderer.context)
+            val transparency = element.layer.transparency
+            if (transparency.inOrder(improved)) {
+                element.draw(context)
+            } else if (transparency.inPass(improved) && !pass) {
+                pass = true
+                context.transparency.draw(elements)
+            }
         }
     }
 }

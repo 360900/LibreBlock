@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk.breaking
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.junit.jupiter.api.Test
@@ -22,8 +23,13 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic.Overlay
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic.Phase
 import org.libreblock.gui.rendering.models.util.CuboidUtil
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Test vectors of spec `rendering/block-breaking-outline`, section "Block breaking overlay rendering". */
@@ -108,5 +114,17 @@ class BreakingOverlayLogicTest {
         assertEquals(0.1f, BreakingOverlayLogic.ALPHA_CUTOUT)
         assertEquals(minecraft("textures/block/destroy_stage_0.png"), BreakingOverlayLogic.texture(0, false, true))
         assertEquals(minecraft("textures/block/destroy_stage_9.png"), BreakingOverlayLogic.texture(9, false, false))
+    }
+
+    /** rendering/terrain rules 107 and 110: only translucent blocks take the OIT stage textures, and only with improved transparency */
+    @Test
+    fun `break animation picks the OIT stage textures for translucent blocks`() {
+        val buffer = RGBA8Buffer(Vec2i(1, 1))
+        val animation = BreakAnimation(Array(10) { Texture(MemoryLoader { buffer }) }, Array(10) { Texture(MemoryLoader { buffer }) })
+        assertSame(animation.transparency[4], animation[4, true, true])
+        assertSame(animation.frames[4], animation[4, true, false])
+        assertSame(animation.frames[4], animation[4, false, true])
+        assertSame(animation.frames[9], animation[9])
+        assertNull(animation[10, true, true])
     }
 }

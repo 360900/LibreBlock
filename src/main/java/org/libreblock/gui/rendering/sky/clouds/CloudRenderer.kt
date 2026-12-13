@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
@@ -59,6 +60,13 @@ class CloudRenderer(
 
     override fun registerLayers() {
         layers.register(CloudRenderLayer, shader, this::draw, this::canSkip)
+        layers.register(CloudTargetLayer, null, context.transparency::drawClouds, this::canSkip) {
+            context.transparency.clouds {
+                context.system.set(CloudRenderLayer.settings)
+                shader.use()
+                draw()
+            }
+        }
     }
 
     override fun asyncInit(latch: AbstractLatch) {
@@ -147,6 +155,14 @@ class CloudRenderer(
     private object CloudRenderLayer : RenderLayer {
         override val settings = RenderSettings(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
         override val priority get() = 2500
+        override val transparency get() = LayerTransparency.CLASSIC
+    }
+
+    /** With improved transparency the clouds are drawn into their own target before the pass, which draws that target as one layer (rendering/sky rule 39b, rendering/terrain rule 101) */
+    private object CloudTargetLayer : RenderLayer {
+        override val settings = RenderSettings(faceCulling = false)
+        override val priority get() = 2500
+        override val transparency get() = LayerTransparency.IMPROVED
     }
 
     companion object : RendererBuilder<CloudRenderer> {

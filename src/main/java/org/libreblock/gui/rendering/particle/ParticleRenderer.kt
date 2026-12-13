@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
@@ -264,6 +265,7 @@ class ParticleRenderer(
                 destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
             )
             override val priority get() = TranslucentLayer.priority
+            override val transparency get() = LayerTransparency.TRANSLUCENT
         }
 
         /** The camera-facing right and up vectors and the yaw-only right vector for a camera [front], rule 140. */

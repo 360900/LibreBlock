@@ -18,4 +18,7 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 interface RenderLayer {
     val settings: RenderSettings
     val priority: Int
+
+    /** How the layer's elements take part in improved transparency (rendering/terrain rules 85 and 86) */
+    val transparency: LayerTransparency get() = LayerTransparency.OPAQUE
 }

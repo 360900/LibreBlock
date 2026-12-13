@@ -13,7 +13,7 @@
 
 #version 330 core
 
-out vec4 foutColor;
+#include "libreblock:transparency"
 
 uniform uint uTexture;
 uniform float uTextureLayer;
@@ -29,4 +29,5 @@ in float finAlpha;
 void main() {
     foutColor = getTexture(uTexture, vec3(clamp(finUV, 0.0f, 1.0f) * uUVEnd, uTextureLayer), 0u) * vec4(1.0f, 1.0f, 1.0f, finAlpha);
     fog_set();
+    transparency_output();
 }

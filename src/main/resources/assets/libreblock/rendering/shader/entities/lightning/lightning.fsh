@@ -13,7 +13,8 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#define OIT_ADDITIVE
+#include "libreblock:transparency"
 
 uniform vec4 uColor;
 
@@ -22,4 +23,5 @@ uniform vec4 uColor;
 void main() {
     float amount = (uFogFlags & FOG_ENABLE) == 0u ? 0.0f : max(fog_environmental(), fog_render()) * uFogColor.a;
     foutColor = uColor * (1.0f - amount);
+    transparency_output();
 }

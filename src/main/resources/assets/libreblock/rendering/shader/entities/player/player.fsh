@@ -15,7 +15,7 @@
 
 #define FOG
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 
 #include "libreblock:tint"
@@ -52,4 +52,5 @@ void main() {
     #ifdef FOG
     fog_set();
     #endif
+    transparency_output();
 }

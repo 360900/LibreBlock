@@ -13,7 +13,7 @@
 
 #version 330 core
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 uniform vec4 uColor;
 
@@ -24,4 +24,5 @@ in vec4 finColor;
 void main() {
     foutColor = uColor * finColor;
     fog_set();
+    transparency_output();
 }

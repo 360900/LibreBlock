@@ -14,7 +14,7 @@
 #version 330 core
 
 
-out lowp vec4 foutColor;
+#include "libreblock:transparency"
 
 
 #include "libreblock:tint"
@@ -34,4 +34,5 @@ void main() {
     glint_apply();
     fog_set();
     glint_overlay();
+    transparency_output();
 }

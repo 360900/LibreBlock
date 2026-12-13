@@ -14,21 +14,24 @@
 package org.libreblock.gui.rendering.system.base.buffer.frame
 
 /**
- * The targets and full-screen draws of the improved transparency pass (rendering/terrain rules 94 to 101) over the depth of a framebuffer.
- * The stages draw their geometry between the calls; it tests depth greater or equal without writing it and keeps back faces culled.
+ * The targets and full-screen draws of the improved transparency pass (rendering/terrain rules 94 to 101, rendering/shaders-core 9 to 16) over the depth of a framebuffer.
+ * The geometry of each stage is drawn between the calls with the shaders' variants of that stage; blending, the depth function and mask and the depth bias stay as the stage set them.
  */
 interface TransparencyTargets {
-    /** The unit of uTextures holding the culled depth bounds (layer 0) */
-    val boundsUnit: Int
+    /** The geometry stage being drawn: 1 depth bounds, 2 transmittance, 3 accumulate, 0 outside of them */
+    val stage: Int
 
-    /** The unit of uTextures holding the eight transmittance bins, four per layer */
-    val binsUnit: Int
+    /** Clears the cloud target sized to [framebuffer] to transparent and its own depth to 0 and binds it (rendering/sky rule 39b) */
+    fun clouds(framebuffer: Framebuffer)
 
-    /** Clears the targets of [framebuffer] and binds the depth bounds target, blended by per-channel maximum */
-    fun bounds(framebuffer: Framebuffer)
+    /** Draws the cloud target as one full-screen layer of the current stage at the cloud depth (rule 101) */
+    fun drawClouds()
 
-    /** Copies the depth bounds and culls behind the nearest near-opaque fragment (rule 96); [depth] is (P[3][2], P[2][2], 1 for depth range −1..1 else 0) */
-    fun cull(depth: FloatArray)
+    /** Clears the targets of [framebuffer] and binds the depth bounds target, blended by per-channel maximum; [depth] is (P[3][2], P[2][2], 1 for depth range −1..1 else 0) */
+    fun bounds(framebuffer: Framebuffer, depth: FloatArray)
+
+    /** Copies the depth bounds and culls behind the nearest near-opaque fragment (rule 96) */
+    fun cull()
 
     /** Binds the transmittance bins, blended additively */
     fun transmittance()

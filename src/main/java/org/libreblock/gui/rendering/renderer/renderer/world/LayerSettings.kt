@@ -20,7 +20,7 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 class LayerSettings {
     val elements: MutableList<PipelineElement> = mutableListOf()
 
-    fun register(layer: RenderLayer, shader: Shader?, renderer: () -> Unit, skip: (() -> Boolean)? = null) {
-        elements += PipelineElement(layer, shader, renderer, skip)
+    fun register(layer: RenderLayer, shader: Shader?, renderer: () -> Unit, skip: (() -> Boolean)? = null, prepare: (() -> Unit)? = null) {
+        elements += PipelineElement(layer, shader, renderer, skip, prepare)
     }
 }
