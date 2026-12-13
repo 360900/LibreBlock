@@ -23,6 +23,7 @@ import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.JumpPhysics.getBlockJumpFactor
 import org.libreblock.physics.parts.JumpPhysics.getJumpBoost
+import org.libreblock.physics.parts.JumpPhysics.jumpPower
 import kotlin.math.sqrt
 
 class CamelPhysics(entity: Camel) : AbstractHorsePhysics<Camel>(entity) {
@@ -55,8 +56,7 @@ class CamelPhysics(entity: Camel) : AbstractHorsePhysics<Camel>(entity) {
             velocity.x += (view.x / hLen) * hFactor
             velocity.z += (view.z / hLen) * hFactor
         }
-        val jumpPower = entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH] * getBlockJumpFactor() + entity.getJumpBoost()
-        velocity.y += (1.4285f * scale).toDouble() * jumpPower
+        velocity.y += (1.4285f * scale).toDouble() * jumpPower(entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH], getBlockJumpFactor(), entity.getJumpBoost())
         entity.dashCooldown = DASH_COOLDOWN
         entity.dashing = true
     }

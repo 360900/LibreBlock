@@ -262,7 +262,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val now = System.currentTimeMillis()
-        if (!ToastSpec.drawn(guiRenderer.hud?.enabled != false)) return
+        if (!ToastSpec.drawn(!guiRenderer.hudHidden)) return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         val portion = nowPlaying.portion(now)
         if (portion > 0.0f && ToastSpec.NowPlaying.toast(audio.musicToast, guiRenderer.gui.pauseMenu, true)) track()?.let {

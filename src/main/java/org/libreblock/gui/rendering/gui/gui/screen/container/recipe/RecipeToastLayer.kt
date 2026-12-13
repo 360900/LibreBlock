@@ -63,7 +63,7 @@ class RecipeToastLayer(guiRenderer: GUIRenderer) : Element(guiRenderer), Layoute
             toast = null
             return
         }
-        if (!ToastSpec.drawn(guiRenderer.hud?.enabled != false)) return
+        if (!ToastSpec.drawn(!guiRenderer.hudHidden)) return
         val canvas = RecipeBookCanvas(guiRenderer, offset, consumer, options)
         val x = (size.x - WIDTH * shown.portion(now)).toInt()
         val y = 0

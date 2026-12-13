@@ -512,6 +512,27 @@ class BlockReactionsIT {
         assertEquals(stone.log.size, 10)
     }
 
+    fun `redstone ore dust neighbour test is the solid-render flag`() {
+        val sides = listOf(BlockPosition(0, 63, 0), BlockPosition(0, 64, -1), BlockPosition(0, 64, 1), BlockPosition(-1, 64, 0), BlockPosition(1, 64, 0))
+        fun use(above: String, vararg properties: Pair<String, Any>): Level {
+            val level = Level()
+            for (side in sides) level.place("stone", position = side)
+            level.place(above, *properties, position = this.above)
+            level.place("redstone_ore", "lit" to false)
+            level.use(Directions.UP)
+            return level
+        }
+        for (level in listOf(use("stone_slab", "type" to "bottom"), use("glass"))) {
+            assertEquals(level.dust.map { it.position }, listOf(oreDust[1]))
+            assertEquals(level.log.count { it == "level float" }, 2)
+        }
+        val double = use("stone_slab", "type" to "double")
+        assertTrue(double.dust.isEmpty())
+        val stone = use("stone")
+        assertTrue(stone.dust.isEmpty())
+        assertEquals(stone.log.count { it == "level float" }, 0)
+    }
+
     fun `redstone ore with items`() {
         val dirt = Level()
         dirt.place("redstone_ore", "lit" to false)

@@ -25,7 +25,6 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.StatusEffectInstance
-import org.libreblock.data.entities.block.CopperGolemStatueBlockEntity
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.ItemFrame
@@ -313,7 +312,7 @@ class ItemUsePredictions(private val use: UseHandler) {
     }
 
     /**
-     * item/use-gaps statement 23: the item-use reactions of copper chests, copper golem statues and signs,
+     * item/use-gaps statement 23: the item-use reactions of copper chests, copper golem statues (a statue always has its block entity on the client, other/corrections-1 statements 15 and 16) and signs,
      * with the empty-hand path of the main hand; null when the block does not react. Doors, trapdoors and comparators react in [BlockReactions].
      */
     fun react(target: BlockTarget, hand: Hands, stack: ItemStack?): UseHandler.Results? {
@@ -323,7 +322,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         return when {
             id in HoneycombBehavior.COPPER_CHESTS -> if (hand == Hands.MAIN) UseHandler.Results.SUCCESS else null
             id == COPPER_GOLEM_STATUE && axe -> if (PerItemPredictions.canSpawn(session.registries.entityType[COPPER_GOLEM], session.world.difficulty?.difficulty == Difficulties.PEACEFUL)) breakStatue(target) else null
-            id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe || session.world.getBlockEntityOrNull(position) !is CopperGolemStatueBlockEntity) null else cyclePose(target)
+            id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe) null else cyclePose(target)
             id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
             id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntityOrNull(position) as? SignBlockEntity ?: return null)
             else -> null

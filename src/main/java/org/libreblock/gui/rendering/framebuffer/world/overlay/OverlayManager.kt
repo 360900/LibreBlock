@@ -53,7 +53,7 @@ class OverlayManager(
 
     override fun draw() {
         val gui = context.renderer[GUIRenderer]
-        val hudHidden = gui?.hud?.enabled == false
+        val hudHidden = gui?.hudHidden == true
         val loading = gui?.levelLoading == true
         for (overlay in overlays) {
             overlay.update()

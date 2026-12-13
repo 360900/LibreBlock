@@ -395,7 +395,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     override fun tick() {
         allocation.sample()
         shortcuts.tick()
-        val hudHidden = guiRenderer.hud?.enabled == false && guiRenderer.gui.elementOrder.isEmpty()
+        val hudHidden = guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty()
         if (hudHidden) {
             previousLeft = emptyList()
             previousRight = emptyList()

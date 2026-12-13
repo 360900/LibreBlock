@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -51,6 +52,10 @@ class EntitiesRenderer(
     var time = now()
         private set
 
+    /** The hide-HUD flag of this frame: entity name tags and item-frame item names are hidden with it (other/corrections-1 statement 5) */
+    var hudHidden = false
+        private set
+
     override fun registerLayers() = drawer.registerLayers()
 
     override fun prePrepareDraw() {
@@ -59,6 +64,7 @@ class EntitiesRenderer(
 
     override fun prepareDrawAsync() {
         this.features.update()
+        this.hudHidden = context.renderer[GUIRenderer]?.hudHidden == true
         val time = now()
         this.time = time
         this.visibility.update()

@@ -51,9 +51,9 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         super.update(delta)
     }
 
-    /** A closed renderer gate hides the tag and has the name computed on the first frame it opens. */
+    /** A closed renderer gate or the hidden HUD (other/corrections-1 statement 5) hides the tag and has the name computed on the first frame it opens. */
     override fun isVisible(): Boolean {
-        if (renderer.showsName) return super.isVisible()
+        if (renderer.showsName && !renderer.renderer.hudHidden) return super.isVisible()
         delta = UPDATE_INTERVAL
         return false
     }

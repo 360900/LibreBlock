@@ -161,7 +161,7 @@ class BlockOutlineRenderer(
     private fun visible(): Boolean {
         val camera = session.camera.entity
         if (!profile.enabled || camera !is PlayerEntity) return false
-        return context.renderer[GUIRenderer]?.hud?.enabled != false
+        return context.renderer[GUIRenderer]?.hudHidden != true
     }
 
     private fun menu(position: BlockPosition, state: BlockState): Boolean {

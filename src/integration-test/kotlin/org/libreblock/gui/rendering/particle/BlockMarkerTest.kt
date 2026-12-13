@@ -37,6 +37,8 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.particle.types.BlockMarkerParticle
+import org.libreblock.gui.rendering.particle.types.ItemPieceParticle
+import org.libreblock.gui.rendering.particle.types.TerrainParticle
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -83,6 +85,7 @@ class BlockMarkerTest {
             minecraft("textures/particle/sulfur_cube_goo.png") to png(0xFFFFFF00.toInt(), false),
             minecraft("textures/item/structure_void.png") to png(0xFF00FFFF.toInt(), false),
             minecraft("textures/block/stone.png") to png(0xFF7F7F7F.toInt(), false),
+            minecraft("textures/item/slime_ball.png") to png(0xFF00FF00.toInt(), false),
         ))
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))
@@ -133,6 +136,21 @@ class BlockMarkerTest {
 
     fun `sulfur cube goo item pieces use the particles atlas`() {
         assertEquals(context().textures.atlases!!.type(minecraft("textures/particle/sulfur_cube_goo.png")), TextureAtlasType.PARTICLES)
+    }
+
+    fun `item particles take the item model sprite, never the particles atlas (other corrections-1 statement 21)`() {
+        val context = context()
+        assertSprite(context, particle(context, "minecraft:item/slime_ball"), "minecraft:item/slime_ball", TextureAtlasType.ITEMS, TextureTransparencies.OPAQUE)
+        assertSprite(context, particle(context, "minecraft:block/stone"), "minecraft:block/stone", TextureAtlasType.BLOCKS, TextureTransparencies.OPAQUE)
+    }
+
+    fun `terrain pieces, item pieces and block markers follow their sprite (other corrections-1 statement 20)`() {
+        val session = ParticleTestUtil.session()
+        val stone = session.registries.block[minecraft("stone")]!!.states.default
+        val random = Random(0)
+        assertEquals(BlockMarkerParticle(session, 0.5, 64.5, 0.5, random, stone).layer, ParticleLayers.BY_SPRITE)
+        assertEquals(TerrainParticle(session, 0.5, 64.5, 0.5, Vec3d.EMPTY, random, stone).layer, ParticleLayers.BY_SPRITE)
+        assertEquals(ItemPieceParticle(session, 0.5, 64.5, 0.5, random, null).layer, ParticleLayers.BY_SPRITE)
     }
 
     fun `texture-only model without a particle bakes nothing`() {

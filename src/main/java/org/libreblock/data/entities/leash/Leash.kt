@@ -22,6 +22,8 @@ import org.libreblock.data.entities.entities.npc.villager.AbstractVillager
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.blocks.base.BlockBase
+import org.libreblock.physics.entities.EntityPhysics
 import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.sign
@@ -52,6 +54,11 @@ class QuadLeash(val front: Float, val frontBack: Float, val leftRight: Float, va
 
 /** Leash end points of entity/client-entities 57 and 59. */
 object Leash {
+
+    /** Leash angular friction (other/corrections-1 statement 6.1): the movement block's friction × 0.91 on ground, else 0.8 in liquid or 0.91. */
+    fun angularFriction(entity: Entity) = angularFriction(entity.physics.onGround, entity.physics.submersion.heights.isNotEmpty(), entity.physics.getOnState(EntityPhysics.FRICTION_OFFSET)?.block?.friction ?: BlockBase.DEFAULT_FRICTION)
+
+    fun angularFriction(onGround: Boolean, liquid: Boolean, friction: Float) = if (onGround) friction * 0.91f else if (liquid) 0.8f else 0.91f
 
     fun position(entity: Entity, partial: Float): Vec3d = EntityAngles.lerp(partial.toDouble(), entity.physics.oldPosition, entity.physics.position)
 

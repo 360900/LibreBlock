@@ -58,6 +58,7 @@ import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
@@ -293,6 +294,22 @@ class MobClientTicksTest {
         warden.set("ENTITY_POSE", Poses.SNIFFING)
         assertEquals(warden.sonicBoom.start, 30)
         assertEquals(warden.sniff.start, 30)
+    }
+
+    fun `warden emerging spawns block particles of the supporting block, none over an invisible render shape`() {
+        val (session, recorder) = session(1)
+        session.world[BlockPosition(0, 0, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+        val warden = spawn<Warden>(session, "warden", Vec3d(0.5, 1.0, 0.5))
+        warden.setOnGround(true)
+        warden.set("ENTITY_POSE", Poses.EMERGING)
+        warden.tick()
+        val blocks = recorder.spawns.filter { it.type == minecraft("block") }
+        assertEquals(blocks.size, 30)
+        assertTrue(blocks.all { (it.data as BlockParticleData).blockState?.block?.identifier == minecraft("stone") })
+        session.world[BlockPosition(0, 0, 0)] = session.registries.block[minecraft("barrier")]!!.states.default
+        warden.setOnGround(true)
+        warden.tick()
+        assertEquals(recorder.spawns.count { it.type == minecraft("block") }, 30)
     }
 
     fun `every client tick ticks every entity`() {

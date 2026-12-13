@@ -20,15 +20,21 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.input.interaction.InteractionResults
+import org.libreblock.tags.TagManager
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
+
+private val CANDLES = minecraft("candles")
+private val CANDLE_CAKES = minecraft("candle_cakes")
 
 interface FireItem : ItemInteractBlockHandler {
     val consumes: Boolean get() = false
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {
         val world = player.session.world
-        if (target.state.isUnlitLightable()) {
+        if (target.state.isUnlitLightable(player.session.tags)) {
             world[target.blockPosition] = target.state.withProperties(BlockProperties.LIT to true)
         } else {
             val position = target.blockPosition + target.direction
@@ -39,9 +45,10 @@ interface FireItem : ItemInteractBlockHandler {
         return InteractionResults.SUCCESS
     }
 
-    private fun BlockState.isUnlitLightable(): Boolean {
+    /** An unlit campfire, an unlit dry block in the `minecraft:candles` block tag or an unlit block in `minecraft:candle_cakes` (other/corrections-1 statement 17). */
+    private fun BlockState.isUnlitLightable(tags: TagManager): Boolean {
         if (properties[BlockProperties.LIT] != false) return false
         val path = block.identifier.path
-        return path == "campfire" || path == "soul_campfire" || path == "candle" || path.endsWith("_candle") || path == "candle_cake" || path.endsWith("_candle_cake")
+        return path == "campfire" || path == "soul_campfire" || (isIn(tags, CANDLES) && properties[BlockProperties.WATERLOGGED] == false) || isIn(tags, CANDLE_CAKES)
     }
 }

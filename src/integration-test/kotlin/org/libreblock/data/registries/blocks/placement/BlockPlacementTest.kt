@@ -298,6 +298,32 @@ class BlockPlacementTest {
         assertValues(place(level(N to s("repeater", "facing" to "north")), "redstone_wire"), "north" to "side", "south" to "side")
     }
 
+    fun `wire sources and note block instrument (other corrections-1 section 4)`() {
+        assertValues(place(level(E to s("lever", "powered" to "false")), "redstone_wire"), "east" to "side", "west" to "side", "north" to "none", "south" to "none")
+        assertValues(place(level(E to s("test_block")), "redstone_wire"), "east" to "side", "west" to "side", "north" to "side", "south" to "side")
+        assertValues(place(level(E to s("test_block"), N to s("redstone_wire")), "redstone_wire"), "east" to "none", "west" to "none", "north" to "side", "south" to "side")
+        assertValues(place(level(E to s("jukebox")), "redstone_wire"), "east" to "side", "west" to "side", "north" to "none", "south" to "none")
+        assertValues(place(level(B to s("gold_block"), A to s("air")), "note_block", side(Directions.NORTH)), "instrument" to "bell")
+    }
+
+    fun `feature check (other corrections-1 statement 13)`() {
+        val block = registries.block[minecraft("stone")]!!
+        assertEquals(BlockPlacement.featureEnabled(block, setOf(minecraft("vanilla"))), true)
+        for (entry in listOf(block, registries.block[minecraft("crafter")]!!, registries.block[minecraft("oak_door")]!!)) assertEquals(BlockPlacement.featureEnabled(entry, setOf(minecraft("vanilla"), minecraft("minecart_improvements"))), true)
+        assertEquals(BlockPlacement.featureEnabled(block, emptySet()), false)
+        assertEquals(BlockPlacement.featureEnabled(block, setOf(minecraft("redstone_experiments"))), false)
+
+        val player = modern()
+        val world = player.session.world
+        world[B] = stone
+        player.session.features = emptySet()
+        player.use(B, Directions.UP, "stone")
+        assertNull(world[P])
+        player.session.features = setOf(minecraft("vanilla"))
+        player.use(B, Directions.UP, "stone")
+        assertEquals(world[P], stone)
+    }
+
     fun `neighbour derived states`() {
         assertValues(place(level(S to s("tripwire"), N to s("tripwire_hook", "facing" to "south")), "tripwire"), "south" to "true", "north" to "true")
         assertValues(place(level(B to s("end_stone"), A to s("chorus_flower")), "chorus_plant", side(Directions.NORTH)), "down" to "true", "up" to "true")

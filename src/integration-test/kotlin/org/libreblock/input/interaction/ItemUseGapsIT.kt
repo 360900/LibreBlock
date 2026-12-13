@@ -462,13 +462,22 @@ class ItemUseGapsIT {
         session.world[position] = statue
         session.dropBlockEntity(position)
         session.useStart(position, Directions.UP)
-        assertEquals(session.interactions(), listOf(Hands.MAIN, Hands.OFF))
+        assertEquals(session.interactions(), listOf(Hands.MAIN))
+        assertEquals(session.world[position], session.state("copper_golem_statue", "facing" to "west", "copper_golem_pose" to "running", "waterlogged" to "false"))
+        assertTrue(session.world.getBlockEntityOrNull(position) is CopperGolemStatueBlockEntity)
+        assertEquals(player.items.inventory[EquipmentSlots.OFF_HAND]?.count, 5)
+
+        session.world[position] = statue
+        session.dropBlockEntity(position)
+        player.items.inventory[EquipmentSlots.OFF_HAND] = null
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("honeycomb", 5)
+        session.useStart(position, Directions.UP)
         assertEquals(session.world[position], waxed)
-        assertEquals(player.items.inventory[EquipmentSlots.OFF_HAND]?.count, 4)
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 4)
 
         session.useStart(position, Directions.UP)
         assertEquals(session.world[position], session.state("waxed_copper_golem_statue", "facing" to "west", "copper_golem_pose" to "running", "waterlogged" to "false"))
-        assertEquals(player.items.inventory[EquipmentSlots.OFF_HAND]?.count, 4)
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 4)
     }
 
     fun `honeycomb on waxed copper and doors`() {

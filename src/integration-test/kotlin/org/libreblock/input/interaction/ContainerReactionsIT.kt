@@ -480,6 +480,53 @@ class ContainerReactionsIT {
         assertEquals(session.world[position], session.state("cake", "bites" to "2"))
     }
 
+    fun `candle tags (other corrections-1 section 7)`() {
+        val player = player()
+        val session = player.session
+        session.tag(MinecraftTagTypes.BLOCK, "candles", "candle", "white_candle")
+        session.tag(MinecraftTagTypes.BLOCK, "candle_cakes", "candle_cake")
+        player.hold("flint_and_steel")
+        session.place("candle", "candles" to "1", "lit" to "false", "waterlogged" to "false")
+        session.use()
+        assertEquals(session.world[position], session.state("candle", "candles" to "1", "lit" to "true", "waterlogged" to "false"))
+        assertNull(session.world[position + Directions.UP])
+
+        session.world[position + Directions.NORTH + Directions.DOWN] = session.state("stone")
+        session.place("candle", "candles" to "1", "lit" to "false", "waterlogged" to "true")
+        session.use(Directions.NORTH)
+        assertEquals(session.world[position], session.state("candle", "candles" to "1", "lit" to "false", "waterlogged" to "true"))
+        assertEquals(session.world[position + Directions.NORTH]?.block?.identifier, minecraft("fire"))
+
+        session.place("candle_cake", "lit" to "false")
+        session.use()
+        assertEquals(session.world[position], session.state("candle_cake", "lit" to "true"))
+
+        session.tag(MinecraftTagTypes.ITEM, "candles", "white_candle")
+        session.place("cake", "bites" to "0")
+        player.hold("white_candle", 3)
+        session.use()
+        assertEquals(session.world[position], session.state("white_candle_cake", "lit" to "false"))
+
+        session.tag(MinecraftTagTypes.ITEM, "candles")
+        session.place("cake", "bites" to "0")
+        player.food(18)
+        session.use()
+        assertEquals(session.world[position], session.state("cake", "bites" to "1"))
+        assertEquals(player.main?.count, 2)
+    }
+
+    fun `dye removal tag before the per-item entries`() {
+        val player = player()
+        val session = player.session
+        session.tag(MinecraftTagTypes.ITEM, "cauldron_can_remove_dye", "leather_chestplate")
+        session.place("water_cauldron", "level" to "3")
+        player.hold("leather_chestplate", components = mapOf("dyed_color" to 0x123456))
+        assertEquals(session.use().hands(), listOf(Hands.MAIN))
+        assertEquals(player.swing.active?.hand, Hands.MAIN)
+        player.hold("leather_chestplate")
+        assertEquals(session.use().kinds(), listOf(BlockInteractC2SP::class, UseItemC2SP::class))
+    }
+
     fun `blowing out a candle cake`() {
         val player = player()
         val session = player.session

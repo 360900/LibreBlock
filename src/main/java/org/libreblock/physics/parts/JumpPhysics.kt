@@ -24,6 +24,7 @@ import org.libreblock.physics.entities.living.LivingEntityPhysics
 object JumpPhysics {
     const val POTION_MODIFIER = 0.1f
     const val SPRINT_BOOST = 0.2f
+    const val JUMP_THRESHOLD = 1.0E-5f
 
     fun LivingEntity.getJumpBoost(): Float {
         val effect = effects[MovementEffect.JumpBoost] ?: return 0.0f
@@ -36,8 +37,11 @@ object JumpPhysics {
         return getOnState(EntityPhysics.FRICTION_OFFSET)?.block?.jumpBoost ?: 1.0f
     }
 
+    /** Jump power in single precision, s(s(s(f(J) × m) × F) + B) (other/corrections-1 statement 8). */
+    fun jumpPower(strength: Double, factor: Float, boost: Float, multiplier: Float = 1.0f) = strength.toFloat() * multiplier * factor + boost
+
     fun LivingEntityPhysics<*>.getJumpPower(): Double {
-        return (entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH].toFloat() * getBlockJumpFactor() + entity.getJumpBoost()).toDouble()
+        return jumpPower(entity.attributes[MinecraftAttributes.HORSE_JUMP_STRENGTH], getBlockJumpFactor(), entity.getJumpBoost()).toDouble()
     }
 
     fun LivingEntityPhysics<*>.applySprintJump(velocity: MVec3d) {
@@ -50,7 +54,7 @@ object JumpPhysics {
 
     fun LivingEntityPhysics<*>.addJumpVelocity() {
         val power = getJumpPower()
-        if (power <= 1.0E-5) return
+        if (power <= JUMP_THRESHOLD) return
         val velocity = MVec3d(velocity.x, maxOf(power, velocity.y), velocity.z)
 
         applySprintJump(velocity)

@@ -73,6 +73,9 @@ class GUIRenderer(
     val gui = GUIManager(this)
     var hud: HUDManager? = null
         private set
+
+    /** The hide-HUD flag (other/corrections-1 statement 1): only the hide-HUD key changes it, so it outlives the world and holds at the title screen. */
+    var hudHidden = false
     val popper = PopperManager(this)
     val dragged = DraggedManager(this)
     val preedit = PreeditLayer(this)

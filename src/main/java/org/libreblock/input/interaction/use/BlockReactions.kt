@@ -37,6 +37,7 @@ import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.text.formatting.color.Colors
+import org.libreblock.data.world.ambient.AmbientEmit
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionMath
@@ -223,10 +224,10 @@ class BlockReactions(private val session: PlaySession) {
         return if (proper) UseHandler.Results.SUCCESS else UseHandler.Results.PASS
     }
 
-    /** Statement 35. */
+    /** Statement 35: a dust particle on each face whose neighbour lacks the solid-render flag (other/corrections-1 statement 14). */
     private fun oreParticles(position: BlockPosition) {
         for (direction in Directions.VALUES) {
-            if (world[position + direction]?.stateFlags?.solid == true) continue
+            if (AmbientEmit.solidRender(world[position + direction])) continue
             val x = if (direction.axis == Axes.X) 0.5 + 0.5625 * direction.x else world.random.nextFloat().toDouble()
             val y = if (direction.axis == Axes.Y) 0.5 + 0.5625 * direction.y else world.random.nextFloat().toDouble()
             val z = if (direction.axis == Axes.Z) 0.5 + 0.5625 * direction.z else world.random.nextFloat().toDouble()

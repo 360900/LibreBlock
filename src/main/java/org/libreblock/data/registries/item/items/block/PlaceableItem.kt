@@ -59,6 +59,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
         val world = session.world
         val level = BlockPlacement.WorldLevel(world)
         var context = context(player, target, stack) ?: return InteractionResults.FAILED
+        if (!BlockPlacement.featureEnabled(context.item, session.features)) return InteractionResults.FAILED
         if (!BlockPlacement.canPlace(level, context)) return InteractionResults.FAILED
         if (!canPlace(session, target, stack)) return InteractionResults.FAILED
         if (stack.item.identifier == SCAFFOLDING) context = BlockPlacement.scaffold(level, context) ?: return InteractionResults.FAILED

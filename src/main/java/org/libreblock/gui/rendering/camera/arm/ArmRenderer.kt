@@ -100,7 +100,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return context.models.skeletal[name]
     }
 
-    private fun shouldDraw(player: LocalPlayerEntity) = shouldDraw(context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hud?.enabled != false, context.requireSession().camera.entity, player)
+    private fun shouldDraw(player: LocalPlayerEntity) = shouldDraw(context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hudHidden != true, context.requireSession().camera.entity, player)
 
     override fun draw() {
         val session = context.session ?: return

@@ -57,7 +57,11 @@ class HUDManager(
 
     override val ticks = FrameTicks()
 
-    var enabled: Boolean = true
+    var enabled: Boolean
+        get() = !guiRenderer.hudHidden
+        set(value) {
+            guiRenderer.hudHidden = !value
+        }
 
     private var values: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()

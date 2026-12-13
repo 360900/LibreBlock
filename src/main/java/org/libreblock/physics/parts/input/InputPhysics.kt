@@ -47,7 +47,7 @@ object InputPhysics {
     private fun LivingEntityPhysics<*>.applyGravity(velocity: Double, gravity: Double): Double {
         val levitation = entity.effects[MovementEffect.Levitation]
         if (levitation != null) return velocity + (0.05 * (levitation.amplifier + 1) - velocity) * 0.2
-        if (positionInfo.chunk != null) return velocity - gravity
+        if (entity.session.world.chunks[getOnPosition(EntityPhysics.FRICTION_OFFSET).chunkPosition] != null) return velocity - gravity
         return if (position.y > BlockPosition.MIN_Y) -0.1 else 0.0
     }
 

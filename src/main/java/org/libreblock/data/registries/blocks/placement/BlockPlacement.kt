@@ -21,6 +21,7 @@ import org.libreblock.data.entities.block.ComparatorBlockEntity
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.entities.block.jukebox.JukeboxBlockEntity
 import org.libreblock.data.entities.block.test.TestBlockBlockEntity
+import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
@@ -31,6 +32,7 @@ import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.World
 import org.libreblock.data.world.environment.EnvironmentAttributes
@@ -55,6 +57,7 @@ object BlockPlacement {
     private val MULTIFACE = setOf("glow_lichen", "sculk_vein", "resin_clump")
     internal val SPELEOTHEMS = setOf("pointed_dripstone", "sulfur_spike", "icicle")
     private val OPERATOR = setOf("command_block", "repeating_command_block", "chain_command_block", "structure_block", "jigsaw", "test_block", "test_instance_block")
+    private val BLOCK_REGISTRY = minecraft("block")
     private val FACING_PLAYER = setOf(
         "furnace", "blast_furnace", "smoker", "loom", "stonecutter", "beehive", "bee_nest", "carved_pumpkin", "jack_o_lantern", "chiseled_bookshelf", "vault",
         "repeater", "comparator", "end_portal_frame", "ender_chest", "dried_ghast", "lectern",
@@ -178,6 +181,9 @@ object BlockPlacement {
         val context = Context(clicked, face, hit, inside, item, stack, yaw, pitch, sneaking, operator)
         return context.copy(replacing = context.replaceable(level[clicked], true))
     }
+
+    /** The feature check (statements 12 and 71; other/corrections-1 statement 13): every block requires exactly {`minecraft:vanilla`}. */
+    fun featureEnabled(block: Block?, enabled: Set<ResourceLocation>) = block == null || FeatureFlags.visible(BLOCK_REGISTRY, block.identifier, enabled)
 
     /** Can place (combat/interaction 67): replacing, or the placement position is replaceable. */
     fun canPlace(level: Level, context: Context) = context.replacing || context.replaceable(level[context.position], false)
