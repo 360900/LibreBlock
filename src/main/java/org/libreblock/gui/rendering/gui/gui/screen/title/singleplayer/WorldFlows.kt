@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldRecreation
 import org.libreblock.singleplayer.WorldSummary
@@ -130,7 +131,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
             val recreation = lock?.let {
                 try {
                     if (summary.fresh) WorldRecreation.fresh(world)
-                    else WorldRecreation.read(store.saveFolder(world), world.seed) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
+                    else WorldRecreation.read(store.saveFolder(world)) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
                 } catch (_: Exception) {
                     null
                 } finally {
@@ -138,7 +139,13 @@ class WorldFlows(private val list: SelectWorldScreen) {
                 }
             }
             if (recreation == null) return@later list.show(WorldAlertScreen(gui, tr("selectWorld.recreate.error.title"), tr("selectWorld.recreate.error.text"), tr("gui.back"), toTitle = ::toTitle) { list.back(false) })
-            create(recreation = recreation)
+            if (!recreation.customized) return@later create(recreation = recreation)
+            list.show(ConfirmScreen(gui, tr("selectWorld.recreate.customized.title"), tr("selectWorld.recreate.customized.text"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
+                if (proceed) create(recreation = recreation) else {
+                    recreation.dataPacks?.toFile()?.deleteRecursively()
+                    list.back(false)
+                }
+            })
         }
     }
 
@@ -175,17 +182,37 @@ class WorldFlows(private val list: SelectWorldScreen) {
             lock.close()
             return list.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", level.versionName), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { list.back(true) })
         }
-        val suffix = level.backupStatus.suffix ?: return experimental(level, world, lock)
+        val suffix = level.backupStatus.suffix ?: return resources(level, world, lock)
         val downgrade = level.backupStatus == WorldSummary.BackupStatus.DOWNGRADE
         list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", level.versionName, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
-            if (backup) backup(world, summary.folder) { experimental(level, world, lock) } else experimental(level, world, lock)
+            if (backup) backup(world, summary.folder) { resources(level, world, lock) } else resources(level, world, lock)
         })
     }
 
-    /** Statement 41 step 8; the server loads the world's settings, so the client asks for worlds with experimental features enabled. */
-    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock) {
-        if (!level.experimental) return diskSpace(world, lock)
-        list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.experimental"), tr("selectWorld.backupWarning.experimental"), onCancel = { cancel(lock) }) { backup, _ ->
+    /**
+     * Statement 41 step 7: the server loads the data packs, the client reads the world generation settings (spec other/gaps-12 statement 17.2).
+     * A missing or failing file opens silently, the server picking fresh settings; one without an overworld fails the step, also in safe mode.
+     */
+    private fun resources(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock, safeMode: Boolean = false) {
+        message("selectWorld.resource_load")
+        later {
+            val settings = when (val result = WorldGenSettings.read(store.saveFolder(world))) {
+                is WorldGenSettings.Result.Valid -> result.settings
+                is WorldGenSettings.Result.NoOverworld -> return@later if (!safeMode) list.show(DataPackFailureScreen(gui, { resources(level, world, lock, true) }) { cancel(lock) }) else {
+                    lock.close()
+                    list.show(WorldAlertScreen(gui, tr("datapackFailure.safeMode.failed.title"), tr("datapackFailure.safeMode.failed.description"), tr("gui.back"), toTitle = ::toTitle) { list.back(true) })
+                }
+                WorldGenSettings.Result.Unreadable -> null
+            }
+            experimental(level, world, lock, settings?.legacyCustomOptions != null)
+        }
+    }
+
+    /** Statement 41 step 8; the server loads the world's settings, so the client asks for worlds with legacy customized options or experimental features enabled. */
+    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock, customized: Boolean) {
+        if (!customized && !level.experimental) return diskSpace(world, lock)
+        val suffix = if (customized) "customized" else "experimental"
+        list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
             if (backup) backup(world, level.folder) { diskSpace(world, lock) } else diskSpace(world, lock)
         })
     }

@@ -56,7 +56,7 @@ import java.io.InputStream
 import java.util.*
 import javax.imageio.ImageIO
 
-/** Barrier and light block markers of other/gaps-11 Part 2. */
+/** Barrier and light block markers of other/gaps-11 Part 2; particle atlas by sprite, other/gaps-12 statement 18. */
 @Test(groups = ["particle"])
 class BlockMarkerTest {
 
@@ -79,6 +79,8 @@ class BlockMarkerTest {
         assets += Pack(mapOf(
             minecraft("textures/item/barrier.png") to png(0xFFFF0000.toInt(), true),
             minecraft("textures/item/light_11.png") to png(0xFFFFFF00.toInt(), false),
+            minecraft("textures/item/light_07.png") to png(0xFFFFFF00.toInt(), true),
+            minecraft("textures/particle/sulfur_cube_goo.png") to png(0xFFFFFF00.toInt(), false),
             minecraft("textures/item/structure_void.png") to png(0xFF00FFFF.toInt(), false),
             minecraft("textures/block/stone.png") to png(0xFF7F7F7F.toInt(), false),
         ))
@@ -122,6 +124,15 @@ class BlockMarkerTest {
     fun `stone draws its block texture from the blocks atlas`() {
         val context = context()
         assertSprite(context, particle(context, "minecraft:block/stone"), "minecraft:block/stone", TextureAtlasType.BLOCKS, TextureTransparencies.OPAQUE)
+    }
+
+    fun `light terrain pieces use the items atlas`() {
+        val context = context()
+        assertSprite(context, particle(context, "minecraft:item/light_07"), "minecraft:item/light_07", TextureAtlasType.ITEMS, TextureTransparencies.TRANSLUCENT)
+    }
+
+    fun `sulfur cube goo item pieces use the particles atlas`() {
+        assertEquals(context().textures.atlases!!.type(minecraft("textures/particle/sulfur_cube_goo.png")), TextureAtlasType.PARTICLES)
     }
 
     fun `texture-only model without a particle bakes nothing`() {

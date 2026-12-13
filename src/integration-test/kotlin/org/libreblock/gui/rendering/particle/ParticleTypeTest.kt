@@ -535,6 +535,8 @@ class ParticleTypeTest {
         val type = ParticleTestUtil.type(session, "block")
         assertNull(create(session, "block", 0.0, 64.0, 0.0, data = BlockParticleData(null, type)))
         assertNull(create(session, "block", 0.0, 64.0, 0.0, data = BlockParticleData(LevelEventTestUtil.state(session, "barrier"), type)))
+        assertNull(create(session, "block", 0.0, 64.0, 0.0, data = BlockParticleData(LevelEventTestUtil.state(session, "structure_void"), type)))
+        assertTrue(create(session, "block", 0.0, 64.0, 0.0, data = BlockParticleData(LevelEventTestUtil.state(session, "light"), type)) is TerrainParticle)
         assertTrue(create(session, "block", 0.0, 64.0, 0.0, data = BlockParticleData(LevelEventTestUtil.state(session, "stone"), type)) is TerrainParticle)
     }
 

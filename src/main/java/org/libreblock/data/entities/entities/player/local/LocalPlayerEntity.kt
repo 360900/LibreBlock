@@ -137,17 +137,13 @@ class LocalPlayerEntity(
 
     override var id: Int = -1
 
-    override var isSprinting: Boolean = false
+    /** The flag bit 0x08 of entity data 0; a local start or stop also replaces the sprint modifier (other/gaps-12 statements 1 and 2). */
+    override var isSprinting: Boolean
+        get() = super.isSprinting
         set(value) {
-            if (value == field) {
-                return
-            }
+            setEntityFlag(0x08, value)
             attributes -= IntegratedAttributeModifiers.SPRINT_SPEED_BOOST
-
-            if (value) {
-                attributes += IntegratedAttributeModifiers.SPRINT_SPEED_BOOST
-            }
-            field = value
+            if (value) attributes += IntegratedAttributeModifiers.SPRINT_SPEED_BOOST
         }
 
     override val isSneaking: Boolean
@@ -257,15 +253,12 @@ class LocalPlayerEntity(
     /** Turns this player into the new local player of a respawn (other/gaps-7 statements 17 to 20). */
     fun respawn(modifiers: Boolean, entityData: Boolean) {
         val physics = physics()
-        val sprinting = isSprinting
         val velocity = Vec3d(physics.velocity)
         val health = healthCondition.hp
         session.util.prepareSpawn()
         limitedCrafting = false
-        isSprinting = false
-        physics.sender.respawn(entityData && sprinting, entityData)
+        physics.sender.respawn(entityData && isSprinting, entityData)
         if (entityData) {
-            isSprinting = sprinting
             physics.velocity.x = velocity.x; physics.velocity.y = velocity.y; physics.velocity.z = velocity.z
             healthCondition = HealthCondition(hp = if (health == HEALTH_DEFAULT) MAX_HEALTH_DEFAULT else health)
         } else {

@@ -39,6 +39,9 @@ class EntityAttributes(
         }
     }
 
+    /** Whether the entity has [type]: one of its type's attributes or one already set. */
+    operator fun contains(type: AttributeType) = type in fallback || type in attributes
+
     /** Keeps every base value and drops every modifier. */
     fun clearModifiers() = attributes.lock.acquired { for (container in attributes.unsafe.values) container.clear() }
 
@@ -78,12 +81,12 @@ class EntityAttributes(
         }
         var value = added
         for (modifier in modifiers[AttributeOperations.MULTIPLY_BASE] ?: emptySet()) {
-            value += base * modifier.amount
+            value += added * modifier.amount
         }
         for (modifier in modifiers[AttributeOperations.MULTIPLY_TOTAL] ?: emptySet()) {
             value *= 1.0 + modifier.amount
         }
 
-        return value.clamp(type.min, type.max)
+        return if (value.isNaN()) type.min else value.clamp(type.min, type.max)
     }
 }

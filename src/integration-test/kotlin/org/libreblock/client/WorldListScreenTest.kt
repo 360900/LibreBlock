@@ -30,9 +30,12 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.BackupConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.DataPackFailureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.EditWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RecoveryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldAlertScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldErrorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
@@ -44,6 +47,7 @@ import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
+import org.libreblock.singleplayer.WorldGenSettings
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import org.testng.Assert.assertEquals
@@ -98,6 +102,17 @@ class WorldListScreenTest {
         GZIPOutputStream(Files.newOutputStream(save / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
         return world
     }
+
+    /** The world generation settings file of other/gaps-12 statement 14. */
+    private fun worldGen(store: WorldStore, world: SingleplayerWorld, data: Map<String, Any>) {
+        val file = store.saveFolder(world) / WorldGenSettings.FILE
+        Files.createDirectories(file.parent)
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("DataVersion" to 5136, "data" to data), false, true)
+        GZIPOutputStream(Files.newOutputStream(file)).use { it.write(buffer.toArray()) }
+    }
+
+    private fun dimensions(vararg ids: String) = ids.associateWith { mapOf("type" to it, "generator" to mapOf("type" to "minecraft:noise")) }
 
     private fun open(context: RenderContext, gui: GUIRenderer, screen: SelectWorldScreen): SelectWorldScreen {
         fire(context) { gui.gui.push(screen) }
@@ -289,6 +304,71 @@ class WorldListScreenTest {
         await { screen<CreateWorldScreen>(gui) != null }
         fire(context) { gui.gui.popOrPause() }
         await { screen<TitleScreen>(gui) != null }
+    }
+
+    fun `playing a world without an overworld fails the data pack step, also in safe mode`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha, mapOf("seed" to 1L, "dimensions" to dimensions("minecraft:the_nether")))
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.open(screen.model.entries.single()) }
+        await { screen<DataPackFailureScreen>(gui) != null }
+        fire(context) { screen<DataPackFailureScreen>(gui)!!.back.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen && !screen.model.loading }
+        store.lock(alpha).close()
+        fire(context) { screen.open(screen.model.entries.single()) }
+        await { screen<DataPackFailureScreen>(gui) != null }
+        fire(context) { screen<DataPackFailureScreen>(gui)!!.safeMode.onSubmit() }
+        await { screen<WorldAlertScreen>(gui) != null }
+        val alert = screen<WorldAlertScreen>(gui)!!
+        assertEquals(alert.title.message, text(context, "datapackFailure.safeMode.failed.title"))
+        assertEquals(alert.message.message, text(context, "datapackFailure.safeMode.failed.description"))
+        fire(context) { alert.button.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+        store.lock(alpha).close()
+    }
+
+    fun `playing a world with legacy customized options asks for a backup`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha, mapOf("seed" to 1L, "legacy_custom_options" to "x", "dimensions" to dimensions("minecraft:overworld")))
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.open(screen.model.entries.single()) }
+        await { screen<BackupConfirmScreen>(gui) != null }
+        assertEquals(screen<BackupConfirmScreen>(gui)!!.title.message, text(context, "selectWorld.backupQuestion.customized"))
+        fire(context) { screen<BackupConfirmScreen>(gui)!!.onEscape() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+        store.lock(alpha).close()
+    }
+
+    fun `re-create without valid world generation settings shows the alert`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        for (dimensions in listOf(null, dimensions("minecraft:the_nether"), emptyMap())) {
+            if (dimensions != null) worldGen(store, alpha, mapOf("seed" to 1L, "dimensions" to dimensions))
+            fire(context) { screen.flows.recreate(screen.model.entries.single()) }
+            await { screen<WorldAlertScreen>(gui) != null }
+            assertEquals(screen<WorldAlertScreen>(gui)!!.title.message, text(context, "selectWorld.recreate.error.title"))
+            fire(context) { screen<WorldAlertScreen>(gui)!!.button.onSubmit() }
+            await { screen<SelectWorldScreen>(gui) === screen }
+        }
+    }
+
+    fun `re-create of a legacy customized world confirms first`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha, mapOf("seed" to 7L, "legacy_custom_options" to "x", "dimensions" to dimensions("minecraft:overworld")))
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.flows.recreate(screen.model.entries.single()) }
+        await { screen<ConfirmScreen>(gui) != null }
+        assertEquals(screen<ConfirmScreen>(gui)!!.title.message, text(context, "selectWorld.recreate.customized.title"))
+        fire(context) { screen<ConfirmScreen>(gui)!!.noButton.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === screen }
+        fire(context) { screen.flows.recreate(screen.model.entries.single()) }
+        await { screen<ConfirmScreen>(gui) != null }
+        fire(context) { screen<ConfirmScreen>(gui)!!.yesButton.onSubmit() }
+        await { screen<CreateWorldScreen>(gui) != null }
     }
 
     private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)

@@ -91,6 +91,28 @@ class WorldAlertScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val m
     override fun onEscape() = toTitle()
 }
 
+/** The data pack failure screen (statement 59); Escape does nothing. */
+class DataPackFailureScreen(guiRenderer: GUIRenderer, onSafeMode: () -> Unit, onBack: () -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
+    val message = tr("datapackFailure.title")
+    override val narrationTitle get() = message.plain
+    val safeMode = button(tr("datapackFailure.safeMode"), BUTTON) { onSafeMode() }
+    val back = button(tr("gui.back"), BUTTON) { onBack() }
+
+    override fun layout(width: Int, height: Int) {
+        move(safeMode, width / 2 - 155, height / 6 + 96)
+        move(back, width / 2 + 5, height / 6 + 96)
+    }
+
+    override fun drawForeground(canvas: HudCanvas) = centredLines(canvas, lines(message, width - 50), MESSAGE)
+
+    override fun onEscape() = Unit
+
+    private companion object {
+        const val BUTTON = 150
+        const val MESSAGE = 70
+    }
+}
+
 /** The error screen (statement 54): Cancel opens the title screen, Escape does nothing. */
 class WorldErrorScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val message: ChatComponent, onCancel: () -> Unit) : WorldScreen(guiRenderer, Backgrounds.NONE), EscapeHandler {
     override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)

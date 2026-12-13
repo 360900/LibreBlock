@@ -62,6 +62,8 @@ class WorldFilesTest {
         GZIPOutputStream(Files.newOutputStream(save / file)).use { it.write(buffer.toArray()) }
     }
 
+    private fun worldGen(seed: Long) = mapOf("seed" to seed, "dimensions" to mapOf("minecraft:overworld" to mapOf("type" to "minecraft:overworld", "generator" to mapOf("type" to "minecraft:noise"))))
+
     private fun name(file: Path = save / WorldFiles.LEVEL) = (WorldFiles.read(file)["Data"] as Map<*, *>)["LevelName"]
 
     private fun summary(allowList: SymlinkAllowList = SymlinkAllowList.NONE) = WorldFiles.summary(null, "My.World", directory, save, allowList)
@@ -308,7 +310,9 @@ class WorldFilesTest {
         level(mapOf("version" to 19133))
         Files.createDirectories(save / "datapacks" / "pack")
         Files.writeString(save / "datapacks" / "pack" / "pack.mcmeta", "{}")
-        val unnamed = WorldRecreation.read(save, "1") { error("copied") }
+        Files.createDirectories(save / "data" / "minecraft")
+        saved(WorldGenSettings.FILE, worldGen(1L))
+        val unnamed = WorldRecreation.read(save) { error("copied") }
         assertEquals("", unnamed.name)
         val copy = assertNotNull(unnamed.dataPacks)
         assertTrue(copy.fileName.toString().startsWith(WorldRecreation.TEMPORARY))
@@ -317,10 +321,9 @@ class WorldFilesTest {
         assertEquals("1", unnamed.seed)
         assertEquals(emptyMap(), unnamed.gameRules)
         level(mapOf("version" to 19133, "LevelName" to "Base"))
-        Files.createDirectories(save / "data" / "minecraft")
-        saved(WorldRecreation.WORLD_GEN, mapOf("seed" to -42L))
+        saved(WorldGenSettings.FILE, worldGen(-42L))
         saved(WorldRecreation.GAME_RULES, mapOf("minecraft:fall_damage" to 0.toByte()))
-        val named = WorldRecreation.read(save, "1") {}
+        val named = WorldRecreation.read(save) {}
         assertEquals("Base", named.name)
         assertEquals("-42", named.seed)
         assertEquals(mapOf<String, Any>("minecraft:fall_damage" to 0.toByte()), named.gameRules)
@@ -330,8 +333,10 @@ class WorldFilesTest {
     @Test
     fun `re-create without a datapacks folder reports the copy failure`() {
         level()
+        Files.createDirectories(save / "data" / "minecraft")
+        saved(WorldGenSettings.FILE, worldGen(1L))
         val failures = ArrayList<Path>()
-        assertNull(WorldRecreation.read(save, "") { failures.add(it) }.dataPacks)
+        assertNull(WorldRecreation.read(save) { failures.add(it) }.dataPacks)
         assertEquals(listOf(save / "datapacks"), failures)
     }
 

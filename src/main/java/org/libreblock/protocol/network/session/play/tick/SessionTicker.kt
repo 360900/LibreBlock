@@ -61,13 +61,15 @@ class SessionTicker(private val session: PlaySession) {
         }
     }
 
+    private val entities = Runnable {
+        session.world.entities.tick()
+        session.world.music.tick()
+        session.world.audio?.tick()
+    }
+
     private fun addDefault() {
         tasks += Runnable { session.secureChat.tick() }
-        tasks += level(Runnable {
-            session.world.entities.tick()
-            session.world.music.tick()
-            session.world.audio?.tick()
-        })
+        tasks += level(entities)
         tasks += Runnable { TutorialHost.tick(session) }
         tasks += level(Runnable {
             session.world.tick()
@@ -163,6 +165,12 @@ class SessionTicker(private val session: PlaySession) {
 
     fun register(runnable: Runnable) {
         tasks += runnable
+    }
+
+    /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12 statement 5). */
+    fun registerRenderer(runnable: Runnable) {
+        val index = tasks.indexOf(entities)
+        if (index < 0) tasks += runnable else tasks.add(index, runnable)
     }
 
     operator fun plusAssign(runnable: Runnable) = register(runnable)

@@ -323,7 +323,7 @@ abstract class Entity(
         return flags.isBitMask(bitMask)
     }
 
-    private fun setEntityFlag(mask: Int, value: Boolean) {
+    protected fun setEntityFlag(mask: Int, value: Boolean) {
         var next = data.get(FLAGS_DATA, 0x00)
         next = next and mask.inv()
         if (value) {

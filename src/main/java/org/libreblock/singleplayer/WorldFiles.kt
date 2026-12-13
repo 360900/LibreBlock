@@ -120,13 +120,13 @@ object WorldFiles {
     }
 
     /** Reads a gzip-compressed named NBT file with the read quota and depth limit of statement 3; the root must be a compound. */
-    fun read(file: Path): Map<String, Any> {
-        val bytes = GZIPInputStream(Files.newInputStream(file)).use { Quota(it).readAllBytes() }
+    fun read(file: Path, quota: Int = READ_QUOTA): Map<String, Any> {
+        val bytes = GZIPInputStream(Files.newInputStream(file)).use { Quota(it, quota).readAllBytes() }
         if (bytes.size < 3) throw IOException("$file is truncated")
         val name = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
         if (bytes.size < 3 + name) throw IOException("$file is truncated")
         val root = try {
-            InByteBuffer(byteArrayOf(bytes[0]) + bytes.copyOfRange(3 + name, bytes.size)).readNBT(READ_QUOTA, READ_DEPTH)
+            InByteBuffer(byteArrayOf(bytes[0]) + bytes.copyOfRange(3 + name, bytes.size)).readNBT(quota, READ_DEPTH)
         } catch (error: Exception) {
             throw IOException("$file is not valid level data: ${error.message}", error)
         }
@@ -134,12 +134,12 @@ object WorldFiles {
         return root as? Map<String, Any> ?: throw IOException("$file has no root compound")
     }
 
-    private class Quota(input: InputStream) : FilterInputStream(input) {
+    private class Quota(input: InputStream, private val limit: Int) : FilterInputStream(input) {
         private var count = 0L
 
         private fun count(read: Int): Int {
             if (read > 0) count += read
-            if (count > READ_QUOTA) throw IOException("Level data above $READ_QUOTA bytes")
+            if (count > limit) throw IOException("Level data above $limit bytes")
             return read
         }
 

@@ -41,7 +41,7 @@ class Camera(
         view.init()
         val session = context.requireSession()
         session.camera::entity.observe(this) { session.camera.entity = it }
-        session.ticker += Runnable { ticker.tick(session.camera.entity.eyeHeight, matrix.fovTarget()) }
+        session.ticker.registerRenderer { ticker.tick(session.camera.entity.eyeHeight, matrix.fovTarget()) }
     }
 
     fun draw() {

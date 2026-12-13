@@ -14,11 +14,8 @@ package org.libreblock.protocol.packets.s2c.play.entity
 
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
-import org.libreblock.data.registries.effects.attributes.container.AttributeContainerUpdate
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
-import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.entities.entities.LivingEntity
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
@@ -37,14 +34,21 @@ class EntityAttributesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         )
     }.toList()
 
+    /** Replaces base and modifiers of each listed attribute in order; a non-living entity or a repeated modifier id is a handling error (other/gaps-12 statement 4). */
     override fun handle(session: PlaySession) {
-        val entity = session.world.entities[entityId].nullCast<LivingEntity>() ?: return
-        val updates: MutableMap<AttributeType, AttributeContainerUpdate> = mutableMapOf()
+        val entity = session.world.entities[entityId] ?: return
+        if (entity !is LivingEntity) throw IllegalStateException("Attributes for the non-living entity ${entity.type.identifier}")
         for (attribute in attributes) {
             val type = session.registries.attribute.getOrNull(attribute.id)?.let { MinecraftAttributes[it] } ?: continue
-            updates[type] = AttributeContainerUpdate(attribute.value).apply { for (it in attribute.modifiers) modifier[it.id] = AttributeModifier(null, it.id, it.amount, it.operation) }
+            if (type !in entity.attributes) continue
+            val container = entity.attributes.getOrCreate(type)
+            container.base = attribute.value
+            container.clear()
+            for (modifier in attribute.modifiers) {
+                check(modifier.id !in container) { "Modifier ${modifier.id} is already applied to $type" }
+                container += AttributeModifier(null, modifier.id, modifier.amount, modifier.operation)
+            }
         }
-        entity.attributes.update(updates)
     }
 
     override fun log(reducedLog: Boolean) {
