@@ -13,34 +13,25 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.session
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.assets.pack.server.PackPrompt
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
-import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
-import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
-import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.PackTexts
 
-/** The server pack prompt */
+/** The server pack prompt, a confirmation screen (spec ui/screens statement 27, ui/narration statement 48) */
 class ResourcePackScreen(
     guiRenderer: GUIRenderer,
     val prompt: PackPrompt,
     accept: () -> Unit,
     decline: () -> Unit,
-) : Menu(guiRenderer) {
-    init {
-        this += TextElement(guiRenderer, title(prompt), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
-        this += TextElement(guiRenderer, message(prompt), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
-        this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
-        this += ButtonElement(guiRenderer, PackTexts.text(if (prompt.required) "gui.proceed" else "gui.yes")) { accept() }
-        this += ButtonElement(guiRenderer, PackTexts.text(if (prompt.required) "menu.disconnect" else "gui.no")) { decline() }
-    }
+) : ConfirmScreen(
+    guiRenderer, title(prompt), message(prompt),
+    PackTexts.text(if (prompt.required) "gui.proceed" else "gui.yes"), PackTexts.text(if (prompt.required) "menu.disconnect" else "gui.no"),
+    onAnswer = { if (it) accept() else decline() },
+) {
 
     companion object {
 

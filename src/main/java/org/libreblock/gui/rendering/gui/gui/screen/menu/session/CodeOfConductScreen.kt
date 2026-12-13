@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.modding.event.events.KickEvent
@@ -54,7 +55,8 @@ class CodeOfConductScreen(
 
     private fun acknowledge() {
         session.connection.send(AcceptCodeOfConductC2SP())
-        guiRenderer.gui.pop()
+        canPop = true
+        guiRenderer.gui.elementOrder.find { (it as? LayoutedGUIElement<*>)?.layout === this }?.let { guiRenderer.gui.pop(it) }
         store(if (check.state) hash else 0)
     }
 

@@ -59,8 +59,10 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -236,6 +238,20 @@ class MultiplayerScreenTest {
         val yes = delete.position(delete.yesButton)!!
         assertEquals(yes.x, ((width - 304) / 2).toFloat())
         assertEquals(delete.position(delete.noButton), Vec2f(yes.x + 154, yes.y))
+    }
+
+    /** ui/multiplayer-realms 5.1: the message of the day wraps to at most 2 lines, 9 px apart, the first glyph top at content y + 12. */
+    fun `a two line message of the day shows both lines`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val entry = screen.entries.first() as ServerEntryElement
+        entry.server.motd = TextComponent("first\nsecond\nthird")
+        entry.tick()
+        render(context)
+        val motd = ServerEntryElement::class.java.getDeclaredField("motd").apply { isAccessible = true }.get(entry) as TextElement
+        assertEquals(motd.info.lines.size, 2)
+        assertEquals(motd.size.y, 18.0f)
+        assertEquals(motd.properties.charSpacing.top, 0.0f)
     }
 
     fun `status changes rebuild the entry`() = withRendering(environment()) { guiRenderer, _ ->
@@ -436,6 +452,22 @@ class MultiplayerScreenTest {
         assertFalse(top<DisconnectedScreen>(guiRenderer)!!.canPop)
         assertEquals(top<DisconnectedScreen>(guiRenderer)!!.back.textElement.chatComponent.message, text("gui.toMenu"))
         render(context)
+    }
+
+    /** ui/multiplayer-realms 7.3: Escape does nothing; Acknowledge sends the acceptance and returns to the parent screen, so a later prompt does not fall back to it. */
+    fun `acknowledging the code of conduct returns to the parent screen`() = withRendering(environment()) { guiRenderer, _ ->
+        val session = createSession()
+        val parent = ReconfigureScreen(guiRenderer, session)
+        guiRenderer.gui.push(parent)
+        CodeOfConductScreen.open(guiRenderer, session, "Be nice")
+        val conduct = top<CodeOfConductScreen>(guiRenderer)!!
+        guiRenderer.gui.onKey(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+        assertSame(top<CodeOfConductScreen>(guiRenderer), conduct)
+
+        conduct.acknowledge.submit()
+        session.assertPacket(AcceptCodeOfConductC2SP::class.java)
+        assertSame(top<ReconfigureScreen>(guiRenderer), parent)
+        assertEquals(guiRenderer.gui.elementOrder.size, 1)
     }
 
     fun `server links warning and link options`() = withRendering(environment()) { guiRenderer, context ->

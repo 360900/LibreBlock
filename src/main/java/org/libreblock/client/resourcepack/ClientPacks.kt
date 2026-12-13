@@ -26,7 +26,6 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -99,20 +98,20 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         return { done.set(true) }
     }
 
-    private fun close(gui: GUIRenderer) {
+    private fun close() {
         val screen = this.screen ?: return
         this.screen = null
-        gui.gui.elementOrder.find { (it as? LayoutedGUIElement<*>)?.layout === screen }?.let { gui.gui.pop(it) }
+        screen.close()
     }
 
     override fun prompt(prompt: PackPrompt) = client.openScreen { gui ->
-        close(gui)
+        close()
         val screen = ResourcePackScreen(gui, prompt, { PackService.run { PackService.handler.accept() } }, { PackService.run { PackService.handler.decline() } })
         this.screen = screen
         gui.gui.push(screen)
     }
 
-    override fun closePrompt() = client.openScreen { close(it) }
+    override fun closePrompt() = client.openScreen { close() }
 
     override fun disconnect(reason: String) {
         val session = client.session ?: return

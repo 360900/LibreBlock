@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.narrator.NarratableRow
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -65,7 +66,7 @@ abstract class ServerListEntry(
         cacheUpToDate = false
     }
 
-    protected fun text(text: Any, color: Int, alignment: HorizontalAlignments = HorizontalAlignments.LEFT): TextElement = TextElement(guiRenderer, text, background = null, parent = this, properties = TextRenderProperties(alignment, fallbackColor = argb(color)))
+    protected fun text(text: Any, color: Int, alignment: HorizontalAlignments = HorizontalAlignments.LEFT): TextElement = TextElement(guiRenderer, text, background = null, parent = this, properties = TextRenderProperties(alignment, charSpacing = LINE, fallbackColor = argb(color)))
 
     protected fun renderBackground(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         background.size = Vec2f(size.x, ROW_HEIGHT)
@@ -119,6 +120,8 @@ abstract class ServerListEntry(
 
     companion object {
         const val ROW_HEIGHT = 36.0f
+        /** 9 px lines with the glyph top at the drawn y (statement 5.1). */
+        val LINE = CharSpacing(top = 0.0f, bottom = 1.0f)
         const val ROW_WIDTH = 305
         val CONTENT = Vec2f(2.0f, 2.0f)
         const val WHITE = 0xFFFFFFFF.toInt()
