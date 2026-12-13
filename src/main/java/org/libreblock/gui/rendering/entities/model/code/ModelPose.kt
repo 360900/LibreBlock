@@ -29,7 +29,7 @@ class ModelPose(val model: BlockEntityModel) {
     }
 
     private fun add(name: String, path: String, part: ModelPart) {
-        parts[name] = Part(path, part)
+        parts[name] = Part(path.intern(), part)
         for ((child, value) in part.children) add(child, "$path.$child", value)
     }
 

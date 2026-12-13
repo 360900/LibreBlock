@@ -33,7 +33,8 @@ object PalettedContainerReader {
         return PalettedContainer(factory.edgeBits, palette, data)
     }
 
-    inline fun <reified T> unpack(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory, invalid: BitSet? = null): Array<T?>? {
+    /** With [uniform], a container whose entries are all one value is the array [uniform] gives for it. */
+    inline fun <reified T> unpack(buffer: PlayInByteBuffer, registry: AbstractRegistry<T?>, factory: PaletteFactory, invalid: BitSet? = null, noinline uniform: ((T & Any) -> Array<T?>)? = null): Array<T?>? {
         val bits = buffer.readByte().toInt()
 
         val palette = factory.createPalette(registry, bits, buffer.versionId)
@@ -43,16 +44,25 @@ object PalettedContainerReader {
         try {
             data.read(buffer)
             if (palette.bits == 0 && palette.isEmpty) return null // single value air
+            if (uniform != null && invalid == null && palette.bits == 0) return uniform(palette.getEntry(0) ?: return null)
             val container = PalettedContainer(factory.edgeBits, palette, data)
 
             val unpacked = container.unpack<T>(invalid)
 
             if (unpacked.isAllNull()) return null
+            if (uniform != null) unpacked.sameValue()?.let { return uniform(it) }
 
             return unpacked
         } finally {
             data.free()
         }
+    }
+
+    /** The value of every entry when they are all the same non-null object. */
+    fun <T> Array<T>.sameValue(): T? {
+        val first = this.firstOrNull() ?: return null
+        for (entry in this) if (entry !== first) return null
+        return first
     }
 
     fun <T> Array<T>.isAllNull(): Boolean {

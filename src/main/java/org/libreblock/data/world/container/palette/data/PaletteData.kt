@@ -22,11 +22,26 @@ interface PaletteData {
 
     fun get(index: Int): Int
 
+    /** Writes every entry to [target], the same as [get] for each index. */
+    fun get(target: IntArray) {
+        for (index in 0 until size) target[index] = get(index)
+    }
+
     fun read(buffer: PlayInByteBuffer)
 
     fun free()
 
     companion object {
+        private val IDS = ThreadLocal.withInitial { IntArray(0) }
+
+        /** Every entry of [data] in a buffer of the calling thread, valid until its next call. */
+        fun ids(data: PaletteData): IntArray {
+            var ids = IDS.get()
+            if (ids.size < data.size) ids = IntArray(data.size).also { IDS.set(it) }
+            data.get(ids)
+            return ids
+        }
+
         fun create(bits: Int, size: Int): PaletteData {
             return when (bits) {
                 0 -> EmptyPaletteData(size)

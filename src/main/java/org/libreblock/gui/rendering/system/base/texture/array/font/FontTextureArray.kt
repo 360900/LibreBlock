@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -61,8 +62,19 @@ abstract class FontTextureArray(
         fun rgba(buffer: TextureBuffer): RGBA8Buffer {
             if (buffer is RGBA8Buffer) return buffer
             val output = RGBA8Buffer(buffer.size)
-            for (x in 0 until buffer.size.x) {
-                for (y in 0 until buffer.size.y) {
+            if (buffer is A8Buffer) {
+                val pixels = buffer.size.x * buffer.size.y
+                val coverage = ByteArray(pixels).also { buffer.data.get(0, it) }
+                val rgba = ByteArray(pixels * 4)
+                for (index in 0 until pixels) {
+                    val value = coverage[index]
+                    rgba[index * 4] = value; rgba[index * 4 + 1] = value; rgba[index * 4 + 2] = value; rgba[index * 4 + 3] = value
+                }
+                output.data.put(0, rgba)
+                return output
+            }
+            for (y in 0 until buffer.size.y) {
+                for (x in 0 until buffer.size.x) {
                     val coverage = buffer.getA(x, y)
                     output.setRGBA(x, y, coverage, coverage, coverage, coverage)
                 }

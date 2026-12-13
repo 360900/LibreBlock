@@ -27,5 +27,7 @@ class EmptyPaletteData(override val size: Int) : PaletteData {
         throw IndexOutOfBoundsException("Index $index > $size")
     }
 
+    override fun get(target: IntArray) = target.fill(0, 0, size)
+
     override fun read(buffer: PlayInByteBuffer) = Unit // single valued: no data array
 }

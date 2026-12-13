@@ -25,6 +25,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.light.CardinalLights
@@ -49,6 +50,10 @@ class SkeletalInstance(
     var matrix = MMat4f()
     var state = SkeletalModelStates.PREPARING
         private set
+    var binding: Binding? = null
+
+    /** The transform nodes of [definition]'s flattened parts, as the code model posing walks them, and every other node of the instance. */
+    class Binding(val definition: BlockEntityModel, val nodes: Array<TransformInstance?>, val unbound: Array<TransformInstance>)
 
     fun load() {
         assert(state == SkeletalModelStates.PREPARING) { "Can not load: $state" }
@@ -135,7 +140,7 @@ class SkeletalInstance(
         transform.transform(matrix.unsafe)
     }
 
-    fun update(time: ValueTimeMark = now(), configure: (TransformInstance) -> Unit) {
+    inline fun update(time: ValueTimeMark = now(), configure: (TransformInstance) -> Unit) {
         transform.reset()
         animation.draw(time)
         configure(transform)

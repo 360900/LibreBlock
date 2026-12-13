@@ -157,6 +157,7 @@ object RenderLoader {
     }
 
     fun RenderContext.attachPlay() {
+        val stopwatch = Stopwatch()
         val latch = SimpleLatch(1)
         loadPlay(latch)
         textures.static.load(latch)
@@ -171,6 +172,7 @@ object RenderLoader {
 
         latch.dec()
         latch.await()
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Attached play rendering in ${stopwatch.elapsed().format()}" }
     }
 
     fun RenderContext.unloadPlay() {

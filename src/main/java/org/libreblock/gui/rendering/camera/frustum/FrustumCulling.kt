@@ -133,15 +133,15 @@ class FrustumCulling(
         ) >= FrustumResults.PARTLY_INSIDE
     }
 
-    private fun containsPoint(point: Vec3d): Boolean {
+    fun containsPoint(x: Double, y: Double, z: Double): Boolean {
         val offset = camera.offset.offset
-        val x = (point.x - offset.x).toFloat()
-        val y = (point.y - offset.y).toFloat()
-        val z = (point.z - offset.z).toFloat()
+        val x = (x - offset.x).toFloat()
+        val y = (y - offset.y).toFloat()
+        val z = (z - offset.z).toFloat()
         return containsRegion(x, y, z, x, y, z, false) >= FrustumResults.PARTLY_INSIDE
     }
 
-    operator fun contains(point: Vec3d) = containsPoint(point)
+    operator fun contains(point: Vec3d) = containsPoint(point.x, point.y, point.z)
     operator fun contains(aabb: AABB) = containsAABB(aabb)
     operator fun contains(position: ChunkPosition) = containsChunk(position)
     operator fun contains(position: SectionPosition) = containsChunkSection(position, full = false) >= FrustumResults.PARTLY_INSIDE

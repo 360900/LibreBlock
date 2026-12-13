@@ -64,7 +64,7 @@ class OpenGlFontTextureArray(
             next.data.limit(next.data.capacity())
 
             // sub-images shorter than the layer are rejected by some drivers
-            val upload = if (next.size.y >= resolution) next else next.create(Vec2i(next.size.x, resolution)).also { it.put(next, Vec2i.EMPTY, Vec2i.EMPTY, next.size) }
+            val upload = if (next.size.y >= resolution) next else next.create(Vec2i(next.size.x, resolution)).also { it.data.put(0, next.data, 0, next.size.x * next.size.y * 4) }
 
             gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
         }

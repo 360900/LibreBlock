@@ -15,7 +15,11 @@ package org.libreblock.gui.rendering.particle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.ThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.AbstractLatch
+import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -24,6 +28,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.renderer.living.monster.GuardianRenderer
 import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
@@ -66,6 +71,7 @@ class ParticleRenderer(
 
     private val meshData = FloatListUtil.direct(1024 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
     private val translucentData = FloatListUtil.direct(512 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+    private val slices = ArrayList<Slice>()
     var mesh: Mesh? = null
     var translucentMesh: Mesh? = null
 
@@ -154,16 +160,44 @@ class ParticleRenderer(
 
         val view = context.camera.view.view
         val (right, up, yawRight) = vectors(view.front, view.rotation.yaw)
-        val consumer = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }.let { offset -> ParticleConsumer(mesh, translucent, offset, right, up, yawRight, UP) { set, index -> sprites[set.names[index]] } }
+        val offset = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }
         val frustum = context.camera.frustum
+        val consumer = { opaque: ParticleMeshBuilder, translucent: ParticleMeshBuilder -> ParticleConsumer(opaque, translucent, offset, right, up, yawRight, UP) { set, index -> sprites[set.names[index]] } }
 
         engine.lock.lock()
         try {
-            for (particle in engine[ParticleGroups.BILLBOARD]) {
-                if (particle !is BillboardParticle || particle.removed) continue
-                val center = Vec3d(particle.interpolatedX(partial), particle.interpolatedY(partial), particle.interpolatedZ(partial))
-                if (center !in frustum) continue
-                particle.render(consumer, partial)
+            val particles = engine[ParticleGroups.BILLBOARD]
+            val count = minOf(particles.size / SLICE_PARTICLES, DefaultThreadPool.threadCount)
+            if (count <= 1) {
+                render(particles, 0, particles.size, consumer(mesh, translucent), partial, frustum)
+            } else {
+                while (slices.size < count) slices += Slice()
+                val latch = SimpleLatch(count - 1)
+                var error: Throwable? = null
+                val work = { index: Int ->
+                    val slice = slices[index]
+                    slice.opaque.clear(); slice.translucent.clear()
+                    render(particles, particles.size * index / count, particles.size * (index + 1) / count, consumer(ParticleMeshBuilder(context, slice.opaque), ParticleMeshBuilder(context, slice.translucent)), partial, frustum)
+                }
+                for (index in 1 until count) {
+                    DefaultThreadPool += ThreadPoolRunnable(priority = ThreadPool.Priorities.HIGHER) {
+                        try {
+                            work(index)
+                        } catch (exception: Throwable) {
+                            error = exception
+                        } finally {
+                            latch.dec()
+                        }
+                    }
+                }
+                work(0)
+                latch.await()
+                error?.let { throw it }
+                for (index in 0 until count) {
+                    val slice = slices[index]
+                    meshData.add(slice.opaque, 0, slice.opaque.size)
+                    translucentData.add(slice.translucent, 0, slice.translucent.size)
+                }
             }
             guardians = engine[ParticleGroups.ELDER_GUARDIAN].filter { it is ElderGuardianParticle && !it.removed }.map { (it as ElderGuardianParticle).progress(partial) }.toFloatArray()
         } finally {
@@ -172,6 +206,22 @@ class ParticleRenderer(
 
         mesh._data?.takeIf { !it.isEmpty }?.let { this.mesh = mesh.bake() }
         translucent._data?.takeIf { !it.isEmpty }?.let { this.translucentMesh = translucent.bake() }
+    }
+
+    /** Billboards [start] until [end] of [particles] that are in the frustum, in list order (rules 140 to 142). */
+    private fun render(particles: List<Particle>, start: Int, end: Int, consumer: ParticleConsumer, partial: Float, frustum: FrustumCulling) {
+        for (index in start until end) {
+            val particle = particles[index]
+            if (particle !is BillboardParticle || particle.removed) continue
+            if (!frustum.containsPoint(particle.interpolatedX(partial), particle.interpolatedY(partial), particle.interpolatedZ(partial))) continue
+            particle.render(consumer, partial)
+        }
+    }
+
+    /** The vertex data of one part of the billboard list, built on its own thread and appended in list order. */
+    private class Slice {
+        val opaque = FloatListUtil.direct(1024 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+        val translucent = FloatListUtil.direct(512 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
     }
 
     override fun postPrepareDraw() {
@@ -190,10 +240,16 @@ class ParticleRenderer(
         translucentMesh = null
         meshData.free()
         translucentData.free()
+        for (slice in slices) {
+            slice.opaque.free()
+            slice.translucent.free()
+        }
+        slices.clear()
     }
 
     companion object : RendererBuilder<ParticleRenderer> {
         const val MAXIMUM_AMOUNT = 50000
+        private const val SLICE_PARTICLES = 2048
         val UP = Vec3f(0.0f, 1.0f, 0.0f)
 
         val PARTICLE_TRANSLUCENT = object : RenderLayer {

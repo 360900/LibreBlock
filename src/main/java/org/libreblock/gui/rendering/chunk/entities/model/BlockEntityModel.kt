@@ -157,6 +157,20 @@ data class ModelPart(
 
 /** A block entity model in block-local model pixels, before the renderer's outer transform. */
 data class BlockEntityModel(val parts: Map<String, ModelPart>) {
+    /** Every part with its dotted pose path and the index of its parent (-1 for a root), parents before their children. */
+    val flat: List<FlatPart> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val flat = ArrayList<FlatPart>()
+        fun add(name: String, path: String, parent: Int, part: ModelPart) {
+            val index = flat.size
+            flat += FlatPart(name, path, parent, part)
+            for ((child, value) in part.children) add(child, (if (path.isEmpty()) child else "$path.$child").intern(), index, value)
+        }
+        for ((name, part) in parts) add(name, name.intern(), -1, part)
+        flat
+    }
+
+    class FlatPart(val name: String, val path: String, val parent: Int, val part: ModelPart)
+
     fun evaluate(transform: ModelTransform = ModelTransform.IDENTITY): List<EvaluatedFace> {
         val faces = ArrayList<EvaluatedFace>()
         for ((name, part) in parts) {

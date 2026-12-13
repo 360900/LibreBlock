@@ -35,8 +35,9 @@ class PalettedContainer<T>(
     inline fun <reified V : T> unpack(invalid: BitSet? = null): Array<V?> {
         val array = arrayOfNulls<V>(data.size)
         val direct = if (invalid != null) palette as? RegistryPalette<*> else null
+        val ids = PaletteData.ids(data)
         for (index in array.indices) {
-            val id = data.get(index)
+            val id = ids[index]
             if (direct != null && !direct.contains(id)) {
                 invalid!!.set(index)
                 continue

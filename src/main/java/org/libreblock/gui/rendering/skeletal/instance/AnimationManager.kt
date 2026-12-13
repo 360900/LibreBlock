@@ -76,6 +76,9 @@ class AnimationManager(val instance: SkeletalInstance) {
         lock.unlock()
     }
 
+    /** Whether any animation plays. */
+    val active get() = playing.isNotEmpty()
+
     fun isPlaying(animation: AbstractAnimation) = animation.name in playing
     fun isPlaying(name: String) = name in playing
 }

@@ -1,0 +1,112 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.particle
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderingStates
+import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.light.RenderLight
+import org.libreblock.gui.rendering.particle.mesh.ParticleConsumer
+import org.libreblock.gui.rendering.particle.mesh.ParticleMeshBuilder
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.ITUtil.allocate
+import org.libreblock.util.collections.floats.FloatListUtil
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** The billboard mesh built in parallel parts holds the same vertices in the same order as one built in list order (rendering/particles rules 140 to 142). */
+@Test(groups = ["particle"])
+class ParticleSliceTest {
+
+    private fun create(): ParticleRenderer {
+        val context = RenderContext::class.java.allocate()
+        context::events.forceSet(EventMaster())
+        context::session.forceSet(createSession(1))
+        context::state.forceSet(DataObserver(RenderingStates.RUNNING))
+        context::system.forceSet(DummyRenderSystem(context))
+        context::textures.forceSet(DummyTextureManager(context))
+        context::light.forceSet(RenderLight(context))
+        context::camera.forceSet(Camera(context))
+        context::thread.forceSet(Thread.currentThread())
+        context.requireSession().state = PlaySessionStates.PLAYING
+        return ParticleRenderer(context.requireSession(), context)
+    }
+
+    private class Quad(session: PlaySession, private val index: Int, translucent: Boolean) : BillboardParticle(session, index * 0.37, 64.0 + index % 7, -index * 0.11, Vec3d.EMPTY, ParticleTestUtil.Scripted()) {
+        override val layer = if (translucent) ParticleLayers.TRANSLUCENT else ParticleLayers.OPAQUE
+
+        init {
+            texture = TEXTURE
+            quadSize = 0.05f + (index % 5) * 0.03f
+            red = (index % 11) / 10.0f
+            alpha = (index % 13) / 12.0f
+            if (index % 4 == 0) roll = index * 0.01f
+            previousRoll = roll
+            u0 = 0.25f; u1 = 0.5f; v0 = (index % 8) / 8.0f; v1 = v0 + 0.125f
+            previousX = x; previousY = y; previousZ = z
+        }
+
+        override fun tick() = Unit
+        override fun light(partial: Float) = ParticleLight.pack(index % 16, (index / 16) % 16)
+    }
+
+    private fun ParticleRenderer.vertices(translucent: Boolean) = ((if (translucent) translucentMesh else mesh)?.buffer as DummyVertexBuffer?)?.data ?: FloatArray(0)
+
+    private fun ParticleRenderer.sequential(): Pair<FloatArray, FloatArray> {
+        val opaque = FloatListUtil.direct(1024, false)
+        val translucent = FloatListUtil.direct(1024, false)
+        val view = context.camera.view.view
+        val (right, up, yawRight) = ParticleRenderer.vectors(view.front, view.rotation.yaw)
+        val offset = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }
+        val consumer = ParticleConsumer(ParticleMeshBuilder(context, opaque), ParticleMeshBuilder(context, translucent), offset, right, up, yawRight, ParticleRenderer.UP) { _, _ -> null }
+        for (particle in engine[ParticleGroups.BILLBOARD]) (particle as BillboardParticle).render(consumer, 0.0f)
+        return opaque.toArray().copyOf(opaque.size) to translucent.toArray().copyOf(translucent.size)
+    }
+
+    private fun check(count: Int) {
+        val renderer = create()
+        val session = renderer.context.requireSession()
+        for (index in 0 until count) renderer.engine.add(Quad(session, index, index % 3 == 0))
+        renderer.engine.tick()
+        assertEquals(renderer.size, count)
+
+        renderer.prepareDrawAsync()
+        val (opaque, translucent) = renderer.sequential()
+        assertTrue(opaque.isNotEmpty() && translucent.isNotEmpty())
+        assertEquals(renderer.vertices(false), opaque)
+        assertEquals(renderer.vertices(true), translucent)
+    }
+
+    fun `one slice`() = check(1500)
+
+    fun `parallel slices`() = check(12000)
+
+    fun `uneven slices`() = check(10007)
+
+    private companion object {
+        val TEXTURE = DummyTexture()
+    }
+}

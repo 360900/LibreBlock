@@ -31,12 +31,16 @@ class BiomeTintCache(val columns: Int = 256) {
 
     /** The cached color, or [compute] when it is unset; white (-1) is the unset sentinel and is thus never cached. */
     fun get(resolver: Any, x: Int, y: Int, z: Int, compute: IntSupplier): Int {
-        val index = (z and 0x0F shl 4) or (x and 0x0F)
-        synchronized(this) { layer(resolver, x, y, z)[index] }.let { if (it != UNSET) return it }
+        get(resolver, x, y, z).let { if (it != UNSET) return it }
         val color = compute.asInt
-        synchronized(this) { layer(resolver, x, y, z)[index] = color }
+        set(resolver, x, y, z, color)
         return color
     }
+
+    /** The cached color, or [UNSET]. */
+    fun get(resolver: Any, x: Int, y: Int, z: Int): Int = synchronized(this) { layer(resolver, x, y, z)[index(x, z)] }
+
+    fun set(resolver: Any, x: Int, y: Int, z: Int, color: Int) = synchronized(this) { layer(resolver, x, y, z)[index(x, z)] = color }
 
     @Synchronized
     fun invalidate(chunkX: Int, chunkZ: Int) {
@@ -50,6 +54,8 @@ class BiomeTintCache(val columns: Int = 256) {
 
     companion object {
         const val UNSET = -1
+
+        private fun index(x: Int, z: Int) = (z and 0x0F shl 4) or (x and 0x0F)
 
         private fun key(x: Int, z: Int) = (x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL)
 

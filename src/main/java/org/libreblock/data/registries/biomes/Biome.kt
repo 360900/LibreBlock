@@ -52,6 +52,10 @@ data class Biome(
 ) : RegistryItem() {
     val temperatureIndex = ColorMapTint.getIndex(temperature)
     val downfallIndex = ColorMapTint.getIndex(downfall * temperature)
+    private var container: Array<Biome?>? = null
+
+    /** A container of [size] entries that all hold this biome, shared by every section of only this biome: biome containers are replaced, never written to. */
+    fun container(size: Int): Array<Biome?> = container?.takeIf { it.size == size } ?: arrayOfNulls<Biome>(size).also { it.fill(this); container = it }
 
     override fun toString() = identifier.toString()
 

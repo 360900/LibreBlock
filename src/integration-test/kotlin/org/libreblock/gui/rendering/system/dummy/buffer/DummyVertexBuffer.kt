@@ -17,10 +17,15 @@ import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import java.nio.FloatBuffer
 
 class DummyVertexBuffer(
     override val struct: MeshStruct,
+    data: FloatBuffer? = null,
 ) : VertexBuffer {
+    /** A copy of the vertex data the buffer was created with. */
+    val data = data?.let { FloatArray(it.remaining()).also { array -> it.duplicate().get(array) } } ?: FloatArray(0)
+
     override val state: GpuBufferStates = GpuBufferStates.PREPARING
 
     override fun init() {

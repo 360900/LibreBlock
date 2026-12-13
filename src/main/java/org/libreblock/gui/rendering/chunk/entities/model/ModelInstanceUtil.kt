@@ -18,35 +18,61 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.models.block.element.ModelElement.Companion.BLOCK_SIZE
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.TransformInstance
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 typealias PoseMap = Map<String, CodeModelRenderer.PartPose>
 
 fun SkeletalInstance.updateModel(definition: BlockEntityModel, poses: PoseMap = emptyMap(), time: ValueTimeMark = now()) {
-    update(time) {
-        for ((name, part) in definition.parts) {
-            val node = it.children[name] ?: continue
-            configureModel(node, part, name, poses)
+    val binding = bind(definition)
+    val nodes = binding.nodes
+    val parts = definition.flat
+    if (animation.active) return update(time) {
+        for (index in parts.indices) {
+            configureModel(nodes[index] ?: continue, parts[index], poses)
         }
     }
+    animation.draw(time)
+    for (node in binding.unbound) node.matrix.clearAssign() // bound nodes are fully set below
+    for (index in parts.indices) {
+        configureModel(nodes[index] ?: continue, parts[index], poses)
+    }
+    transform.transform(matrix.unsafe)
 }
 
-private fun configureModel(node: TransformInstance, part: ModelPart, path: String, poses: PoseMap) {
-    val pose = poses[path]
-    val translation = pose?.translation
-    node.matrix.clearAssign()
-    if (translation != null) node.matrix.translateAssign(translation / BLOCK_SIZE)
-    node.matrix.translateAssign(node.pivot)
-    val rotation = pose?.rotation ?: part.rotation
-    node.matrix.rotateZAssign(rotation.z)
-    node.matrix.rotateYAssign(rotation.y)
-    node.matrix.rotateXAssign(rotation.x)
-    node.matrix.scaleAssign(pose?.scale ?: part.scale)
-    node.matrix.translateAssign(-node.pivot)
-    for ((name, child) in part.children) {
-        val childNode = node.children[name] ?: continue
-        configureModel(childNode, child, if (path.isEmpty()) name else "$path.$name", poses)
+/** The transform node of every part of [BlockEntityModel.flat] (null where the model or a parent has none) and the other nodes; cached for the last definition. */
+private fun SkeletalInstance.bind(definition: BlockEntityModel): SkeletalInstance.Binding {
+    binding?.takeIf { it.definition === definition }?.let { return it }
+    val parts = definition.flat
+    val nodes = arrayOfNulls<TransformInstance>(parts.size)
+    for ((index, part) in parts.withIndex()) {
+        nodes[index] = (if (part.parent < 0) transform else nodes[part.parent])?.children?.get(part.name)
     }
+    val bound = Collections.newSetFromMap(IdentityHashMap<TransformInstance, Boolean>()).apply { for (node in nodes) if (node != null) add(node) }
+    val unbound = ArrayList<TransformInstance>()
+    fun collect(node: TransformInstance) {
+        if (node !in bound) unbound += node
+        for (child in node.children.values) collect(child)
+    }
+    collect(transform)
+    return SkeletalInstance.Binding(definition, nodes, unbound.toTypedArray()).also { binding = it }
+}
+
+private fun configureModel(node: TransformInstance, flat: BlockEntityModel.FlatPart, poses: PoseMap) {
+    val part = flat.part
+    val pose = if (poses.isEmpty()) null else poses[flat.path]
+    val translation = pose?.translation
+    val matrix = node.matrix
+    matrix.clearAssign()
+    if (translation != null) matrix.translateAssign(translation.x / BLOCK_SIZE, translation.y / BLOCK_SIZE, translation.z / BLOCK_SIZE)
+    matrix.translateAssign(node.pivot)
+    val rotation = pose?.rotation ?: part.rotation
+    if (rotation.z != 0.0f) matrix.rotateZAssign(rotation.z)
+    if (rotation.y != 0.0f) matrix.rotateYAssign(rotation.y)
+    if (rotation.x != 0.0f) matrix.rotateXAssign(rotation.x)
+    matrix.scaleAssign(pose?.scale ?: part.scale)
+    matrix.translateAssign(node.nPivot)
 }
 
 fun SkeletalInstance.place(matrix: de.bixilon.kmath.mat.mat4.f.MMat4f) {

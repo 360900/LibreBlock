@@ -153,15 +153,25 @@ class RendererManager(
         postInit(latch, list.filter { it !in postInitialized })
     }
 
+    private class ProfilerNames(name: String) {
+        val pre = "pre $name"
+        val async = "?async $name"
+        val post = "post $name"
+    }
+
+    private val names = HashMap<Class<*>, ProfilerNames>()
+
+    private fun names(renderer: Renderer) = names.getOrPut(renderer::class.java) { ProfilerNames(renderer::class.java.realName) }
+
     private fun prepare() {
         val queue = LinkedBlockingQueue<Renderer>(this.list.size)
         val total = list.size
 
         for (renderer in list) {
-            val name = renderer::class.java.realName
-            context.profiler("pre $name") { renderer.prePrepareDraw() }
+            val names = names(renderer)
+            context.profiler(names.pre) { renderer.prePrepareDraw() }
             if (renderer is AsyncRenderer) {
-                context.profiler("?async $name") { context.runAsync { renderer.prepareDrawAsync(); queue += renderer } }
+                context.profiler(names.async) { context.runAsync { renderer.prepareDrawAsync(); queue += renderer } }
             } else {
                 queue += renderer
             }
@@ -171,8 +181,7 @@ class RendererManager(
         while (true) {
             if (done >= total) break
             val renderer = context.profiler("wait") { queue.take() }
-            val name = renderer::class.java.realName
-            context.profiler("post $name") { renderer.postPrepareDraw() }
+            context.profiler(names(renderer).post) { renderer.postPrepareDraw() }
             done++
         }
     }

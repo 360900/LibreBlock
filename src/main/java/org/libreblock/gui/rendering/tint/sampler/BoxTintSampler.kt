@@ -21,7 +21,6 @@ import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.tint.TintProvider
-import java.util.function.IntSupplier
 
 /** Averages biome colors over the horizontal (2r + 1)² square (rendering/item-glint-dye, rule 16). */
 class BoxTintSampler(val radius: Int, private val cache: BiomeTintCache? = null) : TintSampler {
@@ -32,13 +31,14 @@ class BoxTintSampler(val radius: Int, private val cache: BiomeTintCache? = null)
     }
 
     private inline fun blend(chunk: Chunk, position: BlockPosition, sample: BlockPosition, resolver: Any, crossinline color: (Biome?, BlockPosition) -> RGBColor): RGBColor {
-        val compute = IntSupplier {
-            BiomeTintCache.blend(radius, sample.x, sample.y, sample.z) { x, y, z ->
-                val target = BlockPosition(x, y, z)
-                color(biome(chunk, position, target - position), target).rgb
-            }
+        val cache = cache
+        if (cache != null) cache.get(resolver, sample.x, sample.y, sample.z).let { if (it != BiomeTintCache.UNSET) return it.rgb() }
+        val blended = BiomeTintCache.blend(radius, sample.x, sample.y, sample.z) { x, y, z ->
+            val target = BlockPosition(x, y, z)
+            color(biome(chunk, position, target - position), target).rgb
         }
-        return (cache?.get(resolver, sample.x, sample.y, sample.z, compute) ?: compute.asInt).rgb()
+        cache?.set(resolver, sample.x, sample.y, sample.z, blended)
+        return blended.rgb()
     }
 
     override fun getFluidTint(chunk: Chunk, position: BlockPosition, provider: TintProvider): RGBColor {

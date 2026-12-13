@@ -57,6 +57,18 @@ class ArrayPaletteData(
         return (data[startLong] ushr startOffset).toInt() and singleValueMask
     }
 
+    override fun get(target: IntArray) {
+        var index = 0
+        for (long in 0 until calculateLongs()) {
+            var value = data[long]
+            for (entry in 0 until valuesPerLong) {
+                if (index >= size) return
+                target[index++] = value.toInt() and singleValueMask
+                value = value ushr elementBits
+            }
+        }
+    }
+
     override fun free() {
         ALLOCATOR.free(data)
     }
