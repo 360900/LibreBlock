@@ -200,6 +200,9 @@ class MusicManager(
         /** Situational music while no level is loaded: the credits screen's music, else menu music (rule 1). */
         fun menu(credits: Boolean) = select(if (credits) CREDITS else null, false, false, false, BackgroundMusic.EMPTY, false, false)
 
+        /** Menu music without a loaded [level], else the level's own situational music, which may be none (rule 69). */
+        fun <T : Any> client(level: T?, credits: Boolean, situational: (T) -> MusicTrack?) = if (level == null) menu(credits) else situational(level)
+
         /** Target music volume: 1 while the credits screen plays its own music (rule 3). */
         fun volume(credits: Boolean, attribute: Float) = if (credits) 1.0f else attribute
 

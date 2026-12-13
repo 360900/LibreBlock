@@ -92,7 +92,7 @@ class AudioPlayer(
     private val level get() = session?.takeIf { it.world.loaded }
 
     /** Menu music until a session's level is loaded (sound/music-jukebox rules 1 and 3). */
-    private fun situational() = level?.let { MusicManager.situational(it) } ?: MusicManager.menu(music.credits)
+    private fun situational() = MusicManager.client(level, music.credits, MusicManager::situational)
 
     private fun targetVolume() = MusicManager.volume(music.credits, level?.world?.environment?.get(EnvironmentAttributes.MUSIC_VOLUME, 1.0f) ?: 1.0f)
 

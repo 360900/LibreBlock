@@ -438,6 +438,31 @@ class MusicManagerTest {
     }
 
     @Test
+    fun `menu music only without a level`() {
+        assertEquals(MusicManager.MENU, MusicManager.client(null, false) { _: Unit -> game })
+        assertEquals(MusicManager.CREDITS, MusicManager.client(null, true) { _: Unit -> game })
+        assertSame(game, MusicManager.client(Unit, false) { game })
+        assertNull(MusicManager.client(Unit, false) { null })
+    }
+
+    @Test
+    fun `a level without music for a tick keeps the playing track and the wait`() {
+        val nether = MusicTrack(minecraft("music.nether.basalt_deltas"), 12000, 24000)
+        val setup = Setup(nether)
+        setup.untilStart()
+        val playing = setup.audio.started.single()
+        setup.music = MusicManager.client(Unit, false) { null }
+        setup.manager.tick()
+        setup.music = MusicTrack(minecraft("music.nether.warped_forest"), 12000, 24000)
+        repeat(1000) { setup.manager.tick() }
+        assertEquals(listOf(playing), setup.audio.started)
+        assertTrue(setup.audio.stops.isEmpty())
+        setup.audio.active.clear()
+        setup.manager.tick()
+        assertTrue(setup.manager.delay >= 11000)
+    }
+
+    @Test
     fun `toast translation key`() {
         assertEquals("music.game.calm1", MusicManager.toastKey(minecraft("music/game/calm1")))
         assertEquals("custom.music.theme", MusicManager.toastKey(ResourceLocation("custom", "music/theme")))

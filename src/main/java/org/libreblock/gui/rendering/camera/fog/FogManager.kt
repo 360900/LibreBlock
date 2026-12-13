@@ -20,12 +20,13 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.data.registries.fluid.Fluid
+import org.libreblock.data.registries.fluid.FluidStates.fluidKind
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.world.environment.EnvironmentAttributes
@@ -67,8 +68,13 @@ class FogManager(
 
     private fun fluid(x: Int, y: Int, z: Int): FogCalculator.Fluid? {
         val position = BlockPosition(x, y, z)
-        val holder = session.world[position]?.block as? FluidHolder ?: return null
-        return fluid(holder.fluid, position)
+        val fluids = session.registries.fluid
+        val fluid = when (session.world[position].fluidKind) {
+            FluidKind.WATER -> fluids.water
+            FluidKind.LAVA -> fluids.lava
+            FluidKind.NONE -> null
+        } ?: return null
+        return fluid(fluid, position)
     }
 
     private fun type(camera: Vec3d): FogType {

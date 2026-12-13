@@ -14,12 +14,15 @@ package org.libreblock.data.registries.fluid
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidFilled
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.fluid.FluidStates.fluidContent
+import org.libreblock.data.registries.fluid.FluidStates.height
+import org.libreblock.data.registries.fluid.FluidStates.kind
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.chunk.chunk.Chunk
@@ -100,7 +103,7 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
     open fun matches(other: BlockState?): Boolean {
         if (other == null) return false
         if (BlockStateFlags.FLUID !in other.flags) return false
-        if (other.block !is FluidHolder) return false
+        if (other.block !is FluidHolder) return other.fluidContent.kind.let { it != FluidKind.NONE && it == kind }
 
         return matches(other.block.fluid)
     }
@@ -111,6 +114,7 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
         if (state.block is FluidFilled && state.block.fluid == this) {
             return MAX_LEVEL
         }
+        if (state.block !is FluidBlock) return state.fluidContent.height
         val level = state[FluidBlock.LEVEL]
         if (level <= 0 || level >= 8) {
             return MAX_LEVEL

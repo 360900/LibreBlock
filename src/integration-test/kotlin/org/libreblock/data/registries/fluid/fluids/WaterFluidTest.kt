@@ -17,12 +17,16 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.building.stone.StoneBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
+import org.libreblock.data.registries.blocks.types.pixlyzer.PixLyzerBlock
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["fluid"])
@@ -65,6 +69,26 @@ class WaterFluidTest {
 
     fun kelp() {
         val state = IT.REGISTRIES.block[MinecraftBlocks.KELP]!!.states.default
+        assertEquals(this.water.getHeight(state), 0.8888889f)
+    }
+
+    /** block/state-flags: kelp plant and the sea grasses hold a water source, whatever block class the data gives them. */
+    fun `always water blocks`() {
+        for (block in listOf(MinecraftBlocks.KELP_PLANT, MinecraftBlocks.SEAGRASS, MinecraftBlocks.TALL_SEAGRASS)) {
+            for (state in IT.REGISTRIES.block[block]!!.states) {
+                assertTrue(this.water.matches(state), "$state")
+                assertFalse(this.lava.matches(state), "$state")
+                assertEquals(this.water.getHeight(state), 0.8888889f, "$state")
+            }
+        }
+    }
+
+    /** A block the data gives no fluid class still holds the water source its state flags name (block/state-flags, rendering/sky rule 28). */
+    fun `plain block holding water`() {
+        val block = PixLyzerBlock(MinecraftBlocks.KELP_PLANT, IT.REGISTRIES, emptyMap())
+        val state = BlockState(block, emptyMap(), BlockStateFlags.of(block))
+        assertTrue(this.water.matches(state))
+        assertFalse(this.lava.matches(state))
         assertEquals(this.water.getHeight(state), 0.8888889f)
     }
 
