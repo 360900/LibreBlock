@@ -182,6 +182,23 @@ def pick() -> tuple[str | None, float]:
     return None, min(resets)
 
 
+def reap_scope() -> None:
+    """Kills what a stopped run left in this job's own scope (servers, agents and game processes that left its process group)."""
+    path = Path("/sys/fs/cgroup") / Path("/proc/self/cgroup").read_text().split("::", 1)[-1].strip().lstrip("/")
+    if not path.name.endswith(".scope") or path.parent.name != "lb.slice":
+        return
+    keep, pid = set(), os.getpid()
+    while pid > 1:
+        keep.add(pid)
+        pid = int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[1])
+    for line in (path / "cgroup.procs").read_text().split():
+        if int(line) not in keep:
+            try:
+                os.kill(int(line), 9)
+            except OSError:
+                pass
+
+
 def run_opencode(command: list[str], message: str, cwd: Path, env: dict[str, str]) -> tuple[int, str, str]:
     """Runs headless opencode with --format json; returns (exit_code, final step's text, errors)."""
     proc = subprocess.Popen(command + ["--format", "json", "--log-level", "error"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -200,6 +217,7 @@ def run_opencode(command: list[str], message: str, cwd: Path, env: dict[str, str
             if time.monotonic() - last[0] > IDLE:
                 last[1] = True
                 os.killpg(proc.pid, 9)
+                reap_scope()
             time.sleep(min(30, IDLE))
     threads = [threading.Thread(target=target, daemon=True) for target in (feed, watch, lambda: stderr.append(proc.stderr.read()))]
     for thread in threads:
