@@ -13,6 +13,7 @@
 
 package org.libreblock.data.text
 
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.url.URLUtil.toURL
 import de.bixilon.kutil.uuid.UUIDUtil.toUUID
 import org.libreblock.data.language.lang.LanguageFile
@@ -212,6 +213,40 @@ internal class ChatComponentTest {
     fun `convert to nbt 2`() {
         val text = ChatComponent.of("dummy§knext")
         assertEquals(text.toNbt(), listOf(mapOf("text" to "dummy"), mapOf("text" to "next", "obfuscated" to 1.toByte())))
+    }
+
+    @Test
+    fun `click and hover events are written back`() {
+        for (click in listOf(
+            mapOf("action" to "run_command", "command" to "/say hi"),
+            mapOf("action" to "suggest_command", "command" to "/help"),
+            mapOf("action" to "open_url", "url" to "https://example.org"),
+            mapOf("action" to "copy_to_clipboard", "value" to "abc"),
+            mapOf("action" to "change_page", "page" to 3),
+            mapOf("action" to "custom", "id" to "minecraft:test", "payload" to "p"),
+        )) {
+            val data = mapOf("text" to "x", "click_event" to click)
+            assertEquals(data, ChatComponent.of(data).toNbt())
+        }
+        val text = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_text", "value" to mapOf("text" to "y")))
+        assertEquals(text, ChatComponent.of(text).toNbt())
+        val item = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone"))
+        assertEquals(item, ChatComponent.of(item).toNbt())
+    }
+
+    @Test
+    fun `show entity uuid is an int array in nbt`() {
+        val uuid = "00000001-0000-0002-0000-000300000004".toUUID()
+        val nbt = TextComponent("x").hoverEvent(EntityHoverEvent(uuid, minecraft("pig"), TextComponent("n"))).toNbt()
+        val hover = nbt.unsafeCast<Map<String, Any>>()["hover_event"].unsafeCast<Map<String, Any>>()
+        Assertions.assertArrayEquals(intArrayOf(1, 2, 3, 4), hover["uuid"] as IntArray)
+        assertEquals("minecraft:pig", hover["id"])
+        assertEquals(mapOf("text" to "n"), hover["name"])
+    }
+
+    @Test
+    fun `open file has no data form`() {
+        assertEquals(mapOf("text" to "x"), TextComponent("x").clickEvent(OpenFileClickEvent("p")).toNbt())
     }
 
 

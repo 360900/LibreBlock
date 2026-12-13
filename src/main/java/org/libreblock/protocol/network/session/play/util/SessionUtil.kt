@@ -80,7 +80,7 @@ class SessionUtil(
             return session.secureChat.sendCommand(trimmed, if (session.profiles.session.signature.signCommands) arguments else emptyList())
         }
         if (stack.size == 0) {
-            session.connection.send(CommandC2SP(trimmed)) // TODO: remove
+            session.connection.send(CommandC2SP(trimmed))
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Command $trimmed failed to parse!" }
             throw IllegalArgumentException("Empty command stack! Did the command fail to parse?")
         }

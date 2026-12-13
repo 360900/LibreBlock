@@ -127,6 +127,13 @@ internal class TargetParserTest {
     }
 
     @Test
+    fun testSelectorToString() {
+        assertEquals("@a", getSelector("@a[]").toString())
+        val string = getSelector("@a[name=Test]").toString()
+        assertTrue(string.startsWith("@a[name=") && string.endsWith("]"), string)
+    }
+
+    @Test
     fun testMultipleProperties() {
         val parsed = getSelector("@a[name=Test,gamemode=creative]")
         assertEquals(parsed.properties.size, 2)

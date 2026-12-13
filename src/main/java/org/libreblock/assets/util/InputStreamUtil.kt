@@ -65,12 +65,14 @@ object InputStreamUtil {
     fun InputStream.readTarArchive(close: Boolean = true): Map<String, ByteArray> {
         val content: MutableMap<String, ByteArray> = mutableMapOf()
         val stream = TarInputStream(this)
-        while (true) {
-            val entry = stream.nextEntry ?: break
-            content[entry.name] = stream.readAll(false)
+        try {
+            while (true) {
+                val entry = stream.nextEntry ?: break
+                content[entry.name] = stream.readAll(false)
+            }
+        } finally {
+            if (close) ignoreAll { close() }
         }
-        // TODO: handle exception
-        if (close) ignoreAll { close() }
         return content
     }
 
@@ -78,13 +80,15 @@ object InputStreamUtil {
     fun InputStream.readZipArchive(close: Boolean = true, filter: (String) -> Boolean = { true }): Map<String, ByteArray> {
         val content: MutableMap<String, ByteArray> = mutableMapOf()
         val stream = ZipInputStream(this)
-        while (true) {
-            val entry = stream.nextEntry ?: break
-            if (!filter(entry.name)) continue
-            content[entry.name] = stream.readAll(false)
+        try {
+            while (true) {
+                val entry = stream.nextEntry ?: break
+                if (!filter(entry.name)) continue
+                content[entry.name] = stream.readAll(false)
+            }
+        } finally {
+            if (close) ignoreAll { close() }
         }
-        // TODO: handle exception
-        if (close) ignoreAll { close() }
         return content
     }
 

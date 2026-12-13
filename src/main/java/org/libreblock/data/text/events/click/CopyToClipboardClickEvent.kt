@@ -37,6 +37,8 @@ class CopyToClipboardClickEvent(
         dialog.show()
     }
 
+    override fun serialize(json: Boolean) = mapOf("action" to name, "value" to text)
+
     override fun hashCode(): Int {
         return text.hashCode()
     }

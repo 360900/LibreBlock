@@ -35,6 +35,8 @@ class SendMessageClickEvent(
         run(guiRenderer, message)
     }
 
+    override fun serialize(json: Boolean) = mapOf("action" to "run_command", "command" to message)
+
     override fun hashCode(): Int {
         return message.hashCode()
     }

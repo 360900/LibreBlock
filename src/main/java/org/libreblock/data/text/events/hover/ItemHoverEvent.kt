@@ -21,6 +21,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 /** A show_item hover event: the item template of protocol/item-components, made into a stack when shown (ui/chat statement 30). */
 class ItemHoverEvent(val template: Map<String, Any?>) : HoverEvent {
 
+    override fun serialize(json: Boolean): JsonObject = mutableMapOf<String, Any>("action" to name).apply { for ((key, value) in template) if (value != null) this[key] = value }
+
     fun stack(session: PlaySession): ItemStack? = try {
         BlockEntityNbt.itemStack(session, template)
     } catch (_: Throwable) {

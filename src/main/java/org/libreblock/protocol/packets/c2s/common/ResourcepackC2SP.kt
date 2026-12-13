@@ -43,7 +43,7 @@ class ResourcepackC2SP(
         ACCEPTED,
 
         // all below added in 1.20.3-pre1
-        DOWNLOADED, // TODO: added in 1.20.3-pre3
+        DOWNLOADED,
         INVALID_URL,
         FAILED_RELOAD,
         DISCARDED,

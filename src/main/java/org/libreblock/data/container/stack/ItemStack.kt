@@ -13,17 +13,13 @@
 package org.libreblock.data.container.stack
 
 import de.bixilon.kutil.exception.Broken
-import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.MutableJsonObject
 import org.libreblock.data.Rarities
 import org.libreblock.data.container.stack.properties.*
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.enchantment.Enchantment
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
-import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.protocol.versions.Version
 
 data class ItemStack(
     val item: Item,
@@ -66,19 +62,6 @@ data class ItemStack(
             return translated
         }
         return ChatComponent.of(toString())
-    }
-
-    fun toNbt(version: Version, registries: Registries): JsonObject {
-        val nbt: MutableJsonObject = mutableMapOf()
-
-        // TODO: merge, not overwrite
-        this.display.writeNbt(item, version, registries, nbt)
-        this.durability?.writeNbt(item, version, registries, nbt)
-        this.enchanting.writeNbt(item, version, registries, nbt)
-        this.hide.writeNbt(item, version, registries, nbt)
-        this.nbt.writeNbt(item, version, registries, nbt)
-
-        return nbt
     }
 
     fun matches(other: ItemStack?): Boolean {

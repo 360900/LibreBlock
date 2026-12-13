@@ -133,7 +133,8 @@ open class TextComponent(
 
         color?.let { json["color"] = ChatColors.NAME_MAP.getKey(it) ?: it.toString() }
 
-        // TODO: hover, click event
+        clickEvent?.serialize(boolean)?.let { json["click_event"] = it }
+        hoverEvent?.serialize(boolean)?.let { json["hover_event"] = it }
 
         return json
     }

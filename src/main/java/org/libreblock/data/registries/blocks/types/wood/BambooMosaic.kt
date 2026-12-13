@@ -21,7 +21,6 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
-// TODO: They
 interface BambooMosaic {
 
 

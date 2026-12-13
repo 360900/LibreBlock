@@ -73,7 +73,7 @@ object EntityEvents : DefaultFactory<EntityEvent<*>>(
     fun load() {
         val json: Map<ResourceLocation, Any> = IntegratedAssets.DEFAULT[FILE].readJson()
         for ((name, data) in json) {
-            val clazz = DefaultEntityFactories.ABSTRACT_ENTITY_DATA_CLASSES[name]?.java ?: DefaultEntityFactories[name]?.javaClass // TODO: This is the companion class
+            val clazz = DefaultEntityFactories.ABSTRACT_ENTITY_DATA_CLASSES[name]?.java ?: DefaultEntityFactories[name]?.javaClass
             if (clazz == null) {
                 Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Entity Events: Entity for $name not found!" }
                 continue

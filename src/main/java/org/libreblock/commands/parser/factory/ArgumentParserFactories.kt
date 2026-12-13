@@ -82,34 +82,6 @@ object ArgumentParserFactories : DefaultFactory<ArgumentParserFactory<*>>(
     ResourceOrTagKeyParser,
     ResourceParser,
     ResourceKeyParser,
-
-    /* TODO:
-    minecraft:game_profile
-    minecraft:column_pos
-    minecraft:block_state
-    minecraft:block_predicate
-    minecraft:item_stack
-    minecraft:item_predicate
-    minecraft:nbt
-    minecraft:nbt_path
-    minecraft:objective
-    minecraft:objective_criteria
-    minecraft:operation
-    minecraft:particle
-    minecraft:scoreboard_slot
-    minecraft:score_holder
-    minecraft:swizzle
-    minecraft:team
-    minecraft:item_slot
-    minecraft:mob_effect
-    minecraft:function
-    minecraft:entity_anchor
-    minecraft:item_enchantment
-    minecraft:entity_summon
-    minecraft:dimension
-    minecraft:nbt_tag
-    minecraft:nbt_compound_tag
-     */
 ) {
     init {
         add(minecraft("integer"), IntParser)

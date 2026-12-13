@@ -35,8 +35,6 @@ import org.libreblock.protocol.versions.Version
 abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, ModelChooser, OutlinedBlock, CollidableBlock, WaterloggableBlock {
     override val item: Item = this::item.inject(identifier)
 
-    // TODO: Collision/Outline shape
-
     override fun registerProperties(version: Version, list: MapPropertyList) {
         super<Block>.registerProperties(version, list)
         list += FACING

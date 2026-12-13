@@ -108,6 +108,14 @@ class WorldBiomesTest {
         assertNull(world.biomes[BlockPosition(32, 318, -17)])
     }
 
+    fun `chunk lookup clamps y to the world`() {
+        val world = tall(ChunkPosition(2, -2), 23, 4080)
+        val chunk = world.chunks[2, -2]!!
+        assertEquals(world.biomes.accessor[chunk, InChunkPosition(0, 400, 15)], b1)
+        val bottom = tall(ChunkPosition(-1, 1), 0, 15)
+        assertEquals(bottom.biomes.accessor[bottom.chunks[-1, 1]!!, InChunkPosition(15, -100, 0)], b1)
+    }
+
     fun `unloaded chunk is plains`() {
         val world = tall(ChunkPosition(0, 0), 0, 0)
         val plains = Biome(minecraft("plains"), temperature = 0.8f, downfall = 0.4f)

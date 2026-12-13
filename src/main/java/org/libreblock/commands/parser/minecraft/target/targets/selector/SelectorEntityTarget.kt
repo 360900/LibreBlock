@@ -68,6 +68,7 @@ class SelectorEntityTarget(
     }
 
     override fun toString(): String {
-        return "@${selector.char}$properties" // TODO: square brackets
+        if (properties.isEmpty()) return "@${selector.char}"
+        return "@${selector.char}" + properties.entries.joinToString(",", "[", "]")
     }
 }

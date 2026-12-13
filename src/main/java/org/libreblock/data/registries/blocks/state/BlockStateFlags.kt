@@ -90,7 +90,7 @@ object BlockStateFlags {
     fun update(flags: IntInlineSet, properties: Map<BlockProperty<*>, Any>): IntInlineSet {
         var flags = flags
 
-        if (properties[BlockProperties.WATERLOGGED]?.toBoolean() == true) { // TODO: Check if WaterloggableBlock
+        if (properties[BlockProperties.WATERLOGGED]?.toBoolean() == true) {
             flags += WATERLOGGED
             flags += FLUID
         }

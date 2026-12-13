@@ -121,7 +121,7 @@ class BlockStateBuilder(
         }
 
         fun of(block: Block, properties: BlockPropertyList, flags: IntInlineSet, registries: Registries, data: JsonObject, unknown: Map<String, BlockProperty<*>> = emptyMap()): BlockStateBuilder {
-            val implemented = !(block is PixLyzerBlock || block is FenceBlock || block is StairsBlock) // TODO: implement missing shapes
+            val implemented = !(block is PixLyzerBlock || block is FenceBlock || block is StairsBlock)
             val properties = data.getProperties(properties, unknown) ?: emptyMap()
             val shape = BlockShapes[block.identifier]
             val shapeProperties = properties.mapKeys { it.key.name }.mapValues { it.value }

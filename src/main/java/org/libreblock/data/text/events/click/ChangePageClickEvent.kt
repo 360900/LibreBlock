@@ -22,6 +22,8 @@ data class ChangePageClickEvent(
     val page: Int,
 ) : ClickEvent {
 
+    override fun serialize(json: Boolean) = mapOf("action" to name, "page" to page)
+
     companion object : ClickEventFactory<ChangePageClickEvent> {
         override val name: String = "change_page"
 

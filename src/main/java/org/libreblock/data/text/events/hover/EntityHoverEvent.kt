@@ -55,6 +55,14 @@ data class EntityHoverEvent(
         return lines
     }
 
+    override fun serialize(json: Boolean): JsonObject {
+        val uuid = intArrayOf((uuid.mostSignificantBits shr 32).toInt(), uuid.mostSignificantBits.toInt(), (uuid.leastSignificantBits shr 32).toInt(), uuid.leastSignificantBits.toInt())
+        val map = mutableMapOf<String, Any>("action" to Companion.name, "uuid" to if (json) uuid.toList() else uuid)
+        type?.let { map["id"] = it.toString() }
+        if (name.message.isNotEmpty()) map["name"] = if (json) name.toJson() else name.toNbt()
+        return map
+    }
+
     override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
         if (!ContainerGUIManager.advancedTooltips) return false
         val popper = TextPopper(guiRenderer, absolute, tooltip(guiRenderer.context.session?.language))

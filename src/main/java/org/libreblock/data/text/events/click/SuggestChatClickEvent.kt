@@ -20,6 +20,8 @@ class SuggestChatClickEvent(
     val message: String,
 ) : ClickEvent {
 
+    override fun serialize(json: Boolean) = mapOf("action" to "suggest_command", "command" to message)
+
     override fun hashCode(): Int {
         return message.hashCode()
     }

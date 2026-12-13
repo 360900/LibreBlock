@@ -35,6 +35,8 @@ data class CustomClickEvent(
         guiRenderer.context.session?.connection?.send(CustomClickActionC2SP(id, payload))
     }
 
+    override fun serialize(json: Boolean) = mutableMapOf<String, Any>("action" to name, "id" to id.toString()).apply { payload?.let { this["payload"] = it } }
+
     companion object : ClickEventFactory<CustomClickEvent> {
         override val name: String = "custom"
         val INTERNAL = setOf(minecraft("internal/expand_chat_queue"), minecraft("internal/go_to_restrictions_screen"))

@@ -13,9 +13,13 @@
 
 package org.libreblock.data.text.events
 
+import de.bixilon.kutil.json.JsonObject
 import javafx.scene.text.Text
 
 interface ChatEvent {
 
     fun applyJavaFX(text: Text) {}
+
+    /** The event map of protocol/item-components (Text components 6), or null when the event has no data form. */
+    fun serialize(json: Boolean): JsonObject? = null
 }

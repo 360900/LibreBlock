@@ -625,6 +625,14 @@ class MovementSpecIT {
         player.ground(true)
     }
 
+    /** physics/movement 106 and block/shapes test vector 20: the bamboo collision x6.5–9.5 is moved by the offset (−0.25 at x=0, z=0) to x2.5–5.5. */
+    fun `106 collision shape moved by offset`() {
+        val session = world()
+        session[0, 64, 0] = vanilla("bamboo")
+        val player = session.spawn(x = -0.5, z = 0.25)
+        assertEquals(player.physics().collide(Vec3d(1.0, 0.0, 0.0)).x, 2.5 / 16.0 + 0.2, 1.0E-7)
+    }
+
     private fun edge(sneak: Boolean, y: Double = FLOOR, onGround: Boolean = true, fall: Float = 0.0f): MVec3d {
         val session = world(null)
         session[0, 63, 0] = IT.BLOCK_1

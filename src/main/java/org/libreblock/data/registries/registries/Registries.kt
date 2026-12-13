@@ -290,7 +290,6 @@ class Registries(
 
     /** Registry data of the server; a built-in registry is never replaced (spec `data/sound-events`, rule 1). */
     fun updateNbt(version: Version, data: JsonObject) {
-        // TODO: Clear them first?
         revision++
         for ((name, value) in data) {
             val identifier = name.toResourceLocation()

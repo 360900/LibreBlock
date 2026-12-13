@@ -44,6 +44,8 @@ class TextHoverEvent(
         return true
     }
 
+    override fun serialize(json: Boolean) = mapOf("action" to name, "value" to if (json) text.toJson() else text.toNbt())
+
     override fun hashCode(): Int {
         return text.hashCode()
     }

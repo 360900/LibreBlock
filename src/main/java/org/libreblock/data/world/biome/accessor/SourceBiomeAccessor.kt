@@ -20,6 +20,7 @@ import org.libreblock.data.world.positions.InChunkPosition
 object SourceBiomeAccessor : BiomeAccessor {
 
     override fun get(chunk: Chunk, position: InChunkPosition): Biome? {
-        return chunk.biomeSource?.get(position)
+        val dimension = chunk.world.dimension
+        return chunk.biomeSource?.get(position.with(y = position.y.coerceIn(dimension.minY, dimension.maxY)))
     }
 }

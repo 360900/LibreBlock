@@ -140,16 +140,14 @@ class CollisionShape(
             }
             if (BlockStateFlags.COLLISIONS !in state.flags || block !is CollidableBlock) continue
             if (predicate != null && !predicate.invoke(state)) continue
-            // TODO: filter blocks (e.g. moving piston), whatever that means
 
             val entity = chunk.getBlockEntity(position.inChunkPosition)
 
             val shape = when {
                 BlockStateFlags.FULL_COLLISION in state.flags -> Shape.FULL
+                BlockStateFlags.OFFSET in state.flags -> block.getCollisionShape(world.session, context, position, state)
                 else -> block.collisionShape ?: block.getCollisionShape(state) ?: block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
             } ?: continue
-
-            // TODO: offset shape
 
             if (position in aabb && shape.intersects(aabb, -position)) {
                 continue

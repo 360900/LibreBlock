@@ -81,7 +81,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
         var last: BlockPosition? = null
         var surface = 0.0f
         for ((position, state, chunk) in WorldIterator(aabb, world, physics.positionInfo.chunk)) {
-            if (!fluid.matches(state)) continue // TODO: tags?
+            if (!fluid.matches(state)) continue
 
             val height = position.y + if (fluid.matches(chunk[position.inChunkPosition + Directions.UP])) 1.0f else fluid.getHeight(state)
             if (height < aabb.min.y) continue

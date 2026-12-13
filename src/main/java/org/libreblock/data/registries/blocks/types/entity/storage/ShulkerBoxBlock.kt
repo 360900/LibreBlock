@@ -62,7 +62,7 @@ open class ShulkerBoxBlock(identifier: ResourceLocation, settings: BlockSettings
 
 
     companion object : BlockFactory<ShulkerBoxBlock> {
-        val LIGHT_PROPERTIES = CustomLightProperties(true, true, true) // TODO: Directed (from bottom)
+        val LIGHT_PROPERTIES = CustomLightProperties(true, true, true)
         override val identifier = minecraft("shulker_box")
 
         override fun build(registries: Registries, settings: BlockSettings) = ShulkerBoxBlock(identifier, settings = settings)

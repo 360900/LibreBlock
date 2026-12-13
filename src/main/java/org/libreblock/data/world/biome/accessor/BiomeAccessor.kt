@@ -19,5 +19,6 @@ import org.libreblock.data.world.positions.InChunkPosition
 
 interface BiomeAccessor {
 
-    operator fun get(chunk: Chunk, position: InChunkPosition): Biome? // TODO: fixup position (clamp y)
+    /** The biome at [position], its y clamped to the dimension (world/biome-blending 1.3). */
+    operator fun get(chunk: Chunk, position: InChunkPosition): Biome?
 }

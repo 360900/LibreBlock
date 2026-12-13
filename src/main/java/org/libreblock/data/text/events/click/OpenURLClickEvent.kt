@@ -46,6 +46,8 @@ class OpenURLClickEvent(
         dialog.show()
     }
 
+    override fun serialize(json: Boolean) = mapOf("action" to name, "url" to url.toString())
+
     override fun hashCode(): Int {
         return url.toString().hashCode()
     }

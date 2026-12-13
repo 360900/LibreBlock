@@ -84,7 +84,6 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         controlled = entity.clientControlled
         entity.bedPosition?.let { updateSleepPosition(it) }
         super.tick()
-        // TODO: tick active item
 
         if (canMove) {
             tickMovement()
@@ -251,7 +250,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
         powderSnow.tick()
 
-        // TODO: riptide, cramming
+        // TODO: cramming
     }
 
     private fun updateSleepPosition(position: BlockPosition) {

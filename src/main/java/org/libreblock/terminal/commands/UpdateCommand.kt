@@ -23,7 +23,6 @@ import org.libreblock.updater.LibreBlockUpdater
 import org.libreblock.updater.UpdateProgress
 
 object UpdateCommand : Command {
-    // TODO: Only if updater is not disabled
     override var node = if (LibreBlockUpdater.disabled) null else LiteralNode("update", executor = { it.print.check() }).addChild(
         LiteralNode("notes", executor = {
             LibreBlockUpdater.check { update ->

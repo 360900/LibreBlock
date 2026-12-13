@@ -49,6 +49,8 @@ class ShowDialogClickEvent(
         DialogScreens.open(guiRenderer, dialog)
     }
 
+    override fun serialize(json: Boolean) = mapOf("action" to name, "dialog" to dialog)
+
     override fun hashCode() = dialog.hashCode()
 
     override fun equals(other: Any?) = other is ShowDialogClickEvent && other.dialog == dialog
