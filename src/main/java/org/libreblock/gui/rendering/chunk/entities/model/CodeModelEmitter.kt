@@ -68,25 +68,25 @@ object CodeModelEmitter {
         }
     }
 
-    fun emit(textures: StaticTextureArray, model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), texture: ResourceLocation? = null) {
+    fun emit(textures: StaticTextureArray, model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), texture: ResourceLocation? = null, shade: Boolean = true) {
         for (quad in quads(model, matrix, poses, texture)) {
             val shaderTexture = textures[quad.texture] ?: continue
             if (shaderTexture.state != TextureStates.LOADED) continue
-            emit(quad, shaderTexture, consumer, tint)
+            emit(quad, shaderTexture, consumer, tint, shade)
         }
     }
 
     /** Emits every quad of [model] sampling [texture], a texture outside the static atlas such as a loaded skin. */
-    fun emit(model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, texture: ShaderTexture, tint: RGBColor = WHITE, poses: PoseMap = emptyMap()) {
-        for (quad in quads(model, matrix, poses)) emit(quad, texture, consumer, tint)
+    fun emit(model: BlockEntityModel, matrix: Mat4f, consumer: BlockVertexConsumer, texture: ShaderTexture, tint: RGBColor = WHITE, poses: PoseMap = emptyMap(), shade: Boolean = true) {
+        for (quad in quads(model, matrix, poses)) emit(quad, texture, consumer, tint, shade)
     }
 
-    private fun emit(quad: EmittedQuad, shaderTexture: ShaderTexture, consumer: BlockVertexConsumer, tint: RGBColor) {
+    private fun emit(quad: EmittedQuad, shaderTexture: ShaderTexture, consumer: BlockVertexConsumer, tint: RGBColor, shade: Boolean) {
         val uv = PackedUVArray()
         for (vertex in 0 until 4) {
             uv[vertex] = shaderTexture.transformUV(quad.uvs[vertex * 2], quad.uvs[vertex * 2 + 1])
         }
-        consumer.addQuad(Vec3f.EMPTY, quad.positions, uv, shaderTexture, LightLevel.MAX_LEVEL, shade(tint, normal(quad.positions)), AmbientOcclusionUtil.EMPTY)
+        consumer.addQuad(Vec3f.EMPTY, quad.positions, uv, shaderTexture, LightLevel.MAX_LEVEL, if (shade) shade(tint, normal(quad.positions)) else tint, AmbientOcclusionUtil.EMPTY)
     }
 
     fun partMatrix(parent: Mat4f, part: ModelPart, pose: CodeModelRenderer.PartPose?): Mat4f {

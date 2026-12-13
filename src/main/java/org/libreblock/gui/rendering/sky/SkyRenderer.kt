@@ -132,7 +132,7 @@ class SkyRenderer(
         moonMeshes = moon.map { (texture, uv) -> builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.MOON_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.MOON_SIZE) }, uv, texture) }.bake() }
         stars = builder(SkyGeometry.STARS.size * 6).apply { for (star in SkyGeometry.STARS) quad(star, SkyGeometry.CORNER_UV, null) }.bake()
         endMesh = builder(36).apply {
-            for (face in SkyGeometry.END_FACES) for (index in intArrayOf(0, 1, 2, 2, 3, 0)) add(face[index], SkyGeometry.END_UV[index], endSky)
+            for (face in SkyGeometry.END_FACES) for (index in intArrayOf(0, 1, 2, 2, 3, 0)) add(face[index], endSky.transformUV(SkyGeometry.END_UV[index]), endSky)
         }.bake()
         flashMesh = builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.END_FLASH_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.END_FLASH_SIZE) }, SkyGeometry.CORNER_UV, endFlash) }.bake()
         screen = object : MeshBuilder(context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, 3) {}.apply {

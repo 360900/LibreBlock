@@ -120,6 +120,13 @@ class SkyGeometryTest {
         assertTrue(faces[3].all { it.y == 100.0f })
         assertTrue(faces[4].all { it.x == 100.0f })
         assertTrue(faces[5].all { it.x == -100.0f })
+        for (face in faces) {
+            val a = face[1] - face[0]
+            val b = face[2] - face[0]
+            val normal = Vec3f(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+            val centre = (face[0] + face[2]) * 0.5f
+            assertTrue(normal.x * centre.x + normal.y * centre.y + normal.z * centre.z < 0.0f, "face $face is not front-facing from inside")
+        }
     }
 
     @Test

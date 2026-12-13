@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.STONE
+import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.WATER
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.water
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
 import org.libreblock.gui.rendering.models.fluid.FluidModel
@@ -94,6 +95,31 @@ class FluidSectionMesherTest {
             val expected = mesher.faces(context, section)
             assertTrue(expected.size > 16 * 16 * 5)
             val results = List(32) { pool.submit<List<List<Int>>> { mesher.faces(context, section) } }
+            for (result in results) assertEquals(result.get(), expected)
+        } finally {
+            pool.shutdownNow()
+            fluid.model = previous
+        }
+    }
+
+    fun `mesher threads sharing one mesher get the falling columns and curtains of a single thread`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        for (y in 0 until 16) for (x in 2 until 14) session.world[BlockPosition(x, y, 8)] = STONE
+        for (x in 3 until 13 step 3) for (z in intArrayOf(3, 9)) {
+            session.world[BlockPosition(x, 15, z)] = WATER
+            for (y in 0 until 15) session.world[BlockPosition(x, y, z)] = water(8)
+        }
+        val context = context(session)
+        val fluid = session.registries.fluid[WaterFluid.Companion]!!
+        val previous = fluid.model
+        fluid.model = Model(texture())
+        val pool = Executors.newFixedThreadPool(8)
+        try {
+            val mesher = FluidSectionMesher(context)
+            val section = session.world.chunks[0, 0]!!.sections[0]!!
+            val expected = mesher.faces(context, section)
+            assertTrue(expected.size > 100)
+            val results = List(64) { pool.submit<List<List<Int>>> { mesher.faces(context, section) } }
             for (result in results) assertEquals(result.get(), expected)
         } finally {
             pool.shutdownNow()

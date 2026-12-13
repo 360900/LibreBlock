@@ -53,8 +53,8 @@ object ItemStackDrawer {
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val lights = ItemLighting.lights(state.guiLight)
         val quads = ArrayList<Quad>()
-        collect(context, state, stack) { positions, uv, texture, tint, _, glint ->
-            val normal = normal(positions)
+        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own ->
+            val normal = normal(positions, own)
             val diffuse = ItemLighting.diffuse(normal, lights)
             quads += Quad(positions, uv, texture, shade(tint, diffuse), (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint)
         }
@@ -102,7 +102,7 @@ object ItemStackDrawer {
 
     /** The layers transformed by their local and display transforms, offset by [offset]; [shade] bakes the face shade into the tint. */
     fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer, shade: Boolean = true) {
-        collect(context, state, stack) { positions, uv, texture, tint, direction, glint ->
+        collect(context, state, stack, true) { positions, uv, texture, tint, direction, glint, _ ->
             val color = RGBColor(tint and 0xFFFFFF)
             consumer.glint(glint).addQuad(offset, positions, uv, texture, 0xFF, direction?.takeIf { shade }?.let { TintUtil.calculateTint(color, it.shade) } ?: color, AmbientOcclusionUtil.EMPTY)
         }
@@ -115,17 +115,18 @@ object ItemStackDrawer {
         GlintKind.STANDARD -> layer.special?.let { Foil.specialMode(listOf(it.path), stack) } ?: Foil.STANDARD
     }
 
-    private fun collect(context: RenderContext, state: ItemRenderState, stack: ItemStack, emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int) -> Unit) {
+    /** Emits each quad with whether it is in its own winding ([SpecialModel] quads) rather than emission order ([BakedFace]); [shade] bakes the axis shade into special model tints. */
+    private fun collect(context: RenderContext, state: ItemRenderState, stack: ItemStack, shade: Boolean, emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean) -> Unit) {
         for (layer in state.layers) {
             val matrix = layer.transform(state.context)
             val glint = glint(layer, stack)
             for (quad in layer.quads) {
                 val texture = quad.texture ?: continue
-                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint)
+                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false)
             }
             val type = layer.special ?: continue
             val model = special(context, type, layer.specialData ?: continue, stack) ?: continue
-            model.emit(context.textures.static, matrix, Collector { positions, uv, texture, tint -> emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), texture, tint.rgb or (0xFF shl 24), null, glint) })
+            model.emit(context.textures.static, matrix, Collector { positions, uv, texture, tint -> emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), texture, tint.rgb or (0xFF shl 24), null, glint, true) }, shade)
         }
     }
 
@@ -159,13 +160,15 @@ object ItemStackDrawer {
         return out
     }
 
-    fun normal(positions: FloatArray): Vec3f {
+    /** The face normal of a quad in emission order, or in its own (counter-clockwise) winding when [own] (rule 31). */
+    fun normal(positions: FloatArray, own: Boolean = false): Vec3f {
         val ax = positions[3] - positions[0]; val ay = positions[4] - positions[1]; val az = positions[5] - positions[2]
         val bx = positions[9] - positions[0]; val by = positions[10] - positions[1]; val bz = positions[11] - positions[2]
         var x = by * az - bz * ay; var y = bz * ax - bx * az; var z = bx * ay - by * ax
         val length = sqrt(x * x + y * y + z * z)
         if (length == 0.0f) return Vec3f(0.0f, 0.0f, 1.0f)
-        x /= length; y /= length; z /= length
+        val scale = if (own) -1.0f / length else 1.0f / length
+        x *= scale; y *= scale; z *= scale
         return Vec3f(x, y, z)
     }
 

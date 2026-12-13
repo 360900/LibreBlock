@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -21,6 +22,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.models.block.element.FaceBaker
+import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -116,6 +121,27 @@ class ItemDrawingTest {
         assertEquals(1.0f, ItemLighting.diffuse(Vec3f(0.0f, 0.86603f, 0.5f), ItemLighting.lights(GUILights.SIDE)))
         assertEquals(0.4f, ItemLighting.diffuse(Vec3f(0.0f, -1.0f, 0.0f), ItemLighting.FLAT), 1.0E-6f)
         assertEquals(0.4f, ItemLighting.diffuse(Vec3f(1.0f, 0.0f, 0.0f), ItemLighting.BLOCK), 1.0E-6f)
+    }
+
+    @Test
+    fun `rule 31 normals of block faces and special model quads`() {
+        for (direction in Directions.VALUES) {
+            val own = FaceBaker.corners(direction, floatArrayOf(0.0f, 0.0f, 0.0f), floatArrayOf(1.0f, 1.0f, 1.0f))
+            val emission = FloatArray(12).apply { for (index in 0 until 4) own.copyInto(this, index * 3, BakedFace.corner(index) * 3, BakedFace.corner(index) * 3 + 3) }
+            assertLight(direction.vectorf, ItemStackDrawer.normal(emission))
+        }
+        val quads = CodeModelEmitter.quads(BlockEntityModels.SHIELD, ItemTransform.IDENTITY)
+        assertEquals(12, quads.size)
+        for (quad in quads) assertLight(quad.direction.vectorf, ItemStackDrawer.normal(quad.positions, own = true))
+    }
+
+    @Test
+    fun `shield front face is fully lit in the gui`() {
+        val flip = MMat4f().apply { scaleAssign(Vec3f(1.0f, -1.0f, -1.0f)) }.unsafe
+        val front = CodeModelEmitter.quads(BlockEntityModels.SHIELD, flip).first { it.part == "plate" && it.direction == Directions.NORTH }
+        val normal = ItemStackDrawer.normal(front.positions, own = true)
+        assertLight(Vec3f(0.0f, 0.0f, 1.0f), normal)
+        assertEquals(1.0f, ItemLighting.diffuse(normal, ItemLighting.FLAT))
     }
 
     @Test

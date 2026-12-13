@@ -32,9 +32,10 @@ sealed interface SpecialModel {
     /** The models this special model submits, in draw order. */
     fun submissions(): List<Submission>
 
-    fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer) {
+    /** Emits the quads in their own winding; [shade] bakes the axis shade of [CodeModelEmitter.shade] into the tint. */
+    fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean = true) {
         for (submission in submissions()) {
-            CodeModelEmitter.emit(textures, submission.model, matrix, consumer, submission.tint, submission.poses, submission.texture)
+            CodeModelEmitter.emit(textures, submission.model, matrix, consumer, submission.tint, submission.poses, submission.texture, shade)
         }
     }
 
@@ -76,9 +77,9 @@ sealed interface SpecialModel {
     data class PlayerHead(val texture: ResourceLocation, val skin: ShaderTexture? = null) : SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.HUMANOID_HEAD, texture))
 
-        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer) {
-            if (skin == null) return super.emit(textures, matrix, consumer)
-            CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, matrix, consumer, skin)
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean) {
+            if (skin == null) return super.emit(textures, matrix, consumer, shade)
+            CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, matrix, consumer, skin, shade = shade)
         }
     }
 
