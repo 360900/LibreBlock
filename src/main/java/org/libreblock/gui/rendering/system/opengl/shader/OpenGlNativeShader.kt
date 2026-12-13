@@ -51,7 +51,7 @@ class OpenGlNativeShader(
         private set
     override val defines: MutableMap<String, Any> = mutableMapOf()
     private var handler = -1
-    private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap()
+    private val uniformLocations: Object2IntOpenHashMap<String> = Object2IntOpenHashMap<String>().apply { defaultReturnValue(UNKNOWN) }
 
     private fun load(file: ResourceLocation, type: ShaderType, code: String?): Int {
         val code = GLSLShaderCode(context.environment.assets, code ?: context.environment.assets[file].readAsString(), file)
@@ -134,7 +134,8 @@ class OpenGlNativeShader(
     }
 
 
-    private fun getUniformLocation(uniform: String) = uniformLocations.getOrPut(uniform) {
+    private fun getUniformLocation(uniform: String): Int {
+        uniformLocations.getInt(uniform).let { if (it != UNKNOWN) return it }
         val location = gl { glGetUniformLocation(handler, uniform) }
         if (location < 0) {
             val error = "No uniform named $uniform in $this, maybe you use something that has been optimized out? Check your shader code!"
@@ -143,7 +144,8 @@ class OpenGlNativeShader(
             }
             Log.log(LogMessageType.RENDERING, LogLevels.WARN, error)
         }
-        return@getOrPut location
+        uniformLocations.put(uniform, location)
+        return location
     }
 
     override fun setFloat(uniform: String, value: Float) {
@@ -192,12 +194,13 @@ class OpenGlNativeShader(
 
     override fun setUniformBuffer(uniform: String, buffer: UniformBuffer) {
         if (buffer !is OpenGlUniformBuffer) throw IllegalArgumentException("Not an opengl buffer: $buffer")
-        val location = uniformLocations.getOrPut(uniform) {
-            val index = gl { glGetUniformBlockIndex(handler, uniform) }
-            if (index < 0) {
+        var location = uniformLocations.getInt(uniform)
+        if (location == UNKNOWN) {
+            location = gl { glGetUniformBlockIndex(handler, uniform) }
+            if (location < 0) {
                 throw IllegalArgumentException("No uniform buffer called $uniform")
             }
-            return@getOrPut index
+            uniformLocations.put(uniform, location)
         }
         gl { glUniformBlockBinding(handler, location, buffer.bindingIndex) }
     }
@@ -208,6 +211,10 @@ class OpenGlNativeShader(
 
     override fun toString(): String {
         return "OpenGLShader: $vertex:$geometry:$fragment"
+    }
+
+    private companion object {
+        const val UNKNOWN = Int.MIN_VALUE
     }
 
     private enum class ShaderType(

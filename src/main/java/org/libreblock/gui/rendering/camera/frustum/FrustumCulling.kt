@@ -123,12 +123,14 @@ class FrustumCulling(
         ) >= FrustumResults.PARTLY_INSIDE
     }
 
-    private fun containsAABB(aabb: AABB): Boolean {
+    private fun containsAABB(aabb: AABB) = containsBox(aabb.min.x, aabb.min.y, aabb.min.z, aabb.max.x, aabb.max.y, aabb.max.z)
+
+    fun containsBox(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): Boolean {
         val offset = camera.offset.offset
 
         return containsRegion(
-            (aabb.min.x - offset.x).toFloat(), (aabb.min.y - offset.y).toFloat(), (aabb.min.z - offset.z).toFloat(),
-            (aabb.max.x - offset.x).toFloat(), (aabb.max.y - offset.y).toFloat(), (aabb.max.z - offset.z).toFloat(),
+            (minX - offset.x).toFloat(), (minY - offset.y).toFloat(), (minZ - offset.z).toFloat(),
+            (maxX - offset.x).toFloat(), (maxY - offset.y).toFloat(), (maxZ - offset.z).toFloat(),
             false,
         ) >= FrustumResults.PARTLY_INSIDE
     }

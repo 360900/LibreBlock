@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.sky.clouds.CloudGrid.Relation
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Test vectors of rendering/sky: clouds. */
@@ -45,6 +46,26 @@ class CloudGridTest {
         assertFalse((-1 to 3) in cells)
         assertFalse((0 to 4) in cells)
         assertTrue((-2 to 2) in cells && (-2 to -2) in cells)
+    }
+
+    @Test
+    fun `cell offsets are the cells and cached per radius`() {
+        for (radius in intArrayOf(0, 1, 3, 11, 3)) {
+            val offsets = CloudGrid.offsets(radius)
+            assertEquals(CloudGrid.cells(radius), List(offsets.size / 2) { offsets[it * 2] to offsets[it * 2 + 1] })
+            assertSame(offsets, CloudGrid.offsets(radius))
+        }
+    }
+
+    @Test
+    fun `faces without lists in list order`() {
+        for (relation in Relation.entries) for (bits in 0 until 16) for (x in -2..2) for (z in -2..2) {
+            val cell = cell(bits and 1 != 0, bits and 2 != 0, bits and 4 != 0, bits and 8 != 0)
+            val (faces, interior) = CloudGrid.faces(cell, x, z, relation)
+            val emitted = ArrayList<Pair<Face, Boolean>>()
+            CloudGrid.faces(cell, x, z, relation) { face, inside -> emitted += face to inside }
+            assertEquals(faces.map { it to false } + interior.map { it to true }, emitted)
+        }
     }
 
     @Test

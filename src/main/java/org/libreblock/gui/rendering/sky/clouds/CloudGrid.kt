@@ -81,39 +81,55 @@ object CloudGrid {
         }
     }
 
+    @Volatile
+    private var cachedOffsets = IntArray(0) to -1
+
     /** Relative cells in rings of increasing |x| + |z|, (x, -z) before (x, z) (rule 25a). */
     fun cells(radius: Int): List<Pair<Int, Int>> {
-        val result = ArrayList<Pair<Int, Int>>()
+        val offsets = offsets(radius)
+        return List(offsets.size / 2) { offsets[it * 2] to offsets[it * 2 + 1] }
+    }
+
+    /** [cells] as x and z pairs in one array, cached for the last radius; callers must not modify it. */
+    fun offsets(radius: Int): IntArray {
+        cachedOffsets.let { if (it.second == radius) return it.first }
+        val result = ArrayList<Int>()
         val square = radius * radius
         for (ring in 0..2 * radius) {
             for (x in -ring..ring) {
                 val z = ring - abs(x)
                 if (z > radius || x * x + z * z > square) continue
                 if (z == 0) {
-                    result += x to 0
+                    result += x; result += 0
                 } else {
-                    result += x to -z
-                    result += x to z
+                    result += x; result += -z
+                    result += x; result += z
                 }
             }
         }
-        return result
+        return result.toIntArray().also { cachedOffsets = it to radius }
     }
 
     /** Faces a fancy cell emits, then its interior faces (rules 25 and 25a). */
     fun faces(cell: Cell, x: Int, z: Int, relation: Relation): Pair<List<Face>, List<Face>> {
         val faces = ArrayList<Face>(6)
-        if (relation != Relation.BELOW) faces += Face.TOP
-        if (relation != Relation.ABOVE) faces += Face.BOTTOM
-        if (cell.north && z > 0) faces += Face.NORTH
-        if (cell.south && z < 0) faces += Face.SOUTH
-        if (cell.west && x > 0) faces += Face.WEST
-        if (cell.east && x < 0) faces += Face.EAST
-        val interior = if (abs(x) <= 1 && abs(z) <= 1) INTERIOR else emptyList()
+        val interior = ArrayList<Face>(6)
+        faces(cell, x, z, relation) { face, inside -> if (inside) interior += face else faces += face }
         return faces to interior
     }
 
-    private val INTERIOR = listOf(Face.BOTTOM, Face.TOP, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST)
+    /** [faces] without allocating: [emit] gets each face and whether it is an interior one, in the same order. */
+    inline fun faces(cell: Cell, x: Int, z: Int, relation: Relation, emit: (Face, Boolean) -> Unit) {
+        if (relation != Relation.BELOW) emit(Face.TOP, false)
+        if (relation != Relation.ABOVE) emit(Face.BOTTOM, false)
+        if (cell.north && z > 0) emit(Face.NORTH, false)
+        if (cell.south && z < 0) emit(Face.SOUTH, false)
+        if (cell.west && x > 0) emit(Face.WEST, false)
+        if (cell.east && x < 0) emit(Face.EAST, false)
+        if (abs(x) <= 1 && abs(z) <= 1) for (face in INTERIOR) emit(face, true)
+    }
+
+    @PublishedApi internal val INTERIOR = arrayOf(Face.BOTTOM, Face.TOP, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST)
 
     /** Cloud alpha after the linear fog on the interpolated spherical distance (rule 27). */
     fun fogAlpha(alpha: Float, distance: Float, end: Float) = alpha * (1.0f - if (end <= 0.0f) 1.0f else (distance / end).coerceIn(0.0f, 1.0f))

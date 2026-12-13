@@ -45,6 +45,18 @@ class EntityCullingTest {
     }
 
     @Test
+    fun `culling box from coordinates matches the box form`() {
+        val position = Vec3d(3.0, 70.0, -5.0)
+        val zombie = zombie(1.0, 64.0, 2.0)
+        assertEquals(VisibilityManager.cullingBox(zombie, position), VisibilityManager.cullingBox(zombie.min.x, zombie.min.y, zombie.min.z, zombie.max.x, zombie.max.y, zombie.max.z, position, ::AABB))
+        val fallback = AABB(1.0, 68.0, -7.0, 5.0, 72.0, -3.0)
+        assertEquals(fallback, VisibilityManager.cullingBox(null, position))
+        for (box in listOf(doubleArrayOf(1.0, 2.0, 3.0, 1.0, 2.0, 3.0), doubleArrayOf(Double.NaN, 0.0, 0.0, 1.0, 1.0, 1.0), doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, Double.NaN), doubleArrayOf(0.0, 0.0, 0.0, 2.0, -1.0, -1.0))) {
+            assertEquals(fallback, VisibilityManager.cullingBox(box[0], box[1], box[2], box[3], box[4], box[5], position, ::AABB))
+        }
+    }
+
+    @Test
     fun `view scale`() {
         assertEquals(1.5, OptionsSpec.entityViewScale(12, 1.0))
     }

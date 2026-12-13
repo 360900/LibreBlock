@@ -25,13 +25,14 @@ class PipelineElement(
     val renderer: () -> Unit,
     val skip: (() -> Boolean)?
 ) : Comparable<PipelineElement> {
+    private val name = renderer::class.java.realName
 
     fun draw(context: RenderContext) {
         if (skip != null && skip.invoke()) return
 
         context.system.set(layer.settings)
         shader?.use()
-        context.profiler(renderer::class.java.realName) { renderer.invoke() }
+        context.profiler(name) { renderer.invoke() }
     }
 
     override fun compareTo(other: PipelineElement): Int {

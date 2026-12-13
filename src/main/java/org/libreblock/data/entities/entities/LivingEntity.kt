@@ -104,14 +104,23 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     override val clientControlled: Boolean get() = health > 0.0 && super.clientControlled
 
+    private var sizeCache: SizeCache? = null
+
     override val dimensions: Vec2f
         get() {
             if (pose == Poses.SLEEPING) return SLEEPING_SIZE
+            val babyForSize = isBabyForSize
+            val scale = sizeScale
+            sizeCache?.let { if (it.baby == babyForSize && it.scale == scale) return it.size }
             val baby = type.babySize
-            var size = if (isBabyForSize && baby != null) Vec2f(baby.width, baby.height) else Vec2f(type.width, type.height)
-            if (isBabyForSize && baby == null) size *= 0.5f
-            return size * sizeScale
+            var size = if (babyForSize && baby != null) Vec2f(baby.width, baby.height) else Vec2f(type.width, type.height)
+            if (babyForSize && baby == null) size *= 0.5f
+            size *= scale
+            sizeCache = SizeCache(babyForSize, scale, size)
+            return size
         }
+
+    private class SizeCache(val baby: Boolean, val scale: Float, val size: Vec2f)
 
     override val eyeHeight: Float
         get() {

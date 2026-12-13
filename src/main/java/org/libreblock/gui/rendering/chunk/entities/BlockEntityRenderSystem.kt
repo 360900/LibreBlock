@@ -101,7 +101,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
             systems[context]?.takeIf { it.session === context.session } ?: BlockEntityRenderSystem(context).also { systems.put(context, it)?.unload() }
         }
 
-        /** Drops the system of [context] when its session leaves. Its shaders load on first use, after the session's play shaders are recorded, so it unloads them itself. */
+        /** Drops the system of [context] when its session leaves. Its shaders load when the session attaches (or on first use), after the session's play shaders are recorded, so it unloads them itself. */
         fun unload(context: RenderContext) = synchronized(systems) { systems.remove(context)?.unload() }
     }
 }

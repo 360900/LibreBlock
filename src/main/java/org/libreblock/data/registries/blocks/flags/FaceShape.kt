@@ -42,18 +42,33 @@ class FaceShape(private val rectangles: List<Rect>) {
         return FaceShape(rectangles + other.rectangles).isFull
     }
 
+    /** Every cell of the grid spanned by all rectangle edges and [target] that lies in [target] is covered by a rectangle. */
     private fun covers(target: Rect): Boolean {
-        val us = (rectangles.map { it.u1 } + rectangles.map { it.u2 } + target.u1 + target.u2).distinct().sorted()
-        val vs = (rectangles.map { it.v1 } + rectangles.map { it.v2 } + target.v1 + target.v2).distinct().sorted()
-        for (u in us.zipWithNext()) {
-            for (v in vs.zipWithNext()) {
-                val uCenter = (u.first + u.second) / 2
-                val vCenter = (v.first + v.second) / 2
+        val us = DoubleArray(rectangles.size * 2 + 2)
+        val vs = DoubleArray(us.size)
+        for (index in rectangles.indices) {
+            val rect = rectangles[index]
+            us[index * 2] = rect.u1; us[index * 2 + 1] = rect.u2
+            vs[index * 2] = rect.v1; vs[index * 2 + 1] = rect.v2
+        }
+        us[us.size - 2] = target.u1; us[us.size - 1] = target.u2
+        vs[vs.size - 2] = target.v1; vs[vs.size - 1] = target.v2
+        val uCount = distinctSorted(us)
+        val vCount = distinctSorted(vs)
+        for (u in 0 until uCount - 1) {
+            val uCenter = (us[u] + us[u + 1]) / 2
+            for (v in 0 until vCount - 1) {
+                val vCenter = (vs[v] + vs[v + 1]) / 2
                 if (!target.contains(uCenter, vCenter)) continue
-                if (rectangles.none { it.contains(uCenter, vCenter) }) return false
+                if (!anyContains(uCenter, vCenter)) return false
             }
         }
         return true
+    }
+
+    private fun anyContains(u: Double, v: Double): Boolean {
+        for (index in rectangles.indices) if (rectangles[index].contains(u, v)) return true
+        return false
     }
 
     data class Rect(val u1: Double, val v1: Double, val u2: Double, val v2: Double) {
@@ -64,6 +79,14 @@ class FaceShape(private val rectangles: List<Rect>) {
     override fun toString() = rectangles.toString()
 
     companion object {
+        /** Sorts [values] and moves the distinct ones to the front, in the order and equality of boxed doubles; returns their count. */
+        private fun distinctSorted(values: DoubleArray): Int {
+            values.sort()
+            var count = 0
+            for (value in values) if (count == 0 || java.lang.Double.compare(value, values[count - 1]) != 0) values[count++] = value
+            return count
+        }
+
         private val UNIT = FaceShape(listOf(Rect(0.0, 0.0, 1.0, 1.0)))
         private const val EPSILON = 1.0E-7
 

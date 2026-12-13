@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.chunk.mesher.light
 
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.CardinalLight
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -81,6 +82,14 @@ class TerrainLightingTest {
     fun `element light emission`() {
         val lighting = lighting(listOf(BlockPosition(1, 1, 0), BlockPosition(0, 1, -1))).face(Directions.UP, 15)
         assertEquals(lighting.light.toList(), List(4) { 240 or (240 shl 16) })
+    }
+
+    fun `snow shades only at eight layers`() {
+        val snow = IT.REGISTRIES.block[minecraft("snow")]!!.states
+        for (round in 0 until 2) {
+            assertEquals(TerrainLightUtil.shade(snow.withProperties(BlockProperties.SNOW_LAYERS to 8)), TerrainLightUtil.FULL_SHADE)
+            assertEquals(TerrainLightUtil.shade(snow.withProperties(BlockProperties.SNOW_LAYERS to 1)), TerrainLightUtil.NO_SHADE)
+        }
     }
 
     fun `light emitting states are flat`() {

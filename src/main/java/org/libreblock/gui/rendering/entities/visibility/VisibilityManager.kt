@@ -23,6 +23,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.view.ViewDistanceChangeEvent
+import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -75,9 +76,10 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         val entity = renderer.entity
         if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, camera), scale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         if (renderer.cullingExempt) return EntityVisibilityLevels.VISIBLE
-        val box = cullingBox(renderer.cullingBox(entity.renderInfo.partial(time)), entity.physics.position)
-        if (box.visible() || renderer.attachedBox()?.visible() == true) return EntityVisibilityLevels.VISIBLE
+        val partial = entity.renderInfo.partial(time)
+        if (renderer.cullingVisible(partial, frustum) || renderer.attachedBox()?.visible() == true) return EntityVisibilityLevels.VISIBLE
         val holder = entity.attachment.leashHolder ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
+        val box = cullingBox(renderer.cullingBox(partial), entity.physics.position)
         val holderBox = holder.renderer?.let { it.cullingBox(holder.renderInfo.partial(time)) } ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
         if (holderBox.visible() || enclosing(box, holderBox).visible()) return EntityVisibilityLevels.VISIBLE
         return EntityVisibilityLevels.OUT_OF_FRUSTUM
@@ -119,12 +121,20 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
         fun sectionGate(outsideBuildHeight: Boolean, compiled: Boolean, fade: Float) = outsideBuildHeight || (compiled && fade >= ChunkFade.ENTITY_VISIBILITY)
 
         /** Statement 22.3: [box] grown by 0.5 blocks, or the 4 by 4 by 4 box around [position] when it is missing, not a number or of average edge 0. */
-        fun cullingBox(box: AABB?, position: Vec3d): AABB {
-            if (box == null || box.min.x.isNaN() || box.min.y.isNaN() || box.min.z.isNaN() || box.max.x.isNaN() || box.max.y.isNaN() || box.max.z.isNaN() || averageEdge(box) == 0.0) {
-                return AABB(position.x - FALLBACK, position.y - FALLBACK, position.z - FALLBACK, position.x + FALLBACK, position.y + FALLBACK, position.z + FALLBACK)
-            }
-            return AABB(box.min.x - GROWTH, box.min.y - GROWTH, box.min.z - GROWTH, box.max.x + GROWTH, box.max.y + GROWTH, box.max.z + GROWTH)
+        fun cullingBox(box: AABB?, position: Vec3d): AABB = if (box == null) fallback(position, ::AABB) else cullingBox(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, position, ::AABB)
+
+        /** [cullingBox] of the box from (minX, minY, minZ) to (maxX, maxY, maxZ), handed to [box] instead of allocated. */
+        inline fun <T> cullingBox(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double, position: Vec3d, box: (Double, Double, Double, Double, Double, Double) -> T): T {
+            if (invalid(minX, minY, minZ, maxX, maxY, maxZ)) return fallback(position, box)
+            return box(minX - GROWTH, minY - GROWTH, minZ - GROWTH, maxX + GROWTH, maxY + GROWTH, maxZ + GROWTH)
         }
+
+        inline fun <T> fallback(position: Vec3d, box: (Double, Double, Double, Double, Double, Double) -> T) = box(position.x - FALLBACK, position.y - FALLBACK, position.z - FALLBACK, position.x + FALLBACK, position.y + FALLBACK, position.z + FALLBACK)
+
+        fun invalid(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) = minX.isNaN() || minY.isNaN() || minZ.isNaN() || maxX.isNaN() || maxY.isNaN() || maxZ.isNaN() || ((maxX - minX) + (maxY - minY) + (maxZ - minZ)) / 3.0 == 0.0
+
+        /** Whether [cullingBox] of [box] touches [frustum]. */
+        fun visible(frustum: FrustumCulling, box: AABB?, position: Vec3d) = if (box == null) fallback(position, frustum::containsBox) else cullingBox(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, position, frustum::containsBox)
 
         /** Statement 23. */
         fun averageEdge(box: AABB) = ((box.max.x - box.min.x) + (box.max.y - box.min.y) + (box.max.z - box.min.z)) / 3.0

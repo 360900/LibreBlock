@@ -89,22 +89,23 @@ class CloudRenderer(
 
     private fun build(texture: CloudGrid.CloudTexture, key: Key): MeshBuilder {
         val builder = object : MeshBuilder(context, CloudMeshStruct, PrimitiveTypes.TRIANGLE, 4096) {}
+        val data = builder.data
         fun face(x: Int, z: Int, face: CloudGrid.Face, interior: Boolean, brightness: Float = face.brightness) {
-            val corners = if (interior) face.corners.reversedArray() else face.corners
-            for (index in intArrayOf(0, 1, 2, 2, 3, 0)) {
-                val corner = corners[index]
-                builder.data.add(x + corner[0], corner[1], z + corner[2], brightness)
+            for (index in TRIANGLES) {
+                val corner = face.corners[if (interior) 3 - index else index]
+                data.add(x + corner[0], corner[1], z + corner[2], brightness)
             }
         }
-        for ((x, z) in CloudGrid.cells(key.radius)) {
+        val offsets = CloudGrid.offsets(key.radius)
+        for (index in 0 until offsets.size / 2) {
+            val x = offsets[index * 2]
+            val z = offsets[index * 2 + 1]
             val cell = texture[key.cellX + x, key.cellZ + z] ?: continue
             if (!key.fancy) {
                 face(x, z, CloudGrid.Face.BOTTOM, false, CloudGrid.Face.TOP.brightness)
                 continue
             }
-            val (faces, interior) = CloudGrid.faces(cell, x, z, key.relation)
-            for (face in faces) face(x, z, face, false)
-            for (face in interior) face(x, z, face, true)
+            CloudGrid.faces(cell, x, z, key.relation) { face, interior -> face(x, z, face, interior) }
         }
         return builder
     }
@@ -149,6 +150,8 @@ class CloudRenderer(
     }
 
     companion object : RendererBuilder<CloudRenderer> {
+        private val TRIANGLES = intArrayOf(0, 1, 2, 2, 3, 0)
+
         override fun build(context: RenderContext) = CloudRenderer(context.requireSession(), context)
     }
 }

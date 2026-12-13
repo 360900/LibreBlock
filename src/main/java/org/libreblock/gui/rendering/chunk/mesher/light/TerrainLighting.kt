@@ -46,6 +46,8 @@ class TerrainLighting(
     private val lights = IntArray(4)
     private val corners = FloatArray(4)
     private val cornerLights = IntArray(4)
+    private val blocks = BooleanArray(4)
+    private val box = FloatArray(6)
 
     fun begin(state: BlockState, position: BlockPosition, smooth: Boolean) {
         this.state = state
@@ -102,8 +104,8 @@ class TerrainLighting(
         val bz = if (cubic) z + vector.z else z
         val sides = SIDES[direction.ordinal]
 
-        val blocks = BooleanArray(4)
-        for ((index, side) in sides.withIndex()) {
+        for (index in sides.indices) {
+            val side = sides[index]
             val nx = bx + side.vector.x
             val ny = by + side.vector.y
             val nz = bz + side.vector.z
@@ -150,7 +152,6 @@ class TerrainLighting(
             }
             return
         }
-        val box = FloatArray(6)
         for (axis in 0 until 3) {
             box[axis * 2 + 0] = minOf(positions[axis], positions[3 + axis], positions[6 + axis], positions[9 + axis])
             box[axis * 2 + 1] = maxOf(positions[axis], positions[3 + axis], positions[6 + axis], positions[9 + axis])

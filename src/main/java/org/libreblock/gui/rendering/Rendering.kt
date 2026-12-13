@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.RenderLoader.attachPlay
 import org.libreblock.gui.rendering.RenderLoader.loadBase
 import org.libreblock.gui.rendering.RenderLoader.unloadPlay
 import org.libreblock.gui.rendering.RenderUtil.unload
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
@@ -212,6 +213,7 @@ class Rendering(
                 throw error
             }
             playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+            ignoreAll { BlockEntityRenderSystem.of(context).load() }
         }
         check(attached) { "The render loop is not running" }
     }

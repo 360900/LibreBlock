@@ -21,13 +21,17 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.error.MemoryLeakException
 import org.lwjgl.opengl.GL15.*
+import java.lang.ref.Cleaner
 
 abstract class OpenGlGpuBuffer(
     protected var system: OpenGlRenderSystem,
 ) : GpuBuffer {
-    private val creation: Exception? = if (RenderingOptions.debugGpuMemoryLeaks) Exception() else null
+    private val leak = if (RenderingOptions.debugGpuMemoryLeaks) LeakCheck(system, Exception()).also { CLEANER.register(this, it) } else null
     final override var state: GpuBufferStates = GpuBufferStates.PREPARING
-        private set
+        private set(value) {
+            field = value
+            leak?.initialized = value == GpuBufferStates.INITIALIZED
+        }
 
     protected var id: Int = -1
         private set
@@ -93,9 +97,15 @@ abstract class OpenGlGpuBuffer(
         this.state = GpuBufferStates.UNLOADED
     }
 
-    protected fun finalize() {
-        if (state == GpuBufferStates.INITIALIZED && system.active) {
-            MemoryLeakException("Buffer has not been unloaded!", cause = this.creation).printStackTrace()
+    private class LeakCheck(val system: OpenGlRenderSystem, val creation: Exception) : Runnable {
+        @Volatile var initialized = false
+
+        override fun run() {
+            if (initialized && system.active) MemoryLeakException("Buffer has not been unloaded!", cause = creation).printStackTrace()
         }
+    }
+
+    private companion object {
+        val CLEANER: Cleaner by lazy { Cleaner.create() }
     }
 }

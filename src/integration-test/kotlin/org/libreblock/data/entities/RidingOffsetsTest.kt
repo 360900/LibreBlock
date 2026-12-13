@@ -232,6 +232,22 @@ class RidingOffsetsTest {
         assertPoint(ghast.vehicleAttachment(ghast), 0.0, -0.11875, 0.0, 1.0E-6)
     }
 
+    fun `dimensions follow scale and age changes`() {
+        val pig = session().spawn<LivingEntity>("pig")
+        val width = pig.type.width
+        val height = pig.type.height
+        assertEquals(pig.dimensions.x, width)
+        assertEquals(pig.dimensions.y, height)
+        pig.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 2.0
+        assertEquals(pig.dimensions.x, width * 2.0f)
+        assertEquals(pig.dimensions.y, height * 2.0f)
+        pig.baby()
+        val baby = pig.type.babySize
+        assertEquals(pig.dimensions.x, (baby?.width ?: (width * 0.5f)) * 2.0f)
+        pig.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 1.0
+        assertEquals(pig.dimensions.y, baby?.height ?: (height * 0.5f))
+    }
+
     fun `scale multiplies the attachment points and the rearing offset`() {
         val session = session()
         val horse = session.spawn<AbstractHorse>("horse")

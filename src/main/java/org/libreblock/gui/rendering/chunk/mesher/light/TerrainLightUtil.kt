@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk.mesher.light
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import java.util.concurrent.ConcurrentHashMap
 
 object TerrainLightUtil {
     const val FULL_SHADE = 0.2f
@@ -31,6 +32,7 @@ object TerrainLightUtil {
     ).mapTo(HashSet()) { minecraft(it) }
     private val FULL_SHADE_BLOCKS = setOf(minecraft("mud"), minecraft("soul_sand"))
     private val SNOW = minecraft("snow")
+    private val SNOW_SHADES = ConcurrentHashMap<BlockState, Float>()
     private val MAGMA = minecraft("magma_block")
     private val SENSORS = setOf(minecraft("sculk_sensor"), minecraft("calibrated_sculk_sensor"))
 
@@ -65,7 +67,7 @@ object TerrainLightUtil {
         val block = state?.block?.identifier ?: return NO_SHADE
         if (block in NO_SHADE_BLOCKS) return NO_SHADE
         if (block in FULL_SHADE_BLOCKS) return FULL_SHADE
-        if (block == SNOW) return if (property(state, "layers") == "8") FULL_SHADE else NO_SHADE
+        if (block == SNOW) return SNOW_SHADES.getOrPut(state) { if (property(state, "layers") == "8") FULL_SHADE else NO_SHADE }
         return if (isFullCollision(state)) FULL_SHADE else NO_SHADE
     }
 

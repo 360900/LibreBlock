@@ -102,8 +102,11 @@ class TimelineTrack<T : Any>(
 class Timeline(val identifier: ResourceLocation, val period: Int?, val tracks: List<TimelineTrack<*>>) {
 
     fun modifier(attribute: EnvironmentAttribute<*>, time: Long): AttributeModifier? {
-        val track = tracks.firstOrNull { it.attribute == attribute } ?: return null
-        return track.modifierAt(time, period)
+        for (index in tracks.indices) {
+            val track = tracks[index]
+            if (track.attribute == attribute) return track.modifierAt(time, period)
+        }
+        return null
     }
 
     private fun <T : Any> TimelineTrack<T>.modifierAt(time: Long, period: Int?) = modifier(sample(time, period))

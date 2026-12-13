@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.system.opengl.buffer.vertex
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.DebugOptions.EMPTY_BUFFERS
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -26,9 +25,11 @@ import java.nio.IntBuffer
 
 class OpenGlIndexBuffer(
     system: OpenGlRenderSystem,
-    val data: IntBuffer,
+    data: IntBuffer,
     val free: Boolean,
 ) : OpenGlGpuBuffer(system) {
+    private var _data: IntBuffer? = data
+    val data: IntBuffer get() = _data!!
     override val glType get() = GL_ELEMENT_ARRAY_BUFFER
 
 
@@ -38,8 +39,9 @@ class OpenGlIndexBuffer(
     }
 
     override fun unsafeDrop() {
-        if (free && data.isDirect) memFree(this.data)
-        this::data.forceSet(null)
+        val data = data
+        if (free && data.isDirect) memFree(data)
+        _data = null
     }
 
     private fun nglBufferData(target: Int, buffer: IntBuffer, length: Int, usage: Int) {

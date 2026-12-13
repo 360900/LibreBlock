@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.system.opengl.buffer
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.DebugOptions.EMPTY_BUFFERS
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -25,9 +24,11 @@ import java.nio.FloatBuffer
 
 class FloatOpenGlBuffer(
     system: OpenGlRenderSystem,
-    val data: FloatBuffer,
+    data: FloatBuffer,
     val free: Boolean,
 ) : OpenGlGpuBuffer(system) {
+    private var _data: FloatBuffer? = data
+    val data: FloatBuffer get() = _data!!
 
     override val glType get() = GL_ARRAY_BUFFER
 
@@ -38,8 +39,9 @@ class FloatOpenGlBuffer(
     }
 
     override fun unsafeDrop() {
-        if (free && data.isDirect) memFree(this.data)
-        this::data.forceSet(null)
+        val data = data
+        if (free && data.isDirect) memFree(data)
+        _data = null
     }
 
 

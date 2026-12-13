@@ -51,7 +51,8 @@ class AmbientEmit(
     val cx get() = x + 0.5
     val cy get() = y + 0.5
     val cz get() = z + 0.5
-    val properties by lazy { state?.shapeProperties() ?: emptyMap() }
+    private var _properties: Map<String, Any>? = null
+    val properties: Map<String, Any> get() = _properties ?: (state?.shapeProperties() ?: emptyMap()).also { _properties = it }
 
     fun neighbour(dx: Int, dy: Int, dz: Int) = state(session, BlockPosition(position.x + dx, position.y + dy, position.z + dz))
     fun neighbour(direction: Directions) = state(session, position + direction)

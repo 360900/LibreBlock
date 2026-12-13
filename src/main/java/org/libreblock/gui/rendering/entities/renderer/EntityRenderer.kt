@@ -17,6 +17,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.math.interpolation.DoubleInterpolation.interpolateLinear
 import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -24,6 +25,7 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
@@ -172,6 +174,18 @@ abstract class EntityRenderer<E : Entity>(
 
     /** The renderer's culling box at [partial] before the 0.5 block growth (rendering/entity-models): the interpolated bounding box. */
     open fun cullingBox(partial: Float): AABB? = entity.defaultAABB?.plus(interpolatedPosition(partial))
+
+    /** Whether the grown [cullingBox] at [partial] touches [frustum] (VisibilityManager statement 22.3), without allocating the interpolated bounding box. */
+    open fun cullingVisible(partial: Float, frustum: FrustumCulling): Boolean {
+        val box = entity.defaultAABB ?: return VisibilityManager.visible(frustum, null, entity.physics.position)
+        val delta = partial.toDouble()
+        val old = entity.physics.oldPosition
+        val position = entity.physics.position
+        val x = interpolateLinear(delta, old.x, position.x)
+        val y = interpolateLinear(delta, old.y, position.y)
+        val z = interpolateLinear(delta, old.z, position.z)
+        return VisibilityManager.cullingBox(box.min.x + x, box.min.y + y, box.min.z + z, box.max.x + x, box.max.y + y, box.max.z + z, position, frustum::containsBox)
+    }
 
     /** A box that keeps the renderer drawn while it is visible even when the culling box is not, such as a guardian's beam (rendering/entity-models behavior 105). */
     open fun attachedBox(): AABB? = null
