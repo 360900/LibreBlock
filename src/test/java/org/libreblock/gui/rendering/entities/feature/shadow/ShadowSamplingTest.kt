@@ -20,18 +20,17 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.gui.rendering.textures.atlas.TextureSectionMeta
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** rendering/entity-light-shadows B11: the shadow shader samples the shadow texture's own array, layer and sampler */
 class ShadowSamplingTest {
-    private val sampler = TextureSampler.of(TextureMetadataParser.parseTextureOnly(File("pack/assets/minecraft/textures/misc/shadow.png.mcmeta").readBytes()))
+    private val sampler = TextureSampler.of(TextureMetadataParser.parseTextureOnly("""{"texture":{"blur":false,"clamp":true}}""".toByteArray()))
 
     private fun id(array: Int, layer: Int, sampler: TextureSampler = this.sampler) = OpenGlTextureData(array, layer, Vec2f(0.5f, 0.5f), sampler.flags).shaderTextureId
 
     @Test
-    fun `pack metadata gives nearest filtering and clamp to edge`() {
+    fun `shadow metadata gives nearest filtering and clamp to edge`() {
         assertEquals(TextureSampler(linear = false, addressing = TextureSampler.Addressing.CLAMP), sampler)
     }
 

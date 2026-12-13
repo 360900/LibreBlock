@@ -105,6 +105,20 @@ class GeneratePackTest(unittest.TestCase):
         self.assertFalse([name for name in fidelity if name.startswith(("texts/", "textures/gui/title/")) or "mojang" in name])
         self.assertFalse([name for name in own if name.startswith("textures/gui/title/") and not name.endswith("panorama_overlay.png")])
 
+    def test_vanilla_overlap_stays_out(self):
+        overlap = pack.read_list(pack.VANILLA_OVERLAP)
+        self.assertEqual(len(overlap), 196)
+        own = set(pack.own_files())
+        self.assertFalse(overlap & own)
+        self.assertFalse({f"{name}.mcmeta" for name in overlap} & own)
+        self.assertFalse(overlap & pack.read_list(pack.FIDELITY))
+        name = "textures/painting/kebab.png"
+        self.assertIn(name, overlap)
+        entries = {f"assets/minecraft/{name}": b"pp", f"assets/minecraft/{name}.mcmeta": b"{}", "assets/minecraft/textures/painting/other.png": b"pp"}
+        with archive(entries) as pp, archive(entries) as fid:
+            merged = pack.merge({}, pp, fid, set(), {name}, {name: b"derived"})
+        self.assertEqual(set(merged), {"textures/painting/other.png"})
+
     def test_rejects_missing_fidelity_file(self):
         with archive({}) as pp, archive({}) as fid:
             with self.assertRaises(ValueError):

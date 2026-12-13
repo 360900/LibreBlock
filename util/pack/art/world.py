@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw LibreBlock's own world textures.
 
-Armor trims use the grayscale key ramp in textures/palettes/trim_base.png;
+Armor trims use our own warm key ramp in textures/palettes/libreblock_trim_key.png;
 the game swaps each key color for the matching step of a material palette.
 Everything is generated from the pixel data below, so run this again after
 editing a motif.
@@ -16,9 +16,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 TEXTURES = ROOT / "pack" / "assets" / "minecraft" / "textures"
 
 # Light to dark; indexes 0..7 are what the trim motifs below refer to.
-TRIM_BASE = (
-    (224, 224, 224), (192, 192, 192), (160, 160, 160), (128, 128, 128),
-    (96, 96, 96), (64, 64, 64), (32, 32, 32), (0, 0, 0),
+TRIM_KEY = (
+    (232, 226, 214), (204, 196, 184), (176, 168, 158), (146, 140, 132),
+    (116, 110, 104), (86, 81, 77), (56, 52, 50), (28, 26, 25),
 )
 
 # (light, mid, dark) sampled from the material blocks and ingots in Pixel
@@ -579,17 +579,17 @@ def trim_mask(pattern, legs=False):
 
 
 def make_trims():
-    colors = TRIM_BASE
+    colors = TRIM_KEY
     for leg_layer in (False, True):
         folder = "humanoid_leggings" if leg_layer else "humanoid"
         for pattern in PATTERNS:
             name = f"trims/entity/{folder}/{pattern}.png"
             save(name, mask_to_image(trim_mask(pattern, leg_layer), colors))
-            save_mcmeta(name + ".mcmeta", {"palette": {"base_palette": "minecraft:trim_base"}})
+            save_mcmeta(name + ".mcmeta", {"palette": {"base_palette": "minecraft:libreblock_trim_key"}})
 
 
 def make_palettes():
-    save("palettes/trim_base.png", mask_to_image([[0, 1, 2, 3, 4, 5, 6, 7]], TRIM_BASE))
+    save("palettes/libreblock_trim_key.png", mask_to_image([[0, 1, 2, 3, 4, 5, 6, 7]], TRIM_KEY))
     for name, stops in MATERIALS.items():
         colors = ramp(stops)
         save(f"palettes/trim/{name}.png", mask_to_image([[0, 1, 2, 3, 4, 5, 6, 7]], colors))

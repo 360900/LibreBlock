@@ -1,0 +1,117 @@
+#  LibreBlock
+#  Copyright (C) 2020-2026 Moritz Zwerger
+#
+#  This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+#
+#  This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+#  This software is not affiliated with Mojang AB, the original developer of Minecraft.
+#
+"""Run with: python3 util/pack/test_check_vanilla.py"""
+import contextlib
+import io
+import pathlib
+import shutil
+import tempfile
+import unittest
+import zipfile
+
+from PIL import Image
+
+import check_vanilla as check
+
+PATH = "assets/minecraft/textures/block/a.png"
+
+
+def png(size, pixel, mode="RGBA"):
+    image = Image.new(mode, size, (0, 0, 0, 0))
+    for y in range(size[1]):
+        for x in range(size[0]):
+            color = pixel(x, y)
+            if color is not None:
+                image.putpixel((x, y), color)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def pattern(x, y):
+    return (x * 30 % 256, y * 50 % 256, (x + y) * 20 % 256, 255)
+
+
+def other(x, y):
+    return (255 - x, 7, 200 - y, 255)
+
+
+def mixed(share):
+    return lambda x, y: pattern(x, y) if y * 8 + x < share * 64 else other(x, y)
+
+
+class CheckVanillaTest(unittest.TestCase):
+    def test_identical_bytes_anywhere(self):
+        data = png((4, 4), pattern)
+        identical, pixels = check.check({"assets/minecraft/textures/item/b.png": data}, {PATH: data, "pack.mcmeta": b"{}"})
+        self.assertEqual(identical, [(PATH, "assets/minecraft/textures/item/b.png")])
+        self.assertEqual(pixels, [])
+
+    def test_scaled_copy_is_found(self):
+        game = png((8, 8), pattern)
+        scaled = png((16, 16), lambda x, y: pattern(x // 2, y // 2))
+        _, pixels = check.check({PATH: game}, {PATH: scaled})
+        self.assertEqual(pixels, [(PATH, 1.0)])
+
+    def test_threshold(self):
+        game = {PATH: png((8, 8), pattern)}
+        self.assertEqual(check.check(game, {PATH: png((8, 8), mixed(0.25))})[1], [(PATH, 0.25)])
+        self.assertEqual(check.check(game, {PATH: png((8, 8), mixed(0.1))})[1], [])
+        self.assertEqual(check.check(game, {PATH: png((8, 8), mixed(0.1))}, threshold=0.05)[1], [(PATH, 0.109375)])
+
+    def test_only_visible_pixels_count(self):
+        game = png((8, 8), lambda x, y: pattern(x, y) if x < 2 else None)
+        pack = png((8, 8), lambda x, y: pattern(x, y) if x < 2 else (0, 0, 0, 0) if x < 4 else other(x, y))
+        self.assertAlmostEqual(check.overlap(pack, game), 16 / 48)
+        hidden = png((8, 8), lambda x, y: None if x < 2 else other(x, y))
+        self.assertEqual(check.overlap(hidden, game), 0.0)
+
+    def test_tolerance(self):
+        game = png((8, 8), pattern)
+        shifted = png((8, 8), lambda x, y: tuple(min(255, value + 2) for value in pattern(x, y)[:3]) + (255,))
+        self.assertEqual(check.overlap(shifted, game), 0.0)
+        self.assertEqual(check.overlap(shifted, game, tolerance=2), 1.0)
+
+    def test_animation_strip_against_single_frame(self):
+        game = png((4, 4), pattern)
+        strip = png((4, 12), lambda x, y: pattern(x, y) if y < 4 else other(x, y))
+        self.assertEqual(check.overlap(strip, game), 1.0)
+
+    def test_different_paths_and_other_files_are_not_compared(self):
+        game = {PATH: png((8, 8), pattern)}
+        pack = {"assets/minecraft/textures/block/c.png": png((8, 8), lambda x, y: (*pattern(x, y)[:3], 254)), "assets/minecraft/a.txt": b"text"}
+        self.assertEqual(check.check(game, pack), ([], []))
+
+    def test_main(self):
+        root = pathlib.Path(tempfile.mkdtemp())
+        try:
+            jar, pack = root / "client.jar", root / "pack.zip"
+            with zipfile.ZipFile(jar, "w") as zipped:
+                zipped.writestr(PATH, png((8, 8), pattern))
+                zipped.writestr("net/Game.class", b"class")
+            with zipfile.ZipFile(pack, "w") as zipped:
+                zipped.writestr(PATH, png((8, 8), mixed(0.5)))
+                zipped.writestr("assets/minecraft/class.bin", b"class")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(check.main([str(jar), str(pack)]), 1)
+            self.assertEqual(output.getvalue(), f"pixels {PATH} 0.500\n")
+            with zipfile.ZipFile(pack, "w") as zipped:
+                zipped.writestr(PATH, png((8, 8), other))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(check.main([str(jar), str(pack)]), 0)
+        finally:
+            shutil.rmtree(root)
+
+
+if __name__ == "__main__":
+    unittest.main()

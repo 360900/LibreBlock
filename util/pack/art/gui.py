@@ -347,15 +347,6 @@ def light(level):
     return im
 
 
-def dither():
-    im = new(4, 4)
-    for y in range(4):
-        for x in range(4):
-            v = BAYER[y][x] * 17
-            px(im, x, y, (v, v, v, 255))
-    return im
-
-
 def vignette(strong=False):
     im = new(256, 256)
     for y in range(256):
@@ -733,7 +724,6 @@ def main():
     save(nausea(), "misc/nausea.png")
     for name in ("vignette", "credits_vignette", "nausea"):
         metadata(f"misc/{name}.png.mcmeta", {"texture": {"blur": True}})
-    save(dither(), "effect/dither.png")
 
 
 if __name__ == "__main__":

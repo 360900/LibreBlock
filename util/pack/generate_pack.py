@@ -23,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 OWN = ROOT / "pack" / "assets" / "minecraft"
 EXCLUDE = pathlib.Path(__file__).resolve().parent / "exclude.txt"
 FIDELITY = pathlib.Path(__file__).resolve().parent / "fidelity.txt"
+VANILLA_OVERLAP = pathlib.Path(__file__).resolve().parent / "vanilla_overlap.txt"
 LICENSES = ROOT / "util" / "sounds" / "licenses"
 LOGO = ROOT / "doc" / "img" / "LibreBlock_logo.png"
 PACK_FORMAT_FILE = ROOT / "src" / "main" / "java" / "org" / "libreblock" / "assets" / "minecraft" / "MinecraftPackFormat.kt"
@@ -165,18 +166,25 @@ def junk(name):
     return name.rsplit("/", 1)[-1] in JUNK_NAMES or name.endswith(JUNK_SUFFIXES)
 
 
-def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None):
+def overlaps(name, overlap):
+    return name in overlap or name.endswith(".mcmeta") and name[:-len(".mcmeta")] in overlap
+
+
+def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None, overlap=None):
+    overlap = read_list(VANILLA_OVERLAP) if overlap is None else overlap
     merged = {name: (data, "own") for name, data in own.items()}
     for name, data in sorted((derived or {}).items()):
-        if name not in merged:
+        if name not in merged and not overlaps(name, overlap):
             merged[name] = (data, "derived")
     for name, data in sorted(zip_files(pixel_perfection).items()):
-        if name not in excludes and name not in merged and not junk(name):
+        if name not in excludes and name not in merged and not junk(name) and not overlaps(name, overlap):
             merged[name] = (data, "pp")
     files = zip_files(fidelity)
     for name in fidelity_paths:
         if name not in files:
             raise ValueError(f"fidelity file missing: {name}")
+        if overlaps(name, overlap):
+            continue
         if name not in merged or merged[name][1] not in ("own", "derived"):
             merged[name] = (files[name], "fidelity")
     if "texts/end.txt" in merged:

@@ -53,15 +53,17 @@ To publish, create the GitHub release `sounds-1` and upload the zip as `libreblo
 
 Builds the default resource pack from our own files in `pack/assets/minecraft`, Pixel Perfection Legacy and the Pixel Perfection Fidelity files listed in `util/pack/fidelity.txt`: `python3 util/pack/generate_pack.py [<pixel perfection> <fidelity>] [--output <zip>]`.
 
-Without paths it downloads and verifies the pinned zips into `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Existing zips can be passed instead. Our files override both packs; Fidelity replaces Pixel Perfection only for the listed paths. `util/pack/exclude.txt` lists the Pixel Perfection paths to drop, among them everything showing the game's or the studio's name, logo or text (title logos, panorama, splashes, credits); `Thumbs.db`, `desktop.ini`, `.lnk` and `.xcf` files are dropped too. The zip contains the merged `assets/minecraft` tree, `pack.mcmeta` for the current pack format, `pack.png`, `CREDITS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/pack/libreblock-pack-1.zip`; the command prints its size and sha256.
+Without paths it downloads and verifies the pinned zips into `$XDG_CACHE_HOME/libreblock/pack` (default `~/.cache/libreblock/pack`). Existing zips can be passed instead. Our files override both packs; Fidelity replaces Pixel Perfection only for the listed paths. `util/pack/exclude.txt` lists the Pixel Perfection paths to drop, among them everything showing the game's or the studio's name, logo or text (title logos, panorama, splashes, credits); `util/pack/vanilla_overlap.txt` lists the paths whose images copy or closely follow the game's own textures; they are dropped from Pixel Perfection, Fidelity and the derived textures together with their `.mcmeta`, so the client takes them from the game's assets until we draw our own (then remove the path from the list). `Thumbs.db`, `desktop.ini`, `.lnk` and `.xcf` files are dropped too. The zip contains the merged `assets/minecraft` tree, `pack.mcmeta` for the current pack format, `pack.png`, `CREDITS.md` and the license texts; it is deterministic, with sorted entries and fixed timestamps and permissions. The default output is `build/pack/libreblock-pack-1.zip`; the command prints its size and sha256.
 
 Test with `python3 util/pack/test_generate.py`.
+
+Before each release, `python3 util/pack/check_vanilla.py <client.jar> <pack.zip> [--threshold 0.2] [--tolerance 0]` lists the pack files whose bytes equal any file in the game's jar and the PNGs at the same path whose visible pixels are at least 20 percent identical to the game's after scaling to the same size; it exits with 1 if it finds any. Test with `python3 util/pack/test_check_vanilla.py`.
 
 To publish, create the GitHub release `pack-1` and upload the zip as `libreblock-pack-1.zip`, then update `URL`, `SIZE` and `SHA512` in `src/main/java/org/libreblock/assets/resource/DefaultResourcePack.kt`.
 
 ## World Art
 
-Redraws the armor trims, trim palettes, piglin banner and shield, the `mojang` banner pattern (a star on the banner, shield and pattern item), conduit wind, end crystal beam, end flash and chiseled soulshale in `pack/assets/minecraft/textures`: `python3 util/pack/art/world.py`.
+Redraws the armor trims with their own key palette (`palettes/libreblock_trim_key.png`), the trim palettes, piglin banner and shield, the `mojang` banner pattern (a star on the banner, shield and pattern item), conduit wind, end crystal beam, end flash and chiseled soulshale in `pack/assets/minecraft/textures`: `python3 util/pack/art/world.py`.
 
 ## Missing Language Keys
 
