@@ -93,6 +93,8 @@ Answers to questions asked during the session:
 - Translation layer Q5, Q7 and BSL, 2026-12-12 (asked: game class list numbers in specs; SDL; how to get BSL Reimagined, which is likely all-rights-reserved): Q5 "Numbers only (Recommended)"; Q7 "Decide SDL separately"; BSL: "Then we'll find a GPL-compatible alternative to that. Btw, why would we ask users to accept Fabric's licence? If it has a non-free licence, we'll not use fabric."
 - Shader default and order of work, 2026-12-12 (suggested Noble or Sundial Lite; asked whether to start M0 of the translation layer): "why not MakeUp - Ultra Fast | Shaders" and "Don't start M0 yet. First, we'll finish Vanilla parity. I'll test it end-to-end and give you feedback continuously."
 - MakeUp's two files of unclear origin (FXAA, ambient occlusion), 2026-12-12: "write LibreBlock's own FXAA and ambient-occlusion code after parity is done"
+- Who owns what, 2026-12-13 (asked whether to publish the default texture pack): "texture pack is your work, audio and music is mine."
+- Translations, 2026-12-13 (asked: (a) LibreBlock's own translations or (b) replacing brand names in downloaded translations): "a"
 - Cloud agents, 2026-12-12 (asked whether they help or slow things down): "when they are done, don't give them new jobs."
 - red, 2026-12-12 21:33: "don't give red any more jobs until I tell you to come back there. don't interrupt any work"
 - red, 2026-12-12 23:15: "red is available"
