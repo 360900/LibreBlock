@@ -11,6 +11,7 @@
 #
 """Run with: python3 util/pack/test_generate.py"""
 import io
+import json
 import pathlib
 import shutil
 import tempfile
@@ -137,6 +138,31 @@ class GeneratePackTest(unittest.TestCase):
             **{f"textures/painting/{name}.png": (b"classic", "pp")
                for name in pack.CLASSIC_PAINTINGS if name != "aztec"},
         })
+
+    def test_legacy_models_keep_valid_variants_and_map_tints(self):
+        logs = {"axis=y": [{"model": "block/log"}, {"model": "block/alternate"}]}
+        fallback = {"model": "minecraft:item/filled_map", "tints": [{"type": "minecraft:dye", "default": 4603950}]}
+        case = {"when": "dnt:chart", "model": {"model": "dnt:item/chart"}}
+        with archive({
+            "assets/minecraft/blockstates/oak_log.json": json.dumps({"variants": {**logs, "axis=none": {}}}),
+            "assets/minecraft/items/filled_map.json": json.dumps({"model": {"cases": [case], "fallback": fallback}}),
+        }) as pp, archive({}) as fid:
+            merged = pack.merge({}, pp, fid, set(), set())
+        self.assertEqual(json.loads(merged["blockstates/oak_log.json"][0]), {"variants": logs})
+        self.assertEqual(json.loads(merged["items/filled_map.json"][0]), {"model": fallback})
+        self.assertEqual(merged["items/filled_map.json"][1], "derived")
+
+    def test_legacy_models_preserve_other_select_cases_and_fidelity_overrides(self):
+        path = "items/trial_key.json"
+        keep = {"when": "hide", "model": {"type": "minecraft:empty"}}
+        drop = {"when": "dnt:key", "model": {"model": "dnt:item/key"}}
+        model = {"cases": [drop, keep], "fallback": {"model": "minecraft:item/trial_key"}}
+        with archive({pack.PREFIX + path: json.dumps({"model": model})}) as pp, \
+                archive({pack.PREFIX + path: b"fidelity"}) as fid:
+            merged = pack.merge({}, pp, fid, set(), set())
+            override = pack.merge({}, pp, fid, set(), {path})
+        self.assertEqual(json.loads(merged[path][0]), {"model": {**model, "cases": [keep]}})
+        self.assertEqual(override[path], (b"fidelity", "fidelity"))
 
     def files(self):
         return {

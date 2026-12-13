@@ -55,7 +55,7 @@ SOURCES = {
         "license": "GPL-3.0",
     },
     "derived": {
-        "title": "LibreBlock derived textures",
+        "title": "LibreBlock derived assets",
         "author": "LibreBlock contributors, derived from Pixel Perfection Legacy/Fidelity",
         "url": "https://github.com/360900/LibreBlock",
         "license": "CC BY-SA 4.0",
@@ -173,6 +173,22 @@ def overlaps(name, overlap):
     return name in overlap or name.endswith(".mcmeta") and name[:-len(".mcmeta")] in overlap
 
 
+def legacy_asset(name, data):
+    if name.startswith("blockstates/") and name.endswith(("_log.json", "_stem.json")) and b'"axis=none"' in data:
+        state = json.loads(data)
+        del state["variants"]["axis=none"]
+        return derive.json_bytes(state), "derived"
+    if name.startswith("items/") and name.endswith(".json") and b'"dnt:item/' in data:
+        item = json.loads(data)
+        model = item["model"]
+        # The pack excludes the DNT namespace.
+        model["cases"] = [case for case in model["cases"] if not case["model"].get("model", "").startswith("dnt:")]
+        if not model["cases"]:
+            item["model"] = model["fallback"]
+        return derive.json_bytes(item), "derived"
+    return data, "pp"
+
+
 def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=None, overlap=None):
     overlap = read_list(VANILLA_OVERLAP) if overlap is None else overlap
     merged = {name: (data, "own") for name, data in own.items()}
@@ -180,15 +196,15 @@ def merge(own, pixel_perfection, fidelity, excludes, fidelity_paths, derived=Non
         if name not in merged and not overlaps(name, overlap):
             merged[name] = (data, "derived")
     for name, data in sorted(zip_files(pixel_perfection).items()):
-        if name not in excludes and name not in merged and not junk(name) and not overlaps(name, overlap):
-            merged[name] = (data, "pp")
+        if name in excludes or name in merged or name in fidelity_paths:
+            continue
+        if not junk(name) and not overlaps(name, overlap):
+            merged[name] = legacy_asset(name, data)
     files = zip_files(fidelity)
     for name in fidelity_paths:
         if name not in files:
             raise ValueError(f"fidelity file missing: {name}")
-        if overlaps(name, overlap):
-            continue
-        if name not in merged or merged[name][1] not in ("own", "derived"):
+        if name not in merged and not overlaps(name, overlap):
             merged[name] = (files[name], "fidelity")
     if "texts/end.txt" in merged:
         merged["texts/end.txt"] = (merged["texts/end.txt"][0], "end")
