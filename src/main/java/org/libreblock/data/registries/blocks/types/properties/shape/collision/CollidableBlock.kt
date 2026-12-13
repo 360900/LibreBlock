@@ -14,11 +14,13 @@
 package org.libreblock.data.registries.blocks.types.properties.shape.collision
 
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
@@ -32,5 +34,9 @@ interface CollidableBlock {
     fun getCollisionShape(state: BlockState): Shape? = collisionShape ?: state.collisionShape
     fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState): Shape? =
         (this as? Block)?.let { BlockShapes[it.identifier]?.collision(state.shapeProperties(), position, ShapeContext.of(context)) } ?: getCollisionShape(state)
-    fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState, entity: BlockEntity) = getCollisionShape(session, context, position, state)
+    /** A moving piston's collision comes from its block entity (block/shapes R5). */
+    fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState, entity: BlockEntity): Shape? {
+        if (entity is PistonBlockEntity && this is Block) return BlockShapes[identifier]?.collision(state.shapeProperties(), position, BlockSurvival.context(entity))
+        return getCollisionShape(session, context, position, state)
+    }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.block
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
@@ -32,6 +33,8 @@ import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.data.entities.block.trial.TrialSpawnerBlockEntity
 import org.libreblock.data.entities.block.vault.VaultBlockEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
@@ -45,6 +48,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.test.IT
+import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.util.math.SineTable
@@ -345,6 +349,58 @@ class BlockEntitySpecTest {
         repeat(5) { entity.tick() }
         repeat(1) { entity.tick() }
         assertNull(session.world.getBlockEntityOrNull(position))
+    }
+
+    private fun pushed(moved: BlockState, facing: Directions, at: Vec3d, extending: Boolean = true, source: Boolean = false, ground: Boolean = false, ticks: Int = 1): LocalPlayerEntity {
+        val session = createSession(1, light = false)
+        val player = createPlayer(session)
+        player.forceTeleport(at)
+        player.physics.onGround = ground
+        val entity = PistonBlockEntity(session, BlockPosition(3, 64, 3), state("moving_piston"))
+        entity.setMovement(moved, facing, extending, source, 0.0f)
+        repeat(ticks) {
+            entity.tick()
+            session.world.updateTime(session.world.time.age + 1)
+        }
+        return player
+    }
+
+    fun `10 piston push distances`() {
+        val player = pushed(state("stone"), Directions.EAST, Vec3d(3.5, 64.0, 3.5), ticks = 2)
+        assertEquals(player.physics.aabb!!.min.x, 4.01, 1.0E-9)
+        assertEquals(pushed(state("stone"), Directions.EAST, Vec3d(3.5, 64.0, 3.5)).physics.aabb!!.min.x, 3.51, 1.0E-9)
+    }
+
+    fun `10 piston head pushes with its collision shape`() {
+        val head = state("piston_head").withProperties(BlockProperties.FACING to Directions.EAST)
+        assertEquals(pushed(head, Directions.EAST, Vec3d(3.5, 64.0, 3.5), source = true).physics.aabb!!.min.x, 3.51, 1.0E-9)
+    }
+
+    fun `10 slime sets the simulated entity's velocity along the movement`() {
+        val player = pushed(state("slime_block"), Directions.UP, Vec3d(3.5, 64.2, 3.5))
+        assertEquals(player.physics.velocity.y, 1.0)
+        assertEquals(player.physics.position.y, 64.51, 1.0E-9)
+        assertEquals(pushed(state("stone"), Directions.UP, Vec3d(3.5, 64.2, 3.5)).physics.velocity.y, 0.0)
+    }
+
+    fun `10 honey drags an entity resting on it`() {
+        val player = pushed(state("honey_block"), Directions.EAST, Vec3d(2.5, 64.9375, 3.5), ground = true)
+        assertEquals(player.physics.position.x, 3.0, 1.0E-9)
+        assertEquals(pushed(state("honey_block"), Directions.EAST, Vec3d(2.5, 64.9375, 3.5)).physics.position.x, 2.5, 1.0E-9)
+    }
+
+    fun `moving piston collides through its block entity`() {
+        val session = createSession(1, light = false)
+        val player = createPlayer(session)
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("moving_piston"))
+        val entity = PistonBlockEntity(session, position, state("moving_piston"))
+        session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = entity
+        entity.setMovement(state("stone"), Directions.EAST, extending = true, source = false, progress = 0.5f)
+        player.forceTeleport(Vec3d(3.5, 66.0, 3.5))
+        assertEquals(player.physics.collide(Vec3d(0.0, -3.0, 0.0)).y, -1.0, 1.0E-9)
+        player.forceTeleport(Vec3d(4.5, 66.0, 3.5))
+        assertEquals(player.physics.collide(Vec3d(0.0, -3.0, 0.0)).y, -3.0, 1.0E-9)
     }
 
     fun `12 sine table`() {

@@ -14,20 +14,30 @@
 package org.libreblock.data.entities.block.redstone.piston
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockActionEntity
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.PistonTypes
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.registries.shapes.aabb.AABBList
+import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.abs
 
 open class PistonBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     var movedState: BlockState? = null
@@ -102,86 +112,118 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         section.entities[position.inSectionPosition] = null
     }
 
+    /** Push of block/entities, Piston: every box of the pushing shape at the old offset sweeps its movement area. */
     private fun push(delta: Float) {
         val moved = movedState ?: return
-        if (BlockStateFlags.FULL_COLLISION !in moved.flags) return
         val direction = movement
-        val old = offset
-        val min = Vec3d(position.x + old.x, position.y + old.y, position.z + old.z)
-        val max = Vec3d(min.x + 1.0, min.y + 1.0, min.z + 1.0)
-        val areaMin: Vec3d
-        val areaMax: Vec3d
-        when (direction) {
-            Directions.EAST -> {
-                areaMin = Vec3d(max.x, min.y, min.z); areaMax = Vec3d(max.x + delta, max.y, max.z)
-            }
-
-            Directions.WEST -> {
-                areaMin = Vec3d(min.x - delta, min.y, min.z); areaMax = Vec3d(min.x, max.y, max.z)
-            }
-
-            Directions.UP -> {
-                areaMin = Vec3d(min.x, max.y, min.z); areaMax = Vec3d(max.x, max.y + delta, max.z)
-            }
-
-            Directions.DOWN -> {
-                areaMin = Vec3d(min.x, min.y - delta, min.z); areaMax = Vec3d(max.x, min.y, max.z)
-            }
-
-            Directions.SOUTH -> {
-                areaMin = Vec3d(min.x, min.y, max.z); areaMax = Vec3d(max.x, max.y, max.z + delta)
-            }
-
-            Directions.NORTH -> {
-                areaMin = Vec3d(min.x, min.y, min.z - delta); areaMax = Vec3d(max.x, max.y, min.z)
-            }
-        }
-        val search = AABB(
-            Vec3d(minOf(min.x, areaMin.x), minOf(min.y, areaMin.y), minOf(min.z, areaMin.z)),
-            Vec3d(maxOf(max.x, areaMax.x), maxOf(max.y, areaMax.y), maxOf(max.z, areaMax.z)),
+        val shift = offset
+        val boxes = collisionBoxes(pushingState(moved)).map { it + shift + position }
+        if (boxes.isEmpty()) return
+        val bounds = AABB(
+            Vec3d(boxes.minOf { it.min.x }, boxes.minOf { it.min.y }, boxes.minOf { it.min.z }),
+            Vec3d(boxes.maxOf { it.max.x }, boxes.maxOf { it.max.y }, boxes.maxOf { it.max.z }),
         )
-        val box = AABB(Vec3d(min.x, min.y, min.z), Vec3d(max.x, max.y, max.z))
+        val reach = area(bounds, direction, delta.toDouble())
+        val search = AABB(
+            Vec3d(minOf(bounds.min.x, reach.min.x), minOf(bounds.min.y, reach.min.y), minOf(bounds.min.z, reach.min.z)),
+            Vec3d(maxOf(bounds.max.x, reach.max.x), maxOf(bounds.max.y, reach.max.y), maxOf(bounds.max.z, reach.max.z)),
+        )
+        val slime = moved.block.identifier.path == "slime_block"
         for (entity in entities(search)) {
-            if (ignoresPistons(entity) || entity is PlayerEntity && entity.gamemode == org.libreblock.data.abilities.Gamemodes.SPECTATOR) continue
+            if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR || ignoresPistons(entity)) continue
+            if (slime && entity.isSimulated) entity.physics.velocity.let {
+                when (direction.axis) {
+                    Axes.X -> it.x = direction.x.toDouble()
+                    Axes.Y -> it.y = direction.y.toDouble()
+                    Axes.Z -> it.z = direction.z.toDouble()
+                }
+            }
             val aabb = entity.physics.aabb ?: continue
-            if (!areaIntersects(box, areaMin, areaMax, aabb, direction)) continue
-            val d = when (direction) {
-                Directions.EAST -> areaMax.x - aabb.min.x
-                Directions.WEST -> aabb.max.x - areaMin.x
-                Directions.UP -> areaMax.y - aabb.min.y
-                Directions.DOWN -> aabb.max.y - areaMin.y
-                Directions.SOUTH -> areaMax.z - aabb.min.z
-                Directions.NORTH -> aabb.max.z - areaMin.z
+            var d = 0.0
+            for (box in boxes) {
+                val area = area(box, direction, delta.toDouble())
+                if (!area.intersects(aabb)) continue
+                d = maxOf(d, far(area, direction) - near(aabb, direction))
+                if (d >= delta) break
             }
             if (d <= 0.0) continue
-            val move = minOf(d, delta.toDouble()) + 0.01
-            entity.physics.pistonMove(Vec3d(direction.x * move, direction.y * move, direction.z * move))
+            entity.physics.pistonMove(step(direction, minOf(d, delta.toDouble()) + 0.01))
+            if (!source || extending) continue
+            val after = entity.physics.aabb ?: continue
+            val cell = AABB(Vec3d(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()), Vec3d(position.x + 1.0, position.y + 1.0, position.z + 1.0))
+            if (!cell.intersects(after)) continue
+            val k = far(cell, facing) - near(after, facing)
+            val clipped = far(cell, facing) - near(AABB(Vec3d(maxOf(after.min.x, cell.min.x), maxOf(after.min.y, cell.min.y), maxOf(after.min.z, cell.min.z)), Vec3d(minOf(after.max.x, cell.max.x), minOf(after.max.y, cell.max.y), minOf(after.max.z, cell.max.z))), facing)
+            if (abs(k - clipped) < 0.01) entity.physics.pistonMove(step(facing, minOf(k + 0.01, delta.toDouble()) + 0.01))
         }
     }
 
-    private fun areaIntersects(box: AABB, areaMin: Vec3d, areaMax: Vec3d, entity: AABB, direction: Directions): Boolean {
-        val area = AABB(areaMin, areaMax)
-        return area.intersects(entity)
-    }
-
+    /** Honey drag of block/entities, Piston: entities resting on a horizontally moving honey block move with it. */
     private fun drag(delta: Float) {
         val moved = movedState ?: return
         if (moved.block.identifier.path != "honey_block") return
         val direction = movement
-        if (direction.axis == org.libreblock.data.Axes.Y) return
-        val min = Vec3d(position.x.toDouble(), position.y + 1.0, position.z.toDouble())
-        val box = AABB(min, Vec3d(position.x + 1.0, 1.5000010000000001, position.z + 1.0))
+        if (direction.axis == Axes.Y) return
+        val top = collisionBoxes(moved).maxOfOrNull { it.max.y } ?: 0.0
+        val shift = offset
+        val box = AABB(Vec3d(position.x + shift.x, position.y + shift.y + top, position.z + shift.z), Vec3d(position.x + shift.x + 1.0, position.y + shift.y + HONEY_TOP, position.z + shift.z + 1.0))
         for (entity in entities(box)) {
-            if (ignoresPistons(entity)) continue
-            val aabb = entity.physics.aabb ?: continue
-            if (!box.intersects(aabb) || !entity.physics.onGround) continue
-            val insideX = aabb.min.x >= box.min.x && aabb.max.x <= box.max.x
-            val insideZ = aabb.min.z >= box.min.z && aabb.max.z <= box.max.z
-            if (!insideX || !insideZ) continue
-            val move = delta.toDouble()
-            entity.physics.pistonMove(Vec3d(direction.x * move, 0.0, direction.z * move))
+            if (ignoresPistons(entity) || !entity.physics.onGround) continue
+            val at = entity.physics.position
+            if (entity.physics.supportingBlock != position && (at.x < box.min.x || at.x > box.max.x || at.z < box.min.z || at.z > box.max.z)) continue
+            entity.physics.pistonMove(step(direction, delta.toDouble()))
         }
     }
+
+    private fun pushingState(moved: BlockState): BlockState {
+        if (!source || extending) return moved
+        val path = moved.block.identifier.path
+        if (path != "piston" && path != "sticky_piston") return moved
+        val head = session.registries.block[minecraft("piston_head")]?.states?.default ?: return moved
+        val type = if (path == "sticky_piston") PistonTypes.STICKY else PistonTypes.NORMAL
+        return head.withProperties(BlockProperties.FACING to facing, BlockProperties.PISTON_TYPE to type, BlockProperties.PISTON_SHORT to (progress > 0.25f))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun collisionBoxes(state: BlockState): List<AABB> {
+        val shape = if (BlockStateFlags.FULL_COLLISION in state.flags) Shape.FULL else BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), position) ?: (state.block as? CollidableBlock)?.getCollisionShape(state) ?: state.collisionShape
+        return when (shape) {
+            is AABB -> listOf(shape)
+            is AABBList -> shape.aabbs.asList()
+            else -> emptyList()
+        }
+    }
+
+    private fun area(box: AABB, direction: Directions, delta: Double): AABB = when (direction) {
+        Directions.EAST -> AABB(Vec3d(box.max.x, box.min.y, box.min.z), Vec3d(box.max.x + delta, box.max.y, box.max.z))
+        Directions.WEST -> AABB(Vec3d(box.min.x - delta, box.min.y, box.min.z), Vec3d(box.min.x, box.max.y, box.max.z))
+        Directions.UP -> AABB(Vec3d(box.min.x, box.max.y, box.min.z), Vec3d(box.max.x, box.max.y + delta, box.max.z))
+        Directions.DOWN -> AABB(Vec3d(box.min.x, box.min.y - delta, box.min.z), Vec3d(box.max.x, box.min.y, box.max.z))
+        Directions.SOUTH -> AABB(Vec3d(box.min.x, box.min.y, box.max.z), Vec3d(box.max.x, box.max.y, box.max.z + delta))
+        Directions.NORTH -> AABB(Vec3d(box.min.x, box.min.y, box.min.z - delta), Vec3d(box.max.x, box.max.y, box.min.z))
+    }
+
+    /** Coordinate of [box]'s face toward [direction], measured along [direction]. */
+    private fun far(box: AABB, direction: Directions): Double = when (direction) {
+        Directions.EAST -> box.max.x
+        Directions.WEST -> -box.min.x
+        Directions.UP -> box.max.y
+        Directions.DOWN -> -box.min.y
+        Directions.SOUTH -> box.max.z
+        Directions.NORTH -> -box.min.z
+    }
+
+    /** Coordinate of [box]'s face away from [direction], measured along [direction]. */
+    private fun near(box: AABB, direction: Directions): Double = when (direction) {
+        Directions.EAST -> box.min.x
+        Directions.WEST -> -box.max.x
+        Directions.UP -> box.min.y
+        Directions.DOWN -> -box.max.y
+        Directions.SOUTH -> box.min.z
+        Directions.NORTH -> -box.max.z
+    }
+
+    private fun step(direction: Directions, amount: Double) = Vec3d(direction.x * amount, direction.y * amount, direction.z * amount)
 
     private fun entities(box: AABB): List<Entity> {
         val list = mutableListOf<Entity>()
@@ -197,11 +239,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         return list
     }
 
-    private fun ignoresPistons(entity: Entity): Boolean {
-        val path = entity.type.identifier.path
-        if (path in IGNORED) return true
-        return entity is PlayerEntity && entity.gamemode == org.libreblock.data.abilities.Gamemodes.SPECTATOR
-    }
+    private fun ignoresPistons(entity: Entity) = entity.type.identifier.path in IGNORED || entity is ArmorStand && entity.isMarker
 
     fun drawnOffset(partial: Float): Vec3d {
         val p = previousProgress + (progress - previousProgress) * partial.coerceIn(0.0f, 1.0f)
@@ -214,6 +252,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
 
     companion object : BlockEntityFactory<PistonBlockEntity> {
         override val identifier = minecraft("piston")
+        private const val HONEY_TOP = 1.5000010000000001
         private val IGNORED = setOf(
             "area_effect_cloud", "marker", "interaction", "block_display", "item_display", "text_display", "ominous_item_spawner",
         )

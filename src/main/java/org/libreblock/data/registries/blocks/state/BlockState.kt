@@ -66,7 +66,7 @@ class BlockState(
         }
 
         if (block is PixLyzerBlock) {
-            if (block.getCollisionShape(this) == null) {
+            if (block.getCollisionShape(this) == null && BlockShapes[block.identifier]?.rule != Rule.MOVING_PISTON) {
                 flags -= BlockStateFlags.COLLISIONS
                 flags -= BlockStateFlags.FULL_COLLISION
             }
