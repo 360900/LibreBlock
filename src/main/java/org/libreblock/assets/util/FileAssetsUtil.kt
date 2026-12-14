@@ -53,15 +53,21 @@ object FileAssetsUtil {
         return digest.digest().toHex()
     }
 
-    /** Only publish the temporary file once [write] has accepted its contents and returned the cache key. */
-    private fun save(type: String, write: (File) -> String): String {
+    /**
+     * Only publish the temporary file once [write] has accepted its contents and returned the cache key.
+     * [verifyExisting] lets a caller repair a bad entry without first deleting a concurrent writer's file.
+     */
+    private fun save(type: String, verifyExisting: ((Path) -> Boolean)? = null, write: (File) -> String): String {
         val temp = FileUtil.createTempFile()
         try {
             val hash = write(temp)
             val file = PathUtil.getAssetsPath(hash, type).toFile()
             if (file.exists()) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Storing of file (type=$type, hash=$hash) was useless! Please check you code to avoid bandwidth usage!" }
-                return hash
+                if (verifyExisting == null) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Storing of file (type=$type, hash=$hash) was useless! Please check you code to avoid bandwidth usage!" }
+                    return hash
+                }
+                if (verifyExisting(file.toPath())) return hash
             }
 
             file.mkdirParent()
@@ -72,10 +78,10 @@ object FileAssetsUtil {
         }
     }
 
-    internal fun saveVerified(hash: String, type: String, compress: Boolean, storedSize: Long? = null, open: () -> InputStream) {
+    internal fun saveVerified(hash: String, type: String, compress: Boolean, storedSize: Long? = null, verifyExisting: ((Path) -> Boolean)? = null, open: () -> InputStream) {
         val hashType = hash.hashType
-        save(type) { temp ->
-            val actual = write(temp, open(), compress, hashType, close = true)
+        save(type, verifyExisting) { temp ->
+            val actual = open().use { write(temp, it, compress, hashType, close = false) }
             if (actual != hash) throw IOException("Hash does not match (type=$type, expected=$hash, hash=$actual)")
             if (storedSize != null && temp.length() != storedSize) throw IOException("Size does not match (type=$type, expected=$storedSize)")
             hash
@@ -143,18 +149,17 @@ object FileAssetsUtil {
 
         if (lazy) return true
 
-        val digest = hash.hashType.createDigest()
-        val stream = FileInputStream(file).upgrade(compress)
-
-        stream.copy(digest = digest)
-
-        stream.close()
-
-        if (digest.digest().toHex() != hash) {
+        if (!matchesHash(file.toPath(), hash, compress)) {
             file.delete()
             return false
         }
         return true
+    }
+
+    internal fun matchesHash(file: Path, hash: String, compress: Boolean): Boolean {
+        val digest = hash.hashType.createDigest()
+        Files.newInputStream(file).upgrade(compress).use { it.copy(digest = digest, closeIn = false) }
+        return digest.digest().toHex() == hash
     }
 
     fun read(hash: String, type: String, verify: Boolean = true, compress: Boolean = true): ByteArray {

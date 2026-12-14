@@ -13,7 +13,11 @@
 
 package org.libreblock.assets.resource
 
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URLConnection
 import java.nio.file.Path
 
 object DefaultResourcePack {
@@ -23,5 +27,17 @@ object DefaultResourcePack {
 
     private val download = ResourcePackDownload(SIZE, SHA512)
 
-    fun path(): Path? = download.path { URI.create(URL).toURL().openStream() }
+    fun path(): Path? = download.path { open(URI.create(URL).toURL().openConnection()) }
+
+    internal fun open(connection: URLConnection, connectTimeoutMillis: Int = 5_000, readTimeoutMillis: Int = 30_000): InputStream {
+        connection.connectTimeout = connectTimeoutMillis
+        connection.readTimeout = readTimeoutMillis
+        return try {
+            connection.inputStream
+        } catch (error: IOException) {
+            // No stream was handed to the downloader to close (e.g. a missing release).
+            if (connection is HttpURLConnection) connection.disconnect()
+            throw error
+        }
+    }
 }

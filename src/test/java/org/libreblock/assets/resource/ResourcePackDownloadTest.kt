@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.resource
 
+import com.sun.net.httpserver.HttpServer
 import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertAll
@@ -27,10 +28,20 @@ import org.libreblock.util.logging.LogLevels
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.SocketTimeoutException
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -101,6 +112,117 @@ class ResourcePackDownloadTest {
     }
 
     @Test
+    fun `a deleted pack is unavailable offline and can be downloaded again`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = assertNotNull(download.path { packA.inputStream() })
+        Files.delete(file)
+
+        assertNull(download.path { throw FileNotFoundException("missing release") })
+        assertNoFiles()
+        assertEquals(file, download.path { packA.inputStream() })
+        assertContentEquals(packA, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `rechecks the hash even when size and timestamp match and repairs a stale pack`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = assertNotNull(download.path { packA.inputStream() })
+        val modified = Files.getLastModifiedTime(file)
+        Files.write(file, packB)
+        Files.setLastModifiedTime(file, modified)
+
+        assertNull(download.path { throw IOException("offline") })
+        assertEquals(file, download.path { packA.inputStream() })
+        assertContentEquals(packA, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `a truncated pack is replaced only after both pins pass`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = assertNotNull(download.path { packA.inputStream() })
+        Files.write(file, ByteArray(0))
+
+        assertNull(download.path { packB.inputStream() })
+        assertEquals(file, download.path { packA.inputStream() })
+        assertContentEquals(packA, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `a cache directory blocked by a file is optional and recoverable`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = PathUtil.getAssetsPath(sha512(packA), FileAssetsTypes.RESOURCE_PACK)
+        Files.createDirectories(file.parent.parent)
+        Files.createFile(file.parent)
+        var opens = 0
+
+        assertNull(download.path { opens++; packA.inputStream() })
+        assertEquals(0, opens)
+        Files.delete(file.parent)
+        assertNoFiles()
+        assertEquals(file, download.path { packA.inputStream() })
+    }
+
+    @Test
+    fun `a directory at the cache key fails verification without deleting it or opening the source`() {
+        val hash = HashTypes.SHA256.createDigest().digest(packA).toHex()
+        val download = ResourcePackDownload(packA.size.toLong(), hash, "other")
+        val file = PathUtil.getAssetsPath(hash, "other")
+        Files.createDirectories(file)
+
+        assertNull(download.path { throw AssertionError("cache unusable") })
+        assertTrue(Files.isDirectory(file))
+        Files.delete(file)
+        assertEquals(file, download.path { packA.inputStream() })
+        assertEquals(file, download.path { throw AssertionError("cache hit") })
+    }
+
+    @Test
+    fun `uses a verified concurrent publication even if this download times out`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val other = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = PathUtil.getAssetsPath(sha512(packA), FileAssetsTypes.RESOURCE_PACK)
+
+        assertEquals(file, download.path {
+            assertEquals(file, other.path { packA.inputStream() })
+            throw SocketTimeoutException("timeout")
+        })
+        assertContentEquals(packA, Files.readAllBytes(file))
+        assertEquals(file, download.path { error("offline") })
+    }
+
+    @Test
+    fun `a successful download leaves an already published valid file in place`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val file = PathUtil.getAssetsPath(sha512(packA), FileAssetsTypes.RESOURCE_PACK)
+        val modified = FileTime.fromMillis(1_600_000_000_000L)
+
+        assertEquals(file, download.path {
+            Files.createDirectories(file.parent)
+            Files.setLastModifiedTime(Files.write(file, packA), modified)
+            packA.inputStream()
+        })
+        assertEquals(modified, Files.getLastModifiedTime(file))
+        assertContentEquals(packA, Files.readAllBytes(file))
+    }
+
+    @Test
+    fun `a file appearing during a failed download still has to match both pins`() {
+        val hash = sha512(packA)
+        val file = PathUtil.getAssetsPath(hash, FileAssetsTypes.RESOURCE_PACK)
+        Files.createDirectories(file.parent)
+
+        assertNull(ResourcePackDownload(packA.size.toLong(), hash).path {
+            Files.write(file, packB)
+            throw SocketTimeoutException("timeout")
+        })
+        assertNull(ResourcePackDownload(packA.size + 1L, hash).path {
+            Files.write(file, packA)
+            throw SocketTimeoutException("timeout")
+        })
+        assertContentEquals(packA, Files.readAllBytes(file))
+    }
+
+    @Test
     fun `a stale response for B preserves cached A for offline reuse and B can be retried`() {
         val hashA = sha512(packA)
         val hashB = sha512(packB)
@@ -163,11 +285,58 @@ class ResourcePackDownloadTest {
     }
 
     @Test
+    fun `a stalled response body times out without publishing and a later call can succeed`() {
+        val release = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/pack.zip") { exchange ->
+            exchange.use {
+                it.sendResponseHeaders(200, packA.size.toLong())
+                it.responseBody.write(packA, 0, 1)
+                it.responseBody.flush()
+                if (!release.await(5, TimeUnit.SECONDS)) it.responseBody.write(packA, 1, packA.size - 1)
+            }
+        }
+        server.start()
+        try {
+            val url = URI.create("http://127.0.0.1:${server.address.port}/pack.zip").toURL()
+            val logged = mutableListOf<String>()
+            val download = ResourcePackDownload(packA.size.toLong(), sha512(packA), log = { _, message -> logged += message })
+            var opened = false
+
+            assertNull(download.path {
+                DefaultResourcePack.open(url.openConnection(Proxy.NO_PROXY), connectTimeoutMillis = 1000, readTimeoutMillis = 500).also { opened = true }
+            })
+            assertTrue(opened, "Expected a timeout during the copy, after receiving headers")
+            assertTrue(logged.single().contains("SocketTimeoutException"))
+            assertNoFiles()
+            assertNotNull(download.path { packA.inputStream() })
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `keeps going when the download fails`() {
         val data = "failing resource pack".toByteArray()
         val download = ResourcePackDownload(data.size.toLong(), sha512(data))
 
         assertNull(download.path { throw IllegalStateException("offline") })
+    }
+
+    @Test
+    fun `cancellation interruptions and errors propagate after cleanup`() {
+        val download = ResourcePackDownload(packA.size.toLong(), sha512(packA))
+        val cancelled = object : ByteArrayInputStream(packA) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = throw CancellationException()
+            override fun close() = throw IOException("also failed to close")
+        }
+
+        assertFailsWith<CancellationException> { download.path { cancelled } }
+        assertFailsWith<InterruptedIOException> { download.path { throw InterruptedIOException() } }
+        assertFailsWith<InterruptedException> { download.path { throw InterruptedException() } }
+        assertFailsWith<AssertionError> { download.path { throw AssertionError() } }
+        assertNoFiles()
     }
 
     @Test

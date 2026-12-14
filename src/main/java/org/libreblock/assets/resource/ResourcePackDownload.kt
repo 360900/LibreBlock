@@ -19,9 +19,16 @@ import org.libreblock.assets.util.PathUtil
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.nio.channels.ClosedByInterruptException
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.concurrent.CancellationException
 
 class ResourcePackDownload(
     private val size: Long,
@@ -29,49 +36,54 @@ class ResourcePackDownload(
     private val type: String = FileAssetsTypes.RESOURCE_PACK,
     private val log: (LogLevels, String) -> Unit = { level, message -> Log.log(LogMessageType.ASSETS, level, message) },
 ) {
-    @Volatile
-    private var verified: Path? = null
     private val failures: MutableSet<String> = mutableSetOf()
 
+    @Synchronized
     fun path(source: () -> InputStream): Path? {
-        verified?.let { return it }
-        synchronized(this) {
-            verified?.let { return it }
+        val file = PathUtil.getAssetsPath(hash, type)
+        val cached = optional { verify(file) } ?: return null
+        if (cached) return file
 
-            val file = PathUtil.getAssetsPath(hash, type)
-            if (verify(file)) {
-                verified = file
-                return file
-            }
+        optional {
+            Files.createDirectories(file.parent)
+            FileAssetsUtil.saveVerified(hash, type, compress = false, storedSize = size, verifyExisting = ::verify, open = source)
+        }
+        // Another writer may have published the pack even if our download failed.
+        return optional { file.takeIf(::verify) }
+    }
 
-            return try {
-                FileAssetsUtil.saveVerified(hash, type, compress = false, storedSize = size, open = source)
-                if (!verify(file)) {
-                    return null
-                }
-                verified = file
-                file
-            } catch (error: Throwable) {
-                val message = "Failed to download asset: $error"
-                log(if (failures.add(message)) LogLevels.WARN else LogLevels.VERBOSE, message)
-                null
-            }
+    private inline fun <T> optional(action: () -> T): T? {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        return try {
+            action()
+        } catch (error: Exception) {
+            if (error is CancellationException || error is InterruptedException || error is ClosedByInterruptException) throw error
+            if (error is InterruptedIOException && error !is SocketTimeoutException) throw error
+            warn("Failed to download asset: $error")
+            null
         }
     }
 
+    private fun warn(message: String) {
+        log(if (failures.add(message)) LogLevels.WARN else LogLevels.VERBOSE, message)
+    }
+
+    /** Never unlink a bad entry here: a concurrent publisher may already have replaced it. */
     private fun verify(file: Path): Boolean {
-        if (!file.toFile().isFile) {
+        try {
+            val attributes = Files.readAttributes(file, BasicFileAttributes::class.java)
+            if (!attributes.isRegularFile) throw IOException("Not a regular file: $file")
+            if (attributes.size() != size) {
+                warn("Asset size mismatch (expected=$size)")
+                return false
+            }
+            if (!FileAssetsUtil.matchesHash(file, hash, compress = false)) {
+                warn("Asset hash mismatch (expected=$hash)")
+                return false
+            }
+            return true
+        } catch (_: NoSuchFileException) {
             return false
         }
-        if (Files.size(file) != size) {
-            file.toFile().delete()
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Asset size mismatch (expected=$size)" }
-            return false
-        }
-        if (!FileAssetsUtil.verify(hash, type, lazy = false, compress = false)) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Asset hash mismatch (expected=$hash)" }
-            return false
-        }
-        return true
     }
 }

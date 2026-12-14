@@ -17,11 +17,36 @@ import de.bixilon.kutil.array.ByteArrayUtil.toHex
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.util.HashTypes
+import java.io.FileNotFoundException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class DefaultResourcePackTest {
+    @Test
+    fun `sets both timeouts before opening the response and disconnects on a missing release`() {
+        val connection = object : HttpURLConnection(URI.create("http://127.0.0.1/").toURL()) {
+            var disconnected = false
+
+            override fun connect() = Unit
+            override fun usingProxy() = false
+            override fun disconnect() { disconnected = true }
+            override fun getInputStream(): InputStream {
+                assertTrue(connectTimeout in 1..30_000)
+                assertTrue(readTimeout in 1..30_000)
+                throw FileNotFoundException("missing release")
+            }
+        }
+
+        assertFailsWith<FileNotFoundException> { DefaultResourcePack.open(connection) }
+        assertTrue(connection.disconnected)
+    }
+
     @Test
     fun `matches the built pack`() {
         val path = Path.of("build/pack/libreblock-pack-1.zip")
