@@ -34,6 +34,9 @@ class GuiMeshBuilder(
     index: IntList,
 ) : QuadMeshBuilder(context, GUIMeshStruct, 0, data = data, index = index), CachedGuiVertexConsumer {
     override val white = context.textures.whiteTexture.texture
+    private val floatsPerQuad = PrimitiveTypes.QUAD.vertices * struct.floats
+    private val indicesPerQuad = if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices
+    private val quadCount get() = data.size / floatsPerQuad
 
     init {
         this.data.clear()
@@ -44,11 +47,10 @@ class GuiMeshBuilder(
     override fun addIndexQuad(front: Boolean, reverse: Boolean) = Broken("Who dares?")
 
     override fun bake(): Mesh {
-        val stride = PrimitiveTypes.QUAD.vertices * struct.floats
         val native = data.toUnsafeNativeBuffer()
         val array = if (native == null) data.toArray() else null
-        val runs = GuiMesh.runs(data.size / stride, if (remap) 2 * PrimitiveTypes.TRIANGLE.vertices else PrimitiveTypes.QUAD.vertices) {
-            val index = it * stride + TEXTURE_OFFSET
+        val runs = GuiMesh.runs(quadCount, indicesPerQuad) {
+            val index = it * floatsPerQuad + TEXTURE_OFFSET
             (native?.get(index) ?: array!![index]).toRawBits()
         }
         val buffer = createVertexBuffer()
@@ -56,28 +58,24 @@ class GuiMeshBuilder(
     }
 
     fun fixIndex() {
-        val vertices = data.size / struct.floats
+        val quads = quadCount
+        val count = quads * indicesPerQuad
+        val index = this.index
+        if (index.size < count) index.ensureSize(count - index.size)
 
-        val multiplier = (if (remap) (2 * PrimitiveTypes.TRIANGLE.vertices) else PrimitiveTypes.QUAD.vertices)
-        this.index.ensureSize(vertices * multiplier)
-
-        var start = index.size / multiplier
         val native = index.toUnsafeNativeBuffer()
-        if (native == null) {
-            if (start > vertices) {
-                index.clear() // TODO: Optimize (just fake size down)
-                start = 0
-            }
-        } else {
-            native.limit(vertices * multiplier)
+        if (native != null) {
+            native.limit(count)
+        } else if (index.size > count) {
+            index.clear()
         }
 
-        for (offset in start until vertices) {
+        for (quad in index.size / indicesPerQuad until quads) {
+            val offset = quad * PrimitiveTypes.QUAD.vertices
             if (remap) {
-                IndexUtil.addTriangleQuad(index, offset * PrimitiveTypes.QUAD.vertices, true, false)
+                IndexUtil.addTriangleQuad(index, offset, true, false)
             } else {
-                // That could be left out (=> no index buffer)
-                IndexUtil.addNativeQuad(index, offset * PrimitiveTypes.QUAD.vertices, true, false)
+                IndexUtil.addNativeQuad(index, offset, true, false)
             }
         }
     }
