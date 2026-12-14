@@ -647,10 +647,9 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
             val clueId = menu.clue(i)
             val levelClue = menu.levelClue(i)
             if (cost <= 0 || clueId < 0 || levelClue < 0) return emptyList()
-            val ench = menu.session.registries.enchantment.getOrNull(clueId) ?: return emptyList()
+            val enchFull = ContainerTooltips.tooltipContext(menu.session).enchantmentName(clueId, levelClue) ?: return emptyList()
             val lang = menu.session.language
             val lines = ArrayList<ChatComponent>()
-            val enchFull = ContainerTooltips.enchantmentLine(lang, ench.identifier, levelClue).colored(ChatColors.WHITE)
             lines += lang.tr("container.enchant.clue", enchFull).colored(ChatColors.WHITE)
             if (!menu.infiniteMaterials) {
                 lines += ChatComponent.EMPTY

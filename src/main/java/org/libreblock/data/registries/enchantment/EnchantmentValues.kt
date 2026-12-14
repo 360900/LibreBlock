@@ -16,6 +16,7 @@ package org.libreblock.data.registries.enchantment
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.data.text.formatting.color.ChatColors
 import java.util.Random
 import kotlin.math.ceil
@@ -87,11 +88,12 @@ object EnchantmentValues {
         return floor(maxOf(0.0f, seconds) * 20.0f).toInt()
     }
 
-    /** Append the level before resolving the text tree so it inherits the description's style. */
+    /** Resolve component lists and signed RGB colors before appending the level as a sibling of the root. */
     fun name(description: Any?, level: Int, maxLevel: Int, curse: Boolean, translator: Translator? = null): ChatComponent {
         val parent = TextComponent(color = if (curse) ChatColors.RED else ChatColors.GRAY)
         val raw = if (description is ChatComponent) description.toNbt() else description
-        val text = if (level == 1 && maxLevel == 1) raw else (raw as? List<*> ?: listOf(raw)) + listOf(" ", mapOf("translate" to "enchantment.level.$level"))
+        val root = TextComponentDecoder.decode(raw ?: return ChatComponent.EMPTY)
+        val text = if (level == 1 && maxLevel == 1) root else listOf(root, " ", mapOf("translate" to "enchantment.level.$level"))
         return ChatComponent.ofTree(text, translator, parent, false)
     }
 

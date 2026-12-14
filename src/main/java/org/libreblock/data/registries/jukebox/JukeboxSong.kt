@@ -24,6 +24,7 @@ import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.versions.Version
 import org.libreblock.util.KUtil.toResourceLocation
@@ -42,7 +43,7 @@ data class JukeboxSong(
     val lengthTicks get() = lengthTicks(lengthSeconds)
 
     fun translatedDescription(translator: Translator): ChatComponent {
-        return rawDescription?.let { ChatComponent.of(it, translator = translator) } ?: description
+        return rawDescription?.let { ChatComponent.ofTree(it, translator, null, false) } ?: description
     }
 
     fun finished(ticks: Long) = finished(lengthTicks, ticks)
@@ -94,13 +95,14 @@ data class JukeboxSong(
             require(length > 0.0f && length <= Float.MAX_VALUE) { "Invalid length of jukebox song $identifier: $length" }
             val comparator = (data["comparator_output"] as? Number)?.toInt() ?: throw IllegalArgumentException("Jukebox song $identifier has no comparator output")
             require(comparator in 0..15) { "Invalid comparator output of jukebox song $identifier: $comparator" }
+            val tree = TextComponentDecoder.decode(description)
             return JukeboxSong(
                 identifier = identifier,
                 soundEvent = soundEvent,
-                description = ChatComponent.of(description),
+                description = ChatComponent.ofTree(tree, null, null, false),
                 lengthSeconds = length,
                 comparatorOutput = comparator,
-                rawDescription = description,
+                rawDescription = tree,
                 soundReference = sound !is Map<*, *>,
             )
         }

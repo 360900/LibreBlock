@@ -15,7 +15,9 @@ package org.libreblock.data.registries.jukebox
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.ChatColors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -39,6 +41,17 @@ class JukeboxSongTest {
         assertTrue(song.finished(1440))
         assertTrue(song.soundReference)
         assertEquals(minecraft("music_disc.11"), song.soundEvent)
+    }
+
+    @Test
+    fun `song description retains the component tree for translation`() {
+        val language = LanguageFile("en_us", "minecraft", mutableMapOf("lb.song" to "Signal"))
+        val description = listOf(listOf(mapOf("translate" to "lb.song", "fallback" to "Echo", "color" to "#-0")))
+        val song = JukeboxSong.deserialize(null, minecraft("custom"), entry() + ("description" to description))
+        assertEquals("Echo", song.description.message)
+        val translated = song.translatedDescription(language)
+        assertEquals("Signal", translated.message)
+        assertEquals(ChatColors.BLACK, translated.getTextAt(0).color)
     }
 
     @Test

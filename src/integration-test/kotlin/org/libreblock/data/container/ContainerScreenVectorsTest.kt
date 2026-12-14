@@ -368,7 +368,8 @@ class ContainerScreenVectorsTest {
         val id = s.registries.enchantment.getOrNull(0)!!.identifier
         val lines = EnchantmentScreen.optionTooltip(menu, 0)
         assertEquals(lines.size, 4)
-        assertEquals(lines[0].message, lang.tr("container.enchant.clue", ContainerTooltips.enchantmentLine(lang, id, 2)).message)
+        val fullName = lang.tr("enchantment.${id.namespace}.${id.path}").message + " " + lang.tr("enchantment.level.2").message
+        assertEquals(lines[0].message, lang.tr("container.enchant.clue", fullName).message)
         assertEquals(lines[0].getTextAt(0).color, ChatColors.WHITE)
         assertEquals(lines[1].message, "")
         assertEquals(lines[2].message, lang.tr("container.enchant.lapis.one", 1).message)

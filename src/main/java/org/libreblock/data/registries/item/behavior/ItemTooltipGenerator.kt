@@ -69,7 +69,12 @@ object ItemTooltipGenerator {
         val isCurse: Boolean = false,
         val description: Any? = null,
         val attributeModifiers: Map<String, List<Map<String, Any?>>> = emptyMap(),
-    )
+    ) {
+        fun name(level: Int, translator: Translator?): ChatComponent {
+            val base = description ?: mapOf("translate" to "enchantment.${id.namespace}.${id.path}")
+            return EnchantmentValues.name(base, level, maxLevel, isCurse, translator)
+        }
+    }
 
     data class TooltipContext(
         val translator: Translator? = null,
@@ -111,6 +116,8 @@ object ItemTooltipGenerator {
             } ?: return null
             return translate("block.${id.namespace}.${id.path}")
         }
+
+        fun enchantmentName(id: Int, level: Int): ChatComponent? = resolveEnchantment(id, this)?.name(level, translator)
 
         fun translate(key: String, vararg args: Any?): ChatComponent {
             val t = translator
@@ -778,7 +785,7 @@ object ItemTooltipGenerator {
         if (resolved.isEmpty()) return
 
         val order = ctx.tooltipOrder.ifEmpty { ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("tooltip_order"))?.map { it.identifier }.orEmpty() }
-        for ((_, entry) in EnchantmentValues.tooltipOrder(resolved, order)) emitEnchantmentLine(entry.first, entry.second, ctx, lines)
+        for ((_, entry) in EnchantmentValues.tooltipOrder(resolved, order)) lines += entry.first.name(entry.second, ctx.translator)
     }
 
     private fun resolveEnchantment(key: Any?, ctx: TooltipContext, modifierLevel: Int? = null): EnchantmentMeta? {
@@ -815,11 +822,6 @@ object ItemTooltipGenerator {
                 )
             }
         }
-    }
-
-    private fun emitEnchantmentLine(meta: EnchantmentMeta, level: Int, ctx: TooltipContext, lines: MutableList<ChatComponent>) {
-        val base = meta.description ?: mapOf("translate" to "enchantment.${meta.id.namespace}.${meta.id.path}")
-        lines.add(EnchantmentValues.name(base, level, meta.maxLevel, meta.isCurse, ctx.translator))
     }
 
     private fun appendDyedColor(stack: ItemStack, ctx: TooltipContext, lines: MutableList<ChatComponent>) {

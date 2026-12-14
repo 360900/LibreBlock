@@ -167,13 +167,6 @@ object ContainerTooltips {
         return lines
     }
 
-    fun enchantmentLine(lang: Translator, id: ResourceLocation, level: Int): ChatComponent {
-        val name = lang.tr("enchantment.${id.namespace}.${id.path}")
-        val text = if (level > 1 || id.path != "mending") BaseComponent(name, TextComponent(" "), lang.tr("enchantment.level.$level")) else name
-        val color = if (id.path.endsWith("_curse")) ChatColors.RED else ChatColors.GRAY
-        return text.colored(color)
-    }
-
     /** One attribute modifier line (item/client-behavior statement 47.4), for a non-null player. */
     fun modifierLine(lang: Translator, entry: Map<*, *>): ChatComponent? {
         val display = entry["display"] as? Map<*, *>
