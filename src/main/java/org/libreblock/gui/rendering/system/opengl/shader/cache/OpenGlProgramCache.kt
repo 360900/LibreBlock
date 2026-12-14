@@ -238,7 +238,7 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         gl { glUseProgram(program) }
         val restore = bind(program)
         if (restore != null) {
-            val mode = if (source.stages.any { it.type == GL_GEOMETRY_SHADER }) gl { glGetProgrami(program, GL_GEOMETRY_INPUT_TYPE) } else GL_TRIANGLES
+            val mode = warmupMode(source) { parameter -> gl { glGetProgrami(program, parameter) } }
             for (state in STATES) {
                 system.set(state)
                 system.drawArrays(mode, 3)
@@ -300,6 +300,8 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
         private const val MAX_COMPILING = 8
         private val SOFTWARE = listOf("llvmpipe", "softpipe", "swiftshader", "software rasterizer")
         private const val COMPLETION_STATUS = KHRParallelShaderCompile.GL_COMPLETION_STATUS_KHR
+        // LWJGL 3.4.1 defines GL_GEOMETRY_INPUT_TYPE as the ARB/EXT token (0x8DDB), not the OpenGL 3.2 core token.
+        private const val GEOMETRY_INPUT_TYPE_CORE = 0x8917
         private val STATES = listOf(
             RenderSettings(),
             RenderSettings(faceCulling = false, depthMask = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA),
@@ -309,6 +311,11 @@ class OpenGlProgramCache(private val system: OpenGlRenderSystem) {
             GL_INT_SAMPLER_2D, GL_INT_SAMPLER_3D, GL_INT_SAMPLER_2D_ARRAY, GL_INT_SAMPLER_BUFFER,
             GL_UNSIGNED_INT_SAMPLER_2D, GL_UNSIGNED_INT_SAMPLER_3D, GL_UNSIGNED_INT_SAMPLER_2D_ARRAY, GL_UNSIGNED_INT_SAMPLER_BUFFER,
         )
+
+        internal inline fun warmupMode(source: ProgramSource, query: (Int) -> Int): Int {
+            if (source.stages.none { it.type == GL_GEOMETRY_SHADER }) return GL_TRIANGLES
+            return query(GEOMETRY_INPUT_TYPE_CORE)
+        }
 
         fun software(renderer: String) = renderer.lowercase().let { name -> SOFTWARE.any { it in name } }
     }

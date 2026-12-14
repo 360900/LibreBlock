@@ -13,11 +13,31 @@
 
 package org.libreblock.gui.rendering.system.opengl.shader.cache
 
+import org.lwjgl.opengl.GL32.*
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenGlProgramCacheTest {
+
+    @Test
+    fun `warmup queries the core input primitive only for geometry programs`() {
+        val vertex = ProgramSource.Stage(GL_VERTEX_SHADER, "")
+        val fragment = ProgramSource.Stage(GL_FRAGMENT_SHADER, "")
+        val plain = ProgramSource(listOf(vertex, fragment))
+        assertEquals(GL_TRIANGLES, OpenGlProgramCache.warmupMode(plain) { error("No geometry stage") })
+
+        for ((layout, primitive) in listOf("points" to GL_POINTS, "lines" to GL_LINES)) {
+            val geometry = ProgramSource.Stage(GL_GEOMETRY_SHADER, "layout ($layout) in;")
+            val source = ProgramSource(listOf(vertex, geometry, fragment))
+            val mode = OpenGlProgramCache.warmupMode(source) { parameter ->
+                assertEquals(0x8917, parameter, "OpenGL 3.2 core GL_GEOMETRY_INPUT_TYPE")
+                primitive
+            }
+            assertEquals(primitive, mode)
+        }
+    }
 
     @Test
     fun `software rasterizers are not warmed`() {
