@@ -34,9 +34,11 @@ class ModelLoader(
     val block = BlockLoader(this)
     val item = ItemLoader(this)
     val skeletal = SkeletalLoader(this)
+    private var cleanupPending = false
 
     fun loadRegistry(latch: AbstractLatch) {
         val start = now()
+        cleanupPending = true
         block.version = context.requireSession().version
 
         fluids.load(latch)
@@ -81,9 +83,13 @@ class ModelLoader(
         block.cleanup()
         item.cleanup()
         skeletal.cleanup()
+        cleanupPending = false
     }
 
     fun unload() {
+        // A cancelled or failed attach can skip the final upload step. Cached block models
+        // still hold this session's textures, even after their array layers are released.
+        if (cleanupPending) cleanup()
         skeletal.unload()
         item.models.clear()
     }

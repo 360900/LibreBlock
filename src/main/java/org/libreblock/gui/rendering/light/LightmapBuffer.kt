@@ -82,7 +82,8 @@ class LightmapBuffer(private val system: RenderSystem) {
     }
 
     fun unload() {
-        buffer.unload()
+        // A cancelled attach can roll back before init, even after a previous world unloaded.
+        if (buffer.state == GpuBufferStates.INITIALIZED) buffer.unload()
     }
 
 

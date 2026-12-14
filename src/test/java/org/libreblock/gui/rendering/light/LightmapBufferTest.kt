@@ -29,11 +29,13 @@ class LightmapBufferTest {
     private class Buffer(override val data: FloatBuffer) : FloatUniformBuffer {
         override var state = GpuBufferStates.PREPARING
         var used = 0
+        var unloads = 0
         override fun init() {
             state = GpuBufferStates.INITIALIZED
         }
 
         override fun unload() {
+            unloads++
             state = GpuBufferStates.UNLOADED
         }
 
@@ -50,6 +52,26 @@ class LightmapBufferTest {
     } as RenderSystem
 
     private val shader = Proxy.newProxyInstance(LightShader::class.java.classLoader, arrayOf(LightShader::class.java)) { _, method, _ -> throw UnsupportedOperationException(method.name) } as LightShader
+
+    /** Cancelling before light initialization still runs play teardown (ui/screens 28). */
+    @Test
+    fun `cancel before init releases neither an uninitialized buffer nor the previous world's buffer`() {
+        val lightmap = LightmapBuffer(system())
+        val first = lightmap.buffer as Buffer
+        lightmap.unload()
+        assertEquals(0, first.unloads)
+
+        lightmap.init()
+        lightmap.unload()
+        lightmap.unload()
+        assertEquals(1, first.unloads)
+
+        lightmap.init()
+        val next = lightmap.buffer as Buffer
+        assertNotSame(first, next)
+        lightmap.unload()
+        assertEquals(1, next.unloads)
+    }
 
     @Test
     fun `shader reload after leaving the world binds nothing`() {
