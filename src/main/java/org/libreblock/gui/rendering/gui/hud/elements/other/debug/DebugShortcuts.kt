@@ -31,6 +31,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.chat.message.internal.DebugChatMessage
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -200,9 +201,7 @@ class DebugShortcuts(private val context: RenderContext) {
             is BlockTarget -> {
                 val pos = target.blockPosition
                 val id = target.state.block.identifier.toString()
-                val props = target.state.properties.entries.sortedBy { it.key.name }.associate { (k, v) ->
-                    k.name to if (v is Enum<*>) v.name.lowercase() else v.toString()
-                }
+                val props = BlockStateDataCodec.properties(target.state)
                 if (hasPermission && !shift && target.entity != null) {
                     val tx = session.debugSubscriber.registerTagQuery { nbt ->
                         val tag = (nbt as? Map<*, *>)?.let { Jackson.MAPPER.writeValueAsString(it) }

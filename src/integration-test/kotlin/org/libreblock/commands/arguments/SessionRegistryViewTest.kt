@@ -14,15 +14,33 @@
 
 package org.libreblock.commands.arguments
 
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 
 /** command/arguments rules 8 and 79: the built-in data component predicate types are in the lookups. */
 @Test(groups = ["command"])
 class SessionRegistryViewTest {
+
+    /** command/arguments 77: values copied with F3+I must parse and be offered by the client. */
+    fun `block arguments use the declared spellings of shared enum values`() {
+        val session = createSession()
+        session.registries.parent = CreativeTestUtil.vanilla
+        session.features = setOf(minecraft("vanilla"))
+        val context = SessionCommandContexts.create(session)
+        val block = BlockArgumentType(allowTags = false)
+        fun parse(text: String) = block.parse(BrigadierReader(text), context).properties
+        assertEquals(parse("minecraft:cobblestone_wall[up=true,east=none]"), mapOf("up" to "true", "east" to "none"))
+        assertEquals(parse("minecraft:oak_stairs[half=top]")["half"], "top")
+        assertEquals(context.registries.blockDefaultProperties(minecraft("oak_stairs"))!!["half"], "bottom")
+        val suggestions = block.listSuggestions(context, SuggestionCollector("oak_stairs[half=", 0)) as SuggestionResult.Local
+        assertEquals(suggestions.items.map { it.text }.toSet(), setOf("top", "bottom"))
+        assertEquals(expectThrows(CommandSyntaxError::class.java) { parse("oak_stairs[half=upper]") }.key, "argument.block.property.invalid")
+    }
 
     fun `predicate types are looked up`() {
         val context = SessionCommandContexts.create(createSession())

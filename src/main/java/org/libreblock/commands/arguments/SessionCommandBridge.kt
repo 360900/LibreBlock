@@ -17,6 +17,7 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.entities.block.BlockEntityTypes
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.identified.Identified
@@ -81,14 +82,14 @@ class SessionRegistryView(
         val manager = block.states as? PropertyStateManager ?: return emptyMap()
         val out = linkedMapOf<String, List<String>>()
         for ((prop, values) in manager.properties) {
-            out[prop.name] = values.map { it.toString().lowercase() }
+            out[prop.name] = values.map { manager.name(prop, it) }
         }
         return out
     }
 
     override fun blockDefaultProperties(blockId: ResourceLocation): Map<String, String>? {
         val block = session.registries.block[blockId] ?: return null
-        return block.states.default.properties.entries.associate { (property, value) -> property.name to value.toString().lowercase() }
+        return BlockStateDataCodec.properties(block.states.default)
     }
 
     override fun blockHasBlockEntity(blockId: ResourceLocation): Boolean {

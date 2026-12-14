@@ -21,7 +21,8 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.blocks.flags.FluidContent
-import org.libreblock.data.registries.blocks.properties.BlockProperty
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
@@ -207,7 +208,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 }
                 builder.fact(DebugGroups.LOOKING_AT_BLOCK, "Coordinates", target.blockPosition.coordinates())
                 builder.fact(DebugGroups.LOOKING_AT_BLOCK, "Type", target.state.block.identifier.toString())
-                properties(target.state.properties, builder, DebugGroups.LOOKING_AT_BLOCK)
+                blockProperties(builder, target.state)
             }
 
             DebugEntries.LOOKING_AT_FLUID_STATE, DebugEntries.LOOKING_AT_FLUID_TAGS -> {
@@ -331,18 +332,6 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         return tags.identifiers.filter { tags.isIn(it, value) }.sortedBy { it.toString() }.map { "#$it" }
     }
 
-    private fun properties(properties: Map<BlockProperty<*>, Any>, builder: DebugGroupBuilder, group: DebugGroups) {
-        for ((property, value) in properties.entries.sortedBy { it.key.name }) {
-            val text = when (value) {
-                true -> TextComponent("true").color(TRUE)
-                false -> TextComponent("false").color(FALSE)
-                is Enum<*> -> TextComponent(value.name.lowercase())
-                else -> TextComponent(value.toString())
-            }
-            builder.fact(group, property.name, text)
-        }
-    }
-
     private fun BlockPosition.coordinates() = "$x, $y, $z"
 
     private class LightmapPreview(private val buffer: org.libreblock.gui.rendering.light.LightmapBuffer) : DebugCustomRenderer {
@@ -411,6 +400,17 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         /** ui/debug-overlay 12: the storage slots holding a chunk and the slot count (other/gaps-11 statements 18 to 20). */
         fun clientChunks(chunks: ChunkManager) = "${chunks.held} loaded (${chunks.capacity} max)"
+
+        fun blockProperties(builder: DebugGroupBuilder, state: BlockState) {
+            for ((name, value) in BlockStateDataCodec.properties(state)) {
+                val text = TextComponent(value)
+                when (value) {
+                    "true" -> text.color(TRUE)
+                    "false" -> text.color(FALSE)
+                }
+                builder.fact(DebugGroups.LOOKING_AT_BLOCK, name, text)
+            }
+        }
 
         private val TRUE = RGBColor(0x00FF00)
         private val FALSE = RGBColor(0xFF0000)

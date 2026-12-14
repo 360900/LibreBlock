@@ -45,11 +45,18 @@ object BlockStateDataCodec {
         return default.withProperties(values)
     }
 
+    /** Serialized value names in state order, also used by the debug overlay and F3+I. */
+    fun properties(state: BlockState): Map<String, String> {
+        val manager = state.block.states as? PropertyStateManager ?: return emptyMap()
+        return state.properties.entries.sortedBy { it.key.name }.associate { (property, value) -> property.name to manager.name(property, value) }
+    }
+
     /** The full form; singleton blocks have no properties. */
     fun encode(state: BlockState?): Map<String, Any> {
         if (state == null) return mapOf(ID to AIR)
-        val manager = state.block.states as? PropertyStateManager ?: return mapOf(ID to state.block.identifier.toString())
-        return mapOf(ID to state.block.identifier.toString(), PROPERTIES to state.properties.entries.sortedBy { it.key.name }.associate { (property, value) -> property.name to manager.name(property, value) })
+        val properties = properties(state)
+        if (properties.isEmpty()) return mapOf(ID to state.block.identifier.toString())
+        return mapOf(ID to state.block.identifier.toString(), PROPERTIES to properties)
     }
 
     /** The compact form: a default state as its bare id. */

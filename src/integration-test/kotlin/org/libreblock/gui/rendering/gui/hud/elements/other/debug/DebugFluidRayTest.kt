@@ -19,9 +19,11 @@ import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -57,6 +59,19 @@ class DebugFluidRayTest {
         val builder = DebugGroupBuilder()
         DebugFluid.state(builder, hit.blockPosition, hit.fluid())
         return builder.build(null).single().facts.map { "${it.name}: ${it.value.message}" }
+    }
+
+    /** ui/debug-overlay 4.7, 6.5: the same serialized names as in a block command. */
+    fun `target properties show boolean wall posts and copy the correct stair half`() {
+        val builder = DebugGroupBuilder()
+        DebugHUDElement.blockProperties(builder, s("cobblestone_wall"))
+        val facts = builder[DebugGroups.LOOKING_AT_BLOCK].facts
+        assertEquals(facts.map { "${it.name}=${it.value.message}" }, listOf("east=none", "north=none", "south=none", "up=true", "waterlogged=false", "west=none"))
+        assertEquals((facts[3].value as TextComponent).color, DebugFluid.TRUE.rgba())
+        assertEquals((facts[4].value as TextComponent).color, DebugFluid.FALSE.rgba())
+
+        val stairs = s("oak_stairs", "half" to "top")
+        assertEquals(DebugFormat.setblockCommand(0, 120, 2, stairs.block.identifier.toString(), BlockStateDataCodec.properties(stairs)), "/setblock 0 120 2 minecraft:oak_stairs[facing=north,half=top,shape=straight,waterlogged=false]")
     }
 
     fun `a dry block is hit and shows the empty fluid`() {
