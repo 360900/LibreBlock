@@ -127,6 +127,8 @@ class RenderLoop(
         }
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
+        // Publish world light before render-state extraction (world/client-chunks 6.8, other/client-lifecycle-telemetry 12).
+        context.session?.world?.lightTasks?.frame()
         val limit = limit().also { context.framerateLimit = it }
 
         context.profiler("begin") { context.window.begin() }
@@ -163,7 +165,6 @@ class RenderLoop(
 
         context.profiler("light") {
             if (context.session != null) {
-                context.session!!.world.lightTasks.frame()
                 context.light.updateAsync() // TODO: do async
                 context.light.update()
             }
