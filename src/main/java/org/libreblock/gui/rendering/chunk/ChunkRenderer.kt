@@ -318,7 +318,7 @@ class ChunkRenderer(
         /** The terrain sampler's anisotropy (rendering/terrain rule 28): 2^[bit] capped at the device's [max] with Anisotropic filtering, else 1. */
         fun anisotropy(filtering: TextureFiltering, bit: Int, max: Float) = if (filtering == TextureFiltering.ANISOTROPIC) OptionsSpec.effectiveAnisotropy(bit, max) else 1.0f
 
-        /** Solid and cutout draw without blending (rendering/terrain rule 33): their fragments are opaque, so the sky the world is composited over never shows through mipmapped cutout texels. */
+        /** Solid and cutout draw without blending (rendering/terrain rule 33): the sky never shows through surviving mipmapped cutout texels. */
         fun layerDefines(type: ChunkMeshTypes): Map<String, String> = when (type) {
             ChunkMeshTypes.OPAQUE -> mapOf("DISABLE_ALPHA_DISCARD" to "", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")
             ChunkMeshTypes.CUTOUT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${CUTOUT_THRESHOLD}f", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")

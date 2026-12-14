@@ -58,17 +58,19 @@ class DummyRenderSystem(
 
     override fun destroy() = Unit
 
-    override fun enable(capability: RenderingCapabilities) = Unit
+    private val capabilities = BooleanArray(RenderingCapabilities.entries.size)
 
-    override fun disable(capability: RenderingCapabilities) = Unit
+    override fun enable(capability: RenderingCapabilities) = set(capability, true)
 
-    override fun set(capability: RenderingCapabilities, status: Boolean) = Unit
+    override fun disable(capability: RenderingCapabilities) = set(capability, false)
+
+    override fun set(capability: RenderingCapabilities, status: Boolean) {
+        capabilities[capability.ordinal] = status
+    }
+
+    override fun get(capability: RenderingCapabilities) = capabilities[capability.ordinal]
 
     override fun set(source: BlendingFunctions, destination: BlendingFunctions) = Unit
-
-    override fun get(capability: RenderingCapabilities): Boolean {
-        return false
-    }
 
     override fun setBlendFunction(sourceRGB: BlendingFunctions, destinationRGB: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) = Unit
 
@@ -113,7 +115,11 @@ class DummyRenderSystem(
 
     override fun createQuery(type: QueryTypes) = DummyQuery(type)
 
-    override fun clear(vararg buffers: IntegratedBufferTypes) = Unit
+    var onClear: ((Array<out IntegratedBufferTypes>) -> Unit)? = null
+
+    override fun clear(vararg buffers: IntegratedBufferTypes) {
+        onClear?.invoke(buffers)
+    }
 
     override fun getErrors(): List<RenderSystemError> = emptyList()
 

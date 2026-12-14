@@ -197,8 +197,8 @@ class BlockBreakRenderer(
             blending = true,
             sourceRGB = BlendingFunctions.DESTINATION_COLOR,
             destinationRGB = BlendingFunctions.SOURCE_COLOR,
-            sourceAlpha = BlendingFunctions.ZERO,
-            destinationAlpha = BlendingFunctions.ONE, // the world framebuffer is composited with its alpha
+            sourceAlpha = BlendingFunctions.ONE,
+            destinationAlpha = BlendingFunctions.ZERO, // rendering/block-breaking-outline 19: replace alpha, not depth
             depthMask = false,
             polygonOffset = true,
             polygonOffsetFactor = BreakingOverlayLogic.DEPTH_BIAS_SLOPE,
@@ -208,8 +208,8 @@ class BlockBreakRenderer(
 
     companion object : RendererBuilder<BlockBreakRenderer> {
         private val RANDOM = ThreadLocal.withInitial { Random() }
-        private val SolidDestroyLayer = DestroyLayer(1350, LayerTransparency.OPAQUE)
-        private val TranslucentDestroyLayer = DestroyLayer(TranslucentLayer.priority - 1, LayerTransparency.TRANSLUCENT)
+        internal val SolidDestroyLayer: RenderLayer = DestroyLayer(1350, LayerTransparency.OPAQUE)
+        internal val TranslucentDestroyLayer: RenderLayer = DestroyLayer(TranslucentLayer.priority - 1, LayerTransparency.TRANSLUCENT)
 
         fun expired(age: Long, updated: Long) = BlockBreakingProgress.expired(age, updated)
 

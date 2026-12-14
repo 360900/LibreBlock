@@ -30,6 +30,7 @@ interface FunEffect : Identified {
 
     fun <T : FramebufferShader> createShader(vertex: ResourceLocation = libreblock("framebuffer/world.vsh"), fragment: ResourceLocation = libreblock("framebuffer/world.fsh"), creator: (NativeShader) -> T): T {
         val native = context.system.shader.create(vertex = vertex, fragment = fragment)
+        native.defines["DISABLE_ALPHA_DISCARD"] = ""
         val shader = creator(native)
         shader.load()
         shader.use()

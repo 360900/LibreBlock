@@ -22,6 +22,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.SkyBox
@@ -29,16 +30,23 @@ import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogType
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
-import org.libreblock.gui.rendering.framebuffer.IntegratedFramebuffer
-import org.libreblock.gui.rendering.renderer.renderer.Renderer
+import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
+import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
+import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
-import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
-import org.libreblock.gui.rendering.system.base.phases.PreDrawable
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -55,13 +63,16 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class SkyRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : Renderer, PreDrawable {
-    override val framebuffer: IntegratedFramebuffer? = null
+) : WorldRenderer {
+    override val layers = LayerSettings()
     private val environment = session.world.environment
     private val sessionCamera = environment.camera
     private val profile = context.environment.profiles.rendering.sky
     private val shader = context.system.shader.create(libreblock("sky/environment")) { SkyShader(it) }
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
+    private val blitShader = FramebufferShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("framebuffer/world.fsh")))
+    private var target: Framebuffer? = null
+    private var blitSky = false
     var matrix = Mat4f()
         private set
 
@@ -84,6 +95,8 @@ class SkyRenderer(
     /** The session ticks on until it is released, also after a failed attach: its environment reads its own camera again. */
     override fun unload() {
         environment.camera = sessionCamera
+        target?.delete()
+        target = null
         for (mesh in meshes) mesh.dispose()
         meshes = emptyList()
     }
@@ -127,6 +140,7 @@ class SkyRenderer(
     override fun postInit(latch: AbstractLatch) {
         shader.load()
         occluderShader.load()
+        blitShader.load()
         context.textures.static.use(shader)
 
         dome = builder(8 * 3).apply { fan(SkyGeometry.DOME) }.bake()
@@ -139,7 +153,8 @@ class SkyRenderer(
         }.bake()
         flashMesh = builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.END_FLASH_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.END_FLASH_SIZE) }, SkyGeometry.CORNER_UV, endFlash) }.bake()
         screen = object : MeshBuilder(context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, 3) {}.apply {
-            data.add(-1.0f, -1.0f, 0.0f); data.add(3.0f, -1.0f, 0.0f); data.add(-1.0f, 3.0f, 0.0f)
+            val far = if (context.system.zeroToOneDepth) 0.0f else -1.0f
+            data.add(-1.0f, -1.0f, far); data.add(3.0f, -1.0f, far); data.add(-1.0f, 3.0f, far)
         }.bake()
         meshes = listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes
         for (mesh in meshes) mesh.load()
@@ -166,23 +181,61 @@ class SkyRenderer(
         mesh.draw()
     }
 
-    private fun screen(color: EnvColor, angles: Vec2f?) {
+    private fun screen(color: EnvColor, angles: Vec2f) {
         occluderShader.use()
         occluderShader.color = Vec4f(color.r, color.g, color.b, 1.0f)
         occluderShader.matrix = matrix
-        occluderShader.angles = angles ?: Vec2f(0.0f, 0.0f)
-        occluderShader.occlude = if (angles == null) 0 else 1
+        occluderShader.angles = angles
         screen.draw()
     }
 
-    override fun drawPre() {
+    override fun registerLayers() {
+        layers.register(BackgroundLayer, null, ::begin)
+        layers.register(BlitLayer, blitShader, ::blit, skip = { !blitSky })
+    }
+
+    /** rendering/shaders-core 8, rendering/sky 7: clear both destinations even when the sky is suppressed. */
+    private fun begin() {
         environment.hideFlash = profile.hideLightningFlash
+        val system = context.system
+        val world = context.framebuffer.world
+        val fog = context.camera.fog.state
+        val color = RGBColor(fog.color.rgb()).rgba()
+        val visible = !fog.skipSky && session.world.dimension.environment.skybox != SkyBox.NONE
+        val improved = context.environment.profiles.rendering.fog.improved
+        blitSky = improved && visible
+        system.polygonMode = PolygonModes.FILL
+        if (improved) {
+            val size = system.viewport // The bound world viewport includes the world resolution scale.
+            if (target?.size != size) {
+                target?.delete()
+                target = system.createFramebuffer(size, 1.0f, texture = TextureModes.NEAREST).also { it.init() }
+            }
+            system.framebuffer = target
+            system.clearColor = color
+            system.clear(IntegratedBufferTypes.COLOR_BUFFER)
+            if (visible) drawSky()
+        }
+        system.reset(clearColor = color)
+        world.clear()
+        if (!improved && visible) drawSky()
+        system.reset()
+        system.polygonMode = world.polygonMode
+    }
+
+    /** At reversed depth zero only untouched pixels pass, regardless of solid crumbling alpha (rendering/shaders-core 42). */
+    private fun blit() {
+        context.system.polygonMode = PolygonModes.FILL
+        target!!.bindTexture()
+        screen.draw()
+        context.system.polygonMode = context.framebuffer.world.polygonMode
+    }
+
+    private fun drawSky() {
         val fog = context.camera.fog.state
         val partial = environment.partial
         context.system.reset(depthTest = false, depthMask = false, faceCulling = true)
-        screen(fog.color, null)
         val skybox = session.world.dimension.environment.skybox
-        if (fog.skipSky || skybox == SkyBox.NONE) return context.system.reset()
 
         if (skybox == SkyBox.END) {
             translucent()
@@ -192,7 +245,7 @@ class SkyRenderer(
                 overlay()
                 draw(flashMesh, SkyGeometry.endFlashModel(environment.endFlash.xAngle, environment.endFlash.yAngle), EnvColor(intensity, intensity, intensity, intensity))
             }
-            return context.system.reset()
+            return
         }
 
         context.system.disable(RenderingCapabilities.BLENDING)
@@ -221,7 +274,17 @@ class SkyRenderer(
             val eye = session.player.renderInfo.eyePosition.y < session.world.dimension.minY
             screen(fog.color, SkyGeometry.occluder(eye, fog.type == FogType.WATER))
         }
-        context.system.reset()
+    }
+
+    internal object BackgroundLayer : RenderLayer {
+        override val settings = RenderSettings.DEFAULT
+        override val priority get() = OpaqueLayer.priority - 1
+    }
+
+    /** After solid cracks and high-contrast outlines, before the first translucent feature (shape outlines at 1500). */
+    internal object BlitLayer : RenderLayer {
+        override val settings = RenderSettings.DEFAULT
+        override val priority get() = 1450
     }
 
     private class SkyShader(native: NativeShader) : Shader(native), TextureShader {
@@ -238,7 +301,6 @@ class SkyRenderer(
         var matrix by uniform("uMatrix", Mat4f())
         var color by uniform("uColor", Vec4f(0.0f))
         var angles by uniform("uAngles", Vec2f(0.0f, 0.0f))
-        var occlude by uniform("uOcclude", 0, NativeShader::setUInt)
     }
 
     private class SkyMeshBuilder(context: RenderContext, vertices: Int) : MeshBuilder(context, SkyMeshStruct, PrimitiveTypes.TRIANGLE, vertices / 3 + 1) {

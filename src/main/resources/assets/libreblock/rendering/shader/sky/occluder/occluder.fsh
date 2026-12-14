@@ -19,11 +19,9 @@ in vec4 finFar;
 
 uniform vec4 uColor;
 uniform vec2 uAngles;
-uniform uint uOcclude;
 
 void main() {
     foutColor = uColor;
-    if (uOcclude == 0u) return;
     vec3 direction = normalize(finFar.xyz / finFar.w);
     float elevation = degrees(asin(clamp(direction.y, -1.0f, 1.0f)));
     float t = clamp((elevation - uAngles.x) / (uAngles.y - uAngles.x), 0.0f, 1.0f);

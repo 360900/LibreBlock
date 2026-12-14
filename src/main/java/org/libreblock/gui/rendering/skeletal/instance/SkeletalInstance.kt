@@ -179,7 +179,7 @@ class SkeletalInstance(
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
 
-        /** The energy swirl's additive blend; the world target's alpha stays its coverage over the sky (PostBlend.OVER). */
+        /** The energy swirl's additive blend preserves destination alpha. */
         val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
 
         fun settings(blending: Boolean) = if (blending) TRANSLUCENT else OPAQUE

@@ -104,12 +104,9 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     fun alpha(write: Boolean) = gl { glColorMask(true, true, true, write) }
 
-    /**
-     * Copies colour from [source] (the default framebuffer when null) of [size] into [target].
-     */
-    fun copy(source: PostRenderTarget?, target: PostRenderTarget, size: Vec2i) {
+    fun copyScreen(target: PostRenderTarget, size: Vec2i) {
         bind(target)
-        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, (source as Target?)?.fbo ?: 0) }
+        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, 0) }
         gl { glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, target.size.x, target.size.y, GL_COLOR_BUFFER_BIT, GL_NEAREST) }
         gl { glBindFramebuffer(GL_FRAMEBUFFER, 0) }
     }

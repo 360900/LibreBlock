@@ -80,7 +80,7 @@ class FramebufferManager(
 
 
     fun clear() {
-        if (context.session != null && worldInitialized) world.clear()
+        // The world pass clears to this frame's fog colour once the camera has updated.
         gui.clear()
     }
 
@@ -107,10 +107,11 @@ class FramebufferManager(
             this.menu = menu
         }
         context.system.framebuffer = menu
-        post.copyScreen(menu)
         if (world) {
             this.world.composite()
             drawOverWorld()
+        } else {
+            post.copyScreen(menu)
         }
         gui.composite()
         post.blur(menu)
@@ -124,6 +125,8 @@ class FramebufferManager(
 
         val menu = this.menu
         when {
+            blurred && menu != null && context.session != null && worldInitialized -> world.present(menu)
+
             blurred && menu != null -> {
                 context.system.reset(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
                 menu.bindTexture()

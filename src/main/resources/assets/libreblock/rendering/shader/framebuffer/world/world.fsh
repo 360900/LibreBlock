@@ -19,9 +19,6 @@ out lowp vec4 foutColor;
 
 uniform sampler2D uTexture;
 
-#include "libreblock:alpha"
-
 void main() {
     foutColor = texture(uTexture, finUV);
-    discard_alpha();
 }

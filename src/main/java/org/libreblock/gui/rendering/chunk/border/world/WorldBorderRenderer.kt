@@ -113,7 +113,7 @@ class WorldBorderRenderer(
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,
             destinationRGB = BlendingFunctions.ONE,
             sourceAlpha = BlendingFunctions.ZERO,
-            destinationAlpha = BlendingFunctions.ONE, // the world target's alpha is its coverage over the sky (PostBlend.OVER)
+            destinationAlpha = BlendingFunctions.ONE,
             faceCulling = false,
         )
         override val priority get() = 3000

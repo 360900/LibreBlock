@@ -13,11 +13,24 @@
 
 package org.libreblock.gui.rendering
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
+import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
+import org.libreblock.gui.rendering.sky.SkyRenderer
+import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
+import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
+import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -31,6 +44,94 @@ import java.lang.reflect.Proxy
 
 @Test(groups = ["rendering_session"], dependsOnGroups = ["rendering", "atlases", "mesher"])
 class RenderingSessionTest {
+
+    /** rendering/shaders-core 8, 42; rendering/sky 7: both routes supply the background before transparency, including after a hidden frame. */
+    fun `sky clears and draws to the right target on either side of opaque terrain`() {
+        val context = RenderTestUtil.context
+        assertTrue(context.rendering.runOnRenderThread {
+            val system = context.system as DummyRenderSystem
+            val world = context.framebuffer.world
+            val fog = context.camera.fog.state
+            val option = context.environment.profiles.rendering.fog
+            val oldImproved = option.improved
+            val oldHidden = fog.skipSky
+            val oldColor = fog.color
+            val oldViewport = system.viewport
+            val oldMode = world.polygonMode
+            val oldFramebuffer = system.framebuffer
+            val oldPolygonMode = system.polygonMode
+            val events = mutableListOf<String>()
+
+            // Build a separate pipeline with markers in place of geometry. Rebuild consumes the layer registrations.
+            val sky = context.renderer[SkyRenderer]!!
+            val pipeline = WorldRendererPipeline(RendererManager(context).apply { register(sky) })
+            sky.registerLayers()
+            fun geometry(name: String) {
+                assertSame(system.framebuffer, world.framebuffer)
+                assertEquals(system.polygonMode, world.polygonMode)
+                events += name
+            }
+            sky.layers.register(OpaqueLayer, null, { geometry("opaque") })
+            sky.layers.register(TranslucentLayer, null, { geometry("translucent") })
+            pipeline.rebuild()
+            system.onClear = { buffers ->
+                assertEquals(system.clearColor, RGBColor(0x336699).rgba())
+                if (system.framebuffer === world.framebuffer) {
+                    assertTrue(system.depthMask)
+                    assertEquals(buffers.toSet(), setOf(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER))
+                    events += "clear main"
+                } else {
+                    assertEquals(system.framebuffer!!.size, system.viewport)
+                    assertEquals(buffers.toList(), listOf(IntegratedBufferTypes.COLOR_BUFFER))
+                    events += "clear sky"
+                }
+            }
+            system.onDraw = { buffer ->
+                assertEquals(system.polygonMode, PolygonModes.FILL)
+                if (system.shader.shader is FramebufferShader) {
+                    assertSame(system.framebuffer, world.framebuffer)
+                    assertTrue(system[RenderingCapabilities.DEPTH_TEST] && system.depthMask)
+                    assertEquals(system.depth, DepthFunctions.GREATER_OR_EQUAL)
+                    assertFalse(system[RenderingCapabilities.BLENDING])
+                    // The dummy uses the [-1, 1] clip range; -1 maps to reversed window depth zero.
+                    assertEquals((buffer as DummyVertexBuffer).data.toList().chunked(3).map { it[2] }, listOf(-1.0f, -1.0f, -1.0f))
+                    events += "blit"
+                } else {
+                    assertFalse(system.depthMask)
+                    assertEquals(system.framebuffer === world.framebuffer, !option.improved)
+                    if (events.lastOrNull() != "sky") events += "sky"
+                }
+            }
+            fun frame(improved: Boolean, hidden: Boolean, vararg expected: String) {
+                option.improved = improved
+                fog.skipSky = hidden
+                events.clear()
+                pipeline.draw()
+                assertEquals(events, expected.toList())
+            }
+            try {
+                world.polygonMode = PolygonModes.LINE
+                system.viewport = Vec2i(32, 18)
+                fog.color = EnvColor.rgb(0x336699)
+                frame(false, false, "clear main", "sky", "opaque", "translucent")
+                frame(true, false, "clear sky", "sky", "clear main", "opaque", "blit", "translucent")
+                frame(true, true, "clear sky", "clear main", "opaque", "translucent")
+                frame(false, true, "clear main", "opaque", "translucent")
+                system.viewport = Vec2i(48, 27)
+                frame(true, false, "clear sky", "sky", "clear main", "opaque", "blit", "translucent")
+            } finally {
+                system.onDraw = null
+                system.onClear = null
+                system.framebuffer = oldFramebuffer
+                system.polygonMode = oldPolygonMode
+                system.viewport = oldViewport
+                world.polygonMode = oldMode
+                option.improved = oldImproved
+                fog.skipSky = oldHidden
+                fog.color = oldColor
+            }
+        })
+    }
 
     /** rendering/shaders-core 25: only geometry uses wireframe. Screen effects, the HUD and the menu backdrop must cover their targets (rendering/post-effects 33–34). */
     fun `wireframe survives presentation without outlining the screen quads`() {
@@ -66,8 +167,16 @@ class RenderingSessionTest {
             system.onDraw = { buffer ->
                 assertEquals(system.polygonMode, PolygonModes.FILL, "screen draw: ${buffer.struct}")
                 when (buffer) {
-                    world.mesh.buffer -> draws += "world"
-                    buffers.gui.mesh.buffer -> draws += "gui"
+                    world.mesh.buffer -> {
+                        // rendering/post-effects 34, 36: the world (including the blurred scene) is already complete.
+                        assertFalse(system[RenderingCapabilities.BLENDING])
+                        assertFalse(system[RenderingCapabilities.DEPTH_TEST] || system.depthMask)
+                        draws += "world"
+                    }
+                    buffers.gui.mesh.buffer -> {
+                        assertTrue(system[RenderingCapabilities.BLENDING])
+                        draws += "gui"
+                    }
                 }
             }
             try {

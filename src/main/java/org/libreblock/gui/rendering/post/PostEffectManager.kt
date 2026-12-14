@@ -44,7 +44,6 @@ class PostEffectManager(private val context: RenderContext) {
     private var camera = Vec3d.EMPTY
     private var outline: PostRenderTarget? = null
     private var composite: PostProgram? = null
-    private var sky: PostRenderTarget? = null
 
     private fun read(path: ResourceLocation) = context.environment.assets.getOrNull(path)?.readAsString()
 
@@ -63,8 +62,6 @@ class PostEffectManager(private val context: RenderContext) {
         outline = null
         composite?.delete()
         composite = null
-        sky?.delete()
-        sky = null
     }
 
     fun globals(world: Boolean): ByteBuffer {
@@ -110,34 +107,12 @@ class PostEffectManager(private val context: RenderContext) {
     private fun composite(backend: OpenGlPostBackend) = composite ?: backend.compile(PostEffects.COMPOSITE).also { composite = it }
 
     /**
-     * Puts the sky, drawn into the default framebuffer, below the world so that the world framebuffer holds the whole scene.
-     */
-    fun underlaySky(framebuffer: Framebuffer) {
-        val backend = backend ?: return
-        reload()
-        val main = backend.main(framebuffer)
-        var sky = sky
-        if (sky == null || sky.size != main.size) {
-            sky?.delete()
-            sky = backend.createTarget(main.size, false)
-            this.sky = sky
-        }
-        try {
-            backend.copy(null, sky, context.window.size)
-            backend.draw(composite(backend), sky, listOf(PostSampler("In", main, false, false)), BLIT, PostBlend.OVER)
-            backend.copy(sky, main, main.size)
-        } finally {
-            backend.restore()
-        }
-    }
-
-    /**
-     * Copies what was drawn into the default framebuffer (sky or title background) into [framebuffer].
+     * Copies the title background from the default framebuffer into [framebuffer].
      */
     fun copyScreen(framebuffer: Framebuffer) {
         val backend = backend ?: return
         try {
-            backend.copy(null, backend.main(framebuffer), context.window.size)
+            backend.copyScreen(backend.main(framebuffer), context.window.size)
         } finally {
             backend.restore()
         }

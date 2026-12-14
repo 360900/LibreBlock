@@ -66,7 +66,4 @@ enum class PostBlend(val sourceRGB: BlendingFunctions, val destinationRGB: Blend
 
     /** Colour over the output by source alpha, output alpha kept (entity outline composite) */
     OUTLINE(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ZERO, BlendingFunctions.ONE),
-
-    /** Premultiplied colour over the output: the world target starts transparent, so its translucent layers already hold colour × alpha */
-    OVER(BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ONE_MINUS_SOURCE_ALPHA),
 }

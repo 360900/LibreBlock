@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 
 class WorldFramebuffer(
     override val context: RenderContext,
@@ -81,7 +82,6 @@ class WorldFramebuffer(
     fun finish() {
         if (finished) return
         finished = true
-        context.framebuffer.post.underlaySky(framebuffer)
         bind(PolygonModes.FILL) // Screen effects draw into the world target, even when its geometry is wireframe.
         context.framebuffer.post.screenEffects { overlay.draw() }
         context.framebuffer.post.drawWorld(framebuffer)
@@ -96,5 +96,20 @@ class WorldFramebuffer(
     override fun draw() {
         finish()
         super.draw()
+    }
+
+    override fun composite() = present(framebuffer, shader)
+
+    /** The world already includes its background. Its alpha is an input to effects, not coverage over the window. */
+    internal fun present(source: Framebuffer, shader: FramebufferShader = defaultShader) {
+        context.system.polygonMode = PolygonModes.FILL
+        context.system.set(PRESENT)
+        source.bindTexture()
+        shader.use()
+        mesh.draw()
+    }
+
+    companion object {
+        internal val PRESENT = RenderSettings(depthTest = false, depthMask = false)
     }
 }
