@@ -29,6 +29,7 @@ import javax.imageio.ImageIO
 import kotlin.io.path.div
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -216,6 +217,349 @@ class WorldFilesTest {
         assertEquals(listOf(500L, 500L, 500L, 500L), waits)
         assertFalse(Files.exists(directory))
         assertFalse(WorldFiles.delete(Files.createDirectories(directory), WorldLock.FILE, {}, {}) { throw IOException("busy") })
+    }
+
+    @Test
+    fun `delete shares one retry budget across content and the final marker unlink`() {
+        val session = WorldLock.acquireSession(save)
+        level()
+        var contentFailures = 0
+        var markerFailures = 0
+        var releases = 0
+        val waits = ArrayList<Long>()
+        assertTrue(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            releases++
+            session.close()
+        }, { waits.add(it) }) { path ->
+            if (path == save / WorldFiles.LEVEL && contentFailures < 3) {
+                contentFailures++
+                throw IOException("busy")
+            }
+            if (path == save / WorldFiles.SESSION_LOCK && markerFailures < 1) {
+                markerFailures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        })
+        // ui/world-list 31: four failures total, four 500 ms waits, then success.
+        assertEquals(3, contentFailures)
+        assertEquals(1, markerFailures)
+        assertEquals(1, releases)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertFalse(Files.exists(save))
+    }
+
+    @Test
+    fun `delete fails terminally on the fifth shared failure at the final marker unlink`() {
+        val session = WorldLock.acquireSession(save)
+        level()
+        var contentFailures = 0
+        var markerFailures = 0
+        var releases = 0
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            releases++
+            session.close()
+        }, { waits.add(it) }) { path ->
+            if (path == save / WorldFiles.LEVEL && contentFailures < 4) {
+                contentFailures++
+                throw IOException("busy")
+            }
+            if (path == save / WorldFiles.SESSION_LOCK && markerFailures < 1) {
+                markerFailures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        })
+        // ui/world-list 31: the fifth failure is terminal, with exactly four 500 ms waits and no retry into the next phase.
+        assertEquals(4, contentFailures)
+        assertEquals(1, markerFailures)
+        assertEquals(1, releases)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertTrue(Files.exists(save / WorldFiles.SESSION_LOCK))
+        assertEquals("\u2603", Files.readString(save / WorldFiles.SESSION_LOCK))
+        assertTrue(Files.isDirectory(save))
+    }
+
+    @Test
+    fun `delete fails terminally on the fifth shared failure at the final directory unlink`() {
+        val session = WorldLock.acquireSession(save)
+        level()
+        var contentFailures = 0
+        var markerFailures = 0
+        var directoryFailures = 0
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, session::close, { waits.add(it) }) { path ->
+            if (path == save / WorldFiles.LEVEL && contentFailures < 3) {
+                contentFailures++
+                throw IOException("busy")
+            }
+            if (path == save / WorldFiles.SESSION_LOCK && markerFailures < 1) {
+                markerFailures++
+                throw IOException("busy")
+            }
+            if (path == save && directoryFailures < 1) {
+                directoryFailures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        })
+        // ui/world-list 31: three content, one marker and one directory failure; the fifth is terminal with exactly four waits.
+        assertEquals(3, contentFailures)
+        assertEquals(1, markerFailures)
+        assertEquals(1, directoryFailures)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertTrue(Files.isDirectory(save))
+        assertFalse(Files.exists(save / WorldFiles.SESSION_LOCK))
+    }
+
+    @Test
+    fun `delete aborts intact when the released marker alone is held exclusively`() {
+        val session = WorldLock.acquireSession(save)
+        val holder = java.nio.channels.FileChannel.open(session.path, java.nio.file.StandardOpenOption.WRITE)
+        var held: java.nio.channels.FileLock? = null
+        val waits = ArrayList<Long>()
+        try {
+            assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+                session.close()
+                held = assertNotNull(holder.tryLock())
+            }, { waits.add(it) }) { path ->
+                Files.deleteIfExists(path)
+            })
+            assertTrue(waits.isEmpty())
+            assertTrue(Files.exists(save))
+            assertEquals("\u2603", Files.readString(session.path))
+            assertTrue(held!!.isValid)
+        } finally {
+            holder.close()
+        }
+    }
+
+    @Test
+    fun `delete keeps fresh contents and a recreated session lock after release`() {
+        val session = WorldLock.acquireSession(save)
+        var failed = false
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, session::close, { delay ->
+            waits.add(delay)
+            Files.writeString(save / WorldFiles.SESSION_LOCK, "\u2603")
+            Files.writeString(save / WorldFiles.LEVEL, "fresh save")
+        }) { path ->
+            if (path == save && !failed) {
+                failed = true
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        })
+        assertEquals(listOf(500L), waits)
+        assertEquals("\u2603", Files.readString(save / WorldFiles.SESSION_LOCK))
+        assertEquals("fresh save", Files.readString(save / WorldFiles.LEVEL))
+        assertFalse(WorldLock.held(session.path))
+    }
+
+    @Test
+    fun `delete does not remove a replacement lock after release`() {
+        val session = WorldLock.acquireSession(save)
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, session::close, { delay ->
+            waits.add(delay)
+            Files.writeString(save / WorldFiles.SESSION_LOCK, "\u2603")
+        }) { path ->
+            if (path == save) throw IOException("busy")
+            Files.deleteIfExists(path)
+        })
+        assertEquals(listOf(500L), waits)
+        assertEquals("\u2603", Files.readString(save / WorldFiles.SESSION_LOCK))
+        assertFalse(WorldLock.held(session.path))
+    }
+
+    @Test
+    fun `delete refuses to unlink a lock another process takes before release returns`() {
+        val session = WorldLock.acquireSession(save)
+        val fresh = Files.createDirectories(save / "region") / "data"
+        var channel: java.nio.channels.FileChannel? = null
+        var held: java.nio.channels.FileLock? = null
+        try {
+            val waits = ArrayList<Long>()
+            assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+                session.close()
+                channel = java.nio.channels.FileChannel.open(session.path, java.nio.file.StandardOpenOption.WRITE)
+                held = assertNotNull(channel!!.tryLock())
+                Files.createDirectories(fresh.parent)
+                Files.writeString(fresh, "new data")
+            }, { waits.add(it) }) { path ->
+                Files.deleteIfExists(path)
+            })
+            assertTrue(waits.isEmpty())
+            assertTrue(Files.exists(session.path))
+            assertEquals("new data", Files.readString(fresh))
+            assertTrue(held!!.isValid)
+            assertFalse(WorldLock.held(session.path))
+        } finally {
+            channel?.close()
+        }
+    }
+
+    @Test
+    fun `delete does not unlink a replacement directory's lock after release`() {
+        val session = WorldLock.acquireSession(save)
+        val moved = root / "old-save"
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            session.close()
+            Files.move(save, moved)
+            Files.createDirectories(save)
+            Files.writeString(save / WorldFiles.SESSION_LOCK, "\u2603")
+            Files.writeString(save / WorldFiles.LEVEL, "replacement save")
+        }, { waits.add(it) }) { path ->
+            Files.deleteIfExists(path)
+        })
+        assertTrue(waits.isEmpty())
+        assertFalse(Files.isSymbolicLink(save / WorldFiles.SESSION_LOCK))
+        assertEquals("\u2603", Files.readString(save / WorldFiles.SESSION_LOCK))
+        assertEquals("replacement save", Files.readString(save / WorldFiles.LEVEL))
+        assertFalse(WorldLock.held(session.path))
+    }
+
+    @Test
+    fun `delete retries the final marker unlink while it stays unchanged and alone`() {
+        val session = WorldLock.acquireSession(save)
+        val removed = ArrayList<Path>()
+        val waits = ArrayList<Long>()
+        var releases = 0
+        var failed = false
+        assertTrue(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            releases++
+            session.close()
+        }, { waits.add(it) }) { path ->
+            if (path == session.path && !failed) {
+                failed = true
+                throw IOException("busy")
+            }
+            removed.add(path)
+            Files.deleteIfExists(path)
+        })
+        assertEquals(listOf(500L), waits)
+        assertEquals(1, releases)
+        assertEquals(listOf(session.path, save), removed)
+        assertFalse(Files.exists(save))
+    }
+
+    @Test
+    fun `delete does not follow a lock replaced by a symlink after release`() {
+        val session = WorldLock.acquireSession(save)
+        val target = Files.writeString(root / "target", "outside")
+        val waits = ArrayList<Long>()
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            session.close()
+            Files.delete(session.path)
+            Files.createSymbolicLink(session.path, target)
+        }, { waits.add(it) }) { path ->
+            Files.deleteIfExists(path)
+        })
+        assertTrue(waits.isEmpty())
+        assertTrue(Files.isSymbolicLink(session.path))
+        assertEquals("outside", Files.readString(target))
+        assertFalse(WorldLock.held(session.path))
+    }
+
+    @Test
+    fun `delete retries the final directory unlink only while the folder stays empty`() {
+        val session = WorldLock.acquireSession(save)
+        val removed = ArrayList<Path>()
+        val waits = ArrayList<Long>()
+        var releases = 0
+        var failures = 0
+        assertTrue(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            releases++
+            session.close()
+        }, { waits.add(it) }) { path ->
+            removed.add(path)
+            if (path == save && failures < 4) {
+                failures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        })
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertEquals(1, releases)
+        assertEquals(1, removed.count { it == session.path })
+        assertEquals(5, removed.count { it == save })
+        assertEquals(session.path, removed.first())
+        assertFalse(Files.exists(save))
+    }
+
+    @Test
+    fun `delete never revisits the tree when another client takes the lock during a retry`() {
+        Files.delete(save)
+        val client = WorldLock.acquire(directory)
+        val properties = directory / "server.properties"
+        var holder: WorldLock? = null
+        var releases = 0
+        val removed = ArrayList<Path>()
+        try {
+            assertFalse(WorldFiles.delete(directory, WorldLock.FILE, {
+                releases++
+                client.close()
+            }, { delay ->
+                assertEquals(500L, delay)
+                holder = WorldLock.acquire(directory)
+                Files.writeString(properties, "new settings")
+            }) { path ->
+                removed.add(path)
+                if (path == directory) throw IOException("busy")
+                Files.delete(path)
+            })
+            assertEquals(listOf(client.path, directory), removed)
+            assertEquals("new settings", Files.readString(properties))
+            assertTrue(Files.exists(client.path))
+            assertTrue(WorldLock.held(client.path))
+            assertEquals(1, releases)
+        } finally {
+            holder?.close()
+        }
+    }
+
+    @Test
+    fun `the enclosing pass never tries to remove a new save even before it is locked`() {
+        Files.delete(save)
+        val client = WorldLock.acquire(directory)
+        val log = Files.writeString(directory / "log", "busy")
+        assertFalse(WorldFiles.delete(directory, WorldLock.FILE, client::close, {
+            assertTrue(client.isHeld)
+            Files.createDirectory(save)
+        }) {
+            assertFalse(it.startsWith(save))
+            if (it == log && !Files.exists(save)) throw IOException("busy")
+            Files.delete(it)
+        })
+        assertTrue(Files.isDirectory(save))
+        assertFalse(client.isHeld)
+    }
+
+    @Test
+    fun `delete releases once when a locked pass exhausts retries or the wait is interrupted`() {
+        val entry = Files.writeString(save / WorldFiles.LEVEL, "save data")
+        var releases = 0
+        val waits = ArrayList<Long>()
+        val session = WorldLock.acquireSession(save)
+        assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, {
+            releases++
+            session.close()
+        }, { delay ->
+            assertTrue(session.isHeld)
+            waits.add(delay)
+        }) {
+            assertEquals(entry, it)
+            throw IOException("busy")
+        })
+        assertEquals(1, releases)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertFailsWith<InterruptedException> {
+            WorldFiles.delete(save, WorldFiles.SESSION_LOCK, { releases++ }, { throw InterruptedException() }) { throw IOException("busy") }
+        }
+        assertEquals(2, releases)
+        assertEquals("save data", Files.readString(entry))
     }
 
     @Test

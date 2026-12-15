@@ -20,7 +20,6 @@ import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.Optional
@@ -79,17 +78,16 @@ class WorldStore(
     }
 
     /** Delete the save under the server's session lock, then its enclosing server directory under our lock (spec ui/world-list statement 31). */
-    fun delete(world: SingleplayerWorld, sleep: (Long) -> Unit = Thread::sleep): Boolean {
+    fun delete(world: SingleplayerWorld, sleep: (Long) -> Unit = Thread::sleep): Boolean = delete(world, { Files.deleteIfExists(it) }, sleep)
+
+    fun delete(world: SingleplayerWorld, remove: (Path) -> Unit, sleep: (Long) -> Unit = Thread::sleep): Boolean {
+        val directory = directory(world)
         val deleted = try {
-            lock(world).use { lock ->
-                val directory = directory(world)
-                val save = saveFolder(world)
-                if (Files.isDirectory(directory, NOFOLLOW_LINKS) && Files.isDirectory(save, NOFOLLOW_LINKS)) {
-                    WorldLock.acquireSession(save).use { session ->
-                        if (!WorldFiles.delete(save, WorldFiles.SESSION_LOCK, session::close, sleep)) return false
-                    }
-                }
-                WorldFiles.delete(directory, WorldLock.FILE, lock::close, sleep)
+            if (Files.isSymbolicLink(directory)) {
+                WorldFiles.deleteLink(directory, sleep, remove)
+            } else {
+                val lock = WorldLock.acquireForDelete(directory)
+                WorldFiles.delete(directory, WorldLock.FILE, lock::close, sleep, remove)
             }
         } catch (_: IOException) {
             return false

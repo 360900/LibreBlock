@@ -31,10 +31,14 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
+import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 import java.util.zip.GZIPOutputStream
 
 @Test(groups = ["singleplayer"])
@@ -158,6 +162,430 @@ class WorldStoreTest {
         assertTrue(store.delete(world))
         assertFalse(Files.exists(store.directory(world)))
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
+    }
+
+    private fun hashes(files: List<Path>) = files.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.associateWith {
+        MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(it)).toHexString()
+    }
+
+    fun `delete store shares one retry budget across save content and the final client marker`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Shared budget"))
+        val directory = store.directory(world)
+        val marker = directory.resolve(WorldLock.FILE)
+        val save = Files.createDirectories(store.saveFolder(world))
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "save data")
+        var contentFailures = 0
+        var markerFailures = 0
+        val waits = ArrayList<Long>()
+        val deleted = store.delete(world, remove = { path ->
+            if (path == level && contentFailures < 3) {
+                contentFailures++
+                throw IOException("busy")
+            }
+            if (path == marker && markerFailures < 1) {
+                markerFailures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        }) { waits.add(it) }
+        // ui/world-list 31: four failures total, four 500 ms waits, then success.
+        assertTrue(deleted)
+        assertEquals(3, contentFailures)
+        assertEquals(1, markerFailures)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertFalse(Files.exists(directory, NOFOLLOW_LINKS))
+        assertNull(store.get(world.id))
+        assertTrue(TestWorldProfileManager().let { store(it).worlds.isEmpty() })
+    }
+
+    fun `delete store treats the fifth shared retry failure as terminal`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Shared failure"))
+        val directory = store.directory(world)
+        val marker = directory.resolve(WorldLock.FILE)
+        val save = Files.createDirectories(store.saveFolder(world))
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "save data")
+        var contentFailures = 0
+        var markerFailures = 0
+        val waits = ArrayList<Long>()
+        val deleted = store.delete(world, remove = { path ->
+            if (path == level && contentFailures < 4) {
+                contentFailures++
+                throw IOException("busy")
+            }
+            if (path == marker && markerFailures < 1) {
+                markerFailures++
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        }) { waits.add(it) }
+        // ui/world-list 31: the fifth failure is terminal, leaving the marker and directory intact with exactly four waits.
+        assertFalse(deleted)
+        assertEquals(4, contentFailures)
+        assertEquals(1, markerFailures)
+        assertEquals(listOf(500L, 500L, 500L, 500L), waits)
+        assertTrue(Files.exists(marker, NOFOLLOW_LINKS))
+        assertTrue(Files.isDirectory(directory, NOFOLLOW_LINKS))
+        assertEquals(store.get(world.id), world)
+        assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+    }
+
+    fun `delete retry preserves a save created while deleting an unrelated entry`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Fresh"))
+        assertFalse(Files.exists(store.saveFolder(world)))
+        checkEnclosingRetry(store, world)
+    }
+
+    fun `delete retry preserves a save created after the old save was removed`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Replaced"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        Files.writeString(save.resolve(WorldFiles.LEVEL), "old save")
+        checkEnclosingRetry(store, world)
+    }
+
+    private fun checkEnclosingRetry(store: WorldStore, world: SingleplayerWorld) {
+        val busy = Files.createDirectory(store.directory(world).resolve("logs"))
+        Files.writeString(busy.resolve("server.log"), "busy")
+        checkSaveDuringRetry(store, world, busy)
+    }
+
+    fun `delete retry preserves a save locked after releasing the session lock`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Relocked"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        Files.writeString(save.resolve(WorldFiles.SESSION_LOCK), "\u2603")
+        checkSaveDuringRetry(store, world, save)
+    }
+
+    fun `delete retry refuses a replacement session lock while still holding the old file`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Replaced lock"))
+        val busy = Files.createDirectories(store.saveFolder(world).resolve("region"))
+        Files.writeString(busy.resolve("old"), "busy")
+        checkSaveDuringRetry(store, world, busy, replaceLock = true)
+    }
+
+    /** ui/world-list 31: fail one unlink, then let another process take session.lock before the next pass. */
+    private fun checkSaveDuringRetry(store: WorldStore, world: SingleplayerWorld, busy: Path, replaceLock: Boolean = false) {
+        val save = store.saveFolder(world)
+        val session = save.resolve(WorldFiles.SESSION_LOCK)
+        val client = store.directory(world).resolve(WorldLock.FILE)
+        val files = listOf(profileFile(), session, save.resolve(WorldFiles.LEVEL), save.resolve("region/data"))
+        val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "save", save.toString())
+        ManagedProcess("holder", command, data, data.resolve("holder.log")).use { holder ->
+            var before = emptyMap<Path, String>()
+            var failed = false
+            var waits = 0
+            val deleted = store.delete(world, remove = { path ->
+                if (path == busy && !failed) {
+                    failed = true
+                    throw IOException("busy")
+                }
+                Files.deleteIfExists(path)
+            }) { delay ->
+                waits++
+                assertEquals(delay, 500L)
+                assertTrue(WorldLock.held(client))
+                assertEquals(WorldLock.held(session), replaceLock)
+                if (replaceLock) {
+                    Files.move(session, data.resolve("old.lock"))
+                } else {
+                    assertEquals(Files.exists(save, NOFOLLOW_LINKS), busy == save)
+                }
+                holder.start()
+                assertNotNull(holder.awaitLine { it.endsWith(" locked") })
+                if (!replaceLock) assertEquals(WorldFiles.probe(session), true)
+                assertEquals(Files.readString(session), "\u2603")
+                before = hashes(files)
+                assertEquals(before.size, files.size)
+            }
+            assertEquals(1, waits)
+            assertTrue(failed)
+            assertEquals(hashes(files), before, "delete=$deleted, profile=${store.get(world.id) != null}")
+            assertFalse(deleted)
+            assertEquals(WorldFiles.probe(session), true)
+            assertFalse(WorldLock.held(client))
+            assertEquals(store.get(world.id), world)
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+            holder.stop("stop")
+        }
+    }
+
+    private fun ownerCommand(marker: Path, data: Path, markerContent: String, dataContent: String) = listOf(
+        FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name,
+        "own", marker.toString(), data.toString(), markerContent, dataContent,
+    )
+
+    fun `delete keeps a session lock marker held by another process at its first removal`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Session owner"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "old save")
+        val session = save.resolve(WorldFiles.SESSION_LOCK)
+        Files.writeString(session, "\u2603")
+        val channel = FileChannel.open(session, WRITE)
+        val lock = channel.tryLock()!!
+        val command = ownerCommand(session, level, "snowman", "child save")
+        var holder: ManagedProcess? = null
+        val waits = ArrayList<Long>()
+        try {
+            assertFalse(WorldFiles.delete(save, WorldFiles.SESSION_LOCK, release = {
+                lock.release()
+                channel.close()
+                holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+                assertNotNull(holder.awaitLine { it.endsWith(" owned") })
+            }, sleep = { waits.add(it) }, remove = { Files.deleteIfExists(it) }))
+            assertTrue(waits.isEmpty())
+            assertTrue(Files.exists(session, NOFOLLOW_LINKS))
+            assertEquals(Files.readString(session), "\u2603")
+            assertEquals(true, WorldFiles.probe(session))
+            assertEquals("child save", Files.readString(level))
+            assertFalse(WorldLock.held(session))
+            assertEquals(store.get(world.id), world)
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+        } finally {
+            holder?.stop("stop")
+            channel.close()
+        }
+    }
+
+    fun `delete keeps a client lock marker held by another process at its first removal`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Client owner"))
+        val directory = store.directory(world)
+        val properties = Files.writeString(directory.resolve("server.properties"), "old settings")
+        val marker = directory.resolve(WorldLock.FILE)
+        val lock = WorldLock.acquire(directory)
+        val owner = "pid=4242\nstarted=1\n"
+        val command = ownerCommand(marker, properties, owner, "fresh settings")
+        var holder: ManagedProcess? = null
+        val waits = ArrayList<Long>()
+        try {
+            assertFalse(WorldFiles.delete(directory, WorldLock.FILE, release = {
+                lock.close()
+                holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+                assertNotNull(holder.awaitLine { it.endsWith(" owned") })
+            }, sleep = { waits.add(it) }, remove = { Files.deleteIfExists(it) }))
+            assertTrue(waits.isEmpty())
+            assertTrue(Files.exists(marker, NOFOLLOW_LINKS))
+            assertEquals(owner, Files.readString(marker))
+            assertEquals(true, WorldFiles.probe(marker))
+            assertEquals("fresh settings", Files.readString(properties))
+            assertFalse(WorldLock.held(marker))
+            assertEquals(store.get(world.id), world)
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+        } finally {
+            holder?.stop("stop")
+        }
+    }
+
+    fun `delete store keeps a session lock marker another process holds after release`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Session store owner"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        val session = save.resolve(WorldFiles.SESSION_LOCK)
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "old save")
+        val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "save", save.toString())
+        var holder: ManagedProcess? = null
+        var markerKey: Any? = null
+        var failed = false
+        val waits = ArrayList<Long>()
+        try {
+            val deleted = store.delete(world, remove = { path ->
+                if (path == session && !failed) {
+                    failed = true
+                    throw IOException("busy")
+                }
+                Files.deleteIfExists(path)
+            }) { delay ->
+                waits.add(delay)
+                assertEquals(delay, 500L)
+                assertTrue(Files.exists(session, NOFOLLOW_LINKS))
+                holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+                assertNotNull(holder.awaitLine { it.endsWith(" locked") })
+                markerKey = Files.readAttributes(session, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey()
+            }
+            assertEquals(listOf(500L), waits)
+            assertTrue(failed)
+            assertFalse(deleted)
+            assertEquals(Files.readAttributes(session, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey(), markerKey)
+            assertEquals(Files.readString(session), "\u2603")
+            assertEquals(true, WorldFiles.probe(session))
+            assertEquals("new save", Files.readString(level))
+            assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+            assertEquals(store.get(world.id), world)
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+        } finally {
+            holder?.stop("stop")
+        }
+    }
+
+    fun `delete store keeps a client lock marker another process holds after release`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Client store owner"))
+        val directory = store.directory(world)
+        val marker = directory.resolve(WorldLock.FILE)
+        val properties = Files.writeString(directory.resolve("server.properties"), "old settings")
+        val owner = "pid=4242\nstarted=1\n"
+        val command = ownerCommand(marker, properties, owner, "fresh settings")
+        var holder: ManagedProcess? = null
+        var markerKey: Any? = null
+        var failed = false
+        val waits = ArrayList<Long>()
+        try {
+            val deleted = store.delete(world, remove = { path ->
+                if (path == marker && !failed) {
+                    failed = true
+                    throw IOException("busy")
+                }
+                Files.deleteIfExists(path)
+            }) { delay ->
+                waits.add(delay)
+                assertEquals(delay, 500L)
+                assertTrue(Files.exists(marker, NOFOLLOW_LINKS))
+                holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+                assertNotNull(holder.awaitLine { it.endsWith(" owned") })
+                markerKey = Files.readAttributes(marker, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey()
+            }
+            assertEquals(listOf(500L), waits)
+            assertTrue(failed)
+            assertFalse(deleted)
+            assertEquals(Files.readAttributes(marker, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey(), markerKey)
+            assertEquals(Files.readString(marker), owner)
+            assertEquals(true, WorldFiles.probe(marker))
+            assertEquals("fresh settings", Files.readString(properties))
+            assertFalse(WorldLock.held(marker))
+            assertEquals(store.get(world.id), world)
+            assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+        } finally {
+            holder?.stop("stop")
+        }
+    }
+
+    fun `delete keeps a recreated session lock and fresh save after release`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Session recreated"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        val session = save.resolve(WorldFiles.SESSION_LOCK)
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "old save")
+        val region = save.resolve("region/data")
+        val files = listOf(profileFile(), session, level, region)
+        val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, "save", save.toString())
+        var holder: ManagedProcess? = null
+        var markerKey: Any? = null
+        var before = emptyMap<Path, String>()
+        var failed = false
+        val deleted = store.delete(world, remove = { path ->
+            if (path == save && !failed) {
+                failed = true
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        }) { delay ->
+            assertEquals(delay, 500L)
+            assertFalse(Files.exists(session, NOFOLLOW_LINKS))
+            holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+            assertNotNull(holder.awaitLine { it.endsWith(" locked") })
+            markerKey = Files.readAttributes(session, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey()
+            holder.stop("stop")
+            assertTrue(Files.exists(session, NOFOLLOW_LINKS))
+            before = hashes(files)
+            assertEquals(before.size, files.size)
+        }
+        holder?.stop("stop")
+        assertTrue(failed)
+        assertFalse(deleted)
+        assertTrue(Files.exists(save, NOFOLLOW_LINKS))
+        assertEquals(Files.readAttributes(session, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey(), markerKey)
+        assertEquals(Files.readString(session), "\u2603")
+        assertEquals("new save", Files.readString(level))
+        assertEquals("new region", Files.readString(region))
+        assertEquals(hashes(files), before)
+        assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+        assertEquals(store.get(world.id), world)
+        assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+    }
+
+    fun `delete keeps a recreated client lock and fresh files after release`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Client recreated"))
+        val directory = store.directory(world)
+        val marker = directory.resolve(WorldLock.FILE)
+        val properties = Files.writeString(directory.resolve("server.properties"), "old settings")
+        val owner = "pid=4242\nstarted=1\n"
+        val files = listOf(profileFile(), marker, properties)
+        val command = ownerCommand(marker, properties, owner, "fresh settings")
+        var holder: ManagedProcess? = null
+        var markerKey: Any? = null
+        var before = emptyMap<Path, String>()
+        var failed = false
+        val deleted = store.delete(world, remove = { path ->
+            if (path == directory && !failed) {
+                failed = true
+                throw IOException("busy")
+            }
+            Files.deleteIfExists(path)
+        }) { delay ->
+            assertEquals(delay, 500L)
+            assertFalse(Files.exists(marker, NOFOLLOW_LINKS))
+            holder = ManagedProcess("owner", command, data, data.resolve("owner.log")).start()
+            assertNotNull(holder.awaitLine { it.endsWith(" owned") })
+            markerKey = Files.readAttributes(marker, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey()
+            holder.stop("stop")
+            assertTrue(Files.exists(marker, NOFOLLOW_LINKS))
+            before = hashes(files)
+            assertEquals(before.size, files.size)
+        }
+        holder?.stop("stop")
+        assertTrue(failed)
+        assertFalse(deleted)
+        assertTrue(Files.exists(directory, NOFOLLOW_LINKS))
+        assertEquals(Files.readAttributes(marker, BasicFileAttributes::class.java, NOFOLLOW_LINKS).fileKey(), markerKey)
+        assertEquals(owner, Files.readString(marker))
+        assertEquals("fresh settings", Files.readString(properties))
+        assertEquals(hashes(files), before)
+        assertFalse(WorldLock.held(marker))
+        assertEquals(store.get(world.id), world)
+        assertEquals(store(TestWorldProfileManager()).worlds.single().id, world.id)
+    }
+
+    fun `delete unlinks symbolic links without touching their targets`() {
+        val store = store()
+        val other = Files.createDirectory(data.resolve("other"))
+        val files = listOf(WorldLock.FILE, WorldFiles.SESSION_LOCK, WorldFiles.LEVEL).map { Files.writeString(other.resolve(it), "outside $it") }
+        val before = hashes(files)
+        for (relative in listOf("world/region", "world", "")) {
+            val world = store.create(SingleplayerWorld(name = "Linked"))
+            val directory = store.directory(world)
+            val link = directory.resolve(relative)
+            Files.createDirectories(link.parent)
+            Files.deleteIfExists(link)
+            Files.createSymbolicLink(link, other)
+            assertTrue(store.delete(world))
+            assertFalse(Files.exists(directory, NOFOLLOW_LINKS))
+            assertNull(store.get(world.id))
+            assertEquals(hashes(files), before)
+        }
+    }
+
+    fun `delete refuses linked lock files`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Linked lock"))
+        val save = Files.createDirectory(store.saveFolder(world))
+        val level = Files.writeString(save.resolve(WorldFiles.LEVEL), "save data")
+        val target = Files.writeString(data.resolve("target"), "outside")
+        val files = listOf(profileFile(), target, level)
+        val before = hashes(files)
+        for (lock in listOf(store.directory(world).resolve(WorldLock.FILE), save.resolve(WorldFiles.SESSION_LOCK))) {
+            Files.createSymbolicLink(lock, target)
+            assertFalse(store.delete(world))
+            assertTrue(Files.isSymbolicLink(lock))
+            assertEquals(hashes(files), before)
+            Files.delete(lock)
+        }
     }
 
     fun `recreates a world with the same settings and a fresh directory`() {

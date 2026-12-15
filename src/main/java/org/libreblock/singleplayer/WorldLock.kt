@@ -72,15 +72,22 @@ class WorldLock private constructor(
 
         fun acquire(directory: Path, owner: WorldLockOwner = currentOwner()) = acquire(directory, owner, session = false)
 
+        /** Deletion must not truncate the target of a linked client lock. */
+        internal fun acquireForDelete(directory: Path) = acquire(directory, currentOwner(), session = false, deleting = true)
+
         /** The server's save lock uses a UTF-8 snowman instead of our owner record (spec ui/world-list, Data and identifiers). */
         internal fun acquireSession(save: Path) = acquire(save, currentOwner(), session = true)
 
-        private fun acquire(directory: Path, owner: WorldLockOwner, session: Boolean): WorldLock = synchronized(HELD) {
+        private fun acquire(directory: Path, owner: WorldLockOwner, session: Boolean, deleting: Boolean = false): WorldLock = synchronized(HELD) {
             Files.createDirectories(directory)
             val path = directory.resolve(if (session) WorldFiles.SESSION_LOCK else FILE)
             val key = path.toAbsolutePath().normalize()
             HELD[key]?.let { throw WorldLockedException(it) }
-            val channel = if (session) FileChannel.open(path, CREATE, WRITE, NOFOLLOW_LINKS) else FileChannel.open(path, CREATE, READ, WRITE)
+            val channel = when {
+                session -> FileChannel.open(path, CREATE, WRITE, NOFOLLOW_LINKS)
+                deleting -> FileChannel.open(path, CREATE, READ, WRITE, NOFOLLOW_LINKS)
+                else -> FileChannel.open(path, CREATE, READ, WRITE)
+            }
             try {
                 if (session) channel.writeMarker("\u2603")
                 val lock = try {

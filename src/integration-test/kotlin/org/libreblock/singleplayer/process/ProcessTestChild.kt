@@ -13,8 +13,11 @@
 
 package org.libreblock.singleplayer.process
 
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 
 object ProcessTestChild {
@@ -32,6 +35,38 @@ object ProcessTestChild {
                 channel.lock().use {
                     println("locked")
                     echo()
+                }
+            }
+            "save" -> {
+                val save = Files.createDirectories(Path.of(args[1]))
+                FileChannel.open(save.resolve("session.lock"), CREATE, WRITE).use { channel ->
+                    channel.write(ByteBuffer.wrap("\u2603".encodeToByteArray()))
+                    channel.force(true)
+                    checkNotNull(channel.tryLock()).use {
+                        Files.writeString(save.resolve("level.dat"), "new save")
+                        Files.writeString(Files.createDirectories(save.resolve("region")).resolve("data"), "new region")
+                        println("locked")
+                        echo()
+                    }
+                }
+            }
+            "own" -> {
+                val marker = Path.of(args[1])
+                val data = Path.of(args[2])
+                val markerContent = if (args[3] == "snowman") "\u2603" else args[3]
+                val dataContent = args[4]
+                Files.createDirectories(marker.parent)
+                Files.createDirectories(data.parent)
+                FileChannel.open(marker, CREATE, WRITE).use { channel ->
+                    checkNotNull(channel.tryLock()) { "marker is already locked" }.use {
+                        channel.truncate(0)
+                        channel.position(0)
+                        channel.write(ByteBuffer.wrap(markerContent.toByteArray(Charsets.UTF_8)))
+                        channel.force(true)
+                        Files.writeString(data, dataContent)
+                        println("owned")
+                        echo()
+                    }
                 }
             }
             "tree" -> {
