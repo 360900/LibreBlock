@@ -59,7 +59,7 @@ class SingleplayerProfileManager : StorageProfileManager<SingleplayerProfile>() 
         return try {
             Files.move(file.toPath(), File(file.parentFile, file.name + ".corrupt").toPath(), StandardCopyOption.REPLACE_EXISTING)
             true
-        } catch (_: Exception) {
+        } catch (_: IOException) {
             false
         }
     }

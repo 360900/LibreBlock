@@ -15,7 +15,6 @@ package org.libreblock.config.profile.storage
 
 import com.fasterxml.jackson.core.JsonParseException
 import org.libreblock.config.profile.ProfileOptions
-import org.libreblock.config.profile.test.TestProfile
 import org.libreblock.config.profile.test.TestProfileManager
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.singleplayer.SingleplayerProfileManager
@@ -24,16 +23,15 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
+import org.testng.SkipException
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
-import java.io.File
-import java.io.FileInputStream
-import java.io.FilterInputStream
 import java.io.IOException
-import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.NotDirectoryException
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 
 @Test(groups = ["profiles"])
 class ProfileStorageRecoveryTest {
@@ -87,10 +85,24 @@ class ProfileStorageRecoveryTest {
         assertTrue(bytes(path).contentEquals(expected), "$path changed")
     }
 
-    private fun manager(listing: (File) -> Array<File>?) = object : StorageProfileManager<TestProfile>() {
-        override val type get() = TestProfile
-        override val latestVersion get() = 2
-        override fun listFiles(directory: File): Array<File>? = listing(directory)
+    /** Runs [block] with [directory] listable by nobody; skipped where permissions are not enforced (root). */
+    private fun unlisted(directory: Path, block: () -> Unit) {
+        val previous = Files.getPosixFilePermissions(directory)
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("-wx------"))
+        try {
+            if (runCatching { Files.newDirectoryStream(directory).close() }.isSuccess) throw SkipException("Directory permissions are not enforced")
+            block()
+        } finally {
+            Files.setPosixFilePermissions(directory, previous)
+        }
+    }
+
+    /** Open descriptors of this process on [file]. */
+    private fun handles(file: Path): Int {
+        val fds = Path.of("/proc/self/fd")
+        if (!Files.isDirectory(fds)) throw SkipException("No /proc/self/fd")
+        val target = file.toRealPath()
+        return Files.list(fds).use { links -> links.toList() }.count { runCatching { Files.readSymbolicLink(it) == target }.getOrDefault(false) }
     }
 
     private fun flushProfileIO() {
@@ -105,28 +117,6 @@ class ProfileStorageRecoveryTest {
         val method = ProfileIOManager::class.java.getDeclaredMethod("reload")
         method.isAccessible = true
         method.invoke(ProfileIOManager)
-    }
-
-    private fun withProfileStreamFactory(factory: (File) -> InputStream, block: () -> Unit) {
-        val field = ProfileIOManager::class.java.getDeclaredField("profileStreamFactory")
-        field.isAccessible = true
-        val original = field.get(ProfileIOManager)
-        field.set(ProfileIOManager, factory)
-        try {
-            block()
-        } finally {
-            field.set(ProfileIOManager, original)
-        }
-    }
-
-    private class TrackingInputStream(delegate: InputStream) : FilterInputStream(delegate) {
-        var closed = false
-            private set
-
-        override fun close() {
-            closed = true
-            super.close()
-        }
     }
 
     fun `loads profiles from an existing directory`() {
@@ -184,10 +174,9 @@ class ProfileStorageRecoveryTest {
         writeBytes(testRoot, content)
         val manager = TestProfileManager()
 
-        val error = expectThrows(IOException::class.java) { manager.load() }
+        expectThrows(NotDirectoryException::class.java) { manager.load() }
         flushProfileIO()
 
-        assertEquals(error.message, "Profile path is not a directory: ${testRoot.toFile()}")
         assertBytes(content, testRoot)
         assertTrue(Files.isRegularFile(testRoot))
         assertFalse(Files.exists(testRoot.resolve("Default.json")))
@@ -206,11 +195,8 @@ class ProfileStorageRecoveryTest {
         val originalSelected = bytes(selected)
         assertTrue(Files.isDirectory(testRoot))
 
-        val manager = manager { directory ->
-            assertEquals(directory, testRoot.toFile())
-            null
-        }
-        expectThrows(IOException::class.java) { manager.load() }
+        val manager = TestProfileManager()
+        unlisted(testRoot) { expectThrows(IOException::class.java) { manager.load() } }
         flushProfileIO()
 
         assertBytes(originalDefault, default)
@@ -231,8 +217,8 @@ class ProfileStorageRecoveryTest {
         val originalSelected = bytes(selected)
         assertTrue(Files.isDirectory(testRoot))
 
-        val manager = manager { null }
-        expectThrows(IOException::class.java) { manager.load() }
+        val manager = TestProfileManager()
+        unlisted(testRoot) { expectThrows(IOException::class.java) { manager.load() } }
         flushProfileIO()
 
         assertBytes(originalDefault, default)
@@ -289,18 +275,10 @@ class ProfileStorageRecoveryTest {
         val corrupt = """{"version": 2, "key": """.encodeNetwork()
         writeBytes(default, corrupt)
 
-        var openedPath: File? = null
-        var opened: TrackingInputStream? = null
-        withProfileStreamFactory({ file ->
-            openedPath = file
-            TrackingInputStream(FileInputStream(file)).also { opened = it }
-        }) {
-            ProfileIOManager.reload(storage)
-            flushProfileIOReload()
-        }
+        ProfileIOManager.reload(storage)
+        flushProfileIOReload()
 
-        assertEquals(openedPath, default.toFile())
-        assertTrue(opened!!.closed, "Profile stream was not closed after parse failure")
+        assertEquals(handles(default), 0, "Profile stream was not closed after parse failure")
         assertEquals(profile.key, 11)
         assertBytes(corrupt, default)
     }
@@ -314,18 +292,10 @@ class ProfileStorageRecoveryTest {
         val storage = profile.storage as FileStorage
         write(default, """{"version": 2, "key": 42}""")
 
-        var openedPath: File? = null
-        var opened: TrackingInputStream? = null
-        withProfileStreamFactory({ file ->
-            openedPath = file
-            TrackingInputStream(FileInputStream(file)).also { opened = it }
-        }) {
-            ProfileIOManager.reload(storage)
-            flushProfileIOReload()
-        }
+        ProfileIOManager.reload(storage)
+        flushProfileIOReload()
 
-        assertEquals(openedPath, default.toFile())
-        assertTrue(opened!!.closed, "Profile stream was not closed after reload")
+        assertEquals(handles(default), 0, "Profile stream was not closed after reload")
         assertEquals(profile.key, 42)
     }
 

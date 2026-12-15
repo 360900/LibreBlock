@@ -76,7 +76,6 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     open fun migrate(version: Int, data: ObjectNode) = Unit
     open fun onLoadError(file: File, error: Throwable): Boolean = false
-    protected open fun listFiles(directory: File): Array<File>? = directory.listFiles()
     open fun migrate(data: ObjectNode): Int {
         val version = data[VERSION]?.intValue() ?: throw IllegalArgumentException("Data has no version set!")
         when {
@@ -128,13 +127,14 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     }
 
     open fun load() {
-        root = (ProfileOptions.path / identifier.namespace / identifier.path).toFile()
-        if (!root.exists()) {
-            if (!root.mkdirs() && !root.isDirectory) failLoad(IOException("Could not create profile directory $root"))
+        val path = ProfileOptions.path / identifier.namespace / identifier.path
+        root = path.toFile()
+        if (!Files.exists(path)) {
+            Files.createDirectories(path)
             return createDefault()
         }
-        if (!root.isDirectory) failLoad(IOException("Profile path is not a directory: $root"))
-        val files = listFiles(root) ?: failLoad(IOException("Could not list profile directory $root"))
+        // Fails on an unreadable or non-directory path rather than replacing what may be there.
+        val files = Files.newDirectoryStream(path).use { it.map(Path::toFile) }
 
         var selected = loadSelected(root)
         if (selected == null) {
@@ -172,11 +172,6 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
         if (ProfileOptions.hotReloading) {
             observe(root.toPath())
         }
-    }
-
-    private fun failLoad(error: Throwable): Nothing {
-        Log.log(LogMessageType.PROFILES, LogLevels.FATAL) { error }
-        throw error
     }
 
     private fun observe(root: Path) {
