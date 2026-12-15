@@ -18,12 +18,17 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
 
 class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeletalMeshBuilder(context, SkeletalMeshStruct, estimate) {
+    private val quadTextures = ArrayList<ShaderTexture>()
 
     inline fun addVertex(x: Float, y: Float, z: Float, u: Float, v: Float, transformNormal: Float, texture: ShaderTexture) = data.add(
         x, y, z,
@@ -44,6 +49,14 @@ class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeleta
 
         iterate { addVertex(positions, it * Vec3f.LENGTH, uv, it * Vec2f.LENGTH, transformNormal, texture) }
         addIndexQuad()
+        quadTextures += texture
+    }
+
+    override fun bake(): Mesh {
+        val data = _data?.toArray() ?: FloatArray(0)
+        val index = _index?.takeIf { !it.isEmpty }?.toArray()
+        drop()
+        return TextureTrackingMesh(context, primitive, data, index, quadTextures)
     }
 
 
@@ -59,4 +72,52 @@ class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeleta
     companion object : SkeletalMeshBuilder {
         override fun buildMesh(context: RenderContext) = SkeletalMesh(context)
     }
+}
+
+private fun RenderContext.createBuffer(primitive: PrimitiveTypes, data: FloatArray, index: IntArray?) = system.createVertexBuffer(SkeletalMesh.SkeletalMeshStruct, FloatBuffer.wrap(data), primitive, index?.let { IntBuffer.wrap(it) }, false)
+
+/** Keeps the vertices to rewrite the texture ids when a resource reload moves a texture or changes its sampler. */
+private class TextureTrackingMesh(
+    private val context: RenderContext,
+    private val primitive: PrimitiveTypes,
+    private val data: FloatArray,
+    private val index: IntArray?,
+    quadTextures: List<ShaderTexture>,
+) : Mesh(context.createBuffer(primitive, data, index)) {
+    private val textures = ArrayList<ShaderTexture>()
+    private val slots = IntArray(quadTextures.size) { quad ->
+        val texture = quadTextures[quad]
+        textures.indexOfFirst { it === texture }.takeIf { it >= 0 } ?: textures.size.also { textures += texture }
+    }
+    private var ids = IntArray(textures.size)
+
+    init {
+        for (quad in slots.indices) ids[slots[quad]] = data[textureOffset(quad * 4)].toRawBits()
+    }
+
+    override fun draw() {
+        if (changed()) refresh()
+        super.draw()
+    }
+
+    private fun changed(): Boolean {
+        for (slot in textures.indices) if (textures[slot].shaderId != ids[slot]) return true
+        return false
+    }
+
+    private fun refresh() {
+        val ids = IntArray(textures.size) { textures[it].shaderId }
+        for (quad in slots.indices) {
+            val id = ids[slots[quad]].buffer()
+            for (vertex in quad * 4 until quad * 4 + 4) data[textureOffset(vertex)] = id
+        }
+        val replacement = context.createBuffer(primitive, data, index)
+        replacement.init()
+        val previous = buffer
+        buffer = replacement
+        this.ids = ids
+        previous.unload()
+    }
+
+    private fun textureOffset(vertex: Int) = (vertex + 1) * SkeletalMesh.SkeletalMeshStruct.floats - 1
 }

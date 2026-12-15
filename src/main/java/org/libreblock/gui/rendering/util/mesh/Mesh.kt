@@ -17,8 +17,10 @@ import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 
 open class Mesh(
-    val buffer: VertexBuffer,
+    buffer: VertexBuffer,
 ) : Drawable {
+    var buffer = buffer
+        protected set
     var state = MeshStates.PREPARING
         private set
 
