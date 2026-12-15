@@ -55,6 +55,7 @@ class FireOverlay(
         }
     private var mesh: Mesh? = null
     private var projection: Mat4f? = null
+    private var revision = -1
 
     private fun createMesh(projection: Mat4f): Mesh {
         val mesh = SimpleTextureMeshBuilder(context)
@@ -68,10 +69,12 @@ class FireOverlay(
 
     override fun draw() {
         val projection = context.camera.matrix.projectionMatrix
-        if (projection != this.projection || mesh == null) {
+        val revision = context.textures.static.revision
+        if (projection != this.projection || revision != this.revision || mesh == null) {
             mesh?.unload()
             mesh = createMesh(projection).apply { load() }
             this.projection = projection
+            this.revision = revision
         }
         context.system.set(OverlayManager.SETTINGS)
         shader.use()

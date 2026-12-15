@@ -18,10 +18,8 @@ import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.AnimationStepGate
-import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -35,13 +33,9 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         context.profile.animations::sprites.observe(this, true) { enabled = it }
     }
 
-    fun truncate(size: Int) {
-        synchronized(this) {
-            while (animations.size > size) {
-                animations.removeAt(animations.lastIndex)
-            }
-        }
-    }
+    fun add(animation: TextureAnimation) = synchronized(this) { animations += animation }
+
+    fun remove(textures: Set<Texture>) = synchronized(this) { animations.removeAll { it.texture in textures } }
 
     /** Rule 35: one step for every animated sprite in a rendered frame with a client tick due, while the level runs game elements. */
     fun draw() {
@@ -56,23 +50,5 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
                 if (animation.step() && animation.texture.uploaded) static.update(animation.texture)
             }
         }
-    }
-
-    /** Puts [next] in the place of [previous], dropping the copy [next] was appended as */
-    fun replace(previous: TextureAnimation, next: TextureAnimation) = synchronized(this) {
-        val index = animations.indexOf(previous)
-        if (index < 0) return@synchronized
-        animations.remove(next)
-        animations[index] = next
-    }
-
-    fun remove(animation: TextureAnimation) = synchronized(this) { animations.remove(animation) }
-
-    fun create(texture: Texture, sprite: AtlasSprite, levels: Array<TextureBuffer>): TextureAnimation {
-        val animation = TextureAnimation(texture, sprite, levels)
-        synchronized(this) {
-            this.animations += animation
-        }
-        return animation
     }
 }

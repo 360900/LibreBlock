@@ -29,6 +29,7 @@ abstract class SimpleOverlay(
     protected abstract val texture: Texture
     protected open val shader = context.shaders.genericTexture2dShader
     private var mesh: Mesh? = null
+    private var revision = -1
     protected open val color: RGBAColor get() = ChatColors.WHITE
     protected open val uvStart get() = Vec2f.EMPTY
     protected open val uvEnd get() = Vec2f.ONE
@@ -55,11 +56,12 @@ abstract class SimpleOverlay(
         this.mesh?.unload()
         this.mesh = createMesh()
         this.mesh?.load()
+        this.revision = context.textures.static.revision
         this.invalid = false
     }
 
     override fun draw() {
-        if (invalid) {
+        if (invalid || revision != context.textures.static.revision) {
             updateMesh()
         }
         val mesh = this.mesh ?: return

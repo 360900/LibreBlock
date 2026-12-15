@@ -132,6 +132,66 @@ class TextureArrayLayoutTest {
     }
 
     @Test
+    fun `refitting moves a resized texture into a freed layer and back without growing`() {
+        val units = TextureUnits(2)
+        val layout = TextureArrayLayout(units)
+        val (sprite, small, large, removed) = textures(4)
+        val (frame, smallSlot) = layout.add(16, listOf(sprite, small), 2)
+        val (largeSlot, hole) = layout.add(32, listOf(large, removed), 2)
+        layout.remove(listOf(removed))
+
+        repeat(3) {
+            layout.refit(mapOf(sprite to Vec2i(16, 32), small to Vec2i(16)), 2)
+            assertSame(hole.array, layout[sprite]!!.array)
+            assertEquals(hole.layer, layout[sprite]!!.layer)
+            layout.refit(mapOf(sprite to Vec2i(16), small to Vec2i(16)), 2)
+            assertSame(frame.array, layout[sprite]!!.array)
+            assertEquals(frame.layer, layout[sprite]!!.layer)
+            assertSame(smallSlot, layout[small])
+            assertSame(largeSlot, layout[large])
+            assertEquals(2, units.used)
+            assertEquals(2, frame.array.layers)
+            assertEquals(2, hole.array.layers)
+        }
+    }
+
+    @Test
+    fun `refitting keeps a larger fallback slot while the needed resolution is unchanged`() {
+        val units = TextureUnits(1)
+        val layout = TextureArrayLayout(units)
+        val (large, small) = textures(2)
+        layout.add(64, listOf(large), 2)
+        layout.add(16, listOf(small), 2)
+        val fallback = layout[small]!!
+        assertEquals(64, fallback.array.resolution)
+
+        layout.refit(mapOf(large to Vec2i(64), small to Vec2i(8)), 2)
+        assertSame(fallback, layout[small])
+    }
+
+    @Test
+    fun `a failed refit keeps every slot and unit`() {
+        val units = TextureUnits(2)
+        val layout = TextureArrayLayout(units)
+        val small = textures(3)
+        val large = textures(2)
+        val slots = layout.add(16, small, 3) + layout.add(32, large, 3)
+
+        assertFailsWith<IllegalStateException> { layout.refit(small.take(2).associateWith { Vec2i(16, 32) }, 3) }
+        assertFailsWith<IllegalStateException> { layout.refit(mapOf(small[0] to Vec2i(2049, 16)), 3) }
+        for (slot in slots) assertSame(slot, layout[slot.texture])
+        assertEquals(listOf(0, 1), layout.indices)
+        assertEquals(2, units.used)
+
+        layout.remove(large)
+        layout.refit(small.take(2).associateWith { Vec2i(16, 32) }, 3)
+        assertEquals(32, layout[small[0]]!!.array.resolution)
+        assertSame(slots[2], layout[small[2]])
+        layout.remove(small)
+        assertEquals(0, units.used)
+    }
+
+    @Test
     fun `the unit limit follows the driver up to what shader ids address`() {
         assertEquals(TextureUnits.MINIMUM, TextureUnits().limit)
         val units = TextureUnits(64)

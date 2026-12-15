@@ -812,6 +812,8 @@ class WorldRendererPipelineTest {
         SkyRenderer::class.java.getFieldOrNull("moonMeshes")!!.set(sky, List(8) { body })
         val screen = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
         SkyRenderer::class.java.getFieldOrNull("screen")!!.set(sky, screen)
+        // Current revision: begin() must keep the stub meshes.
+        SkyRenderer::class.java.getFieldOrNull("revision")!!.set(sky, context.textures.static.revision)
         sky.registerLayers()
         loadFont(context)
         return SkyScene(manager, dummy, draws, sky, body, screen)

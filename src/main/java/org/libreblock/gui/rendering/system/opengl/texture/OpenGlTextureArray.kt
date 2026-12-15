@@ -13,12 +13,10 @@
 
 package org.libreblock.gui.rendering.system.opengl.texture
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
-import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
@@ -48,7 +46,7 @@ class OpenGlTextureArray(
     async: Boolean,
     mipmaps: Int,
 ) : StaticTextureArray(system.context, async, mipmaps) {
-    private val layout = TextureArrayLayout(system.textureUnits)
+    override val maxLayers get() = glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS).coerceIn(1, ShaderTextureIds.MAX_LAYERS)
     private val handles: MutableMap<LayeredArray, Int> = mutableMapOf()
     private val allocated: MutableMap<LayeredArray, Int> = mutableMapOf()
 
@@ -60,8 +58,6 @@ class OpenGlTextureArray(
     override fun checkReady() {
         if (state != TextureArrayStates.UPLOADED) throw IllegalStateException("Texture array is not uploaded yet! Are you trying to load a shader in the init phase?")
     }
-
-    override fun arrayIndices(): Collection<Int> = layout.indices
 
     override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
         shader.native.setTexture("$name[$index]", textureUnit)
@@ -146,7 +142,6 @@ class OpenGlTextureArray(
     override fun upload(latch: AbstractLatch?) {
         val first = state == TextureArrayStates.LOADED
         super.upload(latch)
-        val maxLayers = glGetInteger(GL_MAX_ARRAY_TEXTURE_LAYERS).coerceIn(1, ShaderTextureIds.MAX_LAYERS)
         var total = 0
         for ((index, textures) in resolution.withIndex()) {
             if (textures.isEmpty()) continue
@@ -172,9 +167,7 @@ class OpenGlTextureArray(
             bind(array)
             for (slot in added) {
                 val texture = slot.texture
-                val size = texture.size
-                val uvEnd = if (size.x == array.resolution && size.y == array.resolution) null else Vec2f(size) / array.resolution
-                texture.renderData = OpenGlTextureData(array.unit, slot.layer, uvEnd, texture.sampler.flags(size.x, size.y, array.resolution))
+                texture.renderData = OpenGlTextureData.of(slot)
                 if (placing) unfilled += array to texture else fill(texture, array.resolution)
             }
         }
@@ -202,17 +195,13 @@ class OpenGlTextureArray(
         return uploads
     }
 
-    override fun uploaded() = layout.textures
-
-    override fun reupload(textures: Collection<Texture>) {
+    override fun reupload(slots: List<TextureArrayLayout.Slot>) {
         for (handle in handles.values) gl { glDeleteTextures(handle) }
         handles.clear()
         allocated.clear()
         system.boundTexture = -1
-        uploadSlots(textures.filter { it.state == TextureStates.LOADED }.mapNotNull { layout[it] })
+        uploadSlots(slots)
     }
-
-    override fun arrayCount(): Int = layout.size
 
     override fun unload(textures: Collection<Texture>) {
         val unloaded = textures.toSet()

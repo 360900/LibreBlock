@@ -12,9 +12,17 @@
  */
 package org.libreblock.gui.rendering.textures
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.AssetsManagerPackResources
+import org.libreblock.assets.pack.Pack as ResourcePack
+import org.libreblock.assets.pack.PackMetadata
+import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -25,11 +33,15 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.test.ITUtil.allocate
@@ -37,6 +49,9 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -58,8 +73,8 @@ class TextureLoadingTest {
         override fun listAssets(prefix: String, suffix: String) = files.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) }
     }
 
-    private fun png(width: Int, height: Int, argb: Int) = ByteArrayOutputStream().also { out ->
-        ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).apply { for (y in 0 until height) for (x in 0 until width) setRGB(x, y, argb) }, "png", out)
+    private fun png(width: Int, height: Int, argb: Int, bottom: Int = argb) = ByteArrayOutputStream().also { out ->
+        ImageIO.write(BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB).apply { for (y in 0 until height) for (x in 0 until width) setRGB(x, y, if (y < height / 2) argb else bottom) }, "png", out)
     }.toByteArray()
 
     private fun context(atlases: Boolean): RenderContext {
@@ -78,6 +93,10 @@ class TextureLoadingTest {
             minecraft("textures/gui/sprites/widget/plain.png") to png(20, 4, 0xFFFFFFFF.toInt()),
             minecraft("textures/gui/sprites/widget/plain.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
         ))
+        return context(assets, atlases)
+    }
+
+    private fun context(assets: SessionAssetsManager, atlases: Boolean): RenderContext {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
@@ -162,5 +181,142 @@ class TextureLoadingTest {
         assertEquals(lamp.data.collect().size, 3)
         assertNotSame(lamp.animation, animation)
         assertEquals(static.animator.size, 1)
+    }
+
+    private fun Texture.checkPixels(width: Int, height: Int, top: Int, bottom: Int = top) {
+        assertEquals(size, Vec2i(width, height))
+        val levels = data.collect()
+        assertEquals(levels.size, 5)
+        for ((level, image) in levels.withIndex()) {
+            assertEquals(image.size, Vec2i(width shr level, height shr level))
+            for (y in 0 until image.size.y) for (x in 0 until image.size.x) {
+                assertEquals(image.getRGBA(x, y).argb, if (y < image.size.y / 2) top else bottom, "$loader level $level at $x,$y")
+            }
+        }
+    }
+
+    /** A 16x32 animated particle sheet whose metadata a higher pack can filter out. */
+    private inner class ParticlePacks {
+        val sheet = minecraft("textures/particle/angry.png")
+        val small = minecraft("textures/particle/bubble.png")
+        val large = minecraft("textures/particle/bubble_white.png")
+        val green = 0xFF00FF00.toInt()
+        val blue = 0xFF0000FF.toInt()
+        private val files = Pack(mapOf(
+            sheet to png(16, 32, green, blue),
+            sheet.suffix(".mcmeta") to """{"animation":{}}""".toByteArray(),
+            small to png(16, 16, 0xFFFFFF00.toInt()),
+            large to png(32, 32, 0xFFFF0000.toInt()),
+        ))
+        private val base = PackSources.vanilla { AssetsManagerPackResources(files) }
+        private val metadata = PackMetadata.read("""{"pack":{"description":"Filter","min_format":104,"max_format":104},"filter":{"block":[{"namespace":"minecraft","path":"^textures/particle/angry\\.png\\.mcmeta$"}]}}""".toByteArray())!!
+        private val filter = ResourcePack("filter", "Filter", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { AssetsManagerPackResources(Pack(emptyMap())) }
+
+        private fun packs(filtered: Boolean) = if (filtered) listOf(base, filter) else listOf(base)
+
+        fun cold(filtered: Boolean, large: Boolean = true): RenderContext {
+            val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(104)))
+            val stack = PackStackAssetsManager(files, packs(filtered))
+            assets.packs = stack
+            assets += stack
+            assets.load()
+            val context = context(assets, true)
+            context::profile.forceSet(createProfiles().rendering)
+            val static = context.textures.static
+            static.load(null)
+            static.upload(null)
+            static.rebuild(4)
+            static.create(small)
+            if (large) static.create(this.large)
+            static.create(sheet)
+            static.load(null)
+            static.upload(null)
+            return context
+        }
+
+        fun reload(context: RenderContext, filtered: Boolean) {
+            val assets = context.environment.assets
+            assets.packs!!.reload(packs(filtered))
+            context.textures.atlases = TextureAtlasRegistry.build(assets, 4, TextureFiltering.NONE, 2, 16384)
+            context.textures.static.rebuild(4)
+        }
+    }
+
+    /** rendering/textures 2, 21: without its metadata the whole sheet is one sprite, which needs a 32x32 layer. */
+    fun `a reload that grows a sprite moves it to a fitting layer like a cold start`() = with(ParticlePacks()) {
+        val live = cold(false)
+        val static = live.textures.static
+        val particle = static[sheet]!!
+        val frameId = particle.shaderId
+        val smallId = static[small]!!.shaderId
+        val largeId = static[large]!!.shaderId
+        val units = static.arrayIndices().toSet()
+        val full = cold(true).textures.static[sheet]!!
+        assertNull(full.animation)
+        assertEquals(full.transformV(1.0f), 1.0f)
+        assertEquals(full.transformU(1.0f), 0.5f)
+        assertEquals(ShaderTextureIds.array(full.shaderId), ShaderTextureIds.array(largeId))
+
+        repeat(3) {
+            reload(live, true)
+            assertNull(particle.animation)
+            assertEquals(static.animator.size, 0)
+            assertEquals(particle.shaderId, full.shaderId)
+            assertEquals(particle.transformUV(1.0f, 1.0f), full.transformUV(1.0f, 1.0f))
+            particle.checkPixels(16, 32, green, blue)
+
+            reload(live, false)
+            assertEquals(static.animator.size, 1)
+            assertSame(particle.animation!!.texture, particle)
+            assertEquals(particle.shaderId, frameId)
+            assertEquals(particle.transformU(1.0f), 1.0f)
+            assertEquals(particle.transformV(1.0f), 1.0f)
+            particle.checkPixels(16, 16, green)
+            assertTrue(particle.animation!!.step())
+            particle.checkPixels(16, 16, blue)
+
+            assertEquals(static.arrayIndices().toSet(), units)
+            assertEquals(static[small]!!.shaderId, smallId)
+            assertEquals(static[large]!!.shaderId, largeId)
+        }
+        static.unloadSession()
+        assertEquals(static.animator.size, 0)
+        assertEquals(static.arrayCount(), 0)
+    }
+
+    fun `a reload without room for a grown sprite keeps the old layers until recovery`() = with(ParticlePacks()) {
+        val live = cold(false, large = false)
+        val static = live.textures.static
+        val units = live.system.textureUnits
+        val initial = units.used
+        val frame = static[sheet]!!
+        val id = frame.shaderId
+        val native = DummyNativeShader(live)
+        live.textures.use(object : Shader(native), TextureShader {
+            override var textures = live.textures
+        })
+        val revision = static.revision
+
+        units.limit = initial
+        assertThrows(IllegalStateException::class.java) { reload(live, true) }
+        assertEquals(static.revision, revision)
+        assertEquals(units.used, initial)
+        assertEquals(static.animator.size, 0)
+        reload(live, false)
+        assertEquals(frame.shaderId, id)
+        assertSame(frame.animation!!.texture, frame)
+        assertEquals(static.animator.size, 1)
+
+        units.limit = initial + 1
+        val unit = units.allocate().also(units::release)
+        repeat(2) {
+            reload(live, true)
+            assertEquals(ShaderTextureIds.array(frame.shaderId), unit)
+            assertEquals(native.samplers["uTextures[$unit]"], unit)
+            reload(live, false)
+            assertEquals(frame.shaderId, id)
+            assertEquals(native.samplers["uTextures[$unit]"], 0)
+            assertEquals(units.used, initial)
+        }
     }
 }

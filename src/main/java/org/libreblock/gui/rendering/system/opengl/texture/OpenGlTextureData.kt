@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.system.opengl.texture
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -54,5 +55,14 @@ class OpenGlTextureData(
         val uvEnd = this.uvEnd ?: return uv
 
         return PackedUV(uv.u * uvEnd.x, uv.v * uvEnd.y)
+    }
+
+    companion object {
+        fun of(slot: TextureArrayLayout.Slot): OpenGlTextureData {
+            val size = slot.texture.size
+            val resolution = slot.array.resolution
+            val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
+            return OpenGlTextureData(slot.array.unit, slot.layer, uvEnd, slot.texture.sampler.flags(size.x, size.y, resolution))
+        }
     }
 }

@@ -20,7 +20,7 @@ import java.util.TreeSet
 
 /**
  * Places static textures into one texture array per resolution, shared by every upload (base, atlases and session), so each array takes one texture unit.
- * Textures keep their array and layer until they are removed, freed layers are reused and arrays only grow; a new array (and unit) is only taken when one exceeds the layer limit.
+ * Textures keep their array and layer until they are removed or a reload changes the resolution they need, freed layers are reused and arrays only grow; a new array (and unit) is only taken when one exceeds the layer limit.
  */
 class TextureArrayLayout(private val units: TextureUnits) {
     private val arrays: MutableList<LayeredArray> = mutableListOf()
@@ -37,7 +37,7 @@ class TextureArrayLayout(private val units: TextureUnits) {
         for (texture in textures) {
             if (texture in slots) continue
             val array = arrays.find { it.resolution == resolution && it.hasSpace(maxLayers) } ?: create(resolution, maxLayers)
-            val slot = Slot(texture, array, array.add())
+            val slot = Slot(texture, array, array.add(), resolution)
             slots[texture] = slot
             added += slot
         }
@@ -50,21 +50,36 @@ class TextureArrayLayout(private val units: TextureUnits) {
         return arrays.filter { it.resolution > resolution && it.hasSpace(maxLayers) }.minByOrNull { it.resolution } ?: throw IllegalStateException("All ${units.limit} texture units are in use and no larger texture array has room for a ${resolution}x$resolution texture")
     }
 
-    fun remove(textures: Collection<Texture>): List<LayeredArray> {
-        val emptied = mutableListOf<LayeredArray>()
-        for (texture in textures) {
-            val slot = slots.remove(texture) ?: continue
-            val array = slot.array
-            array.free(slot.layer)
-            if (array.used > 0) continue
-            arrays -= array
-            units.release(array.unit)
-            emptied += array
+    /** Moves every texture whose [sizes] need another resolution than it was placed for. If one does not fit, every texture keeps its previous slot. */
+    fun refit(sizes: Map<Texture, Vec2i>, maxLayers: Int) {
+        val moving = sizes.mapValues { (texture, size) -> resolution(size).also { check(it > 0) { "Texture $texture exceeds max resolution ($MAX_RESOLUTION): $size" } } }
+            .filter { (texture, resolution) -> resolution != slots.getValue(texture).resolution }
+        if (moving.isEmpty()) return
+        // The previous layers stay taken until every texture is placed, so a failure can restore them.
+        val previous = moving.keys.associateWith { slots.remove(it)!! }
+        try {
+            for ((texture, resolution) in moving) add(resolution, listOf(texture), maxLayers)
+        } catch (error: IllegalStateException) {
+            remove(moving.keys)
+            slots += previous
+            throw error
         }
-        return emptied
+        for (slot in previous.values) release(slot)
     }
 
-    class Slot(val texture: Texture, val array: LayeredArray, val layer: Int)
+    fun remove(textures: Collection<Texture>): List<LayeredArray> = textures.mapNotNull { slots.remove(it)?.let(::release) }
+
+    private fun release(slot: Slot): LayeredArray? {
+        val array = slot.array
+        array.free(slot.layer)
+        if (array.used > 0) return null
+        arrays -= array
+        units.release(array.unit)
+        return array
+    }
+
+    /** [resolution] is the one the texture needs, [array] can be larger when no unit was free. */
+    class Slot(val texture: Texture, val array: LayeredArray, val layer: Int, val resolution: Int)
 
     class LayeredArray(val unit: Int, val resolution: Int) {
         private val free = TreeSet<Int>()

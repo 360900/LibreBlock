@@ -92,6 +92,7 @@ class SkyRenderer(
     private lateinit var flashMesh: Mesh
     private lateinit var screen: Mesh
     private var meshes: List<Mesh> = emptyList()
+    private var revision = -1
 
     /** The session ticks on until it is released, also after a failed attach: its environment reads its own camera again. */
     override fun unload() {
@@ -143,7 +144,16 @@ class SkyRenderer(
         occluderShader.load()
         blitShader.load()
         context.textures.static.use(shader)
+        buildMeshes()
 
+        context.events.listen<CameraMatrixChangeEvent> {
+            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth) * Mat4f(Mat3f(it.viewMatrix))
+        }
+    }
+
+    /** The meshes hold texture layers and uv extents, which a static texture reload can change. */
+    private fun buildMeshes() {
+        for (mesh in meshes) mesh.dispose()
         dome = builder(8 * 3).apply { fan(SkyGeometry.DOME) }.bake()
         fan = builder(16 * 3).apply { fan(SkyGeometry.sunriseFanLocal()) { if (it == 0) 1.0f else 0.0f } }.bake()
         sunMesh = builder(6).apply { quad(SkyGeometry.CORNERS.map { Vec3f(it.x * SkyGeometry.SUN_SIZE, SkyGeometry.CELESTIAL_HEIGHT, it.y * SkyGeometry.SUN_SIZE) }, SkyGeometry.CORNER_UV, sun) }.bake()
@@ -159,10 +169,7 @@ class SkyRenderer(
         }.bake()
         meshes = listOf(dome, fan, sunMesh, stars, endMesh, flashMesh, screen) + moonMeshes
         for (mesh in meshes) mesh.load()
-
-        context.events.listen<CameraMatrixChangeEvent> {
-            matrix = SkyGeometry.depthRange(it.projectionMatrix, NEAR, FAR, context.system.zeroToOneDepth) * Mat4f(Mat3f(it.viewMatrix))
-        }
+        revision = context.textures.static.revision
     }
 
     private fun blend(source: BlendingFunctions, destination: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) {
@@ -197,6 +204,7 @@ class SkyRenderer(
 
     /** rendering/shaders-core 8, rendering/sky 7: clear both destinations even when the sky is suppressed. */
     private fun begin() {
+        if (revision != context.textures.static.revision) buildMeshes()
         environment.hideFlash = profile.hideLightningFlash
         val system = context.system
         val world = context.framebuffer.world

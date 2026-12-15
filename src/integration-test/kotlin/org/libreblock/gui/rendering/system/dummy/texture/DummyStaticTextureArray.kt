@@ -22,9 +22,9 @@ import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
 
-class DummyStaticTextureArray(context: RenderContext, private val maxLayers: Int = 2048) : StaticTextureArray(context, false, 0) {
-    private val layout = TextureArrayLayout(context.system.textureUnits)
+class DummyStaticTextureArray(context: RenderContext, override val maxLayers: Int = 2048) : StaticTextureArray(context, false, 0) {
 
     val textureIndices: Set<Int> get() = layout.indices.toSet()
 
@@ -35,7 +35,8 @@ class DummyStaticTextureArray(context: RenderContext, private val maxLayers: Int
             layout.add(resolution, group, maxLayers)
         }
         for (texture in textures) {
-            texture.renderData = DummyTextureRenderData
+            val slot = layout[texture]
+            texture.renderData = if (slot != null && texture.state == TextureStates.LOADED) OpenGlTextureData.of(slot) else DummyTextureRenderData
             if (texture.loader !is DummyTextureLoader) continue
             texture.state = TextureStates.LOADED
         }
@@ -50,11 +51,9 @@ class DummyStaticTextureArray(context: RenderContext, private val maxLayers: Int
         refreshShaders()
     }
 
-    override fun arrayCount(): Int = layout.size
-
-    override fun arrayIndices(): Collection<Int> = layout.indices
-
-    override fun uploaded() = layout.textures
+    override fun reupload(slots: List<TextureArrayLayout.Slot>) {
+        for (slot in slots) slot.texture.renderData = OpenGlTextureData.of(slot)
+    }
 
     override fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int) {
         shader.native.setTexture("$name[$index]", textureUnit)

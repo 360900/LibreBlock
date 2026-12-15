@@ -76,7 +76,15 @@ class Texture(
     @Synchronized
     fun load(context: RenderContext) {
         if (state == TextureStates.LOADED) return
+        prepare(context)
+        animation?.let(context.textures.static.animator::add)
+    }
 
+    /** Loads the texture again, from the current atlases and with the array's current mipmap levels; registering the animation is up to the caller. */
+    @Synchronized
+    fun prepare(context: RenderContext) {
+        state = TextureStates.DECLARED
+        animation = null
         val sprite = when (val loader = loader) {
             is SpriteTextureLoader -> loader.sprite
             is FileTextureLoader -> context.textures.atlases?.get(loader.file)
@@ -94,17 +102,6 @@ class Texture(
         state = TextureStates.LOADED
     }
 
-    /** Loads the texture again, from the current atlases and with the array's current mipmap levels; an animation keeps its place in the animator. */
-    @Synchronized
-    fun reload(context: RenderContext) {
-        val previous = animation
-        state = TextureStates.DECLARED
-        animation = null
-        load(context)
-        val animator = context.textures.static.animator
-        if (previous != null) animation?.let { animator.replace(previous, it) } ?: animator.remove(previous)
-    }
-
     private fun load(context: RenderContext, sprite: AtlasSprite) {
         this.sprite = sprite
         this._size = Vec2i(sprite.width, sprite.height)
@@ -116,7 +113,7 @@ class Texture(
         }
         val frames = Array<TextureBuffer>(levels + 1) { RGBA8Buffer(Vec2i(sprite.width shr it, sprite.height shr it)) }.takeWhile { it.size.x > 0 && it.size.y > 0 }.toTypedArray()
         this.data = LevelTextureData(frames)
-        this.animation = context.textures.static.animator.create(this, sprite, frames)
+        this.animation = TextureAnimation(this, sprite, frames)
     }
 
     /** Standalone textures (rules 52 to 55) and code generated ones. */

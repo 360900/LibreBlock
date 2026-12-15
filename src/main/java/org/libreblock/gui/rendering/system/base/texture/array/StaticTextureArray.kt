@@ -38,6 +38,8 @@ abstract class StaticTextureArray(
 ) : TextureArray {
     var mipmaps = mipmaps
         private set
+    protected val layout = TextureArrayLayout(context.system.textureUnits)
+    protected abstract val maxLayers: Int
     protected val named: MutableMap<ResourceLocation, Texture> = mutableMapOf()
     protected val other: MutableSet<Texture> = mutableSetOf()
     protected val pending: MutableList<Texture> = mutableListOf()
@@ -45,7 +47,6 @@ abstract class StaticTextureArray(
     private val atlasTextures: MutableSet<Texture> = mutableSetOf()
     private val shaders: MutableMap<TextureShader, MutableSet<String>> = mutableMapOf()
     private val applied: MutableMap<TextureShader, Set<Int>> = mutableMapOf()
-    private var baseAnimations = 0
     private val lock = RWLock.rwlock()
 
     /** Rises whenever textures gain, lose or change their layers */
@@ -89,7 +90,7 @@ abstract class StaticTextureArray(
         }
     }
 
-    abstract fun arrayIndices(): Collection<Int>
+    fun arrayIndices(): Collection<Int> = layout.indices
 
     protected abstract fun setTexture(shader: TextureShader, name: String, index: Int, textureUnit: Int)
 
@@ -177,7 +178,6 @@ abstract class StaticTextureArray(
             load(latch, other)
             latch.await()
             state = TextureArrayStates.LOADED
-            baseAnimations = animator.size
             return
         }
 
@@ -217,9 +217,10 @@ abstract class StaticTextureArray(
 
     fun textureCount(): Int = named.size + other.size + pending.size
 
-    open fun arrayCount(): Int = 0
+    fun arrayCount(): Int = layout.size
 
     open fun unloadSession() {
+        animator.remove(session)
         unload(session)
         for (texture in session) {
             pending.remove(texture)
@@ -227,12 +228,12 @@ abstract class StaticTextureArray(
             named.entries.removeAll { it.value === texture }
         }
         session.clear()
-        animator.truncate(baseAnimations)
         refreshShaders()
     }
 
     open fun unloadAtlas() {
         lock.lock()
+        animator.remove(atlasTextures)
         unload(atlasTextures)
         for (texture in atlasTextures) {
             pending.remove(texture)
@@ -248,23 +249,28 @@ abstract class StaticTextureArray(
     protected open fun unload(textures: Collection<Texture>) = Unit
 
     /** Every texture that holds a layer */
-    open fun uploaded(): Collection<Texture> = emptyList()
+    fun uploaded(): Collection<Texture> = layout.textures
 
-    /** Uploads [textures] again into their layers, the arrays rebuilt with the current [mipmaps] */
-    protected open fun reupload(textures: Collection<Texture>) = Unit
+    /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
+    protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
-    /** A resource reload: every uploaded texture is loaded again, from the current atlases and with [mipmaps] levels, and uploaded into its layer (rendering/textures rules 2 and 21). */
+    /** A resource reload: every uploaded texture is loaded again, from the current atlases and with [mipmaps] levels, and uploaded into a layer of the resolution it now needs (rendering/textures rules 2 and 21). */
     fun rebuild(mipmaps: Int) {
         if (state != TextureArrayStates.UPLOADED) return
         this.mipmaps = mipmaps
-        val textures = uploaded().toList()
+        val textures = uploaded().toSet()
+        // Until the new layers are uploaded, a step would write frames that do not match the layer.
+        animator.remove(textures)
         val latch = SimpleLatch(0)
         for (texture in textures) {
             latch.inc()
-            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { try { texture.reload(context) } finally { latch.dec() } }
+            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { try { texture.prepare(context) } finally { latch.dec() } }
         }
         latch.await()
-        reupload(textures)
+        val loaded = textures.filter { it.state == TextureStates.LOADED }
+        layout.refit(loaded.associateWith { it.size }, maxLayers)
+        reupload(loaded.map { layout[it]!! })
         refreshShaders()
+        for (texture in loaded) texture.animation?.let(animator::add)
     }
 }
