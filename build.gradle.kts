@@ -352,29 +352,6 @@ testing {
     }
 }
 
-val probe = sourceSets.create("probe") {
-    java.srcDir("src/probe/kotlin")
-    compileClasspath += sourceSets["integrationTest"].compileClasspath + sourceSets["integrationTest"].output
-    runtimeClasspath += sourceSets["integrationTest"].runtimeClasspath
-}
-
-tasks.matching { it.name == "compileProbeKotlin" }.configureEach {
-    dependsOn("compileIntegrationTestKotlin", "processIntegrationTestResources")
-}
-
-tasks.register<JavaExec>("searchCostProbe") {
-    group = "verification"
-    description = "Runs the creative search cost diagnostic probe outside the test suites"
-    dependsOn("probeClasses", "compileIntegrationTestKotlin", "processIntegrationTestResources", "classes")
-    classpath = probe.runtimeClasspath
-    mainClass.set("org.libreblock.data.container.creative.SearchCostProbe")
-    maxHeapSize = "2G"
-    jvmArgs("--enable-native-access=ALL-UNNAMED")
-    val home = layout.buildDirectory.dir("test-home").get().asFile.path
-    environment("XDG_DATA_HOME", "$home/data")
-    environment("XDG_CONFIG_HOME", "$home/config")
-}
-
 fun DependencyHandler.javafx(name: String) {
     if (javafxNatives == "") {
         logger.error("JavaFX does not have natives for windows. You must use a JRE that bundles these or run with --headless.")
