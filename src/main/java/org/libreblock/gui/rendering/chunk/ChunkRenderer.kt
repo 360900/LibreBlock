@@ -94,7 +94,7 @@ class ChunkRenderer(
     private var sortIndex = 0
 
     private fun registerMeshLayer(layer: RenderLayer, shader: TerrainShader, type: ChunkMeshTypes) {
-        layers.register(layer, shader, { drawMeshes(shader, type) }) { meshes.meshes[type.ordinal].isEmpty() }
+        layers.register(layer, shader, { drawMeshes(shader, type) }, skip = { meshes.meshes[type.ordinal].isEmpty() })
     }
 
     /** Draws the meshes of [type]; translucent terrain draws once per stage of the improved transparency pass while it is active (rendering/terrain rules 85 and 86) */
@@ -125,7 +125,7 @@ class ChunkRenderer(
         registerMeshLayer(CutoutLayer, cutoutShader, ChunkMeshTypes.CUTOUT)
         registerMeshLayer(TranslucentLayer, translucentShader, ChunkMeshTypes.TRANSLUCENT)
         registerMeshLayer(TextLayer, textShader, ChunkMeshTypes.TEXT)
-        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities) { meshes.entities.isEmpty() && global.isEmpty }
+        layers.register(BlockEntitiesLayer, shader, this::drawBlockEntities, skip = { meshes.entities.isEmpty() && global.isEmpty })
     }
 
     override fun postInit(latch: AbstractLatch) {

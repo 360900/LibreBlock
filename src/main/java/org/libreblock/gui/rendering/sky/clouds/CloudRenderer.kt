@@ -59,14 +59,14 @@ class CloudRenderer(
     private data class Key(val cellX: Int, val cellZ: Int, val relation: CloudGrid.Relation, val radius: Int, val fancy: Boolean)
 
     override fun registerLayers() {
-        layers.register(CloudRenderLayer, shader, this::draw, this::canSkip)
-        layers.register(CloudTargetLayer, null, context.transparency::drawClouds, this::canSkip) {
+        layers.register(CloudRenderLayer, shader, this::draw, skip = this::canSkip)
+        layers.register(CloudTargetLayer, null, context.transparency::drawClouds, skip = this::canSkip, prepare = {
             context.transparency.clouds {
                 context.system.set(CloudRenderLayer.settings)
                 shader.use()
                 draw()
             }
-        }
+        })
     }
 
     override fun asyncInit(latch: AbstractLatch) {

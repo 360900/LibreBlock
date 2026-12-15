@@ -59,8 +59,8 @@ class ChunkBorderRenderer(
     private val shader = context.system.shader.create(libreblock("generic/line"), ::LineShader)
 
     override fun registerLayers() {
-        layers.register(ChunkBorderLayer, shader, this::draw) { mesh == null || !enabled }
-        layers.register(ChunkBorderTopLayer, shader, this::drawTop) { top == null || !enabled }
+        layers.register(ChunkBorderLayer, shader, this::draw, skip = { mesh == null || !enabled })
+        layers.register(ChunkBorderTopLayer, shader, this::drawTop, skip = { top == null || !enabled })
     }
 
     override fun postInit(latch: AbstractLatch) {

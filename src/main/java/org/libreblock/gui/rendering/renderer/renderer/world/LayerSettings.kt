@@ -20,7 +20,8 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 class LayerSettings {
     val elements: MutableList<PipelineElement> = mutableListOf()
 
-    fun register(layer: RenderLayer, shader: Shader?, renderer: () -> Unit, skip: (() -> Boolean)? = null, prepare: (() -> Unit)? = null) {
+    /** [skip] comes last, so a trailing lambda is the skip condition; pass [prepare] by name. */
+    fun register(layer: RenderLayer, shader: Shader?, renderer: () -> Unit, prepare: (() -> Unit)? = null, skip: (() -> Boolean)? = null) {
         elements += PipelineElement(layer, shader, renderer, skip, prepare)
     }
 }

@@ -96,7 +96,7 @@ class BlockOutlineRenderer(
     }
 
     override fun registerLayers() {
-        for ((phase, layer) in PHASES) layers.register(layer, shader, { draw(phase) }) { skip(phase) }
+        for ((phase, layer) in PHASES) layers.register(layer, shader, { draw(phase) }, skip = { skip(phase) })
     }
 
     override fun init(latch: AbstractLatch) {

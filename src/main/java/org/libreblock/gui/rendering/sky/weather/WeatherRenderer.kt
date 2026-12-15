@@ -68,7 +68,7 @@ class WeatherRenderer(
     private var empty = true
 
     override fun registerLayers() {
-        layers.register(WeatherLayer, shader, this::draw) { mesh == null || empty }
+        layers.register(WeatherLayer, shader, this::draw, skip = { mesh == null || empty })
     }
 
     override fun init(latch: AbstractLatch) {

@@ -65,8 +65,8 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     }
 
     override fun registerLayers() {
-        layers.register(FillLayer, context.shaders.genericColorShader, this::drawBoxes) { boxes == null }
-        layers.register(TextLayer, textShader, this::drawTexts) { highlights.isEmpty() }
+        layers.register(FillLayer, context.shaders.genericColorShader, this::drawBoxes, skip = { boxes == null })
+        layers.register(TextLayer, textShader, this::drawTexts, skip = { highlights.isEmpty() })
     }
 
     override fun prePrepareDraw() {

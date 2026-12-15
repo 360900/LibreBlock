@@ -79,8 +79,8 @@ class BlockBreakRenderer(
     }
 
     override fun registerLayers() {
-        layers.register(SolidDestroyLayer, shader, { draw(false) }) { instances.values.none { !it.translucent } }
-        layers.register(TranslucentDestroyLayer, shader, { draw(true) }) { instances.values.none { it.translucent } }
+        layers.register(SolidDestroyLayer, shader, { draw(false) }, skip = { instances.values.none { !it.translucent } })
+        layers.register(TranslucentDestroyLayer, shader, { draw(true) }, skip = { instances.values.none { it.translucent } })
     }
 
     private fun entityForm(state: BlockState, entity: BlockEntity?): BlockStateForms.Form? {

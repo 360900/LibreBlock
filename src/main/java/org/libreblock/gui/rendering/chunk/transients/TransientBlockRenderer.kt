@@ -45,7 +45,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
     }
 
     override fun registerLayers() {
-        layers.register(Layer, null, this::draw) { blocks.empty }
+        layers.register(Layer, null, this::draw, skip = { blocks.empty })
     }
 
     override fun prepareDrawAsync() {

@@ -52,7 +52,7 @@ class WorldDebugRenderer(
     private var lastBuild = 0L
 
     override fun registerLayers() {
-        layers.register(DebugLayer, context.shaders.genericColorShader, this::draw) { mesh == null }
+        layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
     }
 
     override fun prepareDrawAsync() {
