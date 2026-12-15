@@ -23,8 +23,6 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.protocol.network.session.play.tick.TickTimer
-import kotlin.math.PI
-import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -36,8 +34,8 @@ class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : Entit
         }
     }.register()
 
-    /** Drawn once per item entity from an unseeded source, 0 inclusive through 2π exclusive. */
-    val bobOffset = Random.nextFloat() * (2 * PI).toFloat()
+    /** Drawn once per item entity from its own random source, 0 inclusive through 2π exclusive (rendering/entity-models behavior 90). */
+    val bobOffset get() = entity.bobOffset
     override val shadowRadius get() = ItemCluster.SHADOW
     override val shadowStrength get() = ItemCluster.SHADOW_STRENGTH
     private var partial = 0.0f

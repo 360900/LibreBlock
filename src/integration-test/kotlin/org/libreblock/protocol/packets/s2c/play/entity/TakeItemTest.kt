@@ -35,6 +35,7 @@ import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.math.PI
 
 /** The take-item packet of other/gaps-7 Part 4: entity 5 holds 10 stone, collector 1 is the local player. */
 @Test(groups = ["protocol"])
@@ -48,13 +49,22 @@ class TakeItemTest {
 
     private class Setup(val session: PlaySession, val audio: LevelEventTestUtil.Audio, val animations: MutableList<Entity>)
 
-    private fun setup(u1: Float = 0.75f, u2: Float = 0.25f, type: String? = null): Setup {
+    private fun item(session: PlaySession, bobOffset: Float?): ItemEntity {
+        val type = session.registries.entityType[ItemEntity]!!
+        return if (bobOffset == null) ItemEntity(session, type, EntityData(session), position, EntityRotation.EMPTY)
+        else ItemEntity(session, type, EntityData(session), position, EntityRotation.EMPTY, bobOffset)
+    }
+
+    private fun freshItem(session: PlaySession): ItemEntity =
+        session.registries.entityType[ItemEntity]!!.build(session, position, EntityRotation.EMPTY, EntityData(session), null) as ItemEntity
+
+    private fun setup(u1: Float = 0.75f, u2: Float = 0.25f, type: String? = null, bobOffset: Float? = null): Setup {
         val session = LevelEventTestUtil.session()
         val (_, audio) = LevelEventTestUtil.setup(session)
         session::random.forceSet(Draws(u1, u2))
         session.world.entities.add(1, null, session.player)
         val entity = if (type == null) {
-            ItemEntity(session, session.registries.entityType[ItemEntity]!!, EntityData(session), position, EntityRotation.EMPTY).apply {
+            item(session, bobOffset).apply {
                 init()
                 data[ItemEntity.ITEM_DATA] = ItemStack(session.registries.item[minecraft("stone")]!!, 10)
             }
@@ -80,6 +90,61 @@ class TakeItemTest {
         assertEquals(sound.pitch, 2.7f, 1.0e-6f)
         assertEquals(sound.delay, 0)
         assertEquals((animations.single() as ItemEntity).stack?.count, 10)
+        assertEquals(item!!.stack?.count, 7)
+    }
+
+    fun `copy preserves the bob phase and new items draw random phases`() = setup(bobOffset = 1.25f).run {
+        val source = item!!
+        source.age = 17
+        val copied = source.copy()
+        assertEquals(copied.bobOffset, 1.25f)
+        assertEquals(copied.bobOffset, source.bobOffset)
+        assertEquals(copied.age, source.age)
+
+        val fresh = List(4) { freshItem(session).apply { init() } }
+        for (entity in fresh) assertTrue(entity.bobOffset >= 0.0f && entity.bobOffset < (2 * PI).toFloat())
+
+        val seeded = freshItem(session).apply { init() }
+        val draws = Draws(0.25f)
+        seeded.random = draws
+        val expected = 0.25f * (2 * PI).toFloat()
+        assertEquals(seeded.bobOffset, expected, 0.0f)
+        assertEquals(draws.index, 1)
+        assertEquals(seeded.bobOffset, expected, 0.0f)
+        assertEquals(draws.index, 1)
+
+        val preservedDraws = Draws()
+        val preserved = seeded.copy().apply { random = preservedDraws }
+        assertEquals(preserved.bobOffset, expected, 0.0f)
+        assertEquals(preservedDraws.index, 0)
+    }
+
+    fun `pickup animation preserves the collected item bob phase`() = setup(bobOffset = 1.25f).run {
+        val source = item!!
+        source.age = 17
+        take(5, 1, 3)
+        val animated = animations.single() as ItemEntity
+        assertEquals(animated.bobOffset, 1.25f)
+        assertEquals(animated.bobOffset, source.bobOffset)
+        assertEquals(animated.age, source.age)
+    }
+
+    fun `pickup animation preserves a production item's seeded bob phase`() = setup().run {
+        session.world.entities.remove(5)
+        val source = freshItem(session).apply {
+            random = Draws(0.25f)
+            init()
+            data[ItemEntity.ITEM_DATA] = ItemStack(session.registries.item[minecraft("stone")]!!, 10)
+        }
+        val expected = 0.25f * (2 * PI).toFloat()
+        assertEquals(source.bobOffset, expected, 0.0f)
+        source.age = 17
+        session.world.entities.add(5, UUID.randomUUID(), source)
+        take(5, 1, 3)
+        val animated = animations.single() as ItemEntity
+        assertEquals(animated.bobOffset, expected, 0.0f)
+        assertEquals(animated.bobOffset, source.bobOffset)
+        assertEquals(animated.age, source.age)
         assertEquals(item!!.stack?.count, 7)
     }
 

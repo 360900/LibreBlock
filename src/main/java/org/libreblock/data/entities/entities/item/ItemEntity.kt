@@ -27,9 +27,23 @@ import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.physics.entities.item.ItemEntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import kotlin.math.PI
 
-class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
+class ItemEntity(
+    session: PlaySession,
+    entityType: EntityType,
+    data: EntityData,
+    position: Vec3d,
+    rotation: EntityRotation,
+    /** Explicit phase for copied entities; null draws it once from this entity's inherited random source (rendering/entity-models behavior 90). */
+    private val initialBobOffset: Float? = null,
+) : Entity(session, entityType, data, position, rotation) {
     override val isSimulated: Boolean get() = true
+
+    /** Bob and spin phase (rendering/entity-models behavior 90), drawn once from this entity's own random source and preserved by [copy]. */
+    val bobOffset: Float by lazy {
+        initialBobOffset ?: (random.nextFloat() * (2 * PI).toFloat())
+    }
 
     @get:SynchronizedEntityData
     val stack: ItemStack? by data(ITEM_DATA, null)
@@ -49,7 +63,7 @@ class ItemEntity(session: PlaySession, entityType: EntityType, data: EntityData,
         }
 
     /** This item entity's look at this moment, which the pickup animation flies (other/gaps-7 statement 25). */
-    fun copy() = ItemEntity(session, type, EntityData(session), physics.position, physics.rotation).also {
+    fun copy() = ItemEntity(session, type, EntityData(session), physics.position, physics.rotation, initialBobOffset = bobOffset).also {
         it.init()
         it.data[ITEM_DATA] = stack
         it.age = age
