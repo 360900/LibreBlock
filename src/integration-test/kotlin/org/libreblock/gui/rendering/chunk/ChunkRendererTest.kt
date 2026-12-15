@@ -54,16 +54,24 @@ import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
+import org.libreblock.gui.rendering.framebuffer.FramebufferManager
+import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.light.RenderLight
+import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
@@ -134,6 +142,80 @@ class ChunkRendererTest {
     private fun ChunkRenderer.frame() {
         sections.extract()
         postPrepareDraw()
+    }
+
+    /** rendering/terrain 78–80, 87: failure to reserve all four units must leave the classic sort and samplers usable. */
+    fun `partial OIT capacity falls back to sorted quads and can be enabled again`() {
+        val renderer = create()
+        val context = renderer.context
+        val hud = context.environment.profiles.gui.hud
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+            this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
+        })
+        // Use the real OpenGL target constructor. GPU storage is lazy and no GL calls are needed for allocation or release.
+        val gl = OpenGlRenderSystem(context, log = false)
+        val units = gl.textureUnits
+        var attempts = 0
+        context::system.forceSet(object : RenderSystem by context.system {
+            override val textureUnits = units
+            override fun createTransparencyTargets(): TransparencyTargets {
+                attempts++
+                return gl.createTransparencyTargets()
+            }
+        })
+        val held = List(units.limit) { units.allocate() }
+        val shader = DummyNativeShader(context)
+        val records = IntArray(2 * TerrainPacking.FACE_INTS).apply { this[TerrainPacking.FACE_INTS + 5] = 1 }
+        fun frame(sameView: Boolean = false): DummyTexelBuffer {
+            val buffer = DummyTexelBuffer(records.copyOf())
+            val mesh = ChunkMesh(buffer, SectionPosition(0, 0, 0), 2, records, floatArrayOf(3f, 0f, 0f, 5f, 0f, 0f))
+            if (sameView) mesh.pointOfView = SectionPosition(0, 0, 0)
+            mesh.load()
+            val meshes = renderer.meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal]
+            meshes += mesh
+            renderer.frame()
+            meshes.remove(mesh)
+            mesh.unload()
+            return buffer
+        }
+
+        for (free in 1..3) {
+            units.release(held[free * 2])
+            hud.oit = true
+            val buffer = frame()
+            assertEquals(buffer.data[5], 1, "farther quad first")
+            assertFalse(context.transparency.active)
+            assertEquals(attempts, free, "one attempt per enable")
+            assertEquals(units.used, units.limit - free)
+            context.transparency.fog(shader)
+            assertEquals(shader.uints, mapOf("uFogClouds" to -1, "uFogCloudDepth" to -1))
+            assertTrue(shader.samplers.isEmpty())
+            if (free == 2) {
+                context.transparency.unload() // The option can stay on across sessions.
+            } else {
+                hud.oit = false
+                assertFalse(context.transparency.active)
+            }
+        }
+
+        units.release(held[8])
+        hud.oit = true
+        assertTrue(frame().updates.isEmpty())
+        assertTrue(context.transparency.active)
+        assertEquals(attempts, 4)
+        assertEquals(units.used, units.limit)
+        context.transparency.fog(shader)
+        assertEquals(shader.uints, mapOf("uFogClouds" to 6, "uFogCloudDepth" to 8))
+        assertEquals(shader.samplers, mapOf("uTextures[6]" to 6, "uTextures[8]" to 8))
+        hud.oit = false
+        assertEquals(frame(sameView = true).data[5], 1, "returning to classic must resort even without a camera move")
+        context.transparency.fog(shader)
+        assertEquals(shader.uints, mapOf("uFogClouds" to -1, "uFogCloudDepth" to -1))
+        hud.oit = true
+        assertTrue(context.transparency.active)
+        assertEquals(attempts, 4, "reuse the same units across successful toggles")
+        context.transparency.unload()
+        assertEquals(units.used, units.limit - 4)
     }
 
     /** Runs frames until [condition] holds, waiting for background rebuilds and workers. */

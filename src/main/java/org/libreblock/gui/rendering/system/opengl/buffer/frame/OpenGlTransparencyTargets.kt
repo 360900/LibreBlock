@@ -37,6 +37,12 @@ import org.lwjgl.opengl.GL33.*
  * and the cloud target (RGBA 8-bit with its own 32-bit float depth, rendering/sky rule 39b).
  */
 class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : TransparencyTargets {
+    init {
+        // A failed constructor could not release a partial set of units.
+        val free = system.textureUnits.limit - system.textureUnits.used
+        check(free >= 4) { "Improved transparency needs four free texture units, only $free available" }
+    }
+
     private val boundsUnit = system.textureUnits.allocate()
     private val binsUnit = system.textureUnits.allocate()
     override val cloudUnit = system.textureUnits.allocate()

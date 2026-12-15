@@ -234,7 +234,10 @@ class ChunkRenderer(
 
     /** Translucent sections are resorted only without improved transparency (rendering/terrain rule 80) */
     private fun resortTranslucent() {
-        if (context.transparency.enabled) return
+        if (context.transparency.active) {
+            sortCamera = null
+            return
+        }
         val position = context.camera.matrix.position
         val offset = context.camera.offset.offset
         val block = BlockPosition(floor(position.x).toInt() + offset.x, floor(position.y).toInt() + offset.y, floor(position.z).toInt() + offset.z)

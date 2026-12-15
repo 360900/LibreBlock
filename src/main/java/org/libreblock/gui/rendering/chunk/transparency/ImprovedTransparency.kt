@@ -42,7 +42,14 @@ class ImprovedTransparency(private val context: RenderContext) {
     val enabled: Boolean get() = (context.environmentOrNull ?: context.session?.let { context.environment })?.profiles?.gui?.hud?.oit == true && active(true, context.framebuffer.world.polygonMode)
 
     /** [enabled] and the render system has the targets */
-    val active: Boolean get() = enabled && targets() != null
+    val active: Boolean
+        get() {
+            if (!enabled) {
+                unavailable = false // Retry a failed allocation on the next enable, not every frame.
+                return false
+            }
+            return targets() != null
+        }
 
     private fun targets(): TransparencyTargets? {
         targets?.let { return it }
@@ -112,6 +119,7 @@ class ImprovedTransparency(private val context: RenderContext) {
     fun unload() {
         targets?.unload()
         targets = null
+        unavailable = false
     }
 
     companion object {
