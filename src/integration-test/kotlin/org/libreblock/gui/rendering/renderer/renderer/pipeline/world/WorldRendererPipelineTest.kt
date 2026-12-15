@@ -19,24 +19,42 @@ import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.data.world.markers.GameTestHighlights
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.renderer.structure.StructureBoxRenderer
 import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.debug.WorldDebugRenderer
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -44,10 +62,14 @@ import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
+import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
@@ -60,13 +82,20 @@ import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
 
 @Test(groups = ["rendering"])
 class WorldRendererPipelineTest {
@@ -301,6 +330,223 @@ class WorldRendererPipelineTest {
         assertEquals(frame(false), classic)
         clouds.unload()
     }
+
+    /** rendering/block-breaking-outline 26 and rendering/shaders-core 8, 9: alpha 0.375 error boxes use the translucent gizmo phase in classic and the unified OIT pass. */
+    fun `structure error marker boxes draw in the translucent gizmo phase in both modes`() {
+        val context = EntityRendererTestUtil.createContext()
+        val session = context.requireSession()
+        session::profiles.forceSet(createProfiles())
+        context.environment = RenderEnvironment.from(session)
+        context::thread.forceSet(Thread.currentThread())
+        framebuffers(context)
+        val dummy = context.system as DummyRenderSystem
+        val draws = mutableListOf<String>()
+        val targets = RecordingTargets(draws)
+        context::system.forceSet(object : RenderSystem by dummy {
+            override fun createTransparencyTargets() = targets
+        })
+        val manager = RendererManager(context)
+        context::renderer.forceSet(manager)
+        val gizmos = manager.register(BlockEntityGizmoRenderer)!!
+        gizmos.registerLayers()
+        session.player.init() // The chunk shader's terrain fog reads the eye position.
+        val entity = TestInstanceBlockBlockEntity(session, BlockPosition(), TestBlockStates.OPAQUE1)
+        entity.errors += TestInstanceBlockBlockEntity.Error(intArrayOf(0, 0, 0), null)
+        val renderer = StructureBoxRenderer(entity, context)
+        val blockEntities = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 500
+        }
+        val outline = object : RenderLayer {
+            override val settings = RenderSettings(faceCulling = false)
+            override val priority get() = 1500
+            override val transparency get() = LayerTransparency.TRANSLUCENT
+        }
+        val layers = manager.register(renderer()).layers
+        layers.register(blockEntities, null, { draws += "block entity"; renderer.draw() })
+        layers.register(outline, null, { draws += "outline" })
+        layers.register(EntityLayer.Translucent, null, { draws += "glass" })
+        layers.register(TranslucentLayer, null, { draws += "water" })
+        val expectedColor = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f).rgba
+        dummy.onDraw = { buffer ->
+            assertTrue(dummy[RenderingCapabilities.DEPTH_TEST])
+            assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+            assertTrue(dummy[RenderingCapabilities.BLENDING])
+            assertFalse(dummy.depthMask)
+            assertFalse(dummy[RenderingCapabilities.POLYGON_OFFSET])
+            assertFalse(dummy[RenderingCapabilities.FACE_CULLING])
+            assertEquals(dummy.shader.shader, context.shaders.genericColorShader)
+            val data = (buffer as DummyVertexBuffer).data
+            assertTrue(data.isNotEmpty())
+            val stride = buffer.struct.floats
+            for (vertex in 0 until data.size / stride) {
+                assertEquals(data[vertex * stride + stride - 1].toRawBits(), expectedColor)
+            }
+            draws += if (targets.stage == 0) "error box" else "error box ${targets.stage}"
+        }
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        fun frame(oit: Boolean) {
+            session.profiles.gui.hud.oit = oit
+            gizmos.prePrepareDraw()
+            draws.clear()
+            pipeline.draw()
+        }
+        frame(false)
+        assertEquals(draws, listOf("block entity", "outline", "error box", "glass", "water"))
+        frame(true)
+        assertEquals(draws, listOf(
+            "block entity",
+            "bounds", "water", "outline", "error box 1", "glass",
+            "cull", "transmittance", "water", "outline", "error box 2", "glass",
+            "accumulate", "water", "outline", "error box 3", "glass",
+            "composite",
+        ))
+        frame(false)
+        assertEquals(draws, listOf("block entity", "outline", "error box", "glass", "water"))
+        manager.unload()
+        BlockEntityRenderSystem.unload(context)
+    }
+
+    /** Classic: translucent gizmos after the shape outlines, before translucent blocks; improved: in every OIT stage. Neither writes depth nor offsets polygons. */
+    private fun assertTranslucentGizmos(scene: GizmoScene, parent: Int, colors: Map<Int, Int>) {
+        val (opaque, translucent) = scene.layers.partition { it.transparency == LayerTransparency.OPAQUE }.let { it.first.single() to it.second.single() }
+        assertEquals(opaque.priority, parent)
+        assertEquals(translucent.priority, parent)
+        assertEquals(translucent.transparency, LayerTransparency.TRANSLUCENT)
+        assertTrue(opaque.settings.depthMask && opaque.settings.polygonOffset)
+
+        scene.frame(false)
+        assertEquals(scene.events.first(), "outline")
+        assertTrue(scene.events.lastIndexOf("opaque") < scene.events.indexOf("translucent"))
+        assertTrue(scene.events.lastIndexOf("translucent") < scene.events.indexOf("water"))
+        for ((color, count) in colors) assertEquals(scene.records.sumOf { r -> r.colors.count { it == color } }, count)
+        for (record in scene.records) {
+            assertEquals(record.stage, 0)
+            assertTrue(record.blending)
+            assertFalse(record.faceCulling)
+            assertEquals(record.depth, DepthFunctions.GREATER_OR_EQUAL)
+            val solid = record.colors.all { RGBAColor(it).alpha == 255 }
+            assertEquals(record.depthMask, solid)
+            assertEquals(record.polygonOffset, solid)
+        }
+        val classic = scene.records.toList()
+
+        scene.frame(true)
+        for (stage in 0..ImprovedTransparency.STAGES) {
+            val drawn = scene.records.filter { it.stage == stage }
+            for ((color, count) in colors) assertEquals(drawn.sumOf { r -> r.colors.count { it == color } }, if (stage == 0) 0 else count)
+            if (stage != 0) for (record in drawn) assertFalse(record.depthMask || record.polygonOffset)
+        }
+        scene.frame(false)
+        assertEquals(scene.records, classic)
+    }
+
+    fun `chunk border outer posts use the translucent gizmo phase in classic and improved`() {
+        val scene = gizmoScene(DebugEntries.CHUNK_BORDERS) { ChunkBorderRenderer(it.session!!, it) }
+        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12))
+        assertTrue(scene.events.indexOf("water") < scene.events.indexOf("top"))
+        scene.manager.unload()
+    }
+
+    fun `debug translucent solid faces and water boxes use the translucent gizmo phase in classic and improved`() {
+        val scene = gizmoScene(minecraft("visualize_solid_faces"), minecraft("visualize_water_levels")) {
+            it.session!!.world[BlockPosition()] = TestBlockStates.OPAQUE1
+            it.session!!.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
+            WorldDebugRenderer(it.session!!, it)
+        }
+        assertTranslucentGizmos(scene, 1502, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6))
+        scene.manager.unload()
+    }
+
+    /** rendering/block-breaking-outline 26, ui/debug-overlay 8.2: always-on-top lines and text draw after glass, water and see-through text in both modes. */
+    fun `always on top gizmos draw after translucency and see-through text`() {
+        val scene = gizmoScene(DebugEntries.CHUNK_BORDERS, extra = { scene, layers ->
+            val highlights = scene.manager.register(GameTestHighlightRenderer(scene.context))
+            highlights.registerLayers()
+            (scene.context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+            scene.context.session!!.debugSubscriber.highlight(BlockPosition(), BlockPosition(), Long.MAX_VALUE - GameTestHighlights.DURATION)
+            highlights.prePrepareDraw()
+            layers.register(EntityLayer.Translucent, null, { scene.events += "glass" })
+            layers.register(EntityLayer.SeeThrough, null, { scene.events += "see-through" })
+        }) { ChunkBorderRenderer(it.session!!, it) }
+        val tail = listOf("see-through", "top", "top text")
+        fun order() = scene.events.filter { it != "opaque" && it != "translucent" && it != "outline" }
+        scene.frame(false)
+        assertEquals(order(), listOf("glass", "water") + tail)
+        scene.frame(true)
+        assertEquals(order(), listOf("water", "glass", "water", "glass", "water", "glass") + tail)
+        scene.context.framebuffer.world.polygonMode = PolygonModes.LINE
+        scene.frame(true)
+        assertEquals(order(), listOf("glass", "water") + tail)
+        scene.manager.unload()
+    }
+
+    private inner class GizmoScene(val context: RenderContext, val manager: RendererManager, val layers: List<RenderLayer>) {
+        val events = mutableListOf<String>()
+        val records = mutableListOf<GizmoDraw>()
+        lateinit var targets: TransparencyTargets
+
+        fun frame(oit: Boolean) {
+            context.session!!.profiles.gui.hud.oit = oit
+            events.clear()
+            records.clear()
+            manager.pipeline.world.draw()
+        }
+    }
+
+    /** A shape outline, the gizmo renderer [create] makes with the debug [entries] on, then translucent terrain; records every indexed gizmo draw. */
+    private fun gizmoScene(vararg entries: ResourceLocation, extra: (GizmoScene, LayerSettings) -> Unit = { _, _ -> }, create: (RenderContext) -> WorldRenderer): GizmoScene {
+        val context = context()
+        val session = createSession(worldSize = 1)
+        session::profiles.forceSet(createProfiles())
+        context.session = session
+        context.camera = Camera(context)
+        context::thread.forceSet(Thread.currentThread())
+        context::shaders.forceSet(ShaderManager(context))
+        context::window.forceSet(DummyWindow())
+        context::debug.forceSet(DebugEntryOptions().apply { for (entry in entries) this[entry] = DebugEntryStatus.ALWAYS_ON })
+        val dummy = context.system as DummyRenderSystem
+        val manager = RendererManager(context)
+        lateinit var scene: GizmoScene
+        context::system.forceSet(object : RenderSystem by dummy {
+            override val primitives = setOf(PrimitiveTypes.TRIANGLE)
+            override fun createTransparencyTargets() = scene.targets
+            override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
+                val buffer = DummyVertexBuffer(dummy, struct, data)
+                val indices = IntArray(index!!.remaining()).also { index.duplicate().get(it) }
+                return object : VertexBuffer by buffer {
+                    override fun draw() = draw(0, indices.size)
+                    override fun draw(first: Int, count: Int) {
+                        if (!dummy[RenderingCapabilities.DEPTH_TEST]) return run { scene.events += "top" }
+                        if (dummy.depth == DepthFunctions.ALWAYS) return run { scene.events += "top text" }
+                        val colors = (first until first + count step 6).map { buffer.data[(indices[it] + 1) * struct.floats - 1].toRawBits() }
+                        scene.records += GizmoDraw(colors, scene.targets.stage, dummy.depthMask, dummy[RenderingCapabilities.BLENDING], dummy[RenderingCapabilities.POLYGON_OFFSET], dummy[RenderingCapabilities.FACE_CULLING], dummy.depth)
+                        scene.events += if (colors.any { RGBAColor(it).alpha < 255 }) "translucent" else "opaque"
+                    }
+                }
+            }
+        })
+        val layers = manager.register(renderer()).layers
+        val outline = object : RenderLayer {
+            override val settings = RenderSettings(faceCulling = false)
+            override val priority get() = 1500
+            override val transparency get() = LayerTransparency.TRANSLUCENT
+        }
+        layers.register(outline, null, { scene.events += "outline" })
+        val gizmos = manager.register(create(context))
+        gizmos.registerLayers()
+        (gizmos as AsyncRenderer).prepareDrawAsync()
+        gizmos.postPrepareDraw()
+        layers.register(TranslucentLayer, null, { scene.events += "water" })
+        scene = GizmoScene(context, manager, gizmos.layers.elements.map { it.layer }.filter { it.oitPhase != RenderLayer.OitPhase.ON_TOP })
+        scene.targets = RecordingTargets(mutableListOf())
+        extra(scene, layers)
+        manager.pipeline.world.rebuild()
+        return scene
+    }
+
+    private data class GizmoDraw(val colors: List<Int>, val stage: Int, val depthMask: Boolean, val blending: Boolean, val polygonOffset: Boolean, val faceCulling: Boolean, val depth: DepthFunctions)
 
     private class RecordingTargets(private val draws: MutableList<String>) : TransparencyTargets {
         override var stage = 0

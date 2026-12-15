@@ -26,6 +26,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.debug.GizmoMesh
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 import org.libreblock.gui.rendering.renderer.MeshSwapper
@@ -43,23 +44,24 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ChunkBorderRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh> {
+) : WorldRenderer, AsyncRenderer, MeshSwapper<GizmoMesh> {
     override val layers = LayerSettings()
     private var offset = BlockPosition()
     private var chunkPosition: ChunkPosition? = null
     private var sectionHeight: Int = Int.MIN_VALUE
 
-    override var mesh: Mesh? = null
+    override var mesh: GizmoMesh? = null
     private var top: Mesh? = null
     private var nextTop: Mesh? = null
     private var unloadTop = false
 
-    override var nextMesh: Mesh? = null
+    override var nextMesh: GizmoMesh? = null
     override var unload = false
     private val shader = context.system.shader.create(libreblock("generic/line"), ::LineShader)
 
     override fun registerLayers() {
         layers.register(ChunkBorderLayer, shader, this::draw, skip = { mesh == null || !enabled })
+        layers.register(GizmoMesh.TranslucentLayer(ChunkBorderLayer.priority), shader, this::drawOuter, skip = { mesh?.hasTranslucent != true || !enabled })
         layers.register(ChunkBorderTopLayer, shader, this::drawTop, skip = { top == null || !enabled })
     }
 
@@ -98,12 +100,14 @@ class ChunkBorderRenderer(
         }
         unload = true
         val dimension = context.requireSession().world.dimension
-        val mesh = ScreenLineMeshBuilder(context)
+        val mesh = GizmoMesh.Builder(ScreenLineMeshBuilder(context))
         val top = ScreenLineMeshBuilder(context)
         for ((from, to, width, color) in lines(chunkPosition.x * 16, sectionHeight * 16, chunkPosition.z * 16, dimension.minY, dimension.maxY + 1, dimension.minY <= sectionHeight * 16 && sectionHeight * 16 <= dimension.maxY)) {
             val start = Vec3f(from.x - offset.x, from.y - offset.y, from.z - offset.z)
             val end = Vec3f(to.x - offset.x, to.y - offset.y, to.z - offset.z)
-            (if (width < 0.0f) top else mesh).addLine(start, end, kotlin.math.abs(width), RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24))
+            val rgba = RGBAColor(color ushr 16 and 0xFF, color ushr 8 and 0xFF, color and 0xFF, color ushr 24)
+            if (width < 0.0f) top.addLine(start, end, -width, rgba)
+            else mesh.add(rgba) { addLine(start, end, width, it) }
         }
 
         this.chunkPosition = chunkPosition
@@ -146,7 +150,12 @@ class ChunkBorderRenderer(
 
     private fun draw() {
         uniforms()
-        mesh?.draw()
+        mesh?.drawSolid()
+    }
+
+    private fun drawOuter() {
+        uniforms()
+        mesh?.drawTranslucent()
     }
 
     private fun drawTop() {

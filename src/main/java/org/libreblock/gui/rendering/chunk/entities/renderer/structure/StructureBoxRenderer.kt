@@ -23,6 +23,7 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
@@ -95,9 +96,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
             }
             builder.bake()
         } ?: return
-        context.system.reset(faceCulling = false, blending = true)
-        context.shaders.genericColorShader.use()
-        mesh.draw()
+        context.renderer[BlockEntityGizmoRenderer]?.submit(mesh)
     }
 
     private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)

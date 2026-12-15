@@ -13,12 +13,11 @@
 
 #version 330 core
 
+#include "libreblock:transparency"
+
 in vec4 finTintColor;
-
-
-out lowp vec4 foutColor;
-
 
 void main() {
     foutColor = finTintColor;
+    transparency_output();
 }

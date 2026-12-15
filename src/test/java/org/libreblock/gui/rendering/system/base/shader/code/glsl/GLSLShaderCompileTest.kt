@@ -188,6 +188,11 @@ class GLSLShaderCompileTest {
                     compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
                     val code = preprocess(file, assets[file].readAsString(), defines)
                     assertEquals(emptyList<String>(), uninitializedReads(code) + uninitializedReads(code, TRANSPARENCY_INPUTS))
+                    if (file.path.endsWith("generic/color/color.fsh") || file.path.endsWith("generic/line/line.fsh")) {
+                        val main = code.substringAfter("void main")
+                        val write = main.indexOf("transparency_write(foutColor, gl_FragCoord.z)")
+                        assertTrue(main.indexOf("foutColor = ") in 0 until write, main)
+                    }
                     assertEquals(emptySet(), samplers(code) - samplers(preprocess(file, assets[file].readAsString())) - "uTextures", "a variant may sample the pass' targets only through uTextures, drivers allow no sampler beyond its units")
                 }
             }
@@ -297,7 +302,8 @@ class GLSLShaderCompileTest {
         val TRANSPARENT = listOf(
             "terrain/terrain.fsh", "skeletal/normal/normal.fsh", "skeletal/lightmap/lightmap.fsh", "entities/player/player.fsh", "entities/features/block/block.fsh", "entities/features/block/flashing/flashing.fsh",
             "entities/features/text/text.fsh", "entities/shadow/shadow.fsh", "entities/lightning/lightning.fsh", "entities/rays/rays.fsh", "particle/particle.fsh", "sky/weather/weather.fsh", "world/border/border.fsh",
-            "generic/line/line.fsh", "chunk/breaking/breaking.fsh", "map/map.fsh", "transparency/clouds/clouds.fsh",
+            // rendering/shaders-core 38–39: translucent gizmo lines and filled debug quads.
+            "generic/line/line.fsh", "generic/color/color.fsh", "chunk/breaking/breaking.fsh", "map/map.fsh", "transparency/clouds/clouds.fsh",
         )
     }
 }

@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
-import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -44,15 +43,16 @@ import org.libreblock.tags.MinecraftTagTypes
 class WorldDebugRenderer(
     val session: PlaySession,
     override val context: RenderContext,
-) : WorldRenderer, AsyncRenderer, MeshSwapper<Mesh> {
+) : WorldRenderer, AsyncRenderer, MeshSwapper<GizmoMesh> {
     override val layers = LayerSettings()
-    override var mesh: Mesh? = null
-    override var nextMesh: Mesh? = null
+    override var mesh: GizmoMesh? = null
+    override var nextMesh: GizmoMesh? = null
     override var unload = false
     private var lastBuild = 0L
 
     override fun registerLayers() {
         layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
+        layers.register(GizmoMesh.TranslucentLayer(DebugLayer.priority), context.shaders.genericColorShader, { mesh?.drawTranslucent() }, skip = { mesh?.hasTranslucent != true })
     }
 
     override fun prepareDrawAsync() {
@@ -71,7 +71,7 @@ class WorldDebugRenderer(
         if (mesh != null && now - lastBuild < 100L) return
         lastBuild = now
 
-        val builder = LineMeshBuilder(context)
+        val builder = GizmoMesh.Builder(LineMeshBuilder(context))
         val world = session.world
         val cameraBlock = session.camera.entity.physics.positionInfo.position
         val offset = context.camera.offset.offset
@@ -84,7 +84,7 @@ class WorldDebugRenderer(
                 val block = state.block as? FluidBlock ?: continue
                 if (tags != null && !tags.isIn(WATER_TAG, block.fluid)) continue
                 val height = block.fluid.getHeight(state).toDouble()
-                builder.drawFilledAABB(waterLevelBox(pos.x, pos.y, pos.z, height), offset, argb(WATER_COLOR))
+                builder.add(argb(WATER_COLOR)) { drawFilledAABB(waterLevelBox(pos.x, pos.y, pos.z, height), offset, it) }
             }
         }
 
@@ -100,7 +100,7 @@ class WorldDebugRenderer(
                     val baseZ = chunk.position.z * 16
                     for (z in 0 until 16) for (x in 0 until 16) {
                         val h = map[(z shl 4) or x] + minY
-                        builder.drawFilledAABB(heightmapBox(baseX + x, h, baseZ + z, type), offset, color)
+                        builder.add(color) { drawFilledAABB(heightmapBox(baseX + x, h, baseZ + z, type), offset, it) }
                     }
                 }
             }
@@ -112,13 +112,13 @@ class WorldDebugRenderer(
                 val state = world[pos] ?: continue
                 val block = state.block as? CollidableBlock ?: continue
                 val shape = block.collisionShape ?: block.getCollisionShape(state) ?: continue
-                builder.drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), 0.004f, argb(0xFFFFFFFF.toInt()))
+                builder.add(argb(0xFFFFFFFF.toInt())) { drawShape(shape, Vec3d(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()), 0.004f, it) }
             }
         }
 
         if (supporting) {
             val playerPos = session.player.physics.positionInfo.position + Directions.DOWN
-            world[playerPos]?.let { builder.drawShape(AABB.BLOCK + playerPos, color = argb(0xFFFF0000.toInt())) }
+            if (world[playerPos] != null) builder.add(argb(0xFFFF0000.toInt())) { drawShape(AABB.BLOCK + playerPos, color = it) }
         }
 
         if (solid) {
@@ -127,7 +127,8 @@ class WorldDebugRenderer(
                 val pos = BlockPosition(cameraBlock.x + dx, cameraBlock.y + dy, cameraBlock.z + dz)
                 val state = world[pos] ?: continue
                 if (BlockStateFlags.FULL_OPAQUE !in state.flags) continue
-                builder.drawFilledAABB(AABB(Vec3d(pos.x - 0.002, pos.y - 0.002, pos.z - 0.002), Vec3d(pos.x + 1.002, pos.y + 1.002, pos.z + 1.002)), offset, color)
+                val box = AABB(Vec3d(pos.x - 0.002, pos.y - 0.002, pos.z - 0.002), Vec3d(pos.x + 1.002, pos.y + 1.002, pos.z + 1.002))
+                builder.add(color) { drawFilledAABB(box, offset, it) }
             }
         }
 
@@ -139,7 +140,7 @@ class WorldDebugRenderer(
                     val section = chunk[sy]
                     val color = if (section == null || section.blocks.count == 0) argb(0xFF808080.toInt()) else argb(0xFF00FFFF.toInt())
                     val min = Vec3d((center.x * 16).toDouble(), (sy * 16).toDouble(), (center.z * 16).toDouble())
-                    builder.drawShape(AABB(min, min + Vec3d(16.0, 16.0, 16.0)), color = color)
+                    builder.add(color) { drawShape(AABB(min, min + Vec3d(16.0, 16.0, 16.0)), color = it) }
                 }
             }
         }
@@ -159,7 +160,7 @@ class WorldDebugRenderer(
     }
 
     private fun draw() {
-        mesh?.draw()
+        mesh?.drawSolid()
     }
 
     private object DebugLayer : RenderLayer {
@@ -170,7 +171,7 @@ class WorldDebugRenderer(
             polygonOffsetFactor = 1.0f,
             polygonOffsetUnit = 2.0f,
         )
-        override val priority get() = 1502
+        override val priority get() = GizmoMesh.PRIORITY
     }
 
     companion object : RendererBuilder<WorldDebugRenderer> {
