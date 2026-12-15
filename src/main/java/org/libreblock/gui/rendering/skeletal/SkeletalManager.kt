@@ -41,8 +41,10 @@ class SkeletalManager(
     }
 
     fun upload(instance: SkeletalInstance) {
+        val count = instance.model.transformCount
+        if (count == 0) return
         instance.transform.pack(buffer.data)
-        buffer.upload(0, instance.model.transformCount * Mat4f.LENGTH)
+        buffer.upload(0, count * Mat4f.LENGTH - 1) // inclusive last float
     }
 
     fun unload() {
