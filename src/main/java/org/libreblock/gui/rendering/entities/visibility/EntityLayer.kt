@@ -45,6 +45,7 @@ interface EntityLayer : RenderLayer {
     object SeeThrough : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false, depthMask = false, depth = DepthFunctions.ALWAYS)
         override val priority: Int get() = 3500
+        override val oitPhase get() = RenderLayer.OitPhase.SEE_THROUGH
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
 
         /** The priority and sort key every drawable of this layer shares, so the distance alone orders them. */

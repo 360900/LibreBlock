@@ -206,6 +206,7 @@ class WeatherRenderer(
         override val settings = RenderSettings(blending = true, faceCulling = false, depthMask = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
         override val priority get() = 2600
         override val transparency get() = LayerTransparency.TRANSLUCENT
+        override val oitPhase get() = RenderLayer.OitPhase.WEATHER
     }
 
     companion object : RendererBuilder<WeatherRenderer> {

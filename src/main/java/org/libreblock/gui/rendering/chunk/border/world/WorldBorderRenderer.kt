@@ -118,6 +118,7 @@ class WorldBorderRenderer(
         )
         override val priority get() = 3000
         override val transparency get() = LayerTransparency.TRANSLUCENT
+        override val oitPhase get() = RenderLayer.OitPhase.BORDER
     }
 
     companion object : RendererBuilder<WorldBorderRenderer> {

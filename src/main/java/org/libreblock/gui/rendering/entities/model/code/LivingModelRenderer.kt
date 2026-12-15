@@ -92,8 +92,9 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
         glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true, swirl: Vec2f? = null,
     ) {
-        val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl))
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl)
+        val feature = if (translucent && !draw.separate) this.translucent else opaque
+        feature.submit(draw)
     }
 
     /** The energy swirl translation of [model] by the texture offset ([u], [v]) in the coordinates of its layer, which the texture may fill only partly. */

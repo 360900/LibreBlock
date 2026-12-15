@@ -16,10 +16,14 @@ package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer.OitPhase
 
 class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
     private val framebuffer = renderer.context.framebuffer.world
     private var elements: Array<PipelineElement> = emptyArray()
+    private var classic: Array<PipelineElement> = emptyArray()
+    private var improved: Array<PipelineElement> = emptyArray()
 
 
     private fun build(): Array<PipelineElement> {
@@ -35,10 +39,14 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
 
     fun rebuild() {
         this.elements = build()
+        classic = elements.filter { it.layer.transparency.inOrder(false) }.sortedBy { it.layer.oitPhase == OitPhase.ON_TOP }.toTypedArray()
+        improved = elements.filter { it.layer.transparency != LayerTransparency.CLASSIC }.sortedBy { it.layer.oitPhase }.toTypedArray()
     }
 
     fun clear() {
         this.elements = emptyArray()
+        classic = emptyArray()
+        improved = emptyArray()
     }
 
 
@@ -46,17 +54,14 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
         if (elements.isEmpty()) return
         framebuffer.bind()
         val context = renderer.context
-        val improved = context.transparency.active
-        var pass = false
-
-        for (element in elements) {
-            val transparency = element.layer.transparency
-            if (transparency.inOrder(improved)) {
-                element.draw(context)
-            } else if (transparency.inPass(improved) && !pass) {
-                pass = true
-                context.transparency.draw(elements)
-            }
+        if (!context.transparency.active) {
+            for (element in classic) element.draw(context)
+            return
         }
+
+        context.transparency.prepare(improved)
+        for (element in improved) if (element.layer.oitPhase == OitPhase.SOLID) element.draw(context)
+        context.transparency.draw(improved)
+        for (element in improved) if (element.layer.oitPhase >= OitPhase.SEE_THROUGH) element.draw(context)
     }
 }

@@ -62,9 +62,11 @@ class CloudRenderer(
         layers.register(CloudRenderLayer, shader, this::draw, skip = this::canSkip)
         layers.register(CloudTargetLayer, null, context.transparency::drawClouds, skip = this::canSkip, prepare = {
             context.transparency.clouds {
-                context.system.set(CloudRenderLayer.settings)
-                shader.use()
-                draw()
+                if (!canSkip()) {
+                    context.system.set(CloudRenderLayer.settings)
+                    shader.use()
+                    draw()
+                }
             }
         })
     }
@@ -163,6 +165,7 @@ class CloudRenderer(
         override val settings = RenderSettings(faceCulling = false)
         override val priority get() = 2500
         override val transparency get() = LayerTransparency.IMPROVED
+        override val oitPhase get() = RenderLayer.OitPhase.CLOUDS
     }
 
     companion object : RendererBuilder<CloudRenderer> {

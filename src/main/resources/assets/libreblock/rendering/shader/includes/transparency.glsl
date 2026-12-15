@@ -71,9 +71,7 @@ float transparency_bin(int index) {
 }
 #endif
 
-void transparency_output() {
-    vec4 color = foutColor;
-    float depth = OIT_FRAGMENT_DEPTH;
+void transparency_write(vec4 color, float depth) {
     float z = transparency_linear(depth);
     #if OIT_STAGE == 1
     if (color.a < 0.01f) discard;
@@ -108,4 +106,7 @@ void transparency_output() {
     #endif
     #endif
 }
+
+// a macro, so OIT_FRAGMENT_DEPTH is read after the shader wrote it
+#define transparency_output() transparency_write(foutColor, OIT_FRAGMENT_DEPTH)
 #endif

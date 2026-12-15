@@ -58,7 +58,8 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
     }
 
     fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = packedLight, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, glint: Int = 0, overlay: Int = OverlayTexture.NO_OVERLAY, dissolve: SkeletalInstance.TextureOverride? = null) {
-        val feature = if (translucent) this.translucent else opaque
-        feature.submit(ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve))
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve)
+        val feature = if (translucent && !draw.separate) this.translucent else opaque
+        feature.submit(draw)
     }
 }

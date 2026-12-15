@@ -21,4 +21,9 @@ interface RenderLayer {
 
     /** How the layer's elements take part in improved transparency (rendering/terrain rules 85 and 86) */
     val transparency: LayerTransparency get() = LayerTransparency.OPAQUE
+
+    /** Phase in the frame; [priority] orders within a phase */
+    val oitPhase: OitPhase get() = if (transparency.inPass(true)) OitPhase.FEATURES else OitPhase.SOLID
+
+    enum class OitPhase { SOLID, TERRAIN, FEATURES, BORDER, WEATHER, CLOUDS, SEE_THROUGH, ON_TOP }
 }

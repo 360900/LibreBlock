@@ -45,6 +45,11 @@ void main() {
         return;
     }
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    #ifdef OIT_STAGE
+    #ifdef OIT_ADDITIVE
+    texel.a = min(texel.a, 0.99f);// the energy swirl never culls what is behind it
+    #endif
+    #endif
     if (texel.a < ALPHA_CUTOUT) discard;
     if (finDissolveArray != 0xFFFFFFFFu) {
         if (finTintColor.a < getTexture(finDissolveArray, vec3(finDissolveUV, finDissolveLayer)).a) discard;

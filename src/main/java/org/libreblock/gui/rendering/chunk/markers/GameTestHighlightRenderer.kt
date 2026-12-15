@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -125,11 +126,13 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     private object FillLayer : RenderLayer {
         override val settings = TRANSLUCENT
         override val priority get() = 1600
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     private object TextLayer : RenderLayer {
         override val settings = TRANSLUCENT.copy(depth = DepthFunctions.ALWAYS)
         override val priority get() = 10000
+        override val oitPhase get() = RenderLayer.OitPhase.ON_TOP
     }
 
     companion object : RendererBuilder<GameTestHighlightRenderer> {

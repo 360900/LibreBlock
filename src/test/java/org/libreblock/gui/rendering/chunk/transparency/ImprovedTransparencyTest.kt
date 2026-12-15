@@ -15,6 +15,8 @@ package org.libreblock.gui.rendering.chunk.transparency
 
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.junit.jupiter.api.Test
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -98,6 +100,17 @@ class ImprovedTransparencyTest {
 
         val front = ImprovedTransparency.bins(glass.w, 1.0f)
         assertVec(Vec4f(0.1f, 0.2f, 0.5f, 0.0f), ImprovedTransparency.accumulate(border, front, 0.0f, true))
+    }
+
+    @Test
+    fun `a translucent enchanted item keeps its inline glint through compositing`() {
+        val lit = ItemGlint.inline(floatArrayOf(0.4f, 0.4f, 0.4f, 0.2f), floatArrayOf(0.5f, 0.25f, 0.8f, 1.0f), 0.75f)
+        assertVec(Vec4f(0.540625f, 0.43515625f, 0.76f, 0.75f), Vec4f(lit[0], lit[1], lit[2], lit[3]))
+        val bins = ImprovedTransparency.bins(lit[3], 0.0f)
+        val accumulated = ImprovedTransparency.accumulate(Vec4f(lit[0], lit[1], lit[2], lit[3]), bins, 0.0f)
+        assertVec(Vec4f(0.40546876f, 0.3263672f, 0.57f, 0.75f), ImprovedTransparency.composite(bins[7], accumulated))
+        assertFalse(ModelDrawFeature.separate(ModelDrawFeature.Mode.DRAW, ItemGlint.ARMOR))
+        assertTrue(ModelDrawFeature.separate(ModelDrawFeature.Mode.DRAW, ItemGlint.ARMOR or ItemGlint.OVERLAY))
     }
 
     @Test

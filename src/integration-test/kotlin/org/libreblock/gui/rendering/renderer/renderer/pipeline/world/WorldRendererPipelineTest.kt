@@ -18,20 +18,36 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
+import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
+import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
+import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
+import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
+import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
+import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
 import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
@@ -40,9 +56,13 @@ import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -216,12 +236,95 @@ class WorldRendererPipelineTest {
         assertEquals(list, listOf("opaque", "terrain", "clouds"))
     }
 
+    /** rendering/shaders-core 8.3–8, rendering/terrain 84–87, 94 and 100–101. */
+    fun `a skipped outline never starts OIT before a later solid and each stage blits clouds last`() {
+        val context = context()
+        val session = createSession()
+        session::profiles.forceSet(createProfiles())
+        context.session = session
+        context.camera = Camera(context)
+        context::shaders.forceSet(ShaderManager(context))
+        context::thread.forceSet(Thread.currentThread())
+        val draws = mutableListOf<String>()
+        val dummy = context.system as DummyRenderSystem
+        context::system.forceSet(object : RenderSystem by dummy {
+            override fun createTransparencyTargets() = RecordingTargets(draws)
+        })
+        val manager = RendererManager(context)
+        val layers = manager.register(renderer()).layers
+        fun record(layer: RenderLayer, label: String) = layers.register(layer, null, { draws += label })
+        fun single(renderer: WorldRenderer): RenderLayer {
+            renderer.registerLayers()
+            return renderer.layers.elements.single().layer
+        }
+
+        // No block targeted: both translucent outline slots exist but skip their draw.
+        manager.register(BlockOutlineRenderer(session, context)).registerLayers()
+        record(OpaqueLayer, "solid")
+        record(single(TransientBlockRenderer(context)), "transient")
+        record(EntityLayer.Shadow, "shadow")
+        record(EntityLayer.Translucent, "model")
+        record(TranslucentLayer, "terrain")
+        record(ParticleRenderer.PARTICLE_TRANSLUCENT, "particles")
+        record(single(WeatherRenderer(session, context)), "rain")
+        record(WorldBorderRenderer.WorldBorderLayer, "border")
+        record(EntityLayer.SeeThrough, "see-through")
+        val borders = ChunkBorderRenderer(session, context).apply { registerLayers() }
+        val markers = GameTestHighlightRenderer(context).apply { registerLayers() }
+        record(borders.layers.elements.last().layer, "top lines")
+        record(markers.layers.elements.last().layer, "top text")
+
+        val clouds = manager.register(CloudRenderer(session, context))
+        val mesh = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
+        CloudRenderer::class.java.getFieldOrNull("mesh")!!.set(clouds, mesh)
+        CloudRenderer::class.java.getFieldOrNull("color")!!.set(clouds, EnvColor.WHITE)
+        dummy.onDraw = { draws += "cloud mesh" }
+        clouds.registerLayers()
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+
+        fun frame(improved: Boolean, visible: Boolean = true): List<String> {
+            session.profiles.gui.hud.oit = improved
+            session.profiles.rendering.sky.clouds.enabled = visible
+            draws.clear()
+            pipeline.draw()
+            return draws.toList()
+        }
+        // rendering/shaders-core 8.5, 8.8–8.9, rendering/block-breaking-outline 26, ui/debug-overlay 8.2: ON_TOP layers draw after translucency and the see-through pass.
+        val classic = listOf("solid", "shadow", "transient", "model", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
+        val stage = listOf("terrain", "shadow", "model", "particles", "border", "rain", "cloud blit")
+        val improved = listOf("clear clouds", "cloud mesh", "solid", "transient", "bounds") + stage +
+            listOf("cull", "transmittance") + stage + "accumulate" + stage + listOf("composite", "see-through", "top lines", "top text")
+        assertEquals(frame(false), classic)
+        assertEquals(frame(true), improved)
+        assertEquals(frame(true, false), improved.filterNot { it == "cloud mesh" || it == "cloud blit" })
+        assertEquals(frame(false), classic)
+        clouds.unload()
+    }
+
+    private class RecordingTargets(private val draws: MutableList<String>) : TransparencyTargets {
+        override var stage = 0
+        override fun clouds(framebuffer: Framebuffer) { draws += "clear clouds" }
+        override fun drawClouds() { draws += "cloud blit" }
+        override fun bounds(framebuffer: Framebuffer, depth: FloatArray) { stage = 1; draws += "bounds" }
+        override fun cull() { stage = 0; draws += "cull" }
+        override fun transmittance() { stage = 2; draws += "transmittance" }
+        override fun accumulate() { stage = 3; draws += "accumulate" }
+        override fun composite(framebuffer: Framebuffer) { stage = 0; draws += "composite" }
+        override fun unload() = Unit
+    }
+
     private fun context(): RenderContext {
         val context = RenderContext::class.java.allocate()
         context.font = FontManager(DummyFontType)
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
+        framebuffers(context)
+        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
+        return context
+    }
 
+    private fun framebuffers(context: RenderContext) {
         val framebuffer = FramebufferManager::class.java.allocate()
         framebuffer::world.forceSet(WorldFramebuffer::class.java.allocate().apply {
             this::polygonMode.forceSet(PolygonModes.FILL)
@@ -233,10 +336,6 @@ class WorldRendererPipelineTest {
         })
         context::framebuffer.forceSet(framebuffer)
         context::transparency.forceSet(ImprovedTransparency(context))
-
-        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
-
-        return context
     }
 
 

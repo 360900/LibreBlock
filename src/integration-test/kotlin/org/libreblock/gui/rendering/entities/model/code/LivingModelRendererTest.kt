@@ -29,7 +29,10 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.testng.Assert.assertEquals
@@ -51,6 +54,34 @@ class LivingModelRendererTest {
         submit()
         opaque.commit()
         return opaque.draws.single()
+    }
+
+    /** rendering/item-glint-dye 6 and 7, rendering/shaders-core 8 and 30. */
+    fun `translucent models keep inline glint but submit standalone glint once with the solid draws`() {
+        val renderer = pig()
+        val base = MMat4f()
+        val overlay = MountEquipment.GLINT or ItemGlint.OVERLAY
+        renderer.submit(key, mesh, null, base, translucent = true, glint = MountEquipment.GLINT)
+        renderer.submit(key, mesh, null, base)
+        renderer.submit(key, mesh, null, base, decal = true)
+        renderer.submit(key, mesh, null, base, translucent = true, glint = overlay)
+        renderer.submit(key, mesh, null, base, translucent = true, mode = ModelDrawFeature.Mode.OUTLINE)
+        renderer.opaque.commit()
+        renderer.translucent.commit()
+
+        val solid = renderer.opaque
+        val translucent = renderer.translucent
+        assertTrue(solid.layer.priority < EntityLayer.Shadow.priority)
+        assertTrue(solid.layer.transparency.inOrder(true))
+        assertFalse(solid.layer.transparency.inPass(true))
+        assertEquals(solid.draws.map { it.glint }, listOf(0, 0, overlay))
+        assertTrue(solid.draws[1].decal)
+        assertEquals(solid.draws.map { it.outline }, listOf(true, true, false))
+        assertTrue(translucent.layer.transparency.inOrder(false))
+        assertTrue(translucent.layer.transparency.inPass(true))
+        assertEquals(translucent.draws.map { it.glint }, listOf(MountEquipment.GLINT, 0))
+        assertEquals(translucent.draws.last().mode, ModelDrawFeature.Mode.OUTLINE)
+        assertTrue(translucent.draws.all { it.outline })
     }
 
     fun `hurt overlay is packed apart from the white model tint`() {

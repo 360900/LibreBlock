@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
@@ -37,9 +38,12 @@ import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLayer = EntityLayer.Opaque) : DrawableEntityRenderFeature(renderer), OutlinedFeature {
     class Draw(
         val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY,
-        val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, val outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
+        val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
         val swirl: Vec2f? = null,
-    )
+    ) {
+        val separate = separate(mode, glint)
+        val outline = outline && !separate
+    }
 
     /** How a draw is used: drawn and outlined, only outlined (behavior 14, a glowing invisible body), or only written to depth (the boat water mask). */
     enum class Mode { DRAW, OUTLINE, DEPTH }
@@ -108,5 +112,11 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
         }
         instances.clear()
         outlineInstances = emptyList()
+    }
+
+    companion object {
+
+        /** Standalone glint always draws with the solid models. */
+        fun separate(mode: Mode, glint: Int) = mode == Mode.DRAW && glint and ItemGlint.OVERLAY != 0
     }
 }

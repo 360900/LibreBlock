@@ -101,7 +101,7 @@ class SkeletalInstance(
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
             else -> context.system.set(settings(blending))
         }
-        val shader = context.skeletal.lightmapShader
+        val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
         shader.light = light.raw.toInt()
         shader.tint = tint

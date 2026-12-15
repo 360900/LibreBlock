@@ -24,7 +24,7 @@ class PipelineElement(
     val shader: Shader?,
     val renderer: () -> Unit,
     val skip: (() -> Boolean)?,
-    /** Runs before the improved transparency pass that draws this element, such as drawing the cloud target */
+    /** Runs before the solid world pass when improved transparency is on, even if this element has nothing to draw. */
     val prepare: (() -> Unit)? = null,
 ) : Comparable<PipelineElement> {
     private val name = renderer::class.java.realName

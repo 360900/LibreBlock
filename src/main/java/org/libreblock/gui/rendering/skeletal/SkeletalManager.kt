@@ -30,6 +30,9 @@ class SkeletalManager(
     val lightmapShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
     val outlineShader = context.system.shader.create(libreblock("skeletal/outline")) { OutlineSkeletalShader(it, buffer) }
 
+    /** [lightmapShader] for the energy swirl, an additive surface of the improved transparency pass */
+    val swirlShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
+
     fun init() {
         buffer.init()
     }
@@ -38,6 +41,8 @@ class SkeletalManager(
         shader.load()
         lightmapShader.load()
         outlineShader.load()
+        swirlShader.native.defines["OIT_ADDITIVE"] = ""
+        swirlShader.load()
     }
 
     fun upload(instance: SkeletalInstance) {

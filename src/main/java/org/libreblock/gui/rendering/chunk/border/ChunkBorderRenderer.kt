@@ -171,6 +171,7 @@ class ChunkBorderRenderer(
     private object ChunkBorderTopLayer : RenderLayer {
         override val settings = RenderSettings(depthTest = false, faceCulling = false)
         override val priority get() = 1501
+        override val oitPhase get() = RenderLayer.OitPhase.ON_TOP
     }
 
     companion object : RendererBuilder<ChunkBorderRenderer> {

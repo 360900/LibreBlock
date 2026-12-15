@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.camera.CameraDefinition
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineElement
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer.OitPhase
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -66,13 +67,19 @@ class ImprovedTransparency(private val context: RenderContext) {
         targets?.drawClouds()
     }
 
-    /** Runs the pass over the [elements] it draws that are not skipped: prepares them, then draws them in every geometry stage, then composites */
+    private fun inPass(element: PipelineElement) = element.layer.transparency.inPass(true) && element.layer.oitPhase < OitPhase.SEE_THROUGH
+
+    /** Runs the pass elements' preparation before the solid pass, which fogs terrain towards the cloud target. */
+    fun prepare(elements: Array<PipelineElement>) {
+        for (element in elements) if (inPass(element)) element.prepare?.invoke()
+    }
+
+    /** Draws the pass elements in every geometry stage, then composites */
     fun draw(elements: Array<PipelineElement>) {
         val targets = targets() ?: return
-        val drawn = elements.filter { it.layer.transparency.inPass(true) && !it.skipped() }
+        val drawn = elements.filter { inPass(it) && !it.skipped() }
         if (drawn.isEmpty()) return
         val framebuffer = context.framebuffer.world.framebuffer
-        for (element in drawn) element.prepare?.invoke()
         targets.bounds(framebuffer, depthTerms(CameraDefinition.NEAR_PLANE, context.camera.matrix.far, context.system.zeroToOneDepth))
         stage(drawn)
         targets.cull()

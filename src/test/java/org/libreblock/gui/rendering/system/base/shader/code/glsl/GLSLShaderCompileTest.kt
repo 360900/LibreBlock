@@ -100,9 +100,9 @@ class GLSLShaderCompileTest {
     }
 
     /** The outputs [code] reads before assigning them: Mesa's GLSL compiler warns "used uninitialized" for a read of an output before the first assignment to it in source order, functions included, the right side of that assignment still counting as before it */
-    private fun uninitializedReads(code: String): List<String> {
+    private fun uninitializedReads(code: String, declarations: Regex = OUTPUT): List<String> {
         val reads = ArrayList<String>()
-        for (declaration in OUTPUT.findAll(code)) {
+        for (declaration in declarations.findAll(code)) {
             val name = declaration.groups[1]!!
             var assigned = Int.MAX_VALUE
             for (use in Regex("\\b${name.value}\\b").findAll(code)) {
@@ -187,7 +187,7 @@ class GLSLShaderCompileTest {
                     val defines = (if (file.path.endsWith("terrain.fsh")) ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT) else emptyMap()) + ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT)
                     compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
                     val code = preprocess(file, assets[file].readAsString(), defines)
-                    assertTrue(uninitializedReads(code).isEmpty())
+                    assertEquals(emptyList<String>(), uninitializedReads(code) + uninitializedReads(code, TRANSPARENCY_INPUTS))
                     assertEquals(emptySet(), samplers(code) - samplers(preprocess(file, assets[file].readAsString())) - "uTextures", "a variant may sample the pass' targets only through uTextures, drivers allow no sampler beyond its units")
                 }
             }
@@ -200,8 +200,8 @@ class GLSLShaderCompileTest {
         for (path in listOf("entities/lightning/lightning.fsh", "entities/rays/rays.fsh", "world/border/border.fsh")) {
             val file = ResourceLocation("libreblock", "rendering/shader/$path")
             val code = preprocess(file, assets[file].readAsString(), ImprovedTransparency.defines(1, BOUNDS_UNIT, BINS_UNIT))
-            assertTrue(Regex("""void transparency_output\(\)\s*\{[^}]*discard;\s*}""").containsMatchIn(code), path)
-            assertTrue("foutBins0" !in code.substringAfter("void transparency_output"), path)
+            assertTrue(Regex("""void transparency_write\(vec4 color,\s*float depth\)\s*\{[^}]*discard;\s*}""").containsMatchIn(code), path)
+            assertTrue("foutBins0" !in code.substringAfter("void transparency_write"), path)
         }
         val border = ResourceLocation("libreblock", "rendering/shader/world/border/border.fsh")
         assertTrue("uTintColor" !in preprocess(border, assets[border].readAsString(), ImprovedTransparency.defines(0, BOUNDS_UNIT, BINS_UNIT)).substringAfter("void main"))
@@ -209,6 +209,43 @@ class GLSLShaderCompileTest {
     }
 
     private fun samplers(code: String) = Regex("""\buniform\s+\w*sampler\w*\s+(\w+)""").findAll(code).map { it.groupValues[1] }.toSet()
+
+    @Test
+    fun `inline glint affects coverage and colour before transparency output`() {
+        fun checkOrder(code: String, call: String) {
+            val main = code.substringAfter("void main")
+            val output = main.indexOf(call)
+            assertTrue(output > 0 && main.indexOf("glint_alpha") in 0 until output && main.indexOf("glint_apply") in 0 until output, main)
+        }
+        for (path in listOf("skeletal/lightmap/lightmap.fsh", "entities/features/block/block.fsh")) {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            val source = assets[file].readAsString()
+            checkOrder(source, "transparency_output")
+            checkOrder(preprocess(file, source), "transparency_output")
+            for (stage in 0 until ImprovedTransparency.STAGES) {
+                val code = preprocess(file, source, ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT))
+                checkOrder(code, "transparency_write")
+                assertTrue(Regex("""transparency_write\(\s*foutColor\s*,\s*gl_FragCoord\.z\s*\)""").containsMatchIn(code.substringAfter("void main")))
+            }
+        }
+    }
+
+    @Test
+    fun `energy swirl caps texture alpha at 0 point 99 and adds no absorbance`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.fsh")
+        val source = assets[file].readAsString()
+        val cap = "texel.a = min(texel.a, 0.99f)"
+        val swirl = mapOf("OIT_ADDITIVE" to "") // SkeletalManager.swirlShader
+        for (stage in 0 until ImprovedTransparency.STAGES) {
+            val defines = ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT) + swirl
+            compile(file, source, defines)?.let { fail("$file (swirl stage ${stage + 1}) does not compile:\n$it") }
+            val code = preprocess(file, source, defines)
+            val main = code.substringAfter("void main")
+            assertTrue(main.indexOf(cap) in 0 until main.indexOf("if (texel.a <"), main)
+            if (stage == 1) assertTrue(Regex("""void transparency_write\(vec4 color,\s*float depth\)\s*\{[^}]*discard;\s*}""").containsMatchIn(code), main)
+        }
+        assertTrue(cap !in preprocess(file, source, swirl))
+    }
 
     private fun fogCalls(path: String): Pair<List<String>, String> {
         val file = ResourceLocation("libreblock", path)
@@ -253,6 +290,7 @@ class GLSLShaderCompileTest {
         const val BOUNDS_UNIT = 14
         const val BINS_UNIT = 15
         val OUTPUT = Regex("""(?m)^\s*(?:flat\s+|smooth\s+|noperspective\s+)?(?:layout\s*\([^)]*\)\s*)?out\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)\s*;""")
+        val TRANSPARENCY_INPUTS = Regex("""(?m)^\s*(?:lowp\s+)?(?:vec4|float)\s+(foutColor|fragmentDepth)\s*;""")
         val ASSIGNMENT = Regex("""(?:\.\w+|\[[^\]]*])*\s*[-+*/]?=(?!=)""")
 
         /** The fragment stages of the passes improved transparency draws: translucent terrain, entity shadows and translucent entity features, particles, weather, the world border, outlines, breaking overlays and the cloud target */
