@@ -99,9 +99,9 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
 
     private fun load(name: String, path: File): P {
         Log.log(LogMessageType.PROFILES, LogLevels.VERBOSE) { "Loading profile from $path" }
-        val stream = FileInputStream(path)
-        val content = Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
-        stream.close()
+        val content = FileInputStream(path).use { stream ->
+            Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
+        }
         val storage = FileStorage(name, this, path)
         try {
             return load(storage, content)
@@ -114,18 +114,17 @@ abstract class StorageProfileManager<P : Profile> : Iterable<P>, Identified {
     private fun loadSelected(root: File): String? {
         val file = root / SELECTED
         if (!file.isFile) return null
-        val stream = FileInputStream(file)
-        return stream.readAsString()
+        return FileInputStream(file).use { stream -> stream.readAsString() }
     }
 
     fun saveSelected(name: String? = this.selected.storage?.nullCast<FileStorage>()?.name) {
         val file = root / SELECTED
         file.mkdirParent()
-        val stream = FileOutputStream(file)
-        if (name != null) {
-            stream.write(name.encodeNetwork())
+        FileOutputStream(file).use { stream ->
+            if (name != null) {
+                stream.write(name.encodeNetwork())
+            }
         }
-        stream.close()
     }
 
     open fun load() {

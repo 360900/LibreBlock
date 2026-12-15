@@ -13,6 +13,7 @@
 
 package org.libreblock.config.profile.storage
 
+import com.fasterxml.jackson.core.JsonParseException
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.test.TestProfile
 import org.libreblock.config.profile.test.TestProfileManager
@@ -176,6 +177,24 @@ class ProfileStorageRecoveryTest {
         assertNull(manager["Default"])
         assertTrue(manager.profiles.isEmpty())
         assertEquals(Files.readString(blocker), "blocked")
+    }
+
+    fun `fails when profile path is a regular file`() {
+        val content = "not a directory".encodeNetwork()
+        writeBytes(testRoot, content)
+        val manager = TestProfileManager()
+
+        val error = expectThrows(IOException::class.java) { manager.load() }
+        flushProfileIO()
+
+        assertEquals(error.message, "Profile path is not a directory: ${testRoot.toFile()}")
+        assertBytes(content, testRoot)
+        assertTrue(Files.isRegularFile(testRoot))
+        assertFalse(Files.exists(testRoot.resolve("Default.json")))
+        assertFalse(Files.exists(testRoot.resolve(StorageProfileManager.SELECTED)))
+        assertNull(manager["Default"])
+        assertNull(manager.selected)
+        assertTrue(manager.profiles.isEmpty())
     }
 
     fun `null listing keeps a selected default profile`() {
@@ -342,7 +361,7 @@ class ProfileStorageRecoveryTest {
         Files.writeString(quarantine.resolve("keep"), "keep")
         val manager = SingleplayerProfileManager()
 
-        expectThrows(IOException::class.java) { manager.load() }
+        expectThrows(JsonParseException::class.java) { manager.load() }
         flushProfileIO()
 
         assertBytes(corrupt, default)
