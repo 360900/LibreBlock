@@ -25,9 +25,11 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.file.ResourcesAssetsUtil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.shader
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.shaderc.Shaderc.*
@@ -188,6 +190,9 @@ class GLSLShaderCompileTest {
                     compile(file, assets[file].readAsString(), defines)?.let { fail("$file (stage ${stage + 1}) does not compile:\n$it") }
                     val code = preprocess(file, assets[file].readAsString(), defines)
                     assertEquals(emptyList<String>(), uninitializedReads(code) + uninitializedReads(code, TRANSPARENCY_INPUTS))
+                    if (file.path.endsWith("transparency/clouds/clouds.fsh")) {
+                        assertTrue(Regex("""transparency_write\(\s*foutColor\s*,\s*gl_FragDepth\s*\)""").containsMatchIn(code.substringAfter("void main")))
+                    }
                     if (file.path.endsWith("generic/color/color.fsh") || file.path.endsWith("generic/line/line.fsh")) {
                         val main = code.substringAfter("void main")
                         val write = main.indexOf("transparency_write(foutColor, gl_FragCoord.z)")
@@ -214,6 +219,30 @@ class GLSLShaderCompileTest {
     }
 
     private fun samplers(code: String) = Regex("""\buniform\s+\w*sampler\w*\s+(\w+)""").findAll(code).map { it.groupValues[1] }.toSet()
+
+    /** rendering/terrain 101: use the cloud target's depth, not the depth of the full-screen triangle. */
+    @Test
+    fun `clouds supply colour and depth from the same array layer before transparency output`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/transparency/clouds/clouds.fsh")
+        val source = assets[file].readAsString()
+        fun checkInputs(code: String, output: String) {
+            val main = code.substringAfter("void main")
+            val pixel = main.indexOf("ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0)")
+            val sample = main.indexOf("texture_fetch(uCloudColor, pixel)")
+            val discard = main.indexOf("if (color.a <= 0.0f) discard;")
+            val depth = main.indexOf("gl_FragDepth = texture_fetch(uCloudDepth, pixel).r")
+            val color = main.indexOf("foutColor = vec4(color.rgb / color.a, color.a)")
+            val write = main.indexOf(output)
+            assertTrue(pixel in 0 until sample && sample < discard && discard < color && color < write, main)
+            assertTrue(depth in pixel until write, main)
+        }
+        checkInputs(source, "transparency_output")
+        for (stage in 0 until ImprovedTransparency.STAGES) {
+            val code = preprocess(file, source, ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT))
+            assertEquals(setOf("uTextures"), samplers(code))
+            checkInputs(code, "transparency_write")
+        }
+    }
 
     @Test
     fun `inline glint affects coverage and colour before transparency output`() {
@@ -252,6 +281,34 @@ class GLSLShaderCompileTest {
         assertTrue(cap !in preprocess(file, source, swirl))
     }
 
+    @Test
+    fun `terrain fog and section fade both use the cloud target`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.fsh")
+        val code = preprocess(file, assets[file].readAsString(), ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
+        assertTrue("texture_fetch(uFogCloudDepth, pixel).r > gl_FragCoord.z" in code)
+        assertTrue("sky = fog_clouds(sky)" in code)
+        assertTrue("return fog_terrain_background()" in code.substringAfter("vec3 fog_fade_background()"))
+        assertTrue("target = mix(uFogColor.rgb, fog_terrain_background(), background)" in code)
+        val main = code.substringAfter("void main")
+        assertTrue("if (finFade < 1.0f) foutColor.rgb = mix(fog_fade_background(), foutColor.rgb, finFade)" in main, main)
+        assertTrue("foutColor.a = 1.0f" in main, main)
+    }
+
+    /** rendering/shaders-core 33, rendering/sky 39a: the sign body is terrain, its lightmapped glyphs are world text. */
+    @Test
+    fun `sign text uses plain fog even where the terrain blends towards clouds`() {
+        val vertex = SignTextShader.VERTEX.shader()
+        val main = preprocess(vertex, assets[vertex].readAsString()).substringAfter("void main")
+        assertTrue("getLight(" in main && "finFragmentPosition = vinPosition" in main, main)
+
+        val (calls, code) = fogCalls(SignTextShader.FRAGMENT.shader().path)
+        assertEquals(1, calls.size)
+        val fog = code.substringAfter("void fog_set()").substringBefore("}")
+        assertTrue("max(environmental, render)" in fog && "target = uFogColor.rgb" in fog && "fog_mix(target," in fog, fog)
+        assertTrue("uFogCloud" !in code && "fog_terrain_background" !in fog && "fog_fade_background" !in code.substringAfter("void main"))
+        assertTrue("if (foutColor.a < 0.1f) discard;" in code.substringAfter("void main"))
+    }
+
     private fun fogCalls(path: String): Pair<List<String>, String> {
         val file = ResourceLocation("libreblock", path)
         val code = preprocess(file, assets[file].readAsString())
@@ -264,6 +321,8 @@ class GLSLShaderCompileTest {
         val (calls, code) = fogCalls("rendering/shader/entities/features/text/text.fsh")
         assertEquals(1, calls.size, calls.toString())
         assertTrue(Regex("""if\s*\(\s*uFogged\s*!=\s*0u\s*\)\s*fog_set\s*\(\s*\)\s*;""").containsMatchIn(code), code.substringAfter("void main"))
+        val main = code.substringAfter("void main")
+        assertTrue(main.indexOf("applyTexel()") in 0 until main.indexOf("if (foutColor.a < 0.1f) discard;"), main)
     }
 
     /** rendering/first-person-light 11, rendering/entity-models 18: the arm is lit by the level light directions on its world-axis pose, like the player's own model */

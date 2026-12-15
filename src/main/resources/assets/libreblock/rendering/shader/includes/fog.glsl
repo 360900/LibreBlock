@@ -69,10 +69,34 @@ vec3 fog_background(vec3 direction) {
     return color;
 }
 
+#ifdef FOG_TERRAIN
+// units of uTextures holding the cloud target's premultiplied colour and its depth (layer 0), or none
+uniform uint uFogClouds = 0xFFFFFFFFu;
+uniform uint uFogCloudDepth = 0xFFFFFFFFu;
+
+// the cloud target laid over the sky pixel where the stored cloud depth is at or behind the fragment
+vec3 fog_clouds(vec3 sky) {
+    if (uFogClouds >= uint(TEXTURE_UNITS)) return sky;
+    ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0);
+    if (texture_fetch(uFogCloudDepth, pixel).r > gl_FragCoord.z) return sky;
+    vec4 cloud = texture_fetch(uFogClouds, pixel);
+    return sky + cloud.a * (cloud.rgb / ((cloud.a == 0.0f) ? 1.0f : cloud.a) - sky);
+}
+#endif
+
+// the background behind a terrain fragment with improved fog: the sky, and the clouds with improved transparency
+vec3 fog_terrain_background() {
+    vec3 sky = fog_background(normalize(finFragmentPosition - uCameraPosition));
+    #ifdef FOG_TERRAIN
+    sky = fog_clouds(sky);
+    #endif
+    return sky;
+}
+
 // what a fading terrain fragment blends towards: the background with improved fog, else the fog color
 vec3 fog_fade_background() {
     if ((uFogFlags & FOG_IMPROVED) == 0u) return uFogColor.rgb;
-    return fog_background(normalize(finFragmentPosition - uCameraPosition));
+    return fog_terrain_background();
 }
 
 // mix(foutColor.rgb, target, factor) as x × (1 − a) + y × a in compound assignments: Mesa warns about an output a function reads before any assignment to it
@@ -97,7 +121,7 @@ void fog_set() {
     #ifdef FOG_TERRAIN
     if ((uFogFlags & FOG_IMPROVED) != 0u) {
         float background = max(smoothstep(0.9f, 1.0f, environmental), render);
-        target = mix(uFogColor.rgb, fog_background(normalize(finFragmentPosition - uCameraPosition)), background);
+        target = mix(uFogColor.rgb, fog_terrain_background(), background);
     }
     #endif
     fog_mix(target, amount * uFogColor.a);

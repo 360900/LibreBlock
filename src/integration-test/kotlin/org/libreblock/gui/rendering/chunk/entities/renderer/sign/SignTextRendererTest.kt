@@ -14,13 +14,21 @@
 package org.libreblock.gui.rendering.chunk.entities.renderer.sign
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.fog.FogCalculator
+import org.libreblock.gui.rendering.camera.fog.FogInput
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
@@ -29,6 +37,25 @@ import org.testng.annotations.Test
 
 @Test(groups = ["block_entity_rendering"])
 class SignTextRendererTest {
+
+    /** rendering/shaders-core 33, rendering/sky 39–39a: visible signs can be part way through the render-distance ramp. */
+    fun `sign glyphs at thirty blocks in a two chunk view get normal world text fog`() {
+        assertTrue(BlockEntityRenderGate.passes("sign", BlockPosition(0, 64, 30), Vec3d(0.5, 64.5, 0.5), 2))
+        val fog = FogCalculator.calculate(FogInput(renderChunks = 2))
+        assertEquals((30.0f - fog.renderStart) / (fog.renderEnd - fog.renderStart), 0.5f)
+
+        val context = EntityRendererTestUtil.createContext()
+        try {
+            val system = BlockEntityRenderSystem.of(context)
+            system.load()
+            val shader = system.text.native as DummyNativeShader
+            assertFalse(system.text.terrainFog)
+            assertEquals(shader.uints["uFogged"], 1)
+            assertFalse("uFogClouds" in shader.uints || "uFogCloudDepth" in shader.uints)
+        } finally {
+            BlockEntityRenderSystem.unload(context)
+        }
+    }
 
     private fun measure(width: Float, height: Float): Float {
         val info = TextRenderInfo(Vec2f(width, height))

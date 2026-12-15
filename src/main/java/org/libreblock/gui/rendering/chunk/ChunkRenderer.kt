@@ -108,6 +108,7 @@ class ChunkRenderer(
         meshes.lock.locked {
             uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
             if (shader.sampling) shader.rgss = textures.filtering == TextureFiltering.RGSS
+            context.transparency.fog(shader.native)
             uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
             uniforms.draw(type, meshes.meshes[type.ordinal]) { shader.sectionBase = it }
         }
@@ -269,6 +270,7 @@ class ChunkRenderer(
 
 
     private fun drawBlockEntities() {
+        context.transparency.fog(shader.native)
         val session = context.requireSession()
         val camera = session.camera.entity.renderInfo.position
         val distance = session.world.view.viewDistance

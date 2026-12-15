@@ -13,9 +13,14 @@
 
 package org.libreblock.gui.rendering.post
 
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.junit.jupiter.api.Test
+import org.libreblock.data.world.environment.EnvColor
+import org.libreblock.gui.rendering.camera.fog.FogCalculator
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
+import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
@@ -24,6 +29,7 @@ import org.libreblock.gui.rendering.system.base.layer.OpaqueLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
+import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -67,6 +73,40 @@ class SkyCompositionTest {
         val result = present(translucent(cloud, sky))
         assertColor(floatArrayOf(0.7f * 0.8f + 0.47f * 0.2f, 0.7f * 0.8f + 0.65f * 0.2f, 0.7f * 0.8f + 0.2f), result)
         assertColor(translucent(cloud, sky), result)
+    }
+
+    /** rendering/sky 39a, rendering/shaders-core 9, 16, 25 and 41, rendering/terrain 92, 100–101. Both predicates include equality. */
+    @Test
+    fun `cloud background and blit overlap at exactly the depth of fully faded terrain`() {
+        val geometry = OpenGlTransparencyTargets.GEOMETRY
+        assertTrue(geometry.depthTest && !geometry.depthMask && !geometry.polygonOffset)
+        assertEquals(DepthFunctions.GREATER_OR_EQUAL, geometry.depth)
+        val composite = OpenGlTransparencyTargets.COMPOSITE
+        assertTrue(composite.depthTest && composite.depthMask)
+        assertEquals(DepthFunctions.ALWAYS, composite.depth)
+
+        val blue = EnvColor(0.0f, 0.0f, 1.0f)
+        val cloud = EnvColor(0.5f, 0.5f, 0.5f, 0.5f) // premultiplied white
+        val fragment = Vec4f(cloud.r / cloud.a, cloud.g / cloud.a, cloud.b / cloud.a, cloud.a)
+        val bins = ImprovedTransparency.bins(cloud.a, 0.0f)
+        val layer = ImprovedTransparency.composite(bins.last(), ImprovedTransparency.accumulate(fragment, bins, 0.0f))!!
+        val source = floatArrayOf(layer.x, layer.y, layer.z, layer.w)
+        val once = floatArrayOf(0.5f, 0.5f, 1.0f, 1.0f)
+        for (zeroToOne in listOf(false, true)) {
+            val terms = ImprovedTransparency.depthTerms(0.05f, 512.0f, zeroToOne)
+            val terrain = 0.0007f
+            val distance = ImprovedTransparency.linear(terrain, terms)
+            assertEquals(0.0f, ChunkFade.vertex(distance, ChunkFade.visibility(0, 0.75f)))
+            fun background(device: Float): FloatArray {
+                // The CPU helper uses increasing distances; the terrain shader compares reversed device depths.
+                val color = FogCalculator.background(blue, cloud, ImprovedTransparency.linear(device, terms), distance, true)
+                return floatArrayOf(color.r, color.g, color.b, color.a)
+            }
+            assertColor(once, background(0.0006f)) // behind: only the terrain sees it
+            assertColor(once, composite.blend(source, background(0.0008f))) // in front: only the blit sees it
+            assertColor(once, background(terrain))
+            assertColor(floatArrayOf(0.75f, 0.75f, 1.0f, 1.0f), composite.blend(source, background(terrain)))
+        }
     }
 
     @Test

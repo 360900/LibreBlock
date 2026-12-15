@@ -33,6 +33,7 @@ class DummyNativeShader(
     override val defines: MutableMap<String, Any> = mutableMapOf()
     override var optionalUniforms = false
     val samplers: MutableMap<String, Int> = mutableMapOf()
+    val uints: MutableMap<String, Int> = mutableMapOf()
 
     override fun load() {
         loaded = true
@@ -50,7 +51,9 @@ class DummyNativeShader(
 
     override fun setInt(uniform: String, value: Int) = Unit
 
-    override fun setUInt(uniform: String, value: Int) = Unit
+    override fun setUInt(uniform: String, value: Int) {
+        uints[uniform] = value
+    }
 
     override fun setMat4f(uniform: String, mat4: Mat4f) = Unit
 

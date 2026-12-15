@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineEle
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer.OitPhase
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -58,8 +59,21 @@ class ImprovedTransparency(private val context: RenderContext) {
     /** Clears the cloud target and draws the clouds into it with [draw] (rendering/sky rule 39b) */
     fun clouds(draw: () -> Unit) {
         val targets = targets() ?: return
-        targets.clouds(context.framebuffer.world.framebuffer)
+        val framebuffer = context.framebuffer.world.framebuffer
+        targets.clouds(framebuffer)
         draw()
+        targets.finishClouds(framebuffer)
+    }
+
+    fun fog(shader: NativeShader) {
+        val clouds = targets?.takeIf { enabled }
+        val color = clouds?.cloudUnit ?: -1
+        val depth = clouds?.cloudDepthUnit ?: -1
+        shader.setUInt("uFogClouds", color)
+        shader.setUInt("uFogCloudDepth", depth)
+        if (clouds == null) return
+        shader.setTexture("uTextures[$color]", color)
+        shader.setTexture("uTextures[$depth]", depth)
     }
 
     /** Draws the cloud target as a layer of the current stage (rule 101) */

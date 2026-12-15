@@ -336,7 +336,7 @@ class WorldRendererPipelineTest {
         // rendering/shaders-core 8.5, 8.8–8.9, rendering/block-breaking-outline 26, ui/debug-overlay 8.2: ON_TOP layers draw after translucency and the see-through pass.
         val classic = listOf("solid", "shadow", "transient", "model", "terrain", "particles", "cloud mesh", "rain", "border", "see-through", "top lines", "top text")
         val stage = listOf("terrain", "shadow", "model", "particles", "border", "rain", "cloud blit")
-        val improved = listOf("clear clouds", "cloud mesh", "solid", "transient", "bounds") + stage +
+        val improved = listOf("clear clouds", "cloud mesh", "finish clouds", "solid", "transient", "bounds") + stage +
             listOf("cull", "transmittance") + stage + "accumulate" + stage + listOf("composite", "see-through", "top lines", "top text")
         assertEquals(frame(false), classic)
         assertEquals(frame(true), improved)
@@ -422,7 +422,6 @@ class WorldRendererPipelineTest {
         val scene = skyScene(context, session)
         val (manager, dummy, draws) = scene
 
-        session.player.init() // The chunk shader's terrain fog reads the eye position.
         val state = IT.REGISTRIES.block["minecraft:oak_sign"]!!.states.default
         val sign = SignBlockEntity(session, BlockPosition(0, 64, 30), state)
         sign.front.text[0] = TextComponent("A")
@@ -592,7 +591,6 @@ class WorldRendererPipelineTest {
         context::renderer.forceSet(manager)
         val gizmos = manager.register(BlockEntityGizmoRenderer)!!
         gizmos.registerLayers()
-        session.player.init() // The chunk shader's terrain fog reads the eye position.
         val entity = TestInstanceBlockBlockEntity(session, BlockPosition(), TestBlockStates.OPAQUE1)
         entity.errors += TestInstanceBlockBlockEntity.Error(intArrayOf(0, 0, 0), null)
         val renderer = StructureBoxRenderer(entity, context)
@@ -830,8 +828,11 @@ class WorldRendererPipelineTest {
     }
 
     private class RecordingTargets(private val draws: MutableList<String>) : TransparencyTargets {
+        override val cloudUnit = 12
+        override val cloudDepthUnit = 13
         override var stage = 0
         override fun clouds(framebuffer: Framebuffer) { draws += "clear clouds" }
+        override fun finishClouds(framebuffer: Framebuffer) { draws += "finish clouds" }
         override fun drawClouds() { draws += "cloud blit" }
         override fun bounds(framebuffer: Framebuffer, depth: FloatArray) { stage = 1; draws += "bounds" }
         override fun cull() { stage = 0; draws += "cull" }

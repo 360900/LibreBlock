@@ -39,8 +39,8 @@ import org.lwjgl.opengl.GL33.*
 class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : TransparencyTargets {
     private val boundsUnit = system.textureUnits.allocate()
     private val binsUnit = system.textureUnits.allocate()
-    private val cloudUnit = system.textureUnits.allocate()
-    private val cloudDepthUnit = system.textureUnits.allocate()
+    override val cloudUnit = system.textureUnits.allocate()
+    override val cloudDepthUnit = system.textureUnits.allocate()
     private val cullShader = system.shader.create(libreblock("transparency/cull")) { FullScreenShader(it) }
     private val compositeShader = system.shader.create(libreblock("transparency/composite")) { FullScreenShader(it) }
     private val cloudShader = system.shader.create(libreblock("transparency/clouds")) { FullScreenShader(it) }
@@ -90,7 +90,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             if (color.second < 0) gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, GL_TEXTURE_2D, color.first, 0) } else gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, color.first, 0, color.second) }
         }
         gl { glDrawBuffers(IntArray(colors.size) { GL_COLOR_ATTACHMENT0 + it }) }
-        if (depthTexture >= 0) gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depthTexture, 0) } else gl { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth) }
+        if (depthTexture >= 0) gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthTexture, 0, 0) } else gl { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth) }
         val status = gl { glCheckFramebufferStatus(GL_FRAMEBUFFER) }
         check(status == GL_FRAMEBUFFER_COMPLETE) { "Transparency target is incomplete: $status" }
         return fbo
@@ -101,6 +101,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             vao = gl { glGenVertexArrays() }
             cullShader.load()
             compositeShader.load()
+            cloudShader.native.optionalUniforms = true
             cloudShader.load()
         }
         val depth = (framebuffer.depth as OpenGlDepthAttachment).id
@@ -112,13 +113,13 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         culled = create(GL_TEXTURE_2D_ARRAY, GL_RGBA32F, 1, boundsUnit)
         bins = create(GL_TEXTURE_2D_ARRAY, GL_RGBA16F, 2, binsUnit)
         accumulation = create(GL_TEXTURE_2D, GL_RGBA16F, 1)
-        cloud = create(GL_TEXTURE_2D, GL_RGBA8, 1)
-        cloudDepth = create(GL_TEXTURE_2D, GL_DEPTH_COMPONENT32F, 1, format = GL_DEPTH_COMPONENT)
+        cloud = create(GL_TEXTURE_2D_ARRAY, GL_RGBA8, 1, cloudUnit)
+        cloudDepth = create(GL_TEXTURE_2D_ARRAY, GL_DEPTH_COMPONENT32F, 1, cloudDepthUnit, GL_DEPTH_COMPONENT)
         boundsFbo = framebuffer(bounds to -1)
         culledFbo = framebuffer(culled to 0)
         binsFbo = framebuffer(bins to 0, bins to 1)
         accumulationFbo = framebuffer(accumulation to -1)
-        cloudFbo = framebuffer(cloud to -1, depthTexture = cloudDepth)
+        cloudFbo = framebuffer(cloud to 0, depthTexture = cloudDepth)
     }
 
     private fun bind(fbo: Int) {
@@ -141,7 +142,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private fun stage(stage: Int, equation: Int) {
         this.stage = 0
         system.transparency = null
-        system.set(RenderSettings(depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = false, blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE))
+        system.set(GEOMETRY)
         gl { glBlendEquation(equation) }
         this.stage = stage
         system.transparency = this
@@ -171,6 +172,8 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     override fun clouds(framebuffer: Framebuffer) {
         prepare(framebuffer)
         viewport = system.viewport
+        bindTexture(cloudUnit, GL_TEXTURE_2D_ARRAY, 0)
+        bindTexture(cloudDepthUnit, GL_TEXTURE_2D_ARRAY, 0)
         bind(cloudFbo)
         gl { glColorMask(true, true, true, true) }
         system.depthMask = true
@@ -178,12 +181,18 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         gl { glClearBufferfv(GL_DEPTH, 0, floatArrayOf(0.0f)) }
     }
 
+    override fun finishClouds(framebuffer: Framebuffer) {
+        (framebuffer as OpenGlFramebuffer).bind()
+        bindTexture(cloudUnit, GL_TEXTURE_2D_ARRAY, cloud)
+        bindTexture(cloudDepthUnit, GL_TEXTURE_2D_ARRAY, cloudDepth)
+    }
+
     override fun drawClouds() {
-        bindTexture(cloudUnit, GL_TEXTURE_2D, cloud)
-        bindTexture(cloudDepthUnit, GL_TEXTURE_2D, cloudDepth)
         drawFullScreen(cloudShader) {
-            setTexture("uCloudColor", cloudUnit)
-            setTexture("uCloudDepth", cloudDepthUnit)
+            setUInt("uCloudColor", cloudUnit)
+            setUInt("uCloudDepth", cloudDepthUnit)
+            setTexture("uTextures[$cloudUnit]", cloudUnit)
+            setTexture("uTextures[$cloudDepthUnit]", cloudDepthUnit)
         }
     }
 
@@ -231,7 +240,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     override fun composite(framebuffer: Framebuffer) {
         leave()
         (framebuffer as OpenGlFramebuffer).bind()
-        system.set(RenderSettings(depth = DepthFunctions.ALWAYS, depthMask = true, faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA))
+        system.set(COMPOSITE)
         bindTexture(0, GL_TEXTURE_2D, accumulation)
         drawFullScreen(compositeShader) {
             setTexture("uAccumulation", 0)
@@ -268,7 +277,17 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         system.textureUnits.release(cloudDepthUnit)
     }
 
-    private companion object {
-        val ZERO = FloatArray(4)
+    companion object {
+        private val ZERO = FloatArray(4)
+        internal val GEOMETRY = RenderSettings(
+            depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = false, blending = true,
+            sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE,
+            sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE,
+        )
+        internal val COMPOSITE = RenderSettings(
+            depth = DepthFunctions.ALWAYS, depthMask = true, faceCulling = false, blending = true,
+            sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+        )
     }
 }

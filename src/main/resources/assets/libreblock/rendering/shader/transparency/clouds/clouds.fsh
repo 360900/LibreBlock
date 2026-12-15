@@ -16,20 +16,18 @@
 
 // rendering/terrain rule 101, rendering/shaders-core 41: the cloud target as one full-screen layer of the improved transparency pass, at the cloud depth
 
-#define OIT_FRAGMENT_DEPTH fragmentDepth
-float fragmentDepth;
-
+#define OIT_FRAGMENT_DEPTH gl_FragDepth
 #include "libreblock:transparency"
+#include "libreblock:texture"
 
-uniform sampler2D uCloudColor;
-uniform sampler2D uCloudDepth;
+uniform uint uCloudColor;
+uniform uint uCloudDepth;
 
 void main() {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
-    vec4 color = texelFetch(uCloudColor, pixel, 0);
+    ivec3 pixel = ivec3(ivec2(gl_FragCoord.xy), 0);
+    vec4 color = texture_fetch(uCloudColor, pixel);
     if (color.a <= 0.0f) discard;
-    fragmentDepth = texelFetch(uCloudDepth, pixel, 0).r;
-    gl_FragDepth = fragmentDepth;
+    gl_FragDepth = texture_fetch(uCloudDepth, pixel).r;
     foutColor = vec4(color.rgb / color.a, color.a);
     transparency_output();
 }

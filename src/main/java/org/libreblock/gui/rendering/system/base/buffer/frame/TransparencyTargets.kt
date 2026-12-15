@@ -18,11 +18,17 @@ package org.libreblock.gui.rendering.system.base.buffer.frame
  * The geometry of each stage is drawn between the calls with the shaders' variants of that stage; blending, the depth function and mask and the depth bias stay as the stage set them.
  */
 interface TransparencyTargets {
+    val cloudUnit: Int
+    val cloudDepthUnit: Int
+
     /** The geometry stage being drawn: 1 depth bounds, 2 transmittance, 3 accumulate, 0 outside of them */
     val stage: Int
 
     /** Clears the cloud target sized to [framebuffer] to transparent and its own depth to 0 and binds it (rendering/sky rule 39b) */
     fun clouds(framebuffer: Framebuffer)
+
+    /** Restores the world target and exposes the cloud textures for terrain fog and compositing. */
+    fun finishClouds(framebuffer: Framebuffer)
 
     /** Draws the cloud target as one full-screen layer of the current stage at the cloud depth (rule 101) */
     fun drawClouds()
