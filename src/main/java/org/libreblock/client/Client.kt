@@ -303,8 +303,8 @@ class Client(
         val published = synchronized(lock) {
             (current === conn && state != ClientStates.QUITTING).also {
                 if (!it) return@also
-                conn.session = session
                 conn.timings = timings
+                conn.session = session
                 context.joinTimings = timings
             }
         }
@@ -391,7 +391,7 @@ class Client(
         try {
             if (rendering.attachSession(session, conn.timings, { attached(conn) }) { !owns(conn) }) return
             // Still owned yet not attached: its assets were released, the connection ended.
-            withdraw(conn)?.let { disconnected(conn, it) }
+            end(conn)
         } catch (error: Throwable) {
             if (!owns(conn) || fatal(conn, error)) return
             Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { "Could not load the world: ${error.stackTraceToString().trimEnd()}" }

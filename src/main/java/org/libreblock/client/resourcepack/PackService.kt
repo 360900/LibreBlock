@@ -208,14 +208,15 @@ object PackService {
     @Synchronized
     fun init(profile: ResourcesProfile) {
         if (this.profile != null) return
-        this.profile = profile
         try {
             ServerPackDownload.vacuum(downloads)
         } catch (error: Exception) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not clean $downloads: $error" }
         }
         repository.refresh()
-        options!!.apply(repository)
+        profile.assets.let { PackOptions(it.selectedPacks, it.incompatiblePacks) }.apply(repository)
+        // Published last: a failed discovery leaves startup to retry.
+        this.profile = profile
     }
 
     fun selected(profile: ResourcesProfile): List<Pack> {
