@@ -41,6 +41,15 @@ open class Registry<T : RegistryItem>(
 
     override val size get() = valueIdMap.size + (parent?.size ?: 0)
 
+    /** Detach the lookup tables for a background reader. Entries themselves survive a clear and rebind. */
+    internal fun snapshot(): Registry<T> {
+        val copy = Registry<T>(parent = (parent as? Registry<T>)?.snapshot(), fixer = fixer)
+        copy.idValueMap.putAll(idValueMap)
+        copy.valueIdMap.putAll(valueIdMap)
+        copy.identifierMap.putAll(identifierMap)
+        return copy
+    }
+
     override operator fun get(any: Any?) = when (any) {
         null -> null
         is Number -> getOrNull(any.toInt())

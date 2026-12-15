@@ -44,6 +44,14 @@ class ResourceLocationRegistry(
         valueIdMap.clear()
     }
 
+    /** Keep numeric holders bound to the same identifiers across a registry replacement. */
+    internal fun snapshot(): ResourceLocationRegistry {
+        val copy = ResourceLocationRegistry((parent as? ResourceLocationRegistry)?.snapshot())
+        copy.idValueMap.putAll(idValueMap)
+        copy.valueIdMap.putAll(valueIdMap)
+        return copy
+    }
+
     override operator fun get(any: Any?): ResourceLocation {
         check(any is Int) { "Don't know how to get $any" }
         return this[any]

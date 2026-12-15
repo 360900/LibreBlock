@@ -48,7 +48,7 @@ import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.protocol.network.session.play.PlaySession
 
 /** Creative inventory picker menu, window id 0 (spec inventory/containers, Creative inventory; contents and slot sync from ui/creative-inventory). */
-class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, operatorItemsTab: Boolean = false) : Container(session, PlayerInventory.TYPE, null, PlayerInventory.CONTAINER_ID), ClientContainer {
+class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, private val operatorItemsTab: Boolean = false) : Container(session, PlayerInventory.TYPE, null, PlayerInventory.CONTAINER_ID), ClientContainer {
     val creative = session.player.items.creative
     val gridItems = ContainerItems(lock)
     var entries: List<ItemStack?> = emptyList()
@@ -58,6 +58,8 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
     var destroySlot: MenuSlot? = null
         private set
     var searchText = ""
+    internal var searchResult: CreativeSearch.Result? = null
+        private set
 
     /** The tab buttons as built on the last init (open or resize): a content rebuild leaves them until the next one (ui/creative-inventory rules 2 and 12). */
     var shownTabs: List<CreativeTabs> = emptyList()
@@ -71,10 +73,14 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
 
     val contents get() = creative.contents!!
 
-    /** Init on a resize (rule 2): the tab buttons are rebuilt and a selected tab that is not shown falls back to building blocks. */
+    /** Resize or reload relayout (ui/gaps A2): rebuild the buttons and rerun the current query (rules 2 and 31). */
     fun initTabs() {
         shownTabs = contents.shown
-        if (tab !in shownTabs) selectTab(CreativeInventory.init(contents))
+        if (tab !in shownTabs) return selectTab(CreativeInventory.init(contents))
+        // A pending tab rebuild will rerun the query on tick. Clamping against the outgoing
+        // holders in the meantime would lose the row we need to restore (rules 12 and 31).
+        if (tab == CreativeTabs.SEARCH && !creative.parameters(operatorItemsTab).matches(contents.parameters)) return
+        refreshEntriesInPlace(if (tab == CreativeTabs.SEARCH) defaultItems(tab) else entries)
     }
 
     val canScroll: Boolean get() = tab.canScroll && entries.size > 45
@@ -86,6 +92,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
     }
 
     fun selectTab(next: CreativeTabs, items: List<ItemStack?> = defaultItems(next)) {
+        if (next != CreativeTabs.SEARCH) searchResult = null
         tab = next
         CreativeInventory.selected = next
         entries = items
@@ -97,7 +104,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
     /** The selected tab's item list (ui/creative-inventory rules 4, 31 and 43). */
     fun defaultItems(tab: CreativeTabs): List<ItemStack?> = when (tab.type) {
         CreativeTabs.Types.CATEGORY -> contents[tab].items
-        CreativeTabs.Types.SEARCH -> creative.search.search(searchText)
+        CreativeTabs.Types.SEARCH -> creative.search.query(searchText).also { searchResult = it }.entries
         CreativeTabs.Types.HOTBAR -> creative.hotbarEntries(SavedHotbars.DEFAULT, CreativeScreen.keyName(session, CreativeScreen.SAVE_ACTIVATOR), (0 until 9).map { CreativeScreen.keyName(session, CreativeScreen.hotbarKey(it)) })
         CreativeTabs.Types.INVENTORY -> emptyList()
     }
@@ -164,9 +171,11 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, o
         selectTab(CreativeTabs.SEARCH)
     }
 
-    /** Once per tick: rebuilds the contents when their inputs changed (ui/creative-inventory rule 11), keeping the start row. */
+    /** A tree replacement invalidates queries using that tree; a tab rebuild refreshes the selected tab (rules 11–12, 37). */
     fun update(operatorItemsTab: Boolean) {
-        if (!creative.update(operatorItemsTab)) return
+        val rebuilt = creative.update(operatorItemsTab)
+        val searchChanged = tab == CreativeTabs.SEARCH && searchResult?.revision !== creative.search.revision(searchText)
+        if (!rebuilt && !searchChanged) return
         if (tab.type == CreativeTabs.Types.CATEGORY && !contents.isShown(tab)) return selectTab(CreativeTabs.DEFAULT)
         if (tab != CreativeTabs.INVENTORY) refreshEntriesInPlace(defaultItems(tab))
     }
@@ -345,11 +354,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onResize() {
-        val prev = container.entries
-        super.onResize()
-        container.refreshEntriesInPlace(prev)
         container.initTabs()
-        rebuildTabOrder()
+        super.onResize()
     }
 
     override fun onTick() {
@@ -599,8 +605,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         fun tabSprite(tab: CreativeTabs, selected: Boolean) = "container/creative_inventory/tab_${if (tab.top) "top" else "bottom"}_${if (selected) "selected" else "unselected"}_${(tab.column + 1).coerceIn(1, 7)}"
 
         /** The blue tab lines and dark purple tag lines inserted after the name (ui/creative-inventory rule 38). */
-        fun tooltipExtras(menu: CreativeMenu, slot: MenuSlot, stack: ItemStack, search: CreativeSearch = menu.creative.search): List<ChatComponent> =
-            CreativeTooltip.extend(listOf(ChatComponent.EMPTY), stack, menu.tab, slot is CreativeMenu.CreativeGridSlot, menu.contents, search, menu.session).drop(1)
+        fun tooltipExtras(menu: CreativeMenu, slot: MenuSlot, stack: ItemStack, search: CreativeSearch? = null): List<ChatComponent> =
+            CreativeTooltip.extend(listOf(ChatComponent.EMPTY), stack, menu.tab, slot is CreativeMenu.CreativeGridSlot, menu.contents, search?.visible ?: menu.searchResult?.visible.orEmpty(), menu.session).drop(1)
 
         /** Whether the image-relative point is in the scrollbar track 175 ≤ x < 189, 18 ≤ y < 130 on a tab that allows a scrollbar (creative rule 10.5). */
         fun scrollbarTrack(menu: CreativeMenu, x: Double, y: Double) = menu.tab.canScroll && x >= 175.0 && x < 189.0 && y >= 18.0 && y < 130.0

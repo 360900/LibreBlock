@@ -23,5 +23,11 @@ object KeybindContents {
     @Volatile
     var resolver: (String) -> String? = { null }
 
-    fun display(name: String, translator: Translator?): String = resolver(name) ?: translator?.template(name.toResourceLocation()) ?: name
+    /** A background translation must not consult the renderer, even for a key that was unbound at capture. */
+    internal class Snapshot(language: Translator, val names: Map<String, String?>) : Translator by language
+
+    fun display(name: String, translator: Translator?): String {
+        val binding = if (translator is Snapshot) translator.names[name] else resolver(name)
+        return binding ?: translator?.template(name.toResourceLocation()) ?: name
+    }
 }

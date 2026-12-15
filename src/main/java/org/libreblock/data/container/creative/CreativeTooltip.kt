@@ -14,12 +14,13 @@
 package org.libreblock.data.container.creative
 
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.tags.MinecraftTagTypes
 
 /** Search tooltip lines and the creative extras (ui/creative-inventory rules 32 and 38). */
 object CreativeTooltip {
@@ -28,9 +29,10 @@ object CreativeTooltip {
         return ChatComponent.of(data, translator = session.language)
     }
 
-    /** Rule 32: all normal creative tooltip lines, with no player. */
+    /** Rule 32: no player, but the level supplies the duration rate (data/potion-effects 14). */
     private fun context(session: PlaySession) = ItemTooltipGenerator.TooltipContext(
         session.language, session.registries, session.tags, creative = true, hasPlayer = false,
+        tickRate = session.world.ticks.rate,
     )
 
     fun name(stack: ItemStack, session: PlaySession) = ItemTooltipGenerator.hoverName(stack, context(session))
@@ -41,13 +43,15 @@ object CreativeTooltip {
      * Rule 38: blue tab titles after the name, then dark purple visible tags, when the base is non-empty and the slot
      * is not a grid cell of a selected category tab.
      */
-    fun extend(base: List<ChatComponent>, stack: ItemStack, selected: CreativeTabs, gridCell: Boolean, contents: CreativeContents, search: CreativeSearch, session: PlaySession): List<ChatComponent> {
+    fun extend(base: List<ChatComponent>, stack: ItemStack, selected: CreativeTabs, gridCell: Boolean, contents: CreativeContents, search: CreativeSearch, session: PlaySession) =
+        extend(base, stack, selected, gridCell, contents, search.visible, session)
+
+    internal fun extend(base: List<ChatComponent>, stack: ItemStack, selected: CreativeTabs, gridCell: Boolean, contents: CreativeContents, visible: Map<ResourceLocation, List<RegistryItem>>, session: PlaySession): List<ChatComponent> {
         if (base.isEmpty() || (selected.type == CreativeTabs.Types.CATEGORY && gridCell)) return base
         val lines = base.toMutableList()
         if (selected == CreativeTabs.SEARCH && gridCell) {
-            val tags = session.tags[MinecraftTagTypes.ITEM]
-            for (tag in search.visibleTags) {
-                if (tags?.isIn(tag, stack.item) != true) continue
+            for ((tag, items) in visible) {
+                if (stack.item !in items) continue
                 lines.add(1, TextComponent("#$tag", color = ChatColors.DARK_PURPLE))
             }
         }

@@ -24,6 +24,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
     var contents: CreativeContents? = null
         private set
     val search = CreativeSearch()
+    internal val searchUpdates = CreativeSearch.Updates()
     val sync = CreativeInventorySync(player)
 
     val infiniteMaterials get() = player.abilities.infiniteMaterials
@@ -85,7 +86,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
 
     /** Rule 37: the tag tree rebuilds from the current search contents. */
     fun onTags() {
-        search.rebuildTags(player.session)
+        searchUpdates.reload(player.session, tagsOnly = true)
     }
 
     companion object {

@@ -47,6 +47,7 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.manager.Language
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.data.registries.fixer.RegistriesFixer
@@ -147,8 +148,15 @@ class PlaySession(
 
     lateinit var assets: SessionAssetsManager
         private set
-    lateinit var language: Translator
-    val languageOrNull: Translator? get() = if (this::language.isInitialized) language else null
+
+    @Volatile
+    var language: Translator = UNLOADED_LANGUAGE
+        set(value) {
+            field = value
+            // Initial language loading precedes player creation. Later loads include pack reloads (data/resource-packs 37).
+            (player as LocalPlayerEntity?)?.items?.creative?.searchUpdates?.reload(this)
+        }
+    val languageOrNull: Translator? get() = language.takeUnless { it === UNLOADED_LANGUAGE }
 
 
     val player: LocalPlayerEntity = unsafeNull()
@@ -382,6 +390,7 @@ class PlaySession(
     }
 
     companion object {
+        private val UNLOADED_LANGUAGE = Language(emptyArray())
         val ACTIVE_CONNECTIONS: MutableSet<PlaySession> = synchronizedSetOf()
 
         /** Errored sessions for crash reports, held weakly: a strong set kept each one's whole world alive after it ended. */

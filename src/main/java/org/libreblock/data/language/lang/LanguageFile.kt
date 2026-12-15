@@ -35,6 +35,9 @@ class LanguageFile(
         return this.data[key.path]
     }
 
+    /** A detached copy for a background reader. */
+    internal fun snapshot() = LanguageFile(name, namespace, HashMap(data))
+
     override fun toString(): String {
         return name
     }
