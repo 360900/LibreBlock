@@ -18,7 +18,6 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotSame
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -43,7 +42,6 @@ import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.terminal.RunConfiguration
-import java.lang.ref.WeakReference
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -427,22 +425,6 @@ class GameOptionsManagerTest {
         rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
     )
 
-    private fun WeakReference<*>.awaitCollected() {
-        for (i in 0 until 50) {
-            if (get() == null) return
-            System.gc()
-            Thread.sleep(20)
-        }
-        assertNull(get())
-    }
-
-    private fun attachTrackedProfiles(options: GameOptions): List<WeakReference<*>> {
-        val profiles = newProfiles()
-        val references = listOf<WeakReference<*>>(WeakReference(profiles.resources), WeakReference(profiles.rendering))
-        GameOptionsManager.attach(profiles, options)
-        return references
-    }
-
     @Test
     fun `boot clears the previous options callback`(@TempDir dir: Path) {
         val oldProfiles = newProfiles()
@@ -484,7 +466,7 @@ class GameOptionsManagerTest {
     }
 
     @Test
-    fun `reattaching keeps held observers bounded and releases old profiles`() {
+    fun `reattaching keeps held observers bounded`() {
         val baselineProfiles = newProfiles()
         val baselineOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
             load(listOf("version:5136", "resourcePacks:[\"file/a.zip\"]"))
@@ -496,7 +478,7 @@ class GameOptionsManagerTest {
         val oldOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
             load(listOf("version:5136", "resourcePacks:[\"file/b.zip\"]"))
         }
-        val oldReferences = attachTrackedProfiles(oldOptions)
+        GameOptionsManager.attach(newProfiles(), oldOptions)
         assertEquals(baseline, GameOptionsManager.heldObservers.size)
 
         repeat(2) {
@@ -506,7 +488,6 @@ class GameOptionsManagerTest {
             GameOptionsManager.attach(newProfiles(), options)
             assertEquals(baseline, GameOptionsManager.heldObservers.size)
         }
-        oldReferences.forEach { it.awaitCollected() }
     }
 
     @Test

@@ -81,10 +81,6 @@ object GameOptionsManager : ObserverOwner {
         if (option.value != next) option.value = next
     }
 
-    private fun removeObserver(property: KProperty0<*>, id: Int) {
-        (property.observer as? DataObserver<*>)?.minusAssign(id)
-    }
-
     private fun <T, P> bind(option: GameOption<T>, property: KMutableProperty0<P>, toProfile: (T) -> P, fromProfile: (P) -> T) {
         val callback: (P) -> Unit = { value -> pull(option, fromProfile(value)) }
         val id = property.observe(this, observer = callback)
@@ -93,7 +89,7 @@ object GameOptionsManager : ObserverOwner {
             push = { property.set(toProfile(option.value)) },
             pull = { applyProfileValue(option, fromProfile(property.get())) },
             detach = {
-                removeObserver(property, id)
+                (property.observer as? DataObserver<*>)?.minusAssign(id)
                 heldObservers.remove(callback)
             },
         )
@@ -260,55 +256,25 @@ object GameOptionsManager : ObserverOwner {
             bind(skinParts["right_pants_leg"]!!, skin::rightPants)
             bind(skinParts["hat"]!!, skin::hat)
         }
-        if (options.fileReadFailed) {
-            // Fallback defaults must not reach the profiles or storage. Keep the profile's last selection in memory.
-            pullAll()
-        } else {
-            push()
-        }
+        // Unreadable options keep the profile values: fallback defaults must not reach them.
+        sync(pull = options.fileReadFailed)
     }
 
-    private fun pullAll() {
+    private fun sync(pull: Boolean = false, only: GameOption<*>? = null) {
         syncing = true
         try {
-            for (binding in bindings) {
-                try {
-                    binding.pull()
-                } catch (exception: Exception) {
-                    Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read profile option ${binding.option.key}: $exception" }
-                }
+            for (binding in bindings) if (only == null || binding.option === only) try {
+                if (pull) binding.pull() else binding.push()
+            } catch (exception: Exception) {
+                Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not sync option ${binding.option.key}: $exception" }
             }
         } finally {
             syncing = false
-        }
-    }
-
-    private fun push() {
-        syncing = true
-        try {
-            for (binding in bindings) push(binding)
-        } finally {
-            syncing = false
-        }
-    }
-
-    private fun push(binding: Binding) {
-        try {
-            binding.push()
-        } catch (exception: Exception) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not apply option ${binding.option.key}: $exception" }
         }
     }
 
     private fun changed(option: GameOption<*>) {
-        if (!syncing) {
-            syncing = true
-            try {
-                for (binding in bindings) if (binding.option === option) push(binding)
-            } finally {
-                syncing = false
-            }
-        }
+        if (!syncing) sync(only = option)
         if (option.cycle) save()
     }
 
@@ -327,7 +293,7 @@ object GameOptionsManager : ObserverOwner {
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */
     fun afterWindow(anisotropyQuirk: Boolean = false) {
         if (!enabled) return
-        if (options.fileReadFailed) return // do not apply a fallback default preset over the profile
+        if (options.fileReadFailed) return
         options.applyPreset(anisotropyQuirk = anisotropyQuirk)
     }
 

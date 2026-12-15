@@ -35,10 +35,7 @@ class GameOptions(
     private val ordered = ArrayList<GameOption<*>>()
     private var applyingPreset = false
 
-    /**
-     * Block writes until a disk load reads the file or confirms it is missing. Syntax errors still allow a partial load (ui/options-video).
-     * Policy choice: unreadable input (I/O errors, including malformed UTF-8) is not saved over; the spec only defines startup saves for readable files and has no failed-read exception.
-     */
+    /** The last disk load could not read the file, so [save] must not replace it. */
     internal var fileReadFailed = false
         private set
 
@@ -260,16 +257,12 @@ class GameOptions(
         return lines
     }
 
-    /**
-     * Reads `options.txt` from disk. A confirmed absent file is a new profile and stays writable.
-     * A readable file with JSON syntax errors still loads partially and stays writable (ui/options-video).
-     * An I/O failure (including malformed UTF-8) blocks [save] until a later disk load succeeds or confirms the file is absent.
-     */
+    /** Reads `options.txt`; a read failure blocks [save] until a later load reads it or finds it absent. */
     @Synchronized
     fun load(): Boolean {
         val file = file ?: return true
         val lines = try {
-            // No-follow distinguishes a dangling link from a confirmed absent file.
+            // A dangling link is unreadable, not absent.
             if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(file, Charsets.UTF_8)
         } catch (exception: IOException) {
             fileReadFailed = true
