@@ -177,7 +177,7 @@ class Client(
                 PackService.ui === owner && GameOptionsManager.options === options
         }
 
-        DefaultThreadPool += {
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             var accepted = false
             var committed = false
             var loaded: RenderEnvironment? = null

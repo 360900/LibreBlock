@@ -11,6 +11,8 @@
 
 package org.libreblock.client
 
+import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
+import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -87,6 +89,7 @@ class StartupPacksTest {
         val resume = CountDownLatch(1)
         val toasts = mutableListOf<Pair<String, String?>>()
         var closed = 0
+        var openedOn: Thread? = null
 
         private fun zip(file: Path, meta: String) {
             ZipOutputStream(Files.newOutputStream(file)).use {
@@ -113,7 +116,7 @@ class StartupPacksTest {
             PackService.folder = folder
         }
 
-        fun start(required: Pack?) {
+        fun start(required: Pack? = null, afterStart: () -> Unit = {}) {
             PackService.server.packs = listOfNotNull(required)
             PackService.init(profiles.resources)
             assertEquals(PackService.repository.selectedIds, listOfNotNull("vanilla", "file/first.zip", "file/$name", required?.id))
@@ -121,6 +124,7 @@ class StartupPacksTest {
             val first = PackService.repository["file/first.zip"]!!
             val open = first.opener
             first::opener.forceSet {
+                openedOn = Thread.currentThread()
                 candidate = PackService.managers.single { first in it.packs }
                 check(candidate.vanilla.loaded)
                 (candidate.vanilla as PriorityAssetsManager).add(defaults.also { it.load() })
@@ -135,6 +139,7 @@ class StartupPacksTest {
                 }
             }
             client.start(audio = false)
+            afterStart()
             progress = client.context.assetsProgress!!
             assertTrue(opening.await(30, TimeUnit.SECONDS), "the first pack was not opened")
             val overlay = client.context.renderer[GUIRenderer]!!.overlay!!
@@ -537,6 +542,27 @@ class StartupPacksTest {
             stale()
         } finally {
             PackService.ui = owner
+        }
+    }
+
+    /** data/resource-packs rule 39 and other/client-lifecycle-telemetry rule 39: startup asset loading runs asynchronously off the caller. */
+    fun `startup asset loading is queued on a pool worker when the pool is busy`() {
+        val release = CountDownLatch(1)
+        fixture("gone.zip") {
+            // Every blocker is either running on a worker or waiting in the queue, so a non-force submit falls back inline.
+            repeat(DefaultThreadPool.threadCount) {
+                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+                    release.await(30, TimeUnit.SECONDS)
+                }
+            }
+            try {
+                start(afterStart = { release.countDown() })
+                assertTrue(openedOn != null && openedOn !== Thread.currentThread(), "startup assets opened inline on the caller")
+                finish()
+                assertSame(client.environment.assets.packs, candidate)
+            } finally {
+                release.countDown()
+            }
         }
     }
 
