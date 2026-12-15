@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.widgets
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases
+import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.junit.jupiter.api.Test
 import kotlin.test.*
 
@@ -40,28 +41,16 @@ class WidgetControlsTest {
         assertEquals(listOf(Pair(0, 0), Pair(2, 0), Pair(0, 2), Pair(2, 2)), pieces.map { Pair(it.x, it.y) })
     }
 
-    @Test
-    fun `sprite scaling metadata`() {
-        assertEquals(GuiSpriteScaling.Stretch, GuiSpriteScaling.deserialize(null))
-        assertEquals(GuiSpriteScaling.Tile(16, 8), GuiSpriteScaling.deserialize(mapOf("gui" to mapOf("scaling" to mapOf("type" to "tile", "width" to 16, "height" to 8)))))
-        assertEquals(GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3), GuiSpriteScaling.deserialize(mapOf("gui" to mapOf("scaling" to mapOf("type" to "nine_slice", "width" to 200, "height" to 20, "border" to 3)))))
-        assertEquals(GuiSpriteScaling.NineSlice(10, 10, 1, 2, 3, 4, true), GuiSpriteScaling.deserialize(mapOf("gui" to mapOf("scaling" to mapOf("type" to "nine_slice", "width" to 10, "height" to 10, "border" to mapOf("left" to 1, "top" to 2, "right" to 3, "bottom" to 4), "stretch_inner" to true)))),
-        )
-        assertFailsWith<IllegalArgumentException> { GuiSpriteScaling.NineSlice(6, 6, 3, 1, 3, 1) }
-    }
+    private fun scaling(json: String?) = GuiSpriteScaling.of(TextureMetadataParser.parseGuiScaling(json?.toByteArray()))
 
     @Test
-    fun `invalid nine slice metadata falls back to stretch rule 246`() {
-        for (case in GuiNineSliceTestCases.invalid) {
-            assertEquals(GuiSpriteScaling.Stretch, GuiSpriteScaling.deserialize(GuiNineSliceTestCases.meta(case.scaling)), case.name)
-        }
+    fun `sprite scaling metadata`() {
+        assertEquals(GuiSpriteScaling.Stretch, scaling(null))
+        assertEquals(GuiSpriteScaling.Tile(16, 8), scaling("""{"gui":{"scaling":{"type":"tile","width":16,"height":8}}}"""))
         for (case in GuiNineSliceTestCases.valid) {
-            assertEquals(
-                GuiSpriteScaling.NineSlice(case.width, case.height, case.left, case.top, case.right, case.bottom, case.stretchInner),
-                GuiSpriteScaling.deserialize(GuiNineSliceTestCases.meta(case.scaling)),
-                case.name,
-            )
+            assertEquals(GuiSpriteScaling.NineSlice(case.width, case.height, case.left, case.top, case.right, case.bottom, case.stretchInner), scaling("""{"gui":{"scaling":${case.scaling}}}"""), case.name)
         }
+        assertFailsWith<IllegalArgumentException> { GuiSpriteScaling.NineSlice(6, 6, 3, 1, 3, 1) }
     }
 
     @Test

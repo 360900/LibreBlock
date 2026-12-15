@@ -18,16 +18,14 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.TextureUtil.decodeTexture
-import org.libreblock.gui.rendering.textures.TextureUtil.rethrowIfInterrupted
+import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import java.io.IOException
 
 class AtlasTextureManager(private val context: RenderContext) {
-    // A null entry is a failed decode, shared by all aliases for this load only.
+    // null: failed decode
     private val cache: MutableMap<ResourceLocation, TextureBuffer?> = HashMap()
     private val textures: MutableList<AtlasTexture> = mutableListOf()
     internal var missing: CodeTexturePart? = null
@@ -38,9 +36,8 @@ class AtlasTextureManager(private val context: RenderContext) {
 
         val bytes = assets[texture].use { it.readBytes() }
         return try {
-            bytes.decodeTexture()
-        } catch (error: IOException) {
-            error.rethrowIfInterrupted()
+            bytes.inputStream().readTexture()
+        } catch (error: Exception) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to decode GUI texture $texture, using the missing sprite: $error" }
             null
         }

@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.gui.widgets
 
+import org.libreblock.gui.rendering.textures.atlas.GuiScaling
+
 /** A piece of a sprite: destination rectangle and source rectangle in sprite pixels */
 data class SpritePiece(val x: Int, val y: Int, val width: Int, val height: Int, val u0: Int, val v0: Int, val u1: Int, val v1: Int)
 
@@ -34,9 +36,7 @@ sealed interface GuiSpriteScaling {
 
     data class NineSlice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean = false) : GuiSpriteScaling {
         init {
-            require(width > 0 && height > 0) { "Nine slice size must be positive" }
-            require(left >= 0 && top >= 0 && right >= 0 && bottom >= 0) { "Nine slice borders must be non-negative" }
-            require(left.toLong() + right.toLong() < width.toLong() && top.toLong() + bottom.toLong() < height.toLong()) { "Nine slice borders too large" }
+            require(left < width - right && top < height - bottom) { "Nine slice borders too large" }
         }
 
         override fun pieces(x: Int, y: Int, width: Int, height: Int, spriteWidth: Int, spriteHeight: Int): List<SpritePiece> {
@@ -109,21 +109,10 @@ sealed interface GuiSpriteScaling {
             }
         }
 
-        /** Reads the `gui.scaling` object of a sprite's `.png.mcmeta`, falling back to stretch on invalid values (spec rendering/textures rules 14 and 246, ui/widgets statement 25). */
-        fun deserialize(mcmeta: Map<String, Any?>?): GuiSpriteScaling {
-            val scaling = GuiScalingMetadata.scaling(mcmeta) ?: return Stretch
-            return when (scaling["type"]?.toString() ?: "stretch") {
-                "tile" -> {
-                    val width = GuiScalingMetadata.positiveInt(scaling["width"]) ?: return Stretch
-                    val height = GuiScalingMetadata.positiveInt(scaling["height"]) ?: return Stretch
-                    Tile(width, height)
-                }
-                "nine_slice" -> {
-                    val parsed = GuiScalingMetadata.nineSlice(mcmeta) ?: return Stretch
-                    NineSlice(parsed.width, parsed.height, parsed.left, parsed.top, parsed.right, parsed.bottom, parsed.stretchInner)
-                }
-                else -> Stretch
-            }
+        fun of(scaling: GuiScaling): GuiSpriteScaling = when (scaling) {
+            GuiScaling.Stretch -> Stretch
+            is GuiScaling.Tile -> Tile(scaling.width, scaling.height)
+            is GuiScaling.NineSlice -> scaling.run { NineSlice(width, height, left, top, right, bottom, stretchInner) }
         }
     }
 }

@@ -15,7 +15,6 @@
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -24,7 +23,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
-import org.libreblock.gui.rendering.gui.widgets.GuiScalingMetadata
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 
 /** The sprites and backgrounds of container screens, with the nine-slice scaling of their sprite metadata. */
@@ -123,12 +122,9 @@ object ContainerSprites {
         put("container/bundle/slot_highlight_front", Pair(24, 24))
     }
 
-    private val slices: MutableMap<String, Slice> = HashMap()
-
     private fun element(texture: String, width: Int, height: Int, start: Int = 0, end: Int = width): JsonObject = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height), "start" to listOf(start, 0), "end" to listOf(end, height)))
 
     fun register(gui: GUIRenderer) {
-        slices.clear()
         val data: MutableMap<String, Any> = HashMap()
         for (name in BACKGROUNDS) data["bg/$name"] = element("minecraft:gui/container/$name", 256, 256)
         for (half in 0..1) data["bg/villager/$half"] = element("minecraft:gui/container/villager", 512, 256, half * HALF, (half + 1) * HALF)
@@ -136,32 +132,11 @@ object ContainerSprites {
         data["bg/recipe_book"] = element("minecraft:gui/recipe_book", 256, 256)
         for ((path, size) in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", size.first, size.second)
-            slice(gui, path)?.let { slices[path] = it }
         }
         gui.atlas.load(ATLAS, data)
     }
 
-    /** Reads the nine-slice scaling of a sprite's metadata (resource pack `gui.scaling`). */
-    private fun slice(gui: GUIRenderer, path: String): Slice? {
-        val assets = gui.context.environment.assets
-        val texture = ResourceLocation.of("minecraft:textures/gui/sprites/$path.png")
-        return runCatching {
-            val meta = assets.getOrNull(ResourceLocation.of("$texture.mcmeta"))?.readJsonObject() ?: return null
-            parseSlice(meta)
-        }.getOrNull()
-    }
-
-    /** Reads nine-slice scaling, rejecting non-integral, non-positive or malformed fields (spec rendering/textures rule 246, ui/widgets statement 25). */
-    internal fun parseSlice(meta: Map<*, *>): Slice? {
-        val parsed = GuiScalingMetadata.nineSlice(meta) ?: return null
-        return Slice(parsed.width, parsed.height, parsed.left, parsed.top, parsed.right, parsed.bottom)
-    }
-
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
-
-    fun slice(path: String) = slices[path]
-
-    data class Slice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
     /** Draws sprites of this atlas onto a [HudCanvas]. */
     class Canvas(val hud: HudCanvas) {
@@ -171,18 +146,11 @@ object ContainerSprites {
         fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
             if (width <= 0 || height <= 0) return
             val sprite = ContainerSprites[gui, path] ?: return
-            val slice = if (sprite.isMissing) null else slice(path)
-            if (slice == null || (slice.width == width && slice.height == height)) {
-                quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), 0.0f, 0.0f, 1.0f, 1.0f, color)
-                return
-            }
-            val xs = floatArrayOf(0.0f, minOf(slice.left, width / 2).toFloat(), maxOf(width - slice.right, width / 2).toFloat(), width.toFloat())
-            val ys = floatArrayOf(0.0f, minOf(slice.top, height / 2).toFloat(), maxOf(height - slice.bottom, height / 2).toFloat(), height.toFloat())
-            val us = floatArrayOf(0.0f, slice.left.toFloat() / slice.width, 1.0f - slice.right.toFloat() / slice.width, 1.0f)
-            val vs = floatArrayOf(0.0f, slice.top.toFloat() / slice.height, 1.0f - slice.bottom.toFloat() / slice.height, 1.0f)
-            for (i in 0 until 3) for (j in 0 until 3) {
-                if (xs[i + 1] <= xs[i] || ys[j + 1] <= ys[j]) continue
-                quad(sprite, x + xs[i], y + ys[j], x + xs[i + 1], y + ys[j + 1], us[i], vs[j], us[i + 1], vs[j + 1], color)
+            val slice = sprite.scaling as? GuiSpriteScaling.NineSlice
+            val w = (slice?.width ?: 1).toFloat()
+            val h = (slice?.height ?: 1).toFloat()
+            for (p in (slice ?: GuiSpriteScaling.Stretch).pieces(x, y, width, height, w.toInt(), h.toInt())) {
+                quad(sprite, p.x.toFloat(), p.y.toFloat(), (p.x + p.width).toFloat(), (p.y + p.height).toFloat(), p.u0 / w, p.v0 / h, p.u1 / w, p.v1 / h, color)
             }
         }
 

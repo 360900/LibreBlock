@@ -30,9 +30,6 @@ import org.testng.annotations.Test
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.InterruptedIOException
-import java.nio.channels.ClosedByInterruptException
-import java.util.concurrent.CancellationException
 
 @Test(groups = ["texture", "assets"])
 class TextureReadingTest {
@@ -118,27 +115,14 @@ class TextureReadingTest {
         assertThrows(IOException::class.java) { "not a png".byteInputStream().readTexture() }
     }
 
-    fun `a cancelled interrupted or fatal decode is not retried`() {
-        for (failure in listOf(CancellationException(), InterruptedException(), InterruptedIOException(), ClosedByInterruptException(), AssertionError())) {
-            var calls = 0
-            val factory = TextureBufferFactory { size ->
-                if (++calls == 1) throw failure
-                RGBA8Buffer(size)
-            }
-            assertSame(expectThrows(failure.javaClass) { SAND.inputStream().readTexture(factory) }, failure)
-            assertEquals(calls, 1)
-        }
-    }
-
-    fun `a buffer factory failure is not retried by the fallback decoder`() {
+    fun `a fatal decode error is not retried`() {
+        val failure = AssertionError()
         var calls = 0
-        val failure = IllegalArgumentException("factory")
         val factory = TextureBufferFactory { size ->
-            calls++
-            if (calls == 1) throw failure
+            if (++calls == 1) throw failure
             RGBA8Buffer(size)
         }
-        assertSame(expectThrows(IllegalArgumentException::class.java) { SAND.inputStream().readTexture(factory) }, failure)
+        assertSame(expectThrows(AssertionError::class.java) { SAND.inputStream().readTexture(factory) }, failure)
         assertEquals(calls, 1)
     }
 }

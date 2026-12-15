@@ -26,12 +26,10 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 import de.matthiasmann.twl.utils.PNGDecoder
 import java.awt.color.ColorSpace
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.InterruptedIOException
-import java.nio.channels.ClosedByInterruptException
-import java.util.concurrent.CancellationException
 import javax.imageio.ImageIO
 
 object TextureUtil {
@@ -81,37 +79,12 @@ object TextureUtil {
     }
 
     fun InputStream.readTexture(factory: TextureBufferFactory<*>? = null): TextureBuffer = use {
-        readBytes().decodeTexture(factory)
-    }
-
-    private class BufferFactoryFailure(val failure: Exception) : RuntimeException(failure)
-
-    internal fun ByteArray.decodeTexture(factory: TextureBufferFactory<*>? = null): TextureBuffer {
-        val safeFactory = factory?.let { original ->
-            TextureBufferFactory<TextureBuffer> { size ->
-                try {
-                    original.create(size)
-                } catch (error: Exception) {
-                    throw BufferFactoryFailure(error)
-                }
-            }
-        }
+        val bytes = readBytes()
         try {
-            return inputStream().readTexture1(safeFactory)
-        } catch (error: Exception) {
-            if (error is BufferFactoryFailure) throw error.failure
-            error.rethrowIfInterrupted()
-            try {
-                return inputStream().readTexture2(safeFactory)
-            } catch (error: Exception) {
-                if (error is BufferFactoryFailure) throw error.failure
-                throw error
-            }
+            ByteArrayInputStream(bytes).readTexture1(factory)
+        } catch (_: Exception) {
+            ByteArrayInputStream(bytes).readTexture2(factory)
         }
-    }
-
-    internal fun Exception.rethrowIfInterrupted() {
-        if (this is InterruptedException || this is InterruptedIOException || this is ClosedByInterruptException || this is CancellationException) throw this
     }
 
     fun dump(file: File, buffer: TextureBuffer, alpha: Boolean, flipY: Boolean) {

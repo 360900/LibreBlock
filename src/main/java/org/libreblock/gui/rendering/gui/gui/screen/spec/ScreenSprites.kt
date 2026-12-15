@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
-import org.libreblock.gui.rendering.gui.widgets.GuiScalingMetadata
 
 /** Sprites and whole textures of the non-container screens (spec ui/screens, Data and identifiers). */
 object ScreenSprites {
@@ -80,23 +79,17 @@ object ScreenSprites {
         for (name in listOf("join", "warning", "error", "marked_join")) for (suffix in listOf("", "_highlighted")) add("world_list/$name$suffix")
     }
 
-    private val scaling: MutableMap<String, NineSlice> = HashMap()
     private val frametimes: MutableMap<String, Int> = HashMap()
-
-    /** Nine-slice scaling of a sprite from its `.png.mcmeta` (ui/widgets statement 26). */
-    data class NineSlice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean)
 
     private fun element(texture: String, resolution: Pair<Int, Int>, end: Pair<Int, Int> = resolution) = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(resolution.first, resolution.second), "end" to listOf(end.first, end.second)))
 
     fun register(gui: GUIRenderer) {
-        scaling.clear()
         frametimes.clear()
         val data: MutableMap<String, Any> = HashMap()
         val assets = gui.context.environment.assets
         for (path in SPRITES) {
             data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
             val meta = assets.getOrNull(ResourceLocation.of("minecraft:textures/gui/sprites/$path.png.mcmeta"))?.let { stream -> runCatching { stream.readJsonObject() }.getOrNull() } ?: continue
-            runCatching { nineSlice(meta) }.getOrNull()?.let { scaling[path] = it }
             (meta["animation"] as? Map<*, *>)?.let { frametimes[path] = ((it["frametime"] as? Number)?.toInt() ?: 1).coerceAtLeast(1) }
         }
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
@@ -104,17 +97,7 @@ object ScreenSprites {
         gui.atlas.load(ATLAS, data)
     }
 
-    /** Reads a sprite's nine-slice scaling, rejecting non-integral, non-positive or malformed fields (spec rendering/textures rule 246, ui/widgets statement 25). */
-    internal fun parseNineSlice(json: Map<*, *>): NineSlice? {
-        val parsed = GuiScalingMetadata.nineSlice(json) ?: return null
-        return NineSlice(parsed.width, parsed.height, parsed.left, parsed.top, parsed.right, parsed.bottom, parsed.stretchInner)
-    }
-
-    private fun nineSlice(json: Map<String, Any>) = parseNineSlice(json)
-
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
-
-    fun scaling(path: String) = scaling[path]
 
     /** Steps per cell of an animated sprite, null for a static one (rendering/textures, Animation metadata). */
     fun frametime(path: String) = frametimes[path]

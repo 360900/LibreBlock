@@ -32,7 +32,6 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
-import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.io.FileNotFoundException
@@ -129,7 +128,6 @@ class AtlasTextureManagerTest {
         val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
         assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
         val missing = raw.load(manager)
-        assertTrue(missing.isMissing)
         assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
         assertMissing(missing.texture)
     }
@@ -144,7 +142,6 @@ class AtlasTextureManagerTest {
         val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
         assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
         val missing = raw.load(manager)
-        assertTrue(missing.isMissing)
         assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
     }
 

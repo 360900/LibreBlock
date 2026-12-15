@@ -18,13 +18,16 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.assets.AssetsManager
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2iUtil.toVec2i
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 
@@ -42,7 +45,7 @@ class RawAtlasElement(
     fun load(textures: AtlasTextureManager): AtlasElement {
         val part = textures.add(texture, assets, start, end, resolution)
         val missing = part === textures.missing || texture == MissingTexture.TEXTURE
-        return AtlasElement(part.texture, part.uvStart, part.uvEnd, end - start, slots, areas, scaling, isMissing = missing)
+        return AtlasElement(part.texture, part.uvStart, part.uvEnd, end - start, slots, areas, if (missing) GuiSpriteScaling.Stretch else scaling)
     }
 
     companion object {
@@ -83,13 +86,11 @@ class RawAtlasElement(
             return RawAtlasElement(texture, resolution, start, end, slots, areas, assets, scaling)
         }
 
-        private fun readScaling(texture: ResourceLocation, assets: AssetsManager): GuiSpriteScaling {
-            try {
-                return GuiSpriteScaling.deserialize(assets.getOrNull("$texture.mcmeta".toResourceLocation())?.readJsonObject())
-            } catch (error: Throwable) {
-                error.printStackTrace()
-            }
-            return GuiSpriteScaling.Stretch
+        private fun readScaling(texture: ResourceLocation, assets: AssetsManager): GuiSpriteScaling = try {
+            GuiSpriteScaling.of(TextureMetadataParser.parseGuiScaling(assets.getOrNull("$texture.mcmeta".toResourceLocation())?.use { it.readBytes() }))
+        } catch (error: Exception) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Invalid GUI scaling of $texture: $error" }
+            GuiSpriteScaling.Stretch
         }
     }
 }

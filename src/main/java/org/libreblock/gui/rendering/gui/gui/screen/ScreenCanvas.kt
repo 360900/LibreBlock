@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
 /** Draws screen sprites (stretched or nine-sliced as ui/widgets statement 26), textures, fills, text and items at GUI pixel positions relative to (x, y). */
@@ -60,15 +61,11 @@ class ScreenCanvas(
     fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
         if (width <= 0 || height <= 0) return
         val sprite = ScreenSprites[gui, path] ?: return
-        val slice = if (sprite.isMissing) null else ScreenSprites.scaling(path)
-        if (slice == null || (width == slice.width && height == slice.height)) {
-            region(sprite, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), color)
-            return
-        }
-        val xs = segments(width, slice.width, minOf(slice.left, width / 2), minOf(slice.right, width / 2), slice.left, slice.right)
-        val ys = segments(height, slice.height, minOf(slice.top, height / 2), minOf(slice.bottom, height / 2), slice.top, slice.bottom)
-        for (row in ys) {
-            for (column in xs) piece(sprite, slice, column[1], row[1], column[3], row[3], x + column[0], y + row[0], column[2], row[2], color)
+        val slice = sprite.scaling as? GuiSpriteScaling.NineSlice
+        val w = slice?.width ?: 1
+        val h = slice?.height ?: 1
+        for (p in (slice ?: GuiSpriteScaling.Stretch).pieces(x, y, width, height, w, h)) {
+            region(sprite, w.toFloat(), h.toFloat(), p.u0.toFloat(), p.v0.toFloat(), p.u1.toFloat(), p.v1.toFloat(), p.x.toFloat(), p.y.toFloat(), p.width.toFloat(), p.height.toFloat(), color)
         }
     }
 
@@ -79,33 +76,6 @@ class ScreenCanvas(
         val cells = if (frametime == null) 1 else sprite.texture.size.let { maxOf(1, it.y / maxOf(1, it.x)) }
         val cell = if (frametime == null) 0 else (step / frametime % cells).toInt()
         region(sprite, 1.0f, cells.toFloat(), 0.0f, cell.toFloat(), 1.0f, cell + 1.0f, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), color)
-    }
-
-    /** Segments of one axis as (target offset, source offset, target size, source size). */
-    private fun segments(size: Int, source: Int, start: Int, end: Int, sourceStart: Int, sourceEnd: Int): List<IntArray> {
-        if (size == source) return listOf(intArrayOf(0, 0, size, source))
-        return listOf(intArrayOf(0, 0, start, start), intArrayOf(start, sourceStart, size - start - end, source - sourceStart - sourceEnd), intArrayOf(size - end, source - end, end, end))
-    }
-
-    private fun piece(sprite: AtlasElement, slice: ScreenSprites.NineSlice, sx: Int, sy: Int, sw: Int, sh: Int, x: Int, y: Int, width: Int, height: Int, color: Int) {
-        if (width <= 0 || height <= 0 || sw <= 0 || sh <= 0) return
-        val w = slice.width.toFloat()
-        val h = slice.height.toFloat()
-        if (slice.stretchInner || (width == sw && height == sh)) {
-            region(sprite, w, h, sx.toFloat(), sy.toFloat(), (sx + sw).toFloat(), (sy + sh).toFloat(), x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), color)
-            return
-        }
-        var ty = 0
-        while (ty < height) {
-            val th = minOf(sh, height - ty)
-            var tx = 0
-            while (tx < width) {
-                val tw = minOf(sw, width - tx)
-                region(sprite, w, h, sx.toFloat(), sy.toFloat(), (sx + tw).toFloat(), (sy + th).toFloat(), (x + tx).toFloat(), (y + ty).toFloat(), tw.toFloat(), th.toFloat(), color)
-                tx += sw
-            }
-            ty += sh
-        }
     }
 
     /** Draws the part (u0, v0)..(u1, v1) of a sprite of size (w, h) into the rectangle at (x, y). */
