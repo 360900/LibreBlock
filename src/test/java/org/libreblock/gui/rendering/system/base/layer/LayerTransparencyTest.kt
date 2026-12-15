@@ -44,6 +44,6 @@ class LayerTransparencyTest {
         for (layer in listOf(TranslucentLayer, EntityLayer.Translucent, EntityLayer.Shadow, ParticleRenderer.PARTICLE_TRANSLUCENT, WorldBorderRenderer.WorldBorderLayer)) {
             assertEquals(LayerTransparency.TRANSLUCENT, layer.transparency, layer.toString())
         }
-        for (layer in listOf(OpaqueLayer, EntityLayer.Opaque, EntityLayer.SeeThrough)) assertEquals(LayerTransparency.OPAQUE, layer.transparency, layer.toString())
+        for (layer in listOf(OpaqueLayer, EntityLayer.Opaque, EntityLayer.OpaqueText, EntityLayer.SeeThrough)) assertEquals(LayerTransparency.OPAQUE, layer.transparency, layer.toString())
     }
 }

@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -164,7 +165,7 @@ open class BillboardTextFeature(
         private val seeThrough get() = !opaque && !discrete
 
         override val layer get() = when {
-            opaque -> EntityLayer.Opaque
+            opaque -> EntityLayer.OpaqueText
             discrete -> EntityLayer.Translucent
             else -> EntityLayer.SeeThrough
         }
@@ -192,7 +193,9 @@ open class BillboardTextFeature(
 
         override fun draw(mesh: Mesh) {
             val seeThrough = seeThrough
-            renderer.renderer.context.system.reset(
+            val context = renderer.renderer.context
+            if (opaque) context.renderer[SkyRenderer]?.prepareSolidText()
+            context.system.reset(
                 blending = true,
                 sourceRGB = BlendingFunctions.SOURCE_ALPHA,
                 destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,

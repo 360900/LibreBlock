@@ -148,6 +148,9 @@ object DisplayRenderLogic {
 
     fun argb(color: Int) = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
 
+    /** Text of alpha 255 on a background of alpha 0 draws with the solid features. */
+    fun solidText(alpha: Int, background: Int) = alpha == 0xFF && background ushr 24 == 0
+
     /** The low 8 bits of the interpolated opacity. */
     fun textAlpha(opacity: Int) = opacity and 0xFF
 }

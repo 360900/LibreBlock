@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -56,8 +57,10 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
     private val seeThrough get() = key?.let { it.flags and DisplayRenderLogic.SEE_THROUGH != 0 } == true
 
-    /** other/gaps-14 statements 8.3 and 11: see-through text joins every other see-through world text, farthest first; other text follows the name tags. */
-    override val layer get() = if (seeThrough) EntityLayer.SeeThrough else EntityLayer.Translucent
+    private val solid get() = key?.let { DisplayRenderLogic.solidText(it.alpha, it.background) } == true
+
+    /** other/gaps-14 statements 8.3 and 11: see-through text joins every other see-through world text, farthest first; other text follows the name tags, opaque text on a transparent background with the solid ones. */
+    override val layer get() = if (seeThrough) EntityLayer.SeeThrough else if (solid) EntityLayer.OpaqueText else EntityLayer.Translucent
     override val priority get() = if (seeThrough) EntityLayer.SeeThrough.KEY else BillboardTextFeature.PRIORITY + 1
     override val sort get() = if (seeThrough) EntityLayer.SeeThrough.KEY else super.sort
     override val distance2: Double
@@ -97,7 +100,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
 
         val mesh = BillboardTextMeshBuilder(context, 1.0f)
         mesh.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(key.text) + 1)
-        if (key.background != 0) {
+        if (key.background ushr 24 != 0) {
             val (start, end) = DisplayRenderLogic.backgroundCorners(width, height)
             mesh.addQuad(start, end, DisplayRenderLogic.argb(key.background), null)
         }
@@ -108,13 +111,16 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     override fun draw(mesh: Mesh) {
         if (transform == null) return
         val seeThrough = seeThrough
-        renderer.renderer.context.system.reset(
+        val context = renderer.renderer.context
+        if (layer === EntityLayer.OpaqueText) context.renderer[SkyRenderer]?.prepareSolidText()
+        context.system.reset(
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,
             destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
             sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
             destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
             depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
+            depthMask = !seeThrough,
             polygonOffset = !seeThrough,
             polygonOffsetFactor = POLYGON_OFFSET,
             polygonOffsetUnit = POLYGON_OFFSET,

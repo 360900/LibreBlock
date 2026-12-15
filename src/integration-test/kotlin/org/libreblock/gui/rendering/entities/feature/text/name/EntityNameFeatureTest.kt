@@ -515,7 +515,8 @@ class EntityNameFeatureTest {
 
     private fun EntityNameFeature.assertSeeThrough() {
         assertFalse(discrete)
-        assertSame(solid.layer, EntityLayer.Opaque)
+        // rendering/shaders-core 8.5: opaque world text draws after solid geometry and before the sky blit.
+        assertSame(solid.layer, EntityLayer.OpaqueText)
         assertSame(faded.layer, EntityLayer.SeeThrough)
     }
 

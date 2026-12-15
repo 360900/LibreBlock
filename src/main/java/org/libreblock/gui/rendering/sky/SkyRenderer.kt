@@ -73,6 +73,7 @@ class SkyRenderer(
     private val blitShader = FramebufferShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("framebuffer/world.fsh")))
     private var target: Framebuffer? = null
     private var blitSky = false
+    private var solidTextPrepared = false
     var matrix = Mat4f()
         private set
 
@@ -204,6 +205,7 @@ class SkyRenderer(
         val visible = !fog.skipSky && session.world.dimension.environment.skybox != SkyBox.NONE
         val improved = context.environment.profiles.rendering.fog.improved
         blitSky = improved && visible
+        solidTextPrepared = false
         system.polygonMode = PolygonModes.FILL
         if (improved) {
             val size = system.viewport // The bound world viewport includes the world resolution scale.
@@ -221,6 +223,15 @@ class SkyRenderer(
         if (!improved && visible) drawSky()
         system.reset()
         system.polygonMode = world.polygonMode
+    }
+
+    /** Blits the sky without depth once per frame, so solid text blends its glyph edges over the sky rather than the fog clear colour. */
+    internal fun prepareSolidText() {
+        if (!blitSky || solidTextPrepared) return
+        context.system.reset(depthMask = false)
+        blitShader.use()
+        blit()
+        solidTextPrepared = true
     }
 
     /** At reversed depth zero only untouched pixels pass, regardless of solid crumbling alpha (rendering/shaders-core 42). */

@@ -13,18 +13,23 @@
 
 package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
+import org.libreblock.data.entities.entities.display.TextDisplayEntity
+import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.markers.GameTestHighlights
@@ -36,6 +41,7 @@ import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.renderer.sign.SignTextRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.structure.StructureBoxRenderer
 import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
@@ -43,10 +49,15 @@ import org.libreblock.gui.rendering.chunk.transients.TransientBlockRenderer
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.renderer.display.TextDisplayRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
@@ -60,6 +71,7 @@ import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
 import org.libreblock.gui.rendering.system.base.DepthFunctions
@@ -87,6 +99,7 @@ import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
@@ -96,6 +109,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import kotlin.time.Duration
 
 @Test(groups = ["rendering"])
 class WorldRendererPipelineTest {
@@ -331,6 +345,235 @@ class WorldRendererPipelineTest {
         clouds.unload()
     }
 
+    /** rendering/shaders-core 8.5, 8, 33 and rendering/sky 39a: solid name tags and display glyphs share the late solid text layer and blend over the sky before writing depth. */
+    fun `name tag and opaque display glyphs share the solid text layer and get the sky underlay first`() {
+        val entities = EntityRendererTestUtil.create()
+        val context = entities.context
+        val session = entities.session
+        val scene = skyScene(context, session)
+        val (manager, dummy, draws) = scene
+
+        val zombie = entities.create(Zombie)
+        val name = zombie.name
+        name.text = TextComponent("A")
+        name.update(Duration.ZERO)
+        name.solid.prepare()
+        val text = entities.create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().text
+        text.set(TextComponent("A"), 200, 0, 0, 255)
+        text.transform = MMat4f()
+        text.update(Duration.ZERO)
+        text.prepare()
+
+        // rendering/shaders-core 8.5: opaque world text draws after solid geometry and before the sky blit; the name tag comes before the display in the same layer.
+        assertEquals(name.solid.layer, text.layer)
+        assertTrue(name.solid.priority < text.priority)
+        val blit = scene.sky.layers.elements.maxByOrNull { it.layer.priority }!!.layer
+        assertTrue(name.solid.layer.priority > 1400)
+        assertTrue(name.solid.layer.priority < blit.priority)
+
+        val layers = manager.register(renderer()).layers
+        layers.register(name.solid.layer, null, {
+            draws += "name tag"
+            name.solid.draw()
+            draws += "display"
+            text.draw()
+        })
+        layers.register(TranslucentLayer, null, { draws += "glass" })
+        dummy.onDraw = draw@{ buffer ->
+            if (buffer === scene.body.buffer) return@draw
+            if (buffer === scene.screen.buffer) {
+                assertEquals(dummy.framebuffer, context.framebuffer.world.framebuffer)
+                assertTrue(dummy[RenderingCapabilities.DEPTH_TEST])
+                assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+                assertFalse(dummy[RenderingCapabilities.POLYGON_OFFSET])
+                draws += if (dummy.depthMask) "blit" else "background"
+            } else {
+                assertTrue(dummy.depthMask)
+                assertTrue(dummy[RenderingCapabilities.BLENDING])
+                assertEquals(dummy.shader.shader, entities.features.text.shader)
+                draws += "glyph"
+            }
+        }
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        fun frame(oit: Boolean, fog: Boolean, hidden: Boolean) {
+            session.profiles.gui.hud.oit = oit
+            session.profiles.rendering.fog.improved = fog
+            context.camera.fog.state.skipSky = hidden
+            draws.clear()
+            pipeline.draw()
+            val solid = mutableListOf("name tag")
+            if (fog && !hidden) solid += "background"
+            solid += listOf("glyph", "display", "glyph")
+            if (fog && !hidden) solid += "blit"
+            val glass = if (oit) listOf("bounds", "glass", "cull", "transmittance", "glass", "accumulate", "glass", "composite") else listOf("glass")
+            assertEquals(draws, solid + glass)
+        }
+        for (oit in listOf(false, true)) for (fog in listOf(false, true)) for (hidden in listOf(false, true)) frame(oit, fog, hidden)
+        name.unload()
+        text.unload()
+        scene.sky.unload()
+    }
+
+    /** rendering/shaders-core 8.5, 33 and rendering/sky 39a: sign glyphs blend over the open sky before their depth write blocks the later sky blit. */
+    fun `sign text gets the sky underlay before glyphs write depth`() {
+        val context = EntityRendererTestUtil.createContext()
+        val session = context.requireSession()
+        val scene = skyScene(context, session)
+        val (manager, dummy, draws) = scene
+
+        session.player.init() // The chunk shader's terrain fog reads the eye position.
+        val state = IT.REGISTRIES.block["minecraft:oak_sign"]!!.states.default
+        val sign = SignBlockEntity(session, BlockPosition(0, 64, 30), state)
+        sign.front.text[0] = TextComponent("A")
+        sign.front.filtered[0] = TextComponent("A")
+        val system = BlockEntityRenderSystem.of(context).apply { load() }
+        val signRenderer = SignTextRenderer(sign, context)
+        val blockEntities = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 500
+        }
+        val layers = manager.register(renderer()).layers
+        layers.register(blockEntities, null, { signRenderer.draw() })
+        layers.register(TranslucentLayer, null, { draws += "glass" })
+        dummy.onDraw = draw@{ buffer ->
+            if (buffer === scene.body.buffer) return@draw
+            if (buffer === scene.screen.buffer) {
+                assertEquals(dummy.framebuffer, context.framebuffer.world.framebuffer)
+                assertTrue(dummy[RenderingCapabilities.DEPTH_TEST])
+                assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+                assertFalse(dummy[RenderingCapabilities.POLYGON_OFFSET])
+                draws += if (dummy.depthMask) "blit" else "background"
+            } else {
+                assertTrue(dummy.depthMask)
+                assertTrue(dummy[RenderingCapabilities.BLENDING])
+                assertEquals(dummy.shader.shader, system.text)
+                draws += "glyph"
+            }
+        }
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        fun frame(oit: Boolean, fog: Boolean, hidden: Boolean) {
+            session.profiles.gui.hud.oit = oit
+            session.profiles.rendering.fog.improved = fog
+            context.camera.fog.state.skipSky = hidden
+            draws.clear()
+            pipeline.draw()
+            val solid = mutableListOf<String>()
+            if (fog && !hidden) solid += "background"
+            solid += "glyph"
+            if (fog && !hidden) solid += "blit"
+            val glass = if (oit) listOf("bounds", "glass", "cull", "transmittance", "glass", "accumulate", "glass", "composite") else listOf("glass")
+            assertEquals(draws, solid + glass)
+        }
+        for (oit in listOf(false, true)) for (fog in listOf(false, true)) for (hidden in listOf(false, true)) frame(oit, fog, hidden)
+        signRenderer.unload()
+        BlockEntityRenderSystem.unload(context)
+        scene.sky.unload()
+    }
+
+    /** rendering/shaders-core 8.5, 33 and 42: an opaque block-entity model behind a partially covered opaque display glyph keeps its pixel in reversed depth. */
+    fun `opaque display glyph draws after a block entity model and blends over it`() {
+        val entities = EntityRendererTestUtil.create()
+        val context = entities.context
+        val session = entities.session
+        val scene = skyScene(context, session)
+        val (manager, dummy, draws) = scene
+        val text = entities.create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().text
+        text.set(TextComponent("A"), 200, 0, 0, 255)
+        text.transform = MMat4f()
+        text.update(Duration.ZERO)
+        text.prepare()
+
+        val model = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
+        var depth = 0.0f
+        var color = floatArrayOf(0.0f, 0.0f, 0.0f, 0.0f)
+        var modelDrawn = false
+        var glyphDrawn = false
+        fun passes(fragment: Float) = fragment >= depth
+        val blockEntities = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 500
+        }
+        val outline = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 1400
+        }
+        val solidCrumbling = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 1350
+        }
+        val layers = manager.register(renderer()).layers
+        layers.register(blockEntities, null, { model.draw() })
+        layers.register(solidCrumbling, null, { draws += "solid crumbling" })
+        layers.register(outline, null, { draws += "outline" })
+        layers.register(text.layer, null, { text.draw() })
+        dummy.onDraw = { buffer ->
+            when (buffer) {
+                scene.body.buffer -> Unit
+                scene.screen.buffer -> {
+                    assertTrue(dummy[RenderingCapabilities.DEPTH_TEST])
+                    assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+                    assertFalse(dummy[RenderingCapabilities.POLYGON_OFFSET])
+                    val name = if (dummy.depthMask) "blit" else "background"
+                    val fragment = 0.0f
+                    if (passes(fragment)) {
+                        color = floatArrayOf(0.5f, 0.7f, 1.0f, 1.0f)
+                        if (dummy.depthMask) depth = fragment
+                    }
+                    draws += name
+                }
+                model.buffer -> {
+                    assertFalse(dummy[RenderingCapabilities.BLENDING])
+                    assertTrue(dummy.depthMask)
+                    assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+                    val fragment = 0.4f
+                    if (passes(fragment)) {
+                        modelDrawn = true
+                        color = floatArrayOf(0.0f, 0.0f, 1.0f, 1.0f)
+                        if (dummy.depthMask) depth = fragment
+                    }
+                    draws += "model"
+                }
+                else -> {
+                    assertEquals(dummy.shader.shader, entities.features.text.shader)
+                    assertTrue(dummy[RenderingCapabilities.BLENDING])
+                    assertTrue(dummy.depthMask)
+                    assertEquals(dummy.depth, DepthFunctions.GREATER_OR_EQUAL)
+                    val fragment = 0.8f
+                    if (passes(fragment)) {
+                        glyphDrawn = true
+                        color = floatArrayOf(0.5f + color[0] * 0.5f, color[1] * 0.5f, color[2] * 0.5f, 0.5f + color[3] * 0.5f)
+                        if (dummy.depthMask) depth = fragment
+                    }
+                    draws += "glyph"
+                }
+            }
+        }
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        for (fog in listOf(false, true)) {
+            session.profiles.gui.hud.oit = false
+            session.profiles.rendering.fog.improved = fog
+            context.camera.fog.state.skipSky = false
+            depth = 0.0f
+            color = floatArrayOf(0.0f, 0.0f, 0.0f, 0.0f)
+            modelDrawn = false
+            glyphDrawn = false
+            draws.clear()
+            pipeline.draw()
+            assertTrue(modelDrawn, "the block entity model behind the glyph must not be depth-rejected: $draws")
+            assertTrue(glyphDrawn)
+            assertEquals(color, floatArrayOf(0.5f, 0.0f, 0.5f, 1.0f))
+            assertTrue(draws.indexOf("model") < draws.indexOf("outline"))
+            assertTrue(draws.indexOf("solid crumbling") < draws.indexOf("glyph"))
+            assertTrue(draws.indexOf("outline") < draws.indexOf("glyph"))
+            if (fog) assertTrue(draws.indexOf("glyph") < draws.indexOf("blit"))
+        }
+        text.unload()
+        scene.sky.unload()
+    }
+
     /** rendering/block-breaking-outline 26 and rendering/shaders-core 8, 9: alpha 0.375 error boxes use the translucent gizmo phase in classic and the unified OIT pass. */
     fun `structure error marker boxes draw in the translucent gizmo phase in both modes`() {
         val context = EntityRendererTestUtil.createContext()
@@ -546,7 +789,45 @@ class WorldRendererPipelineTest {
         return scene
     }
 
+    private data class SkyScene(val manager: RendererManager, val dummy: DummyRenderSystem, val draws: MutableList<String>, val sky: SkyRenderer, val body: Mesh, val screen: Mesh)
+
     private data class GizmoDraw(val colors: List<Int>, val stage: Int, val depthMask: Boolean, val blending: Boolean, val polygonOffset: Boolean, val faceCulling: Boolean, val depth: DepthFunctions)
+
+    /** A world with a stubbed sky, a boxes font and recording transparency targets; every draw label goes to [SkyScene.draws]. */
+    private fun skyScene(context: RenderContext, session: PlaySession): SkyScene {
+        session::profiles.forceSet(createProfiles())
+        context.environment = RenderEnvironment.from(session)
+        context::thread.forceSet(Thread.currentThread())
+        framebuffers(context)
+        context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
+        val dummy = context.system as DummyRenderSystem
+        val draws = mutableListOf<String>()
+        val targets = RecordingTargets(draws)
+        context::system.forceSet(object : RenderSystem by dummy {
+            override fun createTransparencyTargets() = targets
+        })
+        val manager = RendererManager(context)
+        context::renderer.forceSet(manager)
+        val sky = manager.register(SkyRenderer)!!
+        val body = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
+        for (name in listOf("dome", "fan", "sunMesh", "stars")) SkyRenderer::class.java.getFieldOrNull(name)!!.set(sky, body)
+        SkyRenderer::class.java.getFieldOrNull("moonMeshes")!!.set(sky, List(8) { body })
+        val screen = Mesh(DummyVertexBuffer(dummy, PositionOnlyMeshStruct)).apply { load() }
+        SkyRenderer::class.java.getFieldOrNull("screen")!!.set(sky, screen)
+        sky.registerLayers()
+        loadFont(context)
+        return SkyScene(manager, dummy, draws, sky, body, screen)
+    }
+
+    private fun loadFont(context: RenderContext) {
+        val bytes = javaClass.getResourceAsStream("/font/boxes.ttf")!!.use { it.readBytes() }
+        val definition = TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", "shift" to listOf(0.5, 0.25)))
+        val font = TrueTypeFontType.load(bytes, definition, GlyphAtlas(null, 64), MissingGlyph.create(null))
+        context.font = FontManager(font)
+        val glyph = font['A'.code] as TextureGlyph
+        glyph.texture.load(context)
+        glyph.texture.renderData = DummyTextureRenderData
+    }
 
     private class RecordingTargets(private val draws: MutableList<String>) : TransparencyTargets {
         override var stage = 0

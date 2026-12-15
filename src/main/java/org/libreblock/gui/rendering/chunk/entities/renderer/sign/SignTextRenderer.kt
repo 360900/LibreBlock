@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -76,6 +77,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
             line(Pair(index, false), keys[index]) { build(properties, side, line, number, side === back, outline, false) }?.let { texts += it }
         }
         if (texts.isEmpty()) return
+        context.renderer[SkyRenderer]?.prepareSolidText()
         system.text.use()
         if (outlines.isNotEmpty()) {
             context.system.reset(blending = true, faceCulling = false, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
