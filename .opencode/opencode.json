@@ -1,9 +1,9 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "openai/gpt-6.3-astra#max",
+  "model": "opencode-go/deepseek-v4.1-flash",
   "agents": {
-    "general": { "model": "openai/gpt-6.3-astra#max" },
-    "explore": { "model": "openai/gpt-6.3-astra#max" }
+    "general": { "model": "opencode-go/deepseek-v4.1-flash" },
+    "explore": { "model": "opencode-go/deepseek-v4.1-flash" }
   },
   "permissions": [
     { "action": "external_directory", "resource": "*libreblock-dirtyroom*", "effect": "deny" },
@@ -11,11 +11,5 @@
     { "action": "edit", "resource": "*libreblock-dirtyroom*", "effect": "deny" },
     { "action": "shell", "resource": "*libreblock-dirtyroom*", "effect": "deny" }
   ],
-  "providers": {
-    "openai": {
-      "models": {
-        "gpt-6.3-astra": { "settings": { "reasoningEffort": "max" } }
-      }
-    }
-  }
+  "providers": {}
 }
