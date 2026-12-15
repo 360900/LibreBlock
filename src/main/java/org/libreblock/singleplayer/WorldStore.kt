@@ -78,17 +78,12 @@ class WorldStore(
     }
 
     /** Delete the save under the server's session lock, then its enclosing server directory under our lock (spec ui/world-list statement 31). */
-    fun delete(world: SingleplayerWorld, sleep: (Long) -> Unit = Thread::sleep): Boolean = delete(world, { Files.deleteIfExists(it) }, sleep)
-
-    fun delete(world: SingleplayerWorld, remove: (Path) -> Unit, sleep: (Long) -> Unit = Thread::sleep): Boolean {
+    fun delete(world: SingleplayerWorld, remove: (Path) -> Unit = { Files.deleteIfExists(it) }, sleep: (Long) -> Unit = Thread::sleep): Boolean {
         val directory = directory(world)
         val deleted = try {
-            if (Files.isSymbolicLink(directory)) {
-                WorldFiles.deleteLink(directory, sleep, remove)
-            } else {
-                val lock = WorldLock.acquireForDelete(directory)
-                WorldFiles.delete(directory, WorldLock.FILE, lock::close, sleep, remove)
-            }
+            // A linked folder is only unlinked: never lock through it.
+            val lock = if (Files.isSymbolicLink(directory)) null else WorldLock.acquireForDelete(directory)
+            WorldFiles.delete(directory, WorldLock.FILE, { lock?.close() }, sleep, remove)
         } catch (_: IOException) {
             return false
         }

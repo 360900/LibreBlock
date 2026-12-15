@@ -197,178 +197,66 @@ object WorldFiles {
         return rejected
     }
 
-    /** One retry budget for the whole delete: at most five failures total and four 500 ms waits; the fifth failure is terminal (spec ui/world-list 31). */
-    private class DeleteRetries(private val sleep: (Long) -> Unit) {
-        private var failures = 0
-
-        fun failed(): Boolean {
-            failures++
-            if (failures >= DELETE_PASSES) return false
-            sleep(DELETE_WAIT_MS)
-            return true
-        }
-    }
-
-    private inline fun deletePasses(retries: DeleteRetries, attempt: (Int) -> Boolean): Boolean {
-        var pass = 0
-        while (true) {
-            pass++
+    /**
+     * Statement 31: takes over [release]; deletes [directory] depth first, keeping its [lockFile] until released. Five failures in total,
+     * 500 ms apart. Fails rather than touch a folder or marker that is no longer the one locked, or a marker someone holds.
+     */
+    fun delete(directory: Path, lockFile: String, release: () -> Unit, sleep: (Long) -> Unit = Thread::sleep, remove: (Path) -> Unit = { Files.deleteIfExists(it) }): Boolean {
+        var failures = 0
+        fun level(directory: Path, lockFile: String, release: () -> Unit): Boolean {
+            var held = true
             try {
-                return attempt(pass)
-            } catch (_: WorldLockedException) {
-                return false
-            } catch (_: IOException) {
-                if (!retries.failed()) return false
-            }
-        }
-    }
-
-    /** A linked server directory has no lock of its own. Never resolve a child through it. */
-    internal fun deleteLink(link: Path, sleep: (Long) -> Unit, remove: (Path) -> Unit = { Files.deleteIfExists(it) }): Boolean =
-        deleteLink(link, DeleteRetries(sleep), remove)
-
-    private fun deleteLink(link: Path, retries: DeleteRetries, remove: (Path) -> Unit): Boolean = deletePasses(retries) {
-        if (!Files.isSymbolicLink(link)) return@deletePasses Files.notExists(link, LinkOption.NOFOLLOW_LINKS)
-        remove(link)
-        true
-    }
-
-    /** Statement 31: takes over [release] for the caller's lock, including on failure. Up to 5 depth-first passes 500 ms apart. */
-    fun delete(directory: Path, lockFile: String, release: () -> Unit, sleep: (Long) -> Unit = Thread::sleep, remove: (Path) -> Unit = { Files.deleteIfExists(it) }): Boolean =
-        delete(directory, lockFile, release, sleep, remove, DeleteRetries(sleep))
-
-    private fun delete(directory: Path, lockFile: String, release: () -> Unit, sleep: (Long) -> Unit, remove: (Path) -> Unit, retries: DeleteRetries): Boolean {
-        var unlock: (() -> Unit)? = release
-        fun releaseLock() {
-            val close = unlock ?: return
-            unlock = null
-            close()
-        }
-
-        try {
-            val root = attributesNoFollow(directory) ?: return true
-            if (!root.isDirectory) return false
-            val marker = directory.resolve(lockFile)
-            var locked = attributesNoFollow(marker)
-            // Handle the original save once. A directory found here by any enclosing pass is a different save.
-            val save = if (lockFile == WorldLock.FILE) directory.resolve(ServerConfig.WORLD) else null
-            if (save != null && Files.isDirectory(save, LinkOption.NOFOLLOW_LINKS)) {
-                val session = WorldLock.acquireSession(save)
-                if (!delete(save, SESSION_LOCK, session::close, sleep, remove, retries)) return false
-            }
-
-            // Contents are only retried while the lock is still ours.
-            var finished = false
-            val deleted = deletePasses(retries) { pass ->
-                // An open lock on a renamed file no longer protects the tree at this path.
-                val current = attributesNoFollow(directory) ?: return@deletePasses true
-                if (!current.isDirectory || current.fileKey() != root.fileKey()) return@deletePasses false
-                // Renew only for a filesystem without a lock identity across a wait; content failures keep the held lock.
-                val previous = locked
-                if (unlock == null || (pass > 1 && previous != null && previous.fileKey() == null)) {
-                    releaseLock()
-                    val lock = when (lockFile) {
-                        SESSION_LOCK -> WorldLock.acquireSession(directory)
-                        WorldLock.FILE -> WorldLock.acquireForDelete(directory)
-                        else -> return@deletePasses false
-                    }
-                    unlock = lock::close
-                    locked = attributesNoFollow(marker) ?: return@deletePasses false
-                } else if (attributesNoFollow(marker)?.fileKey() != previous?.fileKey()) return@deletePasses false
-
-                if (!deleteContents(directory, marker, save, remove)) return@deletePasses false
-                finished = true
-                true
-            }
-            if (!deleted) return false
-            if (!finished) return true
-
-            val current = attributesNoFollow(directory) ?: return true
-            if (!current.isDirectory || current.fileKey() != root.fileKey()) return false
-            val expectedMarker = attributesNoFollow(marker)
-            if ((locked == null) != (expectedMarker == null) || (locked != null && expectedMarker?.fileKey() != locked.fileKey())) return false
-
-            // The reviewed release order is kept: the caller's lock is gone before the marker and directory are unlinked.
-            releaseLock()
-            if (expectedMarker != null && !removeMarker(directory, root.fileKey(), marker, expectedMarker.fileKey(), retries, remove)) return false
-            return removeDirectory(directory, root.fileKey(), retries, remove)
-        } catch (_: IOException) {
-            return false
-        } finally {
-            releaseLock()
-        }
-    }
-
-    /** Runs after release: only unlinks the same, unheld marker while the folder still holds nothing else. */
-    private fun removeMarker(directory: Path, directoryKey: Any?, marker: Path, markerKey: Any?, retries: DeleteRetries, remove: (Path) -> Unit): Boolean {
-        while (true) {
-            try {
-                val currentDirectory = attributesNoFollow(directory) ?: return true
-                if (!currentDirectory.isDirectory || currentDirectory.fileKey() != directoryKey) return false
-                val currentMarker = attributesNoFollow(marker) ?: return true
-                if (!currentMarker.isRegularFile || (markerKey != null && currentMarker.fileKey() != markerKey)) return false
-                if (!containsOnly(directory, marker)) return false
-                val channel = try {
-                    FileChannel.open(marker, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)
-                } catch (_: NoSuchFileException) {
-                    return true
-                }
-                channel.use {
-                    val lock = try {
-                        channel.tryLock()
-                    } catch (_: OverlappingFileLockException) {
-                        null
-                    }
-                    if (lock == null) return false
-                    try {
-                        val latest = attributesNoFollow(marker) ?: return true
-                        if (!latest.isRegularFile || (markerKey != null && latest.fileKey() != markerKey) || latest.fileKey() != currentMarker.fileKey()) return false
-                        if (!containsOnly(directory, marker)) return false
-                        remove(marker)
-                        return true
-                    } finally {
-                        try {
-                            lock.release()
-                        } catch (_: IOException) {
+                val link = Files.isSymbolicLink(directory)
+                if (!link && !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)
+                val root = id(directory)
+                val marker = directory.resolve(lockFile)
+                val lock = id(marker)
+                // Only the save present now; one appearing later belongs to someone else.
+                val save = directory.resolve(ServerConfig.WORLD).takeIf { !link && lockFile == WorldLock.FILE }
+                if (save != null && Files.isDirectory(save, LinkOption.NOFOLLOW_LINKS) && !level(save, SESSION_LOCK, WorldLock.acquireSession(save)::close)) return false
+                while (true) try {
+                    if (id(directory) != root) return id(directory) == null
+                    if (!link) {
+                        if (held) {
+                            if (id(marker) != lock || !deleteContents(directory, marker, save, remove)) return false
+                            held = false
+                            release()
                         }
+                        if (!only(directory, marker) || !removeMarker(marker, lock, remove)) return false
                     }
+                    remove(directory)
+                    return true
+                } catch (_: IOException) {
+                    if (++failures >= DELETE_PASSES) return false
+                    sleep(DELETE_WAIT_MS)
                 }
             } catch (_: IOException) {
-                if (!retries.failed()) return false
+                return false
+            } finally {
+                if (held) release()
             }
         }
+        return level(directory, lockFile, release)
     }
 
-    /** Runs after release: retries the final folder unlink only while it is still the same empty folder. */
-    private fun removeDirectory(directory: Path, directoryKey: Any?, retries: DeleteRetries, remove: (Path) -> Unit): Boolean {
-        while (true) {
-            try {
-                val current = attributesNoFollow(directory) ?: return true
-                if (!current.isDirectory || current.fileKey() != directoryKey) return false
-                if (!isEmptyDirectory(directory)) return false
-                val latest = attributesNoFollow(directory) ?: return true
-                if (!latest.isDirectory || latest.fileKey() != directoryKey) return false
-                remove(directory)
-                return true
-            } catch (_: IOException) {
-                if (!retries.failed()) return false
-            }
+    /** Unlinks a released [marker] only while it is still [lock] and nobody holds it. */
+    private fun removeMarker(marker: Path, lock: Any?, remove: (Path) -> Unit): Boolean {
+        if ((id(marker) ?: return true) != lock) return false
+        FileChannel.open(marker, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { channel ->
+            val held = try {
+                channel.tryLock()
+            } catch (_: OverlappingFileLockException) {
+                null
+            } ?: return false
+            held.use { remove(marker) }
         }
+        return true
     }
 
-    private fun containsOnly(directory: Path, marker: Path): Boolean = Files.newDirectoryStream(directory).use { entries ->
-        var found = false
-        for (entry in entries) {
-            if (entry.fileName != marker.fileName || found) return false
-            found = true
-        }
-        found
-    }
+    private fun only(directory: Path, marker: Path) = Files.newDirectoryStream(directory).use { entries -> entries.all { it == marker } }
 
-    private fun isEmptyDirectory(directory: Path): Boolean = Files.newDirectoryStream(directory).use { entries -> !entries.iterator().hasNext() }
-
-    private fun attributesNoFollow(path: Path) = try {
-        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    private fun id(path: Path): Any? = try {
+        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).let { listOf(it.isSymbolicLink, it.isDirectory, it.fileKey()) }
     } catch (_: NoSuchFileException) {
         null
     }
@@ -377,10 +265,7 @@ object WorldFiles {
         Files.newDirectoryStream(folder).use { entries ->
             for (entry in entries) {
                 if (entry == marker) continue
-                val attributes = attributesNoFollow(entry) ?: continue
-                if (attributes.isDirectory) {
-                    if (entry == save || !deleteContents(entry, marker, save, remove)) return false
-                }
+                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS) && (entry == save || !deleteContents(entry, marker, save, remove))) return false
                 remove(entry)
             }
         }
