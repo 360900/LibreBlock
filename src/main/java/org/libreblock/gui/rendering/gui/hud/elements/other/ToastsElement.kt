@@ -168,7 +168,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     private fun enqueue(toast: Toast) {
         val kind = toast.kind
         if (kind != null) {
-            val existing = (visible.map { it.toast } + queue).filterIsInstance<SystemToast>().find { it.kind == kind }
+            val existing = (visible.map { it.toast } + queue).filterIsInstance<SystemToast>().find { it.kind == kind && !it.dismissed }
             if (existing != null && toast is SystemToast) {
                 existing.replace(toast.title, toast.message)
                 visible.find { it.toast === existing }?.animation?.let { it.visibleSince = System.currentTimeMillis() }

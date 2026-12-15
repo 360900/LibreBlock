@@ -182,28 +182,81 @@ class ServerPackDownloader(
 ) : ServerPackDownloads {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "ServerPackDownloader").apply { isDaemon = true } }
 
-    override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
-        worker.execute { callback(downloadBatch(requests)) }
+    @Volatile
+    private var generation = 0L
+
+    /** Fences queued and running downloads of a left or replaced connection. */
+    fun cancel() {
+        generation++
     }
 
-    fun downloadBatch(requests: List<DownloadRequest>): BatchResult {
-        val progress = progress()
+    private class Cancelled : Exception(null, null, false, false)
+
+    private class FencedProgress(private val delegate: DownloadProgress, private val token: Long, private val current: () -> Long) : DownloadProgress {
+        private fun check() {
+            if (current() != token) throw Cancelled()
+        }
+
+        override fun title(key: String, vararg args: Any) {
+            check()
+            delegate.title(key, *args)
+        }
+
+        override fun message(key: String?, vararg args: Any) {
+            check()
+            delegate.message(key, *args)
+        }
+
+        override fun size(bytes: Long) {
+            check()
+            delegate.size(bytes)
+        }
+
+        override fun hide() {
+            check()
+            delegate.hide()
+        }
+    }
+
+    override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+        val token = generation
+        // Capture the progress of this binding where the batch is requested, not on the worker later.
+        val batchProgress = progress()
+        worker.execute {
+            if (token != generation) return@execute
+            val result = downloadBatch(requests, batchProgress, token)
+            if (token == generation) callback(result)
+        }
+    }
+
+    fun downloadBatch(requests: List<DownloadRequest>): BatchResult = downloadBatch(requests, progress(), generation)
+
+    private fun downloadBatch(requests: List<DownloadRequest>, rawProgress: DownloadProgress, token: Long): BatchResult {
+        val progress = FencedProgress(rawProgress, token) { generation }
         val files = HashMap<UUID, Path>()
         val failed = HashSet<UUID>()
-        for ((index, request) in requests.withIndex()) {
-            progress.title("download.pack.title", index + 1, requests.size)
-            progress.message(null)
-            try {
-                files[request.id] = download(request, progress)
-            } catch (error: Exception) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to download server pack ${request.id} from ${request.url}: $error" }
-                failed += request.id
-                log(request, null, "download_failed")
+        try {
+            for ((index, request) in requests.withIndex()) {
+                if (token != generation) return BatchResult(emptyMap(), emptySet())
+                progress.title("download.pack.title", index + 1, requests.size)
+                progress.message(null)
+                try {
+                    files[request.id] = download(request, progress)
+                } catch (error: Cancelled) {
+                    throw error
+                } catch (error: Exception) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Failed to download server pack ${request.id} from ${request.url}: $error" }
+                    failed += request.id
+                    log(request, null, "download_failed")
+                }
             }
-        }
-        if (failed.isEmpty()) progress.hide() else {
-            progress.title("download.pack.failed", failed.size, requests.size)
-            progress.message(null)
+            if (token != generation) return BatchResult(emptyMap(), emptySet())
+            if (failed.isEmpty()) progress.hide() else {
+                progress.title("download.pack.failed", failed.size, requests.size)
+                progress.message(null)
+            }
+        } catch (_: Cancelled) {
+            return BatchResult(emptyMap(), emptySet())
         }
         return BatchResult(files, failed)
     }

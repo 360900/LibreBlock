@@ -16,6 +16,7 @@ package org.libreblock.assets.pack.server
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.TestPacks
 import org.libreblock.assets.pack.server.PackResponse.ACCEPTED
@@ -230,6 +231,105 @@ class ServerPackManagerTest {
         replies()
         assertEquals(emptyList<Any>(), source.packs)
         assertEquals(PromptState.PENDING, manager.promptState)
+    }
+
+
+    @Test
+    fun `an old download batch cannot affect a replacement connection`() {
+        val callbacks = mutableListOf<(BatchResult) -> Unit>()
+        val queued = ArrayDeque<() -> Unit>()
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+                callbacks += callback
+            }
+        }
+        val ref = arrayOfNulls<ServerPackManager>(1)
+        val mgr = ServerPackManager(stored, ServerPackReloads(source) { queued += { ref[0]!!.reloadSucceeded() } }) { queued += it }
+        ref[0] = mgr
+        val h = ServerPackHandler(mgr, ui)
+        val repliesA = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesA += id to response }, ServerPackStatus.ENABLED)
+        h.push(a, "https://example.invalid/a.zip", "", false, null)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(1, callbacks.size)
+
+        val repliesB = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
+        h.push(c, "https://example.invalid/c.zip", "", false, null)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(2, callbacks.size)
+        callbacks[1](BatchResult(mapOf(c to TestPacks.zip(root / "c.zip", mapOf("pack.mcmeta" to TestPacks.META))), emptySet()))
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(ActivationState.ACTIVE, mgr.entries.single { it.id == c }.activation)
+        val before = repliesB.toList()
+
+        callbacks[0](BatchResult(emptyMap(), setOf(a)))
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(before, repliesB)
+        assertEquals(ActivationState.ACTIVE, mgr.entries.single { it.id == c }.activation)
+    }
+
+    @Test
+    fun `a play transfer keeps active packs but fences old batches from new replies`() {
+        val callbacks = mutableListOf<(BatchResult) -> Unit>()
+        val queued = ArrayDeque<() -> Unit>()
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+                callbacks += callback
+            }
+        }
+        val ref = arrayOfNulls<ServerPackManager>(1)
+        val mgr = ServerPackManager(stored, ServerPackReloads(source) { queued += { ref[0]!!.reloadSucceeded() } }) { queued += it }
+        ref[0] = mgr
+        val h = ServerPackHandler(mgr, ui)
+        val repliesA = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesA += id to response }, ServerPackStatus.ENABLED)
+        mgr.pushLocal(b, TestPacks.zip(root / "b.zip", mapOf("pack.mcmeta" to TestPacks.META)))
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(ActivationState.ACTIVE, mgr.entries.single { it.id == b }.activation)
+
+        h.push(a, "https://example.invalid/a.zip", "", false, null)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(1, callbacks.size)
+        h.leave(keep = true)
+        val repliesB = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+
+        callbacks[0](BatchResult(emptyMap(), setOf(a)))
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesB)
+        assertEquals(listOf(b), mgr.entries.map { it.id })
+        assertEquals(ActivationState.ACTIVE, mgr.entries.single().activation)
+    }
+
+    @Test
+    fun `a queued old update cannot start an unstarted pack for a replacement connection`() {
+        val downloadsStarted = mutableListOf<List<UUID>>()
+        val callbacks = mutableListOf<(BatchResult) -> Unit>()
+        val queued = ArrayDeque<() -> Unit>()
+        val stored = object : ServerPackDownloads {
+            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+                downloadsStarted += requests.map { it.id }
+                callbacks += callback
+            }
+        }
+        val ref = arrayOfNulls<ServerPackManager>(1)
+        val mgr = ServerPackManager(stored, ServerPackReloads(source) { queued += { ref[0]!!.reloadSucceeded() } }) { queued += it }
+        ref[0] = mgr
+        val h = ServerPackHandler(mgr, ui)
+        val repliesA = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesA += id to response }, ServerPackStatus.ENABLED)
+        h.push(a, "https://example.invalid/a.zip", "", false, null)
+        assertTrue(queued.isNotEmpty())
+        h.leave(keep = true)
+        val repliesB = mutableListOf<Pair<UUID, PackResponse>>()
+        h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
+        while (queued.isNotEmpty()) queued.removeFirst()()
+        assertEquals(emptyList<List<UUID>>(), downloadsStarted)
+        assertEquals(emptyList<UUID>(), mgr.entries.map { it.id })
+        assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesB)
+        assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesA.drop(1))
     }
 
     @Test

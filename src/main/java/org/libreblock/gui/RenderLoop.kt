@@ -146,6 +146,9 @@ class RenderLoop(
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
         context.profiler("glint") { context.glint.draw() }
 
+        // The queue runs after the draw and can complete an attachment or start another join.
+        val join = context.joinTimings
+        val ready = join?.ready == true
         val drawStart = System.nanoTime()
         ClientCrashes.phase = ClientCrashes.RENDER
         context.profiler("draw") { render() }
@@ -187,7 +190,7 @@ class RenderLoop(
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
         context.session?.debugSamples?.frameEnd(System.nanoTime())
-        context.joinTimings?.let { if (it.frame(System.nanoTime(), it.ready)) context.joinTimings = null }
+        if (join != null && context.joinTimings === join && join.frame(System.nanoTime(), ready)) context.clearJoin(join)
 
 
 

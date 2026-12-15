@@ -196,17 +196,35 @@ class Rendering(
     /**
      * Attaches [session]. The render thread only runs the steps that need the GL context, in short steps between its frames, so the loading screen keeps drawing; the calling thread and the workers prepare everything else.
      * The session is drawn (it becomes [RenderContext.session]) once all is prepared; once [cancelled] (checked before each step), the preparation is undone and it is not attached.
+     * [onAttached] commits on the render thread. If ownership was lost during the last step, undo it before another frame.
      */
-    fun attachSession(session: PlaySession, cancelled: () -> Boolean = { false }) {
-        context.joinTimings?.mark("attach requested")
+    fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, cancelled: () -> Boolean = { false }) {
+        timings?.mark("attach requested")
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
         if (!session.claimAssets()) return
+
+        fun rollback(error: Throwable) {
+            val cleanup = Cleanup(error.takeUnless { it is Cancelled })
+            cleanup.step {
+                val undone = registered && runOnRenderThread {
+                    if (context.preparing === session || context.session === session) undoAttach(session, baseShaders)
+                }
+                // The loop can stop while preparation is in progress; release the context and the session without GL work.
+                if (!undone) {
+                    if (registered && (context.preparing === session || context.session === session)) abandonAttach(session)
+                    else session.onDetached()
+                }
+            }
+            cleanup.finish()
+        }
+
+        val step = { action: () -> Unit -> gl { if (cancelled()) throw Cancelled(); action() } }
         try {
-            val fonts = context.joinStep("font key") { context.fontKey(session.assets) }
+            val fonts = context.joinStep(timings, "font key") { context.fontKey(session.assets) }
             gl {
-                context.joinTimings?.mark("attach started")
-                context.joinStep("attach start") {
+                timings?.mark("attach started")
+                context.joinStep(timings, "attach start") {
                     check(context.session == null && context.preparing == null) { "A session is already attached" }
                     playListeners = context.events.toSet()
                     playBindings = context.input.bindings.names()
@@ -223,26 +241,52 @@ class Rendering(
                     context.models.updateEnvironment()
                 }
             }
-            val step = { action: () -> Unit -> gl { if (cancelled()) throw Cancelled(); action() } }
-            context.preparePlay(fonts, step)
-            step {
+            context.preparePlay(fonts, timings, step)
+        } catch (error: Throwable) {
+            return rollback(error)
+        }
+
+        // commitPlay publishes context.session. Undo a failure here, before a queued task or draw can see it.
+        // The gl call itself is caught too: the loop can stop before it accepts the commit task.
+        var failed = false
+        try {
+            gl {
                 try {
-                    context.joinStep("commit") { context.commitPlay() }
-                } finally {
-                    // Record every shader the commit loaded, also when it throws after publishing the session.
-                    playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+                    if (cancelled()) throw Cancelled()
+                    try {
+                        context.joinStep(timings, "commit") { context.commitPlay() }
+                    } finally {
+                        // Record every shader the commit loaded, also when it throws after publishing the session.
+                        playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+                    }
+                    context.joinStep(timings, "block entities") { ignoreAll { BlockEntityRenderSystem.of(context).load() } }
+                    context.system.shader.remember(context.system.shader.toSet() - baseShaders)
+                    if (!onAttached()) throw Cancelled()
+                    timings?.mark("attached")
+                } catch (error: Throwable) {
+                    failed = true
+                    rollback(error)
                 }
-                context.joinStep("block entities") { ignoreAll { BlockEntityRenderSystem.of(context).load() } }
-                context.system.shader.remember(context.system.shader.toSet() - baseShaders)
-                context.joinTimings?.mark("attached")
             }
         } catch (error: Throwable) {
-            val cleanup = Cleanup(error.takeUnless { it is Cancelled })
-            cleanup.step {
-                if (!registered || !runOnRenderThread { undoAttach(session, baseShaders) }) session.onDetached()
-            }
-            cleanup.finish()
+            if (failed) throw error
+            rollback(error)
         }
+    }
+
+    /** Best-effort teardown after the render loop stopped: no render task can run, but the prepared session must not stay attached. */
+    private fun abandonAttach(session: PlaySession) {
+        val cleanup = Cleanup()
+        cleanup.step { session.events.removeParent(context.events) }
+        cleanup.step { audioPlayer?.detach(session) }
+        cleanup.step { removePlayListeners() }
+        if (context.preparing === session) context.preparing = null
+        if (context.session === session) context.session = null
+        playShaders = emptySet()
+        context.environment = environment
+        cleanup.step { context.models.updateEnvironment() }
+        cleanup.step { session.onDetached() }
+        cleanup.finish()
     }
 
     /** Undoes what the preparation did before it stopped, whatever step that was; every step runs, the first error is thrown with the later ones suppressed. */
@@ -270,11 +314,12 @@ class Rendering(
 
     private fun gl(action: () -> Unit) = check(runOnRenderThread(action)) { "The render loop is not running" }
 
-    fun detachSession() {
+    fun detachSession(expected: PlaySession? = null) {
         val assets = environment.assets
         val fonts = if (context.session != null) context.fontKey(assets) else null
         runOnRenderThread {
             val session = context.session ?: return@runOnRenderThread
+            if (expected != null && session !== expected) return@runOnRenderThread
             val cleanup = Cleanup()
             cleanup.step { session.events.removeParent(context.events) }
             cleanup.step { context.unloadPlay() }

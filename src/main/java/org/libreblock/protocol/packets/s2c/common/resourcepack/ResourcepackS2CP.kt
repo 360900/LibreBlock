@@ -36,10 +36,7 @@ class ResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (session.events.fire(event)) {
             return
         }
-        PackService.run {
-            PackService.bind(session)
-            PackService.handler.push(uuid, url, hash, forced, promptText)
-        }
+        PackService.push(session, uuid, url, hash, forced, promptText)
     }
 
     override fun log(reducedLog: Boolean) {

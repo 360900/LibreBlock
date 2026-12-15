@@ -63,6 +63,7 @@ import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import java.util.concurrent.atomic.AtomicReference
 
 class RenderContext(
     val rendering: Rendering,
@@ -207,10 +208,17 @@ class RenderContext(
     val reducedDebugInfo: Boolean get() = session?.let { it.player.reducedDebugInfo || environment.profiles.gui.hud.reducedDebugInfo } ?: false
     var bootProgress: AbstractLatch? = null
 
-    @Volatile
-    var joinTimings: JoinTimings? = null
+    private val join = AtomicReference<JoinTimings?>()
+    var joinTimings: JoinTimings?
+        get() = join.get()
+        set(value) = join.set(value)
 
-    fun <T> joinStep(name: String, action: () -> T): T = joinTimings.let { if (it == null) action() else it.step(name, Thread.currentThread() === thread, action) }
+    /** A new connection can replace the record even while [JoinTimings.frame] logs the old one. */
+    internal fun clearJoin(timings: JoinTimings) {
+        join.compareAndSet(timings, null)
+    }
+
+    fun <T> joinStep(timings: JoinTimings?, name: String, action: () -> T): T = if (timings == null) action() else timings.step(name, Thread.currentThread() === thread, action)
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

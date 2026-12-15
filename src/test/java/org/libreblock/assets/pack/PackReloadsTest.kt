@@ -108,6 +108,82 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `an inactive hook fence stops failure handling`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("file/a.zip"))
+        val events = mutableListOf<String>()
+        var active = true
+        PackReloads(repository, object : ReloadHooks {
+            override fun active() = active
+            override fun apply(packs: List<Pack>) {
+                events += "apply"
+                active = false
+                throw IllegalStateException("broken")
+            }
+            override fun abort() { events += "abort" }
+            override fun toast(title: String, message: String?) { events += "toast" }
+            override fun crash(error: Throwable) { events += "crash" }
+        }).reload()
+        assertEquals(listOf("apply"), events)
+    }
+
+    @Test
+    fun `finished runs once when the hook becomes inactive after started`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val events = mutableListOf<String>()
+        var active = true
+        PackReloads(repository, object : ReloadHooks {
+            override fun active() = active
+            override fun started(recovery: Boolean): () -> Unit {
+                events += "started"
+                active = false
+                return { events += "finished" }
+            }
+
+            override fun apply(packs: List<Pack>) {
+                events += "apply"
+            }
+        }).reload()
+        assertEquals(listOf("started", "finished"), events)
+    }
+
+    @Test
+    fun `recovery stops before mutating repository when the hook becomes inactive`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val events = mutableListOf<String>()
+        var active = true
+        var failures = 1
+        PackReloads(repository, object : ReloadHooks {
+            override fun active() = active
+            override fun apply(packs: List<Pack>) {
+                events += "apply"
+                if (failures-- > 0) throw IllegalStateException("broken")
+            }
+
+            override fun recoverServerPacks() {
+                events += "recover"
+                active = false
+            }
+
+            override fun clearOptions() {
+                events += "clear"
+            }
+
+            override fun abort() {
+                events += "abort"
+            }
+
+            override fun toast(title: String, message: String?) {
+                events += "toast"
+            }
+        }).reload()
+        assertEquals(listOf("apply", "recover"), events)
+        assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
+    }
+
+    @Test
     fun `runtime failure with only required packs aborts`() {
         val repository = repository(vanilla, server)
         val hooks = Hooks(0)

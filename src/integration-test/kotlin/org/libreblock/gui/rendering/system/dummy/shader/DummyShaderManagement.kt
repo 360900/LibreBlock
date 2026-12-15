@@ -49,5 +49,11 @@ class DummyShaderManagement(val system: DummyRenderSystem) : ShaderManagement {
         this.shaders -= shader
     }
 
+    var onRemember: (() -> Unit)? = null
+
+    override fun remember(shaders: Collection<Shader>) {
+        onRemember?.invoke()
+    }
+
     override fun iterator() = shaders.iterator()
 }

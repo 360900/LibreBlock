@@ -77,6 +77,10 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.URI
 import java.net.UnknownHostException
+import java.util.WeakHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class Client(
     val profiles: SelectedProfiles = SelectedProfiles(),
@@ -100,30 +104,23 @@ class Client(
             }
         }
 
+    /** Only held to publish, withdraw or commit a join. Never wait for the render thread with this held. */
+    private val sessionLock = Any()
+    // A render step may itself need the shared pool. Queue the next lifecycle task instead of parking a second worker.
+    private val sessionTasks = Executors.newSingleThreadExecutor { Thread(it, "Client session").apply { isDaemon = true } }
+    private val sessionLocks = WeakHashMap<PlaySession, Any>()
+    private var attaching: SessionOwner? = null
+    private var releases = 0
+
+    /** Serializes terminal mutations of one session with publication of a new owner of that same session. */
+    private fun lockFor(session: PlaySession): Any = synchronized(sessionLock) { sessionLocks.getOrPut(session) { Any() } }
     @Volatile
-    var session: PlaySession? = null
-        private set(value) {
-            synchronized(environmentLock) { field = value }
-        }
+    private var attempt: Attempt? = null
     @Volatile
-    private var retryAction: (() -> Unit)? = null
-    private var kickListener: CallbackEventListener<KickEvent>? = null
-    private var observers: SessionObservers? = null
+    private var owner: SessionOwner? = null
+    val session: PlaySession? get() = owner?.session
+    internal val packSession: PlaySession? get() = owner?.takeIf { it.packsBound }?.session
     private var packs: ClientPacks? = null
-    @Volatile
-    private var lastReason: ChatComponent? = null
-    @Volatile
-    private var reportLink: URI? = null
-    @Volatile
-    private var reportFile: File? = null
-    @Volatile
-    private var connected = false
-    @Volatile
-    private var configured = false
-    @Volatile
-    private var quickPlay = false
-    @Volatile
-    private var serverList = false
 
     /** Spec other/gaps-9 Part 3. */
     val notifications = PeriodicNotifications({ title, message, argument ->
@@ -131,6 +128,8 @@ class Client(
     })
 
     private val environmentLock = Any()
+    // Only the render thread swaps environments. A cancellation with nothing pending needn't wait for its queue.
+    @Volatile
     private var pendingEnvironment: RenderEnvironment? = null
     @Volatile
     private var startup: AssetsProgress? = null
@@ -185,13 +184,16 @@ class Client(
                 loaded = ClientAssets.loadVersion(profiles, progress, selection)
                 try {
                     rendering.runOnRenderThread {
+                        var finishSuccess: Boolean? = null
                         synchronized(environmentLock) {
                             if (!selection.commit()) return@runOnRenderThread
                             accepted = true
                             committed = true
                             if (loaded != null) installEnvironment(loaded)
-                            selection.finish(loaded != null)
+                            finishSuccess = loaded != null
                         }
+                        // Outside environmentLock: failure handling may reach client ownership locks.
+                        finishSuccess?.let(selection::finish)
                     }
                     val ownedCompletion = committed || (state != ClientStates.QUITTING && context.assetsProgress === progress)
                     if (ownedCompletion) {
@@ -279,164 +281,355 @@ class Client(
     }
 
     private fun applyPendingEnvironment() {
-        val environment = synchronized(environmentLock) {
-            pendingEnvironment.also { pendingEnvironment = null }
-        } ?: return
-        applyEnvironment(environment)
+        if (pendingEnvironment == null || state == ClientStates.QUITTING) return
+        rendering.runOnRenderThread {
+            if (context.session == null && context.preparing == null) pendingEnvironment?.let(::applyEnvironment)
+        }
     }
 
     /** [serverList]: a quick play join that returns to the server list (spec ui/world-options-remote statement 28). */
     fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
-        check(this.session == null) { "A session is already connecting" }
-        val retry = { connect(supplier, starter, quickPlay, serverList) }
+        resolve(supplier, starter, quickPlay, serverList)
+    }
+
+    private fun resolve(supplier: () -> PlaySession, starter: (PlaySession) -> Unit, quickPlay: Boolean, serverList: Boolean, retrying: Attempt? = null) {
+        val request = Attempt(quickPlay, serverList)
+        request.retry = { resolve(supplier, starter, quickPlay, serverList, request) }
+        synchronized(sessionLock) {
+            if (retrying != null && !disconnected(retrying)) return
+            begin(request)
+        }
         val session = try {
             supplier()
         } catch (error: Throwable) {
-            this.quickPlay = quickPlay
-            this.serverList = serverList
-            fail(error, retry)
+            fail(request, error)
             return
         }
-        connect(session, retry, starter, quickPlay, serverList)
+        connect(request, session, starter)
     }
 
     fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
+        val request = Attempt(quickPlay, serverList, retry)
+        synchronized(sessionLock) { begin(request) }
+        connect(request, session, starter)
+    }
+
+    private fun begin(request: Attempt) {
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
-        check(this.session == null) { "A session is already connecting" }
-        this.session = session
-        context.joinTimings = JoinTimings()
+        check(owner == null) { "A session is already connecting" }
+        attempt = request
+        state = ClientStates.CONNECTING
+    }
+
+    private fun connect(request: Attempt, session: PlaySession, starter: (PlaySession) -> Unit) {
+        val join = SessionOwner(session, request, JoinTimings())
+        // Install everything owned by this join before publishing it; a dispatcher can otherwise finish a release first.
         rendering.hold(session)
         session.chat.narrator.speaker = ChatNarrator.Speaker(context.narrator::speak)
-        PackService.run { PackService.bind(session) }
-        retryAction = retry
-        lastReason = null
-        reportLink = null
-        reportFile = null
-        connected = false
-        configured = false
-        this.quickPlay = quickPlay
-        this.serverList = serverList
-        session.server?.let { QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.MULTIPLAYER, it.ip, it.name) }
-        state = ClientStates.CONNECTING
-
-        val observers = SessionObservers().also { this.observers = it }
         (session.connection as? NetworkConnection)?.let { connection ->
-            connection::active.observe(observers) { if (it) connected = true }
-            connection::state.observe(observers) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) configured = true }
+            connection::active.observe(join, instant = true) {
+                if (it) join.connected = true else if (join.connected) markTerminal(join)
+            }
+            connection::state.observe(join, instant = true) { if (it == ProtocolStates.CONFIGURATION || it == ProtocolStates.PLAY) join.configured = true }
         }
+        session::error.observe(join) { error ->
+            if (error == null) return@observe
+            if (owner !== join || fatal(join, error)) {
+                markTerminal(join)
+                return@observe
+            }
+            end(join)
+        }
+        join.kickListener = session.events.listen<KickEvent> { event -> join.reason = event.reason }
+        val handler: (String, Int, Map<String, String>) -> Unit = { host, port, properties ->
+            markTerminal(join)
+            sessionTask(join) { transfer(join, host, port, properties) }
+        }
+        join.transferHandler = handler
+        synchronized(lockFor(session)) { session.transferHandler = handler }
+        session::state.observe(join) { onSessionState(join, it) }
 
-        session::state.observe(observers, instant = true) { onSessionState(session, it) }
-        session::error.observe(observers) { error ->
-            if (error == null || fatal(session, error)) return@observe
-            setError(error)
-            report(session, error)
-        }
-        kickListener = session.events.listen<KickEvent> { event -> lastReason = event.reason }
-        session.transferHandler = { host, port, properties ->
-            DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { transfer(session, host, port, properties) }
-        }
-
-        context.queue += {
-            if (this.session === session && state == ClientStates.CONNECTING) {
-                val transfer = (session.connection as? NetworkConnection)?.transfer == true
-                gui()?.let { ConnectScreen.open(it, session, transfer) { cancel(session) } }
+        var published = false
+        synchronized(lockFor(session)) {
+            synchronized(sessionLock) {
+                if (attempt !== request || state == ClientStates.QUITTING || isTerminal(join)) {
+                    published = false
+                } else {
+                    // Submit bind and leave in ownership order. Neither waits for the pack thread.
+                    PackService.run {
+                        try {
+                            val valid = synchronized(sessionLock) {
+                                owner === join && state != ClientStates.QUITTING && !join.ending && !join.terminal &&
+                                    !session.closed && !session.state.disconnected
+                            }
+                            if (valid) PackService.bind(session)
+                            synchronized(sessionLock) { if (valid && owner === join) join.packsBound = true }
+                        } finally {
+                            join.packsReady.countDown()
+                        }
+                    }
+                    session.server?.let { QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.MULTIPLAYER, it.ip, it.name) }
+                    context.joinTimings = join.timings
+                    owner = join
+                    published = true
+                }
             }
         }
+        if (!published) {
+            discard(join)
+            val stillCurrent = synchronized(sessionLock) { attempt === request && state == ClientStates.CONNECTING }
+            if (stillCurrent) {
+                val error = session.error
+                val reason = error?.let { errorReason(join, it) } ?: join.reason ?: DisconnectMessages.reason(null, context)
+                val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, join.configured, request.quickPlay && !join.connected, context)
+                showDisconnected(request, title, reason, session.server != null, error?.let { report(join, it) })
+            }
+            return
+        }
+        context.queue += {
+            if (owner === join && state == ClientStates.CONNECTING) {
+                val transfer = (session.connection as? NetworkConnection)?.transfer == true
+                gui()?.let { ConnectScreen.open(it, session, transfer) { cancel(join) } }
+            }
+        }
+        // The observer was installed before publication; deliver a state that changed during setup.
+        if (owner === join) onSessionState(join, session.state)
 
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             try {
+                join.packsReady.await()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return@ThreadPoolRunnable
+            }
+            if (synchronized(sessionLock) { owner !== join || join.ending || join.terminal || state == ClientStates.QUITTING }) return@ThreadPoolRunnable
+            try {
                 starter(session)
             } catch (error: Throwable) {
-                if (fatal(session, error)) return@ThreadPoolRunnable
+                if (owner !== join || fatal(join, error)) return@ThreadPoolRunnable
                 if (session.error == null) session.error = error
-                disconnect(session)
+                end(join)
             }
         }
     }
 
-    private fun onSessionState(session: PlaySession, sessionState: PlaySessionStates) {
-        if (this.session !== session) return
+    /** Cleans a join that was never published (or lost ownership before publication). */
+    private fun discard(join: SessionOwner) {
+        val session = join.session
+        join.terminal = true
+        join.ending = true
+        join.timings?.ready = false
+        join.kickListener?.let { session.events.unregister(it) }
+        join.kickListener = null
+        val handler = join.transferHandler
+        join.transferHandler = null
+        join.packsReady.countDown()
+        synchronized(lockFor(session)) {
+            val owned = synchronized(sessionLock) { owner?.session === session }
+            if (!owned) {
+                if (handler != null && session.transferHandler === handler) session.transferHandler = null
+                if (!session.closed) {
+                    ignoreAll { session.terminate() }
+                    ignoreAll { session.releaseAssets() }
+                }
+            }
+        }
+    }
+
+    private fun isTerminal(join: SessionOwner): Boolean {
+        if (join.terminal || join.ending) return true
+        val session = join.session
+        if (session.transferring || session.error != null) return true
+        if (join.connected && !session.connection.active) return true
+        return !join.reattaching && (session.closed || session.state.disconnected)
+    }
+
+    private fun markTerminal(join: SessionOwner) {
+        synchronized(sessionLock) {
+            join.terminal = true
+            join.ending = true
+            join.timings?.ready = false
+        }
+    }
+
+    private fun sessionTask(join: SessionOwner, action: () -> Unit) {
+        synchronized(sessionLock) {
+            if (owner !== join || state == ClientStates.QUITTING) return
+            try {
+                sessionTasks.execute { if (owner === join) action() }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                // stopping
+            }
+        }
+    }
+
+    /** A real session can notify ERROR inside the error observer, then DISCONNECTED when the connection closes. */
+    private fun end(join: SessionOwner) {
+        markTerminal(join)
+        if (join.session.transferring || join.session.error?.let(ClientCrashes::fatalKind) == true) return
+        sessionTask(join) { disconnect(join) }
+    }
+
+    private fun onSessionState(join: SessionOwner, sessionState: PlaySessionStates) {
+        if (owner !== join) return
+        val session = join.session
         when {
-            sessionState == PlaySessionStates.SPAWNING -> if (context.session !== session) context.joinTimings?.mark("login")
+            sessionState == PlaySessionStates.SPAWNING -> if (context.session !== session) join.timings?.mark("login")
             // never block the observer lock on the render thread
             sessionState == PlaySessionStates.PLAYING -> {
-                configured = true
-                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { attach(session) }
+                join.configured = true
+                sessionTask(join) { attach(join) }
             }
-            sessionState.disconnected -> {
-                if (session.transferring || session.error?.let(ClientCrashes::fatalKind) == true) return
-                if (sessionState == PlaySessionStates.ERROR && session.error != null) {
-                    setError(session.error!!)
-                }
-                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { disconnect(session) }
-            }
+            sessionState.disconnected -> end(join)
         }
     }
 
-    private fun attach(session: PlaySession) {
-        if (this.session !== session) return
+    private fun attach(join: SessionOwner) {
         try {
-            enterPlay(session)
+            enterPlay(join)
         } catch (error: Throwable) {
-            if (fatal(session, error)) return
+            if (owner !== join || fatal(join, error) || join.ending) return
             Log.log(LogMessageType.RENDERING, LogLevels.FATAL) { "Could not load the world: ${error.stackTraceToString().trimEnd()}" }
-            setError(error)
-            disconnect(session)
+            join.reason = errorReason(join, error)
+            disconnect(join)
         }
     }
 
-    @Synchronized
     fun enterPlay(session: PlaySession) {
-        if (context.session === session) return
-        check(context.session == null) { "A session is already attached" }
-        this.session = session
-        state = ClientStates.CONNECTING
+        val join: SessionOwner = synchronized(lockFor(session)) {
+            synchronized(sessionLock) {
+                check(this.session == null || this.session === session) { "A session is already connecting" }
+                val existing = owner
+                if (existing != null) {
+                    existing
+                } else {
+                    val candidate = SessionOwner(session, Attempt(), null)
+                    if (isTerminal(candidate)) return
+                    begin(candidate.attempt)
+                    owner = candidate
+                    candidate
+                }
+            }
+        }
+        if (join.timings == null) enterPlay(join) else attach(join)
+    }
+
+    private fun enterPlay(join: SessionOwner) {
+        val session = join.session
+        synchronized(sessionLock) {
+            if (cancelled(join) || attaching === join) return
+            // Public enterPlay can run on the renderer itself, including from inside another attach or teardown.
+            if (attaching != null || releases != 0) {
+                join.attachPending = true
+                return
+            }
+            if (context.session === session) return
+            attaching = join
+        }
         try {
-            rendering.attachSession(session) { this.session !== session }
+            rendering.attachSession(session, join.timings, onAttached = { attached(join) }) { cancelled(join) }
         } catch (error: Throwable) {
-            if (this.session === session) state = ClientStates.DISCONNECTED
+            synchronized(sessionLock) {
+                if (owner === join && join.timings == null) state = ClientStates.DISCONNECTED
+            }
             throw error
+        } finally {
+            if (context.session == null) ignoreAll { applyPendingEnvironment() }
+            synchronized(sessionLock) {
+                attaching = null
+                resumeAttach()
+            }
         }
-        if (this.session !== session || context.session !== session) {
-            if (context.session === session) ignoreAll { rendering.detachSession() }
-            return
+    }
+
+    /** Called under sessionLock. Only the current join can still have work to resume. */
+    private fun resumeAttach() {
+        val join = owner ?: return
+        if (attaching != null || releases != 0 || !join.attachPending) return
+        join.attachPending = false
+        sessionTask(join) { attach(join) }
+    }
+
+    private fun cancelled(join: SessionOwner): Boolean = owner !== join || state == ClientStates.QUITTING || isTerminal(join)
+
+    /** Commit on the render thread: cancellation can still win during the last attachment step. */
+    private fun attached(join: SessionOwner): Boolean {
+        val session = join.session
+        if (cancelled(join) || context.session !== session) return false
+        // ui/screens 7, 28 and ui/multiplayer-realms 7.5: keep a reconfiguration above the connecting screen.
+        // Screen callbacks can themselves leave the session; keep them outside the commit lock.
+        val gui = gui()?.gui
+        if (join.timings == null) {
+            gui?.clear()
+            gui?.openNoScreen()
+        } else {
+            gui?.screens?.filterIsInstance<ConnectScreen>()?.firstOrNull { it.session === session }?.close()
         }
-        rendering.runOnRenderThread {
-            gui()?.gui?.let { it.clear(); it.openNoScreen() }
-            context.joinTimings?.ready = true
+        var pending: (() -> Unit)? = null
+        synchronized(sessionLock) {
+            if (cancelled(join) || context.session !== session) return false
+            val timings = context.joinTimings
+            if (timings != null && timings !== join.timings) return false
+            val previous = state
+            val startupBefore = synchronized(environmentLock) { startup }
+            state = ClientStates.PLAYING
+            timings?.ready = true
+            fun rollback() {
+                synchronized(environmentLock) {
+                    if (state == ClientStates.PLAYING) {
+                        state = previous
+                        // A temporary PLAYING write must not consume a startup still owned at the title.
+                        if (previous == ClientStates.TITLE && startup == null) startup = startupBefore
+                    }
+                }
+                timings?.ready = false
+            }
+            // Validate again after the writes: a terminal transition outside sessionLock must win.
+            if (cancelled(join) || context.session !== session) {
+                rollback()
+                return false
+            }
+            val action = onPlay?.takeIf { it.first === session }?.second
+            if (action != null) {
+                if (cancelled(join)) {
+                    rollback()
+                    return false
+                }
+                onPlay = null
+                pending = action
+            }
         }
-        state = ClientStates.PLAYING
-        onPlay?.takeIf { it.first === session }?.let {
-            onPlay = null
-            rendering.runOnRenderThread(it.second)
-        }
+        val action = pending
+        if (action != null && !cancelled(join) && context.session === session) action()
+        return true
     }
 
     /** Runs [action] on the render thread once [session] is attached and playing. */
     fun whenPlaying(session: PlaySession, action: () -> Unit) {
-        onPlay = session to action
+        synchronized(sessionLock) {
+            if (owner == null || this.session === session) onPlay = session to action
+        }
     }
 
     /** Lets go of the hosted world while its server restarts and opens a screen with [open]; the restarted world joins through [connect] again. */
     fun suspendPlay(open: (GUIRenderer) -> Unit) {
-        release(session)
-        state = ClientStates.TITLE
-        retryAction = null
-        rendering.runOnRenderThread { gui()?.let { it.gui.clear(); open(it) } }
+        if (!returnToMenu(owner)) return
+        rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.let { it.gui.clear(); open(it) } }
     }
 
-    @Synchronized
-    private fun transfer(session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
-        if (this.session !== session) return
-        release(session, transfer = true)
-        this.session = null
+    private fun transfer(join: SessionOwner, host: String, port: Int, properties: Map<String, String>) {
+        if (!release(join, transfer = true)) return
+        val session = join.session
+        val request = Attempt(join.attempt.quickPlay, join.attempt.serverList)
+        synchronized(sessionLock) {
+            if (attempt !== join.attempt || state == ClientStates.QUITTING) return
+            begin(request)
+        }
         try {
             AddressBuilder.validateTransfer(host, port)
         } catch (error: Throwable) {
-            report(session, error)
-            retryAction = null
-            state = ClientStates.DISCONNECTED
-            showDisconnected(DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null)
+            val report = report(join, error)
+            showDisconnected(request, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report)
             return
         }
         val cookies = session.cookies.copy()
@@ -446,111 +639,142 @@ class Client(
             val previous = session.connection as? NetworkConnection
             val next = PlaySession(NetworkConnection(resolved, previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION), session.account, session.version, session.profiles, cookies)
             next.server = session.server
-            connect(next, quickPlay = quickPlay, serverList = serverList)
+            connect(request, next) { it.connect() }
         } catch (error: Throwable) {
-            fail(error, null, transfer = true, server = session.server != null)
+            fail(request, error, transfer = true, server = session.server != null)
         }
     }
 
-    @Synchronized
-    private fun disconnect(session: PlaySession) {
-        if (this.session !== session) return
-        release(session)
-        state = ClientStates.DISCONNECTED
+    private fun disconnect(join: SessionOwner) {
+        val session = join.session
+        if (session.transferring) return
+        join.attempt.closing = true
+        val error = session.error
+        val reason = error?.let { errorReason(join, it) } ?: join.reason ?: DisconnectMessages.reason(null, context)
+        val report = error?.let { report(join, it) }
+        if (!release(join)) return
 
-        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, configured, quickPlay && !connected, context)
-        val reason = lastReason ?: DisconnectMessages.reason(null, context)
-        showDisconnected(title, reason, session.server != null, retryAction)
+        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, join.configured, join.attempt.quickPlay && !join.connected, context)
+        showDisconnected(join.attempt, title, reason, session.server != null, report)
     }
 
-    private fun showDisconnected(title: ChatComponent, reason: ChatComponent, server: Boolean, retry: (() -> Unit)? = null) {
-        val toTitle = quickPlay && !serverList
-        val link = reportLink
-        val reports = reportFile?.parentFile?.toPath()
-        context.queue += {
-            if (state == ClientStates.DISCONNECTED) {
-                gui()?.takeUnless { (it.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen }?.let { DisconnectedScreen.open(it, title, reason, ScreenText.tr(context, if (server && !toTitle) "gui.toMenu" else "gui.toTitle"), retry, link, reports) { if (server && !toTitle) backToServerList() else backToTitle() } }
+    private fun disconnected(request: Attempt) = attempt === request && state == ClientStates.DISCONNECTED
+
+    private fun showDisconnected(request: Attempt, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null) {
+        synchronized(sessionLock) {
+            if (attempt !== request || owner != null || state == ClientStates.QUITTING) return
+            state = ClientStates.DISCONNECTED
+        }
+        val toList = server && !request.toTitle
+        context.queue += screen@{
+            val gui = gui() ?: return@screen
+            if (!disconnected(request) || (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen) return@screen
+            val retry = request.retry?.let { { retry(request) } }
+            DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, if (toList) "gui.toMenu" else "gui.toTitle"), retry, report?.link, report?.file?.parentFile?.toPath()) {
+                if (returnToMenu(null, request)) {
+                    if (toList) openMultiplayer() else openTitle()
+                }
             }
         }
     }
 
-    private fun fail(error: Throwable, retry: (() -> Unit)?, transfer: Boolean = false, server: Boolean = true) {
-        retryAction = retry
-        state = ClientStates.DISCONNECTED
-        showDisconnected(DisconnectMessages.title(transfer, false, quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server, retry)
+    private fun fail(request: Attempt, error: Throwable, transfer: Boolean = false, server: Boolean = true) {
+        if (attempt !== request) return
+        showDisconnected(request, DisconnectMessages.title(transfer, false, request.quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server)
     }
 
     /** Writes a disconnection report for packet handling errors and internal exceptions once configuration or play was reached. */
-    private fun report(session: PlaySession, error: Throwable) {
+    private fun report(join: SessionOwner, error: Throwable): Report? {
+        val session = join.session
         val pipeline = (session.connection as? NetworkConnection)?.client != null && error !is NetworkException && generateSequence(error) { it.cause }.none { it is ReadTimeoutException || it is ConnectException || it is UnknownHostException || it is NoRouteToHostException }
-        if (error !is PacketHandleException && !pipeline) return
-        if (!configured || !DisconnectMessages.reportable(error)) return
-        reportFile = DisconnectReport.save(session, error)
-        reportLink = session.serverLinks.find(ServerLink.REPORT_BUG)?.uri
+        if (error !is PacketHandleException && !pipeline) return null
+        if (!join.configured || !DisconnectMessages.reportable(error)) return null
+        return Report(DisconnectReport.save(session, error), session.serverLinks.find(ServerLink.REPORT_BUG)?.uri)
     }
 
     /** A fatal error kind of the session this client holds goes to the main loop (spec other/gaps-9 statement 1.8.3); one of a session already left is dropped. */
-    private fun fatal(session: PlaySession, error: Throwable) = ClientCrashes.fatalKind(error) && (this.session !== session || ClientCrashes.forward(error))
+    private fun fatal(join: SessionOwner, error: Throwable) = ClientCrashes.fatalKind(error) && (owner !== join || ClientCrashes.forward(error))
 
-    private fun setError(error: Throwable) {
+    private fun errorReason(join: SessionOwner, error: Throwable): ChatComponent {
+        val session = join.session
         generateSequence(error) { it.cause }.filterIsInstance<ChatDisconnectException>().firstOrNull()?.let { chat ->
-            lastReason = runCatching { session!!.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
-            return
+            return runCatching { session.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
         }
-        val connection = session?.connection as? NetworkConnection
-        lastReason = if (connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname, context = context)
+        val connection = session.connection as? NetworkConnection
+        return if (join.connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname, context = context)
     }
 
-    private fun cancel(session: PlaySession) {
-        if (this.session !== session) return
-        release(session)
-        state = ClientStates.TITLE
-        retryAction = null
-        if (session.server != null && !(quickPlay && !serverList)) openMultiplayer() else openTitle()
+    private fun cancel(join: SessionOwner) {
+        if (!returnToMenu(join)) return
+        if (join.session.server != null && !join.attempt.toTitle) openMultiplayer() else openTitle()
+    }
+
+    private fun returnToMenu(join: SessionOwner?, expected: Attempt? = join?.attempt ?: attempt): Boolean {
+        if (join != null && !release(join)) return false
+        synchronized(sessionLock) {
+            if (attempt !== expected || owner != null || state == ClientStates.QUITTING) return false
+            attempt = null
+            state = ClientStates.TITLE
+            return true
+        }
     }
 
     fun retry() {
-        if (session != null) return
-        retryAction?.invoke()
+        attempt?.let { retry(it) }
+    }
+
+    private fun retry(request: Attempt) {
+        if (disconnected(request)) request.retry?.invoke()
     }
 
     fun backToServerList() {
-        release(session)
-        state = ClientStates.TITLE
-        retryAction = null
-        openMultiplayer()
+        if (returnToMenu(owner)) openMultiplayer()
     }
 
-    fun backToTitle() {
-        release(session)
-        state = ClientStates.TITLE
-        retryAction = null
-        openTitle()
-    }
+    fun backToTitle() = leavePlay()
 
     /** Leaves the session for the title screen, or, with [title] false (the out-of-memory recovery, which opens its own screen), only for the title state. */
     fun leavePlay(title: Boolean = true) {
-        val active = session
-        release(active)
-        if (title) return backToTitle()
-        state = ClientStates.TITLE
-        retryAction = null
+        if (returnToMenu(owner) && title) openTitle()
+    }
+
+    /** A failed reload on the pack thread must not abort a replacement queued behind it. */
+    internal fun abortPackReload() {
+        val join = owner
+        if (join?.packsBound == false) return
+        if (join != null) {
+            if (returnToMenu(join, join.attempt)) openTitle()
+            return
+        }
+        // No live owner: a failed recovery after disconnect must still reach the title screen (data/resource-packs 41),
+        // but must not cancel a supplier or transfer still resolving a new connection.
+        synchronized(sessionLock) {
+            if (state == ClientStates.QUITTING) return
+            if (state != ClientStates.DISCONNECTED && attempt?.closing != true) return
+            attempt = null
+            state = ClientStates.TITLE
+        }
+        openTitle()
     }
 
     /** Disconnects from [session] and shows [reason] on the disconnect screen */
     fun leave(session: PlaySession, reason: ChatComponent) {
-        if (this.session === session) lastReason = reason
+        synchronized(sessionLock) {
+            owner?.takeIf { it.session === session }?.let {
+                it.reason = reason
+                it.terminal = true
+                it.ending = true
+                it.timings?.ready = false
+            }
+        }
         session.terminate()
     }
 
     fun disconnectToMultiplayer() {
-        val active = session
-        retryAction = null
-        lastReason = null
-        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
-            release(active)
-            state = ClientStates.TITLE
-            openMultiplayer()
+        val join = owner ?: return
+        markTerminal(join)
+        sessionTask(join) {
+            if (returnToMenu(join)) openMultiplayer()
         }
     }
 
@@ -577,61 +801,116 @@ class Client(
     }
 
     private fun openTitle() {
-        rendering.runOnRenderThread { gui()?.gui?.open(TitleScreen) }
+        rendering.runOnRenderThread { if (state == ClientStates.TITLE) gui()?.gui?.open(TitleScreen) }
     }
 
     private fun openMultiplayer() {
         rendering.runOnRenderThread {
+            if (state != ClientStates.TITLE) return@runOnRenderThread
             val gui = gui()?.gui ?: return@runOnRenderThread
             gui.open(TitleScreen)
             gui.push(MultiplayerScreen)
         }
     }
 
-    /** Ends [session]: it stops ticking and handling packets before the renderer lets go of it, so no session work runs against a detached render context */
-    private fun release(session: PlaySession?, transfer: Boolean = false) {
-        if (session == null) return
-        PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.lastState == ProtocolStates.PLAY)
-        session.transferHandler = null
-        kickListener?.let { session.events.unregister(it) }
-        kickListener = null
-        if (this.session === session) {
-            this.session = null
-            observers = null
+    /** Stop the session before detaching it. Never wait for termination, pack reloads or rendering under the ownership lock. */
+    private fun release(join: SessionOwner, transfer: Boolean = false): Boolean {
+        val session = join.session
+        synchronized(sessionLock) {
+            if (owner !== join) return false
+            join.terminal = true
+            join.ending = true
+            join.timings?.ready = false
+            PackService.leave(session, keep = transfer && (session.connection as? NetworkConnection)?.lastState == ProtocolStates.PLAY)
+            join.timings?.let(context::clearJoin)
+            if (onPlay?.first === session) onPlay = null
+            releases++
+            owner = null
         }
-        session.terminate()
-        if (context.session != null) {
-            ignoreAll { rendering.detachSession() }
+        join.packsReady.countDown()
+        try {
+            // The listener lock may block; never hold ownership or the per-session lock while doing this.
+            join.kickListener?.let { session.events.unregister(it) }
+            join.kickListener = null
+            val handler = join.transferHandler
+            join.transferHandler = null
+            synchronized(lockFor(session)) {
+                if (handler != null && session.transferHandler === handler) session.transferHandler = null
+                val newer = synchronized(sessionLock) { owner?.session === session }
+                // A kicked/errored session already terminated keeps its terminal state instead of being normalized to DISCONNECTED.
+                if (!newer && !session.closed) session.terminate()
+            }
+            if (context.session === session) {
+                ignoreAll { rendering.detachSession(session) }
+            }
+            ignoreAll { applyPendingEnvironment() }
+        } finally {
+            synchronized(sessionLock) {
+                releases--
+                resumeAttach()
+            }
         }
-        ignoreAll { applyPendingEnvironment() }
+        return true
     }
 
     fun stop() {
-        state = ClientStates.QUITTING
-        val active = session
-        release(active)
+        packs?.fence()
+        val join = synchronized(sessionLock) {
+            state = ClientStates.QUITTING
+            attempt = null
+            sessionTasks.shutdownNow()
+            owner
+        }
+        join?.session?.let { ignoreAll { it.releaseAssets() } }
+        join?.let { release(it) }
+        val renderThread = runCatching { Thread.currentThread() === context.thread }.getOrDefault(false)
+        if (!renderThread && Thread.currentThread().name != "Client session") {
+            ignoreAll { sessionTasks.awaitTermination(30, TimeUnit.SECONDS) }
+        }
         packs?.uninstall()
         packs = null
         notifications.stop()
         rendering.stop()
         MonotonicClock.freeze()
         environment.assets.unload()
-        pendingEnvironment?.assets?.unload()
+        synchronized(environmentLock) {
+            pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+            pendingEnvironment = null
+        }
         if (instance === this) instance = null
     }
 
     private fun gui(): GUIRenderer? = context.renderer[GUIRenderer]
 
-    @Volatile
     private var onPlay: Pair<PlaySession, () -> Unit>? = null
 
     fun openScreen(open: (GUIRenderer) -> Unit) {
         rendering.runOnRenderThread { gui()?.let(open) }
     }
 
-    /** Owns the observers of one session: released with it, so the client keeps no ended session reachable. */
-    private class SessionObservers : ObserverOwner {
+    /** Survives the supplier and the disconnected screen, without retaining an ended session or its observers. */
+    private class Attempt(val quickPlay: Boolean = false, val serverList: Boolean = false, var retry: (() -> Unit)? = null) {
+        val toTitle get() = quickPlay && !serverList
+        @Volatile
+        var closing = false
+    }
+
+    private class Report(val file: File?, val link: URI?)
+
+    private class SessionOwner(val session: PlaySession, val attempt: Attempt, val timings: JoinTimings?) : ObserverOwner {
         override val heldObservers = ObserverOwner.holder()
+        // Direct enterPlay supports re-attaching a previously detached session; ended kicked/errored sessions are terminal.
+        val reattaching = timings == null && session.closed && session.state == PlaySessionStates.DISCONNECTED && session.error == null
+        val packsReady = CountDownLatch(1)
+        var attachPending = false
+        @Volatile var packsBound = timings == null
+        @Volatile var ending = false
+        @Volatile var terminal = false
+        @Volatile var connected = false
+        @Volatile var configured = false
+        @Volatile var reason: ChatComponent? = null
+        var kickListener: CallbackEventListener<KickEvent>? = null
+        var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null
     }
 
     companion object {

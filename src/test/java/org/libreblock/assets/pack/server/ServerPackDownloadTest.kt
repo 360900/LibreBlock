@@ -29,6 +29,9 @@ import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.div
 import kotlin.io.path.exists
 
@@ -151,6 +154,31 @@ class ServerPackDownloadTest {
         assertEquals("title download.pack.failed 2, 2", recorder.events[recorder.events.size - 2])
         val log = Files.readAllLines(root / "log.json").map { Jackson.MAPPER.readValue(it, Map::class.java) }
         assertEquals(listOf("download_failed", "download_failed"), log.map { it["error"] })
+    }
+
+    @Test
+    fun `cancel fences a running batch and its progress`() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val done = CountDownLatch(1)
+        val callbacks = AtomicInteger()
+        val recorder = Recorder()
+        var current: DownloadProgress = recorder
+        val downloader = ServerPackDownloader(root, { emptyMap() }, { current }) { _, _ ->
+            entered.countDown()
+            check(release.await(30, TimeUnit.SECONDS))
+            Pair(ByteArrayInputStream(ByteArray(10)), 10L)
+        }
+        downloader.download(listOf(DownloadRequest(id, url, null))) { callbacks.incrementAndGet() }
+        assertTrue(entered.await(30, TimeUnit.SECONDS))
+        val before = recorder.events.toList()
+        downloader.cancel()
+        current = Recorder()
+        release.countDown()
+        downloader.download(emptyList()) { done.countDown() }
+        assertTrue(done.await(30, TimeUnit.SECONDS))
+        assertEquals(0, callbacks.get())
+        assertEquals(before, recorder.events)
     }
 
     @Test

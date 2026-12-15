@@ -52,6 +52,9 @@ interface ServerPackUi {
 
     /** Changes the server entry (if any; null keeps it) and saves the server list */
     fun saveStatus(status: ServerPackStatus?) = Unit
+
+    /** Removes the download progress toast of the previous connection */
+    fun dismissProgress() = Unit
 }
 
 /** Handles the push and pop packets of one client */
@@ -63,6 +66,10 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
 
     /** On connect: binds replies to the connection and sets the prompt state from the server entry */
     fun connect(replies: (UUID, PackResponse) -> Unit, status: ServerPackStatus, realms: Boolean = false) {
+        prompt = null
+        ui.closePrompt()
+        ui.dismissProgress()
+        manager.rebind()
         this.status = status
         manager.replies = replies
         manager.promptState = when {
@@ -120,6 +127,9 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
     /** Leaving a server: [keep] when the disconnect is a transfer during play */
     fun leave(keep: Boolean) {
         prompt = null
+        ui.closePrompt()
+        ui.dismissProgress()
+        manager.rebind()
         if (keep) return
         manager.popAll()
         manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Server pack $id: $response (not sent)" } }

@@ -24,10 +24,7 @@ class RemoveResourcepackS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val uuid = buffer.readOptional { buffer.readUUID() }
 
     override fun handle(session: PlaySession) {
-        PackService.run {
-            PackService.bind(session)
-            PackService.handler.pop(uuid)
-        }
+        PackService.pop(session, uuid)
     }
 
     override fun log(reducedLog: Boolean) {

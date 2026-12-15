@@ -122,13 +122,13 @@ object RenderLoader {
      * Prepares the rendering of the [preparing][RenderContext.preparing] session, which only draws once [commitPlay] made it the session.
      * Decoding, stitching, model loading and baking run on the calling thread and the workers; what needs the GL context runs in short steps through [gl], on the render thread, which draws a frame between two steps.
      */
-    fun RenderContext.preparePlay(fonts: String?, gl: (() -> Unit) -> Unit) {
+    fun RenderContext.preparePlay(fonts: String?, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         val session = requireSession()
         val latch = SimpleLatch(1)
-        joinStep("atlases") { textures.atlases = buildAtlases() }
+        joinStep(timings, "atlases") { textures.atlases = buildAtlases() }
         gl {
-            joinStep("fonts") { reloadFonts(fonts) }
-            joinStep("camera, tints, skins, maps") {
+            joinStep(timings, "fonts") { reloadFonts(fonts) }
+            joinStep(timings, "camera, tints, skins, maps") {
                 session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
                 camera = Camera(this)
                 skeletal = SkeletalManager(this)
@@ -142,17 +142,17 @@ object RenderLoader {
                 skeletal.init()
             }
         }
-        joinStep("registry models") { models.loadRegistry(latch) }
+        joinStep(timings, "registry models") { models.loadRegistry(latch) }
         gl {
-            joinStep("renderers init") {
+            joinStep(timings, "renderers init") {
                 renderer.registerPlay()
                 renderer.initPlay(latch)
             }
         }
-        joinStep("dynamic models") { models.loadDynamic(latch) }
-        joinStep("texture load") { textures.static.load(latch) }
-        gl { joinStep("texture upload") { textures.static.place(latch) } }
-        joinStep("model bake") { models.bake(latch) }
+        joinStep(timings, "dynamic models") { models.loadDynamic(latch) }
+        joinStep(timings, "texture load") { textures.static.load(latch) }
+        gl { joinStep(timings, "texture upload") { textures.static.place(latch) } }
+        joinStep(timings, "model bake") { models.bake(latch) }
         val steps = ArrayList<Pair<String, () -> Unit>>()
         for (upload in textures.static.uploads()) steps += "texture upload" to upload
         for (model in models.skeletal.uploads()) steps += "model upload" to model
@@ -161,21 +161,21 @@ object RenderLoader {
         steps += "renderers post init" to { mapDrawer?.postInit() }
         for (pending in renderer.pendingPostInit()) steps += "renderers post init" to { renderer.postInit(pending, latch) }
         steps += "framebuffer post init" to { framebuffer.postInitWorld() }
-        spread(steps, gl)
-        joinStep("wait") {
+        spread(steps, timings, gl)
+        joinStep(timings, "wait") {
             latch.dec()
             latch.await()
         }
     }
 
     /** Runs [steps] through [gl], as many in one frame as fit into [FRAME_BUDGET] */
-    private fun RenderContext.spread(steps: List<Pair<String, () -> Unit>>, gl: (() -> Unit) -> Unit) {
+    private fun RenderContext.spread(steps: List<Pair<String, () -> Unit>>, timings: JoinTimings?, gl: (() -> Unit) -> Unit) {
         val queue = ArrayDeque(steps)
         while (queue.isNotEmpty()) gl {
             val start = System.nanoTime()
             do {
                 val (name, step) = queue.removeFirst()
-                joinStep(name, step)
+                joinStep(timings, name, step)
             } while (queue.isNotEmpty() && System.nanoTime() - start < FRAME_BUDGET)
         }
     }

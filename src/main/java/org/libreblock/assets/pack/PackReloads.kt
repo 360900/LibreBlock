@@ -19,6 +19,11 @@ import org.libreblock.util.logging.LogMessageType
 import kotlin.math.pow
 
 interface ReloadHooks {
+    /** Starts and ends one outer reload (including its recovery), for hooks that fence callbacks against a client generation. */
+    fun begin() = Unit
+    fun end() = Unit
+    fun active(): Boolean = true
+
     /** A reload starts and the loading overlay comes up, without fade-in for a [recovery]; the result is called once the reload is over */
     fun started(recovery: Boolean): () -> Unit = {}
 
@@ -48,17 +53,35 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
 
     @Synchronized
     fun reload(startup: Boolean = false) {
-        if (!startup) repository.refresh()
-        run(false, null)
+        hooks.begin()
+        try {
+            if (!hooks.active()) return
+            if (!startup) repository.refresh()
+            run(false, null)
+        } finally {
+            hooks.end()
+        }
     }
 
     private fun run(recovery: Boolean, message: String?) {
+        if (!hooks.active()) return
         val finished = hooks.started(recovery)
+        var finishCalled = false
+        fun finish() {
+            if (finishCalled) return
+            finishCalled = true
+            finished()
+        }
         try {
+            if (!hooks.active()) {
+                finish()
+                return
+            }
             hooks.apply(repository.selected)
         } catch (error: Throwable) {
-            finished()
+            finish()
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovery): $error" }
+            if (!hooks.active()) return
             if (recovery) {
                 hooks.serverRecoveryFailed()
                 hooks.abort()
@@ -69,30 +92,43 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
             hooks.crash(error)
             return
         }
-        finished()
+        finish()
+        if (!hooks.active()) return
         hooks.succeeded()
         if (recovery) hooks.toast(LOAD_FAIL, message)
     }
 
     private fun recover(message: String?) {
+        if (!hooks.active()) return
         hooks.recoverServerPacks()
+        if (!hooks.active()) return
         repository.select(emptyList())
+        if (!hooks.active()) return
         hooks.clearOptions()
+        if (!hooks.active()) return
         // Recovery is a non-startup reload: the server source may have dropped a failed activation (data/resource-packs 35, 40, 68).
         repository.refresh()
+        if (!hooks.active()) return
         run(true, message)
     }
 
     /** A runtime failure reported by the shader system */
     @Synchronized
     fun runtimeFailure(error: Throwable) {
-        if (repository.rebuild(emptyList()) != repository.selected) return recover(RUNTIME_FAILURE)
-        if (repository.selected.size == 1) {
-            hooks.crash(error)
-            return
+        hooks.begin()
+        try {
+            if (!hooks.active()) return
+            if (repository.rebuild(emptyList()) != repository.selected) return recover(RUNTIME_FAILURE)
+            if (!hooks.active()) return
+            if (repository.selected.size == 1) {
+                hooks.crash(error)
+                return
+            }
+            hooks.abort()
+            hooks.toast(LOAD_FAIL, null)
+        } finally {
+            hooks.end()
         }
-        hooks.abort()
-        hooks.toast(LOAD_FAIL, null)
     }
 
     companion object {

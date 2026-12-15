@@ -36,6 +36,7 @@ import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.logging.Log
@@ -105,41 +106,142 @@ object PackService {
     var overlay: (recovery: Boolean) -> () -> Unit = { {} }
     var headers: () -> Map<String, String> = { emptyMap() }
 
-    val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
-        override fun started(recovery: Boolean) = overlay(recovery)
+    /** Changes on every bind or leave; download progress and batches of an older binding are ignored. */
+    @Volatile
+    var bindingGeneration: Long = 0L
+        private set
 
-        override fun apply(packs: List<Pack>) {
-            for (manager in managers.toList()) if (manager.loaded) manager.reload(packs)
-            for (listener in reloadListeners.toList()) listener()
+    private class ClientToken(val owner: ClientPacks, val generation: Long) {
+        @Volatile
+        var active = true
+    }
+
+    @Volatile
+    private var clientToken: ClientToken? = null
+    private var clientGeneration = 0L
+    private class ReloadBinding(val client: ClientToken?, val generation: Long)
+    private val reloadContext = ThreadLocal<ReloadBinding?>()
+    private val submittedContext = ThreadLocal<ReloadBinding?>()
+
+    @Synchronized
+    fun registerClient(owner: ClientPacks): Long {
+        val generation = ++clientGeneration
+        clientToken = ClientToken(owner, generation)
+        return generation
+    }
+
+    @Synchronized
+    fun deactivateClient(owner: ClientPacks, generation: Long) {
+        val token = clientToken
+        if (token != null && token.owner === owner && token.generation == generation) token.active = false
+    }
+
+    @Synchronized
+    fun unregisterClient(owner: ClientPacks, generation: Long) {
+        val token = clientToken
+        if (token != null && token.owner === owner && token.generation == generation) {
+            token.active = false
+            clientToken = null
+            clientGeneration++
+        }
+    }
+
+    fun isCurrentClient(owner: ClientPacks, generation: Long): Boolean = clientToken.let { it != null && it.active && it.owner === owner && it.generation == generation }
+
+    private fun bindingChanged(): Long = synchronized(this) { ++bindingGeneration }
+
+    /** Fences queued progress, batch callbacks and packet work at client teardown without waiting for the pack thread. */
+    fun fenceClient() {
+        bindingChanged()
+        downloader.cancel()
+        manager.fence()
+    }
+
+    private fun reloadActive(): Boolean {
+        val binding = reloadContext.get() ?: return true
+        val token = clientToken
+        if (token != null && token.owner.isQuitting()) return false
+        if (binding.client == null) return token == null && binding.generation == clientGeneration
+        return token != null && token.active && binding.client === token && binding.generation == clientGeneration && binding.generation == token.generation
+    }
+
+    private val downloader = ServerPackDownloader(downloads, { headers() }, { progress() })
+
+    val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
+        override fun begin() {
+            reloadContext.set(submittedContext.get() ?: ReloadBinding(clientToken, clientGeneration))
         }
 
-        override fun succeeded() = manager.reloadSucceeded()
-        override fun recoverServerPacks() = manager.recover()
-        override fun serverRecoveryFailed() = manager.recoveryFailed()
+        override fun end() {
+            reloadContext.remove()
+        }
+
+        override fun active(): Boolean = reloadActive()
+
+        override fun started(recovery: Boolean): () -> Unit = if (!active()) ({}) else overlay(recovery)
+
+        override fun apply(packs: List<Pack>) {
+            if (!active()) return
+            for (manager in managers.toList()) {
+                if (!active()) return
+                if (manager.loaded) manager.reload(packs)
+            }
+            for (listener in reloadListeners.toList()) {
+                if (!active()) break
+                listener()
+            }
+        }
+
+        override fun succeeded() {
+            if (active()) manager.reloadSucceeded()
+        }
+
+        override fun recoverServerPacks() {
+            if (active()) manager.recover()
+        }
+
+        override fun serverRecoveryFailed() {
+            if (active()) manager.recoveryFailed()
+        }
 
         override fun clearOptions() {
+            if (!active()) return
             profile?.let { clearOptions(it) }
         }
 
-        override fun abort() = this@PackService.abort()
+        override fun abort() {
+            if (active()) this@PackService.abort()
+        }
 
-        override fun toast(title: String, message: String?) = this@PackService.toast(title, message)
+        override fun toast(title: String, message: String?) {
+            if (active()) this@PackService.toast(title, message)
+        }
+
+        override fun crash(error: Throwable) {
+            if (active()) throw error
+        }
     })
 
-    val manager: ServerPackManager = ServerPackManager(ServerPackDownloader(downloads, { headers() }, { progress() }), ServerPackReloads(server) { reloads.reload() }) { task -> run(task) }
+    val manager: ServerPackManager = ServerPackManager(downloader, ServerPackReloads(server) { reloads.reload() }) { task -> run(task) }
     val handler: ServerPackHandler = ServerPackHandler(manager, object : ServerPackUi {
         override fun prompt(prompt: PackPrompt) = ui.prompt(prompt)
         override fun closePrompt() = ui.closePrompt()
         override fun disconnect(reason: String) = ui.disconnect(reason)
         override fun saveStatus(status: ServerPackStatus?) = ui.saveStatus(status)
+        override fun dismissProgress() = ui.dismissProgress()
     })
 
     fun run(task: () -> Unit) {
+        val submitted = submittedContext.get() ?: ReloadBinding(clientToken, clientGeneration)
         executor.execute {
+            val previous = submittedContext.get()
+            submittedContext.set(submitted)
             try {
                 task()
             } catch (error: Throwable) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { error }
+            } finally {
+                if (previous == null) submittedContext.remove() else submittedContext.set(previous)
             }
         }
     }
@@ -150,6 +252,9 @@ object PackService {
     /** Binds the server pack manager to a connection (on connect) */
     fun bind(session: PlaySession) {
         if (this.session === session) return
+        if (session.closed || session.state.disconnected) return
+        bindingChanged()
+        downloader.cancel()
         this.session = session
         headers = { ServerPackDownload.headers(session.account.username, session.account.uuid, session.version.name, session.version.name) }
         handler.connect({ id, response ->
@@ -164,10 +269,30 @@ object PackService {
     /** Leaving: packs are kept only for a transfer during play */
     fun leave(session: PlaySession, keep: Boolean) = run {
         if (this.session !== session) return@run
+        bindingChanged()
+        downloader.cancel()
         this.session = null
         headers = { emptyMap() }
         handler.leave(keep)
         if (!keep) server.world = false
+    }
+
+    private fun isOpen(session: PlaySession) = this.session === session && !session.closed && !session.state.disconnected
+
+    fun push(session: PlaySession, id: java.util.UUID, url: String, hash: String, required: Boolean, text: Any?) = run {
+        if (!isOpen(session)) return@run
+        handler.push(id, url, hash, required, text)
+    }
+
+    fun pop(session: PlaySession, id: java.util.UUID?) = run {
+        if (!isOpen(session)) return@run
+        handler.pop(id)
+    }
+
+    /** Answers the prompt only while it is still the live prompt of the bound connection. */
+    fun answerPrompt(prompt: PackPrompt, accept: Boolean) = run {
+        if (handler.prompt !== prompt) return@run
+        if (accept) handler.accept() else handler.decline()
     }
 
     /** Opening a singleplayer world: applies its resource pack with the world source; [done] gets whether it was applied */
