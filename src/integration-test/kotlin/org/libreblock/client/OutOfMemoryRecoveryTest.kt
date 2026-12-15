@@ -21,6 +21,7 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
@@ -81,7 +82,7 @@ class OutOfMemoryRecoveryTest {
         try {
             action()
             val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-            while ((guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout !is OutOfMemoryScreen) {
+            while ((elementOrder(context, guiRenderer).firstOrNull() as? LayoutedGUIElement<*>)?.layout !is OutOfMemoryScreen) {
                 check(!timeout.hasPassedNow()) { "Timed out waiting for the out-of-memory screen" }
                 Thread.sleep(20)
             }
@@ -89,8 +90,16 @@ class OutOfMemoryRecoveryTest {
             ClientCrashes.enabled = false
         }
         awaitFrames(context, 4)
-        assertTrue((guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen)
-        assertEquals(guiRenderer.gui.elementOrder.size, 1)
+        val order = elementOrder(context, guiRenderer)
+        assertTrue((order.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen)
+        assertEquals(order.size, 1)
+    }
+
+    // The render thread owns the element order.
+    private fun elementOrder(context: RenderContext, guiRenderer: GUIRenderer): List<GUIElement> {
+        var order: List<GUIElement>? = null
+        check(context.rendering.runOnRenderThread { order = guiRenderer.gui.elementOrder.toList() }) { "The render loop stopped" }
+        return order!!
     }
 
     private fun createPlaySession(): PlaySession {
