@@ -91,6 +91,7 @@ class ServerPackManager(
     val entries = ArrayList<ServerPackEntry>()
     var promptState = PromptState.PENDING
     var replies: (UUID, PackResponse) -> Unit = { _, _ -> }
+    @Volatile
     private var activation: Activation? = null
     private var scheduled = false
 

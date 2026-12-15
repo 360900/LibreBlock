@@ -21,6 +21,7 @@ import org.libreblock.config.profile.delegate.primitive.IntDelegate
 import org.libreblock.config.profile.delegate.types.list.ListDelegate
 import org.libreblock.config.profile.delegate.types.set.SetDelegate
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AssetsC(profile: ResourcesProfile) {
     var disableJarAssets by BooleanDelegate(profile, false)
@@ -37,12 +38,12 @@ class AssetsC(profile: ResourcesProfile) {
         }
 
     /** Selected pack ids, bottom to top */
-    val selectedPacks: MutableList<String> by ListDelegate(profile, mutableListOf())
+    val selectedPacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
 
     var highContrast by BooleanDelegate(profile, false)
 
     /** Selected incompatible pack ids the player accepted */
-    val incompatiblePacks: MutableList<String> by ListDelegate(profile, mutableListOf())
+    val incompatiblePacks: MutableList<String> by ListDelegate(profile, CopyOnWriteArrayList())
 
     val packFormat by IntDelegate(profile, -1, arrayOf(-1..-1, 0..LATEST))
 }

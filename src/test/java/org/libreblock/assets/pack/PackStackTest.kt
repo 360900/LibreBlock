@@ -13,15 +13,22 @@
 
 package org.libreblock.assets.pack
 
+import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.directory.DirectoryAssetsManager
 import org.libreblock.assets.file.ZipAssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import kotlin.io.path.div
 
@@ -50,6 +57,86 @@ class PackStackTest {
         assets.load()
 
         assertEquals("stone", assets[stone].use { it.readBytes().decodeToString() })
+    }
+
+    @Test
+    fun `a missing base is not an optional pack open failure`() {
+        val missing = NoSuchFileException("base")
+        val base = object : AssetsManager by DirectoryAssetsManager(root) {
+            override fun load(latch: AbstractLatch?) = throw missing
+        }
+        val vanilla = PackSources.vanilla { error("unused") }
+        val local = Pack("file/a.zip", "a", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) { error("base not loaded") }
+        val manager = PackStackAssetsManager(base, listOf(vanilla, local))
+        assertSame(missing, assertThrows(NoSuchFileException::class.java) { manager.loadStartup() })
+        assertFalse(manager.loaded)
+    }
+
+    @Test
+    fun `ordinary load propagates the open failure and closes every partial resource once`() {
+        val closed = mutableListOf<String>()
+        val missing = NoSuchFileException("gone.zip")
+        fun local(id: String) = Pack("file/$id", id, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) {
+            if (id == "gone.zip") throw missing
+            object : PackResources by pack(id) {
+                override fun close() {
+                    closed += id
+                    if (id == "a") error("close")
+                }
+            }
+        }
+        val packs = listOf(PackSources.vanilla { error("unused") }, local("a"), local("b"), local("gone.zip"))
+        val manager = PackStackAssetsManager(DirectoryAssetsManager(root), packs)
+        assertSame(missing, assertThrows(NoSuchFileException::class.java) { manager.load() })
+        assertEquals("close", missing.suppressed.single().message)
+        assertFalse(manager.loaded)
+        manager.unload()
+        assertEquals(listOf("a", "b"), closed.sorted())
+    }
+
+    @Test
+    fun `startup optional open failure closes every opened pack once even when a close fails`() {
+        val closed = mutableListOf<String>()
+        val missing = NoSuchFileException("gone.zip")
+        fun local(id: String) = Pack("file/$id", id, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) {
+            if (id == "gone.zip") throw missing
+            object : PackResources by pack(id) {
+                override fun close() {
+                    closed += id
+                    if (id == "a") error("close")
+                }
+            }
+        }
+        val base = DirectoryAssetsManager(root)
+        val manager = PackStackAssetsManager(base, listOf(PackSources.vanilla { error("unused") }, local("a"), local("b"), local("gone.zip")))
+        assertFalse(manager.loadStartup())
+        assertEquals(listOf("a", "b"), closed.sorted())
+        assertTrue(manager.vanilla.loaded)
+        assertFalse(manager.loaded)
+        manager.unload()
+        assertEquals(listOf("a", "b"), closed.sorted())
+    }
+
+    @Test
+    fun `unload closes every pack once even when one close fails`() {
+        val closed = mutableListOf<String>()
+        fun local(id: String) = Pack("file/$id", id, PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) {
+            object : PackResources by pack(id) {
+                override fun close() {
+                    closed += id
+                    if (id == "a") error("close")
+                }
+            }
+        }
+        val base = DirectoryAssetsManager(root)
+        val manager = PackStackAssetsManager(base, listOf(PackSources.vanilla { error("unused") }, local("a"), local("b")))
+        assertTrue(manager.loadStartup())
+        val error = assertThrows(IllegalStateException::class.java) { manager.unload() }
+        assertEquals("close", error.message)
+        assertEquals(listOf("a", "b"), closed.sorted())
+        assertFalse(manager.loaded)
+        manager.unload()
+        assertEquals(listOf("a", "b"), closed.sorted())
     }
 
     @Test

@@ -16,11 +16,13 @@ package org.libreblock.assets.pack
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
 
 /** The selected packs over the vanilla assets ([vanilla] is the `vanilla` pack) */
@@ -49,29 +51,46 @@ class PackStackAssetsManager(
     override val namespaces: Set<String>
         get() = if (stack.packs.isEmpty()) vanilla.namespaces else stack.packs.flatMapTo(LinkedHashSet()) { (it.resources as? AssetsManagerPackResources)?.manager?.namespaces ?: it.resources.namespaces ?: emptySet() }
 
-    private fun open(packs: List<Pack>): PackStack {
+    @Synchronized
+    private fun replace(packs: List<Pack>, startup: Boolean): Boolean {
         val opened = ArrayList<StackedPack>()
-        try {
-            for (pack in packs) {
-                val resources = if (pack.id == PackSources.VANILLA) vanillaResources else pack.open()
-                opened += StackedPack(resources, pack.metadata.filter, pack.known?.namespace)
+        for (pack in packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) }) {
+            val resources = if (pack.id == PackSources.VANILLA) vanillaResources else try {
+                pack.open()
+            } catch (error: Throwable) {
+                val cleanup = Cleanup(error)
+                for (stacked in opened) if (stacked.resources !== vanillaResources) cleanup.step { stacked.resources.close() }
+                if (startup && error is IOException && pack.source == PackSource.FOLDER && !pack.required && packs.size > 1 && vanilla.loaded) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not open selected pack ${pack.id} at startup: $error" }
+                    for (closeError in error.suppressed) {
+                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not close a pack after ${pack.id} failed to open at startup: $closeError" }
+                    }
+                    return false
+                }
+                throw error
             }
-        } catch (error: Throwable) {
-            for (stacked in opened) if (stacked.resources !== vanillaResources) stacked.resources.close()
-            throw error
+            opened += StackedPack(resources, pack.metadata.filter, pack.known?.namespace)
         }
-        return PackStack(opened)
+
+        val previous = stack
+        this.packs = packs
+        stack = PackStack(opened)
+        languages = PackLanguages.collect(opened.map { it.resources })
+        val cleanup = Cleanup()
+        for (pack in previous.packs) if (pack.resources !== vanillaResources) cleanup.step { pack.resources.close() }
+        cleanup.finish()
+        return true
     }
 
     /** Opens [packs] (bottom to top) and replaces the lookup, closing the previous one */
-    @Synchronized
     fun reload(packs: List<Pack>) {
-        val next = open(packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) })
-        val previous = stack
-        this.packs = packs
-        stack = next
-        languages = PackLanguages.collect(next.packs.map { it.resources })
-        for (pack in previous.packs) if (pack.resources !== vanillaResources) pack.resources.close()
+        replace(packs, startup = false)
+    }
+
+    /** False only for a failed optional local open. The base stays loaded for a required-only [reload]. */
+    internal fun loadStartup(): Boolean {
+        if (!vanilla.loaded) vanilla.load()
+        return replace(packs, startup = true)
     }
 
     override fun load(latch: AbstractLatch?) {
@@ -80,9 +99,12 @@ class PackStackAssetsManager(
     }
 
     override fun unload() {
-        vanilla.unload()
-        for (pack in stack.packs) if (pack.resources !== vanillaResources) pack.resources.close()
+        val cleanup = Cleanup()
+        cleanup.step { vanilla.unload() }
+        val previous = stack
         stack = PackStack(emptyList())
+        for (pack in previous.packs) if (pack.resources !== vanillaResources) cleanup.step { pack.resources.close() }
+        cleanup.finish()
     }
 
     override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException("Can not find asset $path")

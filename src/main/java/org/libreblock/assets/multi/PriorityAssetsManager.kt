@@ -16,6 +16,7 @@ package org.libreblock.assets.multi
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -49,10 +50,11 @@ open class PriorityAssetsManager(
     }
 
     override fun unload() {
-        for (manager in managers) {
-            manager.unload()
-        }
+        val cleanup = Cleanup()
+        val previous = managers.toList()
         this.managers.clear()
+        for (manager in previous) cleanup.step { manager.unload() }
+        cleanup.finish()
     }
 
     fun add(manager: AssetsManager) {

@@ -92,11 +92,19 @@ class Client(
 
     @Volatile
     var state: ClientStates = ClientStates.BOOTING
-        private set
+        private set(value) {
+            synchronized(environmentLock) {
+                // Returning to the title after a connection does not restore startup ownership.
+                if (value != ClientStates.TITLE) startup = null
+                field = value
+            }
+        }
 
     @Volatile
     var session: PlaySession? = null
-        private set
+        private set(value) {
+            synchronized(environmentLock) { field = value }
+        }
     @Volatile
     private var retryAction: (() -> Unit)? = null
     private var kickListener: CallbackEventListener<KickEvent>? = null
@@ -124,6 +132,8 @@ class Client(
 
     private val environmentLock = Any()
     private var pendingEnvironment: RenderEnvironment? = null
+    @Volatile
+    private var startup: AssetsProgress? = null
 
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         MonotonicClock.unfreeze()
@@ -143,6 +153,7 @@ class Client(
         packs = ClientPacks(this).also { it.install() }
 
         val progress = if (assets) AssetsProgress() else null
+        startup = progress
         context.assetsProgress = progress
         openTitle()
         if ((boot?.count ?: 0) > 0 || progress != null) startupOverlay(boot, progress)
@@ -155,27 +166,65 @@ class Client(
     }
 
     private fun loadAssets(progress: AssetsProgress) {
+        val initial = environment
+        val profiles = initial.profiles
+        val owner = packs
+        val options = GameOptionsManager.options
+        val selection = PackService.Startup(profiles.resources) {
+            startup === progress && context.assetsProgress === progress && state == ClientStates.TITLE &&
+                session == null && context.session == null && context.preparing == null &&
+                environment === initial && context.environment === initial && initial.profiles === profiles &&
+                PackService.ui === owner && GameOptionsManager.options === options
+        }
+
         DefaultThreadPool += {
+            var accepted = false
+            var committed = false
+            var loaded: RenderEnvironment? = null
             try {
-                val environment = ClientAssets.loadVersion(this.environment.profiles, progress)
-                if (environment != null) {
-                    applyEnvironment(environment)
+                loaded = ClientAssets.loadVersion(profiles, progress, selection)
+                try {
+                    rendering.runOnRenderThread {
+                        synchronized(environmentLock) {
+                            if (!selection.commit()) return@runOnRenderThread
+                            accepted = true
+                            committed = true
+                            if (loaded != null) installEnvironment(loaded)
+                            selection.finish(loaded != null)
+                        }
+                    }
+                    val ownedCompletion = committed || (state != ClientStates.QUITTING && context.assetsProgress === progress)
+                    if (ownedCompletion) {
+                        if (GameOptionsManager.enabled && GameOptionsManager.options === options) GameOptionsManager.finishStartup()
+                        if (state != ClientStates.QUITTING) reloadNotifications()
+                    }
+                } finally {
+                    if (!accepted) loaded?.assets?.let(::discardAssets)
                 }
-                reloadNotifications()
-                GameOptionsManager.finishStartup()
             } finally {
                 progress.finish()
             }
         }
     }
 
-    fun applyEnvironment(environment: RenderEnvironment) {
-        synchronized(environmentLock) {
-            if (state == ClientStates.QUITTING) {
-                environment.assets.unload()
-                return
+    private fun discardAssets(assets: org.libreblock.assets.session.SessionAssetsManager) {
+        try {
+            assets.unload()
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not discard stale startup assets: $error" }
+            for (suppressed in error.suppressed) {
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not close stale startup assets: $suppressed" }
             }
-            val applied = rendering.runOnRenderThread {
+        }
+    }
+
+    fun applyEnvironment(environment: RenderEnvironment) {
+        if (state == ClientStates.QUITTING) {
+            environment.assets.unload()
+            return
+        }
+        val applied = rendering.runOnRenderThread {
+            synchronized(environmentLock) {
                 if (state == ClientStates.QUITTING) {
                     environment.assets.unload()
                     return@runOnRenderThread
@@ -193,30 +242,34 @@ class Client(
                     }
                     return@runOnRenderThread
                 }
-                pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
-                pendingEnvironment = null
-                val previous = this.environment
-                environment.profiles = previous.profiles
-                environment.account = environment.profiles.account.selected
-                this.environment = environment
-                rendering.environment = environment
-                context.environment = environment
-                context.models.updateEnvironment()
-                val gui = context.renderer[GUIRenderer]
-                try {
-                    context.reloadFonts()
-                    if (state == ClientStates.TITLE) {
-                        gui?.unload()
-                        gui?.reloadAtlas()
-                        gui?.gui?.open(TitleScreen)
-                    } else {
-                        gui?.reloadAtlas()
-                    }
-                } finally {
-                    previous.assets.unload()
-                }
+                installEnvironment(environment)
             }
-            if (!applied) environment.assets.unload()
+        }
+        if (!applied) environment.assets.unload()
+    }
+
+    private fun installEnvironment(environment: RenderEnvironment) {
+        pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+        pendingEnvironment = null
+        val previous = this.environment
+        environment.profiles = previous.profiles
+        environment.account = environment.profiles.account.selected
+        this.environment = environment
+        rendering.environment = environment
+        context.environment = environment
+        context.models.updateEnvironment()
+        val gui = context.renderer[GUIRenderer]
+        try {
+            context.reloadFonts()
+            if (state == ClientStates.TITLE) {
+                gui?.unload()
+                gui?.reloadAtlas()
+                gui?.gui?.open(TitleScreen)
+            } else {
+                gui?.reloadAtlas()
+            }
+        } finally {
+            previous.assets.unload()
         }
     }
 
@@ -507,7 +560,10 @@ class Client(
         val progress = { if (assets == null) booted() else (booted() + if (assets.finished) 1.0f else assets.fraction) / 2.0f }
         gui.overlay = ReloadOverlay(gui, fadeIn = false, progress, complete = { (boot?.count ?: 0) <= 0 && assets?.finished != false }) {
             context.queue += queue@{
-                if (state == ClientStates.TITLE && (gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen) {
+                val title = (gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout is TitleScreen
+                val owned = state == ClientStates.TITLE && session == null && context.session == null && context.preparing == null && title &&
+                    (assets == null || (context.assetsProgress === assets && startup === assets))
+                if (owned) {
                     if (GameOptionsManager.options.onboardAccessibility.value) {
                         AccessibilityOnboardingScreen.openOrNext(gui) { if (!QuickPlayJoin.run(gui, QuickPlay.requested)) gui.gui.open(TitleScreen) }
                         return@queue
@@ -551,9 +607,7 @@ class Client(
     }
 
     fun stop() {
-        synchronized(environmentLock) {
-            state = ClientStates.QUITTING
-        }
+        state = ClientStates.QUITTING
         val active = session
         release(active)
         packs?.uninstall()

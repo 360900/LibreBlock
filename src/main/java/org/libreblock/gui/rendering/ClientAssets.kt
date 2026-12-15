@@ -13,11 +13,11 @@
 
 package org.libreblock.gui.rendering
 
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.properties.version.AssetsVersionProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.util.logging.Log
@@ -35,17 +35,43 @@ object ClientAssets {
         return environment(profiles, AssetsLoader.createIntegrated(profiles.resources, version).also { it.load() })
     }
 
-    fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?): RenderEnvironment? {
+    fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?) = loadVersion(profiles, progress, PackService.Startup(profiles.resources))
+
+    internal fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?, startup: PackService.Startup): RenderEnvironment? {
         val version = AssetsVersionProperties.latest ?: return null
         var manager: SessionAssetsManager? = null
         try {
-            manager = AssetsLoader.create(profiles.resources, version, progress = progress)
-            manager.load()
+            val packs = startup.prepare() ?: return null
+            manager = AssetsLoader.create(profiles.resources, version, progress = progress, packs = packs)
+            val stack = checkNotNull(manager.packs)
+            if (!stack.loadStartup()) {
+                val required = startup.recover()
+                if (required == null) {
+                    discard(manager, "Could not discard failed startup assets for $version")
+                    return null
+                }
+                stack.reload(required)
+            }
             return environment(profiles, manager)
         } catch (error: Throwable) {
-            manager?.let { ignoreAll { it.unload() } }
+            startup.markRecoveryFailed()
+            manager?.let { discard(it, "Could not discard failed startup assets for $version") }
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load assets for $version, using integrated assets: $error" }
+            for (suppressed in error.suppressed) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not close startup assets for $version: $suppressed" }
+            }
             return null
+        }
+    }
+
+    private fun discard(manager: SessionAssetsManager, message: String) {
+        try {
+            manager.unload()
+        } catch (error: Throwable) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "$message: $error" }
+            for (suppressed in error.suppressed) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "$message: $suppressed" }
+            }
         }
     }
 

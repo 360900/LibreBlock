@@ -78,12 +78,40 @@ class PackRepository(private val sources: List<PackSourceProvider>) {
 
     operator fun get(id: String) = available[id]
 
-    @Synchronized
-    fun refresh() {
+    private fun discover(): Map<String, Pack> {
         val packs = TreeMap<String, Pack>()
         for (source in sources) source.discover { packs[it.id] = it }
-        available = packs
+        return packs
+    }
+
+    @Synchronized
+    fun refresh() {
+        available = discover()
         selected = rebuild(selectedIds)
+    }
+
+    /** Discover and rebuild off to the side; the caller publishes it with [adopt] once ownership is confirmed. */
+    @Synchronized
+    internal fun stageRefresh(): PackRepository {
+        val stage = PackRepository(sources)
+        stage.available = discover()
+        stage.selected = stage.rebuild(selectedIds)
+        return stage
+    }
+
+    /** Stage the recovery refresh off-thread, without changing a selection that may have moved on. */
+    internal fun refreshedDefaults() = PackRepository(sources).apply { refresh() }
+
+    @Synchronized
+    internal fun adopt(refreshed: PackRepository) {
+        available = refreshed.available
+        selected = refreshed.selected
+    }
+
+    @Synchronized
+    internal fun restore(available: Map<String, Pack>, selected: List<Pack>) {
+        this.available = available
+        this.selected = selected
     }
 
     @Synchronized

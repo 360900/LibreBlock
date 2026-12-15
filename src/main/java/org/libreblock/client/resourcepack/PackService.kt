@@ -42,12 +42,21 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.libreblock.util.system.SystemUtil
+import de.bixilon.kutil.observer.list.ObservedList
+import java.util.concurrent.CopyOnWriteArrayList
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
 import kotlin.io.path.div
+
+/** Snapshot of an option list, safe against concurrent UI mutations of the profile's observed list. */
+private fun optionSnapshot(list: MutableList<String>): List<String> {
+    val backing = (list as? ObservedList<String>)?.unsafe ?: list
+    if (backing is CopyOnWriteArrayList<String>) return backing.toArray(emptyArray<String>()).toList()
+    return synchronized(backing) { backing.toList() }
+}
 
 /** The client's pack repository, options, reloads and server packs */
 object PackService {
@@ -82,6 +91,7 @@ object PackService {
         override fun closePrompt() = Unit
         override fun disconnect(reason: String) = Unit
     }
+    @Volatile
     var ui: ServerPackUi = NOOP_UI
     var progress: () -> DownloadProgress = { LogProgress }
 
@@ -108,10 +118,7 @@ object PackService {
         override fun serverRecoveryFailed() = manager.recoveryFailed()
 
         override fun clearOptions() {
-            val profile = profile ?: return
-            profile.assets.selectedPacks.clear()
-            profile.assets.incompatiblePacks.clear()
-            GameOptionsManager.save()
+            profile?.let { clearOptions(it) }
         }
 
         override fun abort() = this@PackService.abort()
@@ -176,18 +183,92 @@ object PackService {
         server.world = false
     }
 
-    /** Startup: refreshes once and applies the options lists */
-    @Synchronized
-    fun init(profile: ResourcesProfile) {
-        if (this.profile != null) return
-        this.profile = profile
+    internal class StartupSnapshot(
+        val bound: ResourcesProfile?,
+        val packs: List<Pack>,
+        val selected: List<String>,
+        val incompatible: List<String>,
+    )
+
+    private class InitStage(
+        val resources: ResourcesProfile,
+        val previousAvailable: Map<String, Pack>,
+        val previousSelected: List<Pack>,
+        val previousSelectedOptions: List<String>,
+        val previousIncompatibleOptions: List<String>,
+        val staged: PackRepository,
+        val selected: List<String>,
+        val incompatible: List<String>,
+    )
+
+    private fun syncOptions(list: MutableList<String>, target: List<String>) {
+        if (optionSnapshot(list) == target) return
+        for (entry in optionSnapshot(list)) if (entry !in target) list.remove(entry)
+        if (optionSnapshot(list) != target) {
+            list.removeAll(optionSnapshot(list))
+            list.addAll(target)
+        }
+    }
+
+    private fun clearOptionsList(list: MutableList<String>) {
+        val current = optionSnapshot(list)
+        if (current.isNotEmpty()) list.removeAll(current)
+    }
+
+    private fun stageInit(profile: ResourcesProfile): InitStage = synchronized(repository) {
+        val previousAvailable = repository.available
+        val previousSelected = repository.selected
+        val previousSelectedOptions = optionSnapshot(profile.assets.selectedPacks)
+        val previousIncompatibleOptions = optionSnapshot(profile.assets.incompatiblePacks)
+        val staged = repository.stageRefresh()
+        val selected = previousSelectedOptions.toMutableList()
+        val incompatible = previousIncompatibleOptions.toMutableList()
+        PackOptions(selected, incompatible).apply(staged)
+        InitStage(profile, previousAvailable, previousSelected, previousSelectedOptions, previousIncompatibleOptions, staged, selected.toList(), incompatible.toList())
+    }
+
+    private fun publishInit(stage: InitStage): StartupSnapshot? {
+        return synchronized(repository) {
+            if (profile != null) return@synchronized null
+            if (repository.available !== stage.previousAvailable || repository.selected !== stage.previousSelected) return@synchronized null
+            if (optionSnapshot(stage.resources.assets.selectedPacks) != stage.previousSelectedOptions) return@synchronized null
+            if (optionSnapshot(stage.resources.assets.incompatiblePacks) != stage.previousIncompatibleOptions) return@synchronized null
+            profile = stage.resources
+            repository.adopt(stage.staged)
+            syncOptions(stage.resources.assets.selectedPacks, stage.selected)
+            syncOptions(stage.resources.assets.incompatiblePacks, stage.incompatible)
+            StartupSnapshot(stage.resources, stage.staged.selected, stage.selected, stage.incompatible)
+        }
+    }
+
+    private fun rollbackInit(stage: InitStage, published: StartupSnapshot) {
+        synchronized(repository) {
+            if (profile !== stage.resources || repository.selected !== published.packs) return
+            if (optionSnapshot(stage.resources.assets.selectedPacks) != published.selected) return
+            if (optionSnapshot(stage.resources.assets.incompatiblePacks) != published.incompatible) return
+            profile = null
+            repository.restore(stage.previousAvailable, stage.previousSelected)
+            syncOptions(stage.resources.assets.selectedPacks, stage.previousSelectedOptions)
+            syncOptions(stage.resources.assets.incompatiblePacks, stage.previousIncompatibleOptions)
+        }
+    }
+
+    private fun vacuum() {
         try {
             ServerPackDownload.vacuum(downloads)
         } catch (error: Exception) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not clean $downloads: $error" }
         }
-        repository.refresh()
-        options!!.apply(repository)
+    }
+
+    /** Startup: refreshes once and applies the options lists */
+    fun init(profile: ResourcesProfile) {
+        synchronized(PackService) {
+            if (this.profile != null) return
+            val stage = stageInit(profile)
+            publishInit(stage) ?: return
+            vacuum()
+        }
     }
 
     fun selected(profile: ResourcesProfile): List<Pack> {
@@ -195,10 +276,123 @@ object PackService {
         return repository.selected
     }
 
+    private fun clearOptions(profile: ResourcesProfile) = synchronized(repository) {
+        clearOptionsList(profile.assets.selectedPacks)
+        clearOptionsList(profile.assets.incompatiblePacks)
+        GameOptionsManager.save()
+    }
+
+    /** The worker opens this selection. Only its owner can publish the result (data/resource-packs 23, 35, 40). */
+    internal class Startup(private val resources: ResourcesProfile, private val owner: () -> Boolean = { true }) {
+        private var selection = snapshotSelection()
+        private val serverPacks = server.packs
+        @Volatile
+        private var defaults: PackRepository? = null
+        @Volatile
+        private var recovering = false
+        @Volatile
+        private var recoveryFailure = false
+
+        private fun snapshotSelection(): StartupSnapshot = synchronized(repository) {
+            StartupSnapshot(profile, repository.selected, optionSnapshot(resources.assets.selectedPacks), optionSnapshot(resources.assets.incompatiblePacks))
+        }
+
+        private fun stateMatches(snapshot: StartupSnapshot): Boolean = synchronized(repository) {
+            stateMatchesLocked(snapshot)
+        }
+
+        private fun stateMatchesLocked(snapshot: StartupSnapshot): Boolean {
+            val bound = profile
+            return bound === snapshot.bound && (snapshot.bound == null || bound === resources) &&
+                repository.selected === snapshot.packs &&
+                optionSnapshot(resources.assets.selectedPacks) == snapshot.selected &&
+                optionSnapshot(resources.assets.incompatiblePacks) == snapshot.incompatible
+        }
+
+        private fun sharedOwned() = session == null && server.packs === serverPacks && !manager.activationPending
+
+        private fun current() = owner() && sharedOwned() && stateMatches(selection)
+
+        /** Capture an existing selection at dispatch, but keep first discovery and option normalization on the worker. */
+        fun prepare(): List<Pack>? {
+            if (!current()) return null
+            if (selection.bound == null) {
+                val stage = synchronized(PackService) {
+                    if (profile != null) null else stageInit(resources)
+                } ?: return null
+                if (!owner() || !sharedOwned() || !stateMatches(selection)) return null
+                val published = synchronized(PackService) { publishInit(stage) } ?: return null
+                if (!owner() || !sharedOwned() || !stateMatches(published)) {
+                    synchronized(PackService) { rollbackInit(stage, published) }
+                    return null
+                }
+                selection = published
+                vacuum()
+            }
+            return selection.packs
+        }
+
+        /** Keep the startup overlay. An ordinary reload waits for it and would also reload session assets. */
+        fun recover(): List<Pack>? {
+            if (!current()) return null
+            recovering = true
+            try {
+                manager.recover()
+                if (!current()) return null
+                val refreshed = repository.refreshedDefaults()
+                if (!current()) return null
+                defaults = refreshed
+                return refreshed.selected
+            } catch (error: Throwable) {
+                recoveryFailure = true
+                throw error
+            }
+        }
+
+        fun markRecoveryFailed() {
+            if (recovering) recoveryFailure = true
+        }
+
+        fun commit(): Boolean {
+            if (!owner()) return false
+            return synchronized(repository) {
+                if (!sharedOwned() || !stateMatchesLocked(selection)) return false
+                val refreshed = defaults
+                val failed = recoveryFailure
+                when {
+                    refreshed != null -> {
+                        repository.adopt(refreshed)
+                        clearOptions(resources)
+                    }
+
+                    failed -> {
+                        repository.select(emptyList())
+                        clearOptions(resources)
+                    }
+                }
+                true
+            }
+        }
+
+        fun finish(success: Boolean) {
+            if (defaults == null && !recoveryFailure) return
+            if (success) {
+                manager.reloadSucceeded()
+            } else {
+                manager.recoveryFailed()
+                abort()
+            }
+            toast(PackReloads.LOAD_FAIL, null)
+        }
+    }
+
     /** Saves the selection to the options; reloads when the selected ids changed */
     fun commit(): Boolean {
-        val changed = options?.commit(repository) ?: return false
-        GameOptionsManager.save()
+        val changed = synchronized(repository) {
+            val changed = options?.commit(repository) ?: return false
+            GameOptionsManager.save()
+            changed
+        }
         if (changed) run { reloads.reload() }
         return changed
     }
@@ -209,10 +403,13 @@ object PackService {
     var highContrast: Boolean
         get() = profile?.assets?.highContrast ?: false
         set(value) {
-            val profile = profile ?: return
-            if (profile.assets.highContrast == value) return
-            val changed = options!!.setHighContrast(repository, value)
-            profile.assets.highContrast = value
+            val changed = synchronized(repository) {
+                val current = profile ?: return@synchronized false
+                if (current.assets.highContrast == value) return@synchronized false
+                val changed = options!!.setHighContrast(repository, value)
+                current.assets.highContrast = value
+                changed
+            }
             if (changed) run { reloads.reload() }
         }
 

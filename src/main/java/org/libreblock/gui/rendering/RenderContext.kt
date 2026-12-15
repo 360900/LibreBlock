@@ -67,9 +67,10 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class RenderContext(
     val rendering: Rendering,
     environment: RenderEnvironment? = null,
-    var session: PlaySession? = null,
+    @Volatile var session: PlaySession? = null,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
+    @Volatile
     private var _environment: RenderEnvironment? = environment
     var environment: RenderEnvironment
         get() = _environment ?: RenderEnvironment.from(requireSession()).also { _environment = it }
@@ -189,6 +190,7 @@ class RenderContext(
 
     var profiler: StackedProfiler? = null
 
+    @Volatile
     var assetsProgress: AssetsProgress? = null
 
     val debug = DebugEntryOptions(if (ProfileOptions.saving) (ProfileOptions.path / "debug-profile.json").toFile() else null).apply { reduced = { reducedDebugInfo } }

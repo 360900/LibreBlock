@@ -19,7 +19,7 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.session.play.PlaySession
 
 data class RenderEnvironment(
-    var profiles: SelectedProfiles,
+    @Volatile var profiles: SelectedProfiles,
     val assets: SessionAssetsManager,
     var account: Account?,
 ) {

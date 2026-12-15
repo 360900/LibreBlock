@@ -43,6 +43,7 @@ object GameOptionsManager : ObserverOwner {
 
     /** Only the real client reads and writes `options.txt`; tests and tools leave it alone. */
     var enabled = false
+    @Volatile
     var options = GameOptions()
         private set
 
