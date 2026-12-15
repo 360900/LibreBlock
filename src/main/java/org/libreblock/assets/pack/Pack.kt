@@ -90,22 +90,13 @@ class PackRepository(private val sources: List<PackSourceProvider>) {
         selected = rebuild(selectedIds)
     }
 
-    /** A refreshed copy keeping this selection, for [adopt] once ownership is confirmed. */
-    @Synchronized
-    internal fun stageRefresh() = PackRepository(sources).also {
-        it.available = discover()
-        it.selected = it.rebuild(selectedIds)
-    }
-
     /** A refreshed copy with the default selection. */
     internal fun refreshedDefaults() = PackRepository(sources).apply { refresh() }
 
-    internal fun adopt(refreshed: PackRepository) = restore(refreshed.available, refreshed.selected)
-
     @Synchronized
-    internal fun restore(available: Map<String, Pack>, selected: List<Pack>) {
-        this.available = available
-        this.selected = selected
+    internal fun adopt(refreshed: PackRepository) {
+        available = refreshed.available
+        selected = refreshed.selected
     }
 
     @Synchronized
