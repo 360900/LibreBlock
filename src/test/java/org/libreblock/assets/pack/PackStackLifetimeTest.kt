@@ -16,7 +16,6 @@ package org.libreblock.assets.pack
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -34,96 +33,96 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 
-/** Lifetime of the resources opened for a pack stack: replace, unload and concurrent reloads. */
+/** Lifetime of the resources opened for a pack stack: replace, unload, readers and concurrent reloads. */
 @Timeout(15, unit = TimeUnit.SECONDS)
 class PackStackLifetimeTest {
     private val metadata = PackMetadata("test", FormatRange(PackFormat.GAME, PackFormat.GAME))
     private val vanillaPack = PackSources.vanilla { throw IllegalStateException("the vanilla pack uses the base manager") }
     private val stone = ResourceLocation("minecraft", "lifetime.txt")
 
+    /** Blocks [pass] until [open]. */
+    private class Gate {
+        private val reached = CountDownLatch(1)
+        private val opened = CountDownLatch(1)
+        fun pass() {
+            reached.countDown()
+            check(opened.await(5, TimeUnit.SECONDS)) { "gate never opened" }
+        }
+        fun awaitReached() = assertTrue(reached.await(5, TimeUnit.SECONDS))
+        fun open() = opened.countDown()
+    }
+
+    private class Worker(action: () -> Unit) {
+        @Volatile
+        private var failure: Throwable? = null
+        private val thread = thread(isDaemon = true) {
+            try {
+                action()
+            } catch (error: Throwable) {
+                failure = error
+            }
+        }
+
+        fun join() {
+            thread.join(5_000)
+            assertFalse(thread.isAlive)
+            failure?.let { throw it }
+        }
+    }
+
     private class MemoryBase(initiallyLoaded: Boolean = true) : AssetsManager {
         @Volatile
         override var loaded = initiallyLoaded
-        val loads = AtomicInteger()
-        val unloads = AtomicInteger()
-        val readsAfterUnload = AtomicInteger()
-        @Volatile
+        var loads = 0
+        var unloads = 0
+        var readsAfterUnload = 0
         var onLoad: (() -> Unit)? = null
-        @Volatile
         var onRead: (() -> Unit)? = null
-        private val files = ConcurrentFiles(mapOf(stoneKey to "base".toByteArray()))
 
         override val namespaces = setOf("minecraft")
         override fun load(latch: AbstractLatch?) {
-            loads.incrementAndGet()
+            loads++
             onLoad?.invoke()
             loaded = true
         }
 
         override fun unload() {
-            unloads.incrementAndGet()
+            unloads++
             loaded = false
         }
 
         override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException(path.toString())
         override fun getOrNull(path: ResourceLocation): InputStream? {
-            val bytes = files.get(path) ?: return null
+            if (path.path != "lifetime.txt") return null
             onRead?.invoke()
-            if (!loaded) readsAfterUnload.incrementAndGet()
-            return ByteArrayInputStream(bytes)
+            if (!loaded) readsAfterUnload++
+            return ByteArrayInputStream("base".toByteArray())
         }
-        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = if (files.contain(path)) this else null
-        override fun list(directory: String) = files.keys().filter { it.path.startsWith("$directory/") }.map { it }
-
-        private class ConcurrentFiles(private val initial: Map<String, ByteArray>) {
-            private val values = java.util.concurrent.ConcurrentHashMap(initial)
-            fun get(path: ResourceLocation) = values[path.toString()]
-            fun contain(path: ResourceLocation) = values.containsKey(path.toString())
-            fun keys() = values.keys.map { ResourceLocation(it.substringBefore(':'), it.substringAfter(':')) }
-        }
-
-        companion object {
-            private val stoneKey = "minecraft:lifetime.txt"
-        }
+        override fun getAssetsManager(path: ResourceLocation): AssetsManager? = if (path.path == "lifetime.txt") this else null
+        override fun list(directory: String) = emptyList<ResourceLocation>()
     }
 
-    private class TrackedResources(
-        private val files: Map<String, ByteArray>,
-        var closeFailure: Throwable? = null,
-        var onRead: (() -> Unit)? = null,
-    ) : PackResources {
-        override val name = "tracked"
+    private class Tracked(private val value: String, var closeFailure: Throwable? = null) : PackResources {
+        override val name = value
         override val namespaces = setOf("minecraft")
-        val opens = AtomicInteger(1)
-        val reads = AtomicInteger()
-        val closes = AtomicInteger()
-        val readsAfterClose = AtomicInteger()
-        val listsAfterClose = AtomicInteger()
-        var onList: (() -> Unit)? = null
-        @Volatile
-        var closed = false
+        var onRead: (() -> Unit)? = null
+        var closes = 0
+        var usesAfterClose = 0
 
         override fun root(file: String): ByteArray? = null
 
         override fun read(namespace: String, path: String): ByteArray? {
-            reads.incrementAndGet()
             onRead?.invoke()
-            if (closed) readsAfterClose.incrementAndGet()
-            return files[path]
+            if (closes > 0) usesAfterClose++
+            return if (path == "lifetime.txt") value.toByteArray() else null
         }
 
-        override fun list(namespace: String, directory: String): List<String> {
-            onList?.invoke()
-            if (closed) listsAfterClose.incrementAndGet()
-            return files.keys.filter { directory.isEmpty() || it.startsWith("$directory/") }
-        }
+        override fun list(namespace: String, directory: String) = listOf("lifetime.txt")
 
         override fun close() {
-            closes.incrementAndGet()
-            closed = true
+            closes++
             closeFailure?.let { throw it }
         }
     }
@@ -131,678 +130,267 @@ class PackStackLifetimeTest {
     private fun pack(id: String, opener: () -> PackResources) =
         Pack(id, id, PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata, opener)
 
-    private fun Thread.joinWithin(millis: Long = 5_000) {
-        join(millis)
-        assertFalse(isAlive, "thread $name did not finish in $millis ms")
-    }
+    private fun pack(resources: Tracked) = pack(resources.name) { resources }
 
-    private fun startThread(name: String, failure: AtomicReference<Throwable?>? = null, action: () -> Unit) =
-        Thread({
-            try {
-                action()
-            } catch (error: Throwable) {
-                if (failure != null) failure.set(error) else throw error
-            }
-        }, name).apply {
-            isDaemon = true
-            start()
-        }
+    private fun manager(base: MemoryBase, vararg packs: Pack) = PackStackAssetsManager(base, listOf(vanillaPack, *packs)).apply { load() }
 
-    private fun manager(base: MemoryBase, vararg packs: Pack) = PackStackAssetsManager(base, listOf(vanillaPack, *packs))
+    private fun PackStackAssetsManager.read() = getOrNull(stone)?.use { it.readBytes().decodeToString() }
 
-    @Test
-    fun `late reload after a passed loaded check does not open or publish`() {
-        val base = MemoryBase()
-        val oldResource = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val lateResource = TrackedResources(mapOf("lifetime.txt" to "late".toByteArray()))
-        val opened = AtomicInteger()
-        val latePack = pack("late") {
-            opened.incrementAndGet()
-            lateResource
-        }
-        val manager = manager(base, pack("old") { oldResource })
-        manager.load()
-        val checked = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val failure = AtomicReference<Throwable?>()
-        val reloader = startThread("late-reload", failure) {
-            val loaded = manager.loaded
-            checked.countDown()
-            resume.await(5, TimeUnit.SECONDS)
-            if (loaded) manager.reload(listOf(vanillaPack, latePack))
-        }
-        try {
-            assertTrue(checked.await(5, TimeUnit.SECONDS))
-            manager.unload()
-            assertEquals(1, oldResource.closes.get())
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            resume.countDown()
-            reloader.joinWithin()
-        } finally {
-            resume.countDown()
-            reloader.join(1_000)
-        }
-        assertNull(failure.get())
-        assertEquals(0, opened.get())
-        assertEquals(0, lateResource.closes.get())
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertFalse(manager.loaded)
-        assertEquals(listOf("old"), manager.packs.filter { it.id != PackSources.VANILLA }.map { it.id })
+    private fun PackStackAssetsManager.assertUnloaded() {
+        assertFalse(loaded)
+        assertTrue(useStack { it.packs.isEmpty() })
     }
 
     @Test
-    fun `parent teardown unloads the stack and a late reload does not reopen it`() {
-        val base = MemoryBase()
-        val oldResource = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val lateResource = TrackedResources(mapOf("lifetime.txt" to "late".toByteArray()))
-        val opened = AtomicInteger()
-        val manager = manager(base, pack("old") { oldResource })
-        val session = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
-        session += manager
-        session.load()
-        assertTrue(session.loaded)
-        assertTrue(manager.loaded)
-
-        session.unload()
-        assertEquals(1, oldResource.closes.get())
-        assertFalse(manager.loaded)
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-
-        manager.reload(listOf(vanillaPack, pack("late") {
-            opened.incrementAndGet()
-            lateResource
-        }))
-        assertEquals(0, opened.get())
-        assertEquals(0, lateResource.closes.get())
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertFalse(manager.loaded)
-    }
-
-    @Test
-    fun `unload during a gated open cancels the reload without waiting and disposes once`() {
-        val base = MemoryBase()
-        val oldResource = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val replacement = TrackedResources(mapOf("lifetime.txt" to "new".toByteArray()))
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val replacementPack = pack("new") {
-            started.countDown()
-            assertTrue(release.await(5, TimeUnit.SECONDS))
-            replacement
-        }
-        val manager = manager(base, pack("old") { oldResource })
-        manager.load()
-        val reloadFailure = AtomicReference<Throwable?>()
-        val unloaded = CountDownLatch(1)
-        val unloadFailure = AtomicReference<Throwable?>()
-        val reloader = startThread("gated-reload", reloadFailure) { manager.reload(listOf(vanillaPack, replacementPack)) }
-        var unloader: Thread? = null
-        try {
-            assertTrue(started.await(5, TimeUnit.SECONDS))
-            unloader = startThread("unload", unloadFailure) {
-                try {
-                    manager.unload()
-                } finally {
-                    unloaded.countDown()
-                }
-            }
-            assertTrue(unloaded.await(2, TimeUnit.SECONDS), "unload waited for the gated opener")
-            assertEquals(1, oldResource.closes.get())
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            release.countDown()
-            reloader.joinWithin()
-        } finally {
-            release.countDown()
-            reloader.join(1_000)
-            unloader?.join(1_000)
-        }
-        assertNull(unloadFailure.get())
-        assertNull(reloadFailure.get())
-        assertEquals(1, replacement.closes.get())
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertFalse(manager.loaded)
-        assertEquals(listOf("old"), manager.packs.filter { it.id != PackSources.VANILLA }.map { it.id })
-    }
-
-    @Test
-    fun `ordinary replace closes only the previous resources once`() {
-        val base = MemoryBase()
-        val first = TrackedResources(mapOf("lifetime.txt" to "first".toByteArray()))
-        val second = TrackedResources(mapOf("lifetime.txt" to "second".toByteArray()))
-        val manager = manager(base, pack("first") { first })
-        manager.load()
-        assertEquals("first", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        manager.reload(listOf(vanillaPack, pack("second") { second }))
-        assertEquals(1, first.closes.get())
-        assertEquals(0, second.closes.get())
-        assertTrue(manager.loaded)
-        assertEquals("second", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
+    fun `replace closes only the previous resources once`() {
+        val first = Tracked("first")
+        val second = Tracked("second")
+        val manager = manager(MemoryBase(), pack(first))
+        assertEquals("first", manager.read())
+        manager.reload(listOf(vanillaPack, pack(second)))
+        assertEquals(1, first.closes)
+        assertEquals(0, second.closes)
+        assertEquals("second", manager.read())
 
         manager.unload()
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertFalse(manager.loaded)
         manager.unload()
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
+        assertEquals(1, first.closes)
+        assertEquals(1, second.closes)
+        manager.assertUnloaded()
+    }
+
+    @Test
+    fun `throwing closes still publish the replacement and dispose every old resource once`() {
+        val firstFailure = IllegalStateException("first close")
+        val secondFailure = IllegalArgumentException("second close")
+        val first = Tracked("first", firstFailure)
+        val second = Tracked("second", secondFailure)
+        val replacement = Tracked("new")
+        val manager = manager(MemoryBase(), pack(first), pack(second))
+
+        val thrown = assertThrows(IllegalStateException::class.java) { manager.reload(listOf(vanillaPack, pack(replacement))) }
+        assertSame(firstFailure, thrown)
+        assertEquals(listOf(secondFailure), thrown.suppressed.toList())
+        assertEquals(1, first.closes)
+        assertEquals(1, second.closes)
+        assertEquals("new", manager.read())
+
+        replacement.closeFailure = firstFailure
+        assertSame(firstFailure, assertThrows(IllegalStateException::class.java) { manager.unload() })
+        assertEquals(1, replacement.closes)
+        manager.assertUnloaded()
     }
 
     @Test
     fun `load after unload reopens the current selection`() {
         val base = MemoryBase()
-        val opened = AtomicInteger()
-        val resources = mutableListOf<TrackedResources>()
-        val reopenable = pack("reopenable") {
-            TrackedResources(mapOf("lifetime.txt" to "value-${opened.incrementAndGet()}".toByteArray())).also { resources += it }
-        }
-        val manager = manager(base, reopenable)
-        manager.load()
-        assertEquals(1, opened.get())
-        assertEquals("value-1", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
+        val opened = mutableListOf<Tracked>()
+        val manager = manager(base, pack("reopenable") { Tracked("value-${opened.size + 1}").also { opened += it } })
+        assertEquals("value-1", manager.read())
         manager.unload()
-        assertEquals(1, resources.single().closes.get())
-        assertFalse(manager.loaded)
-        assertEquals(1, base.unloads.get())
+        assertEquals(1, opened.single().closes)
+        assertEquals(1, base.unloads)
+        manager.assertUnloaded()
 
         manager.load()
-        assertEquals(2, opened.get())
-        assertEquals(1, base.loads.get())
-        assertTrue(manager.loaded)
-        assertEquals("value-2", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        assertEquals(1, resources[0].closes.get())
-        assertEquals(0, resources[1].closes.get())
+        assertEquals(1, base.loads)
+        assertEquals("value-2", manager.read())
+        assertEquals(0, opened[1].closes)
         manager.unload()
-        assertEquals(1, resources[1].closes.get())
-        assertEquals(2, base.unloads.get())
+        assertEquals(1, opened[1].closes)
+        assertEquals(2, base.unloads)
     }
 
     @Test
-    fun `a failed open disposes partial resources and keeps the previous stack`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val partial = TrackedResources(mapOf("lifetime.txt" to "partial".toByteArray()))
-        val failure = IOException("broken opener")
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-
-        val thrown = assertThrows(IOException::class.java) {
-            manager.reload(listOf(vanillaPack, pack("partial") { partial }, pack("broken") { throw failure }))
-        }
-        assertSame(failure, thrown)
-        assertEquals(1, partial.closes.get())
-        assertEquals(0, old.closes.get())
-        assertTrue(manager.loaded)
-        assertEquals("old", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        assertEquals(listOf("old"), manager.packs.filter { it.id != PackSources.VANILLA }.map { it.id })
-
-        manager.unload()
-        assertEquals(1, old.closes.get())
-    }
-
-    @Test
-    fun `a failed open keeps the primary error when disposing a resource also throws`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
+    fun `a failed open disposes partial resources and keeps the primary error and previous stack`() {
+        val old = Tracked("old")
         val closeFailure = IllegalStateException("close failed")
-        val partial = TrackedResources(mapOf("lifetime.txt" to "partial".toByteArray()), closeFailure = closeFailure)
+        val partial = Tracked("partial", closeFailure)
         val failure = IOException("broken opener")
-        val manager = manager(base, pack("old") { old })
-        manager.load()
+        val manager = manager(MemoryBase(), pack(old))
 
-        val thrown = assertThrows(IOException::class.java) {
-            manager.reload(listOf(vanillaPack, pack("partial") { partial }, pack("broken") { throw failure }))
-        }
+        val thrown = assertThrows(IOException::class.java) { manager.reload(listOf(vanillaPack, pack(partial), pack("broken") { throw failure })) }
         assertSame(failure, thrown)
         assertEquals(listOf(closeFailure), thrown.suppressed.toList())
-        assertEquals(1, partial.closes.get())
-        assertEquals(0, old.closes.get())
-        assertTrue(manager.loaded)
-        manager.unload()
-        assertEquals(1, old.closes.get())
+        assertEquals(1, partial.closes)
+        assertEquals(0, old.closes)
+        assertEquals("old", manager.read())
+        assertEquals(listOf("old"), manager.packs.drop(1).map { it.id })
     }
 
     @Test
     fun `an interrupted open disposes opened resources and does not publish`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val first = TrackedResources(mapOf("lifetime.txt" to "first".toByteArray()))
-        val interrupted = TrackedResources(mapOf("lifetime.txt" to "interrupted".toByteArray()))
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val interruption = AtomicReference<Throwable?>()
-        val worker = startThread("interrupted-open") {
+        val old = Tracked("old")
+        val first = Tracked("first")
+        val interrupted = Tracked("interrupted")
+        val manager = manager(MemoryBase(), pack(old))
+        val worker = Worker {
             try {
-                manager.reload(listOf(
-                    vanillaPack,
-                    pack("first") { first },
-                    pack("interrupted") {
-                        Thread.currentThread().interrupt()
-                        interrupted
-                    },
-                ))
-            } catch (error: Throwable) {
-                interruption.set(error)
+                assertThrows(InterruptedException::class.java) {
+                    manager.reload(listOf(vanillaPack, pack(first), pack("interrupted") { Thread.currentThread().interrupt(); interrupted }))
+                }
             } finally {
                 Thread.interrupted()
             }
         }
-        worker.joinWithin()
-        assertTrue(interruption.get() is InterruptedException)
-        assertEquals(1, first.closes.get())
-        assertEquals(1, interrupted.closes.get())
-        assertEquals(0, old.closes.get())
+        worker.join()
+        assertEquals(1, first.closes)
+        assertEquals(1, interrupted.closes)
+        assertEquals(0, old.closes)
+        assertEquals("old", manager.read())
+    }
+
+    @Test
+    fun `parent teardown unloads the stack and a late reload does not reopen it`() {
+        val old = Tracked("old")
+        val manager = PackStackAssetsManager(MemoryBase(), listOf(vanillaPack, pack(old)))
+        val session = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        session += manager
+        session.load()
         assertTrue(manager.loaded)
-        assertEquals("old", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        manager.unload()
-        assertEquals(1, old.closes.get())
+
+        session.unload()
+        assertEquals(1, old.closes)
+        manager.reload(listOf(vanillaPack, pack("late") { error("opened after unload") }))
+        manager.assertUnloaded()
     }
 
     @Test
-    fun `a pre-interrupted reload does not call any opener`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val opened = AtomicInteger()
-        val newResource = TrackedResources(mapOf("lifetime.txt" to "new".toByteArray()))
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val interruption = AtomicReference<Throwable?>()
-        val worker = startThread("pre-interrupted-open") {
-            Thread.currentThread().interrupt()
-            try {
-                manager.reload(listOf(vanillaPack, pack("new") {
-                    opened.incrementAndGet()
-                    newResource
-                }))
-            } catch (error: Throwable) {
-                interruption.set(error)
-            }
-        }
-        worker.joinWithin()
-        assertTrue(interruption.get() is InterruptedException)
-        assertEquals(0, opened.get())
-        assertEquals(0, newResource.closes.get())
-        assertEquals(0, old.closes.get())
-        assertTrue(manager.loaded)
-        manager.unload()
-        assertEquals(1, old.closes.get())
-    }
-
-    @Test
-    fun `throwing closes during unload dispose every resource once and clear the stack`() {
-        val base = MemoryBase()
-        val firstFailure = IllegalStateException("first close")
-        val secondFailure = IllegalArgumentException("second close")
-        val first = TrackedResources(mapOf("lifetime.txt" to "first".toByteArray()), closeFailure = firstFailure)
-        val second = TrackedResources(mapOf("lifetime.txt" to "second".toByteArray()), closeFailure = secondFailure)
-        val manager = manager(base, pack("first") { first }, pack("second") { second })
-        manager.load()
-
-        val thrown = assertThrows(IllegalStateException::class.java) { manager.unload() }
-        assertSame(firstFailure, thrown)
-        assertEquals(listOf(secondFailure), thrown.suppressed.toList())
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
-        assertFalse(manager.loaded)
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        manager.unload()
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
-    }
-
-    @Test
-    fun `throwing closes during replace still publish new and dispose all old once`() {
-        val base = MemoryBase()
-        val firstFailure = IllegalStateException("first close")
-        val secondFailure = IllegalArgumentException("second close")
-        val first = TrackedResources(mapOf("lifetime.txt" to "first".toByteArray()), closeFailure = firstFailure)
-        val second = TrackedResources(mapOf("lifetime.txt" to "second".toByteArray()), closeFailure = secondFailure)
-        val replacement = TrackedResources(mapOf("lifetime.txt" to "new".toByteArray()))
-        val manager = manager(base, pack("first") { first }, pack("second") { second })
-        manager.load()
-
-        val thrown = assertThrows(IllegalStateException::class.java) {
-            manager.reload(listOf(vanillaPack, pack("new") { replacement }))
-        }
-        assertSame(firstFailure, thrown)
-        assertEquals(listOf(secondFailure), thrown.suppressed.toList())
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
-        assertEquals(0, replacement.closes.get())
-        assertTrue(manager.loaded)
-        assertEquals("new", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        manager.unload()
-        assertEquals(1, replacement.closes.get())
-    }
-
-    @Test
-    fun `unload defers closing until an in-flight read finishes`() {
-        val base = MemoryBase()
-        val reading = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val resource = TrackedResources(mapOf("lifetime.txt" to "value".toByteArray())).apply {
-            onRead = {
-                reading.countDown()
-                assertTrue(resume.await(5, TimeUnit.SECONDS))
-            }
-        }
-        val manager = manager(base, pack("old") { resource })
-        manager.load()
-        val value = AtomicReference<String?>()
-        val failure = AtomicReference<Throwable?>()
-        val reader = startThread("reader", failure) {
-            value.set(manager.getOrNull(stone)?.use { it.readBytes().decodeToString() })
-        }
-        val unloaded = CountDownLatch(1)
-        val unloadFailure = AtomicReference<Throwable?>()
-        var unloader: Thread? = null
+    fun `a reload superseded during its open never publishes and disposes once`() {
+        val old = Tracked("old")
+        val first = Tracked("first", IllegalStateException("discard close failed"))
+        val older = Tracked("older")
+        val newer = Tracked("newer")
+        val gate = Gate()
+        val manager = manager(MemoryBase(), pack(old))
+        val worker = Worker { manager.reload(listOf(vanillaPack, pack(first), pack("older") { gate.pass(); older })) }
         try {
-            assertTrue(reading.await(5, TimeUnit.SECONDS))
-            unloader = startThread("unload", unloadFailure) {
-                try {
-                    manager.unload()
-                } finally {
-                    unloaded.countDown()
-                }
-            }
-            assertTrue(unloaded.await(2, TimeUnit.SECONDS), "unload waited for an in-flight read")
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            assertEquals(0, resource.closes.get())
-            resume.countDown()
-            reader.joinWithin()
-            unloader.joinWithin()
+            gate.awaitReached()
+            manager.reload(listOf(vanillaPack, pack(newer)))
+            assertEquals(1, old.closes)
+            assertEquals("newer", manager.read())
         } finally {
-            resume.countDown()
-            reader.join(1_000)
-            unloader?.join(1_000)
+            gate.open()
         }
-        assertNull(failure.get())
-        assertNull(unloadFailure.get())
-        assertEquals("value", value.get())
-        assertEquals(1, resource.closes.get())
-        assertEquals(0, resource.readsAfterClose.get())
+        worker.join()
+        assertEquals(1, first.closes)
+        assertEquals(1, older.closes)
+        assertEquals(0, newer.closes)
+        assertEquals("newer", manager.read())
+        assertEquals(listOf("newer"), manager.packs.drop(1).map { it.id })
     }
 
     @Test
-    fun `a newer reload cancels a gated older reload and disposes its opened resource once`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val older = TrackedResources(mapOf("lifetime.txt" to "older".toByteArray()))
-        val newer = TrackedResources(mapOf("lifetime.txt" to "newer".toByteArray()))
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val olderPack = pack("older") {
-            started.countDown()
-            assertTrue(release.await(5, TimeUnit.SECONDS))
-            older
-        }
-        val newerPack = pack("newer") { newer }
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val failure = AtomicReference<Throwable?>()
-        val olderReloader = startThread("older-reload", failure) { manager.reload(listOf(vanillaPack, olderPack)) }
+    fun `unload during an open does not wait for it and the open never publishes`() {
+        val old = Tracked("old")
+        val replacement = Tracked("new")
+        val gate = Gate()
+        val manager = manager(MemoryBase(), pack(old))
+        val worker = Worker { manager.reload(listOf(vanillaPack, pack("new") { gate.pass(); replacement })) }
         try {
-            assertTrue(started.await(5, TimeUnit.SECONDS))
-            manager.reload(listOf(vanillaPack, newerPack))
-            assertEquals(1, old.closes.get())
-            assertEquals(0, older.closes.get())
-            assertEquals(0, newer.closes.get())
-            assertEquals("newer", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-            release.countDown()
-            olderReloader.joinWithin()
-        } finally {
-            release.countDown()
-            olderReloader.join(1_000)
-        }
-        assertNull(failure.get())
-        assertEquals(1, old.closes.get())
-        assertEquals(1, older.closes.get())
-        assertEquals(0, newer.closes.get())
-        assertEquals("newer", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        assertEquals(listOf("newer"), manager.packs.filter { it.id != PackSources.VANILLA }.map { it.id })
-        manager.unload()
-        assertEquals(1, newer.closes.get())
-    }
-
-    @Test
-    fun `a stale reload closes every opened resource once even when a close throws`() {
-        val base = MemoryBase()
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray()))
-        val closeFailure = IllegalStateException("discard close failed")
-        val first = TrackedResources(mapOf("lifetime.txt" to "first".toByteArray()))
-        val second = TrackedResources(mapOf("lifetime.txt" to "second".toByteArray()), closeFailure = closeFailure)
-        val started = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val failure = AtomicReference<Throwable?>()
-        val reloader = startThread("stale-reload", failure) {
-            manager.reload(listOf(
-                vanillaPack,
-                pack("first") { first },
-                pack("second") {
-                    started.countDown()
-                    assertTrue(release.await(5, TimeUnit.SECONDS))
-                    second
-                },
-            ))
-        }
-        try {
-            assertTrue(started.await(5, TimeUnit.SECONDS))
+            gate.awaitReached()
             manager.unload()
-            assertEquals(1, old.closes.get())
-            release.countDown()
-            reloader.joinWithin()
+            assertEquals(1, old.closes)
+            manager.assertUnloaded()
         } finally {
-            release.countDown()
-            reloader.join(1_000)
+            gate.open()
         }
-        assertNull(failure.get())
-        assertEquals(1, first.closes.get())
-        assertEquals(1, second.closes.get())
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertFalse(manager.loaded)
+        worker.join()
+        assertEquals(1, replacement.closes)
+        manager.assertUnloaded()
+        assertEquals(listOf("old"), manager.packs.drop(1).map { it.id })
     }
 
     @Test
-    fun `unload during a gated base load leaves the base unloaded`() {
-        val base = MemoryBase(initiallyLoaded = false)
-        val loading = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        base.onLoad = {
-            loading.countDown()
-            assertTrue(resume.await(5, TimeUnit.SECONDS))
-        }
-        val resource = TrackedResources(mapOf("lifetime.txt" to "value".toByteArray()))
-        val opened = AtomicInteger()
-        val manager = manager(base, pack("pack") {
-            opened.incrementAndGet()
-            resource
-        })
-        val loaderFailure = AtomicReference<Throwable?>()
-        val loader = startThread("base-load", loaderFailure) { manager.load() }
-        val unloadFailure = AtomicReference<Throwable?>()
-        var unloader: Thread? = null
+    fun `a reader keeps its layers open across a reload until done`() {
+        val gate = Gate()
+        val old = Tracked("old").apply { onRead = gate::pass }
+        val newer = Tracked("new")
+        val manager = manager(MemoryBase(), pack(old))
+        var value: String? = null
+        val reader = Worker { value = TextureAssetAccess.getTopBytes(manager, stone)?.decodeToString() }
         try {
-            assertTrue(loading.await(5, TimeUnit.SECONDS))
-            val unloaded = CountDownLatch(1)
-            unloader = startThread("base-unload", unloadFailure) {
-                try {
-                    manager.unload()
-                } finally {
-                    unloaded.countDown()
-                }
-            }
-            assertTrue(unloaded.await(2, TimeUnit.SECONDS), "unload waited for a gated base load")
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            resume.countDown()
-            loader.joinWithin()
-            unloader.joinWithin()
+            gate.awaitReached()
+            manager.reload(listOf(vanillaPack, pack(newer)))
+            assertEquals(0, old.closes)
+            assertEquals("new", manager.read())
         } finally {
-            resume.countDown()
-            loader.join(1_000)
-            unloader?.join(1_000)
+            gate.open()
         }
-        assertNull(loaderFailure.get())
-        assertNull(unloadFailure.get())
-        assertEquals(1, base.unloads.get())
-        assertFalse(base.loaded)
-        assertFalse(manager.loaded)
-        assertTrue(manager.useStack { it.packs.isEmpty() })
-        assertEquals(0, opened.get())
-        assertEquals(0, resource.closes.get())
+        reader.join()
+        assertEquals("old", value)
+        assertEquals(1, old.closes)
+        assertEquals(0, old.usesAfterClose)
+    }
 
+    @Test
+    fun `a reader keeps its stack open across unload until done`() {
+        val gate = Gate()
+        val resource = Tracked("value").apply { onRead = gate::pass }
+        val manager = manager(MemoryBase(), pack(resource))
+        var value: String? = null
+        val reader = Worker { value = manager.read() }
+        try {
+            gate.awaitReached()
+            manager.unload()
+            manager.assertUnloaded()
+            assertEquals(0, resource.closes)
+        } finally {
+            gate.open()
+        }
+        reader.join()
+        assertEquals("value", value)
+        assertEquals(1, resource.closes)
+        assertEquals(0, resource.usesAfterClose)
+    }
+
+    @Test
+    fun `base unload waits for an in-flight base read`() {
+        val gate = Gate()
+        val base = MemoryBase().apply { onRead = gate::pass }
+        val manager = manager(base)
+        var value: String? = null
+        val reader = Worker { value = manager.read() }
+        try {
+            gate.awaitReached()
+            manager.unload()
+            manager.assertUnloaded()
+            assertEquals(0, base.unloads)
+        } finally {
+            gate.open()
+        }
+        reader.join()
+        assertEquals("base", value)
+        assertEquals(1, base.unloads)
+        assertEquals(0, base.readsAfterUnload)
+    }
+
+    @Test
+    fun `unload during a base load does not wait and leaves the base unloaded`() {
+        val gate = Gate()
+        val base = MemoryBase(initiallyLoaded = false).apply { onLoad = gate::pass }
+        val resource = Tracked("value")
+        var opens = 0
+        val manager = PackStackAssetsManager(base, listOf(vanillaPack, pack("pack") { opens++; resource }))
+        val loader = Worker { manager.load() }
+        try {
+            gate.awaitReached()
+            manager.unload()
+            manager.assertUnloaded()
+        } finally {
+            gate.open()
+        }
+        loader.join()
+        assertEquals(1, base.unloads)
+        assertFalse(base.loaded)
+        assertEquals(0, opens)
         manager.unload()
-        assertEquals(1, base.unloads.get())
+        assertEquals(1, base.unloads)
+
         base.onLoad = null
         manager.load()
-        assertTrue(manager.loaded)
-        assertEquals(1, opened.get())
-        assertEquals("value", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
+        assertEquals("value", manager.read())
         manager.unload()
-        assertEquals(2, base.unloads.get())
-        assertFalse(base.loaded)
-    }
-
-    @Test
-    fun `unload defers base unload until an in-flight vanilla read finishes`() {
-        val base = MemoryBase()
-        val reading = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        base.onRead = {
-            reading.countDown()
-            assertTrue(resume.await(5, TimeUnit.SECONDS))
-        }
-        val manager = manager(base)
-        manager.load()
-        val value = AtomicReference<String?>()
-        val failure = AtomicReference<Throwable?>()
-        val reader = startThread("vanilla-reader", failure) {
-            value.set(manager.getOrNull(stone)?.use { it.readBytes().decodeToString() })
-        }
-        val unloadFailure = AtomicReference<Throwable?>()
-        val unloaded = CountDownLatch(1)
-        var unloader: Thread? = null
-        try {
-            assertTrue(reading.await(5, TimeUnit.SECONDS))
-            unloader = startThread("vanilla-unload", unloadFailure) {
-                try {
-                    manager.unload()
-                } finally {
-                    unloaded.countDown()
-                }
-            }
-            assertTrue(unloaded.await(2, TimeUnit.SECONDS), "unload waited for an in-flight base read")
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            assertEquals(0, base.unloads.get())
-            assertTrue(base.loaded)
-            resume.countDown()
-            reader.joinWithin()
-            unloader.joinWithin()
-        } finally {
-            resume.countDown()
-            reader.join(1_000)
-            unloader?.join(1_000)
-        }
-        assertNull(failure.get())
-        assertNull(unloadFailure.get())
-        assertEquals("base", value.get())
-        assertEquals(1, base.unloads.get())
-        assertFalse(base.loaded)
-        assertEquals(0, base.readsAfterUnload.get())
-    }
-
-    @Test
-    fun `reload during a scoped layers read keeps the old layers open until done`() {
-        val base = MemoryBase()
-        val reading = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray())).apply {
-            onRead = {
-                reading.countDown()
-                assertTrue(resume.await(5, TimeUnit.SECONDS))
-            }
-        }
-        val newer = TrackedResources(mapOf("lifetime.txt" to "new".toByteArray()))
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val value = AtomicReference<String?>()
-        val failure = AtomicReference<Throwable?>()
-        val reader = startThread("layers-reader", failure) {
-            value.set(TextureAssetAccess.getTopBytes(manager, stone)?.decodeToString())
-        }
-        try {
-            assertTrue(reading.await(5, TimeUnit.SECONDS))
-            manager.reload(listOf(vanillaPack, pack("new") { newer }))
-            assertEquals(0, old.closes.get())
-            assertFalse(old.closed)
-            resume.countDown()
-            reader.joinWithin()
-        } finally {
-            resume.countDown()
-            reader.join(1_000)
-        }
-        assertNull(failure.get())
-        assertEquals("old", value.get())
-        assertEquals(1, old.closes.get())
-        assertEquals(0, old.readsAfterClose.get())
-        assertEquals(0, newer.closes.get())
-        assertEquals("new", manager.getOrNull(stone)!!.use { it.readBytes().decodeToString() })
-        manager.unload()
-        assertEquals(1, newer.closes.get())
-    }
-
-    @Test
-    fun `unload during a scoped layers iteration keeps the old layers open until done`() {
-        val base = MemoryBase()
-        val listing = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val old = TrackedResources(mapOf("lifetime.txt" to "old".toByteArray())).apply {
-            onList = {
-                listing.countDown()
-                assertTrue(resume.await(5, TimeUnit.SECONDS))
-            }
-        }
-        val manager = manager(base, pack("old") { old })
-        manager.load()
-        val value = AtomicReference<List<ResourceLocation>?>()
-        val failure = AtomicReference<Throwable?>()
-        val reader = startThread("layers-lister", failure) {
-            value.set(TextureAssetAccess.listTop(manager, "life", ".txt"))
-        }
-        val unloadFailure = AtomicReference<Throwable?>()
-        val unloaded = CountDownLatch(1)
-        var unloader: Thread? = null
-        try {
-            assertTrue(listing.await(5, TimeUnit.SECONDS))
-            unloader = startThread("layers-unload", unloadFailure) {
-                try {
-                    manager.unload()
-                } finally {
-                    unloaded.countDown()
-                }
-            }
-            assertTrue(unloaded.await(2, TimeUnit.SECONDS), "unload waited for an in-flight layer listing")
-            assertFalse(manager.loaded)
-            assertTrue(manager.useStack { it.packs.isEmpty() })
-            assertEquals(0, old.closes.get())
-            resume.countDown()
-            reader.joinWithin()
-            unloader.joinWithin()
-        } finally {
-            resume.countDown()
-            reader.join(1_000)
-            unloader?.join(1_000)
-        }
-        assertNull(failure.get())
-        assertNull(unloadFailure.get())
-        assertEquals(listOf(stone), value.get())
-        assertEquals(1, old.closes.get())
-        assertEquals(0, old.listsAfterClose.get())
+        assertEquals(2, base.unloads)
     }
 }

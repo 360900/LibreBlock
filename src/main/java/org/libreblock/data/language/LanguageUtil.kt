@@ -142,21 +142,11 @@ object LanguageUtil {
 
     private fun AssetsManager.read(path: ResourceLocation): ByteArray? = getOrNull(path)?.use { it.readAllBytes() }
 
-    private class Copy(val source: Any, val builtin: Boolean, val read: () -> List<ByteArray?>)
-
-    /** Visits every copy of [path] lazily, the lowest pack first; a session reads its pack stack under one snapshot lease */
-    private fun AssetsManager.forEachCopy(path: ResourceLocation, action: (Copy) -> Unit) {
-        val manager = (this as? SessionAssetsManager)?.packs
-        if (manager == null) {
-            for (pack in packs().asReversed()) action(Copy(pack, pack.builtin) { listOf(pack.read(path)) })
-            return
-        }
+    /** Visits every copy of [path], the lowest pack first, reading each only when asked; a session reads its pack stack */
+    private fun AssetsManager.forEachCopy(path: ResourceLocation, action: (source: Any, builtin: Boolean, read: () -> List<ByteArray?>) -> Unit) {
+        val manager = (this as? SessionAssetsManager)?.packs ?: return packs().asReversed().forEach { pack -> action(pack, pack.builtin) { listOf(pack.read(path)) } }
         manager.useStack { stack ->
-            for (pack in stack.stackedPacks(path)) {
-                action(Copy(pack.resources.name, pack.knownNamespace == Namespaces.MINECRAFT) {
-                    pack.resources.readAll(path.namespace, path.path)
-                })
-            }
+            for (pack in stack.stackedPacks(path)) action(pack.resources.name, pack.knownNamespace == Namespaces.MINECRAFT) { pack.resources.readAll(path.namespace, path.path) }
         }
     }
 
@@ -178,18 +168,17 @@ object LanguageUtil {
             var found = false
             for (namespace in assets.namespaces) {
                 val path = ResourceLocation(namespace, "lang/$language.json")
-                assets.forEachCopy(path) { copy ->
+                assets.forEachCopy(path) { source, builtin, read ->
                     val copies = try {
-                        copy.read()
+                        read()
                     } catch (error: IOException) {
                         found = true
-                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from ${copy.source}: $error" }
+                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from $source: $error" }
                         emptyList()
                     }
-                    for (json in copies) {
-                        if (json == null) continue
+                    for (json in copies.filterNotNull()) {
                         found = true
-                        readTranslations(json, data, copy.builtin)
+                        readTranslations(json, data, builtin)
                     }
                 }
             }

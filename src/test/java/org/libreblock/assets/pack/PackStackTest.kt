@@ -240,11 +240,13 @@ class PackStackTest {
         val manager = PackStackAssetsManager(vanilla, listOf(PackSources.vanilla { AssetsManagerPackResources(vanilla) }, selected("zip", TestPacks.zip(root / "p.zip", files)), selected("dir", TestPacks.directory(Files.createDirectories(root / "p"), files))))
         manager.load()
         val c = ResourceLocation("minecraft", "textures/block/c.png")
-        for (layer in manager.layers()) assertEquals(setOf(c), layer.listAssets("textures/block/", ".png"))
+        manager.useLayers { layers -> for (layer in layers) assertEquals(setOf(c), layer.listAssets("textures/block/", ".png")) }
         assertEquals(setOf(c), manager.listAssets("textures/block/", ".png"))
         assertEquals(setOf(c), manager.list("textures").toSet())
-        assertEquals(listOf(c), manager.stack.list("minecraft", "textures").keys.toList())
-        assertEquals(listOf(c), manager.stack.listStacks("minecraft", "textures").keys.toList())
+        manager.useStack { stack ->
+            assertEquals(listOf(c), stack.list("minecraft", "textures").keys.toList())
+            assertEquals(listOf(c), stack.listStacks("minecraft", "textures").keys.toList())
+        }
         manager.unload()
     }
 

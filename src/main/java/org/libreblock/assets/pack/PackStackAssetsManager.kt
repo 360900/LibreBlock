@@ -24,8 +24,6 @@ import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /** The selected packs over the vanilla assets ([vanilla] is the `vanilla` pack) */
 class PackStackAssetsManager(
@@ -34,26 +32,31 @@ class PackStackAssetsManager(
 ) : AssetsManager {
     private val vanillaResources = AssetsManagerPackResources(vanilla)
     private val lock = Any()
-    private val baseLock = Any()
 
-    /** Guards [generation], [unloaded], [published] and the base reference state. Opening, reading and closing resources happen outside it. */
+    /** Counts its holders under [lock]; [close] runs once the last one releases. */
+    private class Lease(var holders: Int, private val close: () -> Unit) {
+        fun release() {
+            if (--holders == 0) close()
+        }
+    }
+
+    private class Snapshot(val stack: PackStack, val packs: List<Pack>, val languages: Map<String, LanguageInfo>, val lease: Lease = Lease(1) {})
+
+    // Bumped by every load, reload and unload; an open started under an older value never publishes.
     private var generation = 0L
     private var unloaded = false
-    private var baseUsers = 0
-    private var baseUnloadPending = false
-    private var baseLoading = false
+
+    /** Held from [load] to [unload], by each snapshot over it and by a running [load]; the last release unloads [vanilla] unless loaded again. */
+    private var base: Lease? = null
 
     @Volatile
-    private var published: Snapshot = Snapshot(PackStack(emptyList()), packs, PackLanguages.DEFAULT, emptyList())
+    private var published = Snapshot(PackStack(emptyList()), packs, PackLanguages.DEFAULT)
 
     val packs: List<Pack> get() = published.packs
     val languages: Map<String, LanguageInfo> get() = published.languages
 
-    /** The identity of the current published stack, replaced on every reload and unload. Do not use it to retain resources. */
-    internal val revision: Any get() = published
-
-    /** Use [useStack] for reads; retained for callers that only inspect or compare the published stack identity. */
-    val stack: PackStack get() = published.stack
+    /** Identity of the published stack; changes on every reload and unload. */
+    val revision: Any get() = published
 
     override val loaded get() = vanilla.loaded && published.stack.packs.isNotEmpty()
 
@@ -64,275 +67,130 @@ class PackStackAssetsManager(
     private fun namespaces(stack: PackStack): Set<String> =
         if (stack.packs.isEmpty()) vanilla.namespaces else stack.packs.flatMapTo(LinkedHashSet()) { (it.resources as? AssetsManagerPackResources)?.manager?.namespaces ?: it.resources.namespaces ?: emptySet() }
 
-    private class Snapshot(
-        val stack: PackStack,
-        val packs: List<Pack>,
-        val languages: Map<String, LanguageInfo>,
-        private val owned: List<PackResources> = emptyList(),
-        private val releaseBase: (() -> Unit)? = null,
-    ) {
-        private val references = AtomicInteger(1)
-        private val closed = AtomicBoolean(false)
-
-        fun retain(): Boolean {
-            while (true) {
-                val count = references.get()
-                if (count <= 0) return false
-                if (references.compareAndSet(count, count + 1)) return true
-            }
-        }
-
-        fun release(): Throwable? {
-            if (references.decrementAndGet() != 0) return null
-            if (!closed.compareAndSet(false, true)) return null
-            val cleanup = Cleanup()
-            for (resource in owned) cleanup.step { resource.close() }
-            releaseBase?.let { release -> cleanup.step { release() } }
-            return try {
-                cleanup.finish()
-                null
-            } catch (error: Throwable) {
-                error
-            }
-        }
-    }
-
-    private class Opened(val stack: PackStack, val owned: List<PackResources>)
-
-    private sealed class OpenResult {
-        class Success(val opened: Opened) : OpenResult()
-        object Stale : OpenResult()
-        object StartupFailure : OpenResult()
-    }
-
-    private class BaseLoad(val token: Long, val requested: List<Pack>, val current: Boolean)
-
-    private class StaleReload : Exception(null, null, false, false)
-
-    /** Keeps the published stack open while [action] reads it, without holding [lock] across the read. */
+    /** Keeps the published stack open while [action] runs; a later reload or unload closes it afterwards. */
     fun <T> useStack(action: (PackStack) -> T): T {
-        val snapshot = synchronized(lock) {
-            val current = published
-            if (!current.retain()) throw IllegalStateException("The pack stack is already closed")
-            current
-        }
+        val snapshot = synchronized(lock) { published.also { it.lease.holders++ } }
         try {
             return action(snapshot.stack)
         } finally {
-            snapshot.release()?.let { error ->
+            try {
+                synchronized(lock) { snapshot.lease.release() }
+            } catch (error: Throwable) {
                 Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not close pack stack resources: $error" }
             }
         }
     }
 
-    override fun <T> useLayers(action: (List<AssetsManager>) -> T): T =
-        useStack { stack -> action(layers(stack)) }
-
-    private fun isCurrent(token: Long): Boolean = synchronized(lock) { isCurrentLocked(token) }
-
-    private fun isCurrentLocked(token: Long) = !unloaded && generation == token
-
-    private fun checkOpen(token: Long) {
-        if (!isCurrent(token)) throw StaleReload()
-        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    override fun <T> useLayers(action: (List<AssetsManager>) -> T): T = useStack { stack ->
+        vanilla.useLayers { base -> action(stack.packs.asReversed().flatMap { if (it.resources === vanillaResources) base else listOf(PackLayer(it)) }) }
     }
 
-    private fun closeDiscarded(owned: List<PackResources>) {
-        if (owned.isEmpty()) return
-        val cleanup = Cleanup()
-        for (resource in owned) cleanup.step { resource.close() }
-        try {
-            cleanup.finish()
-        } catch (error: Throwable) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not close discarded pack resources: $error" }
-        }
-    }
-
-    private fun closeFailure(owned: List<PackResources>, error: Throwable): Nothing {
-        val cleanup = Cleanup(error)
-        for (resource in owned) cleanup.step { resource.close() }
+    private fun close(packs: List<StackedPack>, cause: Throwable? = null, base: Lease? = null) {
+        val cleanup = Cleanup(cause)
+        for (pack in packs) if (pack.resources !== vanillaResources) cleanup.step { pack.resources.close() }
+        if (base != null) cleanup.step { base.release() }
         cleanup.finish()
-        throw error
     }
 
-    private fun open(packs: List<Pack>, token: Long, startup: Boolean): OpenResult {
+    private fun discard(packs: List<StackedPack>) = try {
+        close(packs)
+    } catch (error: Throwable) {
+        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not close discarded pack resources: $error" }
+    }
+
+    private fun isCurrent(token: Long): Boolean {
+        if (Thread.interrupted()) throw InterruptedException()
+        return synchronized(lock) { generation == token }
+    }
+
+    /** Opens [packs] bottom to top; null if superseded or, at [startup], an optional local pack is missing. */
+    private fun open(packs: List<Pack>, token: Long, startup: Boolean): List<StackedPack>? {
         val opened = ArrayList<StackedPack>()
-        val owned = ArrayList<PackResources>()
         try {
             for (pack in packs) {
-                checkOpen(token)
+                if (!isCurrent(token)) break
                 val resources = if (pack.id == PackSources.VANILLA) vanillaResources else try {
                     pack.open()
-                } catch (error: Throwable) {
-                    val cleanup = Cleanup(error)
-                    for (resource in owned) cleanup.step { resource.close() }
-                    owned.clear()
-                    if (startup && error is IOException && pack.source == PackSource.FOLDER && !pack.required && packs.size > 1 && vanilla.loaded) {
-                        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not open selected pack ${pack.id} at startup: $error" }
-                        for (closeError in error.suppressed) {
-                            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not close a pack after ${pack.id} failed to open at startup: $closeError" }
-                        }
-                        return OpenResult.StartupFailure
-                    }
-                    throw error
+                } catch (error: IOException) {
+                    if (!startup || pack.source != PackSource.FOLDER || pack.required || packs.size < 2 || !vanilla.loaded) throw error
+                    Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not open selected pack ${pack.id} at startup: $error" }
+                    break
                 }
                 opened += StackedPack(resources, pack.metadata.filter, pack.known?.namespace)
-                if (resources !== vanillaResources) owned += resources
-                checkOpen(token)
             }
-        } catch (_: StaleReload) {
-            closeDiscarded(owned)
-            return OpenResult.Stale
+            if (opened.size == packs.size && isCurrent(token)) return opened
         } catch (error: Throwable) {
-            closeFailure(owned, error)
+            close(opened, error)
         }
-        return OpenResult.Success(Opened(PackStack(opened), owned))
+        discard(opened)
+        return null
     }
 
-    private fun releaseBase() {
-        synchronized(lock) { baseUsers -= 1 }
-        val error = maybeUnloadBase()
-        if (error != null) throw error
-    }
-
-    /** Unloads the base once the queued unload has no active snapshot readers and no load owns it; serialized with [load]. */
-    private fun maybeUnloadBase(): Throwable? {
-        val needed = synchronized(lock) { baseUnloadPending && baseUsers == 0 && !baseLoading }
-        if (!needed) return null
-        synchronized(baseLock) {
-            synchronized(lock) {
-                if (!(baseUnloadPending && baseUsers == 0 && !baseLoading)) return null
-                baseUnloadPending = false
-            }
-            return try {
-                vanilla.unload()
-                null
-            } catch (error: Throwable) {
-                error
-            }
-        }
-    }
-
-    private fun loadBase(latch: AbstractLatch?): BaseLoad {
-        return synchronized(baseLock) {
-            val token: Long
-            val requested: List<Pack>
-            synchronized(lock) {
-                unloaded = false
-                generation += 1
-                token = generation
-                requested = published.packs
-                baseUnloadPending = false
-                baseLoading = true
-            }
-            try {
-                if (!vanilla.loaded) vanilla.load(latch)
-            } catch (error: Throwable) {
-                synchronized(lock) {
-                    baseLoading = false
-                    if (generation == token) {
-                        unloaded = true
-                        generation += 1
-                        baseUnloadPending = true
-                    }
-                }
-                maybeUnloadBase()?.let { error.addSuppressed(it) }
-                throw error
-            }
-            var current: Boolean
-            var staleUnload = false
-            synchronized(lock) {
-                baseLoading = false
-                current = !unloaded && generation == token
-                if (!current) {
-                    if (baseUnloadPending && baseUsers == 0) {
-                        baseUnloadPending = false
-                        staleUnload = true
-                    }
-                } else {
-                    baseUnloadPending = false
-                }
-            }
-            if (staleUnload) vanilla.unload()
-            BaseLoad(token, requested, current)
-        }
-    }
-
-    private fun reloadWithToken(packs: List<Pack>, token: Long, startup: Boolean = false): Boolean {
-        if (!isCurrent(token)) return false
-        val requested = packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) }
-        val opened = when (val result = open(requested, token, startup)) {
-            OpenResult.Stale -> return false
-            OpenResult.StartupFailure -> return false
-            is OpenResult.Success -> result.opened
-        }
-        if (!isCurrent(token)) {
-            closeDiscarded(opened.owned)
-            return false
-        }
+    /** Opens and publishes [packs] unless a newer load, reload or unload started meanwhile. */
+    private fun publish(packs: List<Pack>, token: Long, startup: Boolean): Boolean {
+        val opened = open(packs.ifEmpty { listOf(PackSources.vanilla { vanillaResources }) }, token, startup) ?: return false
         val languages = try {
-            PackLanguages.collect(opened.stack.packs.map { it.resources })
+            PackLanguages.collect(opened.map { it.resources })
         } catch (error: Throwable) {
-            closeFailure(opened.owned, error)
+            close(opened, error)
+            throw error
         }
-        var previous: Snapshot? = null
-        synchronized(baseLock) {
-            synchronized(lock) {
-                if (isCurrentLocked(token)) {
-                    previous = published
-                    baseUsers += 1
-                    baseUnloadPending = false
-                    published = Snapshot(opened.stack, packs, languages, opened.owned, ::releaseBase)
-                }
+        synchronized(lock) {
+            if (generation == token) {
+                val previous = published
+                val held = base?.also { it.holders++ }
+                published = Snapshot(PackStack(opened), packs, languages, Lease(1) { close(opened, base = held) })
+                previous.lease.release()
+                return true
             }
         }
-        val old = previous
-        if (old == null) {
-            closeDiscarded(opened.owned)
-            return false
-        }
-        old.release()?.let { throw it }
-        return true
+        discard(opened)
+        return false
     }
 
     /** Opens [packs] (bottom to top) and replaces the lookup, closing the previous one */
     fun reload(packs: List<Pack>) {
         val token = synchronized(lock) {
             if (unloaded) return
-            generation += 1
-            generation
+            ++generation
         }
-        reloadWithToken(packs, token)
+        publish(packs, token, startup = false)
     }
 
     /** False only for a failed optional local open. The base stays loaded for a required-only [reload]. */
-    internal fun loadStartup(): Boolean {
-        val load = loadBase(null)
-        if (!load.current) return false
-        return reloadWithToken(load.requested, load.token, startup = true)
-    }
+    internal fun loadStartup() = load(null, startup = true)
 
     override fun load(latch: AbstractLatch?) {
-        val load = loadBase(latch)
-        if (!load.current) return
-        reloadWithToken(load.requested, load.token)
+        load(latch, startup = false)
     }
 
-    override fun unload() {
-        var previous: Snapshot? = null
-        synchronized(lock) {
-            val current = published
-            if (!unloaded) {
-                unloaded = true
-                baseUnloadPending = true
-            }
-            generation += 1
-            published = Snapshot(PackStack(emptyList()), current.packs, current.languages, emptyList())
-            previous = current
+    private fun load(latch: AbstractLatch?, startup: Boolean): Boolean {
+        val token: Long
+        val packs: List<Pack>
+        val lease = synchronized(lock) {
+            unloaded = false
+            token = ++generation
+            packs = published.packs
+            (base ?: Lease(1) { if (base == null) vanilla.unload() }.also { base = it }).also { it.holders++ }
         }
+        try {
+            if (!vanilla.loaded) vanilla.load(latch)
+            return publish(packs, token, startup)
+        } finally {
+            synchronized(lock) { lease.release() }
+        }
+    }
+
+    override fun unload() = synchronized(lock) {
+        unloaded = true
+        generation++
+        val previous = published
+        val held = base
+        base = null
+        published = Snapshot(PackStack(emptyList()), previous.packs, previous.languages)
         val cleanup = Cleanup()
-        previous?.release()?.let { error -> cleanup.step { throw error } }
-        cleanup.step { maybeUnloadBase()?.let { throw it } }
+        cleanup.step { previous.lease.release() }
+        if (held != null) cleanup.step { held.release() }
         cleanup.finish()
     }
 
@@ -345,10 +203,8 @@ class PackStackAssetsManager(
         null
     }
 
-    override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) {
-        useStack { stack ->
-            for (resource in stack.stack(path).asReversed()) list += ByteArrayInputStream(resource.read())
-        }
+    override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) = useStack { stack ->
+        for (resource in stack.stack(path).asReversed()) list += ByteArrayInputStream(resource.read())
     }
 
     override fun list(directory: String) = useStack { stack ->
@@ -359,20 +215,7 @@ class PackStackAssetsManager(
         if (stack.find(path) != null) this else null
     }
 
-    private fun layers(stack: PackStack): List<AssetsManager> =
-        stack.packs.asReversed().flatMap { if (it.resources === vanillaResources) vanilla.layers() else listOf(PackLayer(it)) }
-
-    /** One layer per selected pack, the top pack first; the vanilla pack contributes its own layers */
-    override fun layers(): List<AssetsManager> = useStack { layers(it) }
-
-    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> = useStack { stack ->
-        val result = linkedSetOf<ResourceLocation>()
-        for (layer in layers(stack).asReversed()) {
-            result.removeIf { layer.blocksLower(it) }
-            result += layer.listAssets(prefix, suffix)
-        }
-        result
-    }
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> = useLayers { AssetsManager.listTop(it, prefix, suffix) }
 
     fun metadata(path: ResourceLocation): ByteArray? = useStack { stack -> stack.find(path)?.metadata() }
 

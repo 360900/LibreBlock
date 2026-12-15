@@ -139,12 +139,6 @@ object TextureAssetAccess {
     }
 
     /** Lists topmost matching assets across packs, respecting filters, sorted by identifier ascending (rule 7). */
-    fun listTop(assets: AssetsManager, prefix: String, suffix: String): List<ResourceLocation> = assets.useLayers { layers ->
-        val found = linkedSetOf<ResourceLocation>()
-        for (layer in layers.asReversed()) {
-            found.removeIf { layer.blocksLower(it) }
-            found += layer.listAssets(prefix, suffix)
-        }
-        found.sortedWith(ID_COMPARATOR)
-    }
+    fun listTop(assets: AssetsManager, prefix: String, suffix: String): List<ResourceLocation> =
+        assets.useLayers { AssetsManager.listTop(it, prefix, suffix) }.sortedWith(ID_COMPARATOR)
 }

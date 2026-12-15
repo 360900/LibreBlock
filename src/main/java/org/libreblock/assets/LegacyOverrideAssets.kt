@@ -50,8 +50,6 @@ class LegacyOverrideAssets(private val override: AssetsManager, private val vani
 
     override fun listAssets(prefix: String, suffix: String) = if (enabled) override.listAssets(prefix, suffix) else emptySet()
 
-    override fun layers() = if (enabled) override.layers() else emptyList()
-
     override fun <T> useLayers(action: (List<AssetsManager>) -> T): T = if (enabled) override.useLayers(action) else action(emptyList())
 
     private companion object {

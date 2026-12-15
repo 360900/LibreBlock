@@ -568,11 +568,11 @@ class StartupPacksTest {
 
     fun `a connecting session owns its resources before attachment`() = run {
         val session = connect()
-        val stack = session.assets.packs!!.stack
+        val stack = session.assets.packs!!.revision
         assertEquals(client.state, ClientStates.CONNECTING)
         assertNull(client.context.session)
         stale()
-        assertSame(session.assets.packs!!.stack, stack)
+        assertSame(session.assets.packs!!.revision, stack)
         client.leavePlay()
         session.releaseAssets()
     }
@@ -586,9 +586,9 @@ class StartupPacksTest {
         client.enterPlay(session)
         assertEquals(client.state, ClientStates.PLAYING)
         assertSame(client.context.session, session)
-        val stack = session.assets.packs!!.stack
+        val stack = session.assets.packs!!.revision
         stale()
-        assertSame(session.assets.packs!!.stack, stack)
+        assertSame(session.assets.packs!!.revision, stack)
         client.leavePlay()
         assertSame(client.context.environment, initial)
         session.releaseAssets()

@@ -53,12 +53,8 @@ object VillagerOverlays {
         else -> null
     }
 
-    private fun AssetsManager.packRevision(): Any? = packManager()?.revision
-
     /** The metadata hat of a texture below textures/entity in [assets]; none when the texture has no readable villager section. */
-    fun hat(assets: AssetsManager, texture: String): Hat = readHat(assets, texture)
-
-    private fun readHat(assets: AssetsManager, texture: String): Hat {
+    fun hat(assets: AssetsManager, texture: String): Hat {
         val png = ResourceLocation(Namespaces.MINECRAFT, "textures/entity/$texture.png")
         val hat = try {
             // data/resource-packs 31–32: a stack miss is final, even if a lower pack has a sidecar.
@@ -78,9 +74,8 @@ object VillagerOverlays {
     /** The cached hat source of [assets] (behavior 50: hats come from the adult type and profession texture metadata). */
     fun hats(assets: AssetsManager): (String) -> Hat = { texture ->
         // Reload replaces the stack even for the same selection (data/resource-packs 35, 37).
-        val revision = assets.packRevision()
-        val cache = hatsByLookup.computeIfAbsent(revision ?: assets) { ConcurrentHashMap() }
-        cache.computeIfAbsent(texture) { readHat(assets, it) }
+        val cache = hatsByLookup.computeIfAbsent(assets.packManager()?.revision ?: assets) { ConcurrentHashMap() }
+        cache.computeIfAbsent(texture) { hat(assets, it) }
     }
 
     private fun ResourceLocation?.known(names: List<String>) = this?.takeIf { it.namespace == Namespaces.MINECRAFT && it.path in names }?.path

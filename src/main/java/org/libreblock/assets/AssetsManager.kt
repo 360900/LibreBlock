@@ -99,11 +99,8 @@ interface AssetsManager {
 
     fun listAssets(prefix: String, suffix: String = ""): Set<ResourceLocation> = emptySet()
 
-    /** Pack layers ordered highest priority to lowest priority. */
-    fun layers(): List<AssetsManager> = listOf(this)
-
-    /** Runs [action] over [layers] while any underlying snapshot that owns them stays open. Do not retain the layers beyond [action]. */
-    fun <T> useLayers(action: (List<AssetsManager>) -> T): T = action(layers())
+    /** Runs [action] over the pack layers, highest priority first; they stay open only until it returns. */
+    fun <T> useLayers(action: (List<AssetsManager>) -> T): T = action(listOf(this))
 
     /** Whether this pack's filter hides [path] in lower-priority packs. */
     fun blocksLower(path: ResourceLocation): Boolean = false
@@ -111,5 +108,15 @@ interface AssetsManager {
 
     companion object {
         const val DEFAULT_ASSETS_PREFIX = "assets"
+
+        /** The topmost matching assets across [layers], respecting filters. */
+        fun listTop(layers: List<AssetsManager>, prefix: String, suffix: String): MutableSet<ResourceLocation> {
+            val result = linkedSetOf<ResourceLocation>()
+            for (layer in layers.asReversed()) {
+                result.removeIf { layer.blocksLower(it) }
+                result += layer.listAssets(prefix, suffix)
+            }
+            return result
+        }
     }
 }
