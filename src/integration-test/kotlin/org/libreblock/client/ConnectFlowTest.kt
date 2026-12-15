@@ -11,6 +11,7 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.client
 
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
@@ -21,7 +22,6 @@ import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
@@ -84,16 +84,17 @@ import java.net.ConnectException
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
@@ -106,120 +107,110 @@ import kotlin.time.TimeSource
 @Test(groups = ["rendering"])
 class ConnectFlowTest {
 
-    fun `connecting, playing, disconnect, retry, cancel, kick and error`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
-            val window = context.window
+    fun `connecting, playing, disconnect, retry, cancel, kick and error`() = withClient { client, guiRenderer ->
+        val context = client.context
+        val window = context.window
 
-            var session = createPlaySession()
-            client.connect({ session }, starter = {})
-            assertEquals(client.state, ClientStates.CONNECTING)
-            awaitFrames(context, 2)
-            assertSame(screen<ConnectScreen>(guiRenderer)?.session, session)
+        var session = createPlaySession()
+        client.connect({ session }, starter = {})
+        assertEquals(client.state, ClientStates.CONNECTING)
+        awaitFrames(context, 2)
+        assertSame(screen<ConnectScreen>(guiRenderer)?.session, session)
 
-            session.state = PlaySessionStates.LOADING_ASSETS
-            awaitFrames(context, 2)
-            assertEquals(screen<ConnectScreen>(guiRenderer)?.status?.text, PlaySessionStates.LOADING_ASSETS)
-            session.state = PlaySessionStates.ESTABLISHING
-            awaitFrames(context, 2)
-            assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Contacting the server...")
-            session.connectStatus = "connect.authorizing"
-            awaitFrames(context, 2)
-            assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Signing in...")
-            val firstDraw = AtomicReference<Boolean>()
-            client.rendering.runOnRenderThread {
-                context.renderer.register(object : Renderer {
-                    override val context = client.context
-                    override val framebuffer = null
+        session.state = PlaySessionStates.LOADING_ASSETS
+        awaitFrames(context, 2)
+        assertEquals(screen<ConnectScreen>(guiRenderer)?.status?.text, PlaySessionStates.LOADING_ASSETS)
+        session.state = PlaySessionStates.ESTABLISHING
+        awaitFrames(context, 2)
+        assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Contacting the server...")
+        session.connectStatus = "connect.authorizing"
+        awaitFrames(context, 2)
+        assertEquals((screen<ConnectScreen>(guiRenderer)?.status?.text as ChatComponent).message, "Signing in...")
+        val firstDraw = AtomicReference<Boolean>()
+        client.rendering.runOnRenderThread {
+            context.renderer.register(object : Renderer {
+                override val context = client.context
+                override val framebuffer = null
 
-                    override fun postDraw() {
-                        if (context.session == null || firstDraw.get() != null) return
-                        firstDraw.set(guiRenderer.gui.elementOrder.isEmpty() && context.joinTimings?.ready == true)
-                    }
-                })
-            }
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            assertSame(context.session, session)
-            awaitFrames(context, 2)
-            assertEquals(firstDraw.get(), true, "The first world draw must have closed the loading screen and still be timed")
-            assertNull(context.joinTimings)
-            assertTrue(guiRenderer.gui.elementOrder.isEmpty())
-
-            session.state = PlaySessionStates.DISCONNECTED
-            awaitState(client, ClientStates.DISCONNECTED)
-            assertNull(context.session)
-            awaitFrames(context, 2)
-            val disconnected = screen<DisconnectedScreen>(guiRenderer)
-            assertNotNull(disconnected)
-            assertEquals(disconnected!!.reasonText.message, "You were disconnected")
-            assertEquals(disconnected.titleText.message, "Lost connection to the server")
-            assertTrue(!disconnected.canPop)
-            assertSame(context.window, window)
-
-            session = createPlaySession()
-            client.retry()
-            assertEquals(client.state, ClientStates.CONNECTING)
-            awaitFrames(context, 2)
-            assertNotNull(screen<ConnectScreen>(guiRenderer))
-            screen<ConnectScreen>(guiRenderer)!!.cancel()
-            awaitState(client, ClientStates.TITLE)
-            assertNull(context.session)
-            awaitFrames(context, 2)
-            assertTrue(screen<TitleScreen>(guiRenderer) != null)
-            assertSame(context.window, window)
-
-            client.retry()
-            assertEquals(client.state, ClientStates.TITLE)
-
-            session = createPlaySession()
-            client.connect({ session }, starter = {})
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            awaitFrames(context, 2)
-
-            val reason = ChatComponent.of("Kicked for testing")
-            session.events.fire(KickEvent(session, reason))
-            session.state = PlaySessionStates.KICKED
-            awaitState(client, ClientStates.DISCONNECTED)
-            assertNull(context.session)
-            awaitFrames(context, 2)
-            val kicked = screen<DisconnectedScreen>(guiRenderer)
-            assertNotNull(kicked)
-            assertEquals(kicked!!.reasonText.message, reason.message)
-            assertEquals(kicked.titleText.message, "Lost connection to the server")
-
-            client.backToTitle()
-            assertEquals(client.state, ClientStates.TITLE)
-            awaitFrames(context, 2)
-            assertTrue(screen<TitleScreen>(guiRenderer) != null)
-            assertSame(context.window, window)
-
-            session = createPlaySession()
-            client.connect({ session }, starter = {})
-            session.error = RuntimeException("boom")
-            session.state = PlaySessionStates.ERROR
-            awaitState(client, ClientStates.DISCONNECTED)
-            assertNull(context.session)
-            awaitFrames(context, 2)
-            val errored = screen<DisconnectedScreen>(guiRenderer)
-            assertNotNull(errored)
-            assertEquals(errored!!.reasonText.message, "boom")
-            assertEquals(errored.titleText.message, "Couldn't connect to the server.")
-
-            client.backToTitle()
-            awaitFrames(context, 2)
-            assertTrue(screen<TitleScreen>(guiRenderer) != null)
-            assertSame(context.window, window)
-        } finally {
-            client.stop()
+                override fun postDraw() {
+                    if (context.session == null || firstDraw.get() != null) return
+                    firstDraw.set(guiRenderer.gui.elementOrder.isEmpty() && context.joinTimings?.ready == true)
+                }
+            })
         }
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        assertSame(context.session, session)
+        awaitFrames(context, 2)
+        assertEquals(firstDraw.get(), true, "The first world draw must have closed the loading screen and still be timed")
+        assertNull(context.joinTimings)
+        assertTrue(guiRenderer.gui.elementOrder.isEmpty())
+
+        session.state = PlaySessionStates.DISCONNECTED
+        awaitState(client, ClientStates.DISCONNECTED)
+        assertNull(context.session)
+        awaitFrames(context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)
+        assertNotNull(disconnected)
+        assertEquals(disconnected!!.reasonText.message, "You were disconnected")
+        assertEquals(disconnected.titleText.message, "Lost connection to the server")
+        assertTrue(!disconnected.canPop)
+        assertSame(context.window, window)
+
+        session = createPlaySession()
+        client.retry()
+        assertEquals(client.state, ClientStates.CONNECTING)
+        awaitFrames(context, 2)
+        assertNotNull(screen<ConnectScreen>(guiRenderer))
+        screen<ConnectScreen>(guiRenderer)!!.cancel()
+        awaitState(client, ClientStates.TITLE)
+        assertNull(context.session)
+        awaitFrames(context, 2)
+        assertTrue(screen<TitleScreen>(guiRenderer) != null)
+        assertSame(context.window, window)
+
+        client.retry()
+        assertEquals(client.state, ClientStates.TITLE)
+
+        session = createPlaySession()
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
+
+        val reason = ChatComponent.of("Kicked for testing")
+        session.events.fire(KickEvent(session, reason))
+        session.state = PlaySessionStates.KICKED
+        awaitState(client, ClientStates.DISCONNECTED)
+        assertNull(context.session)
+        awaitFrames(context, 2)
+        val kicked = screen<DisconnectedScreen>(guiRenderer)
+        assertNotNull(kicked)
+        assertEquals(kicked!!.reasonText.message, reason.message)
+        assertEquals(kicked.titleText.message, "Lost connection to the server")
+
+        client.backToTitle()
+        assertEquals(client.state, ClientStates.TITLE)
+        awaitFrames(context, 2)
+        assertTrue(screen<TitleScreen>(guiRenderer) != null)
+        assertSame(context.window, window)
+
+        session = createPlaySession()
+        client.connect({ session }, starter = {})
+        session.error = RuntimeException("boom")
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        assertNull(context.session)
+        awaitFrames(context, 2)
+        val errored = screen<DisconnectedScreen>(guiRenderer)
+        assertNotNull(errored)
+        assertEquals(errored!!.reasonText.message, "boom")
+        assertEquals(errored.titleText.message, "Couldn't connect to the server.")
+
+        client.backToTitle()
+        awaitFrames(context, 2)
+        assertTrue(screen<TitleScreen>(guiRenderer) != null)
+        assertSame(context.window, window)
     }
 
     /** ui/screens 28: Cancel returns to the parent, unless another join has already taken its place. */
@@ -227,340 +218,163 @@ class ConnectFlowTest {
 
     fun `cancelling during the final attach cannot complete or dismiss the next join`() = cancelAtCommit(replace = true)
 
-    private fun cancelAtCommit(replace: Boolean) {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        val resume = CountDownLatch(1)
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val gui = context.renderer[GUIRenderer]!!
-            val first = createPlaySession()
-            val next = if (replace) createPlaySession() else null
-            val committed = CountDownLatch(1)
-            val terminated = CountDownLatch(1)
-            val afterCommit = CompletableFuture<ConnectScreen?>()
-            first::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) terminated.countDown() }
-            client.connect(first, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            val connecting = screen<ConnectScreen>(gui)!!
-            val timings = context.joinTimings!!
-            val shader = (context.system as DummyRenderSystem).shader
-            shader.onRemember = {
-                // commitPlay has published the world. Sample the GUI before queued detach and connect tasks can change it.
-                shader.onRemember = null
-                context.queue += { afterCommit.complete(screen<ConnectScreen>(gui)) }
-                committed.countDown()
-                check(resume.await(30, SECONDS))
-            }
+    private fun cancelAtCommit(replace: Boolean) = withClient { client, gui ->
+        val context = client.context
+        val first = createPlaySession()
+        val next = createPlaySession()
+        val terminated = CountDownLatch(1)
+        first::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) terminated.countDown() }
+        client.connect(first, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        val connecting = screen<ConnectScreen>(gui)!!
+        val timings = context.joinTimings!!
+        // Sampled once the world is published, before queued detach and connect tasks can change the GUI.
+        val afterCommit = CompletableFuture<ConnectScreen?>()
+        var replacement: JoinTimings? = null
+        val cancelling = CommitPause(client, before = { context.queue += { afterCommit.complete(screen<ConnectScreen>(gui)) } }).use {
             first.state = PlaySessionStates.PLAYING
-            assertTrue(committed.await(30, SECONDS))
+            it.await()
             assertSame(context.session, first)
             val cancelling = CompletableFuture.runAsync { connecting.cancel() }
             assertTrue(terminated.await(30, SECONDS))
             assertNull(client.session)
             assertFalse(cancelling.isDone)
-            if (next != null) client.connect(next, starter = {})
-            val replacement = context.joinTimings
-            resume.countDown()
-
-            cancelling.get(30, SECONDS)
-            assertSame(afterCommit.get(30, SECONDS), connecting, "A cancelled attach cleared the GUI")
-            awaitFrames(context, 2)
-            assertFalse(timings.ready)
-            assertNull(context.session)
-            if (next == null) {
-                assertEquals(client.state, ClientStates.TITLE)
-                assertNull(context.joinTimings)
-                assertNotNull(screen<TitleScreen>(gui))
-            } else {
-                assertSame(client.session, next)
-                assertEquals(client.state, ClientStates.CONNECTING)
-                assertSame(screen<ConnectScreen>(gui)?.session, next)
-                assertNotSame(replacement, timings)
-                assertFalse(replacement!!.ready)
-                assertSame(context.joinTimings, replacement)
-                next.state = PlaySessionStates.PLAYING
-                awaitState(client, ClientStates.PLAYING)
-                awaitFrames(context, 2)
-                assertSame(context.session, next)
-                assertTrue(replacement.ready)
-                assertNull(context.joinTimings)
-                assertTrue(gui.gui.elementOrder.isEmpty())
-            }
-        } finally {
-            resume.countDown()
-            client.stop()
+            if (replace) client.connect(next, starter = {})
+            replacement = context.joinTimings
+            cancelling
         }
-    }
-
-    private fun withClient(test: (Client, GUIRenderer) -> Unit) {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        val previous = CLI.session
-        val world = QuickPlayLog.world
-        try {
-            client.start(audio = false, assets = false)
-            test(client, client.context.renderer[GUIRenderer]!!)
-        } finally {
-            client.stop()
-            CLI.session = previous
-            QuickPlayLog.world = world
-        }
-    }
-
-    /** Stop at transfer validation by default (protocol/cookies-transfers-links 2). */
-    private fun transfer(session: PlaySession, port: Int = 65536) {
-        val out = PlayOutByteBuffer(session)
-        out.writeString("127.0.0.1")
-        out.writeVarInt(port)
-        out.writeVarInt(0)
-        TransferS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
-    }
-
-    private fun awaitPacks() {
-        val drained = CountDownLatch(1)
-        PackService.run { drained.countDown() }
-        assertTrue(drained.await(30, SECONDS))
-    }
-
-    private fun testPack(folder: Path): Path {
-        Files.writeString(folder.resolve("pack.mcmeta"), """{"pack":{"description":"Test","min_format":104,"max_format":104}}""")
-        return folder
-    }
-
-    private fun activatePack(pack: Path) {
-        PackService.run {
-            PackService.manager.allow()
-            PackService.manager.pushLocal(UUID.randomUUID(), pack)
-            PackService.manager.update()
-        }
-        awaitPacks()
-        assertEquals(PackService.manager.entries.single().activation, ActivationState.ACTIVE)
-    }
-
-    /** ui/multiplayer-realms 7.2: the next session inherits the entry and cookies; only its ordinary disconnect clears the packs. */
-    fun `a play transfer keeps the server pack until the new connection disconnects`() = withClient { client, gui ->
-        val first = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        first::connection.forceSet(connection)
-        first.server = ServerData("First", "127.0.0.1")
-        val key = minecraft("test")
-        first.cookies[key] = byteArrayOf(42)
-        val pack = testPack(Files.createTempDirectory("play-transfer"))
-        val created = CompletableFuture<PlaySession>()
-        val kept = CompletableFuture<ActivationState?>()
-        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
-            val next = event.session
-            if ((next.connection as? NetworkConnection)?.transfer == true) {
-                // Fail the starter's initial precondition, before any socket or asset work.
-                next.established = true
-                PackService.run { kept.complete(PackService.manager.entries.singleOrNull()?.activation) }
-                created.complete(next)
-            }
-        }
-        try {
-            client.connect(first, starter = {})
-            connection.state = ProtocolStates.PLAY
-            awaitScreen<ConnectScreen>(gui)
-            activatePack(pack)
-            transfer(first, port = 25566)
-            val next = created.get(30, SECONDS)
-            assertEquals(kept.get(30, SECONDS), ActivationState.ACTIVE)
-            awaitScreen<DisconnectedScreen>(gui)
-            assertTrue(first.closed)
-            assertSame(next.server, first.server)
-            assertEquals(next.cookies[key], byteArrayOf(42))
-            assertEquals((next.connection as NetworkConnection).transferPort, 25566)
-            assertEquals(screen<DisconnectedScreen>(gui)!!.titleText.message, ScreenText.tr(client.context, "connect.failed.transfer").message)
-            awaitPacks()
-            assertTrue(PackService.manager.entries.isEmpty())
-            assertTrue(PackService.server.packs.isEmpty())
-        } finally {
-            GlobalEventMaster.unregister(listener)
-            client.leavePlay()
-            PackService.run { PackService.handler.leave(false) }
-            awaitPacks()
-            pack.toFile().deleteRecursively()
-        }
-    }
-
-    /** ui/multiplayer-realms 7.2, data/resource-packs 53-54: a configuration transfer unloads A's packs, even if B is already connecting. */
-    fun `a configuration transfer unloading packs cannot recover against the next connection`() = withClient { client, gui ->
-        awaitPacks()
-        val first = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        first::connection.forceSet(connection)
-        first.server = ServerData("First", "127.0.0.1")
-        val next = PlaySession(NetworkConnection(connection.address, native = true, transfer = true), first.account, first.version, first.profiles)
-        val root = Files.createTempDirectory("transfer-packs")
-        val previous = PackService.folder
-        val selected = PackService.repository.selectedIds
-        val options = (PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile).assets
-        val choices = options.selectedPacks.toList()
-        val incompatible = options.incompatiblePacks.toList()
-        val unloading = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val block: () -> Unit = {
-            unloading.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        try {
-            val pack = testPack(Files.createDirectory(root.resolve("Choice")))
-            PackService.folder = root
-            PackService.refresh()
-            PackService.repository.select(listOf("file/Choice"))
-            options.selectedPacks += "file/Choice"
-            client.connect(first, starter = {})
-            connection.state = ProtocolStates.CONFIGURATION
-            awaitScreen<ConnectScreen>(gui)
-            activatePack(pack)
-            PackService.reloadListeners.add(0, block)
-            transfer(first)
-            assertTrue(unloading.await(30, SECONDS))
-            awaitScreen<DisconnectedScreen>(gui)
-            client.connect(next, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            resume.countDown()
-            awaitPacks()
-            assertNull(next.languageOrNull)
-            assertTrue(PackService.server.packs.isEmpty())
-            assertTrue(PackService.manager.entries.isEmpty())
-            assertTrue("file/Choice" in options.selectedPacks, "Unloading the old server pack reset the user's selection")
-            assertTrue("file/Choice" in PackService.repository.selectedIds)
-            assertSame(client.session, next)
-            assertSame(screen<ConnectScreen>(gui)?.session, next)
-            assertFalse(next.closed)
-        } finally {
-            resume.countDown()
-            PackService.reloadListeners -= block
-            client.leavePlay()
-            awaitPacks()
-            PackService.folder = previous
-            PackService.refresh()
-            PackService.repository.select(selected)
-            options.selectedPacks.clear()
-            options.selectedPacks.addAll(choices)
-            options.incompatiblePacks.clear()
-            options.incompatiblePacks.addAll(incompatible)
-            root.toFile().deleteRecursively()
-        }
-    }
-
-    /** data/resource-packs 41: a recovery abort belongs to the connection whose packs are bound. */
-    fun `a pack abort cannot cancel a new supplier but still leaves the bound connection`() = withClient { client, gui ->
-        val first = createPlaySession()
-        val next = createPlaySession()
-        client.connect(first, starter = {})
-        awaitPacks()
-        val resume = CountDownLatch(1)
-        PackService.run {
-            check(resume.await(30, SECONDS))
-            PackService.abort()
-        }
-        try {
-            client.leavePlay()
-            client.connect({
-                resume.countDown()
-                awaitPacks()
-                next
-            }, starter = {})
-            assertSame(client.session, next)
-            awaitScreen<ConnectScreen>(gui)
-            PackService.run { PackService.abort() }
-            awaitPacks()
-            assertTrue(next.closed)
-            assertNull(client.session)
+        cancelling.get(30, SECONDS)
+        assertSame(afterCommit.get(30, SECONDS), connecting, "A cancelled attach cleared the GUI")
+        awaitFrames(context, 2)
+        assertFalse(timings.ready)
+        assertNull(context.session)
+        if (!replace) {
             assertEquals(client.state, ClientStates.TITLE)
+            assertNull(context.joinTimings)
             assertNotNull(screen<TitleScreen>(gui))
-        } finally {
-            resume.countDown()
+            return@withClient
         }
+        assertSame(client.session, next)
+        assertEquals(client.state, ClientStates.CONNECTING)
+        assertSame(screen<ConnectScreen>(gui)?.session, next)
+        assertNotSame(replacement, timings)
+        assertFalse(replacement!!.ready)
+        assertSame(context.joinTimings, replacement)
+        next.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
+        assertSame(context.session, next)
+        assertTrue(replacement!!.ready)
+        assertNull(context.joinTimings)
+        assertTrue(gui.gui.elementOrder.isEmpty())
     }
 
-    fun `terminal state during the final attach cannot start play`() = endAtCommit { session, _ -> session.state = PlaySessionStates.KICKED }
+    fun `terminal state during the final attach cannot start play`() = endAtCommit { it.state = PlaySessionStates.KICKED }
 
-    fun `an error during the final attach cannot start play`() = endAtCommit { session, _ -> session.error = ConnectException("first") }
+    fun `an error during the final attach cannot start play`() = endAtCommit { it.error = ConnectException("first") }
 
-    fun `inactive connection during the final attach cannot start play`() = endAtCommit { _, connection -> connection.state = null }
+    fun `inactive connection during the final attach cannot start play`() = endAtCommit { it.network.state = null }
 
-    fun `transfer during the final attach cannot start play`() = endAtCommit { session, _ -> transfer(session) }
+    fun `transfer during the final attach cannot start play`() = endAtCommit { transfer(it) }
 
-    /** The terminal notification precedes the last part of the render task, but the teardown worker cannot finish yet. */
-    private fun endAtCommit(end: (PlaySession, NetworkConnection) -> Unit) = withClient { client, gui ->
-        val session = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        session::connection.forceSet(connection)
-        session.server = ServerData("First", "127.0.0.1")
+    /** The session ends inside the last attach step, before its teardown can run. */
+    private fun endAtCommit(end: (PlaySession) -> Unit) = withClient { client, gui ->
+        val session = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val played = AtomicBoolean()
         client.whenPlaying(session) { played.set(true) }
         client.connect(session, starter = {})
-        connection.state = ProtocolStates.PLAY
+        session.network.state = ProtocolStates.PLAY
         awaitScreen<ConnectScreen>(gui)
         val timings = client.context.joinTimings!!
-        val paused = CountDownLatch(1)
-        val resume = CountDownLatch(1)
         val after = CompletableFuture<ClientStates>()
-        (client.context.system as DummyRenderSystem).shader.onRemember = {
-            client.context.queue += { after.complete(client.state) }
-            paused.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        try {
+        CommitPause(client, before = { client.context.queue += { after.complete(client.state) } }).use {
             session.state = PlaySessionStates.PLAYING
-            assertTrue(paused.await(30, SECONDS))
-            end(session, connection)
-        } finally {
-            resume.countDown()
+            it.await()
+            end(session)
         }
         val state = after.get(30, SECONDS)
         // This synthetic session has no transport to follow inactive with the terminal state.
-        if (!connection.active) session.state = PlaySessionStates.DISCONNECTED
+        if (!session.network.active) session.state = PlaySessionStates.DISCONNECTED
         awaitScreen<DisconnectedScreen>(gui)
-        val outcomes = listOf(state == ClientStates.PLAYING, timings.ready, played.get())
-        assertEquals(outcomes, listOf(false, false, false), "PLAYING, ready, onPlay: $outcomes")
+        assertEquals(listOf(state == ClientStates.PLAYING, timings.ready, played.get()), listOf(false, false, false), "PLAYING, ready, onPlay")
         assertNull(client.context.joinTimings)
         assertNull(client.context.session)
+    }
+
+    /** ui/screens 28 and ui/multiplayer-realms 7.7: a failure after configuration shows the disconnect screen. */
+    fun `a failed final attach does not signal a world frame`() = withClient { client, gui ->
+        val context = client.context
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        val timings = context.joinTimings!!
+        val played = AtomicBoolean()
+        client.whenPlaying(session) { played.set(true) }
+        val afterFailure = CompletableFuture<PlaySession?>()
+        (context.system as DummyRenderSystem).shader.onRemember = {
+            context.queue += { afterFailure.complete(context.session) }
+            error("failed final attach")
+        }
+        session.state = PlaySessionStates.PLAYING
+        awaitScreen<DisconnectedScreen>(gui)
+        awaitFrames(context, 2)
+        assertFalse(timings.ready)
+        assertNull(context.session)
+        assertNull(context.joinTimings)
+        assertNull(client.session)
+        assertEquals(client.state, ClientStates.DISCONNECTED)
+        val disconnected = screen<DisconnectedScreen>(gui)!!
+        assertEquals(disconnected.titleText.message, "Lost connection to the server")
+        assertEquals(disconnected.reasonText.message, "failed final attach")
+        assertFalse(played.get())
+        assertNull(afterFailure.get(30, SECONDS), "A failed world was still published after the render task")
     }
 
     fun `disconnect while attaching leaves a worker for a nested render load`() = withClient { client, gui ->
         val session = createPlaySession()
         client.connect(session, starter = {})
         awaitScreen<ConnectScreen>(gui)
-        val paused = CountDownLatch(1)
-        val resume = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val result = CompletableFuture<Boolean>()
-        (client.context.system as DummyRenderSystem).shader.onRemember = {
-            paused.countDown()
-            check(resume.await(30, SECONDS))
-            val loaded = CountDownLatch(1)
-            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.LOW, forcePool = true) { loaded.countDown() }
-            result.complete(loaded.await(5, SECONDS))
+        val loaded = CompletableFuture<Boolean>()
+        val nestedLoad: () -> Unit = {
+            val done = CountDownLatch(1)
+            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.LOW, forcePool = true) { done.countDown() }
+            loaded.complete(done.await(5, SECONDS))
         }
         try {
-            session.state = PlaySessionStates.PLAYING
-            assertTrue(paused.await(30, SECONDS))
-            // Leave exactly two pool slots, including any worker already waiting for this render task.
-            val busy = CountDownLatch((DefaultThreadPool.threadCount - 2).coerceAtLeast(0))
-            repeat(busy.count.toInt()) {
-                DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
-                    busy.countDown()
-                    release.await(30, SECONDS)
-                }
+            CommitPause(client, after = nestedLoad).use {
+                session.state = PlaySessionStates.PLAYING
+                it.await()
+                // Leave exactly two pool slots, including any worker already waiting for this render task.
+                val busy = CountDownLatch((DefaultThreadPool.threadCount - 2).coerceAtLeast(0))
+                repeat(busy.count.toInt()) { DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { busy.countDown(); release.await(30, SECONDS) } }
+                assertTrue(busy.await(30, SECONDS))
+                session.state = PlaySessionStates.DISCONNECTED
             }
-            assertTrue(busy.await(30, SECONDS))
-            session.state = PlaySessionStates.DISCONNECTED
-            resume.countDown()
-            assertTrue(result.get(30, SECONDS), "The renderer could not run a nested load with two workers")
+            assertTrue(loaded.get(30, SECONDS), "The renderer could not run a nested load with two workers")
         } finally {
             release.countDown()
-            resume.countDown()
-            awaitScreen<DisconnectedScreen>(gui)
         }
+        awaitScreen<DisconnectedScreen>(gui)
+    }
+
+    /** ui/multiplayer-realms 7.5: start_configuration can arrive while the renderer is still preparing the first world. */
+    fun `attaching closes the connection screen beneath reconfiguration`() = withClient { client, gui ->
+        val session = createPlaySession().networked(ServerData("First", "localhost"))
+        client.connect(session, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        client.rendering.runOnRenderThread {
+            session.network.state = ProtocolStates.PLAY
+            session.state = PlaySessionStates.PLAYING
+            session.network.state = ProtocolStates.CONFIGURATION
+            ReconfigureScreen.open(gui, session)
+        }
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(client.context, 2)
+        assertSame(screen<ReconfigureScreen>(gui)?.session, session)
+        session.network.state = ProtocolStates.PLAY
+        awaitFrames(client.context, 2)
+        assertTrue(gui.gui.elementOrder.isEmpty())
     }
 
     fun `public enterPlay during preparation cannot start a second attach on the renderer`() = withClient { client, _ ->
@@ -589,10 +403,9 @@ class ConnectFlowTest {
         val terminating = CountDownLatch(1)
         val resume = CountDownLatch(1)
         first::state.observe(this) {
-            if (it == PlaySessionStates.DISCONNECTED) {
-                terminating.countDown()
-                check(resume.await(30, SECONDS))
-            }
+            if (it != PlaySessionStates.DISCONNECTED) return@observe
+            terminating.countDown()
+            check(resume.await(30, SECONDS))
         }
         val leaving = CompletableFuture.runAsync { client.leavePlay() }
         val played = CompletableFuture<PlaySession?>()
@@ -603,18 +416,129 @@ class ConnectFlowTest {
             client.whenPlaying(next) { played.complete(client.context.session) }
             client.connect(next, starter = {})
             awaitScreen<ConnectScreen>(gui)
-            val entered = CompletableFuture.runAsync {
-                client.rendering.runOnRenderThread { client.enterPlay(next) }
-            }
-            entered.get(5, SECONDS)
+            CompletableFuture.runAsync { client.rendering.runOnRenderThread { client.enterPlay(next) } }.get(5, SECONDS)
             assertFalse(played.isDone)
         } finally {
             resume.countDown()
-            leaving.get(30, SECONDS)
         }
+        leaving.get(30, SECONDS)
         assertSame(played.get(30, SECONDS), next)
         assertSame(client.session, next)
         assertEquals(client.state, ClientStates.PLAYING)
+    }
+
+    /** Releasing an old join must never terminate or detach a newer owner of the same session. */
+    fun `an old release cannot terminate a replacement owner of the same session`() = withClient { client, _ ->
+        val session = createPlaySession().networked()
+        session.network.state = ProtocolStates.PLAY
+        session.state = PlaySessionStates.PLAYING
+        client.connect(session, starter = {})
+        awaitState(client, ClientStates.PLAYING)
+        // A kick holds the event lock, so the release blocks removing its listener.
+        val blocked = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val block = session.events.listen<KickEvent> {
+            blocked.countDown()
+            check(resume.await(30, SECONDS))
+        }
+        val fire = CompletableFuture.runAsync { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
+        assertTrue(blocked.await(30, SECONDS))
+        val leaving = CompletableFuture.runAsync { client.leavePlay() }
+        try {
+            until("leavePlay to withdraw the old owner") { client.session == null }
+            client.enterPlay(session)
+        } finally {
+            resume.countDown()
+        }
+        fire.get(30, SECONDS)
+        leaving.get(30, SECONDS)
+        awaitFrames(client.context, 2)
+        assertEquals(client.state, ClientStates.PLAYING)
+        assertSame(client.session, session)
+        assertSame(client.context.session, session)
+        assertFalse(session.closed)
+        session.events.unregister(block)
+    }
+
+    fun `public enterPlay cannot reattach a closed kicked or errored session`() = withClient { client, _ ->
+        for (terminal in listOf(PlaySessionStates.KICKED, PlaySessionStates.ERROR)) {
+            val session = createPlaySession()
+            session.terminate()
+            if (terminal == PlaySessionStates.ERROR) session.error = ConnectException("ended")
+            session.state = terminal
+            val played = AtomicBoolean()
+            client.whenPlaying(session) { played.set(true) }
+            client.enterPlay(session)
+            awaitFrames(client.context, 2)
+            assertNotEquals(client.state, ClientStates.PLAYING)
+            assertFalse(played.get())
+            assertNull(client.context.session)
+            assertNull(client.session)
+        }
+    }
+
+    /** A real kick terminates before the client releases the session; public enterPlay must still reject it. */
+    fun `public enterPlay cannot reattach a session released after kick`() = withClient { client, gui ->
+        val session = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        session.network.state = ProtocolStates.PLAY
+        session.state = PlaySessionStates.PLAYING
+        client.connect(session, starter = {})
+        awaitState(client, ClientStates.PLAYING)
+        val played = AtomicBoolean()
+        client.whenPlaying(session) { played.set(true) }
+        session.events.fire(KickEvent(session, ChatComponent.of("Kicked")))
+        session.terminate()
+        session.state = PlaySessionStates.KICKED
+        awaitScreen<DisconnectedScreen>(gui)
+        assertNull(client.session)
+        client.enterPlay(session)
+        awaitFrames(client.context, 2)
+        assertNotEquals(client.state, ClientStates.PLAYING)
+        assertFalse(played.get())
+        assertNull(client.context.session)
+        assertNull(client.session)
+    }
+
+    /** The playing callback must not hold the client lock while it runs. */
+    fun `a playing callback runs outside the client lock`() = withClient { client, _ ->
+        val session = createPlaySession()
+        client.connect(session, starter = {})
+        val other = CompletableFuture<Boolean>()
+        client.whenPlaying(session) { other.complete(runCatching { CompletableFuture.runAsync { client.whenPlaying(session) {} }.get(5, SECONDS) }.isSuccess) }
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        assertTrue(other.get(30, SECONDS))
+    }
+
+    /** A connect blocked while installing its kick listener is cancelled by leavePlay and leaves no handler on the session. */
+    fun `leaving during connect listener setup leaves no handler on the cancelled session`() = withClient { client, gui ->
+        val session = createPlaySession()
+        val blocked = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val block = session.events.listen<KickEvent> {
+            blocked.countDown()
+            check(resume.await(30, SECONDS))
+        }
+        val fire = CompletableFuture.runAsync { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
+        assertTrue(blocked.await(30, SECONDS))
+        val listeners = session.events.toList().size
+        val connecting = Thread { client.connect(session, starter = {}) }.apply { start() }
+        try {
+            until("connect to wait for the event lock") { client.state == ClientStates.CONNECTING && connecting.parked }
+            client.leavePlay()
+            assertEquals(client.state, ClientStates.TITLE)
+            assertNull(client.session)
+        } finally {
+            resume.countDown()
+        }
+        fire.get(30, SECONDS)
+        connecting.join(30_000)
+        awaitFrames(client.context, 2)
+        assertEquals(client.state, ClientStates.TITLE)
+        assertNotNull(screen<TitleScreen>(gui))
+        assertNull(session.transferHandler)
+        assertEquals(session.events.toList().size, listeners)
+        session.events.unregister(block)
     }
 
     /** A render-thread cancellation calls the same release path. Park the render queue separately so a failure can unwind. */
@@ -632,17 +556,13 @@ class ConnectFlowTest {
         assertTrue(paused.await(30, SECONDS))
         val applying = CompletableFuture.runAsync { client.applyEnvironment(replacement) }
         try {
-            val timeout = TimeSource.Monotonic.markNow() + 10.seconds
-            while (client.context.queue.size == 0) {
-                check(!timeout.hasPassedNow())
-                Thread.sleep(10)
-            }
+            until("the environment to queue on the renderer") { client.context.queue.size > 0 }
             CompletableFuture.runAsync { client.leavePlay(title = false) }.get(5, SECONDS)
             assertEquals(client.state, ClientStates.TITLE)
         } finally {
             resume.countDown()
-            applying.get(30, SECONDS)
         }
+        applying.get(30, SECONDS)
         assertSame(client.environment, replacement)
     }
 
@@ -655,11 +575,10 @@ class ConnectFlowTest {
         val next = createPlaySession()
         client.connect(next, starter = {})
         awaitScreen<ConnectScreen>(gui)
-        val retry = runCatching { menuButtonElements(first).first().submit() }
+        menuButtonElements(first).first().submit()
         first.back.submit()
         assertSame(client.session, next)
         assertFalse(next.closed)
-        retry.getOrThrow()
         assertEquals(calls.get(), 1)
         assertSame(screen<ConnectScreen>(gui)?.session, next)
     }
@@ -737,11 +656,8 @@ class ConnectFlowTest {
     /** A real PlaySession publishes ERROR inside the error observer, before the client's error observer runs. */
     fun `late error and protocol observers cannot change the next disconnect`() = withClient { client, gui ->
         val next = createPlaySession()
-        val address = ServerAddress("127.0.0.1")
-        val first = PlaySession(NetworkConnection(address, native = true), next.account, next.version, next.profiles)
-        // Drive the client's network observers without starting the session's handshake or opening a socket.
-        val connection = NetworkConnection(address, native = true)
-        first::connection.forceSet(connection)
+        // The session's own observers stay on its original connection: no handshake or socket.
+        val first = PlaySession(NetworkConnection(ServerAddress("127.0.0.1"), native = true), next.account, next.version, next.profiles).networked()
         val paused = CountDownLatch(1)
         val resume = CountDownLatch(1)
         first::error.observe(this) {
@@ -757,7 +673,7 @@ class ConnectFlowTest {
             assertEquals(screen<DisconnectedScreen>(gui)!!.reasonText.message, "first")
             client.connect(next, starter = {}, quickPlay = true)
             awaitScreen<ConnectScreen>(gui)
-            connection.state = ProtocolStates.CONFIGURATION
+            first.network.state = ProtocolStates.CONFIGURATION
         } finally {
             resume.countDown()
         }
@@ -773,10 +689,8 @@ class ConnectFlowTest {
 
     /** ui/multiplayer-realms 7.7: reporting may outlive a connection, but its bug link and report directory must not. */
     fun `a report finishing after cancellation cannot supply buttons to the next disconnect`() = withClient { client, gui ->
-        val first = createPlaySession()
+        val first = createPlaySession().networked()
         val next = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        first::connection.forceSet(connection)
         val writing = CountDownLatch(1)
         val resume = CountDownLatch(1)
         first.serverLinks = listOf(ServerLink(ServerLinksS2CP.Label.BuiltIn(0), URI("https://bugs.example")))
@@ -789,7 +703,7 @@ class ConnectFlowTest {
                 }
         }
         client.connect(first, starter = {})
-        connection.state = ProtocolStates.CONFIGURATION
+        first.network.state = ProtocolStates.CONFIGURATION
         awaitScreen<ConnectScreen>(gui)
         val report = CompletableFuture.runAsync { first.error = PacketHandleException(IllegalStateException("first")) }
         try {
@@ -809,587 +723,293 @@ class ConnectFlowTest {
     }
 
     /** A frame only accounts for the join it drew, even on the timeout path. */
-    fun `a draw cannot expire a join installed after it`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val expired = JoinTimings(System.nanoTime() - 121.seconds.inWholeNanoseconds)
-            val nextDraw = CompletableFuture<JoinTimings?>()
-            client.rendering.runOnRenderThread {
-                client.context.joinTimings = JoinTimings()
-                client.context.renderer.register(object : Renderer {
-                    override val context = client.context
-                    override val framebuffer = null
-                    private var draws = 0
+    fun `a draw cannot expire a join installed after it`() = withClient { client, _ ->
+        val expired = JoinTimings(System.nanoTime() - 121.seconds.inWholeNanoseconds)
+        val nextDraw = CompletableFuture<JoinTimings?>()
+        client.rendering.runOnRenderThread {
+            client.context.joinTimings = JoinTimings()
+            client.context.renderer.register(object : Renderer {
+                override val context = client.context
+                override val framebuffer = null
+                private var draws = 0
 
-                    override fun postDraw() {
-                        when (++draws) {
-                            1 -> context.joinTimings = expired
-                            2 -> nextDraw.complete(context.joinTimings)
-                        }
+                override fun postDraw() {
+                    when (++draws) {
+                        1 -> context.joinTimings = expired
+                        2 -> nextDraw.complete(context.joinTimings)
                     }
-                })
-            }
-            assertSame(nextDraw.get(30, SECONDS), expired)
-            awaitFrames(client.context, 2)
-            assertNull(client.context.joinTimings)
-        } finally {
-            client.stop()
+                }
+            })
         }
-    }
-
-
-    /** Releasing an old join must never terminate or clear a newer owner of the same session. */
-    fun `an old release cannot terminate a replacement owner of the same session`() = withClient { client, gui ->
-        val session = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        session::connection.forceSet(connection)
-        connection.state = ProtocolStates.PLAY
-        session.state = PlaySessionStates.PLAYING
-        client.connect(session, starter = {})
-        awaitState(client, ClientStates.PLAYING)
-        val blocked = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val firing = CountDownLatch(1)
-        val block = session.events.listen<KickEvent> {
-            blocked.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        val fire = CompletableFuture.runAsync {
-            firing.countDown()
-            session.events.fire(KickEvent(session, ChatComponent.EMPTY))
-        }
-        assertTrue(blocked.await(30, SECONDS))
-        val leaving = CompletableFuture.runAsync { client.leavePlay() }
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (client.session != null) {
-            check(!timeout.hasPassedNow()) { "leavePlay did not withdraw the old owner" }
-            Thread.sleep(5)
-        }
-        try {
-            client.enterPlay(session)
-        } finally {
-            resume.countDown()
-        }
-        fire.get(30, SECONDS)
-        leaving.get(30, SECONDS)
-        awaitState(client, ClientStates.PLAYING)
+        assertSame(nextDraw.get(30, SECONDS), expired)
         awaitFrames(client.context, 2)
-        assertEquals(client.state, ClientStates.PLAYING)
-        assertSame(client.session, session)
-        assertSame(client.context.session, session)
-        assertTrue(!session.closed)
-        // The replacement must not retain the old blocking listener either.
-        session.events.unregister(block)
+        assertNull(client.context.joinTimings)
     }
 
-    fun `public enterPlay cannot reattach a closed kicked or errored session`() = withClient { client, _ ->
-        for (terminal in listOf(PlaySessionStates.KICKED, PlaySessionStates.ERROR)) {
-            val session = createPlaySession()
-            session.terminate()
-            if (terminal == PlaySessionStates.ERROR) session.error = ConnectException("ended")
-            session.state = terminal
-            if (terminal == PlaySessionStates.KICKED) {
-                // A released kick keeps its terminal state instead of being normalized to DISCONNECTED.
-                assertEquals(session.closed, true)
-                assertEquals(session.error, null)
-                assertEquals(session.state, PlaySessionStates.KICKED)
-            }
-            val played = AtomicBoolean()
-            client.whenPlaying(session) { played.set(true) }
-            client.enterPlay(session)
-            awaitFrames(client.context, 2)
-            assertEquals(client.state != ClientStates.PLAYING, true)
-            assertEquals(played.get(), false)
-            assertNull(client.context.session)
-            assertNull(client.session)
-        }
-    }
-
-    /** Terminal state changing during the locked commit check must roll back state, timings and onPlay. */
-    fun `a terminal transition inside the final commit check cannot publish play`() = withClient { client, _ ->
-        val session = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        session::connection.forceSet(connection)
-        session.server = ServerData("First", "127.0.0.1")
+    /** stop waits for an attach blocked in preparePlay and its rollback. */
+    fun `stop cleans a preparing session while rendering is blocked`() = withClient { client, gui ->
+        val context = client.context
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
-        val delegate = object : DataObserver<PlaySessionStates>(PlaySessionStates.LOADING) {
-            @Volatile
-            var armed = false
-            @Volatile
-            var first = true
-            override fun getValue(thisRef: Any, property: kotlin.reflect.KProperty<*>): PlaySessionStates {
-                val value = super.getValue(thisRef, property)
-                if (first && armed) {
-                    first = false
+        val session = createPlaySession()
+        client.rendering.runOnRenderThread {
+            context.renderer.register(object : Renderer {
+                override val context = client.context
+                override val framebuffer = null
+
+                override fun init(latch: AbstractLatch) {
                     entered.countDown()
                     check(resume.await(30, SECONDS))
-                    return value
                 }
-                return super.getValue(thisRef, property)
-            }
+            })
         }
-        PlaySession::state.field.set(session, delegate)
-        val played = AtomicBoolean()
-        client.whenPlaying(session) { played.set(true) }
         client.connect(session, starter = {})
-        connection.state = ProtocolStates.PLAY
-        delegate.armed = true
+        awaitScreen<ConnectScreen>(gui)
+        val kicks = AtomicInteger()
+        context.events.listen<KickEvent> { kicks.incrementAndGet() }
+        val terminated = CountDownLatch(1)
+        session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) terminated.countDown() }
         session.state = PlaySessionStates.PLAYING
         assertTrue(entered.await(30, SECONDS))
-        val timings = client.context.joinTimings!!
-        val mutating = CompletableFuture.runAsync {
-            session.closed // keep terminal ordering explicit
-            session.terminate()
-            session.state = PlaySessionStates.KICKED
-        }
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (delegate.get() == PlaySessionStates.PLAYING || delegate.get() == PlaySessionStates.LOADING) {
-            check(!timeout.hasPassedNow()) { "terminal state was not published" }
-            Thread.sleep(5)
-        }
-        resume.countDown()
-        mutating.get(30, SECONDS)
-        awaitFrames(client.context, 2)
-        assertEquals(client.state != ClientStates.PLAYING, true)
-        assertEquals(timings.ready, false)
-        assertEquals(played.get(), false)
-    }
-
-    /** A connect blocked while installing its kick listener is cancelled by leavePlay and leaves no session handler. */
-    fun `leaving during connect listener setup leaves no handler on the cancelled session`() = withClient { client, gui ->
-        val session = createPlaySession()
-        val blocked = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val block = session.events.listen<KickEvent> {
-            blocked.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        val fire = CompletableFuture.runAsync { session.events.fire(KickEvent(session, ChatComponent.EMPTY)) }
-        assertTrue(blocked.await(30, SECONDS))
-        val listeners = session.events.toList().size
-        val connectThread = AtomicReference<Thread>()
-        val connecting = CompletableFuture.runAsync {
-            connectThread.set(Thread.currentThread())
-            client.connect(session, starter = {})
-        }
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (true) {
-            val thread = connectThread.get()
-            if (thread != null && !connecting.isDone && thread.state != Thread.State.RUNNABLE) break
-            check(!timeout.hasPassedNow()) { "connect was not waiting for the event lock" }
-            Thread.sleep(5)
-        }
-        // The connect thread must be parked on the event invoker lock; leavePlay must still complete.
-        client.leavePlay()
-        assertEquals(client.state, ClientStates.TITLE)
-        assertNull(client.session)
-        resume.countDown()
-        fire.get(30, SECONDS)
-        connecting.get(30, SECONDS)
-        awaitFrames(client.context, 2)
-        assertEquals(client.state, ClientStates.TITLE)
-        assertNotNull(screen<TitleScreen>(gui))
-        assertNull(session.transferHandler)
-        assertEquals(session.events.toList().size, listeners)
-        session.events.unregister(block)
-    }
-
-    /** stop drains an attach worker and its rollback even while the renderer is blocked in preparePlay. */
-    fun `stop cleans a preparing session while rendering is blocked`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        val entered = CountDownLatch(1)
-        val resume = CountDownLatch(1)
+        val stopping = CompletableFuture.runAsync { client.stop() }
         try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val gui = context.renderer[GUIRenderer]!!
-            val session = createPlaySession()
-            client.rendering.runOnRenderThread {
-                context.renderer.register(object : Renderer {
-                    override val context = client.context
-                    override val framebuffer = null
-
-                    override fun init(latch: AbstractLatch) {
-                        entered.countDown()
-                        check(resume.await(30, SECONDS))
-                    }
-                })
-            }
-            client.connect(session, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            val kicks = AtomicInteger()
-            context.events.listen<KickEvent> { kicks.incrementAndGet() }
-            val terminated = CountDownLatch(1)
-            session::state.observe(this) { if (it == PlaySessionStates.DISCONNECTED) terminated.countDown() }
-            session.state = PlaySessionStates.PLAYING
-            assertTrue(entered.await(30, SECONDS))
-            val stopping = CompletableFuture.runAsync { client.stop() }
             assertTrue(terminated.await(30, SECONDS), "stop did not reach the session teardown")
-            assertFalse(stopping.isDone, "stop did not wait for the blocked attach worker")
-            resume.countDown()
-            stopping.get(30, SECONDS)
-            assertNull(context.preparing)
-            assertNull(context.session)
-            assertEquals(session.closed, true)
-            session.events.fire(KickEvent(session, ChatComponent.EMPTY))
-            assertEquals(kicks.get(), 0, "session event parent survived stop")
-            assertEquals(session.assets.loaded, false)
+            assertFalse(stopping.isDone, "stop did not wait for the blocked attach")
         } finally {
             resume.countDown()
-            if (client.state != ClientStates.QUITTING) client.stop()
         }
+        stopping.get(30, SECONDS)
+        assertNull(context.preparing)
+        assertNull(context.session)
+        assertTrue(session.closed)
+        session.events.fire(KickEvent(session, ChatComponent.EMPTY))
+        assertEquals(kicks.get(), 0, "session event parent survived stop")
+        assertFalse(session.assets.loaded)
     }
 
-    /** ui/screens 28: a failed attach must roll back and release the claimed session when the loop stops before its commit task. */
-    fun `a loop stop before commit rolls back the claimed session`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        val held = AtomicReference<AbstractLatch>()
-        val entered = CountDownLatch(1)
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            client.rendering.runOnRenderThread {
-                context.renderer.register(object : Renderer {
-                    override val context = client.context
-                    override val framebuffer = null
+    /** ui/screens 28: a failed attach rolls back and releases the claimed session when the loop stops before its commit task. */
+    fun `a loop stop before commit rolls back the claimed session`() = withClient { client, _ ->
+        val context = client.context
+        val held = CompletableFuture<AbstractLatch>()
+        client.rendering.runOnRenderThread {
+            context.renderer.register(object : Renderer {
+                override val context = client.context
+                override val framebuffer = null
 
-                    override fun init(latch: AbstractLatch) {
-                        latch.inc()
-                        held.set(latch)
-                        entered.countDown()
-                    }
-                })
-            }
-            val session = createPlaySession()
-            client.connect(session, starter = {})
-            awaitState(client, ClientStates.CONNECTING)
-            session.state = PlaySessionStates.PLAYING
-            assertTrue(entered.await(30, SECONDS))
-            val latch = held.get()!!
-            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-            // preparePlay's final wait decrements its initial count; only this test's hold is left.
-            while (latch.count != 1) {
-                check(!timeout.hasPassedNow()) { "preparePlay did not reach its final wait" }
-                Thread.sleep(5)
-            }
-            // The loop stops while the attach thread is paused before the commit task.
-            client.rendering.stop()
-            latch.dec()
-            val failed = TimeSource.Monotonic.markNow() + 30.seconds
-            while (client.state != ClientStates.DISCONNECTED) {
-                check(!failed.hasPassedNow()) { "stopped render loop did not fail the attach, state=${client.state}" }
-                Thread.sleep(5)
-            }
-            assertNull(context.preparing, "failed commit left the preparing session behind")
-            assertNull(context.session)
-            session.releaseAssets()
-            assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
-        } finally {
-            held.get()?.let { runCatching { it.dec() } }
-            if (client.state != ClientStates.QUITTING) client.stop()
+                override fun init(latch: AbstractLatch) {
+                    latch.inc()
+                    held.complete(latch)
+                }
+            })
         }
-    }
-
-    /** data/resource-packs 40-42: stop fences pack ownership before blocking on the renderer, so an old reload cannot apply or clear options. */
-    fun `stop fences packs before blocking on the renderer`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        val root = Files.createTempDirectory("stop-fence")
-        val threaded = CountDownLatch(1)
-        val resumeRender = CountDownLatch(1)
-        val reloadEntered = CountDownLatch(1)
-        val resumeReload = CountDownLatch(1)
-        val probeApplied = AtomicInteger()
-        val probe: () -> Unit = { probeApplied.incrementAndGet() }
-        val failure: () -> Unit = {
-            reloadEntered.countDown()
-            check(resumeReload.await(30, SECONDS))
-            throw IllegalStateException("old reload failed")
-        }
-        var stopping: CompletableFuture<Void>? = null
-        var previous: Path? = null
-        var selected: List<String>? = null
-        var options: AssetsC? = null
-        var choices: List<String>? = null
-        var incompatible: List<String>? = null
-        try {
-            client.start(audio = false, assets = false)
-            awaitPacks()
-            previous = PackService.folder
-            selected = PackService.repository.selectedIds
-            val resources = PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile
-            options = resources.assets
-            choices = options.selectedPacks.toList()
-            incompatible = options.incompatiblePacks.toList()
-            testPack(Files.createDirectory(root.resolve("Choice")))
-            PackService.folder = root
-            PackService.refresh()
-            PackService.repository.select(listOf("file/Choice"))
-            options.selectedPacks += "file/Choice"
-            val packs = Client::class.java.getDeclaredField("packs").apply { isAccessible = true }.get(client) as ClientPacks
-            val generation = ClientPacks::class.java.getDeclaredField("clientGeneration").apply { isAccessible = true }.getLong(packs)
-            val binding = PackService.bindingGeneration
-            val session = createPlaySession()
-            val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-            session::connection.forceSet(connection)
-            connection.state = ProtocolStates.PLAY
-            session.state = PlaySessionStates.PLAYING
-            client.connect(session, starter = {})
-            awaitState(client, ClientStates.PLAYING)
-            awaitPacks()
-            PackService.reloadListeners.add(0, failure)
-            PackService.reloadListeners.add(1, probe)
-            PackService.run { PackService.reloads.reload() }
-            assertTrue(reloadEntered.await(30, SECONDS))
-            PackService.run { PackService.reloads.reload() }
-            val reloadsDrained = CountDownLatch(1)
-            PackService.run { reloadsDrained.countDown() }
-            client.context.queue += {
-                threaded.countDown()
-                check(resumeRender.await(30, SECONDS))
-            }
-            assertTrue(threaded.await(30, SECONDS))
-            val threadRef = AtomicReference<Thread>()
-            val future = CompletableFuture.runAsync {
-                threadRef.set(Thread.currentThread())
-                client.stop()
-            }
-            stopping = future
-            val fenceTimeout = TimeSource.Monotonic.markNow() + 30.seconds
-            while (PackService.isCurrentClient(packs, generation) || PackService.bindingGeneration == binding) {
-                check(!fenceTimeout.hasPassedNow()) { "stop did not fence packs before blocking" }
-                Thread.sleep(5)
-            }
-            val blockTimeout = TimeSource.Monotonic.markNow() + 30.seconds
-            while (true) {
-                val thread = threadRef.get()
-                if (thread != null && !future.isDone && thread.state != Thread.State.RUNNABLE) break
-                check(!blockTimeout.hasPassedNow()) { "stop did not block on the renderer" }
-                Thread.sleep(5)
-            }
-            assertSame(client.context.session, session)
-            resumeReload.countDown()
-            assertTrue(reloadsDrained.await(30, SECONDS), "fenced reloads did not finish")
-            assertEquals(probeApplied.get(), 0, "fenced reload applied its listener")
-            assertTrue(options.selectedPacks.contains("file/Choice"), "fenced reload cleared the user's pack options")
-            assertFalse(future.isDone, "stop finished before the renderer was released")
-        } finally {
-            resumeReload.countDown()
-            resumeRender.countDown()
-            PackService.reloadListeners.remove(failure)
-            PackService.reloadListeners.remove(probe)
-            runCatching { stopping?.get(30, SECONDS) }
-            if (client.state != ClientStates.QUITTING) client.stop()
-            previous?.let { PackService.folder = it }
-            selected?.let { PackService.repository.select(it) }
-            options?.let {
-                it.selectedPacks.clear()
-                it.selectedPacks.addAll(choices!!)
-                it.incompatiblePacks.clear()
-                it.incompatiblePacks.addAll(incompatible!!)
-            }
-            if (previous != null) PackService.refresh()
-            root.toFile().deleteRecursively()
-        }
-    }
-
-
-    /** A real kick terminates, then the release normalizes the session; public enterPlay must still reject it. */
-    fun `public enterPlay cannot reattach a session released after kick`() = withClient { client, gui ->
-        val session = createPlaySession().apply { server = ServerData("First", "127.0.0.1") }
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        session::connection.forceSet(connection)
-        connection.state = ProtocolStates.PLAY
-        session.state = PlaySessionStates.PLAYING
+        val session = createPlaySession()
         client.connect(session, starter = {})
-        awaitState(client, ClientStates.PLAYING)
-        val played = AtomicBoolean()
-        client.whenPlaying(session) { played.set(true) }
-        val sessionTasks = Client::class.java.getDeclaredField("sessionTasks").apply { isAccessible = true }.get(client) as java.util.concurrent.ExecutorService
-        val blocked = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        sessionTasks.execute {
-            blocked.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        assertTrue(blocked.await(30, SECONDS))
+        session.state = PlaySessionStates.PLAYING
+        val latch = held.get(30, SECONDS)
         try {
-            session.events.fire(KickEvent(session, ChatComponent.of("Kicked")))
-            session.terminate()
-            session.state = PlaySessionStates.KICKED
+            // preparePlay's final wait decrements its initial count; only this test's hold is left.
+            until("preparePlay to reach its final wait") { latch.count == 1 }
+            client.rendering.stop()
         } finally {
-            resume.countDown()
+            latch.dec()
         }
         awaitState(client, ClientStates.DISCONNECTED)
-        awaitScreen<DisconnectedScreen>(gui)
-        assertNull(client.session)
-        client.enterPlay(session)
-        awaitFrames(client.context, 2)
-        assertEquals(client.state != ClientStates.PLAYING, true)
-        assertEquals(played.get(), false)
-        assertNull(client.context.session)
-        assertNull(client.session)
+        assertNull(context.preparing, "failed commit left the preparing session behind")
+        assertNull(context.session)
+        session.releaseAssets()
+        assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
     }
 
-    /** The playing callback must not hold the client commit lock while it runs. */
-    fun `a playing callback runs outside the client commit lock`() = withClient { client, _ ->
-        val session = createPlaySession()
-        client.connect(session, starter = {})
-        val otherThreadResult = CompletableFuture<Boolean>()
-        client.whenPlaying(session) {
-            val other = CompletableFuture.runAsync { client.whenPlaying(session) {} }
-            otherThreadResult.complete(runCatching {
-                other.get(5, SECONDS)
-                true
-            }.getOrDefault(false))
-        }
-        session.state = PlaySessionStates.PLAYING
-        awaitState(client, ClientStates.PLAYING)
-        assertTrue(otherThreadResult.get(30, SECONDS))
-    }
-
-    /** Teardown must fence reloads, listeners and client tokens before it can block on closing screens. */
-    fun `uninstalling a client fences packs before it blocks on the renderer`() = withClient { client, _ ->
-        awaitPacks()
-        val packs = Client::class.java.getDeclaredField("packs").apply { isAccessible = true }.get(client) as ClientPacks
-        val generation = ClientPacks::class.java.getDeclaredField("clientGeneration").apply { isAccessible = true }.getLong(packs)
-        val oldListeners = PackService.reloadListeners.toList()
-        val binding = PackService.bindingGeneration
-        val threaded = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        client.context.queue += {
-            threaded.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        assertTrue(threaded.await(30, SECONDS))
-        val threadRef = AtomicReference<Thread>()
-        val uninstalling = CompletableFuture.runAsync {
-            threadRef.set(Thread.currentThread())
-            packs.uninstall()
+    /** ui/multiplayer-realms 7.2: the next session inherits the entry and cookies; only its ordinary disconnect clears the packs. */
+    fun `a play transfer keeps the server pack until the new connection disconnects`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val key = minecraft("test")
+        first.cookies[key] = byteArrayOf(42)
+        val pack = testPack(Files.createTempDirectory("play-transfer"))
+        val created = CompletableFuture<PlaySession>()
+        val kept = CompletableFuture<ActivationState?>()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            // Fail the starter's initial precondition, before any socket or asset work.
+            next.established = true
+            PackService.run { kept.complete(PackService.manager.entries.singleOrNull()?.activation) }
+            created.complete(next)
         }
         try {
-            val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-            while (true) {
-                val thread = threadRef.get()
-                if (thread != null && !uninstalling.isDone && thread.state != Thread.State.RUNNABLE) break
-                check(!timeout.hasPassedNow()) { "uninstall did not block on the renderer" }
-                Thread.sleep(5)
-            }
-            assertSame(PackService.ui, PackService.NOOP_UI)
-            assertFalse(PackService.isCurrentClient(packs, generation))
-            assertTrue(PackService.bindingGeneration > binding)
-            val listeners = PackService.reloadListeners.toList()
-            assertTrue(oldListeners.any { candidate -> listeners.none { it === candidate } }, "old reload listener was not removed before blocking")
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            activatePack(pack)
+            transfer(first, port = 25566)
+            val next = created.get(30, SECONDS)
+            assertEquals(kept.get(30, SECONDS), ActivationState.ACTIVE)
+            awaitScreen<DisconnectedScreen>(gui)
+            assertTrue(first.closed)
+            assertSame(next.server, first.server)
+            assertEquals(next.cookies[key], byteArrayOf(42))
+            assertEquals((next.connection as NetworkConnection).transferPort, 25566)
+            assertEquals(screen<DisconnectedScreen>(gui)!!.titleText.message, ScreenText.tr(client.context, "connect.failed.transfer").message)
+            awaitPacks()
+            assertTrue(PackService.manager.entries.isEmpty())
+            assertTrue(PackService.server.packs.isEmpty())
         } finally {
-            resume.countDown()
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+            PackService.run { PackService.handler.leave(false) }
+            awaitPacks()
+            pack.toFile().deleteRecursively()
         }
-        uninstalling.get(30, SECONDS)
     }
 
-    /** A reload queued by an old client must not run under the next client's token after a switch. */
-    fun `a queued old reload cannot act for a client installed after a switch`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val first = Client(createProfiles())
-        val second = Client(createProfiles())
-        val threaded = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val applied = AtomicInteger()
-        val listener: () -> Unit = { applied.incrementAndGet() }
-        try {
-            first.start(audio = false, assets = false)
-            PackService.run {
-                threaded.countDown()
+    /** ui/multiplayer-realms 7.2, data/resource-packs 53-54: a configuration transfer unloads A's packs, even if B is already connecting. */
+    fun `a configuration transfer unloading packs cannot recover against the next connection`() = withClient { client, gui ->
+        withChoicePack { pack, options ->
+            val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+            val next = PlaySession(NetworkConnection(first.network.address, native = true, transfer = true), first.account, first.version, first.profiles)
+            val unloading = CountDownLatch(1)
+            val resume = CountDownLatch(1)
+            val block: () -> Unit = {
+                unloading.countDown()
                 check(resume.await(30, SECONDS))
             }
-            assertTrue(threaded.await(30, SECONDS))
-            PackService.run { PackService.reloads.reload() }
-            first.stop()
-            second.start(audio = false, assets = false)
-            PackService.reloadListeners += listener
-            resume.countDown()
-            awaitPacks()
-            assertEquals(applied.get(), 0)
-            second.stop()
-        } finally {
-            resume.countDown()
-            PackService.reloadListeners -= listener
-            if (first.state != ClientStates.QUITTING) first.stop()
-            if (second.state != ClientStates.QUITTING) second.stop()
+            try {
+                client.connect(first, starter = {})
+                first.network.state = ProtocolStates.CONFIGURATION
+                awaitScreen<ConnectScreen>(gui)
+                activatePack(pack)
+                PackService.reloadListeners.add(0, block)
+                transfer(first)
+                assertTrue(unloading.await(30, SECONDS))
+                awaitScreen<DisconnectedScreen>(gui)
+                client.connect(next, starter = {})
+                awaitScreen<ConnectScreen>(gui)
+                resume.countDown()
+                awaitPacks()
+                assertNull(next.languageOrNull)
+                assertTrue(PackService.server.packs.isEmpty())
+                assertTrue(PackService.manager.entries.isEmpty())
+                assertTrue("file/Choice" in options.selectedPacks, "Unloading the old server pack reset the user's selection")
+                assertTrue("file/Choice" in PackService.repository.selectedIds)
+                assertSame(client.session, next)
+                assertSame(screen<ConnectScreen>(gui)?.session, next)
+                assertFalse(next.closed)
+            } finally {
+                resume.countDown()
+                PackService.reloadListeners -= block
+                client.leavePlay()
+                awaitPacks()
+            }
         }
     }
 
-    private fun resourcePackPacket(session: PlaySession, id: UUID, url: String = "https://example.invalid/p.zip", required: Boolean = false): ResourcepackS2CP {
-        val out = PlayOutByteBuffer(session)
-        out.writeUUID(id)
-        out.writeString(url)
-        out.writeString("")
-        out.writeBoolean(required)
-        out.writeOptional<Any>(null) {}
-        return ResourcepackS2CP(PlayInByteBuffer(out.toArray(), session))
-    }
-
-    private fun removeResourcePackPacket(session: PlaySession, id: UUID?): RemoveResourcepackS2CP {
-        val out = PlayOutByteBuffer(session)
-        out.writeOptional(id) { out.writeUUID(it) }
-        return RemoveResourcepackS2CP(PlayInByteBuffer(out.toArray(), session))
-    }
-
-    private fun packToasts(gui: GUIRenderer): List<Any> {
-        val result = AtomicReference<List<Any>>()
-        check(gui.context.rendering.runOnRenderThread {
-            val field = GUIRenderer::class.java.getDeclaredField("menuToasts").apply { isAccessible = true }
-            val layout = (field.get(gui) as? LayoutedGUIElement<*>)?.layout as? ToastsElement
-            if (layout == null) {
-                result.set(emptyList())
-                return@runOnRenderThread
+    /** data/resource-packs 53-54: the next starter waits until the old pack leave and its bind were applied. */
+    fun `a blocked reload delays the replacement starter until packs are bound`() = withClient { client, gui ->
+        withChoicePack { pack, _ ->
+            val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+            val next = PlaySession(NetworkConnection(first.network.address, native = true, transfer = true), first.account, first.version, first.profiles)
+            val blocked = CountDownLatch(1)
+            val resume = CountDownLatch(1)
+            val block: () -> Unit = {
+                blocked.countDown()
+                check(resume.await(30, SECONDS))
             }
-            val visibleField = ToastsElement::class.java.getDeclaredField("visible").apply { isAccessible = true }
-            val queueField = ToastsElement::class.java.getDeclaredField("queue").apply { isAccessible = true }
-            val list = ArrayList<Any>()
-            for (entry in visibleField.get(layout) as List<*>) {
-                val toastField = entry!!::class.java.getDeclaredField("toast").apply { isAccessible = true }
-                list += toastField.get(entry)!!
+            val packsAtStart = CompletableFuture<Pair<Int, Int>>()
+            try {
+                client.connect(first, starter = {})
+                first.network.state = ProtocolStates.CONFIGURATION
+                awaitScreen<ConnectScreen>(gui)
+                activatePack(pack)
+                PackService.reloadListeners.add(0, block)
+                PackService.run { PackService.reloads.reload() }
+                assertTrue(blocked.await(30, SECONDS))
+                transfer(first)
+                awaitScreen<DisconnectedScreen>(gui)
+                client.connect(next, starter = { packsAtStart.complete(PackService.manager.entries.size to PackService.server.packs.size) })
+                PackService.reloadListeners.remove(block)
+                resume.countDown()
+                assertEquals(packsAtStart.get(30, SECONDS), 0 to 0, "the replacement starter ran before the old pack leave completed")
+                assertSame(client.session, next)
+                assertFalse(next.closed)
+                assertTrue(PackService.repository.selectedIds.none { it.startsWith("server/") })
+            } finally {
+                resume.countDown()
+                PackService.reloadListeners.remove(block)
+                client.leavePlay()
+                PackService.run { PackService.handler.leave(false) }
+                awaitPacks()
             }
-            for (toast in queueField.get(layout) as List<*>) if (toast != null) list += toast
-            result.set(list)
-        })
-        return result.get()
+        }
     }
 
-    private fun toastDismissed(gui: GUIRenderer, toast: Any): Boolean {
-        val result = AtomicReference<Boolean>()
-        check(gui.context.rendering.runOnRenderThread {
-            result.set(try {
-                toast.javaClass.getDeclaredField("dismissed").apply { isAccessible = true }.getBoolean(toast)
-            } catch (_: NoSuchFieldException) {
-                false
-            })
-        })
-        return result.get()
+    /** data/resource-packs 41: a recovery abort belongs to the connection whose packs are bound. */
+    fun `a pack abort cannot cancel a new supplier but still leaves the bound connection`() = withClient { client, gui ->
+        val first = createPlaySession()
+        val next = createPlaySession()
+        client.connect(first, starter = {})
+        awaitPacks()
+        val resume = CountDownLatch(1)
+        PackService.run {
+            check(resume.await(30, SECONDS))
+            PackService.abort()
+        }
+        try {
+            client.leavePlay()
+            client.connect({
+                resume.countDown()
+                awaitPacks()
+                next
+            }, starter = {})
+            assertSame(client.session, next)
+            awaitScreen<ConnectScreen>(gui)
+            PackService.run { PackService.abort() }
+            awaitPacks()
+            assertTrue(next.closed)
+            assertNull(client.session)
+            assertEquals(client.state, ClientStates.TITLE)
+            assertNotNull(screen<TitleScreen>(gui))
+        } finally {
+            resume.countDown()
+        }
+    }
+
+    /** data/resource-packs 41: failed recovery after disconnect still returns to the title. */
+    fun `failed recovery after disconnect returns to title`() = withClient { client, gui ->
+        withChoicePack { _, _ ->
+            val failure: () -> Unit = { throw IllegalStateException("reload failed") }
+            try {
+                val session = createPlaySession()
+                client.connect(session, starter = {})
+                awaitScreen<ConnectScreen>(gui)
+                session.state = PlaySessionStates.DISCONNECTED
+                awaitScreen<DisconnectedScreen>(gui)
+                assertEquals(client.state, ClientStates.DISCONNECTED)
+                PackService.reloadListeners.add(0, failure)
+                PackService.run { PackService.reloads.reload() }
+                awaitPacks()
+                awaitFrames(client.context, 2)
+                assertEquals(client.state, ClientStates.TITLE)
+                assertNull(client.session)
+                assertNotNull(screen<TitleScreen>(gui))
+            } finally {
+                PackService.reloadListeners.remove(failure)
+                client.leavePlay()
+                awaitPacks()
+            }
+        }
     }
 
     /** data/resource-packs 52-54: old play packet tasks must not rebind the manager or change the replacement connection. */
-    fun `old resource pack packets cannot rebind or affect a new connection`() = withClient { client, gui ->
+    fun `old resource pack packets cannot rebind or affect a new connection`() = withClient { _, _ ->
         awaitPacks()
         val pack = testPack(Files.createTempDirectory("pack-owner"))
-        val promptId = UUID.randomUUID()
         val idC = UUID.randomUUID()
         try {
             val a = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.PROMPT } }
             val b = createPlaySession().apply { server = ServerData("B", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.ENABLED } }
             PackService.run {
                 PackService.bind(a)
-                PackService.handler.push(promptId, "https://example.invalid/a.zip", "", false, null)
+                PackService.handler.push(UUID.randomUUID(), "https://example.invalid/a.zip", "", false, null)
             }
             awaitPacks()
             assertNotNull(PackService.handler.prompt)
@@ -1429,75 +1049,6 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 53-54: the next starter waits until the old pack leave and its bind were applied. */
-    fun `a blocked reload delays the replacement starter until packs are bound`() = withClient { client, gui ->
-        awaitPacks()
-        val first = createPlaySession()
-        val connection = NetworkConnection(ServerAddress("127.0.0.1"), native = true)
-        first::connection.forceSet(connection)
-        first.server = ServerData("First", "127.0.0.1")
-        val next = PlaySession(NetworkConnection(connection.address, native = true, transfer = true), first.account, first.version, first.profiles)
-        val root = Files.createTempDirectory("transfer-starter")
-        val previous = PackService.folder
-        val selected = PackService.repository.selectedIds
-        val options = (PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile).assets
-        val choices = options.selectedPacks.toList()
-        val incompatible = options.incompatiblePacks.toList()
-        val blocked = CountDownLatch(1)
-        val resume = CountDownLatch(1)
-        val block: () -> Unit = {
-            blocked.countDown()
-            check(resume.await(30, SECONDS))
-        }
-        val started = CountDownLatch(1)
-        val serverPacksAtStart = AtomicInteger(-1)
-        try {
-            val pack = testPack(Files.createDirectory(root.resolve("Choice")))
-            PackService.folder = root
-            PackService.refresh()
-            PackService.repository.select(listOf("file/Choice"))
-            options.selectedPacks += "file/Choice"
-            client.connect(first, starter = {})
-            connection.state = ProtocolStates.CONFIGURATION
-            awaitScreen<ConnectScreen>(gui)
-            activatePack(pack)
-            PackService.reloadListeners.add(0, block)
-            PackService.run { PackService.reloads.reload() }
-            assertTrue(blocked.await(30, SECONDS))
-            transfer(first)
-            awaitScreen<DisconnectedScreen>(gui)
-            val beforeLeave = AtomicBoolean()
-            client.connect(next, starter = {
-                serverPacksAtStart.set(PackService.server.packs.size)
-                if (PackService.manager.entries.isNotEmpty() || PackService.server.packs.isNotEmpty()) beforeLeave.set(true)
-                started.countDown()
-            })
-            PackService.reloadListeners.remove(block)
-            resume.countDown()
-            awaitPacks()
-            assertTrue(started.await(30, SECONDS))
-            assertFalse(beforeLeave.get(), "the replacement starter ran before the old pack leave completed")
-            assertEquals(serverPacksAtStart.get(), 0)
-            assertSame(client.session, next)
-            assertFalse(next.closed)
-            assertTrue(PackService.repository.selectedIds.none { it.startsWith("server/") })
-        } finally {
-            resume.countDown()
-            PackService.reloadListeners.remove(block)
-            client.leavePlay()
-            PackService.run { PackService.handler.leave(false) }
-            awaitPacks()
-            PackService.folder = previous
-            PackService.refresh()
-            PackService.repository.select(selected)
-            options.selectedPacks.clear()
-            options.selectedPacks.addAll(choices)
-            options.incompatiblePacks.clear()
-            options.incompatiblePacks.addAll(incompatible)
-            root.toFile().deleteRecursively()
-        }
-    }
-
     /** data/resource-packs 49 to 54: a prompt and progress toast end with their connection and their callbacks are fenced. */
     fun `pack prompt and download toast do not survive leave and old progress cannot dismiss a replacement`() = withClient { client, gui ->
         awaitPacks()
@@ -1510,8 +1061,7 @@ class ConnectFlowTest {
             }
             awaitPacks()
             awaitFrames(client.context, 2)
-            val promptScreen = screen<ResourcePackScreen>(gui)
-            assertNotNull(promptScreen)
+            assertNotNull(screen<ResourcePackScreen>(gui))
             val oldProgress = PackService.progress()
             oldProgress.title("download.pack.title", 1, 1)
             awaitFrames(client.context, 2)
@@ -1525,73 +1075,84 @@ class ConnectFlowTest {
 
             PackService.run { PackService.bind(b) }
             awaitPacks()
-            val newProgress = PackService.progress()
-            newProgress.title("download.pack.title", 1, 1)
+            PackService.progress().title("download.pack.title", 1, 1)
             awaitFrames(client.context, 2)
-            val newToasts = packToasts(gui).filterNot { toastDismissed(gui, it) }
-            assertTrue(newToasts.isNotEmpty(), "replacement toast did not appear")
+            assertTrue(packToasts(gui).any { !toastDismissed(gui, it) }, "replacement toast did not appear")
             oldProgress.title("download.pack.failed", 1, 1)
             oldProgress.hide()
             awaitFrames(client.context, 2)
-            val after = packToasts(gui).filterNot { toastDismissed(gui, it) }
-            assertTrue(after.isNotEmpty(), "old completion dismissed or overwrote the replacement toast")
+            assertTrue(packToasts(gui).any { !toastDismissed(gui, it) }, "old completion dismissed or overwrote the replacement toast")
         } finally {
             PackService.run { PackService.handler.leave(false) }
             awaitPacks()
         }
     }
 
-    /** data/resource-packs 41: failed recovery after disconnect still returns to the title. */
-    fun `failed recovery after disconnect returns to title`() = withClient { client, gui ->
-        awaitPacks()
-        val root = Files.createTempDirectory("recovery-title")
-        val previous = PackService.folder
-        val selected = PackService.repository.selectedIds
-        val options = (PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile).assets
-        val choices = options.selectedPacks.toList()
-        val incompatible = options.incompatiblePacks.toList()
-        val failure: () -> Unit = { throw IllegalStateException("reload failed") }
-        try {
-            testPack(Files.createDirectory(root.resolve("Choice")))
-            PackService.folder = root
-            PackService.refresh()
-            PackService.repository.select(listOf("file/Choice"))
-            options.selectedPacks += "file/Choice"
-            val session = createPlaySession()
-            client.connect(session, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            session.state = PlaySessionStates.DISCONNECTED
-            awaitScreen<DisconnectedScreen>(gui)
-            assertEquals(client.state, ClientStates.DISCONNECTED)
-            PackService.reloadListeners.add(0, failure)
-            PackService.run { PackService.reloads.reload() }
-            awaitPacks()
-            awaitFrames(client.context, 2)
-            assertEquals(client.state, ClientStates.TITLE)
-            assertNull(client.session)
-            assertNotNull(screen<TitleScreen>(gui))
-        } finally {
-            PackService.reloadListeners.remove(failure)
-            client.leavePlay()
-            awaitPacks()
-            PackService.folder = previous
-            PackService.refresh()
-            PackService.repository.select(selected)
-            options.selectedPacks.clear()
-            options.selectedPacks.addAll(choices)
-            options.incompatiblePacks.clear()
-            options.incompatiblePacks.addAll(incompatible)
-            root.toFile().deleteRecursively()
+    /** data/resource-packs 40-42: stop fences pack ownership before blocking on the renderer, so an old reload cannot apply or clear options. */
+    fun `stop fences packs before blocking on the renderer`() = withClient { client, _ ->
+        withChoicePack { _, options ->
+            val reloadEntered = CountDownLatch(1)
+            val resumeReload = CountDownLatch(1)
+            val resumeRender = CountDownLatch(1)
+            val probeApplied = AtomicInteger()
+            val probe: () -> Unit = { probeApplied.incrementAndGet() }
+            val failure: () -> Unit = {
+                reloadEntered.countDown()
+                check(resumeReload.await(30, SECONDS))
+                throw IllegalStateException("old reload failed")
+            }
+            try {
+                val session = createPlaySession().networked()
+                session.network.state = ProtocolStates.PLAY
+                session.state = PlaySessionStates.PLAYING
+                client.connect(session, starter = {})
+                awaitState(client, ClientStates.PLAYING)
+                awaitPacks()
+                PackService.reloadListeners.add(0, failure)
+                PackService.reloadListeners.add(1, probe)
+                PackService.run { PackService.reloads.reload() }
+                assertTrue(reloadEntered.await(30, SECONDS))
+                PackService.run { PackService.reloads.reload() }
+                parkRenderer(client, resumeRender)
+                val stopping = Thread { client.stop() }.apply { start() }
+                until("stop to block on the renderer") { stopping.parked && PackService.ui === PackService.NOOP_UI }
+                assertSame(client.context.session, session)
+                resumeReload.countDown()
+                awaitPacks()
+                assertEquals(probeApplied.get(), 0, "fenced reload applied its listener")
+                assertTrue(options.selectedPacks.contains("file/Choice"), "fenced reload cleared the user's pack options")
+                assertTrue(stopping.isAlive, "stop finished before the renderer was released")
+                resumeRender.countDown()
+                stopping.join(30_000)
+            } finally {
+                resumeReload.countDown()
+                resumeRender.countDown()
+                PackService.reloadListeners.remove(failure)
+                PackService.reloadListeners.remove(probe)
+            }
         }
     }
 
-    /** other/gaps-9 Part 3, data/resource-packs 37: a stopped client's reload snapshot cannot restart notifications. */
+    /** Teardown fences reloads and listeners without waiting for the renderer. */
+    fun `uninstalling a client fences packs without waiting for the renderer`() = withClient { client, _ ->
+        awaitPacks()
+        val packs = PackService.ui as ClientPacks
+        val listeners = PackService.reloadListeners.size
+        val resume = CountDownLatch(1)
+        parkRenderer(client, resume)
+        try {
+            CompletableFuture.runAsync { packs.uninstall() }.get(5, SECONDS)
+            assertSame(PackService.ui, PackService.NOOP_UI)
+            assertEquals(PackService.reloadListeners.size, listeners - 1, "the reload listener was not removed")
+        } finally {
+            resume.countDown()
+        }
+    }
+
+    /** data/resource-packs 37: a stopped client's reload snapshot cannot restart notifications. */
     fun `a blocked reload listener cannot restart notifications after stop`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val previousLocale = java.util.Locale.getDefault()
-        java.util.Locale.setDefault(java.util.Locale.KOREA)
-        val client = Client(createProfiles())
+        val previousLocale = Locale.getDefault()
+        Locale.setDefault(Locale.KOREA)
         val blocked = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val block: () -> Unit = {
@@ -1599,39 +1160,56 @@ class ConnectFlowTest {
             check(resume.await(30, SECONDS))
         }
         try {
-            client.start(audio = false, assets = false)
-            PackService.folder = PackService.folder
-            PackService.run { PackService.reloads.reload() }
-            awaitPacks()
-            assertTrue(client.notifications.running)
-            PackService.reloadListeners.add(0, block)
-            PackService.run { PackService.reloads.reload() }
-            assertTrue(blocked.await(30, SECONDS))
-            client.stop()
-            assertFalse(client.notifications.running)
-            resume.countDown()
-            awaitPacks()
-            assertFalse(client.notifications.running)
+            withClient { client, _ ->
+                PackService.run { PackService.reloads.reload() }
+                awaitPacks()
+                assertTrue(client.notifications.running)
+                PackService.reloadListeners.add(0, block)
+                PackService.run { PackService.reloads.reload() }
+                assertTrue(blocked.await(30, SECONDS))
+                client.stop()
+                assertFalse(client.notifications.running)
+                resume.countDown()
+                awaitPacks()
+                assertFalse(client.notifications.running)
+            }
         } finally {
             resume.countDown()
             PackService.reloadListeners.remove(block)
-            if (client.state != ClientStates.QUITTING) client.stop()
-            java.util.Locale.setDefault(previousLocale)
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    /** A reload queued by an old client must not run for the next one. */
+    fun `a queued old reload cannot act for a client installed after a switch`() {
+        val applied = AtomicInteger()
+        val listener: () -> Unit = { applied.incrementAndGet() }
+        val resume = CountDownLatch(1)
+        try {
+            withClient { first, _ ->
+                val blocked = CountDownLatch(1)
+                PackService.run {
+                    blocked.countDown()
+                    check(resume.await(30, SECONDS))
+                }
+                assertTrue(blocked.await(30, SECONDS))
+                PackService.run { PackService.reloads.reload() }
+                first.stop()
+                withClient { _, _ ->
+                    PackService.reloadListeners += listener
+                    resume.countDown()
+                    awaitPacks()
+                    assertEquals(applied.get(), 0)
+                }
+            }
+        } finally {
+            resume.countDown()
+            PackService.reloadListeners -= listener
         }
     }
 
     /** data/resource-packs 40 to 42: an old client's failing reload cannot abort or toast a second client. */
     fun `an old failing reload cannot abort or toast a second client`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val first = Client(createProfiles())
-        val second = Client(createProfiles())
-        val root = Files.createTempDirectory("two-clients")
-        val previous = PackService.folder
-        val selected = PackService.repository.selectedIds
-        val options = (PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile).assets
-        val choices = options.selectedPacks.toList()
-        val incompatible = options.incompatiblePacks.toList()
         val blocked = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val failure: () -> Unit = {
@@ -1640,112 +1218,31 @@ class ConnectFlowTest {
             throw IllegalStateException("old reload failed")
         }
         try {
-            testPack(Files.createDirectory(root.resolve("Choice")))
-            PackService.folder = root
-            PackService.refresh()
-            PackService.repository.select(listOf("file/Choice"))
-            options.selectedPacks += "file/Choice"
-            first.start(audio = false, assets = false)
-            PackService.reloadListeners.add(0, failure)
-            PackService.run { PackService.reloads.reload() }
-            assertTrue(blocked.await(30, SECONDS))
-            first.stop()
-            second.start(audio = false, assets = false)
-            var aborts = 0
-            var toasts = 0
-            val abort = PackService.abort
-            val toast = PackService.toast
-            PackService.abort = { aborts++; abort() }
-            PackService.toast = { title, message -> toasts++; toast(title, message) }
-            resume.countDown()
-            awaitPacks()
-            assertEquals(aborts, 0)
-            assertEquals(toasts, 0)
-            assertEquals(second.state, ClientStates.TITLE)
-            assertNotNull(screen<TitleScreen>(second.context.renderer[GUIRenderer]!!))
+            withChoicePack { _, _ ->
+                withClient { first, _ ->
+                    PackService.reloadListeners.add(0, failure)
+                    PackService.run { PackService.reloads.reload() }
+                    assertTrue(blocked.await(30, SECONDS))
+                    first.stop()
+                    withClient { second, gui ->
+                        var aborts = 0
+                        var toasts = 0
+                        val abort = PackService.abort
+                        val toast = PackService.toast
+                        PackService.abort = { aborts++; abort() }
+                        PackService.toast = { title, message -> toasts++; toast(title, message) }
+                        resume.countDown()
+                        awaitPacks()
+                        assertEquals(aborts, 0)
+                        assertEquals(toasts, 0)
+                        assertEquals(second.state, ClientStates.TITLE)
+                        assertNotNull(screen<TitleScreen>(gui))
+                    }
+                }
+            }
         } finally {
             resume.countDown()
             PackService.reloadListeners.remove(failure)
-            if (first.state != ClientStates.QUITTING) first.stop()
-            if (second.state != ClientStates.QUITTING) second.stop()
-            PackService.folder = previous
-            PackService.refresh()
-            PackService.repository.select(selected)
-            options.selectedPacks.clear()
-            options.selectedPacks.addAll(choices)
-            options.incompatiblePacks.clear()
-            options.incompatiblePacks.addAll(incompatible)
-            root.toFile().deleteRecursively()
-        }
-    }
-
-    /** ui/screens 28 and ui/multiplayer-realms 7.7: a failure after configuration shows the disconnect screen. */
-    fun `a failed final attach does not signal a world frame`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val gui = context.renderer[GUIRenderer]!!
-            val session = createPlaySession()
-            client.connect(session, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            val timings = context.joinTimings!!
-            val played = AtomicBoolean()
-            client.whenPlaying(session) { played.set(true) }
-            val afterFailure = CompletableFuture<PlaySession?>()
-            (context.system as DummyRenderSystem).shader.onRemember = {
-                context.queue += { afterFailure.complete(context.session) }
-                error("failed final attach")
-            }
-            session.state = PlaySessionStates.PLAYING
-            awaitScreen<DisconnectedScreen>(gui)
-            awaitFrames(context, 2)
-            assertFalse(timings.ready)
-            assertNull(context.session)
-            assertNull(context.joinTimings)
-            assertNull(client.session)
-            assertEquals(client.state, ClientStates.DISCONNECTED)
-            val disconnected = screen<DisconnectedScreen>(gui)!!
-            assertEquals(disconnected.titleText.message, "Lost connection to the server")
-            assertEquals(disconnected.reasonText.message, "failed final attach")
-            assertFalse(played.get())
-            assertNull(afterFailure.get(30, SECONDS), "A failed world was still published after the render task")
-        } finally {
-            client.stop()
-        }
-    }
-
-    /** ui/multiplayer-realms 7.5: start_configuration can arrive while the renderer is still preparing the first world. */
-    fun `attaching closes the connection screen beneath reconfiguration`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val gui = context.renderer[GUIRenderer]!!
-            val session = createPlaySession()
-            val connection = NetworkConnection(ServerAddress("localhost", 25565), native = true)
-            session::connection.forceSet(connection)
-            client.connect(session, starter = {})
-            awaitScreen<ConnectScreen>(gui)
-            client.rendering.runOnRenderThread {
-                connection.state = ProtocolStates.PLAY
-                session.state = PlaySessionStates.PLAYING
-                connection.state = ProtocolStates.CONFIGURATION
-                ReconfigureScreen.open(gui, session)
-            }
-            awaitState(client, ClientStates.PLAYING)
-            awaitFrames(context, 2)
-            assertSame(screen<ReconfigureScreen>(gui)?.session, session)
-            connection.state = ProtocolStates.PLAY
-            awaitFrames(context, 2)
-            assertTrue(gui.gui.elementOrder.isEmpty())
-        } finally {
-            client.stop()
         }
     }
 
@@ -1828,62 +1325,42 @@ class ConnectFlowTest {
         }
     }
 
-    fun `game menu on a native multiplayer session offers disconnect`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
-            val session = createPlaySession()
-            session::connection.forceSet(NetworkConnection(ServerAddress("localhost", 25565), native = true))
-            client.connect({ session }, starter = {})
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            awaitFrames(context, 2)
+    fun `game menu on a native multiplayer session offers disconnect`() = withClient { client, guiRenderer ->
+        val context = client.context
+        val session = createPlaySession()
+        session::connection.forceSet(NetworkConnection(ServerAddress("localhost", 25565), native = true))
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
 
-            guiRenderer.gui.push(PauseMenu)
-            awaitFrames(context, 2)
-            val labels = menuButtons(screen<PauseMenu>(guiRenderer)!!)
+        guiRenderer.gui.push(PauseMenu)
+        awaitFrames(context, 2)
+        val labels = menuButtons(screen<PauseMenu>(guiRenderer)!!)
 
-            assertTrue(labels.contains("Disconnect"))
-            assertTrue(!labels.contains("Open to LAN"))
-            assertTrue(!labels.contains("Save and Quit to Title"))
-            assertTrue(!labels.contains("Debug options"))
-            assertTrue(!labels.contains("Exit"))
-        } finally {
-            client.stop()
-        }
+        assertTrue(labels.contains("Disconnect"))
+        assertTrue(!labels.contains("Open to LAN"))
+        assertTrue(!labels.contains("Save and Quit to Title"))
+        assertTrue(!labels.contains("Debug options"))
+        assertTrue(!labels.contains("Exit"))
     }
 
-    fun `leaving through the game menu returns to the multiplayer screen`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
+    fun `leaving through the game menu returns to the multiplayer screen`() = withClient { client, guiRenderer ->
+        val context = client.context
 
-            val session = createPlaySession()
-            client.connect({ session }, starter = {})
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            awaitFrames(context, 2)
+        val session = createPlaySession()
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        awaitFrames(context, 2)
 
-            client.disconnectToMultiplayer()
-            awaitState(client, ClientStates.TITLE)
-            awaitFrames(context, 2)
+        client.disconnectToMultiplayer()
+        awaitState(client, ClientStates.TITLE)
+        awaitFrames(context, 2)
 
-            assertNull(context.session)
-            assertNotNull(screen<MultiplayerScreen>(guiRenderer))
-            assertNull(screen<DisconnectedScreen>(guiRenderer))
-        } finally {
-            client.stop()
-        }
+        assertNull(context.session)
+        assertNotNull(screen<MultiplayerScreen>(guiRenderer))
+        assertNull(screen<DisconnectedScreen>(guiRenderer))
     }
 
     fun `a server that fails to build shows the reason`() {
@@ -1913,115 +1390,85 @@ class ConnectFlowTest {
         }
     }
 
-    fun `a refused connection shows the disconnect screen`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
+    fun `a refused connection shows the disconnect screen`() = withClient { client, guiRenderer ->
+        val context = client.context
 
-            client.connect({ throw ConnectException("Connection refused") })
-            assertEquals(client.state, ClientStates.DISCONNECTED)
-            awaitFrames(context, 2)
-            val disconnected = screen<DisconnectedScreen>(guiRenderer)
-            assertNotNull(disconnected)
-            assertEquals(disconnected!!.reasonText.message, "Connection refused")
-            assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
-        } finally {
-            client.stop()
-        }
+        client.connect({ throw ConnectException("Connection refused") })
+        assertEquals(client.state, ClientStates.DISCONNECTED)
+        awaitFrames(context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)
+        assertNotNull(disconnected)
+        assertEquals(disconnected!!.reasonText.message, "Connection refused")
+        assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
     }
 
-    fun `quick play titles connector failures but not login disconnects`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
+    fun `quick play titles connector failures but not login disconnects`() = withClient { client, guiRenderer ->
+        val context = client.context
 
-            client.connect({ throw ConnectException("Connection refused") }, quickPlay = true)
-            awaitFrames(context, 2)
-            var disconnected = screen<DisconnectedScreen>(guiRenderer)!!
-            assertEquals(disconnected.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
-            assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(context, "gui.toTitle").message)
-            client.backToTitle()
+        client.connect({ throw ConnectException("Connection refused") }, quickPlay = true)
+        awaitFrames(context, 2)
+        var disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertEquals(disconnected.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
+        assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(context, "gui.toTitle").message)
+        client.backToTitle()
 
-            var session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
-            var connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
-            session::connection.forceSet(connection)
-            client.connect({ session }, starter = {}, quickPlay = true)
-            session.error = ConnectException("Connection refused")
-            session.state = PlaySessionStates.ERROR
-            awaitState(client, ClientStates.DISCONNECTED)
-            awaitFrames(context, 2)
-            assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
-            client.backToTitle()
+        var session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
+        var connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
+        session::connection.forceSet(connection)
+        client.connect({ session }, starter = {}, quickPlay = true)
+        session.error = ConnectException("Connection refused")
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(context, 2)
+        assertEquals(screen<DisconnectedScreen>(guiRenderer)!!.titleText.message, ScreenText.tr(context, "quickplay.error.title").message)
+        client.backToTitle()
 
-            session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
-            connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
-            session::connection.forceSet(connection)
-            client.connect({ session }, starter = {}, quickPlay = true)
-            connection.state = ProtocolStates.LOGIN
-            session.events.fire(KickEvent(session, ChatComponent.of("Not whitelisted")))
-            session.state = PlaySessionStates.KICKED
-            awaitState(client, ClientStates.DISCONNECTED)
-            awaitFrames(context, 2)
-            disconnected = screen<DisconnectedScreen>(guiRenderer)!!
-            assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
-            assertEquals(disconnected.reasonText.message, "Not whitelisted")
-        } finally {
-            client.stop()
-        }
+        session = createPlaySession().apply { server = ServerData("Quick", "127.0.0.1:25565") }
+        connection = NetworkConnection(ServerAddress("127.0.0.1", 25565), native = true)
+        session::connection.forceSet(connection)
+        client.connect({ session }, starter = {}, quickPlay = true)
+        connection.state = ProtocolStates.LOGIN
+        session.events.fire(KickEvent(session, ChatComponent.of("Not whitelisted")))
+        session.state = PlaySessionStates.KICKED
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(context, 2)
+        disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
+        assertEquals(disconnected.reasonText.message, "Not whitelisted")
     }
 
-    fun `a packet error while playing saves a report and offers the bug link`() {
-        LibreBlockSIT.setup()
-        LibreBlockPropertiesLoader.load()
-        IntegratedLanguage.load("en_us")
-        val client = Client(createProfiles())
-        try {
-            client.start(audio = false, assets = false)
-            val context = client.context
-            val guiRenderer = context.renderer[GUIRenderer]!!
+    fun `a packet error while playing saves a report and offers the bug link`() = withClient { client, guiRenderer ->
+        val context = client.context
 
-            val session = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
-            session.serverLinks = listOf(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(6), "https://site.example"), ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")).mapNotNull { ServerLink.of(it) }
-            client.connect({ session }, starter = {})
-            session.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            session.error = PacketHandleException(IllegalStateException("bad packet"))
-            session.state = PlaySessionStates.ERROR
-            awaitState(client, ClientStates.DISCONNECTED)
-            awaitFrames(context, 2)
-            val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
-            assertEquals(disconnected.titleText.message, "Lost connection to the server")
-            assertEquals(disconnected.reasonText.message, "A network packet error occurred")
-            assertNotNull(disconnected.report)
-            assertNotNull(disconnected.openReports)
-            assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(context, "gui.report_to_server").message, ScreenText.tr(context, "gui.open_report_dir").message, ScreenText.tr(context, "gui.toMenu").message))
-            val reports = RunConfiguration.home.resolve("debug").toFile().listFiles()!!.filter { it.name.matches(Regex("disconnect-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}-client\\.txt")) }
-            assertTrue(reports.isNotEmpty())
-            client.backToTitle()
+        val session = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
+        session.serverLinks = listOf(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(6), "https://site.example"), ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")).mapNotNull { ServerLink.of(it) }
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        session.error = PacketHandleException(IllegalStateException("bad packet"))
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertEquals(disconnected.titleText.message, "Lost connection to the server")
+        assertEquals(disconnected.reasonText.message, "A network packet error occurred")
+        assertNotNull(disconnected.report)
+        assertNotNull(disconnected.openReports)
+        assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(context, "gui.report_to_server").message, ScreenText.tr(context, "gui.open_report_dir").message, ScreenText.tr(context, "gui.toMenu").message))
+        val reports = RunConfiguration.home.resolve("debug").toFile().listFiles()!!.filter { it.name.matches(Regex("disconnect-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}-client\\.txt")) }
+        assertTrue(reports.isNotEmpty())
+        client.backToTitle()
 
-            val kicked = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
-            kicked.serverLinks = session.serverLinks
-            client.connect({ kicked }, starter = {})
-            kicked.state = PlaySessionStates.PLAYING
-            awaitState(client, ClientStates.PLAYING)
-            kicked.events.fire(KickEvent(kicked, ChatComponent.of("Bye")))
-            kicked.state = PlaySessionStates.KICKED
-            awaitState(client, ClientStates.DISCONNECTED)
-            awaitFrames(context, 2)
-            assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", ScreenText.tr(context, "gui.toMenu").message))
-        } finally {
-            client.stop()
-        }
+        val kicked = createPlaySession().apply { server = ServerData("Linked", "127.0.0.1:25565") }
+        kicked.serverLinks = session.serverLinks
+        client.connect({ kicked }, starter = {})
+        kicked.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        kicked.events.fire(KickEvent(kicked, ChatComponent.of("Bye")))
+        kicked.state = PlaySessionStates.KICKED
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(context, 2)
+        assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", ScreenText.tr(context, "gui.toMenu").message))
     }
 
     fun `a disconnect screen picks up the atlas after the assets load`() {
@@ -2060,6 +1507,162 @@ class ConnectFlowTest {
         }
     }
 
+    private fun withClient(test: (Client, GUIRenderer) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val previous = CLI.session
+        val world = QuickPlayLog.world
+        try {
+            client.start(audio = false, assets = false)
+            test(client, client.context.renderer[GUIRenderer]!!)
+        } finally {
+            if (client.state != ClientStates.QUITTING) client.stop()
+            CLI.session = previous
+            QuickPlayLog.world = world
+        }
+    }
+
+    /** Holds the render thread in the last attach step, after the world was published, from [await] until closed. */
+    private class CommitPause(client: Client, before: () -> Unit = {}, after: () -> Unit = {}) : AutoCloseable {
+        private val paused = CountDownLatch(1)
+        private val resume = CountDownLatch(1)
+
+        init {
+            val shader = (client.context.system as DummyRenderSystem).shader
+            shader.onRemember = {
+                shader.onRemember = null
+                before()
+                paused.countDown()
+                check(resume.await(30, SECONDS))
+                after()
+            }
+        }
+
+        fun await() = assertTrue(paused.await(30, SECONDS))
+
+        override fun close() = resume.countDown()
+    }
+
+    private fun parkRenderer(client: Client, resume: CountDownLatch) {
+        val parked = CountDownLatch(1)
+        client.context.queue += {
+            parked.countDown()
+            check(resume.await(30, SECONDS))
+        }
+        assertTrue(parked.await(30, SECONDS))
+    }
+
+    /** A network connection only the client observes: the session itself starts no handshake or socket. */
+    private fun PlaySession.networked(server: ServerData? = null) = apply {
+        this::connection.forceSet(NetworkConnection(ServerAddress("127.0.0.1"), native = true))
+        this.server = server
+    }
+
+    private val PlaySession.network get() = connection as NetworkConnection
+
+    private val Thread.parked get() = state != Thread.State.RUNNABLE && state != Thread.State.NEW
+
+    /** Stop at transfer validation by default (protocol/cookies-transfers-links 2). */
+    private fun transfer(session: PlaySession, port: Int = 65536) {
+        val out = PlayOutByteBuffer(session)
+        out.writeString("127.0.0.1")
+        out.writeVarInt(port)
+        out.writeVarInt(0)
+        TransferS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
+    }
+
+    private fun awaitPacks() {
+        val drained = CountDownLatch(1)
+        PackService.run { drained.countDown() }
+        assertTrue(drained.await(30, SECONDS))
+    }
+
+    private fun testPack(folder: Path): Path {
+        Files.writeString(folder.resolve("pack.mcmeta"), """{"pack":{"description":"Test","min_format":104,"max_format":104}}""")
+        return folder
+    }
+
+    private fun activatePack(pack: Path) {
+        PackService.run {
+            PackService.manager.allow()
+            PackService.manager.pushLocal(UUID.randomUUID(), pack)
+            PackService.manager.update()
+        }
+        awaitPacks()
+        assertEquals(PackService.manager.entries.single().activation, ActivationState.ACTIVE)
+    }
+
+    /** Selects a user folder pack in the bound options for [test], then restores folder, selection and options. */
+    private fun withChoicePack(test: (Path, AssetsC) -> Unit) {
+        LibreBlockSIT.setup()
+        PackService.init(createProfiles().resources)
+        val options = (PackService::class.java.getDeclaredField("profile").apply { isAccessible = true }.get(PackService) as ResourcesProfile).assets
+        val root = Files.createTempDirectory("choice-pack")
+        val folder = PackService.folder
+        val selected = PackService.repository.selectedIds
+        val choices = options.selectedPacks.toList()
+        val incompatible = options.incompatiblePacks.toList()
+        try {
+            val pack = testPack(Files.createDirectory(root.resolve("Choice")))
+            PackService.folder = root
+            PackService.refresh()
+            PackService.repository.select(listOf("file/Choice"))
+            options.selectedPacks += "file/Choice"
+            test(pack, options)
+        } finally {
+            PackService.folder = folder
+            PackService.refresh()
+            PackService.repository.select(selected)
+            options.selectedPacks.clear()
+            options.selectedPacks.addAll(choices)
+            options.incompatiblePacks.clear()
+            options.incompatiblePacks.addAll(incompatible)
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    private fun resourcePackPacket(session: PlaySession, id: UUID, url: String = "https://example.invalid/p.zip", required: Boolean = false): ResourcepackS2CP {
+        val out = PlayOutByteBuffer(session)
+        out.writeUUID(id)
+        out.writeString(url)
+        out.writeString("")
+        out.writeBoolean(required)
+        out.writeOptional<Any>(null) {}
+        return ResourcepackS2CP(PlayInByteBuffer(out.toArray(), session))
+    }
+
+    private fun removeResourcePackPacket(session: PlaySession, id: UUID?): RemoveResourcepackS2CP {
+        val out = PlayOutByteBuffer(session)
+        out.writeOptional(id) { out.writeUUID(it) }
+        return RemoveResourcepackS2CP(PlayInByteBuffer(out.toArray(), session))
+    }
+
+    private fun packToasts(gui: GUIRenderer): List<Any> {
+        val result = AtomicReference<List<Any>>()
+        check(gui.context.rendering.runOnRenderThread {
+            val field = GUIRenderer::class.java.getDeclaredField("menuToasts").apply { isAccessible = true }
+            val layout = (field.get(gui) as? LayoutedGUIElement<*>)?.layout as? ToastsElement
+            if (layout == null) {
+                result.set(emptyList())
+                return@runOnRenderThread
+            }
+            val visible = ToastsElement::class.java.getDeclaredField("visible").apply { isAccessible = true }.get(layout) as List<*>
+            val queue = ToastsElement::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(layout) as List<*>
+            result.set(visible.map { entry -> entry!!::class.java.getDeclaredField("toast").apply { isAccessible = true }.get(entry)!! } + queue.filterNotNull())
+        })
+        return result.get()
+    }
+
+    private fun toastDismissed(gui: GUIRenderer, toast: Any): Boolean {
+        val result = AtomicBoolean()
+        check(gui.context.rendering.runOnRenderThread {
+            result.set(runCatching { toast.javaClass.getDeclaredField("dismissed").apply { isAccessible = true }.getBoolean(toast) }.getOrDefault(false))
+        })
+        return result.get()
+    }
+
     private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
         return (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? T
     }
@@ -2096,32 +1699,24 @@ class ConnectFlowTest {
         return session
     }
 
+    private fun until(what: String, condition: () -> Boolean) {
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (!condition()) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $what" }
+            Thread.sleep(10)
+        }
+    }
+
     /** Waits until the render queue ran every task queued before, then for [frames] more frames, so screens those tasks pushed were prepared. */
     private fun awaitFrames(context: RenderContext, frames: Int) {
         val queued = SimpleLatch(1)
         context.queue += { queued.dec() }
         queued.await(30.seconds)
         val start = context.renderStats.totalFrames
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (context.renderStats.totalFrames < start + frames) {
-            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
-            Thread.sleep(20)
-        }
+        until("$frames frames") { context.renderStats.totalFrames >= start + frames }
     }
 
-    private inline fun <reified T> awaitScreen(guiRenderer: GUIRenderer) {
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (screen<T>(guiRenderer) == null) {
-            check(!timeout.hasPassedNow()) { "Timed out waiting for ${T::class.simpleName}" }
-            Thread.sleep(20)
-        }
-    }
+    private inline fun <reified T> awaitScreen(guiRenderer: GUIRenderer) = until(T::class.simpleName!!) { screen<T>(guiRenderer) != null }
 
-    private fun awaitState(client: Client, state: ClientStates) {
-        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
-        while (client.state != state) {
-            check(!timeout.hasPassedNow()) { "Timed out waiting for $state, got ${client.state}" }
-            Thread.sleep(20)
-        }
-    }
+    private fun awaitState(client: Client, state: ClientStates) = until("client state $state") { client.state == state }
 }

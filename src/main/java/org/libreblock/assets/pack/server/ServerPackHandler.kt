@@ -66,10 +66,7 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
 
     /** On connect: binds replies to the connection and sets the prompt state from the server entry */
     fun connect(replies: (UUID, PackResponse) -> Unit, status: ServerPackStatus, realms: Boolean = false) {
-        prompt = null
-        ui.closePrompt()
-        ui.dismissProgress()
-        manager.rebind()
+        reset()
         this.status = status
         manager.replies = replies
         manager.promptState = when {
@@ -126,15 +123,20 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
 
     /** Leaving a server: [keep] when the disconnect is a transfer during play */
     fun leave(keep: Boolean) {
-        prompt = null
-        ui.closePrompt()
-        ui.dismissProgress()
-        manager.rebind()
+        reset()
         if (keep) return
         manager.popAll()
         manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Server pack $id: $response (not sent)" } }
         manager.promptState = PromptState.PENDING
         manager.update()
+    }
+
+    /** The prompt, progress toast and batches of the previous connection end */
+    private fun reset() {
+        prompt = null
+        ui.closePrompt()
+        ui.dismissProgress()
+        manager.rebind()
     }
 
     /** Singleplayer: pushes the world's `resourcepacks/resources.zip` as already downloaded; [done] gets once whether it was applied (data/resource-packs 70) */

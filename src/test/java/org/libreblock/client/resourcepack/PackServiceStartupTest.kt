@@ -66,7 +66,7 @@ class PackServiceStartupTest {
     }
 
     @Test
-    fun `owner flip between prepare checks leaves profile repository and options untouched`() {
+    fun `a startup without its owner leaves profile repository and options untouched`() {
         val root = Files.createTempDirectory("libreblock-startup-owner")
         val restore = Restore(root)
         try {
@@ -75,10 +75,9 @@ class PackServiceStartupTest {
             val selected = PackService.repository.selected
             val ids = resources.assets.selectedPacks.toList()
             val incompatible = resources.assets.incompatiblePacks.toList()
-            var checks = 0
-            val startup = PackService.Startup(resources) { checks++ == 0 }
+            val startup = PackService.Startup(resources) { false }
             assertNull(startup.prepare())
-            assertEquals(2, checks)
+            assertFalse(startup.commit())
             assertNull(profileField.get(PackService))
             assertSame(available, PackService.repository.available)
             assertSame(selected, PackService.repository.selected)
@@ -90,24 +89,22 @@ class PackServiceStartupTest {
     }
 
     @Test
-    fun `owner flip after publishing rolls profile repository and options back`() {
-        val root = Files.createTempDirectory("libreblock-startup-rollback")
+    fun `a startup losing its owner while preparing publishes nothing`() {
+        val root = Files.createTempDirectory("libreblock-startup-lost")
         val restore = Restore(root)
         try {
             val resources = setup(root)
-            val available = PackService.repository.available
+            var owned = true
+            val startup = PackService.Startup(resources) { owned.also { owned = false } }
+            assertNull(startup.prepare())
+            // The first discovery is shared: it binds the profile for whoever uses packs next.
+            assertSame(resources, profileField.get(PackService))
             val selected = PackService.repository.selected
             val ids = resources.assets.selectedPacks.toList()
-            val incompatible = resources.assets.incompatiblePacks.toList()
-            var checks = 0
-            val startup = PackService.Startup(resources) { checks++ < 2 }
-            assertNull(startup.prepare())
-            assertEquals(3, checks)
-            assertNull(profileField.get(PackService))
-            assertSame(available, PackService.repository.available)
+            assertNull(startup.recover())
+            assertFalse(startup.commit())
             assertSame(selected, PackService.repository.selected)
             assertEquals(ids, resources.assets.selectedPacks.toList())
-            assertEquals(incompatible, resources.assets.incompatiblePacks.toList())
         } finally {
             restore.restore()
         }

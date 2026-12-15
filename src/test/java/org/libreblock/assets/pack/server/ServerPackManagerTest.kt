@@ -15,6 +15,7 @@ package org.libreblock.assets.pack.server
 
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,7 +45,7 @@ class ServerPackManagerTest {
     private val source = ServerPackSource()
     private lateinit var manager: ServerPackManager
     private val downloads = object : ServerPackDownloads {
-        override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+        override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
             val files = requests.filter { it.id !in failing }.associate { request ->
                 val content = if (request.id in broken) mapOf("x" to "") else mapOf("pack.mcmeta" to TestPacks.META)
                 request.id to TestPacks.zip(root / "${request.id}.zip", content)
@@ -237,10 +238,12 @@ class ServerPackManagerTest {
     @Test
     fun `an old download batch cannot affect a replacement connection`() {
         val callbacks = mutableListOf<(BatchResult) -> Unit>()
+        val currents = mutableListOf<() -> Boolean>()
         val queued = ArrayDeque<() -> Unit>()
         val stored = object : ServerPackDownloads {
-            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+            override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
                 callbacks += callback
+                currents += current
             }
         }
         val ref = arrayOfNulls<ServerPackManager>(1)
@@ -252,12 +255,14 @@ class ServerPackManagerTest {
         h.push(a, "https://example.invalid/a.zip", "", false, null)
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(1, callbacks.size)
+        assertTrue(currents[0]())
 
         val repliesB = mutableListOf<Pair<UUID, PackResponse>>()
         h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
         h.push(c, "https://example.invalid/c.zip", "", false, null)
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(2, callbacks.size)
+        assertFalse(currents[0]())
         callbacks[1](BatchResult(mapOf(c to TestPacks.zip(root / "c.zip", mapOf("pack.mcmeta" to TestPacks.META))), emptySet()))
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(ActivationState.ACTIVE, mgr.entries.single { it.id == c }.activation)
@@ -274,7 +279,7 @@ class ServerPackManagerTest {
         val callbacks = mutableListOf<(BatchResult) -> Unit>()
         val queued = ArrayDeque<() -> Unit>()
         val stored = object : ServerPackDownloads {
-            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+            override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
                 callbacks += callback
             }
         }
@@ -309,7 +314,7 @@ class ServerPackManagerTest {
         val callbacks = mutableListOf<(BatchResult) -> Unit>()
         val queued = ArrayDeque<() -> Unit>()
         val stored = object : ServerPackDownloads {
-            override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
+            override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
                 downloadsStarted += requests.map { it.id }
                 callbacks += callback
             }

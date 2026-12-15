@@ -182,66 +182,41 @@ class ServerPackDownloader(
 ) : ServerPackDownloads {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "ServerPackDownloader").apply { isDaemon = true } }
 
-    @Volatile
-    private var generation = 0L
-
-    /** Fences queued and running downloads of a left or replaced connection. */
-    fun cancel() {
-        generation++
-    }
-
     private class Cancelled : Exception(null, null, false, false)
 
-    private class FencedProgress(private val delegate: DownloadProgress, private val token: Long, private val current: () -> Long) : DownloadProgress {
+    /** Stops the batch at its next step once it is no longer [current] */
+    private class Fenced(private val progress: DownloadProgress, private val current: () -> Boolean) : DownloadProgress {
         private fun check() {
-            if (current() != token) throw Cancelled()
+            if (!current()) throw Cancelled()
         }
 
-        override fun title(key: String, vararg args: Any) {
-            check()
-            delegate.title(key, *args)
-        }
-
-        override fun message(key: String?, vararg args: Any) {
-            check()
-            delegate.message(key, *args)
-        }
-
-        override fun size(bytes: Long) {
-            check()
-            delegate.size(bytes)
-        }
-
-        override fun hide() {
-            check()
-            delegate.hide()
-        }
+        override fun title(key: String, vararg args: Any) { check(); progress.title(key, *args) }
+        override fun message(key: String?, vararg args: Any) { check(); progress.message(key, *args) }
+        override fun size(bytes: Long) { check(); progress.size(bytes) }
+        override fun hide() { check(); progress.hide() }
     }
 
-    override fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit) {
-        val token = generation
-        // Capture the progress of this binding where the batch is requested, not on the worker later.
-        val batchProgress = progress()
+    override fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit) {
+        // The headers and progress of the requesting connection, not of the one bound when the worker gets to it.
+        val headers = headers()
+        val progress = progress()
         worker.execute {
-            if (token != generation) return@execute
-            val result = downloadBatch(requests, batchProgress, token)
-            if (token == generation) callback(result)
+            if (!current()) return@execute
+            val result = downloadBatch(requests, progress, headers, current)
+            if (current()) callback(result)
         }
     }
 
-    fun downloadBatch(requests: List<DownloadRequest>): BatchResult = downloadBatch(requests, progress(), generation)
-
-    private fun downloadBatch(requests: List<DownloadRequest>, rawProgress: DownloadProgress, token: Long): BatchResult {
-        val progress = FencedProgress(rawProgress, token) { generation }
+    fun downloadBatch(requests: List<DownloadRequest>, progress: DownloadProgress = progress(), headers: Map<String, String> = headers(), current: () -> Boolean = { true }): BatchResult {
+        val fenced = Fenced(progress, current)
         val files = HashMap<UUID, Path>()
         val failed = HashSet<UUID>()
         try {
             for ((index, request) in requests.withIndex()) {
-                if (token != generation) return BatchResult(emptyMap(), emptySet())
-                progress.title("download.pack.title", index + 1, requests.size)
-                progress.message(null)
+                fenced.title("download.pack.title", index + 1, requests.size)
+                fenced.message(null)
                 try {
-                    files[request.id] = download(request, progress)
+                    files[request.id] = download(request, fenced, headers)
                 } catch (error: Cancelled) {
                     throw error
                 } catch (error: Exception) {
@@ -250,10 +225,9 @@ class ServerPackDownloader(
                     log(request, null, "download_failed")
                 }
             }
-            if (token != generation) return BatchResult(emptyMap(), emptySet())
-            if (failed.isEmpty()) progress.hide() else {
-                progress.title("download.pack.failed", failed.size, requests.size)
-                progress.message(null)
+            if (failed.isEmpty()) fenced.hide() else {
+                fenced.title("download.pack.failed", failed.size, requests.size)
+                fenced.message(null)
             }
         } catch (_: Cancelled) {
             return BatchResult(emptyMap(), emptySet())
@@ -261,7 +235,7 @@ class ServerPackDownloader(
         return BatchResult(files, failed)
     }
 
-    fun download(request: DownloadRequest, progress: DownloadProgress): Path {
+    fun download(request: DownloadRequest, progress: DownloadProgress, headers: Map<String, String> = headers()): Path {
         val folder = downloads.resolve(request.id.toString())
         Files.createDirectories(folder)
         val hash = request.hash
@@ -274,14 +248,14 @@ class ServerPackDownloader(
                 return target
             }
             Files.deleteIfExists(target)
-            val (input, length) = fetch(request.url, headers())
+            val (input, length) = fetch(request.url, headers)
             input.use { ServerPackDownload.copy(it, target, length, progress) }
             val actual = ServerPackDownload.sha1(target)
             if (actual != hash) throw DownloadFailedException("Hash mismatch: expected $hash, got $actual")
         } else {
             val temporary = Files.createTempFile(folder, "download", ".tmp")
             try {
-                val (input, length) = fetch(request.url, headers())
+                val (input, length) = fetch(request.url, headers)
                 input.use { ServerPackDownload.copy(it, temporary, length, progress) }
                 val actual = ServerPackDownload.sha1(temporary)
                 target = folder.resolve(actual)

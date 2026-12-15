@@ -16,7 +16,6 @@ package org.libreblock.assets.pack.server
 import java.net.URL
 import java.nio.file.Path
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 
 enum class PackResponse {
     APPLIED,
@@ -69,8 +68,8 @@ class DownloadRequest(val id: UUID, val url: URL, val hash: String?)
 class BatchResult(val files: Map<UUID, Path>, val failed: Set<UUID>)
 
 interface ServerPackDownloads {
-    /** Downloads one batch in the background; [callback] may run on any thread */
-    fun download(requests: List<DownloadRequest>, callback: (BatchResult) -> Unit)
+    /** Downloads one batch in the background while [current]; [callback] may run on any thread */
+    fun download(requests: List<DownloadRequest>, current: () -> Boolean, callback: (BatchResult) -> Unit)
 }
 
 interface ServerPackActivator {
@@ -95,24 +94,18 @@ class ServerPackManager(
     @Volatile
     private var activation: Activation? = null
     private var scheduled = false
-    private var scheduledGeneration = 0L
-    private val generation = AtomicLong(0)
+
+    /** Replaced on every connect and leave: batches of an older binding are dropped */
+    @Volatile
+    var binding = Any()
+        private set
 
     val activationPending get() = activation != null
 
-    /** Fences callbacks of all outstanding batches without touching entries (safe during client teardown). */
-    fun fence() {
-        generation.incrementAndGet()
-    }
-
-    /** A new connection owns replies and batches; downloads not yet finished by the previous binding are cancelled silently. */
+    /** A new connection owns replies and batches; downloads the previous one had not finished are dropped silently */
     fun rebind() {
-        fence()
-        val iterator = entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (entry.download != DownloadState.DONE) iterator.remove()
-        }
+        binding = Any()
+        entries.removeAll { it.download != DownloadState.DONE }
     }
 
     private fun reply(entry: ServerPackEntry, response: PackResponse) = replies(entry.id, response)
@@ -162,14 +155,10 @@ class ServerPackManager(
     }
 
     fun scheduleUpdate() {
-        val currentGeneration = generation.get()
-        if (scheduled && scheduledGeneration == currentGeneration) return
+        if (scheduled) return
         scheduled = true
-        scheduledGeneration = currentGeneration
         executor {
-            if (scheduledGeneration != currentGeneration) return@executor
             scheduled = false
-            if (currentGeneration != generation.get()) return@executor
             update()
         }
     }
@@ -187,8 +176,8 @@ class ServerPackManager(
         }
         if (batch.isNotEmpty()) {
             val requests = batch.map { DownloadRequest(it.id, it.url!!, it.hash) }
-            val batchGeneration = generation.get()
-            downloads.download(requests) { result -> executor { onBatch(batch, result, batchGeneration) } }
+            val binding = binding
+            downloads.download(requests, { this.binding === binding }) { result -> executor { if (this.binding === binding) onBatch(batch, result) } }
         }
         if (!downloading) checkActivation()
         val iterator = entries.iterator()
@@ -201,8 +190,7 @@ class ServerPackManager(
         }
     }
 
-    private fun onBatch(batch: List<ServerPackEntry>, result: BatchResult, batchGeneration: Long) {
-        if (batchGeneration != generation.get()) return
+    private fun onBatch(batch: List<ServerPackEntry>, result: BatchResult) {
         if (result.failed.isNotEmpty()) {
             for (entry in entries) {
                 if (entry.activation == ActivationState.ACTIVE) continue

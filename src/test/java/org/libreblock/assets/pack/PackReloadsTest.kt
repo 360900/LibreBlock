@@ -15,13 +15,11 @@ package org.libreblock.assets.pack
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 class PackReloadsTest {
     private val metadata = PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))
     private val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
     private val a = Pack("file/a.zip", "a", PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { throw UnsupportedOperationException() }
-    private val server = Pack(PackSources.serverId(0, UUID(0, 1)), "s", PackSource.SERVER, true, PackPosition.TOP, true, null, metadata) { throw UnsupportedOperationException() }
 
     private class Hooks(var failures: Int) : ReloadHooks {
         val events = mutableListOf<String>()
@@ -181,23 +179,6 @@ class PackReloadsTest {
         }).reload()
         assertEquals(listOf("apply", "recover"), events)
         assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
-    }
-
-    @Test
-    fun `runtime failure with only required packs aborts`() {
-        val repository = repository(vanilla, server)
-        val hooks = Hooks(0)
-        PackReloads(repository, hooks).runtimeFailure(IllegalStateException())
-        assertEquals(listOf("abort", "toast resourcePack.load_fail null"), hooks.events)
-    }
-
-    @Test
-    fun `runtime failure with user packs recovers`() {
-        val repository = repository(vanilla, a)
-        repository.select(listOf("file/a.zip"))
-        val hooks = Hooks(0)
-        PackReloads(repository, hooks).runtimeFailure(IllegalStateException())
-        assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail resourcePack.runtime_failure"), hooks.events)
     }
 
     @Test

@@ -27,15 +27,13 @@ import org.libreblock.util.logging.LogMessageType
 object ClientAssets {
 
     fun create(profiles: SelectedProfiles): RenderEnvironment {
-        return loadVersion(profiles, null) ?: createIntegrated(profiles)
+        return loadVersion(profiles, null, PackService.Startup(profiles.resources)) ?: createIntegrated(profiles)
     }
 
     fun createIntegrated(profiles: SelectedProfiles): RenderEnvironment {
         val version = AssetsVersionProperties.latest ?: Versions.AUTOMATIC
         return environment(profiles, AssetsLoader.createIntegrated(profiles.resources, version).also { it.load() })
     }
-
-    fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?) = loadVersion(profiles, progress, PackService.Startup(profiles.resources))
 
     internal fun loadVersion(profiles: SelectedProfiles, progress: AssetsProgress?, startup: PackService.Startup): RenderEnvironment? {
         val version = AssetsVersionProperties.latest ?: return null
@@ -47,31 +45,26 @@ object ClientAssets {
             if (!stack.loadStartup()) {
                 val required = startup.recover()
                 if (required == null) {
-                    discard(manager, "Could not discard failed startup assets for $version")
+                    discard(manager)
                     return null
                 }
                 stack.reload(required)
             }
             return environment(profiles, manager)
         } catch (error: Throwable) {
-            startup.markRecoveryFailed()
-            manager?.let { discard(it, "Could not discard failed startup assets for $version") }
+            manager?.let(::discard)
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not load assets for $version, using integrated assets: $error" }
-            for (suppressed in error.suppressed) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not close startup assets for $version: $suppressed" }
-            }
             return null
         }
     }
 
-    private fun discard(manager: SessionAssetsManager, message: String) {
+    /** Unloads [manager], logging instead of throwing */
+    fun discard(manager: SessionAssetsManager) {
         try {
             manager.unload()
         } catch (error: Throwable) {
-            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "$message: $error" }
-            for (suppressed in error.suppressed) {
-                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "$message: $suppressed" }
-            }
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not unload assets: $error" }
+            for (suppressed in error.suppressed) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Could not unload assets: $suppressed" }
         }
     }
 

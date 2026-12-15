@@ -157,28 +157,34 @@ class ServerPackDownloadTest {
     }
 
     @Test
-    fun `cancel fences a running batch and its progress`() {
+    fun `a batch stops with its binding and sends the headers it was requested with`() {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val done = CountDownLatch(1)
         val callbacks = AtomicInteger()
         val recorder = Recorder()
+        var name = "first"
+        val sent = mutableListOf<String?>()
         var current: DownloadProgress = recorder
-        val downloader = ServerPackDownloader(root, { emptyMap() }, { current }) { _, _ ->
+        val downloader = ServerPackDownloader(root, { mapOf("X-Minecraft-Username" to name) }, { current }) { _, headers ->
+            sent += headers["X-Minecraft-Username"]
             entered.countDown()
             check(release.await(30, TimeUnit.SECONDS))
             Pair(ByteArrayInputStream(ByteArray(10)), 10L)
         }
-        downloader.download(listOf(DownloadRequest(id, url, null))) { callbacks.incrementAndGet() }
+        var live = true
+        downloader.download(listOf(DownloadRequest(id, url, null)), { live }) { callbacks.incrementAndGet() }
         assertTrue(entered.await(30, TimeUnit.SECONDS))
         val before = recorder.events.toList()
-        downloader.cancel()
+        live = false
         current = Recorder()
+        downloader.download(listOf(DownloadRequest(UUID(0, 2), url, null)), { true }) { done.countDown() }
+        name = "second"
         release.countDown()
-        downloader.download(emptyList()) { done.countDown() }
         assertTrue(done.await(30, TimeUnit.SECONDS))
         assertEquals(0, callbacks.get())
         assertEquals(before, recorder.events)
+        assertEquals(listOf<String?>("first", "first"), sent)
     }
 
     @Test

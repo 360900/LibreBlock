@@ -20,7 +20,6 @@ import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.assets.pack.server.ToastProgress
 import org.libreblock.assets.pack.server.ToastText
 import org.libreblock.client.Client
-import org.libreblock.client.ClientStates
 import org.libreblock.client.server.ServerData.ResourcePackPolicy
 import org.libreblock.client.server.ServerList
 import org.libreblock.data.language.LanguageUtil
@@ -40,41 +39,26 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ClientPacks(private val client: Client) : ServerPackUi {
     @Volatile
     private var screen: ResourcePackScreen? = null
-    @Volatile
-    private var active = false
-    private var clientGeneration = 0L
     private val reloadListener = ::onReload
 
-    private fun isActive() = active && PackService.isCurrentClient(this, clientGeneration) && client.state != ClientStates.QUITTING
+    /** Installed as the pack service's client; [uninstall] ends it before anything else */
+    private val active get() = PackService.ui === this
 
     fun install() {
-        active = true
-        clientGeneration = PackService.registerClient(this)
         PackService.ui = this
         PackService.reloadListeners += reloadListener
         PackService.abort = {
-            if (isActive()) {
+            if (active) {
                 client.rendering.runOnRenderThread { client.context.renderer[GUIRenderer]?.hideReload() }
-                client.abortPackReload()
+                client.abortPackReload(PackService.session)
             }
         }
         PackService.overlay = ::overlay
-        PackService.progress = { progress() }
-        PackService.toast = { title, message -> if (isActive()) toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }) }
-    }
-
-    internal fun isQuitting() = client.state == ClientStates.QUITTING
-
-    /** Stops this client's pack ownership before teardown can block; [uninstall] still cleans the UI afterwards. */
-    fun fence() {
-        active = false
-        PackService.deactivateClient(this, clientGeneration)
-        if (PackService.ui === this) PackService.fenceClient()
+        PackService.progress = ::progress
+        PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }) }
     }
 
     fun uninstall() {
-        active = false
-        PackService.deactivateClient(this, clientGeneration)
         PackService.reloadListeners -= reloadListener
         if (PackService.ui === this) {
             PackService.ui = PackService.NOOP_UI
@@ -82,57 +66,42 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             PackService.overlay = { {} }
             PackService.progress = { PackService.LogProgress }
             PackService.toast = PackService::logToast
-            PackService.fenceClient()
         }
-        PackService.unregisterClient(this, clientGeneration)
-        gui { renderer ->
+        // Never waits for the renderer: stop calls this before anything else.
+        client.context.queue += {
             close()
-            renderer.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD)
+            client.context.renderer[GUIRenderer]?.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD)
         }
     }
 
     private fun gui(action: (GUIRenderer) -> Unit) = client.rendering.runOnRenderThread { client.context.renderer[GUIRenderer]?.let(action) }
 
-    private fun toast(title: ToastText, message: ToastText?, kind: ToastsElement.Kinds? = null) = gui {
-        if (!isActive()) return@gui
-        it.systemToast(PackTexts.text(title.key, *title.args.toTypedArray()), message?.let { message -> PackTexts.text(message.key, *message.args.toTypedArray()) }, kind)
+    private fun toast(title: ToastText, message: ToastText?, kind: ToastsElement.Kinds? = null, valid: () -> Boolean = { true }) = gui {
+        if (active && valid()) it.systemToast(PackTexts.text(title.key, *title.args.toTypedArray()), message?.let { message -> PackTexts.text(message.key, *message.args.toTypedArray()) }, kind)
     }
 
+    /** The toast of one batch; it ends with the binding it was requested for */
     private fun progress(): DownloadProgress {
-        val token = clientGeneration
-        val binding = PackService.bindingGeneration
-        fun current() = active && clientGeneration == token && PackService.isCurrentClient(this, token) && PackService.bindingGeneration == binding && client.state != ClientStates.QUITTING
-        return ToastProgress(
-            { title, message ->
-                gui { renderer ->
-                    if (!current()) return@gui
-                    renderer.systemToast(PackTexts.text(title.key, *title.args.toTypedArray()), message?.let { text -> PackTexts.text(text.key, *text.args.toTypedArray()) }, ToastsElement.Kinds.PACK_DOWNLOAD)
-                }
-            },
-            {
-                gui { renderer ->
-                    if (current()) renderer.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD)
-                }
-            },
-        )
+        val binding = PackService.manager.binding
+        val current = { PackService.manager.binding === binding }
+        return ToastProgress({ title, message -> toast(title, message, ToastsElement.Kinds.PACK_DOWNLOAD, current) }) { gui { if (active && current()) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD) } }
     }
 
     override fun dismissProgress() {
-        if (!isActive()) return
-        gui { if (isActive()) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD) }
+        gui { if (active) it.dismissToast(ToastsElement.Kinds.PACK_DOWNLOAD) }
     }
 
     private fun onReload() {
-        if (!isActive()) return
+        if (!active) return
         ScreenText.invalidate()
         client.reloadNotifications()
         // data/resource-packs 53-54: the previous connection may still be unloading while the next one starts.
-        val session = client.packSession
+        val session = PackService.session
         if (session?.languageOrNull != null) {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         }
         client.rendering.runOnRenderThread {
-            if (!isActive()) return@runOnRenderThread
+            if (!active) return@runOnRenderThread
             val context = client.context
             context.renderer[GUIRenderer]?.reloadAtlas()
             context.reloadTextures()
@@ -144,14 +113,12 @@ class ClientPacks(private val client: Client) : ServerPackUi {
 
     /** The loading overlay of a pack reload: one asked for while an overlay shows starts once that is gone, only a recovery comes up without fade-in, and the reload goes on once the overlay covers the screen (data/resource-packs rules 36 and 39). */
     private fun overlay(recovery: Boolean): () -> Unit {
-        if (!isActive()) return {}
         val gui = client.context.renderer[GUIRenderer] ?: return {}
-        while (!recovery && gui.overlay != null && isActive()) Thread.sleep(OVERLAY_POLL)
-        if (!isActive()) return {}
+        while (!recovery && gui.overlay != null && active) Thread.sleep(OVERLAY_POLL)
         val done = AtomicBoolean()
         var overlay: ReloadOverlay? = null
-        if (!client.rendering.runOnRenderThread { if (isActive()) { gui.showReload(!recovery, done::get); overlay = gui.overlay } }) return {}
-        while (gui.overlay === overlay && overlay?.hidesScreen == false && isActive()) Thread.sleep(OVERLAY_POLL)
+        if (!client.rendering.runOnRenderThread { if (active) { gui.showReload(!recovery, done::get); overlay = gui.overlay } }) return {}
+        while (gui.overlay === overlay && overlay?.hidesScreen == false && active) Thread.sleep(OVERLAY_POLL)
         return { done.set(true) }
     }
 
@@ -161,37 +128,29 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         screen.close()
     }
 
-    override fun prompt(prompt: PackPrompt) {
-        val token = clientGeneration
-        val binding = PackService.bindingGeneration
-        client.openScreen { gui ->
-            if (!isActive() || clientGeneration != token || PackService.bindingGeneration != binding || PackService.handler.prompt !== prompt) return@openScreen
-            close()
-            val screen = ResourcePackScreen(gui, prompt, { PackService.answerPrompt(prompt, true) }, { PackService.answerPrompt(prompt, false) })
-            this.screen = screen
-            gui.gui.push(screen)
-        }
+    override fun prompt(prompt: PackPrompt) = client.openScreen { gui ->
+        // Only the live prompt of the bound connection opens.
+        if (!active || PackService.handler.prompt !== prompt) return@openScreen
+        close()
+        val screen = ResourcePackScreen(gui, prompt, { PackService.answerPrompt(prompt, true) }, { PackService.answerPrompt(prompt, false) })
+        this.screen = screen
+        gui.gui.push(screen)
     }
 
-    override fun closePrompt() {
-        val token = clientGeneration
-        client.openScreen { _ ->
-            if (clientGeneration != token) return@openScreen
-            val screen = this.screen ?: return@openScreen
-            if (PackService.handler.prompt !== screen.prompt) close()
-        }
+    override fun closePrompt() = client.openScreen {
+        if (PackService.handler.prompt !== screen?.prompt) close()
     }
 
     override fun disconnect(reason: String) {
-        if (!isActive()) return
-        val session = client.session ?: return
+        val session = PackService.session ?: return
+        if (!active) return
         session.events.fire(KickEvent(session, ChatComponent.of(PackTexts.text(reason))))
         session.terminate()
     }
 
     override fun saveStatus(status: ServerPackStatus?) {
-        if (!isActive()) return
-        val server = client.session?.server ?: return
+        val server = PackService.session?.server ?: return
+        if (!active) return
         if (status != null) server.resourcePackPolicy = ResourcePackPolicy.of(status.accept)
         ServerList.saveSingle(server)
     }
