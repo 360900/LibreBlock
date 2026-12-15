@@ -27,7 +27,10 @@ import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
 import org.testng.annotations.Test
 import java.io.File
+import java.io.FileInputStream
+import java.io.FilterInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -94,6 +97,34 @@ class ProfileStorageRecoveryTest {
             val method = ProfileIOManager::class.java.getDeclaredMethod(name)
             method.isAccessible = true
             method.invoke(ProfileIOManager)
+        }
+    }
+
+    private fun flushProfileIOReload() {
+        val method = ProfileIOManager::class.java.getDeclaredMethod("reload")
+        method.isAccessible = true
+        method.invoke(ProfileIOManager)
+    }
+
+    private fun withProfileStreamFactory(factory: (File) -> InputStream, block: () -> Unit) {
+        val field = ProfileIOManager::class.java.getDeclaredField("profileStreamFactory")
+        field.isAccessible = true
+        val original = field.get(ProfileIOManager)
+        field.set(ProfileIOManager, factory)
+        try {
+            block()
+        } finally {
+            field.set(ProfileIOManager, original)
+        }
+    }
+
+    private class TrackingInputStream(delegate: InputStream) : FilterInputStream(delegate) {
+        var closed = false
+            private set
+
+        override fun close() {
+            closed = true
+            super.close()
         }
     }
 
@@ -227,6 +258,56 @@ class ProfileStorageRecoveryTest {
         assertBytes(originalSelected, selected)
         assertNull(manager["Default"])
         assertTrue(manager.profiles.isEmpty())
+    }
+
+    fun `reload closes stream when profile json is malformed and keeps the loaded profile`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": 11}""")
+        val manager = TestProfileManager()
+        manager.load()
+        val profile = manager["Default"]!!
+        val storage = profile.storage as FileStorage
+        val corrupt = """{"version": 2, "key": """.encodeNetwork()
+        writeBytes(default, corrupt)
+
+        var openedPath: File? = null
+        var opened: TrackingInputStream? = null
+        withProfileStreamFactory({ file ->
+            openedPath = file
+            TrackingInputStream(FileInputStream(file)).also { opened = it }
+        }) {
+            ProfileIOManager.reload(storage)
+            flushProfileIOReload()
+        }
+
+        assertEquals(openedPath, default.toFile())
+        assertTrue(opened!!.closed, "Profile stream was not closed after parse failure")
+        assertEquals(profile.key, 11)
+        assertBytes(corrupt, default)
+    }
+
+    fun `reload closes stream and updates the profile for valid json`() {
+        val default = testRoot.resolve("Default.json")
+        write(default, """{"version": 2, "key": 11}""")
+        val manager = TestProfileManager()
+        manager.load()
+        val profile = manager["Default"]!!
+        val storage = profile.storage as FileStorage
+        write(default, """{"version": 2, "key": 42}""")
+
+        var openedPath: File? = null
+        var opened: TrackingInputStream? = null
+        withProfileStreamFactory({ file ->
+            openedPath = file
+            TrackingInputStream(FileInputStream(file)).also { opened = it }
+        }) {
+            ProfileIOManager.reload(storage)
+            flushProfileIOReload()
+        }
+
+        assertEquals(openedPath, default.toFile())
+        assertTrue(opened!!.closed, "Profile stream was not closed after reload")
+        assertEquals(profile.key, 42)
     }
 
     fun `moves a corrupt singleplayer profile aside and recovers`() {

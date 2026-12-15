@@ -25,11 +25,14 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import kotlin.time.Duration.Companion.milliseconds
 
 object ProfileIOManager {
     private val lock = Lock.lock()
+    private var profileStreamFactory: (File) -> InputStream = { FileInputStream(it) }
     private val notify = SimpleLatch(0)
     private val save: MutableSet<FileStorage> = mutableSetOf()
     private val delete: MutableSet<FileStorage> = mutableSetOf()
@@ -92,9 +95,9 @@ object ProfileIOManager {
             }
             profile.lock.release()
             Log.log(LogMessageType.PROFILES, LogLevels.INFO) { "Reloading profile $storage" }
-            val stream = FileInputStream(storage.path)
-            val content = Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
-            stream.close()
+            val content = profileStreamFactory(storage.path).use { stream ->
+                Jackson.MAPPER.readTree(stream).unsafeCast<ObjectNode>()
+            }
             manager.update(profile, content)
         }
     }
