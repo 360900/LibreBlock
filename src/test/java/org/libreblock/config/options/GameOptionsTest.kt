@@ -14,6 +14,7 @@
 
 package org.libreblock.config.options
 
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -289,13 +290,99 @@ class GameOptionsTest {
     }
 
     @Test
-    fun `an options file that is not utf-8 keeps the defaults and is rewritten`(@TempDir dir: Path) {
+    fun `an options file that is not utf-8 keeps the defaults without rewriting the file`(@TempDir dir: Path) {
+        // Policy choice: malformed UTF-8 is an I/O read failure, so the file is left untouched until a readable disk load.
+        // The options spec defines startup saves for readable files and does not define an exception for failed reads.
         val file = dir.resolve("options.txt")
-        Files.write(file, "version:5136\nfov:1.0\n".toByteArray() + byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x80.toByte(), '\n'.code.toByte()))
+        val original = "version:5136\nfov:1.0\n".toByteArray() + byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x80.toByte(), '\n'.code.toByte())
+        Files.write(file, original)
         val options = GameOptions(file, maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false)
         assertFalse(options.load())
+        assertTrue(options.fileReadFailed)
         assertEquals(70, options.fov.value)
         assertTrue(options.beginStartup())
+        assertFalse(options.startedCleanly.value)
+        assertArrayEquals(original, Files.readAllBytes(file))
+        options.finishStartup()
+        assertTrue(options.startedCleanly.value)
+        assertArrayEquals(original, Files.readAllBytes(file))
+
+        Files.writeString(file, "version:5136\nfov:1.0\n")
+        assertTrue(options.load())
+        assertFalse(options.fileReadFailed)
+        assertEquals(110, options.fov.value)
+        assertTrue(options.beginStartup())
+        assertEquals(options.lines(), Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a disk read that succeeds or confirms absence re-enables startup saves after an io failure`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.createDirectory(file)
+        val options = GameOptions(file)
+        assertFalse(options.load())
+        assertTrue(options.fileReadFailed)
+        // In-memory line loading is not a disk recovery.
+        assertTrue(options.load(listOf("version:5136", "fov:0.5")))
+        assertTrue(options.fileReadFailed)
+        options.save()
+        assertTrue(Files.isDirectory(file))
+
+        Files.delete(file)
+        assertTrue(options.load())
+        assertFalse(options.fileReadFailed)
+        assertTrue(options.beginStartup())
+        assertTrue(Files.isRegularFile(file))
+        assertEquals(options.lines(), Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a readable syntax error is not a failed read and still saves its partial load`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.createDirectory(file)
+        val options = GameOptions(file)
+        assertFalse(options.load())
+        assertTrue(options.fileReadFailed)
+        Files.delete(file)
+        Files.writeString(file, "version:5136\nfov:0.5\ngamma:[1\nlang:de_de\n")
+        assertFalse(options.load())
+        assertFalse(options.fileReadFailed)
+        assertEquals(90, options.fov.value)
+        assertEquals("en_us", options.lang.value)
+        options.beginStartup()
+        assertEquals(options.lines(), Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a missing options file is created at startup`(@TempDir dir: Path) {
+        val file = dir.resolve("new/options.txt")
+        val options = GameOptions(file)
+        assertTrue(options.load())
+        assertTrue(options.beginStartup())
+        assertTrue("startedCleanly:false" in Files.readAllLines(file))
+        options.finishStartup()
+        assertTrue("startedCleanly:true" in Files.readAllLines(file))
+    }
+
+    @Test
+    fun `a dangling options link is not a new profile`(@TempDir dir: Path) {
+        val target = dir.resolve("unavailable.txt")
+        val file = Files.createSymbolicLink(dir.resolve("options.txt"), target)
+        val options = GameOptions(file)
+        assertFalse(options.load())
+        options.beginStartup()
+        assertTrue(Files.notExists(target))
+    }
+
+    @Test
+    fun `a syntax error still saves the options read before it and defaults after it`(@TempDir dir: Path) {
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "version:5136\nfov:0.5\ngamma:[1\nlang:de_de\n")
+        val options = GameOptions(file)
+        assertFalse(options.load())
+        assertEquals(90, options.fov.value)
+        assertEquals("en_us", options.lang.value)
+        options.beginStartup()
         assertEquals(options.lines(), Files.readAllLines(file))
     }
 

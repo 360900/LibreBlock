@@ -21,6 +21,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.*
 
@@ -33,6 +34,13 @@ class GameOptions(
 ) {
     private val ordered = ArrayList<GameOption<*>>()
     private var applyingPreset = false
+
+    /**
+     * Block writes until a disk load reads the file or confirms it is missing. Syntax errors still allow a partial load (ui/options-video).
+     * Policy choice: unreadable input (I/O errors, including malformed UTF-8) is not saved over; the spec only defines startup saves for readable files and has no failed-read exception.
+     */
+    internal var fileReadFailed = false
+        private set
 
     /** Called after any option changed through [GameOption.set]. */
     var onChange: (GameOption<*>) -> Unit = {}
@@ -252,20 +260,30 @@ class GameOptions(
         return lines
     }
 
+    /**
+     * Reads `options.txt` from disk. A confirmed absent file is a new profile and stays writable.
+     * A readable file with JSON syntax errors still loads partially and stays writable (ui/options-video).
+     * An I/O failure (including malformed UTF-8) blocks [save] until a later disk load succeeds or confirms the file is absent.
+     */
+    @Synchronized
     fun load(): Boolean {
         val file = file ?: return true
-        if (!Files.exists(file)) return true
         val lines = try {
-            Files.readAllLines(file, Charsets.UTF_8)
+            // No-follow distinguishes a dangling link from a confirmed absent file.
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) null else Files.readAllLines(file, Charsets.UTF_8)
         } catch (exception: IOException) {
-            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options: $exception" }
+            fileReadFailed = true
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Failed to load options, saving disabled until reload: $exception" }
             return false
         }
-        return load(lines)
+        fileReadFailed = false
+        return lines == null || load(lines)
     }
 
+    @Synchronized
     fun save() {
         val file = file ?: return
+        if (fileReadFailed) return
         try {
             file.parent?.let { Files.createDirectories(it) }
             Files.writeString(file, lines().joinToString(separator = System.lineSeparator(), postfix = System.lineSeparator()), Charsets.UTF_8)

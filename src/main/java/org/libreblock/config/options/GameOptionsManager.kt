@@ -15,8 +15,12 @@
 package org.libreblock.config.options
 
 import de.bixilon.kutil.file.PathUtil.div
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.observer.ObserveUtil.observer
 import de.bixilon.kutil.observer.ObserverOwner
+import de.bixilon.kutil.observer.list.ListChange
+import de.bixilon.kutil.observer.list.ListObserver
 import de.bixilon.kutil.observer.list.ListObserver.Companion.observeList
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.profile.SelectedProfiles
@@ -54,7 +58,12 @@ object GameOptionsManager : ObserverOwner {
     private var syncing = false
     private var profiles: SelectedProfiles? = null
 
-    private class Binding(val option: GameOption<*>, val push: () -> Unit)
+    private class Binding(
+        val option: GameOption<*>,
+        val push: () -> Unit,
+        val pull: () -> Unit,
+        val detach: () -> Unit,
+    )
 
     private fun <T> pull(option: GameOption<T>, value: T) {
         if (syncing) return
@@ -66,15 +75,43 @@ object GameOptionsManager : ObserverOwner {
         }
     }
 
+    /** Writes a profile value into the option without notifying observers or saving anything. */
+    private fun <T> applyProfileValue(option: GameOption<T>, value: T) {
+        val next = option.validate(value)
+        if (option.value != next) option.value = next
+    }
+
+    private fun removeObserver(property: KProperty0<*>, id: Int) {
+        (property.observer as? DataObserver<*>)?.minusAssign(id)
+    }
+
     private fun <T, P> bind(option: GameOption<T>, property: KMutableProperty0<P>, toProfile: (T) -> P, fromProfile: (P) -> T) {
-        bindings += Binding(option) { property.set(toProfile(option.value)) }
-        property.observe(this) { pull(option, fromProfile(it)) }
+        val callback: (P) -> Unit = { value -> pull(option, fromProfile(value)) }
+        val id = property.observe(this, observer = callback)
+        bindings += Binding(
+            option,
+            push = { property.set(toProfile(option.value)) },
+            pull = { applyProfileValue(option, fromProfile(property.get())) },
+            detach = {
+                removeObserver(property, id)
+                heldObservers.remove(callback)
+            },
+        )
     }
 
     /** The pack lists of data/resource-packs rule 23: the profile list the pack repository works on holds the option's ids. */
     private fun bind(option: GameOption<List<String>>, property: KProperty0<MutableList<String>>) {
-        bindings += Binding(option) { property.get().let { if (it != option.value) { it.clear(); it += option.value } } }
-        property.observeList(this) { pull(option, property.get().toList()) }
+        val callback: (ListChange<String>) -> Unit = { pull(option, property.get().toList()) }
+        val id = property.observeList(this, observer = callback)
+        bindings += Binding(
+            option,
+            push = { property.get().let { if (it != option.value) { it.clear(); it += option.value } } },
+            pull = { applyProfileValue(option, property.get().toList()) },
+            detach = {
+                (property.observer as? ListObserver<*>)?.minusAssign(id)
+                heldObservers.remove(callback)
+            },
+        )
     }
 
     private fun <T> bind(option: GameOption<T>, property: KMutableProperty0<T>) = bind(option, property, { it }, { it })
@@ -85,17 +122,20 @@ object GameOptionsManager : ObserverOwner {
     fun boot(profiles: SelectedProfiles, onSave: () -> Unit = {}) {
         if (!enabled) return
         this.onSave = onSave
-        options = GameOptions(RunConfiguration.home / FILE)
-        options.load()
-        options.beginStartup()
-        attach(profiles)
+        val next = GameOptions(RunConfiguration.home / FILE)
+        next.load()
+        next.beginStartup()
+        attach(profiles, next)
     }
 
     fun attach(profiles: SelectedProfiles, options: GameOptions = this.options) {
+        val previousOptions = this.options
+        for (binding in bindings) binding.detach()
+        bindings.clear()
+        if (previousOptions !== options) previousOptions.onChange = {}
         this.options = options
         this.profiles = profiles
         options.onChange = ::changed
-        bindings.clear()
         val rendering = profiles.rendering
         val gui = profiles.gui
         val chat = gui.chat
@@ -220,7 +260,27 @@ object GameOptionsManager : ObserverOwner {
             bind(skinParts["right_pants_leg"]!!, skin::rightPants)
             bind(skinParts["hat"]!!, skin::hat)
         }
-        push()
+        if (options.fileReadFailed) {
+            // Fallback defaults must not reach the profiles or storage. Keep the profile's last selection in memory.
+            pullAll()
+        } else {
+            push()
+        }
+    }
+
+    private fun pullAll() {
+        syncing = true
+        try {
+            for (binding in bindings) {
+                try {
+                    binding.pull()
+                } catch (exception: Exception) {
+                    Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not read profile option ${binding.option.key}: $exception" }
+                }
+            }
+        } finally {
+            syncing = false
+        }
     }
 
     private fun push() {
@@ -267,6 +327,7 @@ object GameOptionsManager : ObserverOwner {
     /** After the window exists: apply the graphics preset (fast, fancy and fabulous overwrite the quality options). */
     fun afterWindow(anisotropyQuirk: Boolean = false) {
         if (!enabled) return
+        if (options.fileReadFailed) return // do not apply a fallback default preset over the profile
         options.applyPreset(anisotropyQuirk = anisotropyQuirk)
     }
 

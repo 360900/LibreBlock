@@ -17,10 +17,14 @@ package org.libreblock.config.options
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotSame
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.libreblock.assets.pack.PackOptions
 import org.libreblock.assets.pack.PackRepository
+import org.libreblock.config.profile.storage.ProfileStorage
 import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.config.profile.profiles.account.AccountProfile
 import org.libreblock.config.profile.profiles.audio.AudioProfile
@@ -30,6 +34,7 @@ import org.libreblock.config.profile.profiles.entity.EntityProfile
 import org.libreblock.config.profile.profiles.eros.ErosProfile
 import org.libreblock.config.profile.profiles.gui.GUIProfile
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.config.profile.profiles.Profile
 import org.libreblock.config.profile.profiles.other.OtherProfile
 import org.libreblock.config.profile.profiles.particle.ParticleProfile
 import org.libreblock.config.profile.profiles.rendering.RenderingProfile
@@ -37,6 +42,11 @@ import org.libreblock.config.profile.profiles.rendering.textures.TextureFilterin
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.config.profile.profiles.session.SessionProfile
 import org.libreblock.data.world.audio.MusicFrequencies
+import org.libreblock.terminal.RunConfiguration
+import java.lang.ref.WeakReference
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.*
 
 /** The video options of ui/options-video drive the profile values the renderer reads. */
@@ -57,6 +67,556 @@ class GameOptionsManagerTest {
         eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
         rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
     ), previous)
+
+    private class FlushStorage(override val name: String, private val directory: Path) : ProfileStorage {
+        override val url: URI? = null
+        val path: Path = directory.resolve("$name.json")
+        private var dirty = false
+        private var snapshot: () -> String = { "" }
+        var invalidations = 0
+            private set
+
+        fun bind(snapshot: () -> String) {
+            this.snapshot = snapshot
+        }
+
+        override fun invalidate() {
+            invalidations++
+            dirty = true
+        }
+
+        fun write() {
+            dirty = false
+            Files.createDirectories(directory)
+            Files.writeString(path, snapshot())
+        }
+
+        fun flush() {
+            if (!dirty) return
+            write()
+        }
+
+        fun reset() {
+            dirty = false
+            invalidations = 0
+        }
+
+        fun read() = Files.readString(path)
+    }
+
+    private fun snapshot(profiles: SelectedProfiles): String {
+        val assets = profiles.resources.assets
+        val chat = profiles.gui.chat
+        val server = profiles.eros.server.list
+        val audio = profiles.audio
+        return listOf(
+            "fov=${profiles.rendering.camera.fov}",
+            "viewDistance=${profiles.block.viewDistance}",
+            "simulationDistance=${profiles.block.simulationDistance}",
+            "cutoutLeaves=${profiles.block.rendering.cutoutLeaves}",
+            "chunkUpdatePriority=${profiles.rendering.performance.chunkUpdatePriority}",
+            "menuBackgroundBlur=${profiles.gui.menuBackgroundBlur}",
+            "autoJump=${profiles.controls.autoJump}",
+            "lang=${profiles.eros.general.language}",
+            "lastServer=${server.lastServer}",
+            "hideServerAddress=${server.hideServerAddress}",
+            "skipMultiplayerWarning=${server.skipMultiplayerWarning}",
+            "allowServerListing=${profiles.session.playerListing}",
+            "onlyShowSecureChat=${chat.onlyShowSecureChat}",
+            "saveChatDrafts=${chat.saveDrafts}",
+            "chatWidth=${chat.width}",
+            "selectedPacks=${assets.selectedPacks}",
+            "incompatiblePacks=${assets.incompatiblePacks}",
+            "highContrast=${assets.highContrast}",
+            "device=${audio.device}",
+            "directional=${audio.directional}",
+            "musicFrequency=${audio.musicFrequency}",
+            "master=${audio.volume.master}",
+        ).joinToString("\n", postfix = "\n")
+    }
+
+    private fun storageBackedProfiles(dir: Path, configure: (SelectedProfiles) -> Unit = {}): Pair<SelectedProfiles, List<FlushStorage>> {
+        val profiles = SelectedProfiles(
+            eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+            rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+        )
+        val root = dir.resolve("profiles")
+        val storages = listOf<Pair<String, Profile>>(
+            "eros" to profiles.eros,
+            "account" to profiles.account,
+            "particle" to profiles.particle,
+            "audio" to profiles.audio,
+            "entity" to profiles.entity,
+            "resources" to profiles.resources,
+            "rendering" to profiles.rendering,
+            "block" to profiles.block,
+            "session" to profiles.session,
+            "gui" to profiles.gui,
+            "controls" to profiles.controls,
+            "other" to profiles.other,
+        ).map { (name, profile) ->
+            val storage = FlushStorage(name, root)
+            profile.storage = storage
+            storage.bind { snapshot(profiles) }
+            storage
+        }
+        configure(profiles)
+        storages.forEach { it.write() }
+        storages.forEach { it.reset() }
+        return profiles to storages
+    }
+
+    private fun nondefaultProfiles(profiles: SelectedProfiles) {
+        profiles.rendering.camera.fov = 95.5f
+        profiles.block.viewDistance = 7
+        profiles.block.simulationDistance = 9
+        profiles.block.rendering.cutoutLeaves = false
+        profiles.rendering.performance.chunkUpdatePriority = 2
+        profiles.gui.menuBackgroundBlur = 3
+        profiles.controls.autoJump = true
+        profiles.eros.general.language = "de_de"
+        profiles.eros.server.list.lastServer = "play.example.org:25570"
+        profiles.eros.server.list.hideServerAddress = true
+        profiles.eros.server.list.skipMultiplayerWarning = true
+        profiles.session.playerListing = false
+        profiles.gui.chat.onlyShowSecureChat = true
+        profiles.gui.chat.saveDrafts = true
+        profiles.gui.chat.width = 320.5f
+        profiles.resources.assets.selectedPacks += listOf("file/a.zip", "high_contrast")
+        profiles.resources.assets.incompatiblePacks += "file/a.zip"
+        profiles.resources.assets.highContrast = true
+        profiles.audio.device = "OpenAL Soft on Speakers"
+        profiles.audio.directional = true
+        profiles.audio.musicFrequency = MusicFrequencies.CONSTANT
+        profiles.audio.volume.master = 0.4f
+    }
+
+    private fun assertStorageUntouched(storages: List<FlushStorage>, baseline: Map<String, String>) {
+        for (storage in storages) {
+            assertEquals(0, storage.invalidations, "unexpected profile invalidation: ${storage.name}")
+            storage.flush()
+            assertEquals(baseline[storage.name], storage.read(), "unexpected profile write: ${storage.name}")
+        }
+    }
+
+    private fun assertNondefaults(profiles: SelectedProfiles, options: GameOptions) {
+        assertEquals(95.5f, profiles.rendering.camera.fov)
+        assertEquals(95, options.fov.value)
+        assertEquals(7, profiles.block.viewDistance)
+        assertEquals(7, options.renderDistance.value)
+        assertEquals(9, profiles.block.simulationDistance)
+        assertEquals(9, options.simulationDistance.value)
+        assertFalse(profiles.block.rendering.cutoutLeaves)
+        assertEquals(2, profiles.rendering.performance.chunkUpdatePriority)
+        assertEquals(3, profiles.gui.menuBackgroundBlur)
+        assertTrue(profiles.controls.autoJump)
+        assertTrue(options.autoJump.value)
+        assertEquals("de_de", profiles.eros.general.language)
+        assertEquals("de_de", options.lang.value)
+        assertEquals("play.example.org:25570", profiles.eros.server.list.lastServer)
+        assertEquals("play.example.org:25570", options.lastServer.value)
+        assertTrue(profiles.eros.server.list.hideServerAddress)
+        assertTrue(options.hideServerAddress.value)
+        assertTrue(profiles.eros.server.list.skipMultiplayerWarning)
+        assertTrue(options.skipMultiplayerWarning.value)
+        assertFalse(profiles.session.playerListing)
+        assertFalse(options.allowServerListing.value)
+        assertTrue(profiles.gui.chat.onlyShowSecureChat)
+        assertTrue(options.onlyShowSecureChat.value)
+        assertTrue(profiles.gui.chat.saveDrafts)
+        assertTrue(options.saveChatDrafts.value)
+        assertEquals(320.5f, profiles.gui.chat.width)
+        assertEquals(listOf("file/a.zip", "high_contrast"), profiles.resources.assets.selectedPacks)
+        assertEquals(listOf("file/a.zip", "high_contrast"), options.resourcePacks.value)
+        assertEquals(listOf("file/a.zip"), profiles.resources.assets.incompatiblePacks)
+        assertEquals(listOf("file/a.zip"), options.incompatibleResourcePacks.value)
+        assertTrue(profiles.resources.assets.highContrast)
+        assertTrue(options.highContrast.value)
+        assertEquals("OpenAL Soft on Speakers", profiles.audio.device)
+        assertEquals("OpenAL Soft on Speakers", options.soundDevice.value)
+        assertTrue(profiles.audio.directional)
+        assertTrue(options.directionalAudio.value)
+        assertEquals(MusicFrequencies.CONSTANT, profiles.audio.musicFrequency)
+        assertEquals("CONSTANT", options.musicFrequency.value)
+        assertEquals(0.4f, profiles.audio.volume.master)
+        assertEquals(0.4, options.sounds["master"]!!.value, 1e-6)
+    }
+
+    @Test
+    fun `a failed startup read preserves storage backed profiles through startup window completion and flush`(@TempDir dir: Path) {
+        val (profiles, storages) = storageBackedProfiles(dir) { nondefaultProfiles(it) }
+        val baseline = storages.associate { it.name to it.read() }
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        val file = Files.createDirectory(dir.resolve(GameOptionsManager.FILE))
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(profiles)
+            val options = GameOptionsManager.options
+            assertTrue(options.fileReadFailed)
+            assertFalse(options.startedCleanly.value)
+            assertNondefaults(profiles, options)
+            assertStorageUntouched(storages, baseline)
+
+            GameOptionsManager.afterWindow()
+            assertNondefaults(profiles, options)
+            assertFalse(profiles.block.rendering.cutoutLeaves)
+            assertStorageUntouched(storages, baseline)
+            assertTrue(Files.isDirectory(file))
+
+            GameOptionsManager.finishStartup()
+            assertTrue(options.startedCleanly.value)
+            assertNondefaults(profiles, options)
+            assertStorageUntouched(storages, baseline)
+            assertTrue(Files.isDirectory(file))
+
+            GameOptionsManager.save()
+            assertStorageUntouched(storages, baseline)
+            assertTrue(Files.isDirectory(file))
+
+            // A later explicit change still reaches the profile and its storage, but never the unreadable options file.
+            profiles.controls.autoJump = false
+            assertFalse(options.autoJump.value)
+            storages.forEach { it.flush() }
+            val controls = storages.first { it.name == "controls" }
+            assertTrue("autoJump=false" in controls.read())
+            assertTrue(Files.isDirectory(file))
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    @Test
+    fun `a fresh startup recovers from a repaired options file`(@TempDir dir: Path) {
+        val (first, firstStorages) = storageBackedProfiles(dir) { nondefaultProfiles(it) }
+        val baseline = firstStorages.associate { it.name to it.read() }
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        val file = dir.resolve(GameOptionsManager.FILE)
+        val broken = Files.createDirectory(file)
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(first)
+            assertTrue(GameOptionsManager.options.fileReadFailed)
+            assertStorageUntouched(firstStorages, baseline)
+            Files.delete(broken)
+            Files.writeString(file, listOf(
+                "version:5136",
+                "fov:0.5",
+                "renderDistance:9",
+                "autoJump:false",
+                "lang:fr_fr",
+                "lastServer:localhost:25565",
+                "hideServerAddress:false",
+                "skipMultiplayerWarning:false",
+                "allowServerListing:true",
+                "onlyShowSecureChat:false",
+                "saveChatDrafts:false",
+                "resourcePacks:[\"file/b.zip\"]",
+                "incompatibleResourcePacks:[\"file/b.zip\"]",
+                "highContrast:false",
+                "graphicsPreset:\"custom\"",
+                "startedCleanly:true",
+            ).joinToString("\n", postfix = "\n"))
+
+            val (second, secondStorages) = storageBackedProfiles(dir) { nondefaultProfiles(it) }
+            GameOptionsManager.boot(second)
+            val options = GameOptionsManager.options
+            assertFalse(options.fileReadFailed)
+            assertFalse(options.startedCleanly.value)
+            assertEquals(90, options.fov.value)
+            assertEquals(9, options.renderDistance.value)
+            assertFalse(options.autoJump.value)
+            assertEquals("fr_fr", options.lang.value)
+            assertEquals("localhost:25565", options.lastServer.value)
+            assertFalse(options.hideServerAddress.value)
+            assertFalse(options.skipMultiplayerWarning.value)
+            assertTrue(options.allowServerListing.value)
+            assertFalse(options.onlyShowSecureChat.value)
+            assertFalse(options.saveChatDrafts.value)
+            assertEquals(listOf("file/b.zip"), options.resourcePacks.value)
+            assertEquals(listOf("file/b.zip"), options.incompatibleResourcePacks.value)
+            assertFalse(options.highContrast.value)
+            assertEquals(90f, second.rendering.camera.fov)
+            assertEquals(9, second.block.viewDistance)
+            assertFalse(second.controls.autoJump)
+            assertEquals("fr_fr", second.eros.general.language)
+            assertEquals("localhost:25565", second.eros.server.list.lastServer)
+            assertFalse(second.eros.server.list.hideServerAddress)
+            assertFalse(second.eros.server.list.skipMultiplayerWarning)
+            assertTrue(second.session.playerListing)
+            assertFalse(second.gui.chat.onlyShowSecureChat)
+            assertFalse(second.gui.chat.saveDrafts)
+            assertEquals(listOf("file/b.zip"), second.resources.assets.selectedPacks)
+            assertEquals(listOf("file/b.zip"), second.resources.assets.incompatiblePacks)
+            assertFalse(second.resources.assets.highContrast)
+            secondStorages.forEach { it.flush() }
+            val stored = secondStorages.associate { it.name to it.read() }
+            assertTrue("lang=fr_fr" in stored.getValue("eros"))
+            assertTrue("selectedPacks=[file/b.zip]" in stored.getValue("resources"))
+            assertTrue("startedCleanly:false" in Files.readString(file))
+            assertTrue("lang:fr_fr" in Files.readString(file))
+            GameOptionsManager.afterWindow()
+            GameOptionsManager.finishStartup()
+            assertTrue(options.startedCleanly.value)
+            assertTrue("startedCleanly:true" in Files.readString(file))
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    @Test
+    fun `a same instance reload updates options but leaves attached profiles on their previous values`(@TempDir dir: Path) {
+        val (profiles, storages) = storageBackedProfiles(dir) { nondefaultProfiles(it) }
+        val baseline = storages.associate { it.name to it.read() }
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        val file = Files.createDirectory(dir.resolve(GameOptionsManager.FILE))
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(profiles)
+            val options = GameOptionsManager.options
+            assertTrue(options.fileReadFailed)
+            assertEquals("de_de", options.lang.value)
+            assertEquals(listOf("file/a.zip", "high_contrast"), options.resourcePacks.value)
+            Files.delete(file)
+            Files.writeString(file, listOf(
+                "version:5136",
+                "fov:0.5",
+                "renderDistance:4",
+                "autoJump:false",
+                "lang:fr_fr",
+                "lastServer:localhost:25565",
+                "resourcePacks:[\"file/b.zip\"]",
+                "incompatibleResourcePacks:[\"file/b.zip\"]",
+                "highContrast:false",
+                "graphicsPreset:\"custom\"",
+            ).joinToString("\n", postfix = "\n"))
+            assertTrue(options.load())
+            assertFalse(options.fileReadFailed)
+            assertEquals(90, options.fov.value)
+            assertEquals(4, options.renderDistance.value)
+            assertFalse(options.autoJump.value)
+            assertEquals("fr_fr", options.lang.value)
+            assertEquals("localhost:25565", options.lastServer.value)
+            assertEquals(listOf("file/b.zip"), options.resourcePacks.value)
+            assertFalse(options.highContrast.value)
+
+            // No recovery API: reloading the options file in this instance does not push values into attached profiles or storage.
+            assertEquals(95.5f, profiles.rendering.camera.fov)
+            assertEquals(7, profiles.block.viewDistance)
+            assertTrue(profiles.controls.autoJump)
+            assertEquals("de_de", profiles.eros.general.language)
+            assertEquals("play.example.org:25570", profiles.eros.server.list.lastServer)
+            assertEquals(listOf("file/a.zip", "high_contrast"), profiles.resources.assets.selectedPacks)
+            assertTrue(profiles.resources.assets.highContrast)
+            assertStorageUntouched(storages, baseline)
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    private fun newProfiles() = SelectedProfiles(
+        eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+        rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+    )
+
+    private fun WeakReference<*>.awaitCollected() {
+        for (i in 0 until 50) {
+            if (get() == null) return
+            System.gc()
+            Thread.sleep(20)
+        }
+        assertNull(get())
+    }
+
+    private fun attachTrackedProfiles(options: GameOptions): List<WeakReference<*>> {
+        val profiles = newProfiles()
+        val references = listOf<WeakReference<*>>(WeakReference(profiles.resources), WeakReference(profiles.rendering))
+        GameOptionsManager.attach(profiles, options)
+        return references
+    }
+
+    @Test
+    fun `boot clears the previous options callback`(@TempDir dir: Path) {
+        val oldProfiles = newProfiles()
+        val oldOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+            load(listOf("version:5136", "autoJump:false"))
+        }
+        GameOptionsManager.attach(oldProfiles, oldOptions)
+        val oldOnChange = oldOptions.onChange
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        var saves = 0
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            val freshProfiles = newProfiles()
+            GameOptionsManager.boot(freshProfiles) { saves++ }
+            val current = GameOptionsManager.options
+            assertTrue(current !== oldOptions)
+            assertNotSame(oldOnChange, oldOptions.onChange)
+            assertFalse(freshProfiles.controls.autoJump)
+
+            val file = dir.resolve(GameOptionsManager.FILE)
+            val before = Files.readString(file)
+            oldOptions.autoJump.set(true)
+            assertEquals(0, saves)
+            assertEquals(before, Files.readString(file))
+            assertFalse(freshProfiles.controls.autoJump)
+            assertFalse(oldProfiles.controls.autoJump)
+            assertEquals(false, current.autoJump.value)
+
+            freshProfiles.controls.autoJump = true
+            assertTrue(current.autoJump.value)
+            assertEquals(1, saves)
+            assertTrue("autoJump:true" in Files.readString(file))
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    @Test
+    fun `reattaching keeps held observers bounded and releases old profiles`() {
+        val baselineProfiles = newProfiles()
+        val baselineOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+            load(listOf("version:5136", "resourcePacks:[\"file/a.zip\"]"))
+        }
+        GameOptionsManager.attach(baselineProfiles, baselineOptions)
+        val baseline = GameOptionsManager.heldObservers.size
+        assertTrue(baseline > 0)
+
+        val oldOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+            load(listOf("version:5136", "resourcePacks:[\"file/b.zip\"]"))
+        }
+        val oldReferences = attachTrackedProfiles(oldOptions)
+        assertEquals(baseline, GameOptionsManager.heldObservers.size)
+
+        repeat(2) {
+            val options = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+                load(listOf("version:5136", "resourcePacks:[\"file/c.zip\"]"))
+            }
+            GameOptionsManager.attach(newProfiles(), options)
+            assertEquals(baseline, GameOptionsManager.heldObservers.size)
+        }
+        oldReferences.forEach { it.awaitCollected() }
+    }
+
+    @Test
+    fun `list observer mutation after reattach does not update old options`() {
+        val oldProfiles = newProfiles()
+        val oldOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+            load(listOf("version:5136", "resourcePacks:[\"file/a.zip\"]"))
+        }
+        GameOptionsManager.attach(oldProfiles, oldOptions)
+        val newProfiles = newProfiles()
+        val newOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {
+            load(listOf("version:5136", "resourcePacks:[\"file/b.zip\"]"))
+        }
+        GameOptionsManager.attach(newProfiles, newOptions)
+        assertEquals(listOf("file/b.zip"), newProfiles.resources.assets.selectedPacks)
+
+        newProfiles.resources.assets.selectedPacks += "file/c.zip"
+        assertEquals(listOf("file/b.zip", "file/c.zip"), newOptions.resourcePacks.value)
+        assertEquals(listOf("file/a.zip"), oldOptions.resourcePacks.value)
+
+        oldProfiles.resources.assets.selectedPacks += "file/z.zip"
+        assertEquals(listOf("file/a.zip"), oldOptions.resourcePacks.value)
+    }
+
+    @Test
+    fun `reattaching a profile removes old callbacks and detaches old profiles`(@TempDir dir: Path) {
+        val shared = SelectedProfiles(
+            eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+            rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+        )
+        val first = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply { load(listOf("version:5136", "lang:de_de")) }
+        GameOptionsManager.attach(shared, first)
+        assertEquals("de_de", shared.eros.general.language)
+        val second = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply { load(listOf("version:5136", "lang:fr_fr")) }
+        GameOptionsManager.attach(shared, second)
+        assertEquals("fr_fr", shared.eros.general.language)
+        shared.eros.general.language = "es_es"
+        assertEquals("es_es", second.lang.value)
+        assertEquals("de_de", first.lang.value)
+
+        val oldProfiles = SelectedProfiles(
+            eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+            rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+        )
+        val newProfiles = SelectedProfiles(
+            eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
+            rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
+        )
+        val oldOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply { load(listOf("version:5136", "autoJump:false")) }
+        GameOptionsManager.attach(oldProfiles, oldOptions)
+        val file = dir.resolve("options.txt")
+        Files.writeString(file, "seed")
+        val current = GameOptions(file, maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply { load(listOf("version:5136", "autoJump:true")) }
+        GameOptionsManager.attach(newProfiles, current)
+        assertTrue(newProfiles.controls.autoJump)
+        oldProfiles.controls.autoJump = true
+        oldProfiles.eros.general.language = "pt_pt"
+        assertFalse(oldOptions.autoJump.value)
+        assertEquals("seed", Files.readString(file))
+        assertTrue(current.autoJump.value)
+    }
+
+    @Test
+    fun `a failed startup read preserves profile packs and blocks saves until a disk reload`(@TempDir dir: Path) {
+        val file = Files.createDirectory(dir.resolve(GameOptionsManager.FILE))
+        val assets = profiles.resources.assets
+        assets.selectedPacks += listOf("file/a.zip", "high_contrast")
+        assets.incompatiblePacks += "file/a.zip"
+        assets.highContrast = true
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(profiles)
+            val options = GameOptionsManager.options
+            assertFalse(options.startedCleanly.value)
+            assertEquals(listOf("file/a.zip", "high_contrast"), assets.selectedPacks)
+            assertEquals(listOf("file/a.zip"), assets.incompatiblePacks)
+            assertTrue(assets.highContrast)
+            assertEquals(assets.selectedPacks, options.resourcePacks.value)
+            assertEquals(assets.incompatiblePacks, options.incompatibleResourcePacks.value)
+
+            // The original file becomes accessible again before the next automatic save.
+            Files.delete(file)
+            val original = "version:5136\nresourcePacks:[\"file/b.zip\"]\nincompatibleResourcePacks:[\"file/b.zip\"]\nlang:de_de\n"
+            Files.writeString(file, original)
+            GameOptionsManager.afterWindow()
+            GameOptionsManager.finishStartup()
+            assertTrue(options.startedCleanly.value)
+            assertEquals(original, Files.readString(file))
+            profiles.controls.autoJump = true
+            assertTrue(options.autoJump.value)
+            assertEquals(original, Files.readString(file))
+            assertTrue(options.load(listOf("version:5136", "lang:fr_fr")))
+            GameOptionsManager.save()
+            assertEquals(original, Files.readString(file))
+
+            assertTrue(options.load())
+            assertEquals("de_de", options.lang.value)
+            options.bobView.set(false)
+            val saved = Files.readAllLines(file)
+            assertTrue("bobView:false" in saved)
+            assertTrue("resourcePacks:[\"file/b.zip\"]" in saved)
+            assertTrue("incompatibleResourcePacks:[\"file/b.zip\"]" in saved)
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
 
     @Test
     fun `chunk builder and menu blur reach the renderer`() {
