@@ -148,9 +148,8 @@ class CreativeSearchDispatchTest {
             assertEquals(menu.entries.size, 135)
             assertTrue(menu.scrollStep(6))
             press(KeyCodes.KEY_LEFT)
-            val gate = SearchGate()
-            session.language = SearchLanguage(Language(arrayOf(GameLanguage(mapOf(key to "Upland")), session.language))) { gate.pause() }
-            gate.duringBuild { session.replaceBooks("Upland" to 1, "Shoal" to 108) }
+            session.language = Language(arrayOf(GameLanguage(mapOf(key to "Upland")), session.language))
+            session.replaceBooks("Upland" to 1, "Shoal" to 108)
             scaledSize = Vec2f(480, 270)
             gui.onScreenChange()
             tick()
@@ -168,7 +167,7 @@ class CreativeSearchDispatchTest {
         }
     }
 
-    fun `detaching during a reload cannot borrow the next session's key name`() {
+    fun `a session switch keeps each search's key names until its own reload`() {
         val old = CreativeTestUtil.session()
         val next = CreativeTestUtil.session()
         val title = mapOf("text" to "Marshkey ", "extra" to listOf(mapOf("keybind" to "key.jump")))
@@ -177,33 +176,25 @@ class CreativeSearchDispatchTest {
         old.withGui {
             val previous = KeybindContents.resolver
             val window = context.window as DummyWindow
-            val gate = SearchGate()
             val jump = OptionKeys.BINDINGS.getValue("key.jump")
             val bindings = old.profiles.controls.bindings
             val original = bindings[jump]
             val nextBindings = next.profiles.controls.bindings
             val nextOriginal = nextBindings[jump]
-            val caller = Thread.currentThread()
             try {
                 bindings[jump] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_J))
                 window.layout = mapOf(KeyCodes.KEY_J to "v")
-                KeybindContents.resolver = { name ->
-                    assertSame(Thread.currentThread(), caller, "worker consulted the active renderer")
-                    OptionKeys.BINDINGS[name]?.let { KeyDisplayNames.of(context, it) }
-                }
+                KeybindContents.resolver = { name -> OptionKeys.BINDINGS[name]?.let { KeyDisplayNames.of(context, it) } }
                 val first = open()
                 type("Marshkey v")
                 assertEquals(first.container[0]?.id, "enchanted_book")
-                old.language = SearchLanguage { gate.pause() }
-                gate.duringBuild {
-                    gui.clear()
-                    context.session = null
-                    old.onDetached()
-                    nextBindings[jump] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_K))
-                    window.layout = mapOf(KeyCodes.KEY_K to "q")
-                    context.environment = RenderEnvironment.from(next)
-                    context.session = next
-                }
+                gui.clear()
+                context.session = null
+                old.onDetached()
+                nextBindings[jump] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_K))
+                window.layout = mapOf(KeyCodes.KEY_K to "q")
+                context.environment = RenderEnvironment.from(next)
+                context.session = next
                 val second = open()
                 assertSame(second.session, next)
                 assertTrue(second.searchText.isEmpty())
@@ -228,38 +219,32 @@ class CreativeSearchDispatchTest {
         }
     }
 
-    fun `opening and reloading each translate once in the background and idle ticks do no indexing`() {
+    fun `a reload indexes once and ticks, tag updates and typing do no translation`() {
         val session = CreativeTestUtil.session()
-        val caller = Thread.currentThread()
-        val foreground = AtomicInteger()
-        val background = AtomicInteger()
-        val language = SearchLanguage { if (Thread.currentThread() === caller) foreground.incrementAndGet() else background.incrementAndGet() }
+        val translations = AtomicInteger()
+        val language = SearchLanguage { translations.incrementAndGet() }
         session.language = language
         session.withGui {
             val screen = open()
             val menu = screen.container
+            assertTrue(translations.get() > 0)
+            val opened = translations.get()
             type("stone")
-            val opening = background.get()
-            assertTrue(opening > 0)
             val initial = menu.entries
             repeat(12) { tick() }
             assertSame(menu.entries, initial)
             menu.creative.onTags()
             tick()
-            assertSame(menu.entries, initial)
-            assertEquals(background.get(), opening)
-            val beforeReload = foreground.get()
+            assertEquals(translations.get(), opened)
             session.language = language
-            assertEquals(foreground.get(), beforeReload)
+            val reload = translations.get() - opened
+            assertTrue(reload > 0)
             tick()
             assertNotSame(menu.entries, initial)
             gui.onScreenChange()
             val refreshed = menu.entries
             repeat(12) { tick() }
             assertSame(menu.entries, refreshed)
-            val refresh = background.get() - opening
-            println("Search: ${menu.contents[CreativeTabs.SEARCH].items.size} entries, translations opening=$opening reload=$refresh foreground=${foreground.get()}")
-            assertEquals(refresh, opening)
             assertFalse(menu.entries.isEmpty())
         }
     }

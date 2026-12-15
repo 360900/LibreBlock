@@ -24,17 +24,16 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+
 
 internal class SearchLanguage(private val delegate: Translator = CreativeTestUtil.language, val visit: (String?) -> Unit) : Translator {
     override fun template(key: ResourceLocation?): String? {
@@ -80,10 +79,14 @@ internal fun PlaySession.replaceBooks(vararg descriptions: Pair<Any, Int>) {
     registries.putSynced(minecraft("enchantment"), books)
 }
 
+private fun PlaySession.paper(key: String) = ItemStack(registries.item[minecraft("paper")]!!, components = ItemComponents(mapOf(minecraft("item_name") to mapOf("translate" to key))))
+
+private fun <T> background(action: () -> T) = FutureTask(action).also { Thread.ofPlatform().daemon().start(it) }
+
 /** ui/creative-inventory 31–33, 37; data/resource-packs 37. */
 @Test(groups = ["creative"])
 class CreativeSearchGenerationTest {
-    fun `replacement cannot change decoded text or rebind numeric holders in an in-flight build`() {
+    fun `a tab rebuild indexes replaced decoded text and numeric holders`() {
         val session = CreativeTestUtil.session()
         val registries = session.registries
         val creative = session.player.items.creative
@@ -117,20 +120,18 @@ class CreativeSearchGenerationTest {
         }
 
         replace("Mirelight", false)
-        val gate = SearchGate()
-        session.language = SearchLanguage { gate.pause() }
         assertTrue(creative.update(false))
-        gate.duringBuild { replace("Cloudpine", true) }
         verify("Mirelight", "Cloudpine", 0)
+        replace("Cloudpine", true)
         assertTrue(creative.update(false))
         verify("Cloudpine", "Mirelight", 1)
     }
 
-    fun `an independent search follows repeated assignments and snapshots a reused entry list`() {
+    fun `the search follows repeated assignments and copies a reused entry list`() {
         val session = CreativeTestUtil.session()
-        val search = CreativeSearch()
+        val search = session.player.items.creative.search
         val key = "lb.lantern"
-        val stack = ItemStack(session.registries.item[minecraft("paper")]!!, components = ItemComponents(mapOf(minecraft("item_name") to mapOf("translate" to key))))
+        val stack = session.paper(key)
         val table = mutableMapOf(key to "Shoreglass")
         val language = GameLanguage(table)
         session.language = language
@@ -151,171 +152,96 @@ class CreativeSearchGenerationTest {
         assertSame(search.search("#rocks").single(), entries.single())
     }
 
-    private fun waitingQuery(query: () -> List<ItemStack>): FutureTask<List<ItemStack>> {
-        val task = FutureTask(query)
-        val waiter = Thread.ofPlatform().daemon().start(task)
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
-        while (waiter.state != Thread.State.WAITING && waiter.isAlive && System.nanoTime() < deadline) Thread.yield()
-        assertEquals(waiter.state, Thread.State.WAITING)
-        return task
-    }
-
-    fun `a superseded build releases its waiter and a late failure cannot replace a new session's index`() {
-        val old = CreativeTestUtil.session()
-        val next = CreativeTestUtil.session()
-        val search = CreativeSearch()
-        val gate = SearchGate()
-        val finished = CountDownLatch(1)
-        old.language = SearchLanguage {
-            gate.pause()
-            finished.countDown()
-            error("obsolete translation")
-        }
-        val replacement = next.registries.stack("stone")
-        search.rebuild(listOf(old.registries.stack("paper")), old)
-        gate.duringBuild {
-            val waiting = waitingQuery { search.search("stone") }
-            val rebuild = FutureTask {
-                search.rebuild(listOf(next.registries.stack("paper"), replacement), next)
-                old.language = SearchLanguage { error("old session still subscribed") }
-            }
-            Thread.ofPlatform().daemon().start(rebuild)
-            rebuild.get(3, TimeUnit.SECONDS)
-            assertSame(waiting.get(3, TimeUnit.SECONDS).single(), replacement)
-        }
-        assertTrue(finished.await(3, TimeUnit.SECONDS))
-        assertSame(search.search("stone").single(), replacement)
-    }
-
-    fun `a waiting name query leaves empty and tag queries and translator reentry free`() {
+    fun `queries during a build read the last index and translator reentry is free`() {
         val session = CreativeTestUtil.session()
         val search = session.player.items.creative.search
+        val paper = session.registries.stack("paper")
         val stone = session.registries.stack("stone")
-        val gate = SearchGate()
-        val reenter = AtomicBoolean()
-        val called = AtomicBoolean()
         session.tags = CreativeTestUtil.tags(mapOf(minecraft("rocks") to setOf(stone.item)))
-        session.language = SearchLanguage {
-            gate.pause()
-            if (reenter.get() && !called.getAndSet(true)) assertSame(search.search("").single(), stone)
-        }
-        search.rebuild(listOf(stone), session)
-        lateinit var query: FutureTask<List<ItemStack>>
-        gate.duringBuild {
-            query = waitingQuery { search.search("STONE") }
-            // Check progress before allowing direct re-entry, so a regression cannot strand the worker.
-            val other = FutureTask {
-                assertSame(search.search("").single(), stone)
-                assertTrue(search.search("stone", connected = false).isEmpty())
-                assertSame(search.search("#rocks").single(), stone)
-            }
-            Thread.ofPlatform().daemon().start(other)
-            other.get(3, TimeUnit.SECONDS)
-            reenter.set(true)
-        }
-        assertSame(query.get(5, TimeUnit.SECONDS).single(), stone)
-        assertTrue(called.get())
-    }
-
-    fun `independent searches follow reloads and tags without sharing entries or ownership`() {
-        val session = CreativeTestUtil.session()
-        val first = CreativeSearch()
-        val second = CreativeSearch()
-        val key = "lb.lantern"
-        val paper = session.registries.item[minecraft("paper")]!!
-        val stone = session.registries.item[minecraft("stone")]!!
-        val components = ItemComponents(mapOf(minecraft("item_name") to mapOf("translate" to key)))
-        val a = ItemStack(paper, components = components)
-        val b = ItemStack(stone, components = components)
-        val table = mutableMapOf(key to "Shoreglass")
-        val language = GameLanguage(table)
-        session.language = language
-        first.rebuild(listOf(a), session)
-        second.rebuild(listOf(b), session)
-        assertEquals(first.search("shoreglass"), listOf(a))
-        assertEquals(second.search("shoreglass"), listOf(b))
-        table[key] = "Seafrost"
-        session.language = language
-        assertEquals(first.search("seafrost"), listOf(a))
-        assertEquals(second.search("seafrost"), listOf(b))
-        assertTrue(first.search("shoreglass").isEmpty())
-        assertTrue(second.search("shoreglass").isEmpty())
-        session.tags = CreativeTestUtil.tags(mapOf(minecraft("rocks") to setOf(a.item)))
-        session.player.items.creative.onTags()
-        assertEquals(first.search("#rocks"), listOf(a))
-        assertTrue(second.search("#rocks").isEmpty())
-        first.rebuild(emptyList(), session)
-        assertTrue(first.search("").isEmpty())
-        assertSame(second.search("").single(), b)
-
-        val old = CreativeTestUtil.session()
-        val next = CreativeTestUtil.session()
-        val moved = CreativeSearch()
-        moved.rebuild(listOf(old.registries.stack("paper")), old)
-        moved.rebuild(listOf(next.registries.stack("stone")), next)
-        old.language = SearchLanguage { error("detached owner still subscribed") }
-        assertEquals(moved.search("").single().id, "stone")
-        assertTrue(moved.search("paper").isEmpty())
-    }
-
-    fun `mutable language content is snapshotted per generation and repeated assignments pick up changes`() {
-        val session = CreativeTestUtil.session()
-        val search = CreativeSearch()
-        val key = "lb.livery"
-        val table = mutableMapOf(key to "Shoreglass")
-        val stack = ItemStack(
-            session.registries.item[minecraft("paper")]!!,
-            components = ItemComponents(mapOf(minecraft("item_name") to mapOf("translate" to key))),
-        )
         val gate = SearchGate()
-        val language = Language(arrayOf(SearchLanguage { gate.pause() }, GameLanguage(table)))
-        session.language = language
+        val armed = AtomicBoolean()
+        val called = AtomicBoolean()
+        session.language = SearchLanguage {
+            if (!armed.get()) return@SearchLanguage
+            gate.pause()
+            if (!called.getAndSet(true)) assertSame(search.search("").single(), paper)
+        }
+        search.rebuild(listOf(paper), session)
+        armed.set(true)
+        val build = background { search.rebuild(listOf(stone), session) }
+        gate.duringBuild {
+            assertSame(search.search("paper").single(), paper)
+            assertSame(search.search("").single(), paper)
+            assertTrue(search.search("paper", connected = false).isEmpty())
+            assertTrue(search.search("#rocks").isEmpty())
+        }
+        build.get(5, TimeUnit.SECONDS)
+        assertTrue(called.get())
+        assertSame(search.search("stone").single(), stone)
+        assertSame(search.search("#rocks").single(), stone)
+        assertTrue(search.search("paper").isEmpty())
+    }
+
+    fun `a rebuild queued behind a reload publishes last`() {
+        val session = CreativeTestUtil.session()
+        val search = session.player.items.creative.search
+        val key = "lb.lantern"
+        val stack = session.paper(key)
+        val stone = session.registries.stack("stone")
+        session.language = GameLanguage(mapOf(key to "Shoreglass"))
         search.rebuild(listOf(stack), session)
-        gate.duringBuild { table[key] = "Seafrost" }
-        assertEquals(search.search("shoreglass"), listOf(stack))
-        assertTrue(search.search("seafrost").isEmpty())
-        session.language = language
+        val gate = SearchGate()
+        val reload = background { session.language = Language(arrayOf(SearchLanguage { gate.pause() }, GameLanguage(mapOf(key to "Seafrost")))) }
+        lateinit var rebuild: FutureTask<Unit>
+        gate.duringBuild {
+            assertSame(search.search("shoreglass").single(), stack)
+            rebuild = background { search.rebuild(listOf(stack, stone), session) }
+        }
+        reload.get(5, TimeUnit.SECONDS)
+        rebuild.get(5, TimeUnit.SECONDS)
+        assertEquals(search.search(""), listOf(stack, stone))
         assertEquals(search.search("seafrost"), listOf(stack))
         assertTrue(search.search("shoreglass").isEmpty())
     }
 
-    fun `superseded reloads coalesce to the latest generation and release waiting queries`() {
-        val session = CreativeTestUtil.session()
-        val search = CreativeSearch()
+    fun `a session's reloads and tags reach only its own search`() {
+        val old = CreativeTestUtil.session()
+        val next = CreativeTestUtil.session()
         val key = "lb.lantern"
-        val stack = ItemStack(
-            session.registries.item[minecraft("paper")]!!,
-            components = ItemComponents(mapOf(minecraft("item_name") to mapOf("translate" to key))),
-        )
         val table = mutableMapOf(key to "Shoreglass")
-        val gate = SearchGate()
-        session.language = Language(arrayOf(SearchLanguage { gate.pause() }, GameLanguage(table)))
-        search.rebuild(listOf(stack), session)
-        gate.duringBuild {
-            val waiter = waitingQuery { search.search("shoreglass") }
-            session.language = Language(arrayOf(GameLanguage(mapOf(key to "Seafrost"))))
-            session.language = Language(arrayOf(GameLanguage(mapOf(key to "Mirelight"))))
-            assertTrue(waiter.get(3, TimeUnit.SECONDS).isEmpty())
-            assertSame(search.search("mirelight").single(), stack)
-            assertTrue(search.search("seafrost").isEmpty())
-        }
-        assertEquals(search.search("mirelight"), listOf(stack))
-        assertTrue(search.search("shoreglass").isEmpty())
-        assertTrue(search.search("seafrost").isEmpty())
+        val language = GameLanguage(table)
+        val a = old.paper(key)
+        val b = next.paper(key)
+        old.language = language
+        next.language = language
+        old.player.items.creative.search.rebuild(listOf(a), old)
+        next.player.items.creative.search.rebuild(listOf(b), next)
+        table[key] = "Seafrost"
+        old.language = language
+        assertEquals(old.player.items.creative.search.search("seafrost"), listOf(a))
+        assertEquals(next.player.items.creative.search.search("shoreglass"), listOf(b))
+        old.tags = CreativeTestUtil.tags(mapOf(minecraft("rocks") to setOf(a.item)))
+        old.player.items.creative.onTags()
+        assertEquals(old.player.items.creative.search.search("#rocks"), listOf(a))
+        assertTrue(next.player.items.creative.search.search("#rocks").isEmpty())
+        old.language = GameLanguage(mapOf(key to "Mirelight"))
+        assertEquals(old.player.items.creative.search.search("mirelight"), listOf(a))
+        assertEquals(next.player.items.creative.search.search("shoreglass"), listOf(b))
     }
 
-    fun `a failed translation affects only its name build and the next reload recovers`() {
+    fun `a failed translation keeps the last index and the next reload recovers`() {
         val session = CreativeTestUtil.session()
         val search = session.player.items.creative.search
         val stone = session.registries.stack("stone")
         val error = IllegalStateException("synthetic translation failure")
         session.tags = CreativeTestUtil.tags(mapOf(minecraft("rocks") to setOf(stone.item)))
         session.language = SearchLanguage { throw error }
-        search.rebuild(listOf(stone), session)
-        assertSame(expectThrows(CompletionException::class.java) { search.search("stone") }.cause, error)
-        assertEquals(search.search("#rocks"), listOf(stone))
-        assertFalse(search.search("").isEmpty())
+        assertSame(expectThrows(IllegalStateException::class.java) { search.rebuild(listOf(stone), session) }, error)
+        assertTrue(search.search("").isEmpty())
+        session.player.items.creative.onTags()
+        assertTrue(search.search("#rocks").isEmpty())
         session.language = CreativeTestUtil.language
         assertEquals(search.search("stone"), listOf(stone))
+        assertEquals(search.search("#rocks"), listOf(stone))
     }
 }

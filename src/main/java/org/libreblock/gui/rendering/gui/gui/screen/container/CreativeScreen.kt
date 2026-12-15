@@ -77,8 +77,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
     fun initTabs() {
         shownTabs = contents.shown
         if (tab !in shownTabs) return selectTab(CreativeInventory.init(contents))
-        // A pending tab rebuild will rerun the query on tick. Clamping against the outgoing
-        // holders in the meantime would lose the row we need to restore (rules 12 and 31).
+        // A pending tab rebuild reruns the query on tick; clamping now would lose the start row (rules 12, 31).
         if (tab == CreativeTabs.SEARCH && !creative.parameters(operatorItemsTab).matches(contents.parameters)) return
         refreshEntriesInPlace(if (tab == CreativeTabs.SEARCH) defaultItems(tab) else entries)
     }
@@ -171,10 +170,10 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
         selectTab(CreativeTabs.SEARCH)
     }
 
-    /** A tree replacement invalidates queries using that tree; a tab rebuild refreshes the selected tab (rules 11–12, 37). */
+    /** A tab or search index rebuild refreshes the selected tab (rules 11–12, 37). */
     fun update(operatorItemsTab: Boolean) {
         val rebuilt = creative.update(operatorItemsTab)
-        val searchChanged = tab == CreativeTabs.SEARCH && searchResult?.revision !== creative.search.revision(searchText)
+        val searchChanged = tab == CreativeTabs.SEARCH && searchResult?.revision !== creative.search.revision
         if (!rebuilt && !searchChanged) return
         if (tab.type == CreativeTabs.Types.CATEGORY && !contents.isShown(tab)) return selectTab(CreativeTabs.DEFAULT)
         if (tab != CreativeTabs.INVENTORY) refreshEntriesInPlace(defaultItems(tab))
@@ -605,8 +604,8 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
         fun tabSprite(tab: CreativeTabs, selected: Boolean) = "container/creative_inventory/tab_${if (tab.top) "top" else "bottom"}_${if (selected) "selected" else "unselected"}_${(tab.column + 1).coerceIn(1, 7)}"
 
         /** The blue tab lines and dark purple tag lines inserted after the name (ui/creative-inventory rule 38). */
-        fun tooltipExtras(menu: CreativeMenu, slot: MenuSlot, stack: ItemStack, search: CreativeSearch? = null): List<ChatComponent> =
-            CreativeTooltip.extend(listOf(ChatComponent.EMPTY), stack, menu.tab, slot is CreativeMenu.CreativeGridSlot, menu.contents, search?.visible ?: menu.searchResult?.visible.orEmpty(), menu.session).drop(1)
+        fun tooltipExtras(menu: CreativeMenu, slot: MenuSlot, stack: ItemStack): List<ChatComponent> =
+            CreativeTooltip.extend(listOf(ChatComponent.EMPTY), stack, menu.tab, slot is CreativeMenu.CreativeGridSlot, menu.contents, menu.searchResult?.visible.orEmpty(), menu.session).drop(1)
 
         /** Whether the image-relative point is in the scrollbar track 175 ≤ x < 189, 18 ≤ y < 130 on a tab that allows a scrollbar (creative rule 10.5). */
         fun scrollbarTrack(menu: CreativeMenu, x: Double, y: Double) = menu.tab.canScroll && x >= 175.0 && x < 189.0 && y >= 18.0 && y < 130.0

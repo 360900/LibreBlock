@@ -11,187 +11,84 @@
  * This software is not affiliated with Mojang AB, the original developer of Minecraft.
  */
 
+
 package org.libreblock.data.container.creative
 
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import java.util.Locale
-import java.util.WeakHashMap
-import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 
 /** The name and tag search trees of the search tab (ui/creative-inventory rules 31 to 37), with exact substring matching. */
 class CreativeSearch {
-    /** Notify independent indexes too, without making the session retain every index it has ever built. */
-    internal class Updates {
-        private val searches = WeakHashMap<CreativeSearch, Unit>()
+    private class Tags(val members: Map<ResourceLocation, List<RegistryItem>>, val byItem: Map<RegistryItem, List<ResourceLocation>>)
 
-        @Synchronized
-        fun register(search: CreativeSearch) {
-            searches[search] = Unit
-        }
+    private class Index(val entries: List<ItemStack>, val names: List<List<String>>, val tags: Tags)
 
-        @Synchronized
-        fun unregister(search: CreativeSearch) {
-            searches.remove(search)
-        }
+    /** A query result with the tag membership its tooltips show (rule 38). */
+    internal class Result(val revision: Any, val entries: List<ItemStack>, val visible: Map<ResourceLocation, List<RegistryItem>> = emptyMap())
 
-        fun reload(session: PlaySession, tagsOnly: Boolean = false) {
-            val current = synchronized(this) { ArrayList(searches.keys) }
-            for (search in current) search.refresh(session, names = !tagsOnly)
-        }
-    }
-
-    private class TagIndex(
-        val members: Map<ResourceLocation, List<RegistryItem>>,
-        val byItem: Map<RegistryItem, List<ResourceLocation>>,
-    )
-
-    private class Generation(
-        val owner: Updates?,
-        val inputs: CreativeSearchInputs,
-        val names: CompletableFuture<List<List<String>>>,
-        val tags: CompletableFuture<TagIndex>,
-    ) {
-        fun revision(text: String): Any = when {
-            text.isEmpty() -> inputs
-            text.startsWith('#') -> tags
-            else -> names
-        }
-    }
-
-    /** Keep the grid's tooltip membership with the exact query that produced the grid. */
-    internal class Result(
-        val revision: Any,
-        val entries: List<ItemStack>,
-        val visible: Map<ResourceLocation, List<RegistryItem>> = emptyMap(),
-    )
-
+    /** Builds run on the thread that changed an input, serialized; queries read the last published index. */
     @Volatile
-    private var generation = Generation(
-        null, CreativeSearchInputs(emptyList()),
-        CompletableFuture.completedFuture(emptyList()),
-        CompletableFuture.completedFuture(TagIndex(emptyMap(), emptyMap())),
-    )
-    private var lastQuery = 0L
+    private var index = Index(emptyList(), emptyList(), Tags(emptyMap(), emptyMap()))
+    private var entries: List<ItemStack> = emptyList()
 
+    /** Tags matched by the last `#` search (rule 35). */
     @Volatile
     internal var visible: Map<ResourceLocation, List<RegistryItem>> = emptyMap()
         private set
     val visibleTags get() = visible.keys
 
-    internal fun revision(text: String) = generation.revision(text)
+    /** Changes whenever a rebuild publishes. */
+    internal val revision: Any get() = index
 
-    fun rebuild(entries: List<ItemStack>, session: PlaySession) = refresh(session, CreativeSearchInputs(java.util.List.copyOf(entries)))
-
-    fun rebuildNames(session: PlaySession) = refresh(session, tags = false)
-
-    fun rebuildTags(session: PlaySession) = refresh(session, names = false)
-
-    /** Publish the entries and both tree handles together. No callbacks or waits under the publication lock. */
-    private fun refresh(session: PlaySession, inputs: CreativeSearchInputs? = null, names: Boolean = true, tags: Boolean = true) {
-        val owner = session.player.items.creative.searchUpdates
-        val next = synchronized(this) {
-            val old = generation
-            if (old.owner !== owner) {
-                if (inputs == null) return
-                old.owner?.unregister(this)
-                owner.register(this)
-            }
-            val next = Generation(
-                owner, inputs ?: old.inputs,
-                if (names) CompletableFuture() else old.names,
-                if (tags) CompletableFuture() else old.tags,
-            )
-            generation = next
-            if (names) old.names.cancel(false)
-            if (tags) old.tags.cancel(false)
-            next
-        }
-        if (tags) next.tags.build {
-            val list = session.tags[MinecraftTagTypes.ITEM]
-            completeAsync {
-                val empty = TagIndex(emptyMap(), emptyMap())
-                if (isCancelled) return@completeAsync empty
-                val members = LinkedHashMap<ResourceLocation, List<RegistryItem>>()
-                if (list != null) for (tag in list.identifiers) {
-                    if (isCancelled) return@completeAsync empty
-                    members[tag] = list[tag]!!.values.toList()
-                }
-                val byItem = HashMap<RegistryItem, MutableList<ResourceLocation>>()
-                for ((tag, items) in members) {
-                    if (isCancelled) return@completeAsync empty
-                    for (item in items) byItem.getOrPut(item) { ArrayList() }.add(tag)
-                }
-                TagIndex(members, byItem)
-            }
-        }
-        if (names) next.names.build {
-            val context = next.inputs.capture(session)
-            val entries = next.inputs.entries
-            completeAsync {
-                entries.map { stack ->
-                    if (isCancelled) return@completeAsync emptyList()
-                    ItemTooltipGenerator.generate(stack, context).map { it.message.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
-                }
-            }
-        }
+    @Synchronized
+    fun rebuild(entries: List<ItemStack>, session: PlaySession) {
+        this.entries = java.util.List.copyOf(entries)
+        index = Index(this.entries, names(session), tags(session))
     }
 
-    /** A failure while sampling inputs or submitting work must also release waiters on this tree. */
-    private inline fun <T> CompletableFuture<T>.build(start: CompletableFuture<T>.() -> Unit) {
-        if (isCancelled) return
-        try {
-            start()
-        } catch (error: Throwable) {
-            completeExceptionally(error)
-        }
+    /** Rule 37: a language or pack reload rebuilds both trees. */
+    @Synchronized
+    fun reload(session: PlaySession) {
+        index = Index(entries, names(session), tags(session))
     }
 
-    /** Rule 31: [text] is the search field text. Wait only for the tree this query uses (rule 37). */
+    /** Rule 37: after a tag update. */
+    @Synchronized
+    fun rebuildTags(session: PlaySession) {
+        val old = index
+        index = Index(old.entries, old.names, tags(session))
+    }
+
+    private fun names(session: PlaySession) = entries.map { stack -> CreativeTooltip.base(stack, session).map { it.message.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() } }
+
+    private fun tags(session: PlaySession): Tags {
+        val list = session.tags[MinecraftTagTypes.ITEM] ?: return Tags(emptyMap(), emptyMap())
+        val members = list.identifiers.associateWith { list[it]!!.values.toList() }
+        val byItem = HashMap<RegistryItem, MutableList<ResourceLocation>>()
+        for ((tag, items) in members) for (item in items) byItem.getOrPut(item) { ArrayList() } += tag
+        return Tags(members, byItem)
+    }
+
+    /** Rule 31: [text] is the search field text. */
     fun search(text: String, connected: Boolean = true) = query(text, connected).entries
 
     internal fun query(text: String, connected: Boolean = true): Result {
+        val index = index
         val term = text.lowercase(Locale.ROOT)
-        val request = synchronized(this) {
-            visible = emptyMap()
-            ++lastQuery
+        visible = emptyMap()
+        if (term.isEmpty()) return Result(index, index.entries)
+        if (!connected) return Result(index, emptyList())
+        if (term.startsWith('#')) {
+            val tag = term.substring(1)
+            val visible = index.tags.members.filterKeys { matchesTags(tag, listOf(it)) }
+            this.visible = visible
+            return Result(index, index.entries.filter { matchesTags(tag, index.tags.byItem[it.item].orEmpty()) }, visible)
         }
-        while (true) {
-            val current = generation
-            val revision = current.revision(term)
-            val entries = current.inputs.entries
-            if (term.isEmpty()) return Result(revision, entries)
-            if (!connected) return Result(revision, emptyList())
-            try {
-                if (term.startsWith('#')) {
-                    val tag = term.substring(1)
-                    val index = current.tags.join()
-                    val visible = index.members.filterKeys { matchesTags(tag, listOf(it)) }
-                    val matches = entries.filter { matchesTags(tag, index.byItem[it.item].orEmpty()) }
-                    synchronized(this) {
-                        if (generation.tags === current.tags) {
-                            if (lastQuery == request) this.visible = visible
-                            return Result(revision, matches, visible)
-                        }
-                    }
-                } else {
-                    val names = current.names.join()
-                    val matches = entries.filterIndexed { index, stack -> matchesName(term, stack.item.identifier, names[index]) }
-                    if (generation.names === current.names) return Result(revision, matches)
-                }
-            } catch (cancelled: CancellationException) {
-                // A newer build superseded this query's tree while we were waiting.
-                if (generation.revision(term) === revision) throw cancelled
-            } catch (failed: CompletionException) {
-                if (generation.revision(term) === revision) throw failed
-            }
-        }
+        return Result(index, index.entries.filterIndexed { i, stack -> matchesName(term, stack.item.identifier, index.names[i]) })
     }
 
     companion object {

@@ -18,14 +18,19 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.modding.event.events.LanguageChangeEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 
 /** The creative inventory state of a session: content cache, search index and slot sync (ui/creative-inventory). */
 class CreativeInventory(val player: LocalPlayerEntity) {
     var contents: CreativeContents? = null
         private set
     val search = CreativeSearch()
-    internal val searchUpdates = CreativeSearch.Updates()
     val sync = CreativeInventorySync(player)
+
+    init {
+        player.session.events.listen<LanguageChangeEvent> { search.reload(it.session) }
+    }
 
     val infiniteMaterials get() = player.abilities.infiniteMaterials
 
@@ -86,7 +91,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
 
     /** Rule 37: the tag tree rebuilds from the current search contents. */
     fun onTags() {
-        searchUpdates.reload(player.session, tagsOnly = true)
+        search.rebuildTags(player.session)
     }
 
     companion object {

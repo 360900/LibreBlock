@@ -66,6 +66,7 @@ import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
+import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
 import org.libreblock.modding.event.events.session.play.PlaySessionCreateEvent
@@ -153,8 +154,7 @@ class PlaySession(
     var language: Translator = UNLOADED_LANGUAGE
         set(value) {
             field = value
-            // Initial language loading precedes player creation. Later loads include pack reloads (data/resource-packs 37).
-            (player as LocalPlayerEntity?)?.items?.creative?.searchUpdates?.reload(this)
+            events.fire(LanguageChangeEvent(this))
         }
     val languageOrNull: Translator? get() = language.takeUnless { it === UNLOADED_LANGUAGE }
 
