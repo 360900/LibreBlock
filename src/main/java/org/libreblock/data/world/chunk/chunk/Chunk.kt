@@ -13,7 +13,6 @@
 package org.libreblock.data.world.chunk.chunk
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
-import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.locks.reentrant.ReentrantRWLock
 import org.libreblock.data.Tickable
@@ -147,7 +146,7 @@ class Chunk(
 
     override fun tick() {
         if (!neighbours.complete) return
-        lock.acquired { sections.forEach { it.tick() } }
+        sections.forEach { it.tick() }
     }
 
     override fun toString() = "Chunk($position)"

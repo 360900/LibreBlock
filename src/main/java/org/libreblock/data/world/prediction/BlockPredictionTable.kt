@@ -46,7 +46,7 @@ class BlockPredictionTable(private val world: World) {
 
     fun set(position: BlockPosition, state: BlockState?) = world.setBlock(position, state)
 
-    fun <T> predict(action: (sequence: Int) -> T): T = synchronized(this) { scoped(++sequence, action) }
+    fun <T> predict(action: (sequence: Int) -> T): T = synchronized(world.chunks) { synchronized(this) { scoped(++sequence, action) } }
 
     private inline fun <T> scoped(sequence: Int, action: (sequence: Int) -> T): T {
         activeDepth++

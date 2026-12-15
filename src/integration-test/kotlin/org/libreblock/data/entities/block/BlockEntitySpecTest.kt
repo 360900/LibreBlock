@@ -55,6 +55,27 @@ import org.libreblock.util.math.SineTable
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.Random
+import de.bixilon.kutil.concurrent.lock.Lock
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.entities.block.container.ContainerBlockEntity
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.properties.BlockProperty
+import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
+import org.libreblock.data.world.blockevents.BlockEvents
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.container.palette.ArraySectionStorage
+import org.libreblock.data.world.container.palette.SectionStorage
+import org.libreblock.data.world.particle.ExplosionParticles
+import org.libreblock.protocol.packets.s2c.play.block.BlockDataS2CP
+import org.libreblock.protocol.packets.s2c.play.block.BlockS2CP
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
+import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
+import org.libreblock.protocol.packets.s2c.play.block.chunk.UnloadChunkS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import java.lang.management.ManagementFactory
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 @Test(groups = ["block_entity"])
 class BlockEntitySpecTest {
@@ -157,15 +178,18 @@ class BlockEntitySpecTest {
         assertNotSame(session.world.getBlockEntity(position), copper)
     }
 
+    @Test(timeOut = 10000)
     fun `11 piston finish clears waterlogged`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        session.block(position, testState("moving_piston"))
-        val entity = PistonBlockEntity(session, position, state("moving_piston"))
         val slab = state("oak_slab").withProperties(BlockProperties.WATERLOGGED to true)
-        entity.setMovement(slab, Directions.EAST, extending = true, source = false, progress = 1.0f)
-        repeat(6) { entity.tick() }
+        session.extend(position.plusX(-2), slab)
+        val entity = session.world.getBlockEntityOrNull(position) as PistonBlockEntity
+        assertEquals(entity.movedState, slab)
+        repeat(8) { session.world.chunks[position.chunkPosition]!!.tick() }
+        assertNull(session.world.getBlockEntityOrNull(position))
         val placed = session.world[position]!!
+        assertEquals(placed.block, slab.block)
         assertEquals(placed.getOrNull(BlockProperties.WATERLOGGED), false)
     }
 
@@ -337,18 +361,386 @@ class BlockEntitySpecTest {
         assertEquals(entity.cookingTimes.toList(), listOf(0, 0, 0, 0))
     }
 
+    @Test(timeOut = 10000)
     fun `10 piston pushes`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
-        val entity = PistonBlockEntity(session, position, state("moving_piston"))
-        entity.setMovement(state("stone"), Directions.EAST, extending = true, source = false, progress = 0.0f)
+        session.block(position.plusX(), oakFence)
+        session.extend(position.plusX(-2), state("stone"))
+        val entity = session.world.getBlockEntityOrNull(position) as PistonBlockEntity
         entity.tick()
         assertEquals(entity.progress, 0.5f)
         entity.tick()
         assertEquals(entity.progress, 1.0f)
         repeat(5) { entity.tick() }
-        repeat(1) { entity.tick() }
+        assertSame(session.world.getBlockEntityOrNull(position), entity)
+        assertEquals(session.world[position.plusX()], oakFence)
+        entity.tick()
         assertNull(session.world.getBlockEntityOrNull(position))
+        assertEquals(session.world[position], state("stone"))
+        assertEquals(session.world[position.plusX()], oakFence.with("west", true))
+    }
+
+    @Test(timeOut = 10000)
+    fun `10 a piston can remove itself and settle during the chunk tick`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val chunk = session.world.chunks[position.chunkPosition]!!
+        val honey = state("honey_block")
+        val piston = session.moving(position, honey, Directions.EAST, source = false)
+        repeat(7) { chunk.tick() }
+        assertSame(session.world.getBlockEntityOrNull(position), piston)
+        chunk.tick()
+        assertNull(session.world.getBlockEntityOrNull(position))
+        assertEquals(session.world[position], honey)
+    }
+
+    @Test(timeOut = 10000)
+    fun `a dispatched piston cannot remove a replacement chest`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.extend(position.plusX(-2), state("stone"))
+        val piston = session.world.getBlockEntityOrNull(position) as PistonBlockEntity
+        repeat(7) { piston.tick() }
+        session.world.applyServerBlockChange(position, state("chest"))
+        val chest = session.world.getBlockEntityOrNull(position) as ChestBlockEntity
+        piston.tick()
+        assertEquals(session.world[position], state("chest"))
+        assertSame(session.world.getBlockEntityOrNull(position), chest)
+    }
+
+    @Test(timeOut = 10000)
+    fun `a dispatched head cannot finish the new sticky pull at its position`() {
+        val session = session()
+        val base = BlockPosition(3, 64, 3)
+        val front = base.plusX()
+        session.block(front.plusX(), state("stone"))
+        session.extend(base, null, sticky = true)
+        val head = session.world.getBlockEntityOrNull(front) as PistonBlockEntity
+        repeat(7) { head.tick() }
+        BlockEvents.handle(session, base, 1, 5)
+        val pull = session.world.getBlockEntityOrNull(front) as PistonBlockEntity
+        assertNotSame(pull, head)
+        head.tick()
+        assertEquals(session.world[front]?.block?.identifier, minecraft("moving_piston"))
+        assertSame(session.world.getBlockEntityOrNull(front), pull)
+        repeat(8) { pull.tick() }
+        assertEquals(session.world[front], state("stone"))
+    }
+
+    @Test(timeOut = 10000)
+    fun `a fence settles against stone finishing on another chunk worker`() {
+        val session = session(2)
+        val fence = BlockPosition(15, 64, 3)
+        val stone = fence.plusX()
+        session.block(fence, state("stone"))
+        session.extend(fence.plusX(-2), oakFence)
+        val west = session.world.chunks[fence.chunkPosition]!!
+        val east = session.world.chunks[stone.chunkPosition]!!
+        repeat(7) {
+            west.tick()
+            east.tick()
+        }
+        val finish = Contender { east.tick() }
+        session.afterRead(stone) { finish.start() }
+        west.tick()
+        finish.finish()
+        assertEquals(session.world[stone], state("stone"))
+        val placed = session.world[fence]!!
+        assertEquals(placed.block, oakFence.block)
+        assertEquals(placed, placed.with("east", true))
+    }
+
+    @Test(timeOut = 10000)
+    fun `a computed fence update cannot erase a packet chest`() {
+        val session = session(2)
+        val fence = BlockPosition(15, 64, 3)
+        session.block(fence, oakFence)
+        session.extend(fence.plusX(-3), state("stone"))
+        repeat(7) { session.world.chunks.tick(2, ChunkPosition.EMPTY) }
+        val replacement = Contender { session.packet(fence, state("chest")) }
+        session.world.neighborShapeUpdater = { world, target, from, changed, state, depth ->
+            if (target == fence && from == Directions.WEST) {
+                world.neighborShapeUpdater = ShapeUpdates.UPDATER
+                // The first read feeds the shape update, the second is its write.
+                session.afterRead(fence, read = 2) { replacement.start() }
+            }
+            ShapeUpdates.UPDATER(world, target, from, changed, state, depth)
+        }
+        session.world.chunks.tick(2, ChunkPosition.EMPTY)
+        replacement.finish()
+        assertEquals(session.world[fence], state("chest"))
+        assertTrue(session.world.getBlockEntityOrNull(fence) is ChestBlockEntity)
+    }
+
+    @Test(timeOut = 10000)
+    fun `39 a border change during a finish stops a later ticker in the same chunk`() {
+        val session = session()
+        val base = BlockPosition(1, 64, 1)
+        val position = base.plusX(5)
+        val chunk = session.world.chunks[base.chunkPosition]!!
+        session.extend(base, null)
+        repeat(7) { chunk.tick() }
+        session.block(position, state("chest"))
+        val chest = session.world.getBlockEntityOrNull(position) as ChestBlockEntity
+        chest.setBlockActionData(1, 1)
+        session.world.neighborShapeUpdater = { world, target, from, changed, state, depth ->
+            if (changed == base.plusX()) world.border.setSize(8.0)
+            ShapeUpdates.UPDATER(world, target, from, changed, state, depth)
+        }
+        chunk.tick()
+        assertTrue(session.world.border.isOutside(position))
+        assertEquals(chest.openness, 0.0f)
+        session.world.border.setSize(200.0)
+        chunk.tick()
+        assertEquals(chest.openness, 0.1f)
+    }
+
+    @Test(timeOut = 10000)
+    fun `world tick holds no world or chunk lock during piston updates`() {
+        val session = session()
+        val world = session.world
+        world::explosions.forceSet(ExplosionParticles())
+        val base = BlockPosition(1, 64, 3)
+        session.extend(base, null)
+        val chunk = world.chunks[base.chunkPosition]!!
+        repeat(7) { chunk.tick() }
+        val held = mutableListOf<Boolean>()
+        world.neighborShapeUpdater = { level, target, from, changed, state, depth ->
+            held += level.lock.isAcquired || chunk.lock.isAcquired || chunk.lock.isLocked || Thread.holdsLock(level.light)
+            ShapeUpdates.UPDATER(level, target, from, changed, state, depth)
+        }
+        world.tick()
+        assertEquals(held, List(6) { false })
+    }
+
+    private fun delayedPlaylistWrite(contender: (PlaySession, BlockPosition) -> Unit): Pair<PlaySession, JukeboxBlockEntity> {
+        val session = packetSession()
+        val world = session.world
+        val at = BlockPosition(3, 64, 3)
+        val other = Contender { contender(session, at) }
+        // The tick pauses when it copies the has_record state, after the playlist swap.
+        val playing = state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true)
+        var armed = false
+        val properties = object : Map<BlockProperty<*>, Any> by playing.properties {
+            override val entries get() = playing.properties.entries.also {
+                if (armed) {
+                    armed = false
+                    other.start()
+                }
+            }
+        }
+        world[at] = BlockState(playing.block, properties, playing.flags)
+        val jukebox = world.getBlockEntityOrNull(at) as JukeboxBlockEntity
+        jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
+        world[at + 1] = state("barrel")
+        (world.getBlockEntityOrNull(at + 1) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+        armed = true
+        world.chunks.tick(2, ChunkPosition.EMPTY)
+        other.finish()
+        assertFalse(armed)
+        return session to jukebox
+    }
+
+    private fun playlistWriteBeforeReplacement(unload: Boolean) {
+        val (session, jukebox) = delayedPlaylistWrite { session, at ->
+            if (unload) session.unload(at.chunkPosition)
+            session.column(at, state("chest"))
+        }
+        val at = jukebox.position
+        assertEquals(jukebox.playlistPosition, 0)
+        assertEquals(session.world[at], state("chest"))
+        assertTrue(session.world.getBlockEntityOrNull(at) is ChestBlockEntity)
+    }
+
+    @Test(timeOut = 10000)
+    fun `a playlist write cannot overwrite a replacement section`() = playlistWriteBeforeReplacement(false)
+
+    @Test(timeOut = 10000)
+    fun `a playlist write cannot overwrite a reloaded column`() = playlistWriteBeforeReplacement(true)
+
+    @Test(timeOut = 10000)
+    fun `a playlist write cannot interleave a block data load`() {
+        val (_, jukebox) = delayedPlaylistWrite { session, at ->
+            session.data(at, "jukebox", mapOf("RecordItem" to disc("minecraft:far", 5.0f), "ticks_since_song_started" to 50L))
+        }
+        val component = jukebox.item?.components?.get(minecraft("jukebox_playable")) as? Map<*, *>
+        assertEquals(component?.get("id"), "minecraft:far")
+        assertEquals(jukebox.song?.id, minecraft("far"))
+        assertEquals(jukebox.elapsed, 50L)
+    }
+
+    @Test(timeOut = 10000)
+    fun `a server block change cannot overwrite a prediction made after its intercept`() {
+        val session = packetSession()
+        val world = session.world
+        val at = BlockPosition(3, 64, 3)
+        world[at] = state("dirt")
+        val prediction = Contender { world.predictions.predict { world[at] = state("stone") } }
+        // The first read of the position is the write's own previous state, after the intercept.
+        session.afterRead(at) { prediction.start() }
+        world.applyServerBlockChange(at, null)
+        prediction.finish()
+        assertEquals(world[at], state("stone"))
+        assertNull(world.predictions[at]!!.state)
+    }
+
+    @Test(timeOut = 10000)
+    fun `settlement cannot see the empty middle of an identical section resend`() {
+        val session = packetSession()
+        val fence = BlockPosition(15, 64, 3)
+        val support = fence.plusX()
+        session.extend(fence.plusX(-2), oakFence)
+        session.packet(fence.plusX(-1), null)
+        session.column(support, state("stone"))
+        val west = session.world.chunks[fence.chunkPosition]!!
+        repeat(7) { west.tick() }
+        val settlement = Contender { west.tick() }
+        val east = session.world.chunks[support.chunkPosition]!!
+        val blocks = east[support.sectionHeight]!!.blocks
+        // The resend clears the section, then installs the packet palette.
+        blocks.lock = object : Lock by east.lock {
+            override fun unlock() {
+                east.lock.unlock()
+                if (blocks.isEmpty) settlement.start()
+            }
+        }
+        session.column(support, state("stone"))
+        settlement.finish()
+        assertEquals(session.world[support], state("stone"))
+        assertEquals(session.world[fence], oakFence.with("east", true))
+    }
+
+    @Test(timeOut = 10000)
+    fun `a chunk dropped by a shrinking radius keeps ticking its block entities`() {
+        val session = packetSession()
+        val chunks = session.world.chunks
+        chunks.setRadius(10)
+        val at = BlockPosition(12 * 16 + 3, 64, 3)
+        session.columnNeighbours(at)
+        session.column(at, state("chest"))
+        val chest = session.world.getBlockEntityOrNull(at) as ChestBlockEntity
+        chest.setBlockActionData(1, 1)
+        chunks.setRadius(5)
+        assertNull(chunks[at.chunkPosition])
+        assertNotNull(chunks.stored(at.chunkPosition))
+        chunks.tick(12, ChunkPosition.EMPTY)
+        assertEquals(chest.openness, 0.1f)
+    }
+
+    @Test(timeOut = 10000)
+    fun `an expanding radius ticks a loaded chunk and a reload replaces its block entity`() {
+        val session = packetSession()
+        val world = session.world
+        val chunks = world.chunks
+        chunks.setRadius(2)
+        val at = BlockPosition(7 * 16 + 3, 64, 3)
+        session.column(at, state("chest"))
+        assertNull(chunks.stored(at.chunkPosition))
+        chunks.setRadius(10)
+        session.columnNeighbours(at)
+        session.column(at, state("chest"))
+        val first = world.getBlockEntityOrNull(at) as ChestBlockEntity
+        first.setBlockActionData(1, 1)
+        chunks.tick(12, ChunkPosition.EMPTY)
+        assertEquals(first.openness, 0.1f)
+        session.unload(at.chunkPosition)
+        chunks.tick(12, ChunkPosition.EMPTY)
+        assertEquals(first.openness, 0.1f)
+        session.column(at, state("chest"))
+        val reloaded = world.getBlockEntityOrNull(at) as ChestBlockEntity
+        assertNotSame(reloaded, first)
+        reloaded.setBlockActionData(1, 1)
+        chunks.tick(12, ChunkPosition.EMPTY)
+        assertEquals(reloaded.openness, 0.1f)
+        assertEquals(first.openness, 0.1f)
+    }
+
+    private val oakFence get() = CreativeTestUtil.vanilla.block[minecraft("oak_fence")]!!.states.default
+
+    private fun PlaySession.extend(base: BlockPosition, moved: BlockState?, sticky: Boolean = false) {
+        world.neighborShapeUpdater = ShapeUpdates.UPDATER
+        block(base, state(if (sticky) "sticky_piston" else "piston").withProperties(BlockProperties.FACING to Directions.EAST))
+        world[base.plusX()] = moved
+        assertNotNull(BlockEvents.handle(this, base, 0, 5))
+    }
+
+    /** Runs [action] on another thread; [start] returns once it finished or waits on a monitor this thread owns. */
+    private class Contender(action: () -> Unit) {
+        private val task = FutureTask(action)
+        private val thread = Thread(task, "contender").apply { isDaemon = true }
+
+        fun start() {
+            thread.start()
+            val owner = Thread.currentThread().threadId()
+            val threads = ManagementFactory.getThreadMXBean()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (!task.isDone && threads.getThreadInfo(thread.threadId())?.lockOwnerId != owner) {
+                check(System.nanoTime() < deadline) { "Contender neither finished nor waited for this thread" }
+                Thread.onSpinWait()
+            }
+        }
+
+        fun finish() {
+            assertNotEquals(thread.state, Thread.State.NEW, "Barrier not reached")
+            task.get(10, TimeUnit.SECONDS)
+        }
+    }
+
+    /** Runs [action] on the [read]th read of [position]'s state. */
+    private fun PlaySession.afterRead(position: BlockPosition, read: Int = 1, action: () -> Unit) {
+        val blocks = world.chunks[position.chunkPosition]!![position.sectionHeight]!!.blocks
+        val original = ArraySectionStorage(Array(ChunkSize.BLOCKS_PER_SECTION) { blocks[InSectionPosition(it)] })
+        var remaining = 0
+        blocks.setData(object : SectionStorage<BlockState> by original {
+            override fun get(index: Int) = original[index].also {
+                if (index == position.inSectionPosition.index && --remaining == 0) action()
+            }
+        })
+        remaining = read // armed after setData, which reads every entry
+    }
+
+    private fun PlaySession.packet(position: BlockPosition, state: BlockState?) {
+        val body = PlayOutByteBuffer(this).apply {
+            writeBlockPosition(position)
+            writeVarInt(if (state == null) 0 else registries.blockState.getId(state))
+        }
+        BlockS2CP(ChunkFormatTestUtil.buffer(this, body.toArray())).handle(this)
+    }
+
+    private fun PlaySession.data(position: BlockPosition, path: String, nbt: Map<String, Any>) {
+        val body = PlayOutByteBuffer(this).apply {
+            writeBlockPosition(position)
+            writeVarInt(ChunkFormatTestUtil.blockEntityTypeId(this@data, path))
+            writeNBT(nbt)
+        }
+        BlockDataS2CP(ChunkFormatTestUtil.buffer(this, body.toArray())).handle(this)
+    }
+
+    private fun PlaySession.unload(position: ChunkPosition) {
+        UnloadChunkS2CP(ChunkFormatTestUtil.buffer(this, ChunkFormatTestUtil.long(position.raw))).handle(this)
+    }
+
+    /** A single uniform section, with one chest entry when [state] is a chest. */
+    private fun PlaySession.column(position: BlockPosition, state: BlockState) = with(ChunkFormatTestUtil) {
+        val section = bytes("10 00 00 00 00") + varInt(registries.blockState.getId(state)) + bytes("00 00")
+        val entities = if (state.block.identifier == minecraft("chest")) {
+            byteArrayOf(1, ((position.x shl 4) or (position.z and 15)).toByte(), 0, position.y.toByte()) + varInt(blockEntityTypeId(this@column, "chest")) + byteArrayOf(0)
+        } else byteArrayOf(0)
+        val chunk = position.chunkPosition
+        val body = concat(int(chunk.x), int(chunk.z), byteArrayOf(0), varInt(section.size), section, entities, ByteArray(6))
+        ChunkS2CP(buffer(this@column, body)).handle(this@column)
+    }
+
+    private fun PlaySession.columnNeighbours(at: BlockPosition) {
+        val chunk = at.chunkPosition
+        for (dx in -1..1) for (dz in -1..1) {
+            if (dx != 0 || dz != 0) column(BlockPosition((chunk.x + dx) * 16 + 3, at.y, (chunk.z + dz) * 16 + 3), state("stone"))
+        }
+    }
+
+    private fun packetSession() = session(2, DimensionProperties(minY = 64, height = 16)).apply {
+        registries.biome.add(0, Biome(minecraft("plains"), 0.0f, 0.0f))
     }
 
     private fun pushed(moved: BlockState, facing: Directions, at: Vec3d, extending: Boolean = true, source: Boolean = false, ground: Boolean = false, ticks: Int = 1): LocalPlayerEntity {

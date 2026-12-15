@@ -58,7 +58,7 @@ object BlockEvents {
     /** A sound the handler requests; on the client the request is silent, the server sends the audible copy. */
     data class SoundRequest(val sound: ResourceLocation, val position: Vec3d, val category: SoundCategories, val volume: Float, val pitch: Float)
 
-    fun handle(session: PlaySession, position: BlockPosition, action: Int, parameter: Int): SoundRequest? {
+    fun handle(session: PlaySession, position: BlockPosition, action: Int, parameter: Int): SoundRequest? = synchronized(session.world.chunks) {
         val state = session.world[position] ?: return null
         return when (state.path) {
             "note_block" -> note(session, position, state)

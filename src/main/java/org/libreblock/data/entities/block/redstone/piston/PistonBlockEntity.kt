@@ -87,17 +87,15 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
     fun finishNow() {
         progress = 1.0f
         previousProgress = 1.0f
-        remove()
+        if (!isPlaced()) return
         val world = session.world
-        if (world[position]?.block?.identifier?.path != "moving_piston") return
         world.setBlock(position, if (source) null else movedState?.let { ShapeUpdates.settle(world, position, it) }, playerCaused = false, updateNeighbors = true)
     }
 
     private fun finish() {
-        remove()
+        if (!isPlaced()) return
         val world = session.world
         val moved = movedState
-        if (world[position]?.block?.identifier?.path != "moving_piston") return
         val settled = moved?.let { ShapeUpdates.settle(world, position, it) }
         if (settled == null) {
             world.setBlock(position, moved, playerCaused = false, updateNeighbors = false)
@@ -106,11 +104,8 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         world.setBlock(position, if (BlockStateFlags.WATERLOGGED in settled.flags) settled.withProperties(BlockProperties.WATERLOGGED to false) else settled, playerCaused = false, updateNeighbors = true)
     }
 
-    private fun remove() {
-        val chunk = session.world.chunks[position.chunkPosition] ?: return
-        val section = chunk[position.sectionHeight] ?: return
-        section.entities[position.inSectionPosition] = null
-    }
+    /** A packet or a later event may have replaced this moving block; replacing it clears the slot. */
+    private fun isPlaced() = session.world.let { it[position]?.block?.identifier?.path == "moving_piston" && it.getBlockEntityOrNull(position) === this }
 
     /** Push of block/entities, Piston: every box of the pushing shape at the old offset sweeps its movement area. */
     private fun push(delta: Float) {

@@ -30,9 +30,12 @@ class BlockDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         if (nbt == null) return
 
-        val entity = session.world.getBlockEntity(position) ?: return
-        if (entity.typeOrNull()?.identifier != type.identifier) return
-        entity.load(nbt)
+        val entity = synchronized(session.world.chunks) {
+            val entity = session.world.getBlockEntity(position) ?: return
+            if (entity.typeOrNull()?.identifier != type.identifier) return
+            entity.load(nbt)
+            entity
+        }
         if (entity is CommandBlockEntity) CommandBlockEditor.refresh(session, entity)
     }
 

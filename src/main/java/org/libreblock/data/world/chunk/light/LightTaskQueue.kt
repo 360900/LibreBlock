@@ -25,7 +25,7 @@ class LightTaskQueue(private val world: World) {
     private val running = Any()
     @Volatile private var frames = false
 
-    fun reset() {
+    fun reset() = synchronized(running) {
         synchronized(tasks) { tasks.clear() }
         world.light.reset()
     }

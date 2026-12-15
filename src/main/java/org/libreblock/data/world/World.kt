@@ -15,7 +15,6 @@ package org.libreblock.data.world
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
-import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.floor
@@ -134,19 +133,21 @@ class World(
     }
 
     fun clear() {
-        lock.lock()
-        chunks.clear()
-        biomes.clearTints()
-        predictions.reset()
-        time = WorldTime()
-        weather = WorldWeather.SUNNY
-        ticks.reset()
-        environment.reset()
-        border.reset()
-        records.clear()
-        nowPlaying = null
-        breaking.clear()
-        lock.unlock()
+        synchronized(chunks) {
+            lock.lock()
+            chunks.clear()
+            biomes.clearTints()
+            predictions.reset()
+            time = WorldTime()
+            weather = WorldWeather.SUNNY
+            ticks.reset()
+            environment.reset()
+            border.reset()
+            records.clear()
+            nowPlaying = null
+            breaking.clear()
+            lock.unlock()
+        }
         lightTasks.reset()
     }
 
@@ -185,7 +186,7 @@ class World(
         playerCaused: Boolean = predictions.isPredicting,
         updateNeighbors: Boolean = predictions.isPredicting,
         neighborDepth: Int = MAX_NEIGHBOR_UPDATE_DEPTH,
-    ): Boolean {
+    ): Boolean = synchronized(chunks) {
         if (!isValidPosition(position)) return false
         val chunk = chunks[position.chunkPosition] ?: return false
         val normalized = if (state?.block is AirBlock) null else state
@@ -203,7 +204,7 @@ class World(
         return true
     }
 
-    fun applyServerBlockChange(position: BlockPosition, state: BlockState?): Boolean {
+    fun applyServerBlockChange(position: BlockPosition, state: BlockState?): Boolean = synchronized(chunks) {
         val normalized = if (state?.block is AirBlock) null else state
         if (predictions.intercept(position, normalized)) return false
         return setBlock(position, normalized, playerCaused = false, updateNeighbors = false)
@@ -265,7 +266,7 @@ class World(
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition
         explosions.tick(session.profiles.particle.status == ParticleStatuses.ALL, random, { this[it]?.block.let { block -> block == null || block is AirBlock } }) { data, position, velocity -> particle?.insert(session, data.type, position, MVec3d(velocity.x, velocity.y, velocity.z), data) }
-        lock.acquired { chunks.tick(simulationDistance, cameraPosition) }
+        chunks.tick(simulationDistance, cameraPosition)
         if (runsNormally) {
             try {
                 border.tick()

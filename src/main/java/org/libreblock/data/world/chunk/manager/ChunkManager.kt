@@ -33,6 +33,7 @@ import java.lang.Math.floorMod
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
+/** Its monitor serializes block, block entity and column mutations; take it before world, chunk and light locks. */
 class ChunkManager(
     val world: World,
     chunkCapacity: Int = 0,
@@ -109,6 +110,7 @@ class ChunkManager(
         revision++
     }
 
+    @Synchronized
     fun unload(position: ChunkPosition) {
         if (get(position) == null) return
         remove(position)
@@ -149,6 +151,7 @@ class ChunkManager(
 
     operator fun minusAssign(position: ChunkPosition) = unload(position)
 
+    @Synchronized
     fun clear() {
         world.lock.locked {
             chunks.unsafe.clear()
@@ -177,6 +180,7 @@ class ChunkManager(
         return chunk
     }
 
+    @Synchronized
     fun update(position: ChunkPosition, data: ChunkData, replace: Boolean): Chunk {
         var created = false
         var occupant: Chunk? = null

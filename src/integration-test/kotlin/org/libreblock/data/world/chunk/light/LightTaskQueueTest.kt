@@ -22,8 +22,14 @@ import org.libreblock.modding.event.listener.CallbackEventListener.Companion.lis
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.management.ManagementFactory
 import java.util.BitSet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 @Test(groups = ["chunk-format"])
 class LightTaskQueueTest {
@@ -109,5 +115,34 @@ class LightTaskQueueTest {
         queue.tick()
 
         assertEquals(queue.queued(), 5)
+    }
+
+    fun `world clear waits for a running light task`() {
+        val session = ChunkFormatTestUtil.session(tall)
+        val world = session.world
+        val position = ChunkPosition(7, 3)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        // An update task marks sections between its handoff and setting the column lit.
+        session.events.listen<SectionMarkEvent> {
+            entered.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+        }
+        world.lightTasks.update(position, LightData(BitSet(), BitSet(), BitSet().apply { set(0) }, BitSet(), emptyList(), emptyList()))
+        val frame = FutureTask { world.lightTasks.frame() }
+        val render = Thread(frame, "light frame").apply { isDaemon = true; start() }
+        assertTrue(entered.await(10, TimeUnit.SECONDS))
+        val clear = FutureTask { world.clear() }
+        val clearing = Thread(clear, "world clear").apply { isDaemon = true; start() }
+        val threads = ManagementFactory.getThreadMXBean()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!clear.isDone && threads.getThreadInfo(clearing.threadId())?.lockOwnerId != render.threadId()) {
+            check(System.nanoTime() < deadline) { "World.clear neither finished nor waited for the light frame" }
+            Thread.onSpinWait()
+        }
+        release.countDown()
+        frame.get(10, TimeUnit.SECONDS)
+        clear.get(10, TimeUnit.SECONDS)
+        assertFalse(world.light.isLit(position.x, position.z))
     }
 }
