@@ -116,6 +116,7 @@ Answers to questions asked during the session:
 - Fallback after Anthropic runs out (2026-12-13): "use commandoce gpt 6.2 sol max".
 - Agents (2026-12-14): "switch agents to GPT-6.3 astra max from openai provider. my credits ran out in commandcode"
 - Models, 2026-12-15: "Forget about chatgpt and openai usage limits and switch all agents to eepseek v4.1 flash 1214 from opencode."
+- DeepSeek takeover, 2026-12-15, after a review of its commits that day: "Fix/rewrite its code and take over. Stop its all agents and the orchestrator itself."
 - Orchestrator prompts: "DON'T INJECT PROMPTS AS THE USER"
 - Cloud agent (2026-12-11): "I have access to another claude agent on the claude with $500 weekly credits for a while. Give me instructions to hand over to it so it can accelerate our work. It has a separate cloud machine that it works in." Asked how the specs reach it: "Private GitHub repo". Asked whether to push port/26.4 after each tested merge: "Yes, push after merges".
 - Pushing on thinx (2026-12-11, asked whether to push port/26.4 after each tested merge): "You can do that, yes. [...] You can push and merge on your own."
