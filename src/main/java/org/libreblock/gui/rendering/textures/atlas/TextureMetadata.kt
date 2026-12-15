@@ -70,7 +70,7 @@ sealed interface GuiScaling {
         init {
             require(width > 0 && height > 0) { "Nine-slice size must be positive" }
             require(left >= 0 && top >= 0 && right >= 0 && bottom >= 0) { "Nine-slice border must be non-negative" }
-            require(left + right < width && top + bottom < height) { "Nine-slice borders exceed size" }
+            require(left.toLong() + right.toLong() < width.toLong() && top.toLong() + bottom.toLong() < height.toLong()) { "Nine-slice borders exceed size" }
         }
     }
 }
@@ -207,16 +207,22 @@ object TextureMetadataParser {
                 val borderNode = scalingObj.get("border") ?: throw IllegalArgumentException("Missing nine_slice border")
                 val (l, t, r, b) = when {
                     borderNode.isIntegralNumber -> {
+                        if (!borderNode.canConvertToInt()) throw IllegalArgumentException("Single border must be a positive int: $borderNode")
                         val v = borderNode.intValue()
                         if (v <= 0) throw IllegalArgumentException("Single border must be positive: $v")
                         intArrayOf(v, v, v, v)
                     }
-                    borderNode is ObjectNode -> intArrayOf(
-                        reqNonNegInt(borderNode, "left"),
-                        reqNonNegInt(borderNode, "top"),
-                        reqNonNegInt(borderNode, "right"),
-                        reqNonNegInt(borderNode, "bottom"),
-                    )
+                    borderNode is ObjectNode -> {
+                        if (borderNode.size() != 4 || borderNode.fieldNames().asSequence().toSet() != setOf("left", "top", "right", "bottom")) {
+                            throw IllegalArgumentException("Invalid nine_slice border sides: $borderNode")
+                        }
+                        intArrayOf(
+                            reqNonNegInt(borderNode, "left"),
+                            reqNonNegInt(borderNode, "top"),
+                            reqNonNegInt(borderNode, "right"),
+                            reqNonNegInt(borderNode, "bottom"),
+                        )
+                    }
                     else -> throw IllegalArgumentException("Invalid nine_slice border: $borderNode")
                 }
                 val stretchInner = optBool(scalingObj, "stretch_inner") ?: false
@@ -250,7 +256,7 @@ object TextureMetadataParser {
 
     private fun optPositiveInt(obj: ObjectNode, key: String): Int? {
         val n: JsonNode = obj.get(key) ?: return null
-        if (!n.isIntegralNumber || n.intValue() <= 0) throw IllegalArgumentException("Key '$key' must be positive int: $n")
+        if (!n.isIntegralNumber || !n.canConvertToInt() || n.intValue() <= 0) throw IllegalArgumentException("Key '$key' must be positive int: $n")
         return n.intValue()
     }
 
@@ -259,7 +265,7 @@ object TextureMetadataParser {
 
     private fun reqNonNegInt(obj: ObjectNode, key: String): Int {
         val n: JsonNode = obj.get(key) ?: throw IllegalArgumentException("Missing key '$key'")
-        if (!n.isIntegralNumber || n.intValue() < 0) throw IllegalArgumentException("Key '$key' must be non-negative int")
+        if (!n.isIntegralNumber || !n.canConvertToInt() || n.intValue() < 0) throw IllegalArgumentException("Key '$key' must be non-negative int")
         return n.intValue()
     }
 }

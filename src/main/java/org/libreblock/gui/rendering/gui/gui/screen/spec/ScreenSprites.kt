@@ -14,7 +14,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -22,6 +21,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
+import org.libreblock.gui.rendering.gui.widgets.GuiScalingMetadata
 
 /** Sprites and whole textures of the non-container screens (spec ui/screens, Data and identifiers). */
 object ScreenSprites {
@@ -104,20 +104,13 @@ object ScreenSprites {
         gui.atlas.load(ATLAS, data)
     }
 
-    private fun nineSlice(json: Map<String, Any>): NineSlice? {
-        val scaling: Map<String, Any> = json["gui"]?.unsafeCast<Map<String, Any>>()?.get("scaling")?.unsafeCast() ?: return null
-        if (scaling["type"] != "nine_slice") return null
-        val border = scaling["border"]
-        fun side(name: String) = if (border is Map<*, *>) (border[name] as Number).toInt() else (border as Number).toInt()
-        val width = (scaling["width"] as Number).toInt()
-        val height = (scaling["height"] as Number).toInt()
-        val left = side("left")
-        val top = side("top")
-        val right = side("right")
-        val bottom = side("bottom")
-        if (width <= 0 || height <= 0 || left < 0 || top < 0 || right < 0 || bottom < 0 || left + right >= width || top + bottom >= height) return null
-        return NineSlice(width, height, left, top, right, bottom, scaling["stretch_inner"] == true)
+    /** Reads a sprite's nine-slice scaling, rejecting non-integral, non-positive or malformed fields (spec rendering/textures rule 246, ui/widgets statement 25). */
+    internal fun parseNineSlice(json: Map<*, *>): NineSlice? {
+        val parsed = GuiScalingMetadata.nineSlice(json) ?: return null
+        return NineSlice(parsed.width, parsed.height, parsed.left, parsed.top, parsed.right, parsed.bottom, parsed.stretchInner)
     }
+
+    private fun nineSlice(json: Map<String, Any>) = parseNineSlice(json)
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
 

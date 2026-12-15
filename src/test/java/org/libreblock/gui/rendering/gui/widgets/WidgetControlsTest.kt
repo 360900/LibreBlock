@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.widgets
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.gui.screen.GuiNineSliceTestCases
 import org.junit.jupiter.api.Test
 import kotlin.test.*
 
@@ -47,6 +48,20 @@ class WidgetControlsTest {
         assertEquals(GuiSpriteScaling.NineSlice(10, 10, 1, 2, 3, 4, true), GuiSpriteScaling.deserialize(mapOf("gui" to mapOf("scaling" to mapOf("type" to "nine_slice", "width" to 10, "height" to 10, "border" to mapOf("left" to 1, "top" to 2, "right" to 3, "bottom" to 4), "stretch_inner" to true)))),
         )
         assertFailsWith<IllegalArgumentException> { GuiSpriteScaling.NineSlice(6, 6, 3, 1, 3, 1) }
+    }
+
+    @Test
+    fun `invalid nine slice metadata falls back to stretch rule 246`() {
+        for (case in GuiNineSliceTestCases.invalid) {
+            assertEquals(GuiSpriteScaling.Stretch, GuiSpriteScaling.deserialize(GuiNineSliceTestCases.meta(case.scaling)), case.name)
+        }
+        for (case in GuiNineSliceTestCases.valid) {
+            assertEquals(
+                GuiSpriteScaling.NineSlice(case.width, case.height, case.left, case.top, case.right, case.bottom, case.stretchInner),
+                GuiSpriteScaling.deserialize(GuiNineSliceTestCases.meta(case.scaling)),
+                case.name,
+            )
+        }
     }
 
     @Test

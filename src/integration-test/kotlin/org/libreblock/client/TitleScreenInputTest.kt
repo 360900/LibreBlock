@@ -284,6 +284,83 @@ class TitleScreenInputTest {
         assertNineSlice()
     }
 
+    fun `invalid nine slice sidecar metadata stretches in screen and container paths rule 246`() = withButtonPack(validButton = true) { client, gui, replacement, button ->
+        val context = client.context
+        client.applyEnvironment(replacement)
+        awaitFrames(context, 2)
+        val meta = button.resolveSibling("${button.fileName}.mcmeta")
+        val consumer = DummyComponentConsumer()
+        val canvas = ScreenCanvas(gui, Vec2f.EMPTY, consumer, null)
+
+        fun drawScreen(): List<RenderedQuad> {
+            consumer.quads.clear()
+            canvas.sprite("widget/button", 10, 10, 150, 20)
+            return consumer.quads.toList()
+        }
+
+        fun drawContainer(): List<RenderedQuad> {
+            consumer.quads.clear()
+            ContainerSprites.Canvas(canvas.hud).sprite("widget/button", 10, 10, 150, 20)
+            return consumer.quads.toList()
+        }
+
+        fun assertStretched(name: String) {
+            val stretched = RenderedQuad(Vec2f(10, 10), Vec2f(160, 30))
+            assertEquals(drawScreen(), listOf(stretched), name)
+            assertEquals(drawContainer(), listOf(stretched), name)
+        }
+
+        fun assertNineSlice(name: String) {
+            assertEquals(drawScreen().size, 3, name)
+            assertEquals(drawContainer().size, 9, name)
+        }
+
+        // Spec rendering/textures rule 246 and ui/widgets statement 25.
+        val invalid = listOf(
+            "scalar 0" to """{"type":"nine_slice","width":200,"height":20,"border":0}""",
+            "scalar 0.5" to """{"type":"nine_slice","width":200,"height":20,"border":0.5}""",
+            "scalar -0.5" to """{"type":"nine_slice","width":200,"height":20,"border":-0.5}""",
+            "object fractional" to """{"type":"nine_slice","width":200,"height":20,"border":{"left":0.5,"top":3,"right":3,"bottom":3}}""",
+            "object negative" to """{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":-1,"bottom":3}}""",
+            "width 0" to """{"type":"nine_slice","width":0,"height":20,"border":3}""",
+            "width 0.5" to """{"type":"nine_slice","width":0.5,"height":20,"border":3}""",
+            "height -0.5" to """{"type":"nine_slice","width":200,"height":-0.5,"border":3}""",
+            "height string" to """{"type":"nine_slice","width":200,"height":"20","border":3}""",
+            "missing border" to """{"type":"nine_slice","width":200,"height":20}""",
+            "missing side" to """{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":3}}""",
+            "extra side" to """{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":3,"bottom":3,"middle":3}}""",
+            "wrong typed side" to """{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":"3","bottom":3}}""",
+        )
+        for ((name, scaling) in invalid) {
+            Files.writeString(meta, """{"gui":{"scaling":$scaling}}""")
+            fire(context) { gui.reloadAtlas() }
+            awaitFrames(context, 2)
+            val normal = gui.atlas[ButtonElement.ATLAS]!!["normal"]!!
+            assertEquals(normal.scaling, GuiSpriteScaling.Stretch, name)
+            assertNull(ScreenSprites.scaling("widget/button"), name)
+            assertNull(ContainerSprites.slice("widget/button"), name)
+            assertStretched(name)
+        }
+
+        val validScalar = """{"type":"nine_slice","width":200,"height":20,"border":3}"""
+        Files.writeString(meta, """{"gui":{"scaling":$validScalar}}""")
+        fire(context) { gui.reloadAtlas() }
+        awaitFrames(context, 2)
+        assertEquals(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3), "valid scalar")
+        assertEquals(ScreenSprites.scaling("widget/button"), ScreenSprites.NineSlice(200, 20, 3, 3, 3, 3, false), "valid scalar")
+        assertEquals(ContainerSprites.slice("widget/button"), ContainerSprites.Slice(200, 20, 3, 3, 3, 3), "valid scalar")
+        assertNineSlice("valid scalar")
+
+        val validObject = """{"type":"nine_slice","width":200,"height":20,"border":{"left":2,"top":3,"right":4,"bottom":2}}"""
+        Files.writeString(meta, """{"gui":{"scaling":$validObject}}""")
+        fire(context) { gui.reloadAtlas() }
+        awaitFrames(context, 2)
+        assertEquals(gui.atlas[ButtonElement.ATLAS]!!["normal"]!!.scaling, GuiSpriteScaling.NineSlice(200, 20, 2, 3, 4, 2), "valid object")
+        assertEquals(ScreenSprites.scaling("widget/button"), ScreenSprites.NineSlice(200, 20, 2, 3, 4, 2, false), "valid object")
+        assertEquals(ContainerSprites.slice("widget/button"), ContainerSprites.Slice(200, 20, 2, 3, 4, 2), "valid object")
+        assertNineSlice("valid object")
+    }
+
     fun `corrupt button during a connection keeps the connecting screen and cancel works`() = withButtonPack { client, gui, replacement, _ ->
         val session = createSession().apply { state = PlaySessionStates.LOADING }
         client.connect(session, starter = {})

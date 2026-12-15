@@ -24,6 +24,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.widgets.GuiScalingMetadata
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 
 /** The sprites and backgrounds of container screens, with the nine-slice scaling of their sprite metadata. */
@@ -146,19 +147,14 @@ object ContainerSprites {
         val texture = ResourceLocation.of("minecraft:textures/gui/sprites/$path.png")
         return runCatching {
             val meta = assets.getOrNull(ResourceLocation.of("$texture.mcmeta"))?.readJsonObject() ?: return null
-            val scaling = ((meta["gui"] as? Map<*, *>)?.get("scaling") as? Map<*, *>) ?: return null
-            if (scaling["type"] != "nine_slice") return null
-            val width = (scaling["width"] as Number).toInt()
-            val height = (scaling["height"] as Number).toInt()
-            val border = scaling["border"]
-            val (l, t, r, b) = when (border) {
-                is Number -> List(4) { border.toInt() }
-                is Map<*, *> -> listOf("left", "top", "right", "bottom").map { (border[it] as Number).toInt() }
-                else -> return null
-            }
-            if (width <= 0 || height <= 0 || l < 0 || t < 0 || r < 0 || b < 0 || l + r >= width || t + b >= height) return null
-            Slice(width, height, l, t, r, b)
+            parseSlice(meta)
         }.getOrNull()
+    }
+
+    /** Reads nine-slice scaling, rejecting non-integral, non-positive or malformed fields (spec rendering/textures rule 246, ui/widgets statement 25). */
+    internal fun parseSlice(meta: Map<*, *>): Slice? {
+        val parsed = GuiScalingMetadata.nineSlice(meta) ?: return null
+        return Slice(parsed.width, parsed.height, parsed.left, parsed.top, parsed.right, parsed.bottom)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)

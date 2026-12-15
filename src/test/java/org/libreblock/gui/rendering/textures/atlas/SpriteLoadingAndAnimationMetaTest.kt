@@ -78,6 +78,41 @@ class SpriteLoadingAndAnimationMetaTest {
     }
 
     @Test
+    fun `invalid nine slice gui metadata is rejected rule 246`() {
+        val invalid = listOf(
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":0}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":0.5}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":-0.5}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":0.5,"top":3,"right":3,"bottom":3}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":-1,"bottom":3}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":3}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":3,"bottom":3,"extra":3}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":3,"top":3,"right":"3","bottom":3}}}}""",
+            // Overflowing border sums must be rejected without Int wraparound (spec rendering/textures rules 14 and 246, ui/widgets statement 25).
+            """{"gui":{"scaling":{"type":"nine_slice","width":2147483647,"height":2147483647,"border":{"left":1073741824,"top":1,"right":1073741824,"bottom":1}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":2147483647,"height":2147483647,"border":{"left":1,"top":1073741824,"right":1,"bottom":1073741824}}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":2147483647,"height":2147483647,"border":1073741824}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":0,"height":20,"border":3}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":0,"border":3}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200.5,"height":20,"border":3}}}""",
+            """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20.5,"border":3}}}""",
+        )
+        for (json in invalid) {
+            assertThrows(IllegalArgumentException::class.java) { TextureMetadataParser.parseForSprite(json.toByteArray(), true) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { GuiScaling.NineSlice(Int.MAX_VALUE, Int.MAX_VALUE, 1073741824, 1, 1073741824, 1) }
+        assertThrows(IllegalArgumentException::class.java) { GuiScaling.NineSlice(Int.MAX_VALUE, Int.MAX_VALUE, 1, 1073741824, 1, 1073741824) }
+        assertEquals(
+            GuiScaling.NineSlice(200, 20, 3, 3, 3, 3),
+            TextureMetadataParser.parseForSprite("""{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray(), true).gui.scaling,
+        )
+        assertEquals(
+            GuiScaling.NineSlice(200, 20, 0, 1, 2, 3, true),
+            TextureMetadataParser.parseForSprite("""{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":{"left":0,"top":1,"right":2,"bottom":3},"stretch_inner":true}}}""".toByteArray(), true).gui.scaling,
+        )
+    }
+
+    @Test
     fun `non-rgba png color types decode to 8-bit rgba rule 15`() {
         val rgbImg = BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB).apply {
             setRGB(0, 0, 0x123456)
