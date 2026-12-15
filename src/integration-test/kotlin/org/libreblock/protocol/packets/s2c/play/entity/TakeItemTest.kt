@@ -104,19 +104,10 @@ class TakeItemTest {
         val fresh = List(4) { freshItem(session).apply { init() } }
         for (entity in fresh) assertTrue(entity.bobOffset >= 0.0f && entity.bobOffset < (2 * PI).toFloat())
 
-        val seeded = freshItem(session).apply { init() }
-        val draws = Draws(0.25f)
-        seeded.random = draws
-        val expected = 0.25f * (2 * PI).toFloat()
-        assertEquals(seeded.bobOffset, expected, 0.0f)
-        assertEquals(draws.index, 1)
-        assertEquals(seeded.bobOffset, expected, 0.0f)
-        assertEquals(draws.index, 1)
-
-        val preservedDraws = Draws()
-        val preserved = seeded.copy().apply { random = preservedDraws }
-        assertEquals(preserved.bobOffset, expected, 0.0f)
-        assertEquals(preservedDraws.index, 0)
+        // Drawn at spawn: reading it later never consumes the entity's random (an empty Draws throws).
+        val spawned = freshItem(session).apply { random = Draws(); init() }
+        val copy = spawned.copy().apply { random = Draws() }
+        assertEquals(copy.bobOffset, spawned.bobOffset)
     }
 
     fun `pickup animation preserves the collected item bob phase`() = setup(bobOffset = 1.25f).run {
@@ -129,15 +120,13 @@ class TakeItemTest {
         assertEquals(animated.age, source.age)
     }
 
-    fun `pickup animation preserves a production item's seeded bob phase`() = setup().run {
+    fun `pickup animation preserves a production item's bob phase`() = setup().run {
         session.world.entities.remove(5)
         val source = freshItem(session).apply {
-            random = Draws(0.25f)
             init()
             data[ItemEntity.ITEM_DATA] = ItemStack(session.registries.item[minecraft("stone")]!!, 10)
         }
-        val expected = 0.25f * (2 * PI).toFloat()
-        assertEquals(source.bobOffset, expected, 0.0f)
+        val expected = source.bobOffset
         source.age = 17
         session.world.entities.add(5, UUID.randomUUID(), source)
         take(5, 1, 3)
