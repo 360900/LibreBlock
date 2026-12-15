@@ -22,6 +22,18 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.FormatRange
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackFormat
+import org.libreblock.assets.pack.PackMetadata
+import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackResources
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.libreblock.data.language.LanguageUtil.languages
@@ -29,7 +41,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicInteger
 
 class GameLanguageTest {
 
@@ -151,5 +165,86 @@ class GameLanguageTest {
     @Test
     fun `selector labels`() {
         assertEquals("English (US)", LanguageUtil.ENGLISH.toString())
+    }
+
+    private class LanguageResources(
+        private val files: Map<String, String>,
+        private val readFailure: Throwable? = null,
+    ) : PackResources {
+        override val name = "language"
+        override val namespaces = setOf("minecraft")
+        val reads = AtomicInteger()
+
+        override fun root(file: String): ByteArray? = null
+
+        override fun read(namespace: String, path: String): ByteArray? {
+            reads.incrementAndGet()
+            readFailure?.let { throw it }
+            return files[path]?.toByteArray()
+        }
+
+        override fun list(namespace: String, directory: String) = files.keys.filter { it.startsWith("$directory/") }
+    }
+
+    private fun languageStack(vararg resources: PackResources): PackStackAssetsManager {
+        val base = MemoryPack(emptyMap())
+        val packs = mutableListOf<Pack>(PackSources.vanilla { throw IllegalStateException("the vanilla pack uses the base manager") })
+        resources.forEachIndexed { index, resource ->
+            packs += Pack("file/lang$index", "lang$index", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))) { resource }
+        }
+        return PackStackAssetsManager(base, packs).also { it.load() }
+    }
+
+    private fun languageSession(manager: PackStackAssetsManager) = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply {
+        this += manager
+        packs = manager
+    }
+
+    @Test
+    fun `pack stack language read io error skips only that file`() {
+        val lower = LanguageResources(mapOf("lang/en_us.json" to """{"a":"lower","c":"lower"}"""))
+        val broken = LanguageResources(mapOf("lang/en_us.json" to """{"a":"broken"}"""), readFailure = IOException("disk error"))
+        val upper = LanguageResources(mapOf("lang/en_us.json" to """{"a":"upper","b":"upper"}"""))
+        val manager = languageStack(lower, broken, upper)
+        try {
+            val data = LanguageUtil.loadGame("en_us", languageSession(manager)).data
+            assertEquals("upper", data["a"])
+            assertEquals("upper", data["b"])
+            assertEquals("lower", data["c"])
+            assertEquals(1, broken.reads.get())
+        } finally {
+            manager.unload()
+        }
+    }
+
+    @Test
+    fun `pack stack language reads are sequential and non io errors propagate`() {
+        val earlier = LanguageResources(mapOf("lang/en_us.json" to """{"a":"earlier"}"""), readFailure = IllegalStateException("broken pack"))
+        val later = LanguageResources(mapOf("lang/en_us.json" to """{"a":"later"}"""))
+        val manager = languageStack(earlier, later)
+        try {
+            val thrown = assertThrows(IllegalStateException::class.java) {
+                LanguageUtil.loadGame("en_us", languageSession(manager))
+            }
+            assertEquals("broken pack", thrown.message)
+            assertEquals(0, later.reads.get())
+        } finally {
+            manager.unload()
+        }
+    }
+
+    @Test
+    fun `invalid json aborts before later language copies are read`() {
+        val earlier = LanguageResources(mapOf("lang/en_us.json" to """{"a":"""))
+        val later = LanguageResources(mapOf("lang/en_us.json" to """{"a":"later"}"""))
+        val manager = languageStack(earlier, later)
+        try {
+            assertThrows(Exception::class.java) {
+                LanguageUtil.loadGame("en_us", languageSession(manager))
+            }
+            assertEquals(0, later.reads.get())
+        } finally {
+            manager.unload()
+        }
     }
 }

@@ -52,6 +52,8 @@ class LegacyOverrideAssets(private val override: AssetsManager, private val vani
 
     override fun layers() = if (enabled) override.layers() else emptyList()
 
+    override fun <T> useLayers(action: (List<AssetsManager>) -> T): T = if (enabled) override.useLayers(action) else action(emptyList())
+
     private companion object {
         val LEGACY = minecraft("textures/entity/signs/oak.png")
     }

@@ -125,14 +125,33 @@ open class PriorityAssetsManager(
         return null
     }
 
-    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
+    override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> = useLayers { layers ->
         val result = linkedSetOf<ResourceLocation>()
-        for (layer in layers().asReversed()) {
+        for (layer in layers.asReversed()) {
             result.removeIf { layer.blocksLower(it) }
             result += layer.listAssets(prefix, suffix)
         }
-        return result
+        result
     }
 
     override fun layers(): List<AssetsManager> = managers.flatMap { it.layers() }
+
+    override fun <T> useLayers(action: (List<AssetsManager>) -> T): T {
+        val snapshot = managers.toList()
+        val layers = ArrayList<AssetsManager>()
+        return useLayers(snapshot, 0, layers) { action(layers) }
+    }
+
+    private fun <T> useLayers(managers: List<AssetsManager>, index: Int, layers: MutableList<AssetsManager>, action: () -> T): T {
+        if (index == managers.size) return action()
+        return managers[index].useLayers { child ->
+            val start = layers.size
+            layers += child
+            try {
+                useLayers(managers, index + 1, layers, action)
+            } finally {
+                while (layers.size > start) layers.removeAt(layers.lastIndex)
+            }
+        }
+    }
 }

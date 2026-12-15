@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import org.libreblock.assets.AssetsManager
-import org.libreblock.assets.pack.PackStack
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.entities.entities.npc.villager.data.VillagerData
@@ -48,20 +47,23 @@ object VillagerOverlays {
     // Values must not retain the weak lookup key or the manager that owns it.
     private val hatsByLookup = Collections.synchronizedMap(WeakHashMap<Any, ConcurrentHashMap<String, Hat>>())
 
-    private fun AssetsManager.packStack(): PackStack? = when (this) {
-        is PackStackAssetsManager -> stack
-        is SessionAssetsManager -> (packs ?: packs().singleOrNull() as? PackStackAssetsManager)?.stack
+    private fun AssetsManager.packManager(): PackStackAssetsManager? = when (this) {
+        is PackStackAssetsManager -> this
+        is SessionAssetsManager -> packs ?: packs().singleOrNull() as? PackStackAssetsManager
         else -> null
     }
 
-    /** The metadata hat of a texture below textures/entity in [assets]; none when the texture has no readable villager section. */
-    fun hat(assets: AssetsManager, texture: String): Hat = readHat(assets, assets.packStack(), texture)
+    private fun AssetsManager.packRevision(): Any? = packManager()?.revision
 
-    private fun readHat(assets: AssetsManager, stack: PackStack?, texture: String): Hat {
+    /** The metadata hat of a texture below textures/entity in [assets]; none when the texture has no readable villager section. */
+    fun hat(assets: AssetsManager, texture: String): Hat = readHat(assets, texture)
+
+    private fun readHat(assets: AssetsManager, texture: String): Hat {
         val png = ResourceLocation(Namespaces.MINECRAFT, "textures/entity/$texture.png")
         val hat = try {
             // data/resource-packs 31–32: a stack miss is final, even if a lower pack has a sidecar.
-            val bytes = if (stack != null) stack.find(png)?.metadata() else assets.getMetadataOrNull(png)?.use { it.readAllBytes() }
+            val manager = assets.packManager()
+            val bytes = if (manager != null) manager.metadata(png) else assets.getMetadataOrNull(png)?.use { it.readAllBytes() }
             TextureMetadataParser.parseVillagerSection(bytes).hat
         } catch (_: Exception) {
             return Hat.NONE
@@ -76,9 +78,9 @@ object VillagerOverlays {
     /** The cached hat source of [assets] (behavior 50: hats come from the adult type and profession texture metadata). */
     fun hats(assets: AssetsManager): (String) -> Hat = { texture ->
         // Reload replaces the stack even for the same selection (data/resource-packs 35, 37).
-        val stack = assets.packStack()
-        val cache = hatsByLookup.computeIfAbsent(stack ?: assets) { ConcurrentHashMap() }
-        cache.computeIfAbsent(texture) { readHat(assets, stack, it) }
+        val revision = assets.packRevision()
+        val cache = hatsByLookup.computeIfAbsent(revision ?: assets) { ConcurrentHashMap() }
+        cache.computeIfAbsent(texture) { readHat(assets, it) }
     }
 
     private fun ResourceLocation?.known(names: List<String>) = this?.takeIf { it.namespace == Namespaces.MINECRAFT && it.path in names }?.path

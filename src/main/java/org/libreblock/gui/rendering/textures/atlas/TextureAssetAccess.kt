@@ -78,15 +78,14 @@ object TextureAssetAccess {
     }
 
     /** Copies of [path] ordered bottom-to-top, respecting pack filters (rule 3). */
-    fun getStackedBytes(assets: AssetsManager, path: ResourceLocation): List<ByteArray> {
-        val layers = assets.layers()
+    fun getStackedBytes(assets: AssetsManager, path: ResourceLocation): List<ByteArray> = assets.useLayers { layers ->
         val topDown = mutableListOf<ByteArray>()
         for (layer in layers) {
             layer.getOrNull(path)?.use { topDown += it.readBytes() }
             if (layer.blocksLower(path)) break
         }
         topDown.reverse()
-        return topDown
+        topDown
     }
 
     data class ResourceWithMeta(
@@ -95,8 +94,7 @@ object TextureAssetAccess {
     )
 
     /** Topmost copy of [path] with `.mcmeta` from its pack or higher only (rule 13). */
-    fun getTopWithMeta(assets: AssetsManager, path: ResourceLocation): ResourceWithMeta? {
-        val layers = assets.layers()
+    fun getTopWithMeta(assets: AssetsManager, path: ResourceLocation): ResourceWithMeta? = assets.useLayers { layers ->
         var foundIndex = -1
         var fileBytes: ByteArray? = null
         for ((index, layer) in layers.withIndex()) {
@@ -106,9 +104,9 @@ object TextureAssetAccess {
                 foundIndex = index
                 break
             }
-            if (layer.blocksLower(path)) return null
+            if (layer.blocksLower(path)) return@useLayers null
         }
-        val data = fileBytes ?: return null
+        val data = fileBytes ?: return@useLayers null
         val metaPath = ResourceLocation(path.namespace, "${path.path}.mcmeta")
         var metaBytes: ByteArray? = null
         for (index in 0..foundIndex) {
@@ -120,33 +118,33 @@ object TextureAssetAccess {
             }
             if (layer.blocksLower(metaPath)) break
         }
-        return ResourceWithMeta(data, metaBytes)
+        ResourceWithMeta(data, metaBytes)
     }
 
-    fun getTopBytes(assets: AssetsManager, path: ResourceLocation): ByteArray? {
-        for (layer in assets.layers()) {
+    fun getTopBytes(assets: AssetsManager, path: ResourceLocation): ByteArray? = assets.useLayers { layers ->
+        for (layer in layers) {
             val stream = layer.getOrNull(path)
-            if (stream != null) return stream.use { it.readBytes() }
-            if (layer.blocksLower(path)) return null
+            if (stream != null) return@useLayers stream.use { it.readBytes() }
+            if (layer.blocksLower(path)) return@useLayers null
         }
-        return null
+        null
     }
 
-    fun existsTop(assets: AssetsManager, path: ResourceLocation): Boolean {
-        for (layer in assets.layers()) {
-            if (path in layer) return true
-            if (layer.blocksLower(path)) return false
+    fun existsTop(assets: AssetsManager, path: ResourceLocation): Boolean = assets.useLayers { layers ->
+        for (layer in layers) {
+            if (path in layer) return@useLayers true
+            if (layer.blocksLower(path)) return@useLayers false
         }
-        return false
+        false
     }
 
     /** Lists topmost matching assets across packs, respecting filters, sorted by identifier ascending (rule 7). */
-    fun listTop(assets: AssetsManager, prefix: String, suffix: String): List<ResourceLocation> {
+    fun listTop(assets: AssetsManager, prefix: String, suffix: String): List<ResourceLocation> = assets.useLayers { layers ->
         val found = linkedSetOf<ResourceLocation>()
-        for (layer in assets.layers().asReversed()) {
+        for (layer in layers.asReversed()) {
             found.removeIf { layer.blocksLower(it) }
             found += layer.listAssets(prefix, suffix)
         }
-        return found.sortedWith(ID_COMPARATOR)
+        found.sortedWith(ID_COMPARATOR)
     }
 }

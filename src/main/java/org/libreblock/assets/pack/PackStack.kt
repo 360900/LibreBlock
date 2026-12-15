@@ -71,6 +71,19 @@ class PackStack(val packs: List<StackedPack>) {
         return null
     }
 
+    /** Packs that may supply a stacked lookup for [location], bottom to top, without reading any file; respects filters (data/resource-packs 33). */
+    fun stackedPacks(location: ResourceLocation): List<StackedPack> {
+        val layers = layers(location.namespace)
+        val result = ArrayList<StackedPack>()
+        for (index in layers.indices.reversed()) {
+            val layer = layers[index]
+            layer.pack?.let(result::add)
+            if (layer.covers(location.path)) break
+        }
+        result.reverse()
+        return result
+    }
+
     /** Every copy, bottom to top */
     fun stack(location: ResourceLocation): List<PackResource> {
         val layers = layers(location.namespace)

@@ -142,12 +142,22 @@ object LanguageUtil {
 
     private fun AssetsManager.read(path: ResourceLocation): ByteArray? = getOrNull(path)?.use { it.readAllBytes() }
 
-    private class Copy(val source: Any, val builtin: Boolean, val read: () -> ByteArray?)
+    private class Copy(val source: Any, val builtin: Boolean, val read: () -> List<ByteArray?>)
 
-    /** Every copy of [path], the lowest pack first; a session reads its pack stack, honouring filters */
-    private fun AssetsManager.copies(path: ResourceLocation): List<Copy> {
-        val stack = (this as? SessionAssetsManager)?.packs ?: return packs().asReversed().map { pack -> Copy(pack, pack.builtin) { pack.read(path) } }
-        return stack.stack.stack(path).map { Copy(it.pack.resources.name, it.pack.knownNamespace == Namespaces.MINECRAFT, it::read) }
+    /** Visits every copy of [path] lazily, the lowest pack first; a session reads its pack stack under one snapshot lease */
+    private fun AssetsManager.forEachCopy(path: ResourceLocation, action: (Copy) -> Unit) {
+        val manager = (this as? SessionAssetsManager)?.packs
+        if (manager == null) {
+            for (pack in packs().asReversed()) action(Copy(pack, pack.builtin) { listOf(pack.read(path)) })
+            return
+        }
+        manager.useStack { stack ->
+            for (pack in stack.stackedPacks(path)) {
+                action(Copy(pack.resources.name, pack.knownNamespace == Namespaces.MINECRAFT) {
+                    pack.resources.readAll(path.namespace, path.path)
+                })
+            }
+        }
     }
 
     private fun AssetsManager.jar() = ((this as? SessionAssetsManager)?.packs?.vanilla ?: this).packs().firstOrNull { it is JarAssetsManager }
@@ -168,16 +178,19 @@ object LanguageUtil {
             var found = false
             for (namespace in assets.namespaces) {
                 val path = ResourceLocation(namespace, "lang/$language.json")
-                for (copy in assets.copies(path)) {
-                    val json = try {
+                assets.forEachCopy(path) { copy ->
+                    val copies = try {
                         copy.read()
                     } catch (error: IOException) {
                         found = true
                         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from ${copy.source}: $error" }
-                        null
-                    } ?: continue
-                    found = true
-                    readTranslations(json, data, copy.builtin)
+                        emptyList()
+                    }
+                    for (json in copies) {
+                        if (json == null) continue
+                        found = true
+                        readTranslations(json, data, copy.builtin)
+                    }
                 }
             }
             if (!found) throw MissingTranslationsException(language)

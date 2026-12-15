@@ -102,6 +102,9 @@ interface AssetsManager {
     /** Pack layers ordered highest priority to lowest priority. */
     fun layers(): List<AssetsManager> = listOf(this)
 
+    /** Runs [action] over [layers] while any underlying snapshot that owns them stays open. Do not retain the layers beyond [action]. */
+    fun <T> useLayers(action: (List<AssetsManager>) -> T): T = action(layers())
+
     /** Whether this pack's filter hides [path] in lower-priority packs. */
     fun blocksLower(path: ResourceLocation): Boolean = false
 
