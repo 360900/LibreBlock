@@ -23,9 +23,16 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBufferFactory
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.InputStream
+import java.io.InterruptedIOException
+import java.nio.channels.ClosedByInterruptException
+import java.util.concurrent.CancellationException
 
 @Test(groups = ["texture", "assets"])
 class TextureReadingTest {
@@ -105,5 +112,33 @@ class TextureReadingTest {
 
     fun `read 16 bit`() {
         ByteArrayInputStream(SAND_16BIT).readTexture().assertSand()
+    }
+
+    fun `invalid image still fails a required texture read`() {
+        assertThrows(IOException::class.java) { "not a png".byteInputStream().readTexture() }
+    }
+
+    fun `a cancelled interrupted or fatal decode is not retried`() {
+        for (failure in listOf(CancellationException(), InterruptedException(), InterruptedIOException(), ClosedByInterruptException(), AssertionError())) {
+            var calls = 0
+            val factory = TextureBufferFactory { size ->
+                if (++calls == 1) throw failure
+                RGBA8Buffer(size)
+            }
+            assertSame(expectThrows(failure.javaClass) { SAND.inputStream().readTexture(factory) }, failure)
+            assertEquals(calls, 1)
+        }
+    }
+
+    fun `a buffer factory failure is not retried by the fallback decoder`() {
+        var calls = 0
+        val failure = IllegalArgumentException("factory")
+        val factory = TextureBufferFactory { size ->
+            calls++
+            if (calls == 1) throw failure
+            RGBA8Buffer(size)
+        }
+        assertSame(expectThrows(IllegalArgumentException::class.java) { SAND.inputStream().readTexture(factory) }, failure)
+        assertEquals(calls, 1)
     }
 }

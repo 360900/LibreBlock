@@ -27,5 +27,8 @@ class AtlasElement(
     override val size: Vec2i,
     val slots: Int2ObjectMap<AtlasArea>?,
     val areas: Map<String, AtlasArea>?,
-    val scaling: GuiSpriteScaling = GuiSpriteScaling.Stretch,
-) : TexturePart
+    scaling: GuiSpriteScaling = GuiSpriteScaling.Stretch,
+    val isMissing: Boolean = false,
+) : TexturePart {
+    val scaling = if (isMissing) GuiSpriteScaling.Stretch else scaling
+}

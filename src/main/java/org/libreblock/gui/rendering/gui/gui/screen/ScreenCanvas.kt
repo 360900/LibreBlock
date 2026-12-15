@@ -60,7 +60,7 @@ class ScreenCanvas(
     fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
         if (width <= 0 || height <= 0) return
         val sprite = ScreenSprites[gui, path] ?: return
-        val slice = ScreenSprites.scaling(path)
+        val slice = if (sprite.isMissing) null else ScreenSprites.scaling(path)
         if (slice == null || (width == slice.width && height == slice.height)) {
             region(sprite, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), color)
             return

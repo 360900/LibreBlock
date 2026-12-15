@@ -15,9 +15,14 @@ package org.libreblock.gui.rendering.gui.atlas.textures
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.atlas.RawAtlasElement
+import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
@@ -25,7 +30,15 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
+import java.io.InterruptedIOException
 
 @Test(groups = ["atlas", "gui"])
 class AtlasTextureManagerTest {
@@ -105,10 +118,96 @@ class AtlasTextureManagerTest {
     fun `missing texture is generated when no pack has it`() {
         val part = create().add(MissingTexture.TEXTURE, MemoryAssetsManager(), Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
         assertEquals(part.size, Vec2i(16, 16))
-        val buffer = (part.texture as Texture).loader.unsafeCast<MemoryLoader>().loader()
+        assertMissing(part.texture)
+    }
+
+    fun `generated missing sprite ignores nine slice sidecar scaling`() {
+        val assets = MemoryAssetsManager().apply {
+            push(MissingTexture.TEXTURE.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
+        }
+        val manager = create()
+        val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
+        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
+        val missing = raw.load(manager)
+        assertTrue(missing.isMissing)
+        assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
+        assertMissing(missing.texture)
+    }
+
+    fun `replacement missing sprite ignores nine slice sidecar scaling`() {
+        val bytes = javaClass.getResourceAsStream("/texture_reading/sand_interlaced.png")!!.use { it.readBytes() }
+        val assets = MemoryAssetsManager().apply {
+            push(MissingTexture.TEXTURE, bytes)
+            push(MissingTexture.TEXTURE.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
+        }
+        val manager = create()
+        val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
+        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
+        val missing = raw.load(manager)
+        assertTrue(missing.isMissing)
+        assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
+    }
+
+    private fun assertMissing(texture: Texture) {
+        val buffer = texture.loader.unsafeCast<MemoryLoader>().loader()
+        assertEquals(buffer.size, Vec2i(16, 16))
         assertEquals(buffer.getRGBA(0, 0), RGBAColor(0x00, 0x00, 0x00, 0xFF))
         assertEquals(buffer.getRGBA(8, 0), RGBAColor(0xF8, 0x00, 0xF8, 0xFF))
         assertEquals(buffer.getRGBA(0, 8), RGBAColor(0xF8, 0x00, 0xF8, 0xFF))
+        assertEquals(buffer.getRGBA(8, 8), RGBAColor(0x00, 0x00, 0x00, 0xFF))
+        assertEquals(buffer.getRGBA(15, 0), RGBAColor(0xF8, 0x00, 0xF8, 0xFF))
+        assertEquals(buffer.getRGBA(7, 7), RGBAColor(0x00, 0x00, 0x00, 0xFF))
         assertEquals(buffer.getRGBA(15, 15), RGBAColor(0x00, 0x00, 0x00, 0xFF))
+    }
+
+    fun `undecodable sprite uses the whole missing image without its scaling or crop`() {
+        val file = minecraft("textures/gui/sprites/widget/button.png")
+        val assets = MemoryAssetsManager().apply {
+            push(file, "not a png".toByteArray())
+            push(file.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
+        }
+        val manager = create()
+        val raw = RawAtlasElement.deserialize(file, assets, mapOf("resolution" to listOf(200, 20)))
+        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
+        val button = raw.load(manager)
+        assertEquals(button.size, Vec2i(200, 20))
+        assertEquals(button.scaling, GuiSpriteScaling.Stretch)
+        assertMissing(button.texture)
+        val region = manager.add(file, assets, Vec2i(5, 0), Vec2i(15, 10), Vec2i(20, 10))
+        assertSame(region.texture, button.texture)
+        assertEquals(region.uvStart, button.uvStart)
+        assertEquals(region.uvEnd, button.uvEnd)
+    }
+
+    fun `a truncated image does not prevent the secondary decoder loading other sprites`() {
+        val bytes = javaClass.getResourceAsStream("/texture_reading/sand_interlaced.png")!!.use { it.readBytes() }
+        val file = minecraft("textures/gui/sprites/widget/button.png")
+        val highlighted = minecraft("textures/gui/sprites/widget/button_highlighted.png")
+        val assets = MemoryAssetsManager().apply {
+            push(file, bytes.copyOf(32))
+            push(highlighted, bytes)
+            push(MissingTexture.TEXTURE, bytes)
+        }
+        val manager = create()
+        fun add(path: ResourceLocation) = manager.add(path, assets, Vec2i.EMPTY, Vec2i(16, 16), Vec2i(16, 16))
+        assertMissing(add(file).texture)
+        for (path in listOf(highlighted, MissingTexture.TEXTURE)) {
+            val buffer = add(path).texture.loader.unsafeCast<MemoryLoader>().loader()
+            assertEquals(buffer.getRGBA(0, 0), RGBAColor(0xE7, 0xE4, 0xBB))
+        }
+    }
+
+    fun `missing files and failures reading the resource still propagate`() {
+        val file = minecraft("textures/gui/sprites/widget/button.png")
+        fun add(assets: AssetsManager) = create().add(file, assets, Vec2i.EMPTY, Vec2i(200, 20), Vec2i(200, 20))
+        assertThrows(FileNotFoundException::class.java) { add(MemoryAssetsManager()) }
+        for (failure in listOf(IOException(), InterruptedIOException(), InterruptedException(), AssertionError())) {
+            val assets = object : AssetsManager by MemoryAssetsManager() {
+                override fun get(path: ResourceLocation) = object : InputStream() {
+                    override fun read(): Int = throw failure
+                }
+            }
+            assertSame(expectThrows(failure.javaClass) { add(assets) }, failure)
+        }
     }
 }

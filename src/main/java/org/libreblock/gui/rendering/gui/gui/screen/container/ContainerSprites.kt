@@ -127,6 +127,7 @@ object ContainerSprites {
     private fun element(texture: String, width: Int, height: Int, start: Int = 0, end: Int = width): JsonObject = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(width, height), "start" to listOf(start, 0), "end" to listOf(end, height)))
 
     fun register(gui: GUIRenderer) {
+        slices.clear()
         val data: MutableMap<String, Any> = HashMap()
         for (name in BACKGROUNDS) data["bg/$name"] = element("minecraft:gui/container/$name", 256, 256)
         for (half in 0..1) data["bg/villager/$half"] = element("minecraft:gui/container/villager", 512, 256, half * HALF, (half + 1) * HALF)
@@ -143,18 +144,21 @@ object ContainerSprites {
     private fun slice(gui: GUIRenderer, path: String): Slice? {
         val assets = gui.context.environment.assets
         val texture = ResourceLocation.of("minecraft:textures/gui/sprites/$path.png")
-        val meta = runCatching { assets.getOrNull(ResourceLocation.of("$texture.mcmeta"))?.readJsonObject() }.getOrNull() ?: return null
-        val scaling = ((meta["gui"] as? Map<*, *>)?.get("scaling") as? Map<*, *>) ?: return null
-        if (scaling["type"] != "nine_slice") return null
-        val width = (scaling["width"] as Number).toInt()
-        val height = (scaling["height"] as Number).toInt()
-        val border = scaling["border"]
-        val (l, t, r, b) = when (border) {
-            is Number -> List(4) { border.toInt() }
-            is Map<*, *> -> listOf("left", "top", "right", "bottom").map { (border[it] as Number).toInt() }
-            else -> return null
-        }
-        return Slice(width, height, l, t, r, b)
+        return runCatching {
+            val meta = assets.getOrNull(ResourceLocation.of("$texture.mcmeta"))?.readJsonObject() ?: return null
+            val scaling = ((meta["gui"] as? Map<*, *>)?.get("scaling") as? Map<*, *>) ?: return null
+            if (scaling["type"] != "nine_slice") return null
+            val width = (scaling["width"] as Number).toInt()
+            val height = (scaling["height"] as Number).toInt()
+            val border = scaling["border"]
+            val (l, t, r, b) = when (border) {
+                is Number -> List(4) { border.toInt() }
+                is Map<*, *> -> listOf("left", "top", "right", "bottom").map { (border[it] as Number).toInt() }
+                else -> return null
+            }
+            if (width <= 0 || height <= 0 || l < 0 || t < 0 || r < 0 || b < 0 || l + r >= width || t + b >= height) return null
+            Slice(width, height, l, t, r, b)
+        }.getOrNull()
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
@@ -171,7 +175,7 @@ object ContainerSprites {
         fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
             if (width <= 0 || height <= 0) return
             val sprite = ContainerSprites[gui, path] ?: return
-            val slice = slice(path)
+            val slice = if (sprite.isMissing) null else slice(path)
             if (slice == null || (slice.width == width && slice.height == height)) {
                 quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), 0.0f, 0.0f, 1.0f, 1.0f, color)
                 return

@@ -22,6 +22,7 @@ import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.util.vec.vec2.Vec2iUtil.toVec2i
 import org.libreblock.util.KUtil.toResourceLocation
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
@@ -39,11 +40,9 @@ class RawAtlasElement(
 ) {
 
     fun load(textures: AtlasTextureManager): AtlasElement {
-        val (texture, uvStart, uvEnd) = textures.add(texture, assets, start, end, resolution)
-        val size = end - start
-
-
-        return AtlasElement(texture, uvStart, uvEnd, size, slots, areas, scaling)
+        val part = textures.add(texture, assets, start, end, resolution)
+        val missing = part === textures.missing || texture == MissingTexture.TEXTURE
+        return AtlasElement(part.texture, part.uvStart, part.uvEnd, end - start, slots, areas, scaling, isMissing = missing)
     }
 
     companion object {

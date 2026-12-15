@@ -18,24 +18,43 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.decodeTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.rethrowIfInterrupted
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 
 class AtlasTextureManager(private val context: RenderContext) {
-    private val cache: MutableMap<ResourceLocation, TextureBuffer> = HashMap()
+    // A null entry is a failed decode, shared by all aliases for this load only.
+    private val cache: MutableMap<ResourceLocation, TextureBuffer?> = HashMap()
     private val textures: MutableList<AtlasTexture> = mutableListOf()
+    internal var missing: CodeTexturePart? = null
+        private set
 
-    private fun getTexture(texture: ResourceLocation, assets: AssetsManager): TextureBuffer {
-        this.cache[texture]?.let { return it }
+    private fun readTexture(texture: ResourceLocation, assets: AssetsManager): TextureBuffer? {
+        if (texture == MissingTexture.TEXTURE && texture !in assets) return null
 
-        val data = if (texture == MissingTexture.TEXTURE && texture !in assets) MissingTexture.createImage() else assets[texture].readTexture()
-        this.cache[texture] = data
+        val bytes = assets[texture].use { it.readBytes() }
+        return try {
+            bytes.decodeTexture()
+        } catch (error: IOException) {
+            error.rethrowIfInterrupted()
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to decode GUI texture $texture, using the missing sprite: $error" }
+            null
+        }
+    }
 
-        return data
+    private fun missingSprite(): CodeTexturePart {
+        missing?.let { return it }
+        val image = MissingTexture.createImage()
+        return request(image.size).put(image, Vec2i.EMPTY, image.size).also { missing = it }
     }
 
     fun add(texture: ResourceLocation, assets: AssetsManager, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
-        val buffer = getTexture(texture, assets)
+        if (texture !in cache) cache[texture] = readTexture(texture, assets)
+        val buffer = cache[texture] ?: return missingSprite()
         val (realStart, size) = region(buffer.size, start, end, resolution)
 
         val target = request(size)
@@ -66,6 +85,7 @@ class AtlasTextureManager(private val context: RenderContext) {
             context.textures.static.pushAtlas(texture.texture)
         }
         this.cache.clear()
+        this.missing = null
         this.textures.clear()
     }
 

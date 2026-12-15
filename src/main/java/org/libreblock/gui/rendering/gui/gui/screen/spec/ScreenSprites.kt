@@ -89,6 +89,8 @@ object ScreenSprites {
     private fun element(texture: String, resolution: Pair<Int, Int>, end: Pair<Int, Int> = resolution) = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(resolution.first, resolution.second), "end" to listOf(end.first, end.second)))
 
     fun register(gui: GUIRenderer) {
+        scaling.clear()
+        frametimes.clear()
         val data: MutableMap<String, Any> = HashMap()
         val assets = gui.context.environment.assets
         for (path in SPRITES) {
@@ -107,7 +109,14 @@ object ScreenSprites {
         if (scaling["type"] != "nine_slice") return null
         val border = scaling["border"]
         fun side(name: String) = if (border is Map<*, *>) (border[name] as Number).toInt() else (border as Number).toInt()
-        return NineSlice((scaling["width"] as Number).toInt(), (scaling["height"] as Number).toInt(), side("left"), side("top"), side("right"), side("bottom"), scaling["stretch_inner"] == true)
+        val width = (scaling["width"] as Number).toInt()
+        val height = (scaling["height"] as Number).toInt()
+        val left = side("left")
+        val top = side("top")
+        val right = side("right")
+        val bottom = side("bottom")
+        if (width <= 0 || height <= 0 || left < 0 || top < 0 || right < 0 || bottom < 0 || left + right >= width || top + bottom >= height) return null
+        return NineSlice(width, height, left, top, right, bottom, scaling["stretch_inner"] == true)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
