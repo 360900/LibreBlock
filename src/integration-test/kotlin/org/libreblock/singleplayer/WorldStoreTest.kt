@@ -27,6 +27,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.AfterMethod
 import org.testng.annotations.BeforeMethod
@@ -101,7 +102,7 @@ class WorldStoreTest {
         assertEquals(12, loaded.viewDistance)
 
         val directory = reloaded.directory(loaded)
-        reloaded.rename(loaded, "Renamed")
+        reloaded.access(loaded).use { it.rename("Renamed") }
         assertEquals("Renamed", loaded.name)
         assertEquals(directory, reloaded.directory(loaded))
         assertEquals("Renamed", store(TestWorldProfileManager()).get(world.id)?.name)
@@ -110,6 +111,44 @@ class WorldStoreTest {
         assertNull(reloaded.get(world.id))
         assertFalse(Files.exists(directory))
         assertTrue(store(TestWorldProfileManager()).worlds.isEmpty())
+    }
+
+    private fun writeLevel(save: Path, name: String) {
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name)), false, true)
+        GZIPOutputStream(Files.newOutputStream(save.resolve(WorldFiles.LEVEL))).use { it.write(buffer.toArray()) }
+    }
+
+    fun `access is refused while another holder has the save lock`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Held"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        val sessionLock = Files.writeString(save.resolve(WorldFiles.SESSION_LOCK), "\u2603")
+        FileChannel.open(sessionLock, WRITE).use { channel ->
+            channel.lock().use {
+                assertThrows(WorldLockedException::class.java) { store.access(world) }
+                assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+            }
+        }
+        store.access(world).use { assertTrue(WorldLock.held(sessionLock)) }
+        assertFalse(WorldLock.held(sessionLock))
+    }
+
+    fun `a rename keeps a profile persistence failure after writing the save and releases the locks`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Old"))
+        val save = Files.createDirectories(store.saveFolder(world))
+        writeLevel(save, "Old")
+        val temporary = Files.createDirectory(profileFile().resolveSibling("Default.json.tmp"))
+        try {
+            store.access(world).use { access -> assertThrows(IOException::class.java) { access.rename("New") } }
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+        assertEquals(WorldFiles.parse(WorldFiles.read(save.resolve(WorldFiles.LEVEL)), WorldSummary(world, world.directoryName, store.directory(world), save)).levelName, "New")
+        assertEquals(world.name, "New")
+        assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+        assertFalse(WorldLock.held(save.resolve(WorldFiles.SESSION_LOCK)))
     }
 
     fun `delete refuses an overlapping session lock in this process`() {

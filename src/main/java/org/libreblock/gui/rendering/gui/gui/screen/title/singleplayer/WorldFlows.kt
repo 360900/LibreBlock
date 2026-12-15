@@ -27,16 +27,21 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
-import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldRecreation
+import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import java.net.URI
 import java.time.LocalDateTime
+import java.util.concurrent.CompletableFuture
 
 /** The flows started from the world list: open, edit, delete, re-create, backup and recovery (spec ui/world-list statements 28 to 51). */
 class WorldFlows(private val list: SelectWorldScreen) {
     private val gui get() = list.guiRenderer
     private val store get() = list.store
+
+    /** Pending stops of left starts and optimizations; list loads wait for them. */
+    var stops: CompletableFuture<*> = CompletableFuture.completedFuture(null)
+        private set
 
     fun tr(key: String, vararg data: Any?): ChatComponent = ScreenText.tr(gui.context, key, *data)
 
@@ -52,6 +57,18 @@ class WorldFlows(private val list: SelectWorldScreen) {
         start()
     }
 
+    fun stop(action: () -> Unit) {
+        val done = CompletableFuture<Unit>()
+        background("singleplayer-stop") {
+            try {
+                action()
+            } finally {
+                done.complete(Unit)
+            }
+        }
+        stops = CompletableFuture.allOf(stops, done)
+    }
+
     fun toTitle() {
         gui.context.rendering.client?.backToTitle() ?: run {
             gui.gui.clear()
@@ -65,13 +82,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
 
     /** Statements 19 and 28; the creation screen is part 2 (spec ui/world-create), whose new world starts at once (its statement 83). */
     fun create(toTitle: Boolean = false, recreation: WorldRecreation? = null) {
-        list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world) }) { if (toTitle) toTitle() else list.back(true) })
-    }
-
-    private fun start(world: SingleplayerWorld) {
-        list.back(false)
-        list.reloadOnReturn = true
-        ServerDownloadScreen.open(gui) { StartingWorldScreen.open(gui, world, store) }
+        list.show(CreateWorldScreen(gui, store, recreation, { world -> start(world, open = false) }) { if (toTitle) toTitle() else list.back(true) })
     }
 
     /** Statements 30 and 31. */
@@ -82,8 +93,16 @@ class WorldFlows(private val list: SelectWorldScreen) {
         })
     }
 
-    private fun lock(world: SingleplayerWorld): WorldLock? = try {
-        store.lock(world)
+    /** A listed world the server has not saved yet keeps its save uncreated. */
+    private fun access(summary: WorldSummary, world: SingleplayerWorld): WorldStore.Access? = try {
+        store.access(world, create = !summary.fresh)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Read under the locks: a listed world still unsaved skips it, one saved since is read like any other. */
+    private fun level(summary: WorldSummary, access: WorldStore.Access): WorldSummary? = if (summary.fresh && !access.saved) summary else try {
+        WorldFiles.parse(WorldFiles.read(access.save.resolve(WorldFiles.LEVEL)), summary.copy(fresh = false))
     } catch (_: Exception) {
         null
     }
@@ -94,24 +113,24 @@ class WorldFlows(private val list: SelectWorldScreen) {
         message("selectWorld.data_read")
         later {
             if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { list.back(false) })
-            val lock = lock(world)
-            val readable = lock != null && (summary.fresh || runCatching { WorldFiles.read(store.saveFolder(world).resolve(WorldFiles.LEVEL)) }.isSuccess)
-            if (lock == null || !readable) {
-                lock?.close()
+            val access = access(summary, world)
+            val level = access?.let { level(summary, it) }
+            if (access == null || level == null) {
+                access?.close()
                 toast("selectWorld.access_failure", summary.folder)
                 list.reload()
                 return@later
             }
-            list.show(EditWorldScreen(gui, list, summary, world, lock))
+            list.show(EditWorldScreen(gui, list, level, world, access))
         }
     }
 
     /** Statement 45: the waiting screen, the zip in the background, then a toast; [then] gets whether it succeeded. */
-    fun backup(world: SingleplayerWorld, folder: String, then: (Boolean) -> Unit) {
+    fun backup(access: WorldStore.Access, folder: String, then: (Boolean) -> Unit) {
         list.show(WorldWaitingScreen(gui, tr("selectWorld.waitingForBackup.title"), tr("selectWorld.waitingForBackup.message")))
         background("world-backup") {
             val result = try {
-                Result.success(store.backup(world))
+                Result.success(access.backup())
             } catch (error: Throwable) {
                 Result.failure(error)
             }
@@ -129,15 +148,12 @@ class WorldFlows(private val list: SelectWorldScreen) {
         message("selectWorld.data_read")
         later {
             if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { list.back(false) })
-            val lock = lock(world)
-            val recreation = lock?.let {
+            val recreation = access(summary, world)?.use {
                 try {
-                    if (summary.fresh) WorldRecreation.fresh(world)
-                    else WorldRecreation.read(store.saveFolder(world)) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
+                    if (summary.fresh && !it.saved) WorldRecreation.fresh(world)
+                    else WorldRecreation.read(it.save) { path -> toast("pack.copyFailure", path.toString()) }.copy(allowCommands = world.allowCommands)
                 } catch (_: Exception) {
                     null
-                } finally {
-                    it.close()
                 }
             }
             if (recreation == null) return@later list.show(WorldAlertScreen(gui, tr("selectWorld.recreate.error.title"), tr("selectWorld.recreate.error.text"), tr("gui.back"), toTitle = ::toTitle) { list.back(false) })
@@ -157,29 +173,24 @@ class WorldFlows(private val list: SelectWorldScreen) {
         message("selectWorld.data_read")
         later {
             if (store.rejectedLink(world) != null) return@later list.show(SymlinkWarningScreen(gui, "world") { toTitle() })
-            val lock = lock(world)
-            if (lock == null) {
+            val access = access(summary, world)
+            if (access == null) {
                 toast("selectWorld.access_failure", summary.folder)
                 return@later toTitle()
             }
-            read(summary, world, lock)
+            read(summary, world, access)
         }
     }
 
-    private fun cancel(lock: WorldLock) {
+    private fun cancel(lock: WorldStore.Access) {
         lock.close()
         list.back(true)
     }
 
-    /** Statement 41 steps 3 to 5; a store world the server has not saved yet skips the read. */
-    private fun read(summary: WorldSummary, world: SingleplayerWorld, lock: WorldLock) {
+    /** Statement 41 steps 3 to 5. */
+    private fun read(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         message("selectWorld.data_read")
-        val save = store.saveFolder(world)
-        val level = if (summary.fresh && !WorldFiles.candidate(save)) summary else try {
-            WorldFiles.parse(WorldFiles.read(save.resolve(WorldFiles.LEVEL)), summary)
-        } catch (_: Exception) {
-            return recovery(summary, world, lock)
-        }
+        val level = level(summary, lock) ?: return recovery(summary, world, lock)
         if (!level.compatible) {
             lock.close()
             return list.show(WorldAlertScreen(gui, tr("selectWorld.incompatible.title"), tr("selectWorld.incompatible.description", level.versionName), tr("gui.back"), WorldSummary.ERROR, ::toTitle) { list.back(true) })
@@ -187,7 +198,7 @@ class WorldFlows(private val list: SelectWorldScreen) {
         val suffix = level.backupStatus.suffix ?: return resources(level, world, lock)
         val downgrade = level.backupStatus == WorldSummary.BackupStatus.DOWNGRADE
         list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix", level.versionName, WorldSummary.VERSION_NAME), titleColor = if (downgrade) WorldListSpec.DOWNGRADE_TITLE else HudCanvas.WHITE, onCancel = { cancel(lock) }) { backup, _ ->
-            if (backup) backup(world, summary.folder) { resources(level, world, lock) } else resources(level, world, lock)
+            if (backup) backup(lock, summary.folder) { resources(level, world, lock) } else resources(level, world, lock)
         })
     }
 
@@ -195,9 +206,10 @@ class WorldFlows(private val list: SelectWorldScreen) {
      * Statement 41 step 7: the server loads the data packs, the client reads the world generation settings (spec other/gaps-12 statement 17.2).
      * A missing or failing file opens silently, the server picking fresh settings; one without an overworld fails the step, also in safe mode.
      */
-    private fun resources(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock, safeMode: Boolean = false) {
+    private fun resources(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access, safeMode: Boolean = false) {
         message("selectWorld.resource_load")
         later {
+            if (!owned(level, world, lock)) return@later
             val settings = when (val result = WorldGenSettings.read(store.saveFolder(world))) {
                 is WorldGenSettings.Result.Valid -> result.settings
                 is WorldGenSettings.Result.NoOverworld -> return@later if (!safeMode) list.show(DataPackFailureScreen(gui, { resources(level, world, lock, true) }) { cancel(lock) }) else {
@@ -211,49 +223,68 @@ class WorldFlows(private val list: SelectWorldScreen) {
     }
 
     /** Statement 41 step 8; the server loads the world's settings, so the client asks for worlds with legacy customized options or experimental features enabled. */
-    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldLock, customized: Boolean) {
-        if (!customized && !level.experimental) return worldPack(world, lock)
+    private fun experimental(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access, customized: Boolean) {
+        if (!customized && !level.experimental) return worldPack(level, world, lock)
         val suffix = if (customized) "customized" else "experimental"
         list.show(BackupConfirmScreen(gui, tr("selectWorld.backupQuestion.$suffix"), tr("selectWorld.backupWarning.$suffix"), onCancel = { cancel(lock) }) { backup, _ ->
-            if (backup) backup(world, level.folder) { worldPack(world, lock) } else worldPack(world, lock)
+            if (backup) backup(lock, level.folder) { worldPack(level, world, lock) } else worldPack(level, world, lock)
         })
     }
 
     /** Statement 41 step 9: the client applies the world's resource pack itself (spec data/resource-packs 70); the server pushes none. */
-    private fun worldPack(world: SingleplayerWorld, lock: WorldLock) {
-        val file = WorldFiles.worldPack(store.saveFolder(world)) ?: return diskSpace(world, lock)
+    private fun worldPack(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
+        if (!owned(level, world, lock)) return
+        val file = WorldFiles.worldPack(store.saveFolder(world)) ?: return diskSpace(level, world, lock)
         PackService.pushWorld(file) { applied ->
             later {
-                if (applied) return@later diskSpace(world, lock)
+                if (applied) return@later diskSpace(level, world, lock)
                 list.show(ConfirmScreen(gui, tr("multiplayer.texturePrompt.failure.line1"), tr("multiplayer.texturePrompt.failure.line2"), tr("gui.proceed"), tr("gui.cancel")) { proceed ->
-                    if (proceed) diskSpace(world, lock) else abandon(lock)
+                    if (proceed) diskSpace(level, world, lock) else abandon(lock)
                 })
             }
         }
     }
 
     /** Statement 41 step 10. */
-    private fun diskSpace(world: SingleplayerWorld, lock: WorldLock) {
+    private fun diskSpace(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
+        if (!owned(level, world, lock)) return
         if (!WorldFiles.lowDiskSpace(WorldFiles.usableSpace(store.saveFolder(world)))) return start(world, lock)
         list.show(ConfirmScreen(gui, colored(tr("selectWorld.warning.lowDiskSpace.title"), WorldSummary.RED), tr("selectWorld.warning.lowDiskSpace.description"), tr("gui.continue"), tr("gui.back")) { yes ->
-            if (yes) start(world, lock) else abandon(lock)
+            if (!yes) abandon(lock) else if (owned(level, world, lock)) start(world, lock)
         })
+    }
+
+    /** Before each later open step: a save first written since the read is read again, one held elsewhere fails like the lock. */
+    private fun owned(level: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access): Boolean {
+        if (!lock.owns()) {
+            abandon()
+            lock.close()
+            toast("selectWorld.access_failure", level.folder)
+            toTitle()
+            return false
+        }
+        if (!level.fresh || !lock.saved) return true
+        read(level, world, lock)
+        return false
     }
 
     /** Removes the world's resource pack pushed by step 9, when no world is joined. */
     fun abandon() = PackService.dropWorld()
 
-    private fun abandon(lock: WorldLock) {
+    private fun abandon(lock: WorldStore.Access) {
         abandon()
         cancel(lock)
     }
 
-    /** Statement 41 step 11: the server takes the lock itself, so the open flow releases it first; [safeMode] starts it with only the built-in data pack. */
-    private fun start(world: SingleplayerWorld, lock: WorldLock?, safeMode: Boolean = false) {
+    /**
+     * Statement 41 step 11: the server takes the lock itself, so the open flow releases it first; [safeMode] starts it with only the built-in data pack.
+     * A created world, not [open]ed, has no data pack step (ui/world-create 79 and 83).
+     */
+    private fun start(world: SingleplayerWorld, lock: WorldStore.Access? = null, safeMode: Boolean = false, open: Boolean = true) {
         lock?.close()
         list.back(false)
         list.reloadOnReturn = true
-        ServerDownloadScreen.open(gui) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, safeMode = safeMode)) }
+        ServerDownloadScreen.open(gui, ::abandon) { gui.gui.push(StartingWorldScreen(gui, world, store, flows = this, open = open, safeMode = safeMode)) }
     }
 
     /**
@@ -296,20 +327,20 @@ class WorldFlows(private val list: SelectWorldScreen) {
     }
 
     /** Statements 46 to 50. */
-    private fun recovery(summary: WorldSummary, world: SingleplayerWorld, lock: WorldLock) {
+    private fun recovery(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         val save = store.saveFolder(world)
         lateinit var screen: RecoveryScreen
         screen = RecoveryScreen(gui, save, summary.folder, report = { URLConfirmationDialog(gui, URI(BUG_TRACKER).toURL(), trusted = true).show() }, onRestore = { restore(summary, world, lock) }, onBack = { cancel(lock) })
         list.show(screen)
     }
 
-    private fun restore(summary: WorldSummary, world: SingleplayerWorld, lock: WorldLock) {
+    private fun restore(summary: WorldSummary, world: SingleplayerWorld, lock: WorldStore.Access) {
         val save = store.saveFolder(world)
         val failed = { list.show(WorldAlertScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.failed"), tr("gui.back"), toTitle = ::toTitle) { cancel(lock) }) }
         if (!WorldFiles.restorable(save)) return failed()
         message("recover_world.restoring")
         later {
-            backup(world, summary.folder) {
+            backup(lock, summary.folder) {
                 if (!WorldFiles.restore(save, LocalDateTime.now())) return@backup failed()
                 list.show(ConfirmScreen(gui, tr("recover_world.done.title"), tr("recover_world.done.success"), tr("gui.continue"), tr("gui.back")) { yes ->
                     if (yes) read(summary, world, lock) else cancel(lock)

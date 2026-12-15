@@ -41,23 +41,21 @@ class OptimizeScreen(guiRenderer: GUIRenderer, private val list: SelectWorldScre
     private var failed = false
     private var left = false
 
-    init {
-        Thread({
-            try {
-                val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected
-                stage = "optimizeWorld.stage.upgrading"
-                manager.start(world, account?.username ?: PLAYER, SingleplayerManager.Optimize(eraseCache))
-                stage = "optimizeWorld.stage.finished"
-                manager.stop()
-                finished = true
-            } catch (_: Throwable) {
-                stage = "optimizeWorld.stage.failed"
-                failed = true
-            }
-        }, "world-optimize").apply {
-            isDaemon = true
-            start()
+    private val worker = Thread({
+        try {
+            val account = guiRenderer.environment.account ?: guiRenderer.environment.profiles.account.selected
+            stage = "optimizeWorld.stage.upgrading"
+            manager.start(world, account?.username ?: PLAYER, SingleplayerManager.Optimize(eraseCache))
+            stage = "optimizeWorld.stage.finished"
+            manager.stop()
+            finished = true
+        } catch (_: Throwable) {
+            stage = "optimizeWorld.stage.failed"
+            failed = true
         }
+    }, "world-optimize").apply {
+        isDaemon = true
+        start()
     }
 
     override fun layout(width: Int, height: Int) = WorldListSpec.Optimize.layout(width, height).cancel.let { move(cancel, it.x, it.y) }
@@ -82,7 +80,10 @@ class OptimizeScreen(guiRenderer: GUIRenderer, private val list: SelectWorldScre
     private fun leave() {
         if (left) return
         left = true
-        if (!finished) manager.stopAsync()
+        if (!finished) list.flows.stop {
+            manager.stop()
+            worker.join()
+        }
         list.back(true)
     }
 

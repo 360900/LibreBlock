@@ -20,6 +20,7 @@ import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.RunConfiguration
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.util.Optional
@@ -54,10 +55,9 @@ class WorldStore(
         return world
     }
 
-    /** Writes the name into the save (spec ui/world-list statement 35) and, when not blank, into the store entry. */
-    fun rename(world: SingleplayerWorld, name: String): WorldFiles.NameResult {
-        val save = saveFolder(world)
-        val result = if (WorldFiles.candidate(save)) WorldFiles.writeName(save, name) else WorldFiles.NameResult.WRITTEN
+    /** Writes the name into a [saved] save (spec ui/world-list statement 35) and, when not blank, into the store entry. */
+    private fun rename(world: SingleplayerWorld, name: String, saved: Boolean): WorldFiles.NameResult {
+        val result = if (saved) WorldFiles.writeName(saveFolder(world), name) else WorldFiles.NameResult.WRITTEN
         val trimmed = name.trim { it <= ' ' }
         if (result != WorldFiles.NameResult.ACCESS_FAILURE && trimmed.isNotEmpty()) {
             world.name = trimmed
@@ -128,10 +128,64 @@ class WorldStore(
 
     fun rejectedLink(world: SingleplayerWorld): Path? = WorldFiles.rejectedLink(saveFolder(world), allowList())
 
-    /** Zips the world's save into the backups folder (spec ui/world-list statements 43 and 44); returns the zip size. */
-    fun backup(world: SingleplayerWorld, time: LocalDateTime = LocalDateTime.now()): Long = WorldFiles.backup(saveFolder(world), world.directoryName, backups, time)
-
     fun lock(world: SingleplayerWorld): WorldLock = WorldLock.acquire(directory(world))
+
+    /** The locks of Edit, Re-Create and Open; without [create] an absent save stays uncreated. */
+    fun access(world: SingleplayerWorld, create: Boolean = true) = Access(world, create)
+
+    /** The client lock and the save's `session.lock`, the latter once the save exists. */
+    inner class Access internal constructor(private val world: SingleplayerWorld, create: Boolean) : AutoCloseable {
+        private val client = lock(world)
+        private var session: WorldLock? = null
+        val save = saveFolder(world)
+
+        init {
+            try {
+                if (create || Files.exists(save, NOFOLLOW_LINKS)) session = WorldLock.acquireSession(save)
+            } catch (error: Throwable) {
+                client.close()
+                throw error
+            }
+        }
+
+        /** Whether the save has been written and is held here. */
+        val saved get() = session != null && WorldFiles.candidate(save)
+
+        /** Takes the lock of a save written since, after its link check; false when another process holds it or a link is rejected. */
+        fun owns(): Boolean {
+            if (session != null || !Files.exists(save, NOFOLLOW_LINKS)) return true
+            if (rejectedLink(world) != null) return false
+            session = try {
+                WorldLock.acquireSession(save)
+            } catch (_: IOException) {
+                return false
+            }
+            return true
+        }
+
+        fun rename(name: String): WorldFiles.NameResult = if (owns()) this@WorldStore.rename(world, name, saved) else WorldFiles.NameResult.ACCESS_FAILURE
+
+        /** False when the save is held elsewhere. */
+        fun resetIcon(): Boolean {
+            if (!owns()) return false
+            if (session != null) WorldFiles.resetIcon(save)
+            return true
+        }
+
+        /** Zips the save into the backups folder, empty while it does not exist; returns the zip size. */
+        fun backup(time: LocalDateTime = LocalDateTime.now()): Long {
+            if (!owns()) throw WorldLockedException(null)
+            return WorldFiles.backup(save.takeIf { session != null }, world.directoryName, backups, time)
+        }
+
+        override fun close() {
+            try {
+                session?.close()
+            } finally {
+                client.close()
+            }
+        }
+    }
 
     private fun uniqueDirectory(name: String): String {
         val base = sanitizeDirectoryName(name)

@@ -74,9 +74,7 @@ class SelectWorldScreen(
     private val buttons = listOf(play, create, edit, delete, recreate, back)
     private val icons = HashMap<String, DynamicImageElement?>()
     private var generation = 0
-    private var shownGeneration = 0
-    @Volatile
-    private var ready: Pair<Int, Result<List<WorldSummary>>>? = null
+    private var ready: Result<List<WorldSummary>>? = null
     private var built = false
 
     /** Set before a screen that pops back here when cancelled (world creation, starting a world): the return reloads (statement 21). */
@@ -89,27 +87,30 @@ class SelectWorldScreen(
         updateButtons()
     }
 
-    /** Statement 3 and 21: reads the summaries in the background; the shown rows stay until they are ready. */
+    /** Statement 3 and 21: reads the summaries in the background once pending stops ended; the shown rows stay until they are ready. */
     fun reload() {
-        val generation = ++generation
+        val generation = synchronized(this) {
+            ready = null
+            ++generation
+        }
+        val stops = flows.stops
         Thread({
             val result = try {
+                stops.join()
                 Result.success(loader(store))
             } catch (error: Throwable) {
                 Result.failure(error)
             }
-            synchronized(this) { if (ready == null || ready!!.first < generation) ready = Pair(generation, result) }
+            synchronized(this) { if (generation == this.generation) ready = result }
         }, "world-list").apply {
             isDaemon = true
             start()
         }
     }
 
-    /** Statement 19: takes a newer summary set when one is ready. */
+    /** Statement 19: takes the summary set of the latest load when it is ready. */
     fun poll() {
-        val (generation, result) = synchronized(this) { ready.also { ready = null } } ?: return
-        if (generation <= shownGeneration) return
-        shownGeneration = generation
+        val result = synchronized(this) { ready.also { ready = null } } ?: return
         val set = result.getOrElse {
             show(WorldErrorScreen(guiRenderer, tr("selectWorld.unable_to_load"), tr("selectWorld.load_folder_access")) { flows.toTitle() })
             return

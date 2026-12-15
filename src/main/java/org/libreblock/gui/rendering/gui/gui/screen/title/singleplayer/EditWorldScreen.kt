@@ -25,19 +25,19 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
-import org.libreblock.singleplayer.WorldLock
+import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import org.libreblock.util.system.SystemUtil
 import java.nio.file.Files
 import java.time.LocalDateTime
 
-/** The Edit World screen (spec ui/world-list statements 33 to 37), holding the world's lock until it returns to the list. */
+/** The Edit World screen (spec ui/world-list statements 33 to 37), holding the world's locks until it returns to the list or optimizes. */
 class EditWorldScreen(
     guiRenderer: GUIRenderer,
     private val list: SelectWorldScreen,
     private val summary: WorldSummary,
     private val world: SingleplayerWorld,
-    private val lock: WorldLock,
+    private val access: WorldStore.Access,
 ) : WorldScreen(guiRenderer), EscapeHandler {
     private val store = list.store
     private val save = store.saveFolder(world)
@@ -47,7 +47,7 @@ class EditWorldScreen(
     val name = add(TextBoxElement(guiRenderer, summary.displayName.take(WorldListSpec.NAME_LENGTH), maxLength = WorldListSpec.NAME_LENGTH, onChangeCallback = { updateSave() }).apply { size = Vec2f(WorldListSpec.Edit.WIDTH, ScreenSpec.BUTTON_HEIGHT) })
     val resetIcon = button(tr("selectWorld.edit.resetIcon"), WorldListSpec.Edit.WIDTH) { resetIcon() }
     val openFolder = button(tr("selectWorld.edit.openFolder"), WorldListSpec.Edit.WIDTH) { SystemUtil.api?.openFile(save.toFile()) }
-    val backup = button(tr("selectWorld.edit.backup"), WorldListSpec.Edit.WIDTH) { list.flows.backup(world, summary.folder) { leave() } }
+    val backup = button(tr("selectWorld.edit.backup"), WorldListSpec.Edit.WIDTH) { list.flows.backup(access, summary.folder) { leave() } }
     val backupFolder = button(tr("selectWorld.edit.backupFolder"), WorldListSpec.Edit.WIDTH) { openBackups() }
     val optimize = button(tr("selectWorld.edit.optimize"), WorldListSpec.Edit.WIDTH) { optimize() }
     val saveButton = button(tr("selectWorld.edit.save"), WorldListSpec.Edit.HALF) { write() }
@@ -65,18 +65,18 @@ class EditWorldScreen(
     }
 
     private fun resetIcon() {
-        WorldFiles.resetIcon(save)
+        if (!access.resetIcon()) return guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
         resetIcon.disabled = true
     }
 
     /** Statement 35: a read failure gives the access failure toast; every case returns to the list with a reload. */
     private fun write() {
-        if (store.rename(world, name.value) == WorldFiles.NameResult.ACCESS_FAILURE) guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
+        if (access.rename(name.value) == WorldFiles.NameResult.ACCESS_FAILURE) guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
         leave()
     }
 
     private fun leave() {
-        lock.close()
+        access.close()
         list.back(true)
     }
 
@@ -93,14 +93,23 @@ class EditWorldScreen(
     /** Statement 37: the backup confirmation with the erase-cache checkbox; the server optimizes the world (protocol/server-management 68). */
     private fun optimize() {
         list.show(BackupConfirmScreen(guiRenderer, tr("optimizeWorld.confirm.title"), tr("optimizeWorld.confirm.description"), tr("optimizeWorld.confirm.proceed"), checkbox = true, onCancel = { list.show(this) }) { backup, eraseCache ->
-            if (backup) list.flows.backup(world, summary.folder) { optimize(eraseCache) } else optimize(eraseCache)
+            if (!backup) return@BackupConfirmScreen optimize(eraseCache)
+            list.flows.backup(access, summary.folder) {
+                list.show(this)
+                optimize(eraseCache)
+            }
         })
     }
 
-    private fun optimize(eraseCache: Boolean) {
-        if (WorldFiles.candidate(save) && WorldFiles.issue(save.resolve(WorldFiles.LEVEL)) != null && WorldFiles.issue(save.resolve(WorldFiles.LEVEL_OLD)) == null) WorldFiles.restore(save, LocalDateTime.now())
-        lock.close()
-        ServerDownloadScreen.open(guiRenderer) { list.show(OptimizeScreen(guiRenderer, list, world, summary.levelName.ifEmpty { world.name }, eraseCache)) }
+    /** The locks stay until the optimizer takes the world, so declining the download returns to a locked screen. */
+    private fun optimize(eraseCache: Boolean) = ServerDownloadScreen.open(guiRenderer) {
+        if (!access.owns()) {
+            guiRenderer.systemToast(tr("selectWorld.access_failure"), TextComponent(summary.folder))
+            return@open leave()
+        }
+        if (access.saved && WorldFiles.issue(save.resolve(WorldFiles.LEVEL)) != null && WorldFiles.issue(save.resolve(WorldFiles.LEVEL_OLD)) == null) WorldFiles.restore(save, LocalDateTime.now())
+        access.close()
+        list.show(OptimizeScreen(guiRenderer, list, world, summary.levelName.ifEmpty { world.name }, eraseCache))
     }
 
     override fun layout(width: Int, height: Int) {

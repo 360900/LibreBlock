@@ -16,52 +16,79 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.other.OtherProfile
+import org.libreblock.config.profile.profiles.other.OtherProfileManager
+import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.BackupConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.DataPackFailureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.EditWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RecoveryScreen
-import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldAlertScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ServerDownloadScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.UpgradeWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldAlertScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldErrorScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldFlows
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaitingScreen
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.singleplayer.CrashKind
+import org.libreblock.singleplayer.CrashReport
+import org.libreblock.singleplayer.SingleplayerCrashException
+import org.libreblock.singleplayer.SingleplayerEndpoint
 import org.libreblock.singleplayer.SingleplayerProfileManager
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
+import org.libreblock.singleplayer.WorldLock
 import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
+import org.libreblock.singleplayer.process.ManagedProcess
+import org.libreblock.singleplayer.process.ProcessTestChild
 import org.libreblock.singleplayer.process.WorldUpgrade
+import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.terminal.cli.CLI
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPOutputStream
 import kotlin.io.path.div
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /** The Select World flows of spec ui/world-list on a 427 by 240 GUI. */
@@ -81,15 +108,23 @@ class WorldListScreenTest {
         val manager = SingleplayerProfileManager()
         val store = WorldStore(data, manager).also { it.load() }
         val client = Client(createProfiles())
+        val other: OtherProfile? = OtherProfileManager.selected
+        val cli = CLI.session
+        CLI.session = null
         try {
             client.context.window.size = Vec2i(854, 480)
             client.start(audio = false, assets = false)
+            OtherProfileManager.selected = client.context.environment.profiles.other
+            OtherProfileManager.selected.singleplayer.eula = false
             val guiRenderer = client.context.renderer[GUIRenderer]!!
             awaitFrames(client.context, 2)
             assertEquals(guiRenderer.scaledSize, Vec2f(427, 240))
             test(client.context, guiRenderer, store)
         } finally {
             client.stop()
+            PackService.dropWorld()
+            if (other != null) OtherProfileManager.selected = other
+            CLI.session = cli
             ProfileOptions.path = previousPath
             ProfileOptions.saving = previousSaving
             config.toFile().deleteRecursively()
@@ -99,12 +134,42 @@ class WorldListScreenTest {
 
     private fun world(store: WorldStore, name: String, lastPlayed: Long, gameType: Int = 0, allowCommands: Boolean = false): SingleplayerWorld {
         val world = store.create(SingleplayerWorld(name = name, allowCommands = allowCommands))
-        val save = Files.createDirectories(store.saveFolder(world))
-        val buffer = OutByteBuffer()
-        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "main"))), false, true)
-        GZIPOutputStream(Files.newOutputStream(save / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
+        level(Files.createDirectories(store.saveFolder(world)), name, lastPlayed, gameType)
         return world
     }
+
+    private fun level(save: Path, name: String, lastPlayed: Long, gameType: Int = 0) {
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to name, "LastPlayed" to lastPlayed, "GameType" to gameType, "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "main"))), false, true)
+        GZIPOutputStream(Files.newOutputStream(Files.createDirectories(save) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
+    }
+
+    /** Another process holding a save lock: `lock` takes an existing file, `save` creates the save and its lock. */
+    private fun holder(store: WorldStore, mode: String, path: Path): ManagedProcess {
+        val command = listOf(FabricServer.java().toString(), "-cp", System.getProperty("java.class.path"), ProcessTestChild::class.java.name, mode, path.toString())
+        return ManagedProcess(mode, command, store.root, store.root / "$mode.log").start().also { assertNotNull(it.awaitLine { line -> line.endsWith(" locked") }) }
+    }
+
+    /** Runs [action] on the render thread and holds the render queue after the tasks it queued until the returned latch opens. */
+    private fun pausedAfter(context: RenderContext, action: () -> Unit): CountDownLatch {
+        val paused = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        fire(context) {
+            action()
+            context.queue += {
+                paused.countDown()
+                check(resume.await(30, TimeUnit.SECONDS))
+            }
+        }
+        assertTrue(paused.await(30, TimeUnit.SECONDS))
+        return resume
+    }
+
+    private fun buttons(menu: Menu) = menu.narratables().map { it.element }.filterIsInstance<ButtonElement>()
+
+    private fun clientLocked(store: WorldStore, world: SingleplayerWorld) = WorldLock.held(store.directory(world) / WorldLock.FILE)
+
+    private fun saveLocked(store: WorldStore, world: SingleplayerWorld) = WorldLock.held(store.saveFolder(world) / WorldFiles.SESSION_LOCK)
 
     /** The world generation settings file of other/gaps-12 statement 14. */
     private fun worldGen(store: WorldStore, world: SingleplayerWorld, data: Map<String, Any>) {
@@ -470,6 +535,355 @@ class WorldListScreenTest {
         assertEquals(screen<WorldAlertScreen>(gui)!!.title.message, text(context, "datapackFailure.safeMode.failed.title"))
         fire(context) { screen<WorldAlertScreen>(gui)!!.button.onSubmit() }
         await { screen<SelectWorldScreen>(gui) === screen }
+    }
+
+    /** Statements 32, 38 and 41 step 2 with the save's `session.lock` (Data and identifiers) taken by another process after listing. */
+    fun `edit, re-create and open refuse a save lock taken after listing`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        worldGen(store, alpha, mapOf("seed" to 1L, "dimensions" to dimensions("minecraft:overworld")))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val summary = list.model.entries.single()
+        val level = Files.readAllBytes(summary.save / WorldFiles.LEVEL)
+        val session = Files.writeString(summary.save / WorldFiles.SESSION_LOCK, "☃")
+        holder(store, "lock", session).use { holder ->
+            fire(context) { list.flows.edit(summary) }
+            awaitFrames(context, 4)
+            assertNotNull(screen<WorldMessageScreen>(gui))
+            assertFalse(clientLocked(store, alpha))
+
+            fire(context) {
+                list.back(false)
+                list.flows.recreate(summary)
+            }
+            await { screen<WorldAlertScreen>(gui) != null || screen<CreateWorldScreen>(gui) != null }
+            assertEquals(screen<WorldAlertScreen>(gui)!!.title.message, text(context, "selectWorld.recreate.error.title"))
+            fire(context) { screen<WorldAlertScreen>(gui)!!.button.onSubmit() }
+
+            fire(context) { list.open(summary) }
+            await { screen<TitleScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null }
+            assertNotNull(screen<TitleScreen>(gui))
+            assertFalse(clientLocked(store, alpha))
+            holder.stop("stop")
+        }
+        assertEquals(Files.readAllBytes(summary.save / WorldFiles.LEVEL), level)
+    }
+
+    fun `edit and re-create read a first save finished after listing`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val summary = list.model.entries.single()
+        assertTrue(summary.fresh)
+        level(summary.save, "Birch", 200)
+        worldGen(store, alpha, mapOf("seed" to 42L, "dimensions" to dimensions("minecraft:overworld")))
+
+        fire(context) { list.flows.edit(summary) }
+        await { screen<EditWorldScreen>(gui) != null }
+        assertEquals(screen<EditWorldScreen>(gui)!!.name.value, "Birch")
+        fire(context) { screen<EditWorldScreen>(gui)!!.cancel.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === list }
+
+        fire(context) { list.flows.recreate(summary) }
+        await { screen<CreateWorldScreen>(gui) != null }
+        assertEquals(screen<CreateWorldScreen>(gui)!!.name.value, "Birch")
+        assertEquals(screen<CreateWorldScreen>(gui)!!.seed.value, "42")
+    }
+
+    fun `edit and re-create of an unsaved world leave its save uncreated`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val summary = list.model.entries.single()
+        fire(context) { list.flows.edit(summary) }
+        await { screen<EditWorldScreen>(gui) != null }
+        val edit = screen<EditWorldScreen>(gui)!!
+        assertTrue(clientLocked(store, alpha))
+        fire(context) {
+            edit.name.value = "Gamma"
+            edit.saveButton.onSubmit()
+        }
+        await { screen<SelectWorldScreen>(gui) === list }
+        assertEquals(store.get(alpha.id)?.name, "Gamma")
+        fire(context) { list.flows.recreate(summary) }
+        await { screen<CreateWorldScreen>(gui) != null }
+        assertFalse(Files.exists(summary.save))
+        assertFalse(clientLocked(store, alpha))
+    }
+
+    fun `an editor of an unsaved world neither renames nor resets the icon of a first save made under another lock`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val summary = list.model.entries.single()
+        fire(context) { list.flows.edit(summary) }
+        await { screen<EditWorldScreen>(gui) != null }
+        val edit = screen<EditWorldScreen>(gui)!!
+        holder(store, "save", summary.save).use { holder ->
+            level(summary.save, "Birch", 200)
+            val level = Files.readAllBytes(summary.save / WorldFiles.LEVEL)
+            val icon = Files.writeString(summary.save / WorldSummary.ICON, "icon")
+            fire(context) { edit.resetIcon.onSubmit() }
+            assertTrue(Files.exists(icon))
+            fire(context) {
+                edit.name.value = "Gamma"
+                edit.saveButton.onSubmit()
+            }
+            await { screen<SelectWorldScreen>(gui) === list }
+            assertEquals(Files.readAllBytes(summary.save / WorldFiles.LEVEL), level)
+            assertEquals(store.get(alpha.id)?.name, "Alpha")
+            assertFalse(clientLocked(store, alpha))
+            holder.stop("stop")
+        }
+    }
+
+    fun `reset icon deletes the icon of a first save made since under its own lock`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.flows.edit(list.model.entries.single()) }
+        await { screen<EditWorldScreen>(gui) != null }
+        val edit = screen<EditWorldScreen>(gui)!!
+        level(store.saveFolder(alpha), "Birch", 200)
+        val icon = Files.writeString(store.saveFolder(alpha) / WorldSummary.ICON, "icon")
+        fire(context) { edit.resetIcon.onSubmit() }
+        assertFalse(Files.exists(icon))
+        assertTrue(saveLocked(store, alpha))
+        fire(context) { edit.cancel.onSubmit() }
+        assertFalse(saveLocked(store, alpha))
+        assertFalse(clientLocked(store, alpha))
+    }
+
+    /** Statement 41: a save first written after step 3 found none is not touched while another process holds it. */
+    fun `open refuses a first save made under another lock after reading the world as unsaved`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val summary = list.model.entries.single()
+        val resume = pausedAfter(context) { list.open(summary) }
+        assertEquals(screen<WorldMessageScreen>(gui)!!.text.message, text(context, "selectWorld.resource_load"))
+        holder(store, "save", summary.save).use { holder ->
+            resume.countDown()
+            await { screen<TitleScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null }
+            assertNotNull(screen<TitleScreen>(gui))
+            assertEquals(Files.readString(summary.save / WorldFiles.LEVEL), "new save")
+            assertFalse(clientLocked(store, alpha))
+            assertFalse(saveLocked(store, alpha))
+            holder.stop("stop")
+        }
+    }
+
+    fun `open reads a first save made available after reading the world as unsaved`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val resume = pausedAfter(context) { list.open(list.model.entries.single()) }
+        Files.writeString(Files.createDirectories(store.saveFolder(alpha)) / WorldFiles.LEVEL, "damaged")
+        resume.countDown()
+        await { screen<RecoveryScreen>(gui) != null || screen<ServerDownloadScreen>(gui) != null }
+        val recovery = screen<RecoveryScreen>(gui)!!
+        assertTrue(saveLocked(store, alpha))
+        fire(context) { recovery.back.onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === list }
+        assertFalse(saveLocked(store, alpha))
+        assertFalse(clientLocked(store, alpha))
+    }
+
+    /** Statement 37: Cancel on the optimize confirmation returns to an Edit World screen that still holds the locks. */
+    fun `declining the server download for optimize keeps the editor locked`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        for (backup in listOf(false, true)) {
+            fire(context) { list.flows.edit(list.model.entries.single()) }
+            await { screen<EditWorldScreen>(gui) != null }
+            val edit = screen<EditWorldScreen>(gui)!!
+            fire(context) { edit.optimize.onSubmit() }
+            await { screen<BackupConfirmScreen>(gui) != null }
+            val confirm = screen<BackupConfirmScreen>(gui)!!
+            fire(context) { (if (backup) confirm.confirm else confirm.widgets[confirm.widgets.indexOf(confirm.confirm) + 1] as ButtonElement).onSubmit() }
+            await { screen<ServerDownloadScreen>(gui) != null }
+            fire(context) { gui.gui.popOrPause() }
+            await { screen<EditWorldScreen>(gui) === edit || screen<BackupConfirmScreen>(gui) === confirm || screen<WorldWaitingScreen>(gui) != null }
+            if (!backup) fire(context) { confirm.onEscape() }
+            assertTrue(screen<EditWorldScreen>(gui) === edit)
+            assertTrue(clientLocked(store, alpha))
+            assertTrue(saveLocked(store, alpha))
+            fire(context) {
+                edit.name.value = "Name $backup"
+                edit.saveButton.onSubmit()
+            }
+            await { screen<SelectWorldScreen>(gui) === list && list.model.entries.singleOrNull()?.displayName == "Name $backup" }
+            assertFalse(clientLocked(store, alpha))
+            assertFalse(saveLocked(store, alpha))
+        }
+    }
+
+    /** Statement 21: the list reloads after a cancelled start only once its world is free again; Escape does nothing (ui/screens 11). */
+    fun `a cancelled start reloads the list once it released the world`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val loads = AtomicInteger()
+        var lockedWhileLoading = false
+        val list = open(context, gui, SelectWorldScreen(gui, store) {
+            lockedWhileLoading = lockedWhileLoading || clientLocked(it, alpha)
+            loads.incrementAndGet()
+            it.summaries()
+        })
+        await { !list.model.loading }
+        val locked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val starting = StartingWorldScreen(gui, alpha, store, account = OfflineAccount("Player", null), flows = list.flows, launch = {
+            store.lock(alpha).use {
+                locked.countDown()
+                release.await(30, TimeUnit.SECONDS)
+            }
+            error("cancelled")
+        })
+        fire(context) {
+            list.reloadOnReturn = true
+            gui.gui.push(starting)
+        }
+        assertTrue(locked.await(30, TimeUnit.SECONDS))
+        fire(context) { gui.gui.popOrPause() }
+        assertTrue(screen<StartingWorldScreen>(gui) === starting)
+        fire(context) { buttons(starting).single().onSubmit() }
+        await { screen<SelectWorldScreen>(gui) === list }
+        release.countDown()
+        await { loads.get() == 2 }
+        awaitFrames(context, 3)
+        assertFalse(lockedWhileLoading)
+        assertTrue(screen<SelectWorldScreen>(gui) === list)
+        assertEquals(list.model.entries.map { it.folder }, listOf("Alpha"))
+    }
+
+    fun `a start cancelled after its result was queued neither joins nor shows the failure`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        var joined = false
+        for (failure in listOf(false, true)) {
+            val worker = CompletableFuture<Thread>()
+            val starting = StartingWorldScreen(gui, alpha, store, account = OfflineAccount("Player", null), flows = list.flows, launch = {
+                worker.complete(Thread.currentThread())
+                if (failure) error("late failure")
+                SingleplayerEndpoint("127.0.0.1", 1)
+            }) { joined = true }
+            fire(context) {
+                gui.gui.push(starting)
+                worker.get(30, TimeUnit.SECONDS).join(30000)
+                buttons(starting).single().onSubmit()
+            }
+            awaitFrames(context, 3)
+            assertTrue(screen<SelectWorldScreen>(gui) === list)
+            assertFalse(joined)
+            assertNull(CLI.session)
+        }
+    }
+
+    fun `a failed handoff leaves its session attached nowhere`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        var session: PlaySession? = null
+        val starting = StartingWorldScreen(gui, alpha, store, account = OfflineAccount("Player", null), flows = list.flows, launch = { SingleplayerEndpoint("127.0.0.1", 1) }) {
+            session = it
+            error("handoff failed")
+        }
+        fire(context) { gui.gui.push(starting) }
+        await { session != null && screen<StartingWorldScreen>(gui) == null }
+        assertNull(CLI.session)
+        assertNull(SingleplayerSessions.manager(session!!))
+    }
+
+    /** Statement 41 step 7 is the open flow's; a created world's start has no data pack branch (ui/world-create 79 and 83). */
+    fun `failing data packs offer safe mode when opening a world, not when creating one`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val crash = CrashReport(alpha.id, "Server", CrashKind.DATA_PACKS, 1, Duration.ZERO, Instant.fromEpochMilliseconds(0), store.saves / "crash.log", null, emptyList())
+        for (open in listOf(false, true)) {
+            fire(context) { gui.gui.push(StartingWorldScreen(gui, alpha, store, account = OfflineAccount("Player", null), flows = list.flows, open = open, launch = { throw SingleplayerCrashException(crash) })) }
+            if (open) await { screen<DataPackFailureScreen>(gui) != null } else await { screen<DisconnectedScreen>(gui) != null }
+            assertEquals(screen<DataPackFailureScreen>(gui) != null, open)
+            fire(context) {
+                gui.gui.clear()
+                gui.gui.push(list)
+            }
+            await { screen<SelectWorldScreen>(gui) === list }
+        }
+    }
+
+    fun `accepting the server download shows the next screen without the list in between`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val next = WorldMessageScreen(gui, TextComponent("next"))
+        fire(context) {
+            list.reloadOnReturn = true
+            ServerDownloadScreen.open(gui) { gui.gui.push(next) }
+        }
+        val consent = screen<ServerDownloadScreen>(gui)!!
+        fire(context) { buttons(consent)[1].onSubmit() }
+        assertTrue(screen<WorldMessageScreen>(gui) === next)
+        assertNull(gui.gui.find(consent))
+        assertTrue(list.reloadOnReturn)
+        assertTrue(ServerDownloadScreen.accepted)
+    }
+
+    /** data/resource-packs 70: leaving the open before the world was joined removes the world's pack. */
+    fun `declining the server download drops the world pack`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        Files.write(Files.createDirectories(store.saveFolder(alpha) / "resourcepacks") / "resources.zip", byteArrayOf(1, 2, 3))
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        fire(context) { list.open(list.model.entries.single()) }
+        await { screen<ServerDownloadScreen>(gui) != null || screen<ConfirmScreen>(gui) != null }
+        screen<ConfirmScreen>(gui)?.let { failure -> fire(context) { failure.yesButton.onSubmit() } }
+        await { screen<ServerDownloadScreen>(gui) != null }
+        assertTrue(PackService.server.world)
+        fire(context) { gui.gui.popOrPause() }
+        await { screen<SelectWorldScreen>(gui) === list }
+        val drained = CountDownLatch(1)
+        PackService.run { drained.countDown() }
+        assertTrue(drained.await(30, TimeUnit.SECONDS))
+        assertFalse(PackService.server.world)
+        assertTrue(PackService.manager.entries.isEmpty())
+    }
+
+    /** Statement 19: only the summaries of the latest load are shown. */
+    fun `a superseded summary load is never shown`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val loads = AtomicInteger()
+        val stale = CompletableFuture<Thread>()
+        val releaseStale = CountDownLatch(1)
+        val releaseLatest = CountDownLatch(1)
+        val list = open(context, gui, SelectWorldScreen(gui, store) {
+            when (loads.incrementAndGet()) {
+                2 -> {
+                    stale.complete(Thread.currentThread())
+                    releaseStale.await(30, TimeUnit.SECONDS)
+                    emptyList()
+                }
+                3 -> {
+                    releaseLatest.await(30, TimeUnit.SECONDS)
+                    it.summaries()
+                }
+                else -> it.summaries()
+            }
+        })
+        await { !list.model.loading }
+        fire(context) { list.reload() }
+        val thread = stale.get(30, TimeUnit.SECONDS)
+        fire(context) { list.reload() }
+        releaseStale.countDown()
+        thread.join(30000)
+        awaitFrames(context, 3)
+        assertTrue(screen<SelectWorldScreen>(gui) === list)
+        assertEquals(list.model.entries.map { it.folder }, listOf("Alpha"))
+        releaseLatest.countDown()
+        await { loads.get() == 3 }
+        awaitFrames(context, 3)
+        assertTrue(screen<SelectWorldScreen>(gui) === list)
     }
 
     private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)

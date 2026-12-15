@@ -372,11 +372,11 @@ object WorldFiles {
     }
 
     /** Statement 44: zips every non-directory entry of [save] except `session.lock` files under [folder]; returns the zip size in bytes. */
-    fun backup(save: Path, folder: String, backups: Path, time: LocalDateTime): Long {
+    fun backup(save: Path?, folder: String, backups: Path, time: LocalDateTime): Long {
         Files.createDirectories(backups)
         val file = backupFile(backups, folder, time)
         ZipOutputStream(Files.newOutputStream(file)).use { zip ->
-            if (!Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return@use
+            if (save == null || !Files.exists(save, LinkOption.NOFOLLOW_LINKS)) return@use
             Files.walkFileTree(save, object : SimpleFileVisitor<Path>() {
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                     if (file.fileName?.toString() == SESSION_LOCK && file != save) return FileVisitResult.CONTINUE

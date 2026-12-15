@@ -22,16 +22,18 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.util.system.SystemUtil
 import java.net.URI
 
-/** Asks once before the singleplayer server is downloaded; accepting stores the consent and continues. */
+/** Asks once before the singleplayer server is downloaded; accepting stores the consent and continues, Cancel and Escape run [onCancel]. */
 class ServerDownloadScreen(
     guiRenderer: GUIRenderer,
+    private val onCancel: () -> Unit,
     private val onAccept: () -> Unit,
-) : Menu(guiRenderer, PREFERRED_WIDTH) {
+) : Menu(guiRenderer, PREFERRED_WIDTH), EscapeHandler {
 
     init {
         this += TextElement(guiRenderer, "singleplayer.download.title".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 2.0f))
@@ -43,7 +45,7 @@ class ServerDownloadScreen(
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 10.0f))
         add(
             ButtonElement(guiRenderer, "singleplayer.download.accept".i18n()) { accept() },
-            ButtonElement(guiRenderer, "gui.cancel".i18n()) { guiRenderer.gui.pop() },
+            ButtonElement(guiRenderer, "gui.cancel".i18n()) { cancel() },
         )
     }
 
@@ -56,11 +58,20 @@ class ServerDownloadScreen(
         URLConfirmationDialog(guiRenderer, url).show()
     }
 
+    /** Leaves only once the next screen is shown: the screen below reloads when it becomes current. */
     private fun accept() {
         OtherProfileManager.selected.singleplayer.eula = true
-        guiRenderer.gui.pop()
+        val self = guiRenderer.gui.find(this)
         onAccept()
+        self?.let { guiRenderer.gui.rearrange { stack -> stack.remove(it) } }
     }
+
+    private fun cancel() {
+        guiRenderer.gui.pop()
+        onCancel()
+    }
+
+    override fun onEscape() = cancel()
 
     companion object {
         const val EULA = "https://aka.ms/MinecraftEULA"
@@ -68,9 +79,9 @@ class ServerDownloadScreen(
 
         val accepted: Boolean get() = OtherProfileManager.selected.singleplayer.eula
 
-        fun open(guiRenderer: GUIRenderer, onAccept: () -> Unit) {
+        fun open(guiRenderer: GUIRenderer, onCancel: () -> Unit = {}, onAccept: () -> Unit) {
             if (accepted) return onAccept()
-            guiRenderer.gui.push(ServerDownloadScreen(guiRenderer, onAccept))
+            guiRenderer.gui.push(ServerDownloadScreen(guiRenderer, onCancel, onAccept))
         }
     }
 }

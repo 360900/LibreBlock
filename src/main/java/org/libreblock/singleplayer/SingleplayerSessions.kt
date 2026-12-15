@@ -24,6 +24,10 @@ object SingleplayerSessions {
         managers[session] = manager
     }
 
+    fun detach(session: PlaySession) {
+        managers -= session
+    }
+
     fun manager(session: PlaySession): SingleplayerManager? = managers[session]
 
     /** Spec ui/lan-host statement 3a: on a multiplayer server when not on a hosted world, or the hosted world is published. */

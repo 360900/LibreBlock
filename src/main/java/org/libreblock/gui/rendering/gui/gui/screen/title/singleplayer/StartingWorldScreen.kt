@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
@@ -46,11 +47,13 @@ import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.terminal.cli.CLI
+import java.util.concurrent.CountDownLatch
 
 /**
  * Starts a world; with [launch], restarts the running world of [manager] instead and hands the new session to [joined] before it connects.
- * Opened by the world list's [flows], the server's world upgrade and data pack failure follow spec ui/world-list statement 41 steps 6 and 7;
- * [safeMode] starts with only the built-in data pack.
+ * Opened by the world list's [flows], the server's world upgrade and, when it [open]s an existing world, data pack failure follow spec ui/world-list
+ * statement 41 steps 6 and 7; [safeMode] starts with only the built-in data pack.
  */
 class StartingWorldScreen(
     guiRenderer: GUIRenderer,
@@ -61,18 +64,17 @@ class StartingWorldScreen(
     title: Any? = null,
     private val account: Account? = null,
     private val flows: WorldFlows? = null,
+    private val open: Boolean = false,
     private val safeMode: Boolean = false,
     private val joined: (PlaySession) -> Unit = {},
-) : Menu(guiRenderer) {
+) : Menu(guiRenderer), EscapeHandler {
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val cancelButton = ButtonElement(guiRenderer, "gui.cancel".i18n()) { cancel() }
 
     @Volatile
     private var cancelled = false
-    private var started = false
-
-    @Volatile
-    private var joinNow = false
+    private var worker: Thread? = null
+    private val joinDecided = CountDownLatch(1)
     private var upgrading = false
     private var outcome: UpgradeWorldScreen.Outcome? = null
 
@@ -86,13 +88,15 @@ class StartingWorldScreen(
 
     override fun onOpen() {
         super.onOpen()
-        if (started) return
-        started = true
-        Thread({ start() }, "singleplayer-start").apply {
+        if (worker != null) return
+        worker = Thread({ start() }, "singleplayer-start").apply {
             isDaemon = true
             start()
         }
     }
+
+    /** A generic message screen: Escape does nothing. */
+    override fun onEscape() = Unit
 
     override fun tick() {
         super.tick()
@@ -105,19 +109,17 @@ class StartingWorldScreen(
     }
 
     private fun upgraded(outcome: UpgradeWorldScreen.Outcome) {
-        if (this.outcome == outcome || this.outcome == UpgradeWorldScreen.Outcome.ABORTED || this.outcome == UpgradeWorldScreen.Outcome.CANCELLED) return
+        if (cancelled || this.outcome == outcome || this.outcome == UpgradeWorldScreen.Outcome.ABORTED || this.outcome == UpgradeWorldScreen.Outcome.CANCELLED) return
         this.outcome = outcome
         flows?.upgraded(this, outcome)
     }
 
     /** Waits after an upgrade until the player chose to join now, or left. */
-    private fun awaitJoin() {
-        while (!joinNow && !cancelled) Thread.sleep(JOIN_POLL)
-    }
+    private fun awaitJoin() = joinDecided.await()
 
     /** Statement 58: the player joins the upgraded world; the start goes on behind the screens shown since. */
     fun join() {
-        joinNow = true
+        joinDecided.countDown()
         val self = guiRenderer.gui.find(this) ?: return
         guiRenderer.gui.rearrange { stack -> stack.subList(0, stack.indexOf(self).coerceAtLeast(0)).clear() }
     }
@@ -136,7 +138,13 @@ class StartingWorldScreen(
     fun abort() {
         if (cancelled) return
         cancelled = true
-        Thread({ manager.stop() }, "singleplayer-cancel").apply {
+        joinDecided.countDown()
+        val worker = worker
+        val stop = {
+            worker?.join()
+            manager.stop()
+        }
+        if (flows != null) flows.stop(stop) else Thread(stop, "singleplayer-cancel").apply {
             isDaemon = true
             start()
         }
@@ -157,26 +165,30 @@ class StartingWorldScreen(
                 manager.stop()
                 return
             }
-            val session = PlaySession(
-                connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
-                account = account,
-                version = version,
-                profiles = profiles,
-                preload = loading,
-            )
-            manager.attach(session)
-            SingleplayerSessions.attach(session, manager)
-            session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
             context.queue += {
                 if (cancelled) {
                     loading.close()
                     manager.stopAsync()
                 } else {
+                    // Built only now: a session registers itself as the command line's on creation.
+                    val session = PlaySession(
+                        connection = NetworkConnection(ServerAddress(endpoint.host, endpoint.port), native = true),
+                        account = account,
+                        version = version,
+                        profiles = profiles,
+                        preload = loading,
+                    )
                     try {
+                        manager.attach(session)
+                        SingleplayerSessions.attach(session, manager)
+                        session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
                         QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, world.name)
                         joined(session)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
+                        manager.detach()
+                        SingleplayerSessions.detach(session)
+                        if (CLI.session === session) CLI.session = null
                         loading.close()
                         manager.stopAsync()
                         showError(failure)
@@ -189,7 +201,7 @@ class StartingWorldScreen(
         }
     }
 
-    /** Statement 41: a failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed. */
+    /** Statement 41: a failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed; a created world shows the error (ui/world-create 83). */
     private fun failed(failure: Throwable) {
         val flows = flows
         val upgrade = manager.upgrade
@@ -198,10 +210,12 @@ class StartingWorldScreen(
             awaitJoin()
             if (cancelled) return
         }
-        if (flows != null && (failure as? SingleplayerCrashException)?.crashReport?.kind == CrashKind.DATA_PACKS) return run { context.queue += { flows.dataPacks(world, safeMode) } }
+        if (flows != null && open && (failure as? SingleplayerCrashException)?.crashReport?.kind == CrashKind.DATA_PACKS) return run { context.queue += { if (!cancelled) flows.dataPacks(world, safeMode) } }
         context.queue += {
-            flows?.abandon()
-            showError(failure)
+            if (!cancelled) {
+                flows?.abandon()
+                showError(failure)
+            }
         }
     }
 
@@ -242,7 +256,6 @@ class StartingWorldScreen(
         const val PREPARING = "createWorld.preparing"
         const val READING = "selectWorld.data_read"
         const val NEW_WORLD_CLOSE_DELAY = 500L
-        private const val JOIN_POLL = 20L
 
         fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore()) {
             guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store))
