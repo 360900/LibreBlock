@@ -101,6 +101,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater
 import java.util.WeakHashMap
 
 
@@ -185,9 +186,9 @@ class PlaySession(
     var closed = false
         private set
 
-    /** Guarded by this session; never held while unloading or preparing. */
-    private var assetsReleased = false
-    private var rendererOwnsAssets = false
+    /** [RELEASED] and [CLAIMED] bits; a plain int, so sessions allocated without a constructor work too. */
+    @Volatile
+    private var assetFlags = 0
 
     var state by observed(PlaySessionStates.WAITING)
 
@@ -370,31 +371,21 @@ class PlaySession(
     }
 
     /** Claim before the first read, through preparation and drawing. A disconnect that won the race is final. */
-    internal fun claimAssets(): Boolean = synchronized(this) {
-        if (assetsReleased) return false
-        check(!rendererOwnsAssets) { "Session assets are already claimed" }
-        rendererOwnsAssets = true
-        true
+    internal fun claimAssets(): Boolean {
+        val old = ASSET_FLAGS.getAndUpdate(this) { if (it and RELEASED != 0) it else it or CLAIMED }
+        if (old and RELEASED != 0) return false
+        check(old and CLAIMED == 0) { "Session assets are already claimed" }
+        return true
     }
 
-    /** The last owner unloads, outside the monitor: child managers can do work of their own. */
+    /** The connection ended: the last owner unloads the assets, never under a renderer that still reads them. */
     fun releaseAssets() {
-        synchronized(this) {
-            if (assetsReleased) return
-            assetsReleased = true
-            if (rendererOwnsAssets) return
-        }
-        assets.unload()
+        if (ASSET_FLAGS.getAndUpdate(this) { it or RELEASED } == 0) assets.unload()
     }
 
     /** Rollback or detach. A still connected session can be attached again. */
     fun onDetached() {
-        synchronized(this) {
-            if (!rendererOwnsAssets) return
-            rendererOwnsAssets = false
-            if (!assetsReleased) return
-        }
-        assets.unload()
+        if (ASSET_FLAGS.getAndUpdate(this) { it and CLAIMED.inv() } == CLAIMED or RELEASED) assets.unload()
     }
 
     override fun terminate() {
@@ -406,6 +397,9 @@ class PlaySession(
     }
 
     companion object {
+        private const val RELEASED = 1
+        private const val CLAIMED = 2
+        private val ASSET_FLAGS = AtomicIntegerFieldUpdater.newUpdater(PlaySession::class.java, "assetFlags")
         private val UNLOADED_LANGUAGE = Language(emptyArray())
         val ACTIVE_CONNECTIONS: MutableSet<PlaySession> = synchronizedSetOf()
 

@@ -187,13 +187,13 @@ class SessionAssetLifetimeTest {
         try {
             unloading.awaitBarrier()
             // Neither attach nor a repeated release may wait for the child's unload.
-            CompletableFuture.runAsync { rendering.attachSession(session) }.awaitBarrier("attach while the child was unloading")
+            CompletableFuture.runAsync { assertFalse(rendering.attachSession(session)) }.awaitBarrier("attach while the child was unloading")
             CompletableFuture.runAsync(session::releaseAssets).awaitBarrier("second release while the child was unloading")
         } finally {
             finish.countDown()
         }
         released.awaitBarrier("release")
-        rendering.attachSession(session)
+        assertFalse(rendering.attachSession(session))
         assertEquals(child.lists.get(), 0)
         assertNull(rendering.context.session)
         assertNull(rendering.context.preparing)

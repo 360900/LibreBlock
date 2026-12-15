@@ -196,13 +196,14 @@ class Rendering(
     /**
      * Attaches [session]. The render thread only runs the steps that need the GL context, in short steps between its frames, so the loading screen keeps drawing; the calling thread and the workers prepare everything else.
      * The session is drawn (it becomes [RenderContext.session]) once all is prepared; once [cancelled] (checked before each step), the preparation is undone and it is not attached.
-     * [onAttached] commits on the render thread. If ownership was lost during the last step, undo it before another frame.
+     * [onAttached] commits on the render thread; false undoes the attach before another frame.
+     * Returns whether [session] was attached: not once cancelled, nor when its assets were already released.
      */
-    fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, cancelled: () -> Boolean = { false }) {
+    fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, cancelled: () -> Boolean = { false }): Boolean {
         timings?.mark("attach requested")
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
-        if (!session.claimAssets()) return
+        if (!session.claimAssets()) return false
 
         fun rollback(error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })
@@ -243,7 +244,8 @@ class Rendering(
             }
             context.preparePlay(fonts, timings, step)
         } catch (error: Throwable) {
-            return rollback(error)
+            rollback(error)
+            return false
         }
 
         // commitPlay publishes context.session. Undo a failure here, before a queued task or draw can see it.
@@ -272,6 +274,7 @@ class Rendering(
             if (failed) throw error
             rollback(error)
         }
+        return !failed
     }
 
     /** Best-effort teardown after the render loop stopped: no render task can run, but the prepared session must not stay attached. */
