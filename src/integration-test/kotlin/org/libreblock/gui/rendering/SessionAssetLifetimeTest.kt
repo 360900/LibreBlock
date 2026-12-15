@@ -1,0 +1,423 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package org.libreblock.gui.rendering
+
+import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.RenderLoader.loadBase
+import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.RenderUtil.unload
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.modding.event.events.PlayerDeathEvent
+import org.libreblock.modding.event.events.SystemToastEvent
+import org.libreblock.modding.event.listener.EventListener
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.seconds
+
+/** ui/screens 28, data/resource-packs 35–37, 54: a disconnect may interrupt a join at any asset read. */
+@Test(groups = ["rendering"])
+class SessionAssetLifetimeTest {
+    private val marker = libreblock("lifetime")
+
+    private class Child : AssetsManager by MemoryAssetsManager() {
+        val lists = AtomicInteger()
+        val unloads = AtomicInteger()
+        var firstList: (String) -> Unit = {}
+        var unloading: () -> Unit = {}
+
+        override fun list(directory: String): Collection<ResourceLocation> {
+            if (lists.incrementAndGet() == 1) firstList(directory)
+            return emptyList()
+        }
+
+        override fun unload() {
+            unloads.incrementAndGet()
+            unloading()
+        }
+    }
+
+    /** A private dummy context, independent of the active client and Rendering.current. */
+    private fun withSession(test: (Rendering, PlaySession, Child) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val base = ClientAssets.createIntegrated(createProfiles())
+        base.assets += MemoryAssetsManager().apply { push(marker, byteArrayOf(42)) }
+        val rendering = Rendering(base)
+        val context = rendering.context
+        val session = createSession()
+        val child = Child()
+        session.assets += child
+        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+        try {
+            Rendering.runInContext(context) {
+                val latch = SimpleLatch(1)
+                context.loadBase(latch)
+                latch.dec()
+                latch.await(30.seconds)
+                try {
+                    test(rendering, session, child)
+                    assertNull(context.preparing)
+                    assertNull(context.session)
+                    assertSame(context.environment, base)
+                    assertSame(context.models.block.assets, base.assets)
+                    assertSame(context.models.item.assets, base.assets)
+                    assertEquals(base.assets[marker].use { it.read() }, 42)
+                    assertEquals(child.unloads.get(), 1)
+                    assertFalse(session.assets.loaded)
+                    session.releaseAssets()
+                    assertEquals(child.unloads.get(), 1)
+                } finally {
+                    rendering.detachSession()
+                    session.releaseAssets()
+                    context.unload()
+                }
+            }
+        } finally {
+            context.system.destroy()
+            context.window.destroy()
+            base.assets.unload()
+        }
+    }
+
+    /** A private dummy context with its own running render loop. */
+    private fun withRunningSession(test: (Rendering, PlaySession, Child) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val base = ClientAssets.createIntegrated(createProfiles())
+        base.assets += MemoryAssetsManager().apply { push(marker, byteArrayOf(42)) }
+        val rendering = Rendering(base)
+        val context = rendering.context
+        val session = createSession()
+        val child = Child()
+        session.assets += child
+        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+        var started = false
+        try {
+            rendering.start(SimpleLatch(1), audio = false)
+            started = true
+            rendering.awaitStarted()
+            test(rendering, session, child)
+        } finally {
+            if (started) rendering.stop()
+            session.releaseAssets()
+            base.assets.unload()
+            if (!started) {
+                context.system.destroy()
+                context.window.destroy()
+            }
+        }
+    }
+
+    private fun awaitWaiting(thread: Thread) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (thread.state != Thread.State.WAITING && thread.state != Thread.State.TIMED_WAITING) {
+            assertTrue(System.nanoTime() < deadline, "Timed out waiting for the detach call to queue")
+            Thread.sleep(1)
+        }
+    }
+
+    private fun awaitFailure(future: CompletableFuture<*>, what: String): Throwable = try {
+        future.get(10, TimeUnit.SECONDS)
+        throw AssertionError("$what did not fail")
+    } catch (error: ExecutionException) {
+        error.cause ?: error
+    } catch (error: TimeoutException) {
+        throw AssertionError("Timed out: $what", error)
+    } catch (error: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw AssertionError("Interrupted: $what", error)
+    }
+
+    private fun CountDownLatch.awaitBarrier() = assertTrue(await(10, TimeUnit.SECONDS), "Timed out at asset barrier")
+
+    private fun <T> CompletableFuture<T>.awaitBarrier(what: String, seconds: Long = 10): T = try {
+        get(seconds, TimeUnit.SECONDS)
+    } catch (error: TimeoutException) {
+        throw AssertionError("Timed out: $what", error)
+    } catch (error: ExecutionException) {
+        val cause = error.cause
+        if (cause is AssertionError) throw cause
+        throw AssertionError("$what failed", cause ?: error)
+    } catch (error: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw AssertionError("Interrupted: $what", error)
+    }
+
+    private fun release(session: PlaySession) {
+        CompletableFuture.runAsync(session::releaseAssets).awaitBarrier("Disconnect could not release its assets")
+    }
+
+    fun `release wins before the first read even while a child is still unloading`() = withSession { rendering, session, child ->
+        val unloading = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        child.unloading = { unloading.countDown(); finish.awaitBarrier() }
+        child.firstList = { throw AssertionError("Read $it after release") }
+        val released = CompletableFuture.runAsync(session::releaseAssets)
+        try {
+            unloading.awaitBarrier()
+            // Neither attach nor a repeated release may wait for the child's unload.
+            CompletableFuture.runAsync { rendering.attachSession(session) }.awaitBarrier("attach while the child was unloading")
+            CompletableFuture.runAsync(session::releaseAssets).awaitBarrier("second release while the child was unloading")
+        } finally {
+            finish.countDown()
+        }
+        released.awaitBarrier("release")
+        rendering.attachSession(session)
+        assertEquals(child.lists.get(), 0)
+        assertNull(rendering.context.session)
+        assertNull(rendering.context.preparing)
+    }
+
+    fun `release in the first read is deferred through attach until detach`() = withSession { rendering, session, child ->
+        child.firstList = { directory ->
+            assertEquals(directory, "font")
+            release(session)
+            assertEquals(child.unloads.get(), 0, "unloaded during the first read")
+        }
+        rendering.attachSession(session)
+        assertSame(rendering.context.session, session)
+        assertEquals(child.unloads.get(), 0, "unloaded before detach")
+        release(session)
+        assertEquals(child.unloads.get(), 0, "unloaded by a repeated release")
+        rendering.detachSession()
+    }
+
+    fun `disconnect in the first font read keeps assets alive through cancellation`() = withSession { rendering, session, child ->
+        child.firstList = { directory ->
+            assertEquals(directory, "font")
+            release(session)
+            assertEquals(child.unloads.get(), 0, "unloaded during the first read")
+        }
+        rendering.attachSession(session) {
+            assertEquals(child.unloads.get(), 0, "unloaded before rollback")
+            true
+        }
+        assertTrue(child.lists.get() > 0)
+    }
+
+    fun `failure in the first read leaves no claim`() = withSession { rendering, session, child ->
+        val failure = AssertionError("font read failed")
+        child.firstList = { throw failure }
+        assertSame(runCatching { rendering.attachSession(session) }.exceptionOrNull(), failure)
+        release(session)
+    }
+
+    /** A synchronous registration in commitPlay, independent of when the session starts drawing. */
+    private fun PlaySession.duringCommit(event: Class<*> = PlayerDeathEvent::class.java, action: () -> Unit) {
+        this::events.forceSet(object : EventMaster() {
+            override fun <T : EventListener> register(invoker: T): T {
+                if (invoker.eventType == event) action()
+                return super.register(invoker)
+            }
+        })
+    }
+
+    fun `one claim spans publication even when the two context reads both see null`() = withSession { rendering, session, child ->
+        val context = rendering.context
+        val sampled = CountDownLatch(1)
+        val committing = CountDownLatch(1)
+        val released = CountDownLatch(1)
+        val attached = CountDownLatch(1)
+        var observer: CompletableFuture<Void>? = null
+        session.duringCommit {
+            committing.countDown()
+            released.awaitBarrier()
+            assertEquals(child.unloads.get(), 0, "unloaded in commit")
+        }
+        try {
+            rendering.attachSession(session) {
+                if (observer == null) {
+                    observer = CompletableFuture.runAsync {
+                        assertSame(context.preparing, session)
+                        assertNull(context.session)
+                        sampled.countDown()
+                        committing.awaitBarrier()
+                        session.releaseAssets()
+                        released.countDown()
+                        attached.awaitBarrier()
+                        assertNull(context.preparing)
+                        assertSame(context.session, session)
+                    }
+                    sampled.awaitBarrier()
+                }
+                false
+            }
+        } finally {
+            attached.countDown()
+        }
+        observer!!.awaitBarrier("observing release during commit")
+        assertEquals(child.unloads.get(), 0)
+        assertTrue(session.assets.loaded)
+        rendering.detachSession()
+    }
+
+    fun `a throwing commit returns the claim after rollback`() = withSession { rendering, session, child ->
+        val failure = IllegalStateException("commit failed")
+        session.duringCommit {
+            release(session)
+            assertEquals(child.unloads.get(), 0)
+            throw failure
+        }
+        child.unloading = { assertSame(rendering.context.environment, rendering.environment) }
+        assertSame(runCatching { rendering.attachSession(session) }.exceptionOrNull(), failure)
+        assertTrue(failure.suppressed.isEmpty())
+    }
+
+    fun `throwing preparation rolls back before unloading`() = withSession { rendering, session, child ->
+        val failure = IllegalStateException("broken preparation")
+        child.unloading = { assertSame(rendering.context.environment, rendering.environment) }
+        val error = runCatching {
+            rendering.attachSession(session) {
+                release(session)
+                assertEquals(child.unloads.get(), 0)
+                throw failure
+            }
+        }.exceptionOrNull()
+        assertSame(error, failure)
+        assertTrue(failure.suppressed.isEmpty())
+    }
+
+    fun `detaching before release permits reattachment and release after detach disposes once`() = withSession { rendering, session, child ->
+        repeat(2) {
+            rendering.attachSession(session)
+            assertSame(rendering.context.session, session)
+            rendering.detachSession()
+            assertEquals(child.unloads.get(), 0)
+        }
+        release(session)
+    }
+
+    fun `release after commit defers disposal until detach`() = withSession { rendering, session, child ->
+        rendering.attachSession(session)
+        release(session)
+        release(session)
+        assertEquals(child.unloads.get(), 0)
+        assertTrue(session.assets.loaded)
+        rendering.detachSession()
+    }
+
+    fun `failed registration releases only the rejected claim`() = withSession { rendering, session, child ->
+        rendering.attachSession(session)
+        val other = createSession()
+        val rejected = Child()
+        other.assets += rejected
+        assertTrue(runCatching { rendering.attachSession(other) }.exceptionOrNull() is IllegalStateException)
+        release(other)
+        assertEquals(rejected.unloads.get(), 1)
+        release(session)
+        assertSame(rendering.context.session, session)
+        assertEquals(child.unloads.get(), 0)
+        rendering.detachSession()
+    }
+
+    /** A commit hook can block after publication; the detach queued meanwhile runs before the failed attach is undone. */
+    fun `failed commit unloads preparation shaders when detach runs first`() = withRunningSession { rendering, session, _ ->
+        val context = rendering.context
+        rendering.attachSession(session)
+        rendering.detachSession()
+        val baseShaders = context.system.shader.toSet()
+        val baseNatives = baseShaders.associateWith { it.native as DummyNativeShader }
+        val baseLoaded = baseNatives.mapValues { it.value.loaded }
+        val baseUnloads = baseNatives.mapValues { it.value.unloads }
+
+        val failure = IllegalStateException("commit failed")
+        var playShaders = emptySet<Shader>()
+        var detach: Thread? = null
+        val detachError = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        session.duringCommit(SystemToastEvent::class.java) {
+            assertSame(context.session, session)
+            assertNull(context.preparing)
+            playShaders = context.system.shader.toSet() - baseShaders
+            val thread = Thread({
+                try {
+                    rendering.detachSession()
+                } catch (error: Throwable) {
+                    detachError.set(error)
+                    throw error
+                }
+            }, "detach-during-commit")
+            detach = thread
+            thread.start()
+            awaitWaiting(thread)
+            throw failure
+        }
+        val attach = CompletableFuture.runAsync { rendering.attachSession(session) }
+        assertSame(awaitFailure(attach, "attach"), failure)
+        val thread = detach!!
+        thread.join(10_000)
+        assertFalse(thread.isAlive, "Concurrent detach did not finish")
+        assertNull(context.preparing, "preparing; detach error=${detachError.get()}")
+        assertNull(context.session, "session; detach error=${detachError.get()}")
+        assertEquals(context.system.shader.toSet(), baseShaders)
+        for ((shader, native) in baseNatives) {
+            assertEquals(native.loaded, baseLoaded[shader], "Loaded state of $shader")
+            assertEquals(native.unloads, baseUnloads[shader], "Unload count of $shader")
+        }
+        assertTrue(playShaders.isNotEmpty())
+        for (shader in playShaders) {
+            val native = shader.native as DummyNativeShader
+            assertFalse(native.loaded, "$shader stayed loaded")
+            assertEquals(native.unloads, 1, "Unload count of $shader")
+        }
+    }
+
+    fun `shutdown tail runs when session asset unload throws`() = withRunningSession { rendering, session, child ->
+        val context = rendering.context
+        val failure = IllegalStateException("asset unload failed")
+        child.unloading = { throw failure }
+        rendering.attachSession(session)
+        assertSame(context.session, session)
+        assertSame(Rendering.current, context)
+        session.releaseAssets()
+        assertEquals(child.unloads.get(), 0)
+
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        val uncaught = CompletableFuture<Throwable>()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            if (thread.name.startsWith("Rendering#")) uncaught.complete(error) else previous?.uncaughtException(thread, error)
+        }
+        try {
+            rendering.stop()
+            assertNull(rendering.loop)
+            assertNull(Rendering.current)
+            assertEquals(child.unloads.get(), 1)
+            session.releaseAssets()
+            session.onDetached()
+            assertEquals(child.unloads.get(), 1, "Repeated disposal")
+            assertSame(uncaught.awaitBarrier("Shutdown error"), failure)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
+    }
+}

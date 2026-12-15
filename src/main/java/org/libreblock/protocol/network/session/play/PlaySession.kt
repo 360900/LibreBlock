@@ -65,7 +65,6 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
-import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
@@ -185,8 +184,10 @@ class PlaySession(
     @Volatile
     var closed = false
         private set
-    @Volatile
+
+    /** Guarded by this session; never held while unloading or preparing. */
     private var assetsReleased = false
+    private var rendererOwnsAssets = false
 
     var state by observed(PlaySessionStates.WAITING)
 
@@ -352,9 +353,7 @@ class PlaySession(
             establish(latch)
         } catch (exception: Throwable) {
             Log.log(LogMessageType.LOADING, level = LogLevels.FATAL) { exception }
-            if (this::assets.isInitialized) {
-                assets.unload()
-            }
+            if (this::assets.isInitialized) releaseAssets()
             error = exception
             retry = false
         }
@@ -363,22 +362,39 @@ class PlaySession(
     private fun establish(latch: AbstractLatch?) {
         latch?.dec() // remove initial value
         if (closed) {
-            if (this::assets.isInitialized) assets.unload()
+            if (this::assets.isInitialized) releaseAssets()
             return
         }
         state = PlaySessionStates.ESTABLISHING
         connection.connect(this)
     }
 
-    /** The connection ended: the assets are unloaded, but not under a renderer that still draws this session and reads them (a reload, lazily loaded textures). */
-    fun releaseAssets() = synchronized(assets) {
-        assetsReleased = true
-        if (Rendering.current?.let { it.session === this || it.preparing === this } != true) assets.unload()
+    /** Claim before the first read, through preparation and drawing. A disconnect that won the race is final. */
+    internal fun claimAssets(): Boolean = synchronized(this) {
+        if (assetsReleased) return false
+        check(!rendererOwnsAssets) { "Session assets are already claimed" }
+        rendererOwnsAssets = true
+        true
     }
 
-    /** The renderer let go of this session. */
-    fun onDetached() = synchronized(assets) {
-        if (assetsReleased) assets.unload()
+    /** The last owner unloads, outside the monitor: child managers can do work of their own. */
+    fun releaseAssets() {
+        synchronized(this) {
+            if (assetsReleased) return
+            assetsReleased = true
+            if (rendererOwnsAssets) return
+        }
+        assets.unload()
+    }
+
+    /** Rollback or detach. A still connected session can be attached again. */
+    fun onDetached() {
+        synchronized(this) {
+            if (!rendererOwnsAssets) return
+            rendererOwnsAssets = false
+            if (!assetsReleased) return
+        }
+        assets.unload()
     }
 
     override fun terminate() {

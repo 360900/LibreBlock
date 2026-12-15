@@ -160,13 +160,17 @@ class Rendering(
             context.window.destroy()
             Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
 
-            // disconnect
-            context.session?.terminate()
+            // The loop can stop with a session still attached, after it stopped accepting detach tasks.
+            val cleanup = Cleanup()
+            val session = context.session
+            cleanup.step { session?.terminate() }
+            cleanup.step { session?.onDetached() }
 
             loop = null
             contexts.remove()
             current = null
             ShutdownWatchdog.closed()
+            cleanup.finish()
         }
     }
 
@@ -195,45 +199,55 @@ class Rendering(
      */
     fun attachSession(session: PlaySession, cancelled: () -> Boolean = { false }) {
         context.joinTimings?.mark("attach requested")
-        val fonts = context.joinStep("font key") { context.fontKey(session.assets) }
         var baseShaders: Set<Shader> = emptySet()
-        gl {
-            context.joinTimings?.mark("attach started")
-            context.joinStep("attach start") {
-                check(context.session == null && context.preparing == null) { "A session is already attached" }
-                playListeners = context.events.toSet()
-                playBindings = context.input.bindings.names()
-                baseShaders = context.system.shader.toSet()
-                context.preparing = session
-                session.events.addParent(context.events)
-                context.environment = RenderEnvironment(
-                    profiles = environment.profiles,
-                    assets = session.assets,
-                    account = session.account,
-                )
-                audioPlayer?.attach(session)
-                context.models.updateEnvironment()
-            }
-        }
-        val step = { action: () -> Unit -> gl { if (cancelled()) throw Cancelled(); action() } }
+        var registered = false
+        if (!session.claimAssets()) return
         try {
+            val fonts = context.joinStep("font key") { context.fontKey(session.assets) }
+            gl {
+                context.joinTimings?.mark("attach started")
+                context.joinStep("attach start") {
+                    check(context.session == null && context.preparing == null) { "A session is already attached" }
+                    playListeners = context.events.toSet()
+                    playBindings = context.input.bindings.names()
+                    baseShaders = context.system.shader.toSet()
+                    context.preparing = session
+                    registered = true
+                    session.events.addParent(context.events)
+                    context.environment = RenderEnvironment(
+                        profiles = environment.profiles,
+                        assets = session.assets,
+                        account = session.account,
+                    )
+                    audioPlayer?.attach(session)
+                    context.models.updateEnvironment()
+                }
+            }
+            val step = { action: () -> Unit -> gl { if (cancelled()) throw Cancelled(); action() } }
             context.preparePlay(fonts, step)
             step {
-                context.joinStep("commit") { context.commitPlay() }
-                playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+                try {
+                    context.joinStep("commit") { context.commitPlay() }
+                } finally {
+                    // Record every shader the commit loaded, also when it throws after publishing the session.
+                    playShaders = context.system.shader.toSet() - baseShaders - context.framebuffer.world.persistentShaders()
+                }
                 context.joinStep("block entities") { ignoreAll { BlockEntityRenderSystem.of(context).load() } }
                 context.system.shader.remember(context.system.shader.toSet() - baseShaders)
                 context.joinTimings?.mark("attached")
             }
         } catch (error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })
-            cleanup.step { runOnRenderThread { undoAttach(session, baseShaders) } }
+            cleanup.step {
+                if (!registered || !runOnRenderThread { undoAttach(session, baseShaders) }) session.onDetached()
+            }
             cleanup.finish()
         }
     }
 
     /** Undoes what the preparation did before it stopped, whatever step that was; every step runs, the first error is thrown with the later ones suppressed. */
     private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>) {
+        if (context.preparing !== session && context.session !== session) return // already detached
         val cleanup = Cleanup()
         cleanup.step { session.events.removeParent(context.events) }
         cleanup.step { audioPlayer?.detach(session) }
@@ -261,22 +275,21 @@ class Rendering(
         val fonts = if (context.session != null) context.fontKey(assets) else null
         runOnRenderThread {
             val session = context.session ?: return@runOnRenderThread
-            session.events.removeParent(context.events)
-            try {
-                context.unloadPlay()
-            } finally {
-                removePlayListeners()
-                context.input.bindings.removeAllExcept(playBindings)
-                context.input.unloadPlay()
-                unloadShaders(playShaders intersect context.system.shader.toSet())
-                playShaders = emptySet()
-                audioPlayer?.detach(session)
-                context.session = null
-                context.environment = environment
-                context.models.updateEnvironment()
-                session.onDetached()
-                context.queue += { ignoreAll { context.reloadFonts(if (context.environment.assets === assets) fonts else context.fontKey(context.environment.assets)) } }
-            }
+            val cleanup = Cleanup()
+            cleanup.step { session.events.removeParent(context.events) }
+            cleanup.step { context.unloadPlay() }
+            cleanup.step { removePlayListeners() }
+            cleanup.step { context.input.bindings.removeAllExcept(playBindings) }
+            cleanup.step { context.input.unloadPlay() }
+            cleanup.step { unloadShaders(playShaders intersect context.system.shader.toSet()) }
+            playShaders = emptySet()
+            cleanup.step { audioPlayer?.detach(session) }
+            context.session = null
+            context.environment = environment
+            cleanup.step { context.models.updateEnvironment() }
+            cleanup.step { session.onDetached() }
+            context.queue += { ignoreAll { context.reloadFonts(if (context.environment.assets === assets) fonts else context.fontKey(context.environment.assets)) } }
+            cleanup.finish()
         }
     }
 
