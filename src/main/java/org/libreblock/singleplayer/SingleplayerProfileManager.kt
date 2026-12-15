@@ -14,7 +14,6 @@
 package org.libreblock.singleplayer
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import org.libreblock.config.profile.ProfileLock
 import org.libreblock.config.profile.ProfileType
 import org.libreblock.config.profile.delegate.types.list.ListDelegate
@@ -57,8 +56,12 @@ class SingleplayerProfileManager : StorageProfileManager<SingleplayerProfile>() 
 
     override fun onLoadError(file: File, error: Throwable): Boolean {
         if (error !is IOException && error !is IllegalArgumentException) return false
-        ignoreAll { Files.move(file.toPath(), File(file.parentFile, file.name + ".corrupt").toPath(), StandardCopyOption.REPLACE_EXISTING) }
-        return true
+        return try {
+            Files.move(file.toPath(), File(file.parentFile, file.name + ".corrupt").toPath(), StandardCopyOption.REPLACE_EXISTING)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     companion object {
