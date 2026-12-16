@@ -56,8 +56,25 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.input.interaction.InteractionComponents
+import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
+import org.libreblock.data.registries.item.items.block.BlockItem
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
+import org.libreblock.gui.rendering.entities.renderer.item.TNTRenderLogic
+import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
@@ -164,15 +181,21 @@ class SlimeRenderer(renderer: EntitiesRenderer, entity: Slime) : LivingModelRend
     override fun scale(matrix: MMat4f) {
         matrix.scaleAssign(Vec3f(0.999f, 0.999f, 0.999f))
         matrix.translateAssign(Vec3f(0.0f, 0.001f, 0.0f))
-        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), 0.0f))
+        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), squish(entity, state.partial)))
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         submitBase(INNER.name, INNER.mesh, null, base)
-        if (!state.invisible) submit(OUTER.name, OUTER.mesh, null, base, translucent = true)
+        when {
+            !state.invisible -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true)
+            state.glowing -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true, mode = ModelDrawFeature.Mode.OUTLINE)
+        }
     }
 
     companion object {
+        /** The squish interpolated from its previous to its current value. */
+        fun squish(entity: Slime, partial: Float) = entity.oldSquish + partial * (entity.squish - entity.oldSquish)
+
         val INNER = Textured("slime", MonsterMeshes.slime(), "slime/slime")
         val OUTER = Textured("slime_outer", MonsterMeshes.slimeOuter(), "slime/slime")
         val FACTORY = Factory<Slime>(Slime.identifier, { listOf(INNER, OUTER) }) { r, e -> SlimeRenderer(r, e) }
@@ -184,12 +207,12 @@ class MagmaCubeRenderer(renderer: EntitiesRenderer, entity: MagmaCube) : LivingM
     private val pose = ModelPose(MODEL.mesh)
 
     override fun scale(matrix: MMat4f) {
-        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), 0.0f))
+        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), SlimeRenderer.squish(entity, state.partial)))
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        MonsterAnimation.magmaCube(pose, 0.0f)
+        MonsterAnimation.magmaCube(pose, SlimeRenderer.squish(entity, state.partial))
         submitBase(MODEL.name, MODEL.mesh, pose, base)
     }
 
@@ -199,36 +222,91 @@ class MagmaCubeRenderer(renderer: EntitiesRenderer, entity: MagmaCube) : LivingM
     }
 }
 
-/** Behavior 74: sulfur cube renderer. */
+/** Sulfur cube renderer with its fuse swell and flash, contained block and worn head. */
 class SulfurCubeRenderer(renderer: EntitiesRenderer, entity: SulfurCube) : LivingModelRenderer<SulfurCube>(renderer, entity) {
-    private fun small() = entity.size <= 1
+    private val outerPoses = PoseCache()
+    private val skullPoses = HashMap<String, ModelPose>()
+    private val block = FlashingBlockFeature(this, null).register()
+    private var containedStack: ItemStack? = null
+    private var containedState: BlockState? = null
+
+    /** The contained block of [stack], resolved again only when the body item changes. */
+    private fun containedState(stack: ItemStack): BlockState? {
+        if (stack !== containedStack) {
+            containedStack = stack
+            containedState = contained(stack, entity.session.registries)
+        }
+        return containedState
+    }
 
     override fun scale(matrix: MMat4f) {
-        val isSmall = small()
+        val baby = entity.isBaby
         matrix.scaleAssign(Vec3f(0.999f, 0.999f, 0.999f))
         matrix.translateAssign(Vec3f(0.0f, 0.001f, 0.0f))
-        val contained = entity.equipment[EquipmentSlots.BODY] != null
-        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), 0.0f, contained))
-        val s = if (isSmall) 1.0f else 0.5f
+        val stack = entity.equipment[EquipmentSlots.BODY]
+        matrix.scaleAssign(MonsterAnimation.slimeScale(entity.size.toFloat(), SlimeRenderer.squish(entity, state.partial), stack != null && WornHead.skull(stack) == null))
+        val fuse = fuse(entity, state.partial)
+        if (fuse > 0.0f && fuse < 10.0f) matrix.scaleAssign(Vec3f(1.0f + TNTRenderLogic.swell(fuse)))
+        val s = if (baby) 1.0f else 0.5f
         matrix.scaleAssign(Vec3f(s, s, s))
-        val lift = (if (isSmall) 1.24f else 0.98f) - if (!state.invisible) 1.0f / 16.0f else 0.0f
+        val lift = (if (baby) 1.24f else 0.98f) - if (!state.invisible) 1.0f / 16.0f else 0.0f
         matrix.translateAssign(Vec3f(0.0f, lift, 0.0f))
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val isSmall = small()
-        val outer = OUTER[isSmall]
-        val inner = INNER[isSmall]
-        submitBase(outer.name, outer.mesh, null, base, translucent = true)
-        if (!state.invisible && entity.equipment[EquipmentSlots.BODY] == null) {
-            submit(inner.name, inner.mesh, null, base, translucent = true)
+        val outer = OUTER[entity.isBaby]
+        val inner = INNER[entity.isBaby]
+        val stack = entity.equipment[EquipmentSlots.BODY]
+        val skull = WornHead.skull(stack)
+        val fuse = fuse(entity, state.partial)
+        val flash = fuse > 0.0f && TNTRenderLogic.flashes(fuse)
+        val overlay = if (flash) FLASH_OVERLAY else layerOverlay
+        val contained = if (skull == null && stack != null) containedState(stack) else null
+        block.state = contained
+        if (contained != null) {
+            block.overlay(overlay)
+            block.transform = MMat4f(base).apply {
+                rotateXAssign(PI.toFloat())
+                if (entity.isBaby) scaleAssign(Vec3f(0.5f, 0.5f, 0.5f))
+                translateAssign(Vec3f(-0.5f, -0.518f, -0.5f))
+            }
+        } else if (skull == null && !state.invisible) {
+            submit(inner.name, inner.mesh, null, base, translucent = true, overlay = overlay)
         }
+        val pose = outerPoses[outer]
+        submitBase(outer.name, outer.mesh, pose, base, translucent = true)
+        if (skull != null) wornHead(skull, pose, base, state)
+    }
+
+    /** The worn head on the outer cube, a player head's skin drawn cutout. */
+    private fun wornHead(skull: WornHead.Skull, pose: ModelPose, base: MMat4f, state: LivingRenderState) {
+        val definition = WornHead.definition(skull.kind)
+        val skullPose = skullPoses.getOrPut(skull.kind) { ModelPose(definition) }
+        WornHead.animate(skullPose, skull.kind, state.walkPosition)
+        val matrix = MMat4f(base).apply {
+            WornHead.headTransform(this, pose, WornHead.SULFUR_CUBE, false, "cube")
+            WornHead.skullTransform(this, WornHead.SULFUR_CUBE.k)
+        }
+        submit(WornHead.name(skull), definition, skullPose, matrix, ChatColors.WHITE.rgb(), translucent = false)
     }
 
     companion object {
         val OUTER = AgedSkin(Textured("sulfur_cube_outer", MonsterMeshes.sulfurCube(false, false), "sulfur_cube/sulfur_cube_outer"), Textured("sulfur_cube_outer_small", MonsterMeshes.sulfurCube(false, true), "sulfur_cube/sulfur_cube_outer_small"))
         val INNER = AgedSkin(Textured("sulfur_cube_inner", MonsterMeshes.sulfurCube(true, false), "sulfur_cube/sulfur_cube_inner"), Textured("sulfur_cube_inner_small", MonsterMeshes.sulfurCube(true, true), "sulfur_cube/sulfur_cube_inner_small"))
         val FACTORY = Factory<SulfurCube>(SulfurCube.identifier, { OUTER.models + INNER.models }) { r, e -> SulfurCubeRenderer(r, e) }
+
+        /** The white flash: the white column at full progress in the no-hurt row. */
+        val FLASH_OVERLAY = OverlayTexture.pack(1.0f, false)
+
+        /** The fuse remaining: the fuse minus the partial tick plus 1 while primed, else 0. */
+        fun fuse(entity: SulfurCube, partial: Float) = if (entity.fuse >= 0) entity.fuse - partial + 1.0f else 0.0f
+
+        /** The default state of the item's block with its `minecraft:block_state` component applied. */
+        fun contained(stack: ItemStack, registries: Registries?) = when (val item = stack.item) {
+            is BlockItem<*> -> item.block
+            is PixLyzerBlockItem -> item.block
+            else -> null
+        }?.states?.default?.let { AdventurePredicates.applyStateOverrides(it, InteractionComponents[stack, InteractionComponents.BLOCK_STATE, registries]) }
     }
 }
 
@@ -254,27 +332,29 @@ class GhastRenderer(renderer: EntitiesRenderer, entity: Ghast) : LivingModelRend
 /** Behaviors 71 and 141: happy ghast renderer with harness and ropes layers. */
 class HappyGhastRenderer(renderer: EntitiesRenderer, entity: HappyGhast) : LivingModelRenderer<HappyGhast>(renderer, entity) {
     private val poses = PoseCache()
-    private val harnessPoses = PoseCache()
+    private val harnessPose = ModelPose(HARNESS.mesh)
+    private val babyHarnessPose = ModelPose(BABY_HARNESS.mesh)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[state.baby]
         val pose = poses[model]
-        val equipped = entity.equipment[EquipmentSlots.BODY] != null
-        MonsterAnimation.happyGhast(pose, state.age, equipped)
+        val stack = entity.equipment[EquipmentSlots.BODY]
+        MonsterAnimation.happyGhast(pose, state.age, stack != null)
         submitBase(model.name, model.mesh, pose, base)
-        if (!state.invisible && equipped) {
-            val harness = HARNESS[state.baby]
-            val hPose = harnessPoses[harness]
+        val asset = HumanoidArmor.equippable(stack)?.asset
+        if (asset != null) {
+            val harness = if (state.baby) BABY_HARNESS else HARNESS
+            val hPose = if (state.baby) babyHarnessPose else harnessPose
             val ridden = entity.attachment.passengers.isNotEmpty()
             hPose["goggles"].apply {
                 pitch = if (ridden) 0.0f else -0.7854f
                 y = if (ridden) 14.0f else 9.0f
             }
-            submit(harness.name, harness.mesh, hPose, base)
-            if (entity.isLeashHolder) {
-                val ropes = ROPES[state.baby]
-                submit(ropes.name, ropes.mesh, pose, base)
-            }
+            for (draw in MountEquipment.draws(stack, harness, entity.session.registries, asset)) submit(draw, harness.mesh, hPose, base)
+        }
+        if (entity.isLeashHolder && stack != null && entity.session.tags[MinecraftTagTypes.ITEM]?.isIn(HARNESSES, stack.item) == true) {
+            val ropes = ROPES[state.baby]
+            submit(ropes.name, ropes.mesh, pose, base, ChatColors.WHITE.rgb())
         }
     }
 
@@ -289,8 +369,10 @@ class HappyGhastRenderer(renderer: EntitiesRenderer, entity: HappyGhast) : Livin
 
         val SKIN = AgedSkin(Textured("happy_ghast", MonsterMeshes.happyGhast(false), "ghast/happy_ghast"), Textured("baby_happy_ghast", MonsterMeshes.happyGhast(true), "ghast/happy_ghast_baby"))
         val ROPES = AgedSkin(Textured("happy_ghast_ropes", MonsterMeshes.happyGhast(false, 0.2f), "ghast/happy_ghast_ropes"), Textured("baby_happy_ghast_ropes", MonsterMeshes.happyGhast(true, 0.2f), "ghast/happy_ghast_ropes"))
-        val HARNESS = AgedSkin(Textured("happy_ghast_harness", harnessMesh(false), "equipment/happy_ghast_body/white_harness"), Textured("baby_happy_ghast_harness", harnessMesh(true), "equipment/happy_ghast_body/white_harness"))
-        val FACTORY = Factory<HappyGhast>(HappyGhast.identifier, { SKIN.models + ROPES.models + HARNESS.models }) { r, e -> HappyGhastRenderer(r, e) }
+        val HARNESS = MountEquipment.Use("happy_ghast_body", "happy_ghast_harness", harnessMesh(false))
+        val BABY_HARNESS = MountEquipment.Use("happy_ghast_body", "baby_happy_ghast_harness", harnessMesh(true))
+        val HARNESSES = minecraft("harnesses")
+        val FACTORY = Factory<HappyGhast>(HappyGhast.identifier, { SKIN.models + ROPES.models }, { MountEquipment.register(it, listOf(HARNESS, BABY_HARNESS), HumanoidArmor.assets()) }) { r, e -> HappyGhastRenderer(r, e) }
     }
 }
 
@@ -399,7 +481,7 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
     /** Behavior 151, driven by the warden's own trackers (entity/mob-client-ticks 26, entity/combat-visuals 30). */
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
-        MonsterAnimation.warden(pose, state.headYaw, state.headPitch, state.age, state.walkPosition, state.walkSpeed, 0.0f)
+        MonsterAnimation.warden(pose, state.headYaw, state.headPitch, state.age, state.walkPosition, state.walkSpeed, entity.tendril(state.partial))
         MonsterKeyframes.WARDEN_EMERGE.apply(pose, entity.emerge, state.age)
         MonsterKeyframes.WARDEN_DIG.apply(pose, entity.digging, state.age)
         MonsterKeyframes.WARDEN_ROAR.apply(pose, entity.roar, state.age)
@@ -408,10 +490,10 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
         MonsterKeyframes.WARDEN_SONIC_BOOM.apply(pose, entity.sonicBoom, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (state.invisible) return
-        for ((layer, alpha) in MonsterAnimation.wardenLayers(state.age, 0.0f, 0.0f)) {
+        for ((layer, alpha) in MonsterAnimation.wardenLayers(state.age, entity.tendril(state.partial), entity.heart(state.partial))) {
             if (alpha <= 0.00001f) continue
             val m = LAYERS.getValue(layer)
-            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX)
+            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX, alpha = alpha, overlay = layerOverlay)
         }
     }
 
@@ -449,7 +531,7 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
         animate(basePose); animate(eyesPose); animate(windPose)
         submit(BASE.name, BASE.mesh, basePose, matrix, translucent = true)
         submit(EYES.name, EYES.mesh, eyesPose, matrix, light = LightLevel.MAX)
-        submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true)
+        submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(age), 0.0f))
     }
 
     companion object {
@@ -464,6 +546,11 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
 class CreakingRenderer(renderer: EntitiesRenderer, entity: Creaking) : LivingModelRenderer<Creaking>(renderer, entity) {
     private val pose = ModelPose(BASE.mesh)
 
+    /** While torn down the death time is 0 (the red overlay is the entity's). */
+    override fun extract(state: LivingRenderState) {
+        if (entity.isTearingDown) state.deathTime = 0.0f
+    }
+
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         MonsterAnimation.head(pose, state.headYaw, state.headPitch)
@@ -472,7 +559,7 @@ class CreakingRenderer(renderer: EntitiesRenderer, entity: Creaking) : LivingMod
         MonsterKeyframes.CREAKING_INVULNERABLE.apply(pose, entity.invulnerable, state.age)
         MonsterKeyframes.CREAKING_DEATH.apply(pose, entity.death, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
-        if (eyesGlow(entity.isActive, entity.isTearingDown, entity.isActive)) {
+        if (eyesGlow(entity.isActive, entity.isTearingDown, entity.eyesGlowing)) {
             submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
         }
     }
@@ -601,6 +688,18 @@ class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModel
         submitBase(model.name, model.mesh, pose, base)
     }
 
+    /** The span from the render start to the current block, both bottom centres lifted by half the type height and grown by half the type size. */
+    override fun attachedBox(): AABB? {
+        val start = entity.renderStart ?: return null
+        val current = entity.physics.positionInfo.position
+        val width = entity.type.width * 0.5
+        val height = entity.type.height * 0.5
+        return AABB(
+            min(start.x, current.x) + 0.5 - width, min(start.y, current.y).toDouble(), min(start.z, current.z) + 0.5 - width,
+            max(start.x, current.x) + 0.5 + width, max(start.y, current.y) + 2.0 * height, max(start.z, current.z) + 0.5 + width,
+        )
+    }
+
     companion object {
         private const val PI_F = PI.toFloat()
         private const val HALF_PI = (PI / 2.0).toFloat()
@@ -620,10 +719,6 @@ class ShulkerRenderer(renderer: EntitiesRenderer, entity: Shulker) : LivingModel
             }
         }
 
-        private fun colorModel(entity: Shulker): Textured {
-            val rgb = entity.color
-            val dye = DyeColors.VALUES.firstOrNull { it.rgb == rgb }
-            return if (dye != null && dye != DyeColors.PURPLE) COLORED[dye] ?: UNCOLORED else UNCOLORED
-        }
+        private fun colorModel(entity: Shulker) = entity.dyeColor?.let { COLORED[it] } ?: UNCOLORED
     }
 }

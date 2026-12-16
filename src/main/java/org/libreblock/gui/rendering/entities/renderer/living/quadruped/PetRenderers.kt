@@ -20,6 +20,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Armadillo
 import org.libreblock.data.entities.entities.animal.Cat
 import org.libreblock.data.entities.entities.animal.Fox
@@ -49,6 +50,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
+import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment.submit
 
 /** Behavior 64 and 134: rabbit renderer. */
 class RabbitRenderer(renderer: EntitiesRenderer, entity: Rabbit) : QuadrupedRenderer<Rabbit>(renderer, entity) {
@@ -92,23 +94,20 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         val shake = EntityAngles.lerp(state.partial, entity.oldShake, entity.shake)
         PetAnimations.Wolf.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, angry, entity.isSitting, entity.tailAngle, entity.headRoll(state.partial), shake)
         submitBase(model.name, model.mesh, pose, base, PetAnimations.Wolf.wetTint(entity.wetShade(state.partial)))
-        if (!state.baby && !state.invisible) {
-            val armorStack = entity.equipment[EquipmentSlots.BODY]
-            if (armorStack != null && HumanoidArmor.asset(armorStack, EquipmentSlots.BODY) != null) {
-                submit(ARMOR.name, ARMOR.mesh, pose, layer(base, MountEquipment.Z_OFFSET))
-                val crack = when (PetAnimations.Wolf.armorCrackiness(ItemData.damage(armorStack) ?: 0, ItemData.maxDamage(armorStack) ?: 0)) {
-                    PetAnimations.Wolf.Crackiness.LOW -> CRACK_LOW
-                    PetAnimations.Wolf.Crackiness.MEDIUM -> CRACK_MEDIUM
-                    PetAnimations.Wolf.Crackiness.HIGH -> CRACK_HIGH
-                    PetAnimations.Wolf.Crackiness.NONE -> null
-                }
-                if (crack != null) submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), tint = ChatColors.WHITE.rgb())
-            }
-        }
+        if (!state.baby && !state.invisible) armor(pose, base)
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
             submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay)
         }
+    }
+
+    /** The equipment asset's wolf body layers, then the crack overlay of the armor's crackiness. */
+    private fun armor(pose: ModelPose, base: MMat4f) {
+        val stack = entity.equipment[EquipmentSlots.BODY] ?: return
+        val asset = HumanoidArmor.equippable(stack)?.asset ?: return
+        for (draw in MountEquipment.draws(stack, ARMOR, entity.session.registries, asset)) submit(draw, ARMOR.mesh, pose, base)
+        val crack = crack(stack) ?: return
+        submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), ChatColors.WHITE.rgb())
     }
 
     companion object {
@@ -131,11 +130,22 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
             else -> 0
         }
         val COLLAR = AgedSkin(Textured("wolf", ADULT, "wolf/wolf_collar"), Textured("baby_wolf", BABY, "wolf/wolf_collar_baby"))
-        val ARMOR = Textured("wolf_armor", PetMeshes.wolf(0.2f), "equipment/wolf_body/armadillo_scute")
+        val ARMOR = MountEquipment.Use("wolf_body", "wolf_armor", PetMeshes.wolf(0.2f))
         val CRACK_LOW = Textured("wolf_armor", ARMOR.mesh, "wolf/wolf_armor_crackiness_low")
         val CRACK_MEDIUM = Textured("wolf_armor", ARMOR.mesh, "wolf/wolf_armor_crackiness_medium")
         val CRACK_HIGH = Textured("wolf_armor", ARMOR.mesh, "wolf/wolf_armor_crackiness_high")
-        val FACTORY = Factory<Wolf>(Wolf.identifier, { COLLAR.models + listOf(ARMOR, CRACK_LOW, CRACK_MEDIUM, CRACK_HIGH) }, SKINS::register) { r, e -> WolfRenderer(r, e) }
+
+        fun crack(stack: ItemStack) = when (PetAnimations.Wolf.armorCrackiness(ItemData.damage(stack) ?: 0, ItemData.maxDamage(stack) ?: 0)) {
+            PetAnimations.Wolf.Crackiness.LOW -> CRACK_LOW
+            PetAnimations.Wolf.Crackiness.MEDIUM -> CRACK_MEDIUM
+            PetAnimations.Wolf.Crackiness.HIGH -> CRACK_HIGH
+            PetAnimations.Wolf.Crackiness.NONE -> null
+        }
+
+        val FACTORY = Factory<Wolf>(Wolf.identifier, { COLLAR.models + listOf(CRACK_LOW, CRACK_MEDIUM, CRACK_HIGH) }, {
+            SKINS.register(it)
+            MountEquipment.register(it, listOf(ARMOR), HumanoidArmor.assets())
+        }) { r, e -> WolfRenderer(r, e) }
     }
 }
 

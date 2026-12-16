@@ -13,20 +13,12 @@
 
 package org.libreblock.gui.rendering.chunk.breaking
 
-import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.latch.AbstractLatch
-import org.libreblock.data.direction.Directions
-import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.entities.block.BlockEntityRenderGate
-import org.libreblock.data.entities.block.ConduitBlockEntity
-import org.libreblock.data.entities.block.container.LecternBlockEntity
-import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
@@ -35,12 +27,11 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.breaking.BlockBreakingProgress
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BlockBreakShader
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BreakingMeshBuilder
-import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
-import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
-import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
@@ -84,45 +75,22 @@ class BlockBreakRenderer(
         layers.register(TranslucentDestroyLayer, shader, { draw(true) }, skip = { instances.values.none { it.translucent } })
     }
 
-    private fun entityForm(state: BlockState, entity: BlockEntity?): BlockStateForms.Form? {
-        if (entity == null || BlockEntityRenderGate.offScreen(entity)) return null
-        if (entity is LecternBlockEntity) {
-            if (state.getOrNull(BlockProperties.LECTERN_BOOK) != true) return null
-            val clockwise = when (state.getFacing()) {
-                Directions.NORTH -> 270.0f
-                Directions.EAST -> 0.0f
-                Directions.SOUTH -> 90.0f
-                else -> 180.0f
-            }
-            val matrix = MMat4f().apply {
-                translateAssign(Vec3f(0.5f, 1.0625f, 0.5f))
-                rotateYAssign(Math.toRadians(-clockwise.toDouble()).toFloat())
-                rotateZAssign(Math.toRadians(67.5).toFloat())
-                translateYAssign(-0.125f)
-            }.unsafe
-            return BlockStateForms.Form(SpecialModel.Book(1.5f, 0.1f, 0.9f), matrix)
-        }
-        return BlockStateForms.form(state)?.takeIf { BlockStateForms.crumbles(state) }
-    }
-
     override fun prepareDrawAsync() {
         val session = context.requireSession()
         val stages = session.world.breaking.stages()
         if (stages.isEmpty() && instances.isEmpty()) return
         val camera = context.camera.view.view.eyePosition
         val offset = context.camera.offset.offset
-        val viewDistance = session.world.view.viewDistance
+        val chunks = context.renderer[ChunkRenderer]
         val previous = instances
         val next = HashMap<BlockPosition, Instance>()
         for ((position, stage) in stages) {
             val state = session.world[position] ?: continue
             val model = BreakingOverlayLogic.extracted(position, camera) && BreakingOverlayLogic.model(state.block.identifier)
-            val entity = session.world.getBlockEntity(position)?.takeIf { !BlockEntityRenderGate.offScreen(it) && BlockEntityRenderGate.passes(it, camera, viewDistance) }
-            val form = entityForm(state, entity)
-            val activeConduit = entity is ConduitBlockEntity && entity.active
-            if (!model && form == null) continue
-            val key = listOf(state, offset, model, form != null, activeConduit)
-            val instance = previous[position]?.takeIf { it.key == key } ?: build(position, state, key, model, form, activeConduit, offset) ?: continue
+            val crumbling = chunks?.drawnBlockEntity(position)?.crumbling().orEmpty()
+            if (!model && crumbling.isEmpty()) continue
+            val key = listOf(state, offset, model, crumbling)
+            val instance = previous[position]?.takeIf { it.key == key } ?: build(position, state, key, model, crumbling, offset) ?: continue
             instance.stage = stage
             next[position] = instance
         }
@@ -132,7 +100,7 @@ class BlockBreakRenderer(
         }
     }
 
-    private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, form: BlockStateForms.Form?, activeConduit: Boolean, offset: BlockPosition): Instance? {
+    private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, crumbling: List<BlockEntityRenderer.Crumbling>, offset: BlockPosition): Instance? {
         val builder = BreakingMeshBuilder(context)
         val origin = Vec3f(position - offset)
         if (model) {
@@ -146,18 +114,8 @@ class BlockBreakRenderer(
             builder.translucent = BreakingOverlayLogic.translucent(state)
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
         }
-        if (form != null) {
-            val consumer = Origin(builder, origin)
-            when {
-                activeConduit -> CodeModelEmitter.emit(context.textures.static, BlockEntityModels.CONDUIT_CAGE, form.matrix, consumer)
-                form.model is SpecialModel.Banner -> {
-                    for (submission in form.model.submissions().take(2)) {
-                        CodeModelEmitter.emit(context.textures.static, submission.model, form.matrix, consumer, submission.tint, submission.poses, submission.texture)
-                    }
-                }
-                else -> form.model.emit(context.textures.static, form.matrix, consumer)
-            }
-        }
+        val consumer = Origin(builder, origin)
+        for (part in crumbling) CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)
         return Instance(key, builder.bake(), builder.translucent)
     }
 

@@ -108,7 +108,7 @@ object CopperGolemAnimation {
 
 /**
  * Behaviors 101, 125 and 149: copper golem with the oxidation textures and the emissive eyes layer. The spec does not name the eye textures of the
- * oxidized levels, so the eyes are drawn only at the unaffected level (copper_golem_eyes). The idle state has no trigger in the spec and stays off; the antenna block and custom head layers are not drawn.
+ * oxidized levels, so the eyes are drawn only at the unaffected level (copper_golem_eyes). The spec gives no transforms for the antenna block and custom head layers, so they are not drawn.
  */
 class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : LivingModelRenderer<CopperGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)

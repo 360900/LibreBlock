@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
@@ -80,35 +81,40 @@ class SkullBlockEntityRenderer(
 
     override fun draw() {
         val camera = context.camera.offset.offset
-        val position = Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)
-        val matrix = MMat4f()
+        val matrix = MMat4f().apply { translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)) } * blockMatrix()
+        val skin = this.skin
+        if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
+        instance.matrix.set(matrix.unsafe)
+        instance.updateModel(definition, poses())
+        instance.draw(light, ChatColors.WHITE.rgb(), profiled)
+    }
+
+    override fun crumbling() = listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), ResourceLocation.of(BlockEntityRenderLogic.skullTexture(kind))))
+
+    private fun blockMatrix() = MMat4f().apply {
         if (wall) {
             val facing = entity.state.getFacing()
             val step = facing.vectorf
-            matrix.translateAssign(position + Vec3f(0.5f - 0.25f * step.x, 0.25f, 0.5f - 0.25f * step.z))
-            matrix.rotateYAssign(Math.toRadians(-BlockEntityRenderLogic.chestFacingY(facing.inverted).toDouble()).toFloat())
+            translateAssign(Vec3f(0.5f - 0.25f * step.x, 0.25f, 0.5f - 0.25f * step.z))
+            rotateYAssign(Math.toRadians(-BlockEntityRenderLogic.chestFacingY(facing.inverted).toDouble()).toFloat())
         } else {
-            val segment = entity.state.getOrNull(BlockProperties.ROTATION) ?: 0
-            matrix.translateAssign(position + Vec3f(0.5f, 0.0f, 0.5f))
-            matrix.rotateYAssign(-BlockEntityRenderLogic.skullGroundAngle(segment))
+            translateAssign(Vec3f(0.5f, 0.0f, 0.5f))
+            rotateYAssign(-BlockEntityRenderLogic.skullGroundAngle(entity.state.getOrNull(BlockProperties.ROTATION) ?: 0))
         }
-        matrix.scaleAssign(-1.0f, -1.0f, 1.0f)
+        scaleAssign(-1.0f, -1.0f, 1.0f)
+    }
 
-        val skin = this.skin
-        if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
-
-        instance.matrix.set(matrix.unsafe)
+    private fun poses(): Map<String, CodeModelRenderer.PartPose> {
         val partial = BlockEntityRenderSystem.of(context).partial
-        val poses = when (kind) {
+        return when (kind) {
             "dragon" -> mapOf("head.jaw" to CodeModelRenderer.PartPose(rotation = Vec3f(entity.dragonJaw(partial), 0.0f, 0.0f)))
             "piglin" -> mapOf(
                 "head.left_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinLeftEar(partial))),
                 "head.right_ear" to CodeModelRenderer.PartPose(rotation = Vec3f(0.0f, 0.0f, entity.piglinRightEar(partial))),
             )
+
             else -> emptyMap()
         }
-        instance.updateModel(definition, poses)
-        instance.draw(light, ChatColors.WHITE.rgb(), profiled)
     }
 
     private fun drawSkin(matrix: MMat4f, skin: DynamicTexture) {

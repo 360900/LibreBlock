@@ -28,7 +28,6 @@ import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlippe
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -57,10 +56,14 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** Submits the models of this frame. */
     protected abstract fun submit(state: LivingRenderState, base: MMat4f)
 
+    /** Renderer-specific changes to the freshly extracted [state]. */
+    protected open fun extract(state: LivingRenderState) = Unit
+
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
         val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
         state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped())
+        extract(state)
         portrait?.let { state.portrait(it) }
         state.light = light
         state.shaking = isShaking()
@@ -98,10 +101,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     }
 
     /** The energy swirl translation of [model] by the texture offset ([u], [v]) in the coordinates of its layer, which the texture may fill only partly. */
-    fun swirl(model: EntityModels.Textured, u: Float, v: Float): Vec2f {
-        val end = renderer.context.textures.static[model.resource.texture()]?.takeIf { it.uploaded }?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
-        return Vec2f(u * end.x, v * end.y)
-    }
+    fun swirl(model: EntityModels.Textured, u: Float, v: Float) = ModelDrawFeature.offset(renderer.context, model, u, v)
 
     /** Invisible living entities still run: their layers and outline decide for themselves (behaviors 14 and 15, edge case 10). */
     override fun isHidden() = false

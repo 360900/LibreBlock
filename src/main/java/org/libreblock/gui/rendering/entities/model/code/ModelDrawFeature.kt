@@ -22,6 +22,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
@@ -30,6 +31,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.skeletal.baked.SkeletalModelStates
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance.Companion.swirl
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
@@ -39,7 +41,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
     class Draw(
         val name: ResourceLocation, val definition: BlockEntityModel, val poses: PoseMap, val matrix: Mat4f, val tint: RGBColor, val light: LightLevel, val alpha: Float = 1.0f, val mode: Mode = Mode.DRAW, val overlay: Int = OverlayTexture.NO_OVERLAY,
         val glint: Int = 0, val texture: SkeletalInstance.TextureOverride? = null, val decal: Boolean = false, outline: Boolean = true, val dissolve: SkeletalInstance.TextureOverride? = null,
-        val swirl: Vec2f? = null,
+        val swirl: Vec2f? = null, val scroll: Vec2f? = null,
     ) {
         val separate = separate(mode, glint)
         val outline = outline && !separate
@@ -83,7 +85,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
             instance.matrix.set(draw.matrix)
             instance.updateModel(draw.definition, draw.poses, renderer.renderer.time)
             when (draw.mode) {
-                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl)
+                Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll)
                 Mode.DEPTH -> {
                     context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
                     val shader = context.skeletal.lightmapShader
@@ -115,6 +117,12 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
     }
 
     companion object {
+
+        /** The texture translation by ([u], [v]) in the coordinates of [model]'s layer, which the texture may fill only partly. */
+        fun offset(context: RenderContext, model: EntityModels.Textured, u: Float, v: Float): Vec2f {
+            val end = context.textures.static[model.resource.texture()]?.takeIf { it.uploaded }?.transformUV(Vec2f(1.0f, 1.0f)) ?: Vec2f(1.0f, 1.0f)
+            return Vec2f(u * end.x, v * end.y)
+        }
 
         /** Standalone glint always draws with the solid models. */
         fun separate(mode: Mode, glint: Int) = mode == Mode.DRAW && glint and ItemGlint.OVERLAY != 0

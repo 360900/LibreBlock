@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 
 class ChestBlockEntityRenderer(
@@ -38,6 +39,8 @@ class ChestBlockEntityRenderer(
         matrix.rotateYAssign(Math.toRadians(-BlockEntityRenderLogic.chestFacingY(entity.state.getFacing()).toDouble()).toFloat())
         matrix.translateAssign(Vec3f(-0.5f, 0.0f, -0.5f))
     }
+
+    override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.chestSprite(material(entity), type(entity)))
 
     override fun partPoses() = mapOf(
         "lid" to PartPose(rotation = Vec3f(BlockEntityRenderLogic.chestAngle(openness(), true), 0.0f, 0.0f)),

@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -57,8 +58,8 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
         translucent.commit()
     }
 
-    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = packedLight, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, glint: Int = 0, overlay: Int = OverlayTexture.NO_OVERLAY, dissolve: SkeletalInstance.TextureOverride? = null) {
-        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve)
+    fun submit(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = packedLight, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, glint: Int = 0, overlay: Int = OverlayTexture.NO_OVERLAY, dissolve: SkeletalInstance.TextureOverride? = null, scroll: Vec2f? = null) {
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint, light, alpha, mode, overlay, glint, dissolve = dissolve, scroll = scroll)
         val feature = if (translucent && !draw.separate) this.translucent else opaque
         feature.submit(draw)
     }

@@ -60,16 +60,8 @@ class BannerBlockEntityRenderer(
     override fun drop() = Unit
 
     override fun draw() {
-        val camera = context.camera.offset.offset
-        val matrix = MMat4f()
-        matrix.translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z) + Vec3f(0.5f, 0.0f, 0.5f))
-        val angle = if (wall) BlockEntityRenderLogic.bannerWallAngle(entity.state.getFacing()) else BlockEntityRenderLogic.bannerAngle(entity.state.getOrNull(BlockProperties.ROTATION) ?: 0)
-        matrix.rotateYAssign(-angle)
-        matrix.scaleAssign(0.6666667f, -0.6666667f, -0.6666667f)
-
-        val phase = BlockEntityRenderLogic.bannerPhase(entity.position.x, entity.position.y, entity.position.z, entity.session.world.time.age, BlockEntityRenderSystem.of(context).partial)
-        val poses = mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
-
+        val matrix = MMat4f().apply { translateAssign(origin()) } * blockMatrix()
+        val poses = poses()
         draw(body, matrix, emptyMap(), ChatColors.WHITE.rgb())
         draw(flag, matrix, poses, ChatColors.WHITE.rgb())
         val baseColor = BlockEntityRenderLogic.bannerColor(entity.state.block.identifier.path) ?: DyeColors.WHITE
@@ -77,6 +69,29 @@ class BannerBlockEntityRenderer(
         for (layer in layers) {
             draw(layer.pass, matrix, poses, layer.tint)
         }
+    }
+
+    /** The body and the flag, with the swaying flag of this frame. */
+    override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
+        val matrix = blockMatrix().unsafe
+        return listOf(BlockEntityRenderer.Crumbling(bodyDefinition, matrix), BlockEntityRenderer.Crumbling(flagDefinition, matrix, poses()))
+    }
+
+    private fun origin(): Vec3f {
+        val camera = context.camera.offset.offset
+        return Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)
+    }
+
+    private fun blockMatrix() = MMat4f().apply {
+        translateAssign(Vec3f(0.5f, 0.0f, 0.5f))
+        val angle = if (wall) BlockEntityRenderLogic.bannerWallAngle(entity.state.getFacing()) else BlockEntityRenderLogic.bannerAngle(entity.state.getOrNull(BlockProperties.ROTATION) ?: 0)
+        rotateYAssign(-angle)
+        scaleAssign(0.6666667f, -0.6666667f, -0.6666667f)
+    }
+
+    private fun poses(): Map<String, CodeModelRenderer.PartPose> {
+        val phase = BlockEntityRenderLogic.bannerPhase(entity.position.x, entity.position.y, entity.position.z, entity.session.world.time.age, BlockEntityRenderSystem.of(context).partial)
+        return mapOf("flag" to CodeModelRenderer.PartPose(rotation = Vec3f(BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.0f, 0.0f)))
     }
 
     private fun draw(pass: Pass, matrix: MMat4f, poses: Map<String, CodeModelRenderer.PartPose>, tint: RGBColor) {

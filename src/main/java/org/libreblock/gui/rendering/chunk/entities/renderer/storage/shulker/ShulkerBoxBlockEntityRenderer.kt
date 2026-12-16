@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistr
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 
 class ShulkerBoxBlockEntityRenderer(
@@ -43,6 +44,8 @@ class ShulkerBoxBlockEntityRenderer(
         matrix.scaleAssign(1.0f, -1.0f, -1.0f)
         matrix.translateAssign(0.0f, -1.0f, 0.0f)
     }
+
+    override fun texture() = SpecialModel.sprite(BlockEntityRenderLogic.shulkerSprite(color(entity)))
 
     override fun partPoses(): Map<String, PartPose> {
         val progress = BlockEntityRenderLogic.shulkerProgress(entity.previousProgress, entity.progress, partial)

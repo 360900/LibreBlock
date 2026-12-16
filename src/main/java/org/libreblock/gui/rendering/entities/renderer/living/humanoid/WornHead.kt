@@ -47,6 +47,7 @@ object WornHead {
     val ZOMBIE = Transform(babyScale = 0.75f)
     val VILLAGER = Transform(-0.1171875f, -0.07421875f, babyScale = 0.85f)
     val PIGLIN = Transform(h = 1.0019531f, babyScale = 0.9f)
+    val SULFUR_CUBE = Transform(k = 0.625f, h = 0.84210527f, v = 0.84210527f)
 
     class Skull(val kind: String, val profile: Any?)
 
@@ -72,9 +73,9 @@ object WornHead {
     fun item(stack: ItemStack?) = stack?.takeIf { skull(it) == null && HumanoidArmor.asset(it, EquipmentSlots.HEAD) == null }
 
     /** Scale (h, v, h), the part transforms from the model root to the head, then the head layer scale. */
-    fun headTransform(matrix: MMat4f, pose: ModelPose, transform: Transform, baby: Boolean) {
+    fun headTransform(matrix: MMat4f, pose: ModelPose, transform: Transform, baby: Boolean, head: String = "head") {
         matrix.scaleAssign(Vec3f(transform.h, transform.v, transform.h))
-        HeldItems.chain(matrix, pose, "head")
+        HeldItems.chain(matrix, pose, head)
         val scale = if (baby) transform.babyScale else 1.0f
         if (scale != 1.0f) matrix.scaleAssign(Vec3f(scale))
     }

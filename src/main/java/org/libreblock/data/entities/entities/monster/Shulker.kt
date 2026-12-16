@@ -74,6 +74,15 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             return DyeColors.VALUES.getOrNull(id)?.rgb ?: DyeColors.PURPLE.rgb
         }
 
+    /** The dye colour from the colour byte: -128 to -1 are white, 16 to 127 are none (protocol/entity-metadata). */
+    @get:SynchronizedEntityData
+    val dyeColor: DyeColors?
+        get() {
+            val id = data.get(COLOR_DATA, 16)
+            if (id < 0) return DyeColors.WHITE
+            return DyeColors.VALUES.getOrNull(id)
+        }
+
     var peekAmount = 0.0f
         private set
     var oldPeekAmount = 0.0f
@@ -116,6 +125,9 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         physics.resetOldPosition()
         if (renderInfo != null) renderInfo.snapPosition(physics.position)
     }
+
+    /** The block the teleport interpolation starts from, while it runs. */
+    val renderStart: BlockPosition? get() = oldAttachBlock?.takeIf { teleportInterp > 0 }
 
     /** Render offset of the teleport interpolation. */
     fun renderOffset(partial: Float): Vec3d? {

@@ -64,6 +64,12 @@ abstract class BookBlockEntityRenderer(
         instance.draw(light, ChatColors.WHITE.rgb())
     }
 
+    override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
+        if (!visible) return emptyList()
+        val matrix = MMat4f().apply { buildMatrix(this) }
+        return listOf(BlockEntityRenderer.Crumbling(BlockEntityModels.BOOK, BlockEntityRenderer.Crumbling.blockSpace(matrix, positionVector()), BlockEntityRenderLogic.bookPoses(openness, flip1, flip2)))
+    }
+
     protected val partial get() = BlockEntityRenderSystem.of(context).partial
 
     protected fun positionVector(): Vec3f {

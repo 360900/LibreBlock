@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
 
@@ -33,6 +34,8 @@ class CopperGolemStatueRenderer(
         matrix.translateAssign(cameraPosition() + Vec3f(0.5f, 0.0f, 0.5f))
         matrix.rotateYAssign(BlockEntityRenderLogic.golemAngle(entity.state.getFacing()))
     }
+
+    override fun texture() = BlockStateForms.golemTexture(entity.state.block.identifier.path)
 
     companion object {
         fun oxidation(entity: CopperGolemStatueBlockEntity): String {

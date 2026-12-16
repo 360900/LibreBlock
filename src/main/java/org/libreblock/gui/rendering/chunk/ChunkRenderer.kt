@@ -35,6 +35,7 @@ import org.libreblock.data.world.view.ViewDistanceChangeEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.GlobalBlockEntities
 import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
@@ -293,12 +294,20 @@ class ChunkRenderer(
         val meshes = meshes
         meshes.lock.locked {
             for (renderer in meshes.entities) {
-                if ((renderer is SpawnerDisplayRenderer) != spawners) continue
-                if (!BlockEntityRenderGate.passes(renderer.entity, camera, distance)) continue
-                if (getSectionVisibility(renderer.entity.position) < ChunkFade.ENTITY_VISIBILITY) continue
+                if ((renderer is SpawnerDisplayRenderer) != spawners || !draws(renderer, camera, distance)) continue
                 renderer.draw()
             }
         }
+    }
+
+    private fun draws(renderer: BlockEntityRenderer, camera: Vec3d, distance: Int) = BlockEntityRenderGate.passes(renderer.entity, camera, distance) && getSectionVisibility(renderer.entity.position) >= ChunkFade.ENTITY_VISIBILITY
+
+    /** rendering/block-breaking-outline: the section bound renderer drawing the block entity at [position] this frame, if any. */
+    fun drawnBlockEntity(position: BlockPosition): BlockEntityRenderer? {
+        val camera = context.camera.view.view.eyePosition
+        val distance = world.view.viewDistance
+        val meshes = meshes
+        return meshes.lock.locked { meshes.entities.firstOrNull { it.entity.position == position && it !is SpawnerDisplayRenderer && draws(it, camera, distance) } }
     }
 
     /** Render thread: a forgotten column keeps its terrain meshes but stops drawing its block entities. */

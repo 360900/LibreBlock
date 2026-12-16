@@ -317,6 +317,8 @@ class DroppedStaticConsumerTest {
         context::tints.forceSet(TintManager(context))
         context::transparency.forceSet(ImprovedTransparency(context))
         context::thread.forceSet(Thread.currentThread())
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate())
+        context::renderer.forceSet(RendererManager(context))
         val session = context.requireSession()
         session.world.initialize(1) { DummyBiomeSource(null) }
         val stone = session.registries.block[minecraft("stone")]!!.states.default

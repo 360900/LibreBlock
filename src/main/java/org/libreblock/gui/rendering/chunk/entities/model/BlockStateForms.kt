@@ -90,9 +90,6 @@ object BlockStateForms {
         return RGBColor(maxOf(entity.red, own.red), maxOf(entity.green, own.green), maxOf(entity.blue, own.blue))
     }
 
-    /** Whether the block entity renderer of [state] draws a crumbling overlay: all forms except the decorated pot. */
-    fun crumbles(state: BlockState) = state.block.identifier.path != "decorated_pot"
-
     fun enchantingTableMatrix(): Mat4f = MMat4f().apply {
         translateAssign(Vec3f(0.5f, 0.8125f, 0.5f))
         rotateZAssign(Math.toRadians(180.0).toFloat())

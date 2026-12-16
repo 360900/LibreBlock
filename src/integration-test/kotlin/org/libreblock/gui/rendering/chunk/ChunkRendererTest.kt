@@ -718,6 +718,26 @@ class ChunkRendererTest {
         assertSame(renderer.loaded[position.sectionPosition], mesh)
     }
 
+    /** rendering/block-breaking-outline: crumbling comes from a block entity drawn this frame, in a section faded in to at least 0.3, within its own view distance. */
+    fun `crumbling block entity is the one drawn this frame`() {
+        val renderer = create()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val (mesh, drawn) = renderer.blockEntityMesh(position)
+        renderer.loaded += mesh
+        renderer.meshes.add(mesh)
+        val view = renderer.context.camera.view.view as FirstPersonView
+        view.eyePosition = Vec3d(1.5, 42.5, 3.5)
+
+        mesh.fadeStart = System.currentTimeMillis()
+        assertNull(renderer.drawnBlockEntity(position))
+        mesh.fadeStart = 0L
+        assertSame(renderer.drawnBlockEntity(position), drawn)
+        assertNull(renderer.drawnBlockEntity(position + BlockPosition(1, 0, 0)))
+        view.eyePosition = Vec3d(1.5, 66.5, 3.5)
+        assertNull(renderer.drawnBlockEntity(position))
+    }
+
     fun `a mesh queued when its column unloads is uploaded without its block entities`() {
         val renderer = create()
         ChunkRendererChangeListener.register(renderer)

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.chunk.entities.model
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
@@ -60,6 +61,14 @@ abstract class CodeModelRenderer<E : BlockEntity>(
         instance.updateModel(definition, partPoses())
         instance.draw(light, tint(), blending())
     }
+
+    override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
+        val matrix = MMat4f().apply { buildMatrix(this) }
+        return listOf(BlockEntityRenderer.Crumbling(definition, BlockEntityRenderer.Crumbling.blockSpace(matrix, cameraPosition()), partPoses(), texture()))
+    }
+
+    /** The texture file replacing the model's own textures, if the baked model samples another one. */
+    protected open fun texture(): ResourceLocation? = null
 
     protected open fun buildMatrix(matrix: MMat4f) {
         matrix.translateAssign(cameraPosition())

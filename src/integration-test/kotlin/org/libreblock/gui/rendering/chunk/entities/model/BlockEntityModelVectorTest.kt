@@ -504,8 +504,6 @@ class BlockEntityModelVectorTest {
         assertEquals(BlockEntityRenderLogic.decalUVs(north).toList(), listOf(1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f))
         val tall = floatArrayOf(0.0f, 0.0f, 0.5f, 0.0f, 2.0f, 0.5f, 1.0f, 2.0f, 0.5f, 1.0f, 0.0f, 0.5f)
         for (value in BlockEntityRenderLogic.decalUVs(tall)) assertTrue(value in 0.0f..1.0f)
-        assertTrue(BlockStateForms.crumbles(state("chest")))
-        assertTrue(!BlockStateForms.crumbles(state("decorated_pot")))
     }
 
     fun `packed light`() {

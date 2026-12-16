@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
@@ -30,6 +31,13 @@ open class FlashingBlockFeature(
     var flashColor: RGBColor = ChatColors.WHITE.rgb(),
 ) : BlockFeature(renderer, state, scale) {
     var flash = 0.0f
+
+    /** Draws the block with the entity overlay texel of [packed] (OverlayTexture): its colour, mixed in by one minus its alpha. */
+    fun overlay(packed: Int) {
+        val texel = OverlayTexture.sample(packed)
+        flashColor = RGBColor((texel ushr 16) and 0xFF, (texel ushr 8) and 0xFF, texel and 0xFF)
+        flash = 1.0f - (texel ushr 24) / 255.0f
+    }
 
     override fun draw(mesh: Mesh, shader: BlockShader) {
         val shader = renderer.renderer.features.block.flashing

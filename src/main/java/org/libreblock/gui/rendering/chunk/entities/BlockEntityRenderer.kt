@@ -13,8 +13,14 @@
 
 package org.libreblock.gui.rendering.chunk.entities
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
+import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 
 interface BlockEntityRenderer : Drawable {
@@ -26,4 +32,17 @@ interface BlockEntityRenderer : Drawable {
     fun drop()
 
     fun update(light: LightLevel) = Unit
+
+    /** rendering/block-entity-models: the models its crumbling overlay redraws with the base model's transform and poses; empty when it draws none. */
+    fun crumbling(): List<Crumbling> = emptyList()
+
+    /** A crumbling model; [matrix] is relative to the block origin and [texture] replaces the model's own textures. */
+    data class Crumbling(val model: BlockEntityModel, val matrix: Mat4f, val poses: PoseMap = emptyMap(), val texture: ResourceLocation? = null) {
+
+        companion object {
+
+            /** [matrix], drawn at the camera relative block [origin], made relative to the block origin. */
+            fun blockSpace(matrix: MMat4f, origin: Vec3f): Mat4f = (MMat4f().apply { translateAssign(-origin) } * matrix).unsafe
+        }
+    }
 }

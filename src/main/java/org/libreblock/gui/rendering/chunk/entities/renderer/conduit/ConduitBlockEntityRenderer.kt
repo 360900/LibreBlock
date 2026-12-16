@@ -51,26 +51,12 @@ class ConduitBlockEntityRenderer(
     override fun drop() = Unit
 
     override fun draw() {
-        val camera = context.camera.offset.offset
-        val cameraPosition = Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)
+        val cameraPosition = origin()
         val partial = BlockEntityRenderSystem.of(context).partial
-        val rotation = BlockEntityRenderLogic.conduitRotation(entity.rotation, partial, entity.active)
-        if (!entity.active) {
-            val matrix = MMat4f()
-            matrix.translateAssign(cameraPosition + Vec3f(0.5f, 0.5f, 0.5f))
-            matrix.rotateYAssign(Math.toRadians(rotation.toDouble()).toFloat())
-            draw(shell, matrix)
-            return
-        }
-
+        if (!entity.active) return draw(shell, MMat4f().apply { translateAssign(cameraPosition) } * shellMatrix(partial))
         val height = BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), partial)
         val phase = BlockEntityRenderLogic.conduitPhase(entity.ticks.toLong())
-
-        val cageMatrix = MMat4f()
-        cageMatrix.translateAssign(cameraPosition + Vec3f(0.5f, height, 0.5f))
-        cageMatrix.rotateAxisAssign(Vec3f(0.5f, 1.0f, 0.5f), rotation)
-        draw(cage, cageMatrix)
-
+        draw(cage, MMat4f().apply { translateAssign(cameraPosition) } * cageMatrix(partial))
         val windMatrix = MMat4f()
         windMatrix.translateAssign(cameraPosition + Vec3f(0.5f, 0.5f, 0.5f))
         if (phase == 1) windMatrix.rotateXAssign(Math.toRadians(90.0).toFloat())
@@ -94,6 +80,29 @@ class ConduitBlockEntityRenderer(
         eyeMatrix.rotateYAssign(PI.toFloat())
         eyeMatrix.scaleAssign(4.0f / 3.0f)
         draw(if (entity.hunting) eyeOpen else eyeClosed, eyeMatrix)
+    }
+
+    /** The inactive shell or the active cage, as drawn this frame. */
+    override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
+        val partial = BlockEntityRenderSystem.of(context).partial
+        return listOf(if (entity.active) BlockEntityRenderer.Crumbling(BlockEntityModels.CONDUIT_CAGE, cageMatrix(partial).unsafe) else BlockEntityRenderer.Crumbling(BlockEntityModels.CONDUIT_SHELL, shellMatrix(partial).unsafe))
+    }
+
+    private fun origin(): Vec3f {
+        val camera = context.camera.offset.offset
+        return Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)
+    }
+
+    private fun rotation(partial: Float) = BlockEntityRenderLogic.conduitRotation(entity.rotation, partial, entity.active)
+
+    private fun shellMatrix(partial: Float) = MMat4f().apply {
+        translateAssign(Vec3f(0.5f, 0.5f, 0.5f))
+        rotateYAssign(Math.toRadians(rotation(partial).toDouble()).toFloat())
+    }
+
+    private fun cageMatrix(partial: Float) = MMat4f().apply {
+        translateAssign(Vec3f(0.5f, BlockEntityRenderLogic.conduitBob(entity.ticks.toLong(), partial), 0.5f))
+        rotateAxisAssign(Vec3f(0.5f, 1.0f, 0.5f), rotation(partial))
     }
 
     private fun draw(pass: Pass, matrix: MMat4f) {

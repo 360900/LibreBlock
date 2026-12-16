@@ -1,0 +1,313 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.entities.renderer.living
+
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.AgeableMob
+import org.libreblock.data.entities.entities.Breeze
+import org.libreblock.data.entities.entities.animal.CopperGolem
+import org.libreblock.data.entities.entities.animal.HappyGhast
+import org.libreblock.data.entities.entities.animal.Rabbit
+import org.libreblock.data.entities.entities.monster.Creaking
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.SulfurCube
+import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Chicken
+import org.libreblock.data.entities.entities.animal.Parrot
+import org.libreblock.data.entities.entities.animal.hoglin.Hoglin
+import org.libreblock.data.entities.entities.animation.FlapAnimation
+import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.monster.MagmaCube
+import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.monster.Zoglin
+import org.libreblock.data.entities.entities.monster.raid.Ravager
+import org.libreblock.data.registries.entities.EntityFactory
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
+import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.entities.variants.MobVariant
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
+import org.testng.Assert.assertEquals
+import java.lang.reflect.Modifier
+import org.testng.annotations.Test
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+
+/** rendering/entity-models: renderers read the entity's animation state at the partial tick. */
+@Test(groups = ["entity_renderer", "rendering"])
+class EntityStateAnimationTest {
+
+    private fun <E : LivingEntity> render(factory: EntityFactory<E>, partial: Float = 0.0f, setup: (E) -> Unit = {}): LivingModelRenderer<E> {
+        val renderer = EntityRendererTestUtil.create().create(factory).unsafeCast<LivingModelRenderer<E>>()
+        setup(renderer.entity)
+        renderer.redraw(partial)
+        return renderer
+    }
+
+    private fun LivingModelRenderer<*>.redraw(partial: Float) {
+        entity.lastTickTime = TimeSource.Monotonic.markNow()
+        update(entity.lastTickTime + TickTimer.GAME.interval * partial.toDouble(), Duration.ZERO)
+    }
+
+    private val LivingModelRenderer<*>.draws get() = opaque.draws + translucent.draws
+
+    private fun LivingModelRenderer<*>.part(name: String, draw: Int = 0) = draws[draw].part(name)
+
+    private fun ModelDrawFeature.Draw.part(name: String): CodeModelRenderer.PartPose {
+        return poses.entries.singleOrNull { it.key == name || it.key.endsWith(".$name") }?.value ?: throw AssertionError("No part $name in ${poses.keys}")
+    }
+
+    /** Sets the [Entity] data field the entity's class declares under [name], as entity metadata would. */
+    private fun Entity.set(name: String, value: Any) {
+        val field = generateSequence<Class<*>>(this::class.java) { it.superclass }.flatMap { it.declaredFields.asSequence() }
+            .filter { Modifier.isStatic(it.modifiers) && it.type == EntityDataField::class.java }
+            .map { it.isAccessible = true; it.get(null) as EntityDataField }
+            .single { name in it.names }
+        set(field, value)
+    }
+
+    private fun Entity.set(field: EntityDataField, value: Any) {
+        val registries = session.registries
+        data[registries.getEntityDataIndex(field) ?: (1000 + registries.entityDataIndexMap.size).also { registries.entityDataIndexMap[field] = it }] = value
+    }
+
+    private fun flap(entity: LivingEntity, flap: FlapAnimation) {
+        entity.physics.onGround = false
+        flap.tick(entity, true)
+        flap.tick(entity, true)
+    }
+
+    fun `chicken wings roll by the interpolated flap angle`() {
+        val chicken = render(Chicken, 0.5f) {
+            it.session.registries.chickenVariants.add(0, MobVariant(minecraft("temperate"), mapOf("asset_id" to "minecraft:entity/test/temperate", "baby_asset_id" to "minecraft:entity/test/temperate_baby")))
+            flap(it, it.flap)
+        }
+        val angle = sin(2.7f) + 1.0f
+        assertEquals(chicken.part("right_wing").rotation!!.z, angle, 1.0E-5f)
+        assertEquals(chicken.part("left_wing").rotation!!.z, -angle, 1.0E-5f)
+    }
+
+    fun `flying parrot wings roll by the flap angle`() {
+        val parrot = render(Parrot, 0.25f) { flap(it, it.flap) }
+        val angle = sin(2.25f) + 1.0f
+        assertEquals(parrot.part("right_wing").rotation!!.z, 0.0873f + angle, 1.0E-5f)
+    }
+
+    fun `ravager attack, stun and roar come from the counters at the partial tick`() {
+        val attack = render(Ravager, 0.5f) { it.handleEvent(4) }
+        val a = 9.5f
+        assertEquals(attack.part("mouth").rotation!!.x, sin((-4.0f + a) / 4.0f) * PI.toFloat() * 0.4f, 1.0E-5f)
+        val stun = render(Ravager, 0.5f) { it.handleEvent(39) }
+        assertEquals(stun.part("neck").rotation!!.x, 0.21991149f, 1.0E-6f)
+        assertEquals(stun.part("neck").translation!!.x, sin(39.5f / 40.0f * 10.0f) * 3.0f, 1.0E-5f)
+        val roar = render(Ravager, 0.5f) { it::roarTicks.forceSet(15) }
+        assertEquals(roar.part("mouth").rotation!!.x, PI.toFloat() / 2.0f * sin((20 - 15 + 0.5f) / 20.0f * PI.toFloat() * 0.25f), 1.0E-5f)
+    }
+
+    /** The headbutt. */
+    fun `hoglin and zoglin headbutt follows the attack ticks`() {
+        val hoglin = render(Hoglin) { it.handleEvent(4) }
+        assertEquals(hoglin.part("head").rotation!!.x, 0.87266463f, 1.0E-5f)
+        hoglin.entity::attackTicks.forceSet(5)
+        hoglin.redraw(0.0f)
+        assertEquals(hoglin.part("head").rotation!!.x, -PI.toFloat() / 9.0f, 1.0E-5f)
+        val zoglin = render(Zoglin) { it::attackTicks.forceSet(5) }
+        assertEquals(zoglin.part("head").rotation!!.x, -PI.toFloat() / 9.0f, 1.0E-5f)
+    }
+
+    /** Cooldown 11 at partial 0 raises the pitch by 45 × 11 / 55 = 9 degrees. */
+    fun `camel head pitch follows the jump cooldown and idle follows the camel`() {
+        val camel = render(Camel) { it.dashCooldown = 11 }
+        assertEquals(camel.part("head").rotation!!.x, Math.toRadians(9.0).toFloat(), 1.0E-5f)
+        camel.entity.dashCooldown = 0
+        camel.entity.idle.start(camel.entity.age - 20)
+        camel.redraw(0.0f)
+        assertEquals(camel.part("head").rotation!!.x, Math.toRadians(KeyframeAnimation.catmullRom(0.5f, 0.0f, 0.0f, -2.5f, 0.0f).toDouble()).toFloat(), 1.0E-5f)
+    }
+
+    /** The outer layer of an invisible slime is only its outline, and only while glowing. */
+    fun `invisible glowing slime submits only the outer outline`() {
+        val hidden = render(Slime) { it.setInvisible(true) }
+        assertEquals(hidden.draws.size, 0)
+        val glowing = render(Slime) { it.setInvisible(true); it.data[Entity.FLAGS_DATA] = 0x20 or 0x40 }
+        assertEquals(glowing.draws.map { it.mode }, listOf(ModelDrawFeature.Mode.OUTLINE, ModelDrawFeature.Mode.OUTLINE))
+    }
+
+    /** Magma slices use the interpolated squish. */
+    fun `magma cube slices follow the interpolated squish`() {
+        val magma = render(MagmaCube, 0.5f) { it::squish.forceSet(1.0f) }
+        assertEquals(magma.part("cube0").translation!!.y, -4 * 0.5f * 1.7f, 1.0E-5f)
+    }
+
+    /** The idle head tilt is the rabbit's own state; 5 ticks in, the body is at the 0.25 s keyframe. */
+    fun `rabbit idle head tilt follows the rabbit`() {
+        val rabbit = render(Rabbit) { it.idleHeadTilt.start(it.age - 5) }
+        assertEquals(rabbit.part("body").rotation!!.x, -0.3927f + Math.toRadians(-62.0).toFloat(), 1.0E-4f)
+    }
+
+    /** Idle, 10 ticks in, turns the body by −35 degrees. */
+    fun `copper golem idle follows the golem`() {
+        val golem = render(CopperGolem) { it.idle.start(it.age - 10) }
+        assertEquals(golem.part("body").rotation!!.y, Math.toRadians(-35.0).toFloat(), 1.0E-4f)
+    }
+
+    /** Heart and tendril layers take the animations at the partial tick. */
+    fun `warden heart and tendril layers use the animations`() {
+        val warden = render(Warden, 0.5f) {
+            it::heartAnimation.forceSet(10); it::oldHeartAnimation.forceSet(10)
+            it::tendrilAnimation.forceSet(4); it::oldTendrilAnimation.forceSet(6)
+        }
+        val layers = warden.translucent.draws.associateBy { it.name.path }
+        assertEquals(layers.keys.any { "heart" in it }, true)
+        assertEquals(layers.entries.single { "heart" in it.key }.value.alpha, 1.0f, 1.0E-6f)
+        assertEquals(layers.entries.single { "tendrils" in it.key }.value.alpha, 0.5f, 1.0E-6f)
+    }
+
+    /** The colour byte (protocol/entity-metadata): 0 to 15 a dye, 16 to 127 none, -128 to -1 white. */
+    fun `shulker colours and culling fallback`() {
+        val renderer = EntityRendererTestUtil.create().create(Shulker).unsafeCast<ShulkerRenderer>()
+        val shulker = renderer.entity
+        fun drawn(color: Byte?): ResourceLocation {
+            if (color != null) shulker.set("SHULKER_COLOR", color)
+            renderer.redraw(0.0f)
+            return renderer.draws.first().name
+        }
+        assertEquals(drawn(null), ShulkerRenderer.UNCOLORED.name)
+        assertEquals(drawn(DyeColors.PURPLE.ordinal.toByte()), ShulkerRenderer.COLORED[DyeColors.PURPLE]!!.name)
+        assertEquals(drawn(16.toByte()), ShulkerRenderer.UNCOLORED.name)
+        assertEquals(drawn(127.toByte()), ShulkerRenderer.UNCOLORED.name)
+        assertEquals(drawn((-1).toByte()), ShulkerRenderer.COLORED[DyeColors.WHITE]!!.name)
+        assertEquals(drawn((-128).toByte()), ShulkerRenderer.COLORED[DyeColors.WHITE]!!.name)
+        assertEquals(renderer.attachedBox(), null)
+        val current = shulker.physics.positionInfo.position
+        shulker::oldAttachBlock.forceSet(current + BlockPosition(3, -2, 0))
+        shulker::teleportInterp.forceSet(4)
+        assertEquals(renderer.attachedBox(), AABB(current.x + 0.0, current.y - 2.0, current.z + 0.0, current.x + 4.0, current.y + 1.0, current.z + 1.0))
+    }
+
+    fun `torn down creaking has no death time and its eyes follow the flag`() {
+        val creaking = render(Creaking) {
+            it.set("CREAKING_TEARING_DOWN", true)
+            it.deathTime = 5
+            it.eyesGlowing = true
+        }
+        assertEquals(creaking.state.deathTime, 0.0f)
+        assertEquals(creaking.draws.size, 2)
+        creaking.entity.eyesGlowing = false
+        creaking.redraw(0.0f)
+        assertEquals(creaking.draws.size, 1)
+        creaking.entity.attack.start(creaking.entity.age - 2)
+        creaking.redraw(0.0f)
+        assertEquals(creaking.part("upper_body").rotation!!.y, Math.toRadians(45.0 + 22.5 * (0.1 - 0.0833) / (0.1667 - 0.0833)).toFloat(), 1.0E-4f)
+    }
+
+    /** The states are the breeze's own and the wind scrolls by (age × 0.02) mod 1. */
+    fun `breeze animates from its states and scrolls the wind`() {
+        val renderer = EntityRendererTestUtil.create().create(Breeze).unsafeCast<BreezeRenderer>()
+        renderer.entity.age = 30
+        renderer.entity.longJump.start(30)
+        renderer.entity.lastTickTime = TimeSource.Monotonic.markNow()
+        renderer.update(renderer.entity.lastTickTime, Duration.ZERO)
+        val draws = renderer.opaque.draws + renderer.translucent.draws
+        val wind = draws.singleOrNull { "wind" in it.name.path } ?: throw AssertionError("No wind in ${draws.map { it.name }}")
+        assertEquals(wind.scroll!!.x, 0.6f, 1.0E-5f)
+        assertEquals(wind.scroll!!.y, 0.0f)
+        val body = draws.first().part("body")
+        assertEquals(body.translation!!.y, 10.0f, 1.0E-5f)
+    }
+
+    /** The fuse flashes the inner cube, a body item replaces it with a block, and a baby uses the small meshes. */
+    fun `sulfur cube fuse, contained block and baby meshes`() {
+        val primed = render(SulfurCube) { it::fuse.forceSet(3) }
+        val inner = primed.translucent.draws.first()
+        assertEquals(inner.name, SulfurCubeRenderer.INNER.adult.name)
+        assertEquals(inner.overlay, OverlayTexture.pack(1.0f, false))
+        assertEquals(SulfurCubeRenderer.fuse(primed.entity, 0.5f), 3.5f)
+        val idle = render(SulfurCube)
+        assertEquals(SulfurCubeRenderer.fuse(idle.entity, 0.5f), 0.0f)
+        assertEquals(idle.translucent.draws.first().overlay, OverlayTexture.pack(0.0f, false))
+        val stone = idle.entity.session.registries.item[minecraft("stone")]!!
+        val holding = render(SulfurCube) { it.equipment[EquipmentSlots.BODY] = ItemStack(stone) }
+        assertEquals(holding.draws.map { it.name }, listOf(SulfurCubeRenderer.OUTER.adult.name))
+        val block = holding.features.filterIsInstance<FlashingBlockFeature>().single()
+        assertEquals(block.state?.block?.identifier, minecraft("stone"))
+        assertEquals(block.flash, 0.0f)
+        holding.entity.hurtTime = 5
+        holding.redraw(0.0f)
+        assertEquals(block.flashColor, RGBColor(0xFF, 0x00, 0x00))
+        assertEquals(block.flash, 1.0f - 0xB2 / 255.0f, 1.0E-6f)
+        holding.entity::fuse.forceSet(3)
+        holding.redraw(0.0f)
+        assertEquals(block.flashColor, RGBColor(0xFF, 0xFF, 0xFF))
+        assertEquals(block.flash, 1.0f - 63 / 255.0f, 1.0E-6f)
+        assertEquals(SulfurCubeRenderer.contained(ItemStack(stone), holding.entity.session.registries)?.block?.identifier, minecraft("stone"))
+        val baby = render(SulfurCube) { it.set(AgeableMob.BABY, true) }
+        assertEquals(baby.draws.map { it.name }.toSet(), setOf(SulfurCubeRenderer.INNER.baby.name, SulfurCubeRenderer.OUTER.baby.name))
+    }
+
+    /** Ropes need a leash holder whose body item is in the harnesses tag; a body item without an equippable asset draws no harness. */
+    fun `happy ghast ropes follow the harnesses tag`() {
+        fun ghast(tagged: Boolean) = render(HappyGhast) {
+            val stone = it.session.registries.item[minecraft("stone")]!!
+            it.equipment[EquipmentSlots.BODY] = ItemStack(stone)
+            it.set("HAPPY_GHAST_IS_LEASH_HOLDER", true)
+            val tag = Tag<RegistryItem>(if (tagged) setOf(stone) else emptySet())
+            it.session.tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList(mapOf(HappyGhastRenderer.HARNESSES to tag))))
+        }
+        assertEquals(ghast(false).draws.map { it.name }, listOf(HappyGhastRenderer.SKIN.adult.name))
+        assertEquals(ghast(true).draws.map { it.name }, listOf(HappyGhastRenderer.SKIN.adult.name, HappyGhastRenderer.ROPES.adult.name))
+    }
+
+    /** The crack overlay follows the armor's crackiness. */
+    fun `wolf armor cracks follow the damage`() {
+        val registries = EntityRendererTestUtil.create().session.registries
+        val armor = registries.item[minecraft("stone")]!!
+        fun crack(damage: Int) = WolfRenderer.crack(ItemStack(armor, components = ItemComponents(mapOf(minecraft("damage") to damage, minecraft("max_damage") to 64))))
+        assertEquals(crack(0), null)
+        assertEquals(crack(5), WolfRenderer.CRACK_LOW)
+        assertEquals(crack(30), WolfRenderer.CRACK_MEDIUM)
+        assertEquals(crack(50), WolfRenderer.CRACK_HIGH)
+    }
+}

@@ -96,7 +96,7 @@ class HoglinRenderer(renderer: EntitiesRenderer, entity: Hoglin) : LivingModelRe
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[state.baby]
         val pose = poses[model]
-        HoglinModel.animate(pose, state.baby, state.headYaw, state.walkPosition, state.walkSpeed, 0.0f)
+        HoglinModel.animate(pose, state.baby, state.headYaw, state.walkPosition, state.walkSpeed, entity.attackTicks.toFloat())
         submitBase(model.name, model.mesh, pose, base)
     }
 
@@ -115,7 +115,7 @@ class ZoglinRenderer(renderer: EntitiesRenderer, entity: Zoglin) : LivingModelRe
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[entity.isBaby]
         val pose = poses[model]
-        HoglinModel.animate(pose, entity.isBaby, state.headYaw, state.walkPosition, state.walkSpeed, 0.0f)
+        HoglinModel.animate(pose, entity.isBaby, state.headYaw, state.walkPosition, state.walkSpeed, entity.attackTicks.toFloat())
         submitBase(model.name, model.mesh, pose, base)
     }
 
