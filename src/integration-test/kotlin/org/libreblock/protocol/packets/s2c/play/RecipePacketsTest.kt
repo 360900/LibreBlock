@@ -60,6 +60,14 @@ class RecipePacketsTest {
         readVector(session, "41 01 03 08 04 01 04 01 00 $a ${text("T")} 00 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
     }
 
+    fun `slot display registry ids`() {
+        readVectorError(session, "41 01 03 04 FF FF FF FF 0F 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        readVectorError(session, "41 01 03 04 FF FF 7F 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        readVector(session, "41 01 03 03 00 7A 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        readVectorError(session, "41 01 03 03 00 7B 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+        readVectorError(session, "41 01 03 08 04 01 04 01 02 05 02 05 00 00 04 01", ::CraftingRecipeS2CP)
+    }
+
     fun `smithing trim description quota`() {
         val prefix = bytes("01 03 08 04 01 04 01 00 $a")
         val suffix = bytes("00 05 02 05 00 00 04 01")
@@ -121,6 +129,8 @@ class RecipePacketsTest {
         assertEquals(readVector(session, "89 01 01 $a 02 01 01 00", ::RecipesS2CP).propertySets.values.single(), setOf(1))
         assertEquals(readVector(session, "89 01 02 $a 01 01 $a 01 02 00", ::RecipesS2CP).propertySets.values.single(), setOf(2))
         readVectorError(session, "89 01 FF FF FF FF 0F", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 FF FF FF FF 0F 00", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 FF FF 7F 00", ::RecipesS2CP)
     }
 
     fun `update recipes item holder sets`() {

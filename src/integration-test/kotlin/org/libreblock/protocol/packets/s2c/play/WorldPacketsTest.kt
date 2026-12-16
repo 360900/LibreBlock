@@ -91,6 +91,13 @@ class WorldPacketsTest {
         assertTrue(packet.onlineMode)
         assertNull(packet.previousGamemode)
         assertTrue(!packet.isFlat)
+        assertEquals(packet.dimensionNames.size, 1)
+    }
+
+    fun `login dimension names are a set`() {
+        val packet = readVector(session, "33 00 00 00 01 00 02 $overworld $overworld 14 0A 0A 00 01 00 00 $overworld 00 00 00 00 00 3F 01 00", ::InitializeS2CP)
+        assertEquals(packet.dimensionNames.map { it.toString() }, listOf("minecraft:overworld"))
+        readVectorError(session, "33 00 00 00 01 00 FF FF FF FF 0F 14 0A 0A 00 01 00 00 $overworld 00 00 00 00 00 3F 01 00", ::InitializeS2CP)
     }
 
     fun `test instance block status`() {
@@ -105,14 +112,14 @@ class WorldPacketsTest {
         assertNull(readBytes(session, quotaComponent(2096906) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP).size)
         assertThrows(Throwable::class.java) { readBytes(session, quotaComponent(2096907) + byteArrayOf(0), ::TestInstanceBlockStatusS2CP) }
 
-        fun nested(levels: Int): ByteArray { // a valid text component: lists nested in lists, the string "a" at tag depth levels
+        fun nested(levels: Int): ByteArray { // a valid text component: levels - 1 lists nested in lists, the innermost holding the string "a"
             var data = byteArrayOf(0x09)
             repeat(levels - 2) { data += byteArrayOf(0x09, 0, 0, 0, 1) }
             return data + byteArrayOf(0x08, 0, 0, 0, 1, 0, 1, 'a'.code.toByte(), 0)
         }
 
-        readBytes(session, nested(512), ::TestInstanceBlockStatusS2CP)
-        assertThrows(Throwable::class.java) { readBytes(session, nested(513), ::TestInstanceBlockStatusS2CP) }
+        readBytes(session, nested(513), ::TestInstanceBlockStatusS2CP)
+        assertThrows(Throwable::class.java) { readBytes(session, nested(514), ::TestInstanceBlockStatusS2CP) }
     }
 
     fun `map item data display name quota`() {

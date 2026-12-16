@@ -39,7 +39,7 @@ import org.libreblock.util.logging.LogMessageType
 class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val entityId: Int
     val isHardcore: Boolean
-    val dimensionNames: Array<ResourceLocation>
+    val dimensionNames: Set<ResourceLocation>
     val gamemode: Gamemodes
     val world: ResourceLocation
     val dimension: DimensionProperties
@@ -59,7 +59,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     init {
         entityId = buffer.readInt()
         isHardcore = buffer.readBoolean()
-        dimensionNames = buffer.readArray { buffer.readResourceLocation() }
+        dimensionNames = buffer.readSet { buffer.readResourceLocation() }
         buffer.readVarInt() // max players
         viewDistance = buffer.readVarInt()
         simulationDistance = buffer.readVarInt()
@@ -82,7 +82,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         if (session.connection is NetworkConnection && session.version >= ProtocolVersions.V_26_4) SyncedRegistryCollector.checkLogin(session.registries)
         session.load.start(WorldLoadReasons.OTHER)
-        session.knownDimensions = dimensionNames.distinct()
+        session.knownDimensions = dimensionNames.toList()
         session.util.chunkReceiver.reset()
         session.util.resetWorld()
         session.world.maps.clearRecords()

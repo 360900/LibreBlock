@@ -59,6 +59,7 @@ object PlayPacketTestUtil {
         registries.attribute.addItem(minecraft("generic.max_health"), 0)
         registries.attribute.addItem(minecraft("generic.follow_range"), 1)
         registries.attribute.addItem(minecraft("generic.attack_damage"), 2)
+        registries.putSynced(minecraft("trim_pattern"), listOf(minecraft("a") to null))
         session.tags = TagManager(mapOf(MinecraftTagTypes.ITEM to TagList<RegistryItem>(mapOf(minecraft("a") to Tag(), minecraft("b") to Tag(), minecraft("planks") to Tag()))))
         return session
     }

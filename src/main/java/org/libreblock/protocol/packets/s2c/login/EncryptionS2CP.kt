@@ -29,6 +29,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.math.BigInteger
+import java.security.PublicKey
 import javax.crypto.Cipher
 
 class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
@@ -37,6 +38,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val salt: Long
     val serverId: String
     val publicKey: ByteArray
+    val serverKey: PublicKey?
     val nonce: ByteArray
     val authenticate: Boolean
 
@@ -45,12 +47,14 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             salt = buffer.readLong()
             serverId = buffer.readString().also { require(it.length <= 20) { "Server name too long" } }
             publicKey = buffer.readKey()
+            serverKey = CryptManager.decodeX25519PublicKey(publicKey)
             nonce = ByteArray(0)
             authenticate = buffer.readBoolean()
         } else {
             salt = 0
             serverId = buffer.readString()
             publicKey = buffer.readByteArray()
+            serverKey = null
             nonce = buffer.readByteArray()
             authenticate = buffer.readBoolean()
         }
@@ -70,7 +74,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 protocolId = session.version.protocolId,
                 salt = salt,
                 serverName = serverId,
-                serverKey = CryptManager.decodeX25519PublicKey(publicKey),
+                serverKey = serverKey!!,
                 authenticationRequested = authenticate,
             )
             client.pendingLoginExchange = exchange

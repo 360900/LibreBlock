@@ -218,7 +218,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
 
     protected fun readNbtTag(tagType: NBTTagTypes, depth: Int, maxBytes: Int, maxDepth: Int, accounted: Boolean): Pair<Any?, Int> {
         if (tagType == NBTTagTypes.END) return null to 0
-        check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
+        if (tagType == NBTTagTypes.LIST || tagType == NBTTagTypes.COMPOUND) check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
 
         val value: Any?
         val size: Int

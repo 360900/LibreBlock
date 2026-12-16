@@ -13,6 +13,10 @@
  */
 package org.libreblock.protocol.protocol.buffers.play
 
+import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderId
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.Codecs.IdSet
 
@@ -74,23 +78,31 @@ fun PlayInByteBuffer.readSlotDisplay(): SlotDisplay {
         "empty" -> EmptySlotDisplay
         "any_fuel" -> AnyFuelSlotDisplay
         "with_any_potion" -> WithAnyPotionSlotDisplay(readSlotDisplay())
-        "only_with_component" -> OnlyWithComponentSlotDisplay(readSlotDisplay(), readVarInt())
-        "item" -> ItemSlotDisplay(readVarInt())
+        "only_with_component" -> OnlyWithComponentSlotDisplay(readSlotDisplay(), readHolderId(BuiltinRegistries["data_component_type"].registry!!))
+        "item" -> ItemSlotDisplay(readHolderId(session.registries.item))
         "item_stack" -> ItemStackSlotDisplay(readItemStackTemplate())
         "tag" -> TagSlotDisplay(readItemIdSet(allowEmpty = true))
         "dyed" -> DyedSlotDisplay(readSlotDisplay(), readSlotDisplay())
-        "smithing_trim" -> SmithingTrimSlotDisplay(readSlotDisplay(), readSlotDisplay(), TRIM_PATTERN.read(this))
+        "smithing_trim" -> SmithingTrimSlotDisplay(readSlotDisplay(), readSlotDisplay(), readTrimPattern())
         "with_remainder" -> WithRemainderSlotDisplay(readSlotDisplay(), readSlotDisplay())
         "composite" -> CompositeSlotDisplay(readArray { readSlotDisplay() }.toList())
         else -> throw IllegalArgumentException("Unknown slot display type $type")
     }
 }
 
-private val TRIM_PATTERN = Codecs.idOr(Codecs.record(
+private fun PlayInByteBuffer.readTrimPattern(): Codecs.IdOr<*> {
+    val pattern = readHolderOr(null) { TRIM_PATTERN.read(this) }
+    require(pattern.id < (session.registries.synced[TRIM_PATTERNS]?.size ?: 0)) { "Trim pattern ${pattern.id} out of range" }
+    return pattern
+}
+
+private val TRIM_PATTERNS = minecraft("trim_pattern")
+
+private val TRIM_PATTERN = Codecs.record(
     "asset_name" to Codecs.IDENTIFIER,
     "description" to Codecs.TEXT_WITH_QUOTA,
     "decal" to Codecs.BOOLEAN,
-))
+)
 
 sealed interface RecipeDisplay {
     val result: SlotDisplay

@@ -146,6 +146,14 @@ class LoginPacketTest {
         assertEquals(session().bytes(EncryptionC2SP(key, signature = digest)), bytes("2C") + key + digest)
     }
 
+    fun `login key that is not an XDH key is a decode error`() {
+        for (key in listOf(bytes("30 2A 30 05 06 03 2B 65 6E 03 21"), bytes("30 2A 30 05 06 03 2A 86 48 03 21 00 09") + ByteArray(31))) {
+            assertThrows(Exception::class.java) {
+                EncryptionS2CP(raw(bytes("00 00 00 00 00 00 00 2A 06") + "server".toByteArray() + byteArrayOf(key.size.toByte()) + key + bytes("01")))
+            }
+        }
+    }
+
     fun `login key on another curve decodes then fails`() {
         val key = bytes("30 42 30 05 06 03 2B 65 6F 03 39 00") + ByteArray(56)
         val packet = EncryptionS2CP(raw(bytes("00 00 00 00 00 00 00 2A 06") + "server".toByteArray() + bytes("44") + key + bytes("01")))
