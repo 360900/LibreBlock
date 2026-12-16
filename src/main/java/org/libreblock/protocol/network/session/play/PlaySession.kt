@@ -143,7 +143,7 @@ class PlaySession(
     val serverInfo = ServerInfo()
     val predictions get() = world.predictions
     val deferred = DeferredPackets { connection.send(it) }
-    val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup) }
+    val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup, registryAccess = true) }
     val advancements = ClientAdvancements { if (connection.active) connection.send(it) }
     val telemetry = WorldTelemetrySession(
         TelemetryManager(

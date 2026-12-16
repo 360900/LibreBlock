@@ -35,14 +35,14 @@ object DialogCodec {
         fun contains(id: ResourceLocation): Boolean
     }
 
-    private class Context(val registries: Registries, val translator: Translator?, val lookup: DialogLookup?)
+    private class Context(val registries: Registries, val translator: Translator?, val lookup: DialogLookup?, val registryAccess: Boolean)
 
-    fun decode(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null): Dialog {
-        return Context(registries, translator, lookup).dialog(compound(tag, "dialog"))
+    fun decode(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): Dialog {
+        return Context(registries, translator, lookup, registryAccess).dialog(compound(tag, "dialog"))
     }
 
-    fun decodeHolder(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null): DialogHolder {
-        return Context(registries, translator, lookup).holder(tag)
+    fun decodeHolder(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): DialogHolder {
+        return Context(registries, translator, lookup, registryAccess).holder(tag)
     }
 
     private fun Context.dialog(node: Map<*, *>): Dialog {
@@ -141,7 +141,7 @@ object DialogCodec {
                 count = int(node, "count", 1, 1, 99)
                 components = node["components"]
                 if (components != null) {
-                    NbtComponents.validate(mapOf("hover_event" to mapOf("action" to "show_item", "id" to id, "components" to components)), registries)
+                    NbtComponents.validate(mapOf("hover_event" to mapOf("action" to "show_item", "id" to id, "components" to components)), registries, registryAccess)
                 }
             }
 
@@ -263,7 +263,7 @@ object DialogCodec {
     }
 
     private fun Context.text(node: Any?): ChatComponent {
-        return NbtComponents.of(node, translator, registries)
+        return NbtComponents.of(node, translator, registries, registryAccess)
     }
 
     private fun values(node: Any?, compact: Boolean): List<Any?> {

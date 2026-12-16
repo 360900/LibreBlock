@@ -16,19 +16,19 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 
-/** NBT text components in a state without registry access. */
+/** Validates NBT text components; registry-bound references fail unless [registryAccess] is true. */
 object NbtComponents {
 
-    fun of(tag: Any?, translator: Translator?, registries: Registries?): ChatComponent {
-        validate(tag, registries)
+    fun of(tag: Any?, translator: Translator?, registries: Registries?, registryAccess: Boolean = false): ChatComponent {
+        validate(tag, registries, registryAccess)
         return ChatComponent.ofTree(tag, translator, null, restricted = true)
     }
 
-    fun validate(tag: Any?, registries: Registries?) {
+    fun validate(tag: Any?, registries: Registries?, registryAccess: Boolean = false) {
         when (tag) {
             is String -> Unit
-            is List<*> -> tag.forEach { validate(it, registries) }
-            is Map<*, *> -> validateComponent(tag, registries)
+            is List<*> -> tag.forEach { validate(it, registries, registryAccess) }
+            is Map<*, *> -> validateComponent(tag, registries, registryAccess)
             else -> throw IllegalArgumentException("Invalid text component: $tag")
         }
     }
@@ -134,44 +134,58 @@ object NbtComponents {
 
     private val NAMED_COLORS = setOf("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white")
 
-    private fun validateComponent(component: Map<*, *>, registries: Registries?) {
+    private fun validateComponent(component: Map<*, *>, registries: Registries?, registryAccess: Boolean) {
         val hover = component["hover_event"] ?: component["hoverEvent"]
         if (hover != null) {
             val event = hover as? Map<*, *> ?: throw IllegalArgumentException("Invalid hover event")
             when (event["action"]?.toString()) {
-                "show_item" -> scanItem((event["contents"] ?: event["value"] ?: event) as? Map<*, *>, registries)
-                "show_text" -> validate(event["contents"] ?: event["value"], registries)
-                "show_entity" -> event["id"]?.toString()?.let { id ->
-                    if (registries != null && registries.entityType[ResourceLocation.of(id)] == null) {
-                        throw IllegalArgumentException("Unknown entity type: $id")
+                "show_item" -> scanItem((event["contents"] ?: event["value"] ?: event) as? Map<*, *>, registries, registryAccess)
+                "show_text" -> validate(event["contents"] ?: event["value"], registries, registryAccess)
+                "show_entity" -> {
+                    event["id"]?.toString()?.let { id ->
+                        if (registries != null && registries.entityType[ResourceLocation.of(id)] == null) {
+                            throw IllegalArgumentException("Unknown entity type: $id")
+                        }
                     }
+                    event["name"]?.let { validate(it, registries, registryAccess) }
                 }
+            }
+        }
+        val click = component["click_event"] ?: component["clickEvent"]
+        if (click != null) {
+            val event = click as? Map<*, *> ?: throw IllegalArgumentException("Invalid click event")
+            if (event["action"]?.toString() == "show_dialog") {
+                val dialog = event["dialog"] ?: throw IllegalArgumentException("Missing dialog")
+                if (!registryAccess && dialog !is Map<*, *>) throw IllegalArgumentException("Registry-bound dialog reference")
             }
         }
         for (key in listOf("extra", "with")) {
             val value = component[key] ?: continue
             val list = value as? List<*> ?: throw IllegalArgumentException("Invalid text component $key")
-            list.forEach { if (key == "extra" || it !is Number) validate(it, registries) }
+            list.forEach { if (key == "extra" || it !is Number) validate(it, registries, registryAccess) }
         }
+        component["separator"]?.let { validate(it, registries, registryAccess) }
+        component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, registryAccess) }
     }
 
-    private fun scanItem(item: Map<*, *>?, registries: Registries?) {
+    private fun scanItem(item: Map<*, *>?, registries: Registries?, registryAccess: Boolean) {
         if (item == null) return
         item["id"]?.toString()?.let { id ->
             if (registries != null && registries.item[ResourceLocation.of(id)] == null) {
                 throw IllegalArgumentException("Unknown item: $id")
             }
         }
-        scanComponents(item["components"], registries)
+        item["components"]?.let { scanComponents(it, registries, registryAccess) }
     }
 
-    private fun scanComponents(components: Any?, registries: Registries?) {
-        val map = components as? Map<*, *> ?: return
+    private fun scanComponents(components: Any?, registries: Registries?, registryAccess: Boolean) {
+        val map = components as? Map<*, *> ?: throw IllegalArgumentException("Invalid item components")
+        if (registryAccess) return
         for ((key, value) in map) {
             when (key) {
                 "minecraft:enchantments", "minecraft:stored_enchantments" -> {
                     if (value is Map<*, *> && value.isNotEmpty()) throw IllegalArgumentException("Registry-bound enchantment reference")
-                    if (value is List<*> && value.isNotEmpty()) throw IllegalArgumentException("Registry-bound enchantment reference")
+                    if (value is Collection<*> && value.isNotEmpty()) throw IllegalArgumentException("Registry-bound enchantment reference")
                 }
 
                 "minecraft:can_break", "minecraft:can_place_on" -> {

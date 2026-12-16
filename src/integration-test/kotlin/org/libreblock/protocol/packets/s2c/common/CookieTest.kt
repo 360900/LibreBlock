@@ -14,6 +14,7 @@
 package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import org.libreblock.client.server.ServerData
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
@@ -117,6 +118,7 @@ class CookieTest {
         val session = createSession()
         store(session, "example:a", byteArrayOf(0x01)).handle(session)
         CONNECTION.set(session, NetworkConnection(ServerAddress("h"), false))
+        session.server = ServerData("h", "h")
         var carried: CookieStorage? = null
         session.transferHandler = { _, _, _ -> carried = session.cookies.copy() }
         store(session, "example:a", byteArrayOf(0x02)).handle(session)

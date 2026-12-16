@@ -26,12 +26,15 @@ class ModListC2SP(
 ) : PlayC2SPacket {
 
     override fun write(buffer: PlayOutByteBuffer) {
+        require(mods.size <= 8192) { "Too many mods: ${mods.size}" }
         buffer.writeResourceLocation(CHANNEL)
         buffer.writeVarInt(mods.size)
         for ((mod, properties) in mods) {
+            require(properties.size <= 32) { "Too many mod properties: ${properties.size}" }
             buffer.writeResourceLocation(mod)
             buffer.writeVarInt(properties.size)
             for ((key, value) in properties) {
+                require(value.length <= 128) { "Mod property value too long: ${value.length}" }
                 buffer.writeResourceLocation(key)
                 buffer.writeString(value)
             }

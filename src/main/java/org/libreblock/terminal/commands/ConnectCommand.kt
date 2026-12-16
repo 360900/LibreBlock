@@ -16,6 +16,7 @@ package org.libreblock.terminal.commands
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.client.Client
+import org.libreblock.client.server.ServerData
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.LiteralNode
 import org.libreblock.commands.parser.brigadier.string.StringParser
@@ -58,7 +59,11 @@ object ConnectCommand : Command {
     private fun connect(print: PrintTarget, address: ServerAddress, version: Version, account: Account, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) {
         print.print("Connecting to $address")
 
-        val create = { PlaySession(NetworkConnection(address, true, serverProtocol = protocol), account, version) } // TODO: native network
+        val create = {
+            PlaySession(NetworkConnection(address, true, serverProtocol = protocol), account, version).apply {
+                server = ServerData(address.toString(), address.toString()).also { it.protocol = protocol }
+            }
+        } // TODO: native network
         if (RenderingOptions.disabled) {
             create().connect()
         } else {

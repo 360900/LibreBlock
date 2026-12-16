@@ -125,8 +125,8 @@ class PlayInByteBuffer : InByteBuffer {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
         }
-        if (!registryAccess) NbtComponents.validate(nbt, session.registries)
-        return ChatComponent.ofTree(TextComponentDecoder.decode(nbt, registryAccess), session.language, null, restricted = true)
+        if (!registryAccess) NbtComponents.validate(nbt, session.registries, registryAccess = false)
+        return ChatComponent.ofTree(TextComponentDecoder.decode(nbt, registryAccess, session.registries), session.language, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {

@@ -35,7 +35,7 @@ class DialogCodecTest {
 
     private fun notice(vararg fields: Pair<String, Any?>) = mapOf("type" to "minecraft:notice", "title" to "t") + fields
 
-    private fun decode(tag: Any?, lookup: DialogCodec.DialogLookup? = this.lookup) = DialogCodec.decode(tag, registries, null, lookup)
+    private fun decode(tag: Any?, lookup: DialogCodec.DialogLookup? = this.lookup) = DialogCodec.decode(tag, registries, null, lookup, registryAccess = lookup != null)
 
     private fun fails(tag: Any?, lookup: DialogCodec.DialogLookup? = this.lookup) {
         assertThrows(IllegalArgumentException::class.java) { decode(tag, lookup) }
@@ -179,5 +179,21 @@ class DialogCodecTest {
         val links = decode(mapOf("type" to "server_links", "title" to "t")).type as DialogType.ServerLinks
         assertEquals(links.buttonWidth, 150)
         fails(mapOf("type" to "server_links", "title" to "t", "columns" to 0))
+    }
+
+    fun `configuration rejects registry bound item components and dialog references`() {
+        fun item(components: Any?) = notice("body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to components)))
+        val cases = listOf(
+            mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1)),
+            mapOf("minecraft:can_break" to mapOf("blocks" to "minecraft:stone")),
+        )
+        for (components in cases) fails(item(components), null)
+        fails(item("not a compound"), null)
+        for (components in cases) decode(item(components))
+
+        val hover = notice("title" to mapOf("text" to "t", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1)))))
+        fails(hover, null)
+        fails(notice("title" to mapOf("text" to "t", "click_event" to mapOf("action" to "show_dialog", "dialog" to "minecraft:x"))), null)
+        decode(notice("title" to mapOf("text" to "t", "click_event" to mapOf("action" to "show_dialog", "dialog" to notice()))), null)
     }
 }

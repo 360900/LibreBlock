@@ -16,6 +16,7 @@ package org.libreblock.protocol.packets.configuration
 import de.bixilon.kutil.buffer.arbitrary.ArbitraryByteArray
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.client.server.ServerData
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
@@ -29,6 +30,7 @@ import org.libreblock.protocol.packets.c2s.common.SettingsC2SP
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.c2s.configuration.KnownPacksC2SP
 import org.libreblock.protocol.packets.c2s.configuration.ReadyC2SP
+import org.libreblock.protocol.packets.c2s.play.ModListC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.S2CPacket
@@ -49,7 +51,9 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.io.ByteArrayOutputStream
 
@@ -200,6 +204,27 @@ class ConfigurationPacketTest {
         }
         assertEquals(invoked, false)
         assertEquals(local.connection.active, true)
+
+        val singleplayer = createSession()
+        val conn = NetworkConnection(ServerAddress("127.0.0.1"), native = true).apply { state = ProtocolStates.CONFIGURATION }
+        connection.set(singleplayer, conn)
+        singleplayer.transferHandler = { _, _, _ -> invoked = true }
+        assertThrows(IllegalStateException::class.java) {
+            (decodeS2C(hex("0C 01 68 DD C7 01 00"), singleplayer) as TransferS2CP).handle(singleplayer)
+        }
+        assertEquals(invoked, false)
+        assertFalse(singleplayer.transferring)
+        assertEquals(conn.state, ProtocolStates.CONFIGURATION)
+        assertTrue(conn.active)
+
+        val multiplayer = createSession()
+        connection.set(multiplayer, NetworkConnection(ServerAddress("127.0.0.1"), native = true))
+        multiplayer.server = ServerData("h", "127.0.0.1")
+        multiplayer.transferHandler = null
+        assertThrows(IllegalStateException::class.java) {
+            (decodeS2C(hex("0C 01 68 DD C7 01 00"), multiplayer) as TransferS2CP).handle(multiplayer)
+        }
+        assertFalse(multiplayer.transferring)
     }
 
     fun `custom payload bounds`() {
@@ -218,6 +243,40 @@ class ConfigurationPacketTest {
         assertBody(hex("02 0F 6D 69 6E 65 63 72 61 66 74 3A 62 72 61 6E 64 01 78"), encodeC2S("custom_payload", ChannelC2SP(brand, x)))
         val emptyMods = OutByteBuffer().apply { writeVarInt(0) }.toArray()
         assertBody(hex("02 12 6D 69 6E 65 63 72 61 66 74 3A 6D 6F 64 5F 6C 69 73 74 00"), encodeC2S("custom_payload", ChannelC2SP(ResourceLocation.of("minecraft:mod_list"), emptyMods)))
+    }
+
+    fun `known custom payload channels reject extra data and preserve the mod list`() {
+        fun channel(channel: String, payload: ByteArray): PlayInByteBuffer {
+            val out = OutByteBuffer()
+            out.writeResourceLocation(ResourceLocation.of(channel))
+            out.writeBareByteArray(payload)
+            return PlayInByteBuffer(out.toArray(), session)
+        }
+        assertThrows {
+            ChannelC2SP(channel("minecraft:brand", OutByteBuffer().apply { writeString("x") }.toArray() + byteArrayOf(0)))
+        }
+        assertThrows { ChannelC2SP(channel("minecraft:mod_list", byteArrayOf(0, 0))) }
+
+        val raw = OutByteBuffer().apply {
+            writeVarInt(2)
+            writeResourceLocation(ResourceLocation.of("a:a"))
+            writeVarInt(1)
+            writeResourceLocation(ResourceLocation.of("a:b"))
+            writeString("1")
+            writeResourceLocation(ResourceLocation.of("a:a"))
+            writeVarInt(2)
+            writeResourceLocation(ResourceLocation.of("a:b"))
+            writeString("2")
+            writeResourceLocation(ResourceLocation.of("a:c"))
+            writeString("3")
+        }.toArray()
+        val decoded = decodeC2S(serverboundCustomPayload("minecraft:mod_list", raw)) as ChannelC2SP
+        assertEquals(decoded.data.toList(), raw.toList())
+
+        assertThrows {
+            encodeC2S("custom_payload", ModListC2SP(mapOf(ResourceLocation.of("a:a") to mapOf(ResourceLocation.of("a:b") to "a".repeat(129)))))
+        }
+        encodeC2S("custom_payload", ModListC2SP(mapOf(ResourceLocation.of("a:a") to mapOf(ResourceLocation.of("a:b") to "a".repeat(128)))))
     }
 
     fun `brand and mod list bounds`() {
@@ -272,6 +331,8 @@ class ConfigurationPacketTest {
         val ignored = decodeC2S(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 02 00 00")) as CustomClickActionC2SP
         assertBody(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 01 00"), encodeC2S("custom_click_action", ignored))
         assertThrows { decodeC2S(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 01 00 00")) }
+        val trailing = clickAction(byteArrayOf(0), declared = 1, trailing = byteArrayOf(0))
+        assertThrows { CustomClickActionC2SP(PlayInByteBuffer(ArbitraryByteArray(1, trailing.size - 1, trailing), session)) }
         assertThrows { decodeC2S(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 00")) }
         assertThrows { decodeC2S(clickAction(byteArrayOf(0), declared = -1)) }
 
@@ -280,6 +341,8 @@ class ConfigurationPacketTest {
         assertThrows { decodeC2S(clickAction(byteArrayOf(0), declared = 65537)) }
         assertThrows { decodeC2S(clickAction(byteArrayOf(0x0A), declared = 1)) }
         assertThrows { decodeC2S(clickAction(byteArrayOf(0x0A, 0, 0), declared = 4)) }
+        encodeC2S("custom_click_action", CustomClickActionC2SP(id, ByteArray(65531)))
+        assertThrows { encodeC2S("custom_click_action", CustomClickActionC2SP(id, ByteArray(65532))) }
     }
 
     fun `custom click action quota vectors`() {
@@ -304,6 +367,21 @@ class ConfigurationPacketTest {
         decodeC2S(clickAction(compoundChain(16)))
         assertThrows { decodeC2S(clickAction(compoundChain(17))) }
 
+        fun compoundChainWithPrimitive(levels: Int): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write(0x0A)
+            repeat(levels - 1) {
+                out.write(0x0A)
+                out.write(0)
+                out.write(0)
+            }
+            out.write(byteArrayOf(0x01, 0, 0, 0))
+            repeat(levels) { out.write(0) }
+            return out.toByteArray()
+        }
+        decodeC2S(clickAction(compoundChainWithPrimitive(16)))
+        assertThrows { decodeC2S(clickAction(compoundChainWithPrimitive(17))) }
+
         val wide = ByteArrayOutputStream()
         wide.write(0x0A)
         for (c in 'a'..'p') {
@@ -327,6 +405,22 @@ class ConfigurationPacketTest {
         }
         lists.write(byteArrayOf(0, 0, 0, 0, 0))
         decodeC2S(clickAction(lists.toByteArray()))
+
+        fun listChainWithPrimitive(levels: Int): ByteArray {
+            val out = ByteArrayOutputStream()
+            out.write(0x09)
+            repeat(levels - 1) {
+                out.write(0x09)
+                out.write(0)
+                out.write(0)
+                out.write(0)
+                out.write(1)
+            }
+            out.write(byteArrayOf(0x01, 0, 0, 0, 1, 0))
+            return out.toByteArray()
+        }
+        decodeC2S(clickAction(listChainWithPrimitive(16)))
+        assertThrows { decodeC2S(clickAction(listChainWithPrimitive(17))) }
 
         fun nbtString(value: String): ByteArray = byteArrayOf((value.length ushr 8).toByte(), value.length.toByte()) + value.toByteArray()
         fun compoundWithArrays(third: Int): ByteArray {
@@ -477,6 +571,26 @@ class ConfigurationPacketTest {
         }
         decodeS2C(nested(512))
         assertThrows { decodeS2C(nested(513)) }
+        decodeS2C(hex("07 01 61 01 01 62 01 0A") + repeatBytes(hex("0A 00 00"), 511) + hex("01 00 00 00") + zeros(512))
+        assertThrows { decodeS2C(hex("07 01 61 01 01 62 01 0A") + repeatBytes(hex("0A 00 00"), 512) + hex("01 00 00 00") + zeros(513)) }
+    }
+
+    fun `show dialog rejects registry bound item components`() {
+        val dialog = mapOf(
+            "type" to "minecraft:notice",
+            "title" to "t",
+            "body" to mapOf(
+                "type" to "minecraft:item",
+                "item" to mapOf(
+                    "id" to "minecraft:stone",
+                    "components" to mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1)),
+                ),
+            ),
+        )
+        val out = PlayOutByteBuffer(session)
+        out.writeVarInt(19)
+        out.writeNBT(dialog)
+        assertThrows { decodeS2C(out.toArray(), configSession()) }
     }
 
     fun `show dialog vectors`() {
@@ -497,6 +611,7 @@ class ConfigurationPacketTest {
     fun `show dialog depth and quota`() {
         val title = hex("13 0A 08 00 04 74 79 70 65 00 06 6E 6F 74 69 63 65 08 00 05 74 69 74 6C 65 00 00")
         decodeS2C(title + repeatBytes(hex("0A 00 01 78"), 511) + zeros(512))
+        decodeS2C(title + repeatBytes(hex("0A 00 01 78"), 511) + hex("01 00 01 78 01") + zeros(512))
         assertThrows { decodeS2C(title + repeatBytes(hex("0A 00 01 78"), 512) + zeros(513)) }
 
         decodeS2C(title + hex("07 00 01 78 00 1F FF E9") + zeros(2097129) + byteArrayOf(0))
@@ -504,6 +619,7 @@ class ConfigurationPacketTest {
 
     fun `text components depth and quota`() {
         decodeS2C(hex("02 0A 08 00 04 74 65 78 74 00 00 07 00 01 78 00 1F FF E9") + zeros(2097129) + byteArrayOf(0), configSession())
+        decodeS2C(hex("11 01 00 0A 08 00 04 74 65 78 74 00 00") + repeatBytes(hex("0A 00 01 78"), 511) + hex("01 00 01 78 01") + zeros(512) + byteArrayOf(0), configSession())
         assertThrows {
             decodeS2C(hex("11 01 00 0A 08 00 04 74 65 78 74 00 00") + repeatBytes(hex("0A 00 01 78"), 512) + zeros(513) + byteArrayOf(0), configSession())
         }

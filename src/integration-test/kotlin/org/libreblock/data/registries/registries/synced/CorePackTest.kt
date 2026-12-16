@@ -432,7 +432,7 @@ class CorePackTest {
     }
 
     fun `dialogs`() {
-        fun dialog(path: String) = DialogCodec.decode(resolved.data("dialog", path), resolved, null) { true }
+        fun dialog(path: String) = DialogCodec.decode(resolved.data("dialog", path), resolved, null, { true })
         val quick = dialog("quick_actions")
         val list = quick.type as DialogType.DialogList
         assertEquals(listOf(list.dialogs, list.buttonWidth, list.columns, list.exit?.width, list.exit?.action), listOf(DialogSet.Tag(rl("quick_actions")), 310, 1, 200, null))

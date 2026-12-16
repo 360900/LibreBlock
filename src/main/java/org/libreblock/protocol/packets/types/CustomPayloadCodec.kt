@@ -22,8 +22,18 @@ object CustomPayloadCodec {
     fun read(buffer: InByteBuffer, channel: ResourceLocation, serverbound: Boolean): ByteArray {
         val start = buffer.offset
         when (channel.toString()) {
-            "minecraft:brand" -> buffer.readString()
-            "minecraft:mod_list" -> if (serverbound) readModList(buffer) else readUnknown(buffer, CLIENTBOUND_LIMIT)
+            "minecraft:brand" -> {
+                buffer.readString()
+                require(buffer.remaining == 0) { "Extra custom payload data" }
+            }
+
+            "minecraft:mod_list" -> if (serverbound) {
+                readModList(buffer)
+                require(buffer.remaining == 0) { "Extra custom payload data" }
+            } else {
+                readUnknown(buffer, CLIENTBOUND_LIMIT)
+            }
+
             else -> readUnknown(buffer, if (serverbound) SERVERBOUND_LIMIT else CLIENTBOUND_LIMIT)
         }
         return buffer.data.array.copyOfRange(start, buffer.offset)
@@ -44,11 +54,11 @@ object CustomPayloadCodec {
     private fun readModList(buffer: InByteBuffer) {
         val mods = buffer.readVarInt()
         require(mods in 0..8192) { "Invalid mod count: $mods" }
-        for (mod in 0 until mods) {
+        repeat(mods) {
             buffer.readResourceLocation()
             val properties = buffer.readVarInt()
             require(properties in 0..32) { "Invalid mod property count: $properties" }
-            for (property in 0 until properties) {
+            repeat(properties) {
                 buffer.readResourceLocation()
                 readStringLimit(buffer, 128)
             }

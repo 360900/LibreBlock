@@ -12,6 +12,8 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.ChatColors
 import java.net.URI
 import java.util.*
@@ -27,7 +29,9 @@ object TextComponentDecoder {
     private val OBJECTS = arrayOf("atlas", "player")
     private val FLAGS = arrayOf("bold", "italic", "underlined", "strikethrough", "obfuscated")
 
-    fun decode(value: Any?, registries: Boolean = true): Any = Decoder(registries).component(value, 0)
+    fun decode(value: Any?, registries: Boolean = true): Any = decode(value, registries, null)
+
+    fun decode(value: Any?, registryAccess: Boolean, registries: Registries?): Any = Decoder(registryAccess, registries).component(value, 0)
 
     fun color(value: Any?): String {
         val text = value as? String ?: fail("Color is not a string")
@@ -72,7 +76,7 @@ object TextComponentDecoder {
         else -> fail("Expected a list: $value")
     }
 
-    private class Decoder(val registries: Boolean) {
+    private class Decoder(val registryAccess: Boolean, val registries: Registries?) {
 
         fun component(value: Any?, depth: Int): Any {
             if (depth > MAX_DEPTH) fail("Text component nested too deeply")
@@ -311,9 +315,16 @@ object TextComponentDecoder {
                 }
 
                 "show_dialog" -> {
-                    if (!registries) fail("Dialogs need registry access")
-                    val dialog = event["dialog"]
-                    out["dialog"] = if (dialog is Map<*, *>) dialog else identifier(dialog)
+                    val dialog = event["dialog"] ?: fail("Missing dialog")
+                    out["dialog"] = when {
+                        dialog is Map<*, *> -> {
+                            if (!registryAccess) DialogCodec.decode(dialog, registries ?: fail("Dialogs need registries"), registryAccess = false)
+                            dialog
+                        }
+
+                        registryAccess -> identifier(dialog)
+                        else -> fail("Dialogs need registry access")
+                    }
                 }
 
                 "change_page" -> {

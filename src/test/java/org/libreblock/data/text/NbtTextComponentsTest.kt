@@ -302,4 +302,15 @@ class NbtTextComponentsTest {
         val json = "[".repeat(5000) + "\"a\"" + "]".repeat(5000)
         assertThrows<Exception> { json(json) }
     }
+
+    @Test
+    fun `registry bound item components need registry access`() {
+        fun hover(components: Any) = mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        val cases = listOf(
+            mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1)),
+            mapOf("minecraft:can_break" to mapOf("blocks" to "minecraft:stone")),
+        )
+        for (components in cases) assertThrows<IllegalArgumentException> { NbtComponents.validate(hover(components), null) }
+        assertThrows<IllegalArgumentException> { NbtComponents.validate(hover("not a compound"), null) }
+    }
 }

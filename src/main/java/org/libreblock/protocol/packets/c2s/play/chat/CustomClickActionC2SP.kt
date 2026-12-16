@@ -31,6 +31,7 @@ class CustomClickActionC2SP(
     override fun write(buffer: PlayOutByteBuffer) {
         buffer.writeResourceLocation(id)
         val data = PlayOutByteBuffer(buffer.session).apply { writeNBT(payload) }.toArray()
+        require(data.size <= 65536) { "Invalid NBT payload length: ${data.size}" }
         buffer.writeVarInt(data.size)
         buffer.writeBareByteArray(data)
     }
@@ -44,6 +45,7 @@ class CustomClickActionC2SP(
             val length = buffer.readVarInt()
             require(length in 1..65536) { "Invalid NBT payload length: $length" }
             val data = buffer.readByteArray(length)
+            require(buffer.remaining == 0) { "Extra custom click action data" }
             return PlayInByteBuffer(data, buffer.session).readNbt(32768, 16, accounted = true)
         }
     }
