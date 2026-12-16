@@ -16,6 +16,7 @@ import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.Axes
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
@@ -51,7 +52,7 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
 
     override val defaultAABB: AABB
         get() {
-            val side = if (item?.item?.identifier == FILLED_MAP) 1.0 else 0.75
+            val side = if (item?.let { ItemRules.has(session, it, ItemRules.MAP_ID) } == true) 1.0 else 0.75
             val half = side / 2.0
             val thickness = 0.0625 / 2.0
             return when (facing.axis) {
@@ -64,6 +65,10 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
 
     /** entity/types and entity/interpolation-tracking 34a: every set position snaps to its block, whose centre moved 0.46875 against the facing is the position. */
     override fun createPhysics() = object : EntityPhysics<ItemFrame>(this@ItemFrame) {
+        init {
+            data.observe<Any>(ITEM_DATA) { forceTeleport(position) }
+        }
+
         override fun forceTeleport(position: Vec3d) = super.forceTeleport(anchored(position, facing))
     }
 
@@ -83,7 +88,6 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
         private val FACING_DATA = EntityDataField("ITEM_FRAME_FACING")
         private val ITEM_DATA = EntityDataField("ITEM_FRAME_ITEM")
         private val ROTATION_DATA = EntityDataField("ITEM_FRAME_ROTATION")
-        private val FILLED_MAP = minecraft("filled_map")
 
         fun anchored(position: Vec3d, facing: Directions): Vec3d {
             val step = facing.vector

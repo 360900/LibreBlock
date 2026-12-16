@@ -13,7 +13,6 @@
 package org.libreblock.data.entities.entities.display
 
 import org.libreblock.data.entities.entities.EntityDistanceGates
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
@@ -33,9 +32,6 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
     override fun createInterpolator(): EntityInterpolator = object : LinearInterpolator(this@DisplayEntity, 0) {
         override val steps: Int get() = positionRotationDuration
     }
-
-
-    override val dimensions get() = SIZE // TODO
 
     /** protocol/entity-metadata display interpolation; the shown state is rebuilt at the client tick. */
     val interpolation = DisplayInterpolation()
@@ -119,7 +115,6 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
     protected fun observeState(field: EntityDataField) = data.observe<Any>(field) { interpolation.stateChanged = true }
 
     companion object {
-        private val SIZE = Vec2f(1.0f)
         private val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)
         private val INTERPOLATION_START = EntityDataField("INTERPOLATION_START")
         private val INTERPOLATION_DURATION = EntityDataField("INTERPOLATION_DURATION")

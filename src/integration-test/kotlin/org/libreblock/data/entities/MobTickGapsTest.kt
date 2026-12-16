@@ -14,6 +14,7 @@ package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
@@ -85,6 +86,11 @@ class MobTickGapsTest {
         override fun nextGaussian(): Double {
             draws++
             return 0.0
+        }
+
+        override fun nextLong(): Long {
+            draws++
+            return 0L
         }
     }
 
@@ -324,11 +330,19 @@ class MobTickGapsTest {
         player.physics.firstTick = false
         val random = Draws()
         player.random = random
+        val seeds = Draws()
+        setup.session.world::soundSeeds.forceSet(seeds)
         player.physics.submersion.tick()
         assertEquals(random.draws, 2 + 13 * 3 + 13 * 2)
+        assertEquals(seeds.draws, 1)
         assertTrue(setup.audio.played.isEmpty())
         assertEquals(setup.particles.of("bubble").size, 13)
         assertEquals(setup.particles.of("splash").size, 13)
+
+        player.set("ENTITY_SILENT", true)
+        player.waterSplash(Vec3d(0.0, -0.5, 0.0), 62.0)
+        assertEquals(seeds.draws, 1)
+        assertTrue(setup.audio.played.isEmpty())
     }
 
     fun `B controlled horse uses the rider velocity`() {

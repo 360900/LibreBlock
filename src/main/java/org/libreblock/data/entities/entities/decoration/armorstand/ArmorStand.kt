@@ -131,6 +131,11 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
         super.init()
     }
 
+    override fun refreshDimensions() {
+        updateFlags(true)
+        super.refreshDimensions()
+    }
+
 
     companion object : EntityFactory<ArmorStand> {
         override val identifier = minecraft("armor_stand")

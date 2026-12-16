@@ -23,6 +23,8 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.animal.Armadillo
 import org.libreblock.data.entities.entities.animal.Cow
 import org.libreblock.data.entities.entities.animal.Goat
@@ -301,10 +303,50 @@ class EntityTypeTest {
         assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
         assertEquals(frame.defaultAABB!!.max.y - frame.defaultAABB!!.min.y, 0.75)
         assertEquals(frame.defaultAABB!!.max.z - frame.defaultAABB!!.min.z, 0.0625)
+        val mapId = ItemComponents(mapOf(minecraft("map_id") to 5))
+        frame.data[9] = ItemStack(registries.item["minecraft:filled_map"]!!, components = mapId)
+        assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 1.0)
+        assertEquals(frame.physics.aabb!!.max.x - frame.physics.aabb!!.min.x, 1.0)
         frame.data[9] = ItemStackUtil.of(registries.item["minecraft:filled_map"]!!, 1)
+        assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
+        frame.data[9] = ItemStack(registries.item["minecraft:paper"]!!, components = mapId)
         assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 1.0)
         frame.data[9] = null
         assertEquals(frame.defaultAABB!!.max.x - frame.defaultAABB!!.min.x, 0.75)
+        assertEquals(frame.physics.aabb!!.max.x - frame.physics.aabb!!.min.x, 0.75)
+    }
+
+    fun `leash knot position and box`() {
+        val knot = type("leash_knot").build(session, Vec3d(10.2, 64.9, -3.1), EntityRotation.EMPTY, EntityData(session), UUID.randomUUID())!!
+        knot.init()
+        assertEquals(knot.physics.position, Vec3d(10.5, 64.375, -3.5))
+        assertEquals(knot.physics.aabb!!.min, Vec3d(10.3125, 64.375, -3.6875))
+        assertEquals(knot.physics.aabb!!.max, Vec3d(10.6875, 64.875, -3.3125))
+        knot.forceTeleport(Vec3d(-0.25, 3.0, 7.99))
+        assertEquals(knot.physics.position, Vec3d(-0.5, 3.375, 7.5))
+        assertSize(knot, 0.375f, 0.5f, 0.0625f)
+    }
+
+    fun `display collision box`() {
+        for (name in listOf("block_display", "item_display", "text_display")) {
+            val display = build(name)
+            display.init()
+            assertSize(display, 0.0f, 0.0f, 0.0f)
+            assertNull(display.physics.aabb)
+        }
+    }
+
+    fun `armor stand scale refresh`() {
+        val stand = build("armor_stand", ArmorStand::class.java)
+        stand.init()
+        scale(stand, 2.0)
+        stand.forceTick()
+        assertEquals(stand.dimensions.x, 1.0f)
+        assertEquals(stand.dimensions.y, 3.95f)
+        assertBox(stand, -0.5, 0.0, -0.5, 0.5, 3.950000047683716, 0.5)
+        assertEquals(stand.physics.aabb!!.max.y - stand.physics.aabb!!.min.y, 3.950000047683716)
+        stand.data[15] = 0x01.toByte()
+        assertSize(stand, 0.5f, 1.975f, 1.975f)
     }
 
     fun `item frame position is its anchor block centre moved toward the wall`() {
@@ -550,6 +592,9 @@ class EntityTypeTest {
 
         val interaction = build("interaction", Entity::class.java)
         interaction.init()
+        assertSize(interaction, 0.0f, 0.0f, 0.0f)
+        assertBox(interaction, -0.5, 0.0, -0.5, 0.5, 1.0, 0.5)
+        assertEquals(interaction.physics.aabb!!.max.y - interaction.physics.aabb!!.min.y, 1.0)
         interaction.data[8] = 1.0f
         assertSize(interaction, 1.0f, 1.0f, 0.85f)
         interaction.data[8] = 2.0f

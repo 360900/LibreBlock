@@ -14,7 +14,6 @@ package org.libreblock.data.entities.entities
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -30,6 +29,8 @@ class InteractionEntity(session: PlaySession, entityType: EntityType, data: Enti
     override var defaultAABB: AABB? = null
     override var dimensions = Vec2f(type.width, type.height)
         private set
+    override var eyeHeight = type.eyeHeight
+        private set
 
     @get:SynchronizedEntityData
     val width: Float by data(WIDTH, 1.0f)
@@ -40,22 +41,24 @@ class InteractionEntity(session: PlaySession, entityType: EntityType, data: Enti
     @get:SynchronizedEntityData
     val isResponsive: Boolean by data(RESPONSE, false)
 
-    private fun updateFlags(force: Boolean) {
-        val dimensions = Vec2f(width, height)
-        if (!force && this.dimensions == dimensions) return
-        this.dimensions = dimensions
-        this.defaultAABB = createDefaultAABB()
+    private fun box(): AABB? {
+        val half = width / 2.0f
+        if (half == 0.0f) return null
+        return AABB(Vec3d(-half, 0.0f, -half), Vec3d(half, height, half))
     }
 
-    override val eyeHeight: Float get() = dimensions.y * 0.85f
-
+    private fun resize() {
+        dimensions = Vec2f(width, height)
+        eyeHeight = height * 0.85f
+        defaultAABB = box()
+        refreshDimensions()
+    }
 
     override fun init() {
+        defaultAABB = box()
         super.init()
-
-        updateFlags(true)
-        this::width.observe(this) { updateFlags(false) }
-        this::height.observe(this) { updateFlags(false) }
+        data.observe<Any>(WIDTH) { resize() }
+        data.observe<Any>(HEIGHT) { resize() }
     }
 
     companion object : EntityFactory<InteractionEntity> {

@@ -29,7 +29,6 @@ import de.bixilon.kutil.time.TimeUtil
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.entities.EntityAnimations
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import org.libreblock.data.entities.EntityEffects.blockData
 import org.libreblock.data.entities.EntityEffects.localSound
@@ -301,7 +300,7 @@ abstract class Entity(
     protected open fun couple(passenger: Entity) = Unit
 
     /** Client-side removal; the world removes it later, outside the entity tick that holds the entity list. */
-    fun discard() {
+    open fun discard() {
         if (removed) return
         removed = true
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { session.world.entities.remove(this) }
@@ -470,8 +469,6 @@ abstract class Entity(
 
     open fun physics(): EntityPhysics<*> = physics.unsafeCast()
 
-    open fun handleAnimation(animation: EntityAnimations) = Unit
-
     /** Entity event status (entity/client-entities 52); false when no type in the hierarchy handles [id]. */
     open fun handleEvent(id: Int): Boolean {
         if (id != HONEY_SLIDE_EVENT) return false
@@ -513,6 +510,7 @@ abstract class Entity(
         val speed = splashSpeed(v, controller != null)
         val pitch = 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f
         if (this is LocalPlayerEntity) localSound(if (speed < 0.25f) PLAYER_SPLASH else PLAYER_SPLASH_HIGH_SPEED, physics.position, speed, pitch, SoundCategories.PLAYER)
+        else if (!isSilent) session.world.soundSeeds.nextLong()
         val position = physics.position
         val width = dimensions.x
         val count = splashCount(width)

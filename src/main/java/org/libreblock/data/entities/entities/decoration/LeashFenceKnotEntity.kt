@@ -18,11 +18,19 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import kotlin.math.floor
 
 class LeashFenceKnotEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : HangingEntity(session, entityType, data, position, rotation) {
 
     override fun rendersAt(distance2: Double, viewScale: Double) = distance2 < 1024.0
+
+    override fun createPhysics() = object : EntityPhysics<LeashFenceKnotEntity>(this@LeashFenceKnotEntity) {
+        override fun forceTeleport(position: Vec3d) = super.forceTeleport(Vec3d(floor(position.x) + 0.5, floor(position.y) + 0.375, floor(position.z) + 0.5))
+    }
+
+    override fun refreshDimensions() = Unit
 
     companion object : EntityFactory<LeashFenceKnotEntity> {
         override val identifier = minecraft("leash_knot")
