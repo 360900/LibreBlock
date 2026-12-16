@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.AccessibilityMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.GUISettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MusicSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMenu
@@ -49,6 +50,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -129,6 +131,25 @@ class OptionScreenRowsTest {
 
     private fun saved() = Files.readAllLines(options.file!!)
     private fun reloaded() = GameOptions(options.file).also { it.load() }
+    private fun scroll(screen: OptionsListScreen) = OptionsListScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(screen)
+    fun `video settings warning tick relays out on another monitor`() = run { _ ->
+        val screen = open { VideoSettingsMenu(gui) }
+        fire { screen.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -10.0f)) }
+        assertEquals(scroll(screen), 120.0)
+        fire { (context.window as DummyWindow).monitor = 1L }
+        fire { options.preferredGraphicsBackend.set("opengl") }
+        awaitFrames(2)
+        assertEquals(scroll(screen), 0.0)
+    }
+
+    fun `key binds save options when another screen covers them`() = run { _ ->
+        fire { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(2)
+        options.gamma.set(0.25)
+        fire { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(2)
+        assertTrue(saved().contains("gamma:0.25"))
+    }
 
     fun `accessibility rows`() = run { profiles ->
         val screen = open { AccessibilityMenu(gui) }

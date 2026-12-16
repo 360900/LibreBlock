@@ -45,6 +45,7 @@ object ScreenSpec {
     const val IN_GAME_BOTTOM = 0xD0101010.toInt()
     const val DEATH_TOP = 0x60500000
     const val DEATH_BOTTOM = 0xA0803030.toInt()
+    const val WARNING_COLOR = 0xFFDF5050.toInt()
     const val FONT_HEIGHT = 9
 
     /** Frame alignment on x (statement 2). */

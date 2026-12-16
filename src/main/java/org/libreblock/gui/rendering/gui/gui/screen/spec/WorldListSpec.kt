@@ -47,7 +47,7 @@ object WorldListSpec {
     const val GOLD = 0xFFFFAA00.toInt()
     const val GRAY = 0xFFAAAAAA.toInt()
     const val GREEN = 0xFF55FF55.toInt()
-    const val DOWNGRADE_TITLE = 0xFFDF5050.toInt()
+    const val DOWNGRADE_TITLE = ScreenSpec.WARNING_COLOR
 
     private fun roundHalfUp(value: Float) = floor(value + 0.5f).toInt()
 

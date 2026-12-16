@@ -345,13 +345,22 @@ abstract class Menu(
         if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
-    /** Another screen opened over this one; a keep-class screen only clears a focus capturing text input (spec ui/gaps A1). */
+    /** Another screen opened over this one: only a widget capturing text input loses focus. */
     override fun onHide() {
         super.onHide()
-        if (!keepsState) return reset()
         activeElement?.onMouseLeave()
         activeElement = null
         if (focused?.capturesTextInput == true) focused = null
+    }
+
+    override fun onGuiResize() {
+        if (!opened) return
+        if (keepsState) {
+            if (guiRenderer.widgetInput.inputType.isKeyboard) focused?.let { focus(it) }
+            return
+        }
+        reset()
+        if (guiRenderer.widgetInput.inputType.isKeyboard) navigate(FocusNavigationEvent.Tab(true))
     }
 
     override fun onClose() {

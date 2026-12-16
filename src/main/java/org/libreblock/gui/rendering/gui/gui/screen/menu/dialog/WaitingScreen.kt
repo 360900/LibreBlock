@@ -13,9 +13,10 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.dialog
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -25,17 +26,19 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.protocol.network.session.play.tick.TickUtil
 
 /** Shown after an action of a `wait_for_response` dialog (spec ui/dialogs statements 33 to 36). It does not pause the game. */
-class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandler {
-    private val title = TextElement(guiRenderer, DialogScreens.translate(guiRenderer, "gui.waitingForResponse.title"), background = null, parent = this, properties = DIALOG_TEXT)
+class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandler, NarratableScreen {
+    private val titleComponent = DialogScreens.translate(guiRenderer, "gui.waitingForResponse.title")
+    private val title = TextElement(guiRenderer, titleComponent, background = null, parent = this, properties = DIALOG_TEXT)
     val button = DialogButtonElement(guiRenderer, ChatComponent.of(""), WIDTH) { close() }
     private var ticks = 0
-    private var lastTick = now()
     private var hovered = false
     var state = DialogLogic.waiting(0)
         private set
+
+    override val narrationTitle get() = titleComponent.plain
+    override fun narratables(): List<NarratableEntry> = if (state.active) listOf(NarratableEntry.widget(button, false, hovered)) else emptyList()
 
     init {
         canPop = false
@@ -49,14 +52,11 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
 
     override fun tick() {
         super.tick()
-        val time = now()
-        do {
-            lastTick += TickUtil.TIME_PER_TICK
-            step()
-        } while (!state.active && time - lastTick >= TickUtil.TIME_PER_TICK)
+        if (!state.active) step()
     }
 
     private fun step() {
+        val previous = state
         val next = DialogLogic.waiting(ticks++)
         if (next == state) return
         state = next
@@ -68,6 +68,7 @@ class WaitingScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), EscapeHandl
             else -> ChatComponent.of("")
         }
         cacheUpToDate = false
+        if (next.active && !previous.active) guiRenderer.gui.narration.changed(this)
     }
 
     private val buttonPosition get() = Vec2f(((size.x - WIDTH) / 2).toInt(), minOf(63.0f, size.y - DialogLogic.BUTTON_HEIGHT).toInt())

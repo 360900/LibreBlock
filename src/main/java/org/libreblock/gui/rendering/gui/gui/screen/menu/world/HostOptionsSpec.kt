@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.singleplayer.LanHost
 
 /** The host part of the world options screen on a hosted world (spec ui/lan-host statements 10 and 16 to 33). */
@@ -53,7 +54,7 @@ object HostOptionsSpec {
     const val FAILED = "commands.publish.failed"
     const val STARTED = "$M.publish.started.lan"
     const val VALID_COLOR = 0xFFE0E0E0.toInt()
-    const val INVALID_COLOR = 0xFFDF5050.toInt()
+    const val INVALID_COLOR = ScreenSpec.WARNING_COLOR
     const val OPERATOR = 4
 
     fun gameModeKey(mode: Gamemodes) = "selectWorld.gameMode.${mode.name.lowercase()}"

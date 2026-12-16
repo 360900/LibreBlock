@@ -19,17 +19,25 @@ import org.libreblock.data.dialog.DialogLogic
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import kotlin.math.floor
 
 /** The single- or multi-line edit box of a `minecraft:text` input (spec ui/dialogs statement 21). */
 class DialogEditBox(
@@ -41,9 +49,11 @@ class DialogEditBox(
     private val multiline: Boolean,
     private val maxLines: Int?,
     private val warning: ChatComponent,
+    private val name: ChatComponent,
     private val counter: (Int) -> ChatComponent,
-) : Element(guiRenderer), DialogFocus {
+) : Element(guiRenderer), DialogFocus, NarratableWidget {
     private val inner = width - 2 * PADDING
+    private val scrollbar = if (multiline) ScrollArea(0, 0, width, height, step = 4.0, barX = width) else null
     private val input = Input(if (multiline && exceedsLines(initial)) "" else initial)
     private val counterText = TextElement(guiRenderer, "", background = null, properties = DIALOG_TEXT.copy(forcedColor = argb(DialogLogic.COUNTER_COLOR)))
     private val border = ColorElement(guiRenderer, Vec2f(width, height), BORDER)
@@ -66,11 +76,15 @@ class DialogEditBox(
 
     val value: String get() = input.value
     override val canFocus get() = true
+    override val capturesTextInput get() = focused
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.editBox(output, name.plain, value)
 
     init {
         _size = Vec2f(width, height)
         input.hideCursor()
         updateCounter()
+        if (multiline) followScroll()
     }
 
     private fun exceedsLines(text: String): Boolean {
@@ -83,18 +97,40 @@ class DialogEditBox(
         counterText.text = counter(input.value.length)
     }
 
+    private fun wrappedLines() = if (!multiline) 1 else DialogLogic.lineCount(input.value) { DialogText(guiRenderer, TextComponent(it), inner, DIALOG_TEXT, null).lines }.coerceAtLeast(1)
+
+    private fun followScroll() {
+        val bar = scrollbar ?: return
+        bar.contentHeight = DialogLogic.LINE_HEIGHT * wrappedLines() + 2 * PADDING
+        input.keepVisible(bar, height.toDouble())
+    }
+
     override fun forceSilentApply() {
         cacheUpToDate = false
     }
 
     override fun onChildChange(child: Element) {
         cacheUpToDate = false
+        if (multiline) followScroll()
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         (if (focused || hovered) focusedBorder else border).render(offset, consumer, options)
         background.render(offset + Vec2f(1, 1), consumer, options)
-        input.render(offset + textOffset, consumer, options)
+        if (multiline) {
+            val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
+            input.render(offset + textOffset + Vec2f(0.0f, -(scrollbar?.amount ?: 0.0).toFloat()), clipped, options)
+            scrollbar?.takeIf { it.canScroll }?.let { bar ->
+                ScreenSprites[guiRenderer, "widget/scroller_background"]?.let {
+                    AtlasImageElement(guiRenderer, it, Vec2f(ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())).render(offset + Vec2f(width.toFloat(), 0.0f), consumer, options)
+                }
+                ScreenSprites[guiRenderer, "widget/scroller"]?.let {
+                    AtlasImageElement(guiRenderer, it, Vec2f(ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())).render(offset + Vec2f(width.toFloat(), bar.handleTop.toFloat()), consumer, options)
+                }
+            }
+        } else {
+            input.render(offset + textOffset, consumer, options)
+        }
         if (multiline && maxLength != DialogLogic.UNLIMITED) {
             counterText.render(offset + Vec2f(width - counterText.size.x, height + 4.0f), consumer, options)
         }
@@ -106,7 +142,16 @@ class DialogEditBox(
         if (focused) input.tick()
     }
 
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int) = input.onMouseAction(position - textOffset, button, action, count)
+    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean =
+        input.onMouseAction(position - textOffset + Vec2f(0.0f, (scrollbar?.amount ?: 0.0).toFloat()), button, action, count)
+
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        val bar = scrollbar ?: return false
+        if (!bar.canScroll) return false
+        bar.amount -= scrollOffset.y * bar.step
+        cacheUpToDate = false
+        return true
+    }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (multiline && type != KeyChangeTypes.RELEASE && (key == KeyCodes.KEY_ENTER || key == KeyCodes.KEY_KP_ENTER)) {
@@ -148,16 +193,81 @@ class DialogEditBox(
 
         init {
             ignoreDisplaySize = true
-            prefMaxSize = Vec2f(inner, if (multiline) height - 2 * PADDING else DialogLogic.LINE_HEIGHT)
+            prefMaxSize = Vec2f(inner.toFloat(), if (multiline) 1.0E9f else DialogLogic.LINE_HEIGHT.toFloat())
+            if (multiline) textElement.properties = textElement.properties.copy(wordWrap = true)
             parent = this@DialogEditBox
         }
 
+        private fun ranges(): List<IntRange> {
+            val text = value
+            if (text.isEmpty()) return listOf(0..0)
+            val lines = textElement.info.lines
+            if (lines.isEmpty()) return listOf(0..text.length)
+            val result = ArrayList<IntRange>(lines.size + 1)
+            var pos = 0
+            for (line in lines) {
+                val len = line.text.message.length
+                val start = pos
+                val end = minOf(pos + len, text.length)
+                result += start..end
+                pos = end
+                if (pos < text.length && (text[pos] == '\n' || text[pos] == ' ')) pos++
+            }
+            if (text.endsWith('\n')) result += text.length..text.length
+            return result
+        }
+
+        private fun lineWidth(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, TextComponent(text), background = null, properties = textElement.properties.copy(wordWrap = false)).size.x
+
+        private fun lineOf(lines: List<IntRange>, pointer: Int) = lines.indices.firstOrNull { pointer in lines[it] } ?: (lines.size - 1).coerceAtLeast(0)
+
+        private fun selectionBounds() = if (!textElement.marked) Pair(_pointer, _pointer) else Pair(minOf(textElement.markStartPosition, textElement.markEndPosition), maxOf(textElement.markStartPosition, textElement.markEndPosition))
+
+        override fun forceSilentApply() {
+            super.forceSilentApply()
+            if (multiline) {
+                val text = value
+                val pointer = _pointer.coerceIn(0, text.length)
+                val lines = ranges()
+                val line = lineOf(lines, pointer)
+                val range = lines[line]
+                cursorOffset = Vec2f(lineWidth(text.substring(range.first, pointer.coerceIn(range.first, range.last))), line * textElement.properties.lineHeight)
+            }
+        }
+
         fun newLine() {
-            if (_value.length >= maxLength) return
-            val pointer = _pointer
-            value = StringBuilder(value).insert(pointer, '\n').toString()
-            _pointer = minOf(pointer + 1, _value.length)
+            if (!editable || _value.length >= maxLength) return
+            val (start, end) = selectionBounds()
+            val next = value.substring(0, start) + "\n" + value.substring(end)
+            if (next.length > maxLength || exceedsLines(next)) return
+            textElement.unmark()
+            _set(next)
+            _pointer = start + 1
+            follow()
             forceApply()
+        }
+
+        fun keepVisible(bar: ScrollArea, viewHeight: Double) {
+            if (!multiline) return
+            val lines = ranges()
+            val line = lineOf(lines, _pointer)
+            val top = (bar.amount / DialogLogic.LINE_HEIGHT).toInt().coerceIn(0, lines.size - 1)
+            val bottom = (((bar.amount + viewHeight) / DialogLogic.LINE_HEIGHT).toInt() - 1).coerceIn(0, lines.size - 1)
+            if (_pointer <= lines[top].first) {
+                bar.amount = (DialogLogic.LINE_HEIGHT * line).toDouble()
+            } else if (_pointer > minOf(lines[bottom].last, value.length)) {
+                bar.amount = (DialogLogic.LINE_HEIGHT * line - viewHeight + DialogLogic.LINE_HEIGHT + 2 * PADDING).toDouble()
+            }
+        }
+
+        override fun indexAt(position: Vec2f): Int {
+            if (!multiline) return super.indexAt(position)
+            val lines = ranges()
+            val lineIndex = (floor(position.y / textElement.properties.lineHeight).toInt()).coerceIn(0, lines.size - 1)
+            val line = lines[lineIndex]
+            val text = value
+            val end = minOf(line.last, text.length)
+            return line.first + prefixLength(text.substring(line.first, end), floor(position.x))
         }
 
         override fun onChange() {

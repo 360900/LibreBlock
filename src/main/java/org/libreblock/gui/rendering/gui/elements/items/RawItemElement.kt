@@ -43,6 +43,7 @@ class RawItemElement(
     size: Vec2f = DEFAULT_SIZE,
     stack: ItemStack?,
     parent: Element?,
+    private val decorations: Boolean = true,
 ) : Element(guiRenderer) {
     private var drawn: List<Any?>? = null
     private var cooldown = 0.0f
@@ -94,7 +95,7 @@ class RawItemElement(
             }
         }
 
-        val bar = ItemBarCalculator.evaluate(stack, session.registries)
+        val bar = if (decorations) ItemBarCalculator.evaluate(stack, session.registries) else null
         if (bar != null) {
             for (rect in HudSpec.itemBar(0, 0, bar.width, bar.color)) {
                 val w = (rect[2] - rect[0]).toFloat()
@@ -104,10 +105,11 @@ class RawItemElement(
                 }
             }
         }
-        val cooldown = session.player.items.cooldown.fraction(stack, session.world.environment.partial)
+        val cooldown = if (decorations) session.player.items.cooldown.fraction(stack, session.world.environment.partial) else 0.0f
         this.cooldown = cooldown
         HudSpec.cooldownOverlay(0, cooldown)?.let { (top, bottom) -> ColorElement(guiRenderer, Vec2f(16, bottom - top), argb(COOLDOWN_COLOR)).render(offset + Vec2f(0, top), consumer, options) }
 
+        if (!decorations) return
         val countSize = countText.size
         countText.render(offset + Vec2f(HorizontalAlignments.RIGHT.getOffset(size.x, countSize.x), VerticalAlignments.BOTTOM.getOffset(size.y, countSize.y)), consumer, options)
     }
@@ -117,13 +119,13 @@ class RawItemElement(
     override fun tick() {
         val stack = stack ?: return
         if (!context.models.item.models.loaded) return
-        val cooldown = context.session?.player?.items?.cooldown?.fraction(stack, 0.0f) ?: 0.0f
+        val cooldown = if (decorations) context.session?.player?.items?.cooldown?.fraction(stack, 0.0f) ?: 0.0f else 0.0f
         if (cooldown != 0.0f || this.cooldown != 0.0f || resolve(stack).identity != drawn) cacheUpToDate = false
     }
 
     override fun forceSilentApply() {
         val count = _stack?.count
-        countText.text = if (count == null || count == 1) ChatComponent.EMPTY else TextComponent(count)
+        countText.text = if (!decorations || count == null || count == 1) ChatComponent.EMPTY else TextComponent(count)
 
         cacheUpToDate = false
     }

@@ -60,12 +60,12 @@ object DialogActions {
             is DialogAction.RunCommand -> runCommand(screen, session, DialogLogic.stripCommand(resolved.command), target)
             is DialogAction.SuggestCommand -> {
                 if (target == Target.PREVIOUS) previous(screen)?.nullCast<ChatElement>()?.replace(resolved.command)
-                DialogScreens.switch(screen, target)
+                if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 
             is DialogAction.CopyToClipboard -> {
                 if (resolved.value.isNotEmpty()) SystemUtil.api?.setClipboard(resolved.value)
-                DialogScreens.switch(screen, target)
+                if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 
             is DialogAction.ShowDialog -> {
@@ -86,7 +86,7 @@ object DialogActions {
 
             is DialogAction.ChangePage -> {
                 Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Unhandled dialog action: $resolved" }
-                DialogScreens.switch(screen, target)
+                if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 
             else -> Unit

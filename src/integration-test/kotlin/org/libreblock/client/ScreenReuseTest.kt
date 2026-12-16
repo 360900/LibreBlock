@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
@@ -35,6 +36,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
 import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
@@ -232,6 +234,32 @@ class ScreenReuseTest {
         val box = add(TextBoxElement(guiRenderer).apply { size = Vec2f(200, 20) })
 
         override fun layout(width: Int, height: Int) = move(box, 10, 10)
+    }
+
+    private class DefaultScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+        val first = add(ButtonElement(guiRenderer, "a") {})
+        val second = add(ButtonElement(guiRenderer, "b") {})
+        override fun layout(width: Int, height: Int) { move(first, 10, 10); move(second, 10, 40) }
+    }
+
+    fun `default rebuild screens reset focus on resize and menus keep focus when hidden`() = run { context, gui ->
+        val screen = DefaultScreen(gui)
+        fire(context) {
+            gui.gui.push(screen)
+            gui.widgetInput.setType(InputType.KEYBOARD_TAB)
+            screen.focus(screen.second)
+        }
+        awaitFrames(context, 2)
+        fire(context) { context.window.size = Vec2i(900, 500) }
+        awaitFrames(context, 2)
+        assertSame(screen.focusedElement, screen.first)
+        fire(context) { gui.gui.clear(); gui.gui.push(MultiplayerWarningScreen(gui)) }
+        awaitFrames(context, 2)
+        val menu = screen<MultiplayerWarningScreen>(gui)!!
+        fire(context) { menu.focus(menu.check) }
+        fire(context) { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(context, 2)
+        assertTrue(menu.narratables().any { it.element === menu.check && it.focused })
     }
 
     private fun scroll(screen: OptionsListScreen) = OptionsListScreen::class.java.getDeclaredField("scroll").apply { isAccessible = true }.getDouble(screen)

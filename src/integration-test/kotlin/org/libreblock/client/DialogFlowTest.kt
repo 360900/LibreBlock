@@ -13,24 +13,43 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.dialog.DialogAction
 import org.libreblock.data.dialog.DialogAfterAction
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.dialog.DialogHolder
+import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogActions
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCycleButton
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogEditBox
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogItemElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.widgets.ScrollArea
+import org.libreblock.gui.rendering.reload.LoadingOverlayState
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -38,6 +57,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -84,6 +104,143 @@ class DialogFlowTest {
 
     private fun notice(title: String, after: String = "close", escape: Boolean = true) = mapOf("type" to "minecraft:notice", "title" to title, "after_action" to after, "pause" to 0.toByte(), "can_close_with_escape" to (if (escape) 1 else 0).toByte())
 
+    private fun withPlay(test: (RenderContext, GUIRenderer, PlaySession) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        var session: PlaySession? = null
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            val play = createPlaySession().also { session = it }
+            client.connect({ play }, starter = {})
+            play.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(context)
+            test(context, gui, play)
+        } finally {
+            client.stop()
+            session?.assets?.unload()
+        }
+    }
+
+    private fun dialog(play: PlaySession, vararg fields: Pair<String, Any?>) = DialogCodec.decode(mapOf("type" to "minecraft:notice", "title" to "t", "pause" to 0.toByte(), "after_action" to "none") + fields, play.registries)
+    private inline fun <reified T> bodyOf(screen: DialogScreen) = (DialogScreen::class.java.getDeclaredField("body").apply { isAccessible = true }.get(screen) as List<*>).filterIsInstance<T>()
+    private fun field(target: Any, name: String) = target.javaClass.getDeclaredField(name).apply { isAccessible = true }
+    fun `dialog widgets and focus gaps`() = withPlay { context, gui, play ->
+        fun run(action: () -> Unit) = context.rendering.runOnRenderThread(action)
+        fun open(vararg fields: Pair<String, Any?>): DialogScreen {
+            run { DialogScreens.open(gui, dialog(play, *fields)) }
+            awaitFrames(context, 1)
+            return gui.gui.screens.first() as DialogScreen
+        }
+        val multi = open("inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "Note", "max_length" to 100, "multiline" to mapOf("height" to 30), "initial" to "1\n2\n3\n4")))
+        val box = bodyOf<DialogEditBox>(multi).single()
+        val bar = field(box, "scrollbar").get(box) as ScrollArea
+        assertEquals(bar.amount, 14.0)
+        assertTrue(box.onScroll(Vec2f.EMPTY, Vec2f(0f, 1f)))
+        assertEquals(bar.amount, 10.0)
+        run { DialogScreens.clear(gui) }
+        val limited = open("inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "L", "max_length" to 100, "multiline" to mapOf("max_lines" to 2), "initial" to "a\nb")))
+        val limitedBox = bodyOf<DialogEditBox>(limited).single()
+        run { limitedBox.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        assertEquals(limitedBox.value, "a\nb")
+        run { DialogScreens.clear(gui) }
+        val check = open("inputs" to listOf(mapOf("type" to "minecraft:boolean", "key" to "b", "label" to "a\nb\nc")))
+        assertEquals(bodyOf<DialogCheckbox>(check).single().size.y, 18.0f)
+        run { DialogScreens.clear(gui) }
+        val widgets = open(
+            "body" to mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "count" to 5), "show_decorations" to 0.toByte()),
+            "inputs" to listOf(mapOf("type" to "minecraft:number_range", "key" to "n", "label" to "N", "start" to 0.0f, "end" to 10.0f)),
+        )
+        val raw = bodyOf<DialogItemElement>(widgets).single().let { field(it, "item").get(it) }
+        assertTrue(!field(raw, "decorations").getBoolean(raw))
+        assertEquals(bodyOf<SliderElement>(widgets).single().value, 0.5f)
+        run { DialogScreens.clear(gui) }
+        val action = open("inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "Secret", "initial" to "hi")))
+        val input = bodyOf<DialogEditBox>(action).single()
+        run {
+            action.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            action.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        }
+        assertTrue(action.capturesTextInput)
+        for (act in listOf(DialogAction.SuggestCommand("say hi"), DialogAction.CopyToClipboard(""), DialogAction.ChangePage(1))) {
+            run { DialogActions.run(action, act, DialogAfterAction.NONE) }
+            assertTrue(action.capturesTextInput)
+        }
+        run { gui.gui.push(OptionsMenu(gui)) }
+        awaitFrames(context, 1)
+        run { gui.gui.pop() }
+        awaitFrames(context, 1)
+        run { action.onCharPress('z'.code) }
+        assertEquals(input.value, "hi")
+    }
+    fun `dialog narration names hidden labels and options`() = withPlay { context, gui, play ->
+        val dialog = dialog(
+            play,
+            "body" to mapOf("type" to "minecraft:item", "item" to "minecraft:stone", "description" to "desc"),
+            "inputs" to listOf(
+                mapOf("type" to "minecraft:text", "key" to "t", "label" to "Secret", "label_visible" to 0.toByte(), "initial" to "hi"),
+                mapOf("type" to "minecraft:single_option", "key" to "o", "label" to "Pick", "label_visible" to 0.toByte(), "options" to listOf("a", mapOf("id" to "b", "display" to "Bee"))),
+            ),
+        )
+        context.rendering.runOnRenderThread { DialogScreens.open(gui, dialog) }
+        awaitFrames(context, 1)
+        val screen = gui.gui.screens.first() as DialogScreen
+        val narratable = screen as? NarratableScreen
+        assertNotNull(narratable)
+        fun speak(entry: NarratableEntry): String {
+            val collector = NarrationCollector()
+            collector.update(NarrationTriggers.SYSTEM, { key, data -> ScreenText.tr(context, key, *data).plain }) { entry.narrate(it.nest()) }
+            return collector.collect(true)
+        }
+        val entries = narratable!!.narratables()
+        assertEquals(entries.first().rank, -10)
+        assertTrue(speak(entries.first()).contains(ScreenText.tr(context, "menu.custom_screen_info.button_narration").plain))
+        assertTrue(speak(entries.first { it.element is DialogItemElement }).isNotEmpty())
+        assertTrue(speak(entries.first { it.element is DialogEditBox }).contains(ScreenText.tr(context, "gui.narrate.editBox", "Secret", "hi").plain))
+        val cycle = speak(entries.first { it.element is DialogCycleButton })
+        assertTrue(cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "a").plain) && cycle.contains(ScreenText.tr(context, "options.generic_value", "Pick", "Bee").plain))
+    }
+    fun `waiting screen ticks once and narrates its active button`() = withPlay { context, gui, _ ->
+        val screen = WaitingScreen(gui)
+        awaitFrames(context, 2)
+        val ticks = field(screen, "ticks")
+        context.rendering.runOnRenderThread { screen.tick() }
+        assertEquals(ticks.getInt(screen), 1)
+        context.rendering.runOnRenderThread { while (!screen.state.active) screen.tick() }
+        val active = ticks.getInt(screen)
+        context.rendering.runOnRenderThread { screen.tick() }
+        assertEquals(ticks.getInt(screen), active)
+        val narratable = screen as? NarratableScreen
+        assertNotNull(narratable)
+        assertEquals(narratable!!.narratables().size, 1)
+    }
+    fun `quick actions wait for the loading overlay and skip the F3 chord`() = withPlay { context, gui, play ->
+        val id = minecraft("qa")
+        play.dialogs.entries = listOf(id to mapOf("type" to "minecraft:notice", "title" to "qa", "pause" to 0.toByte()))
+        play.dialogs.tags = mapOf(DialogRegistry.QUICK_ACTIONS_TAG to intArrayOf(0))
+        val overlay = field(context.reloadManager, "overlay")
+        overlay.set(context.reloadManager, LoadingOverlayState(false))
+        fun pressG(f3: Boolean = false) {
+            context.rendering.runOnRenderThread {
+                if (f3) context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_G, KeyChangeTypes.RELEASE))
+                if (f3) context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+            }
+            awaitFrames(context, 1)
+        }
+        pressG()
+        assertTrue(gui.gui.screens.isEmpty())
+        overlay.set(context.reloadManager, null)
+        pressG(f3 = true)
+        assertTrue(gui.gui.screens.isEmpty())
+        pressG()
+        assertTrue(gui.gui.screens.single() is DialogScreen)
+    }
     fun `dialogs open, replace, clear and wait`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

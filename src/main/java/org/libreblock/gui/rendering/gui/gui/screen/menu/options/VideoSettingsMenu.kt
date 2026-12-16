@@ -19,6 +19,7 @@ import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptions
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec as VideoOptionsSpec
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -29,7 +30,9 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
@@ -48,6 +51,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     private val refreshers = ArrayList<Pair<Any, () -> Unit>>()
     private var refreshing = false
     private var monitor = window.monitor
+    private var warning = GameOptionsManager.restartRequired()
 
     init {
         rows()
@@ -102,6 +106,21 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             ButtonElement(guiRenderer, tr("profiles.title")) { ProfilesScreen.open(guiRenderer) },
         )
         refresh()
+    }
+
+    override fun tick() {
+        super.tick()
+        val next = GameOptionsManager.restartRequired()
+        if (next == warning) return
+        warning = next
+        onGuiResize()
+    }
+
+    override fun drawForeground(canvas: HudCanvas) {
+        super.drawForeground(canvas)
+        if (!warning) return
+        val text = tr("options.restartRequired")
+        canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), ScreenSpec.HeaderFooter(width, height).titleY + ScreenSpec.FONT_HEIGHT + 2, ScreenSpec.WARNING_COLOR)
     }
 
     /** After the keep steps, a window now on another monitor applies the waiting sliders and rebuilds the list (spec ui/gaps A4). */

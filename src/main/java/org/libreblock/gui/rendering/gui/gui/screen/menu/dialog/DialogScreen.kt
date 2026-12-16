@@ -37,8 +37,11 @@ import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.data.text.events.click.ShowDialogClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -57,7 +60,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 /** A server-driven dialog: header with title and warning button, scrollable body, footer buttons (spec ui/dialogs statements 25 to 28). */
-class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: PlaySession? = guiRenderer.context.session) : Screen(guiRenderer), EscapeHandler {
+class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: PlaySession? = guiRenderer.context.session) : Screen(guiRenderer), EscapeHandler, NarratableScreen {
     private class Leaf(val element: Element, val x: Int, val y: Int)
     private class Block(val width: Int, val height: Int, val leaves: List<Leaf>)
 
@@ -84,9 +87,15 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     private var mouse: Pair<Vec2f, Vec2f>? = null
 
     val pause get() = dialog.pause
+    override val narrationTitle get() = dialog.title.plain
+    override val capturesTextInput get() = focused?.capturesTextInput == true
 
     /** The grid and footer buttons in order. */
     val buttons get() = (body + footer).filterIsInstance<DialogButtonElement>()
+
+    override fun narratables(): List<NarratableEntry> = focusables.filter { it === warning || it in footer || visible(it) }.map {
+        NarratableEntry.widget(it, it === focused, it === hovered, if (it === warning) -10 else 0)
+    }
 
     init {
         for (element in listOf(title, warning) + body + footer) element.parent = this
@@ -133,7 +142,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
             val multiline = control.multiline
             val height = multiline?.let { DialogLogic.multilineHeight(it) } ?: DialogLogic.BUTTON_HEIGHT
             val warning = translate("menu.custom_screen_info.input.tooltip").apply { setFallbackColor(argb(DialogLogic.PII_COLOR)) }
-            val box = DialogEditBox(guiRenderer, control.width, height, control.maxLength, control.initial, multiline != null, multiline?.maxLines, warning) { translate("gui.multiLineEditBox.character_limit", it, control.maxLength) }
+            val box = DialogEditBox(guiRenderer, control.width, height, control.maxLength, control.initial, multiline != null, multiline?.maxLines, warning, control.label) { translate("gui.multiLineEditBox.character_limit", it, control.maxLength) }
             inputs += input.key to { DialogLogic.textValue(box.value) }
             if (!control.labelVisible) single(box) else {
                 val label = DialogText(guiRenderer, control.label, Int.MAX_VALUE / 2, DIALOG_TEXT, null)
@@ -149,15 +158,16 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
         }
 
         is DialogInputControl.SingleOption -> {
-            val button = DialogCycleButton(guiRenderer, control.width, control.options.size, DialogLogic.initialOption(control)) { optionLabel(control, it) }
+            val button = DialogCycleButton(guiRenderer, control.width, control.options.size, DialogLogic.initialOption(control), { optionLabel(control, it) }, control.label, { DialogLogic.optionDisplay(control.options[it]) })
             inputs += input.key to { DialogLogic.optionValue(control.options[button.index]) }
             single(button)
         }
 
         is DialogInputControl.NumberRange -> {
             val initial = DialogLogic.rangePosition(control, DialogLogic.rangeInitial(control)).toDouble()
-            val slider = DialogSlider(guiRenderer, control.width, initial) { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it))) }
-            inputs += input.key to { DialogLogic.numberValue(DialogLogic.rangeValue(control, slider.position)) }
+            val slider = SliderElement(guiRenderer, "", 0.0f, 1.0f, initial.toFloat(), { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it.toDouble()))).plain }) {}
+            slider.size = Vec2f(control.width, DialogLogic.BUTTON_HEIGHT)
+            inputs += input.key to { DialogLogic.numberValue(DialogLogic.rangeValue(control, slider.value.toDouble())) }
             single(slider)
         }
     }
@@ -385,6 +395,7 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         val hit = at(position)
         if (hit != null && hit.first is DialogCycleButton) return hit.first.onScroll(hit.second, scrollOffset)
+        if (hit != null && hit.first is DialogEditBox && hit.first.onScroll(hit.second, scrollOffset)) return true
         if (!layout.scrollable) return true
         scroll = (scroll - scrollOffset.y * DialogLogic.SCROLL_RATE).coerceIn(0.0, layout.maxScroll.toDouble())
         cacheUpToDate = false
@@ -427,6 +438,11 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
     override fun onHide() {
         onMouseLeave()
+        if (focused?.capturesTextInput == true) {
+            setFocus(null, false)
+            capturing = null
+            grab = null
+        }
     }
 
     override fun onClose() {

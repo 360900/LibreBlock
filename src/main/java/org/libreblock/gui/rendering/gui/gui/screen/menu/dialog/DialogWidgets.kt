@@ -22,6 +22,10 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.CycleNarration
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -34,12 +38,14 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
-import org.libreblock.gui.rendering.gui.input.MouseCapturing
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
+import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
@@ -87,8 +93,9 @@ class DialogText(guiRenderer: GUIRenderer, text: ChatComponent, wrap: Int, prope
 }
 
 /** Focusable centred multi-line text of a plain message (spec ui/dialogs statement 17). */
-class DialogMessageElement(guiRenderer: GUIRenderer, text: ChatComponent, val width: Int, private val click: (ClickEvent) -> Unit) : Element(guiRenderer), DialogFocus {
-    private val text = DialogText(guiRenderer, text, width - 2 * DialogLogic.MESSAGE_PADDING, DIALOG_CENTERED_TEXT, click)
+class DialogMessageElement(guiRenderer: GUIRenderer, private val message: ChatComponent, val width: Int, private val click: (ClickEvent) -> Unit) : Element(guiRenderer), DialogFocus, NarratableWidget {
+    private val text = DialogText(guiRenderer, message, width - 2 * DialogLogic.MESSAGE_PADDING, DIALOG_CENTERED_TEXT, click)
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, message.plain)
     private val content = text
     private var hovered = false
     override var focused = false
@@ -121,7 +128,7 @@ class DialogMessageElement(guiRenderer: GUIRenderer, text: ChatComponent, val wi
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type != KeyChangeTypes.PRESS || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER)) return true
-        content.firstClickEvent()?.let(click)
+        message.firstClickEvent()?.let(click)
         return true
     }
 
@@ -131,13 +138,21 @@ class DialogMessageElement(guiRenderer: GUIRenderer, text: ChatComponent, val wi
 }
 
 /** An item body element (spec ui/dialogs statement 18). */
-class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?, width: Int, height: Int, decorations: Boolean, private val tooltip: Boolean) : Element(guiRenderer) {
-    private val item = RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE, if (decorations || stack == null) stack else stack.with(count = 1), null)
+class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?, width: Int, height: Int, decorations: Boolean, private val tooltip: Boolean) : Element(guiRenderer), NarratableWidget {
+    private val item = RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE, stack, null, decorations)
     private var popper: ItemInfoPopper? = null
+    private var hint: String? = null
     override val canFocus get() = tooltip
 
     init {
         _size = Vec2f(width, height)
+    }
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        val stack = stack ?: return WidgetNarration.item(output, "", null)
+        val session = context.session
+        val name = if (session != null) ContainerTooltips.hoverName(session, stack).plain else stack.getDisplayName(null).plain
+        WidgetNarration.item(output, name, hint)
     }
 
     override fun forceSilentApply() {
@@ -149,7 +164,10 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        if (tooltip && stack != null) popper = ItemInfoPopper(guiRenderer, absolute, stack).apply { show() }
+        if (tooltip && stack != null) {
+            context.session?.let { hint = ContainerTooltips.buildLines(it, stack).drop(1).joinToString("\n") { line -> line.plain }.ifEmpty { null } }
+            popper = ItemInfoPopper(guiRenderer, absolute, stack).apply { show() }
+        }
         return true
     }
 
@@ -205,7 +223,8 @@ open class DialogButtonElement(guiRenderer: GUIRenderer, text: Any, width: Int, 
 }
 
 /** The 20 × 20 warning image button of the dialog header. */
-class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatComponent, private val onSubmit: () -> Unit) : Element(guiRenderer) {
+class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatComponent, private val onSubmit: () -> Unit) : Element(guiRenderer), NarratableWidget {
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.button(output, WidgetNarration.buttonTitle(output, output.tr("menu.custom_screen_info.button_narration")), true, focused, output.tr("menu.custom_screen_info.tooltip"))
     private var hovered = false
         set(value) {
             field = value
@@ -257,8 +276,9 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
 }
 
 /** A 17 × 17 checkbox followed by its label (spec ui/dialogs statement 22). */
-class DialogCheckbox(guiRenderer: GUIRenderer, label: ChatComponent, checked: Boolean) : Element(guiRenderer) {
-    private val label = DialogText(guiRenderer, label, Int.MAX_VALUE / 2, DIALOG_TEXT, null)
+class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponent, checked: Boolean) : Element(guiRenderer), NarratableWidget {
+    private val layout = CheckboxLayout(content.plain, GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 })
+    private val label = DialogText(guiRenderer, TextComponent(layout.lines.joinToString("\n")), layout.width, DIALOG_TEXT, null)
     private var hovered = false
         set(value) {
             field = value
@@ -271,8 +291,10 @@ class DialogCheckbox(guiRenderer: GUIRenderer, label: ChatComponent, checked: Bo
         }
     override val canFocus get() = true
 
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, content.plain, checked, true, focused)
+
     init {
-        _size = Vec2f(BOX + GAP + this.label.size.x, maxOf(BOX, DialogLogic.LINE_HEIGHT * this.label.lines).toFloat())
+        _size = Vec2f(layout.width, layout.height)
     }
 
     override fun forceSilentApply() {
@@ -316,13 +338,18 @@ class DialogCheckbox(guiRenderer: GUIRenderer, label: ChatComponent, checked: Bo
 }
 
 /** A button cycling through values: click +1, Shift+click −1, wheel up −1, wheel down +1. */
-class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count: Int, initial: Int, private val label: (Int) -> ChatComponent) : ButtonElement(guiRenderer, label(initial), onSubmit = {}) {
+class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count: Int, initial: Int, private val label: (Int) -> ChatComponent, private val name: ChatComponent, private val display: (Int) -> ChatComponent) : ButtonElement(guiRenderer, label(initial), onSubmit = {}), NarratableWidget {
     var index = initial
         private set
 
     init {
         this.size = Vec2f(width, DialogLogic.BUTTON_HEIGHT)
         onSubmit = { move(if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1) }
+    }
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        val next = DialogLogic.cycle(index, count, 1)
+        WidgetNarration.cycle(output, CycleNarration(name.plain, display(index).plain, display(next).plain), true, focused)
     }
 
     fun move(delta: Int) {
@@ -333,103 +360,6 @@ class DialogCycleButton(guiRenderer: GUIRenderer, width: Int, private val count:
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         if (scrollOffset.y > 0) move(-1) else if (scrollOffset.y < 0) move(1)
-        return true
-    }
-}
-
-/** A slider holding a position in [0, 1] (spec ui/dialogs statement 24). */
-class DialogSlider(guiRenderer: GUIRenderer, private val width: Int, position: Double, private val label: (Double) -> ChatComponent) : Element(guiRenderer), MouseCapturing, DialogFocus {
-    private val text = TextElement(guiRenderer, label(position), background = null, parent = this, properties = DIALOG_TEXT)
-    private var dragging = false
-    private var hovered = false
-    override var focused = false
-        set(value) {
-            field = value
-            cacheUpToDate = false
-        }
-    var position = position
-        private set(value) {
-            field = value
-            text.text = label(value)
-            text.forceApply()
-            cacheUpToDate = false
-        }
-    override val canFocus get() = true
-    override val isCapturingMouse get() = dragging
-
-    init {
-        _size = Vec2f(width, DialogLogic.BUTTON_HEIGHT)
-    }
-
-    override fun forceSilentApply() {
-        text.silentApply()
-        cacheUpToDate = false
-    }
-
-    override fun onChildChange(child: Element) {
-        cacheUpToDate = false
-    }
-
-    override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val atlas = guiRenderer.atlas.getOrNull(ButtonElement.ATLAS)
-        atlas?.get("disabled")?.let { AtlasImageElement(guiRenderer, it, size).render(offset, consumer, options) }
-        val handle = (position * (width - 8)).toInt()
-        atlas?.get(if (hovered || dragging || focused) "hovered" else "normal")?.let { AtlasImageElement(guiRenderer, it, Vec2f(8, DialogLogic.BUTTON_HEIGHT)).render(offset + Vec2f(handle, 0), consumer, options) }
-        val textSize = text.size
-        text.render(offset + Vec2f(((size.x - textSize.x) / 2).toInt(), ((size.y - textSize.y) / 2).toInt()), consumer, options)
-    }
-
-    private fun set(x: Float) {
-        position = DialogLogic.sliderPosition(x.toDouble(), 0.0, width)
-    }
-
-    override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button != MouseButtons.LEFT) return true
-        if (action == MouseActions.PRESS) {
-            dragging = true
-            set(position.x)
-        } else if (action == MouseActions.RELEASE) {
-            dragging = false
-        }
-        return true
-    }
-
-    override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        if (dragging) set(position.x)
-        return true
-    }
-
-    override fun onMouseActionOutside(position: Vec2f, button: MouseButtons, action: MouseActions): Boolean {
-        if (!dragging) return false
-        if (button == MouseButtons.LEFT && action == MouseActions.RELEASE) dragging = false
-        return true
-    }
-
-    override fun onMouseMoveOutside(position: Vec2f): Boolean {
-        if (!dragging) return false
-        set(position.x)
-        return true
-    }
-
-    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.RELEASE) return true
-        when (key) {
-            KeyCodes.KEY_LEFT -> position = (position - DialogLogic.sliderStep(width)).coerceIn(0.0, 1.0)
-            KeyCodes.KEY_RIGHT -> position = (position + DialogLogic.sliderStep(width)).coerceIn(0.0, 1.0)
-            else -> Unit
-        }
-        return true
-    }
-
-    override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        hovered = true
-        cacheUpToDate = false
-        return true
-    }
-
-    override fun onMouseLeave(): Boolean {
-        hovered = false
-        cacheUpToDate = false
         return true
     }
 }

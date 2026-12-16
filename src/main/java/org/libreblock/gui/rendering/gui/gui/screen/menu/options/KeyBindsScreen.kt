@@ -236,6 +236,11 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         guiRenderer.gui.pop()
     }
 
+    override fun onHide() {
+        super.onHide()
+        GameOptionsManager.save()
+    }
+
     override fun onClose() {
         super.onClose()
         GameOptionsManager.save()

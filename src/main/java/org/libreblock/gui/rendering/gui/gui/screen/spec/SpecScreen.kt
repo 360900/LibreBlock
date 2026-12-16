@@ -74,8 +74,8 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     /** Keep class of spec ui/gaps A2: a relayout re-places the widgets, keeping their values, focus and scroll; a return keeps focus and applies no initial focus. */
     protected open val keepsState: Boolean get() = false
 
-    /** Rebuild class of spec ui/gaps A2: drops every widget and builds them anew from current state; false when the screen does not rebuild. */
-    protected open fun rebuild(): Boolean = false
+    /** Relayout hook: returns whether initial focus applies afterwards; screens that recreate their widgets override this to drop and rebuild them. */
+    protected open fun rebuild(): Boolean = true
 
     /** Redraws every frame, for animated screens. */
     protected open val animated = false

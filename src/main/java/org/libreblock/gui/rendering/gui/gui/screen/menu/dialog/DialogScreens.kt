@@ -126,7 +126,7 @@ object DialogScreens {
 
     fun register(guiRenderer: GUIRenderer) {
         guiRenderer.context.input.bindings.register(QUICK_ACTIONS, KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_G))) {
-            if (guiRenderer.gui.elementOrder.isNotEmpty() || guiRenderer.context.input.isDebugModifierDown()) return@register
+            if (guiRenderer.gui.elementOrder.isNotEmpty() || guiRenderer.context.input.isDebugModifierDown() || guiRenderer.context.loadingOverlay != null || guiRenderer.overlay != null) return@register
             val session = guiRenderer.context.session ?: return@register
             open(guiRenderer, session.dialogs.quickActionsDialog() ?: return@register)
         }
