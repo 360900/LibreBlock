@@ -28,6 +28,7 @@ import org.libreblock.data.entities.entities.projectile.ProjectileMotion.clip
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.segment
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -120,6 +121,7 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
         }
         val block = hit?.block ?: return false
         if (block.border && bouncesOnBorder && deflect()) return true
+        if (!block.border && ParticleWorld.isAir(block.block?.let { session.world[it] })) return false
         onHitBlock(block)
         return false
     }

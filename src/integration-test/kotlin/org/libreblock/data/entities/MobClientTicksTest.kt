@@ -14,12 +14,18 @@ package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.camera.target.TargetHandler
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.Breeze
+import org.libreblock.data.entities.entities.Cushion
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.WindCharge
@@ -32,23 +38,33 @@ import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.animal.PolarBear
 import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.Sheep
-import org.libreblock.camera.target.TargetHandler
+import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.water.Squid
 import org.libreblock.data.entities.entities.animation.ElytraAnimation
+import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.boss.wither.WitherBoss
+import org.libreblock.data.entities.entities.decoration.ItemFrame
+import org.libreblock.data.entities.entities.decoration.LeashFenceKnotEntity
+import org.libreblock.data.entities.entities.decoration.Painting
+import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.monster.Creeper
 import org.libreblock.data.entities.entities.monster.Guardian
 import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.monster.Vex
 import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.entities.entities.monster.raid.Ravager
 import org.libreblock.data.entities.entities.npc.villager.Villager
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.Projectile
+import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.entities.entities.projectile.ThrownTrident
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
@@ -56,20 +72,29 @@ import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
+import org.libreblock.util.math.ApproxMath
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.math.sqrt
 
 /** entity/mob-client-ticks test vectors and behaviors. */
 @Test(groups = ["entities"])
@@ -754,5 +779,267 @@ class MobClientTicksTest {
         pig.data[AgeableMob.BABY] = true
         val baby = pig.physics.aabb!!
         assertTrue(baby.max.y - baby.min.y < adult.max.y - adult.min.y)
+    }
+
+    fun `sniffer digging needs a visible block below`() {
+        val (session, recorder) = session(1)
+        val below = BlockPosition(0, 0, 2)
+        session.world[below] = session.registries.block[minecraft("barrier")]!!.states.default
+        val sniffer = spawn<Sniffer>(session, "sniffer", Vec3d(0.5, 1.0, 0.5))
+        sniffer.set("STATE", Sniffer.States.DIGGING)
+        sniffer.age = 40
+        sniffer.tick()
+        assertEquals(recorder.spawns.count { it.type == minecraft("block") }, 0)
+        session.world[below] = session.registries.block[minecraft("stone")]!!.states.default
+        sniffer.tick()
+        val blocks = recorder.spawns.filter { it.type == minecraft("block") }
+        assertEquals(blocks.size, 30)
+        assertTrue(blocks.all { (it.data as BlockParticleData).blockState?.block?.identifier == minecraft("stone") })
+    }
+
+    fun `breeze ground particles check visibility and air fallback`() {
+        fun blocks(inside: String, pose: Poses): List<BlockParticleData> {
+            val (session, recorder) = session(1)
+            session.world[BlockPosition(0, 1, 0)] = session.registries.block[minecraft(inside)]!!.states.default
+            session.world[BlockPosition(0, 0, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+            val breeze = spawn<Breeze>(session, "breeze", Vec3d(0.5, 1.0, 0.5))
+            if (pose != Poses.STANDING) breeze.set("ENTITY_POSE", pose)
+            breeze.tick()
+            return recorder.spawns.filter { it.type == minecraft("block") }.map { it.data as BlockParticleData }
+        }
+
+        assertTrue(blocks("barrier", Poses.STANDING).isEmpty())
+        val standing = blocks("air", Poses.STANDING)
+        assertEquals(standing.size, 1)
+        assertEquals(standing[0].blockState?.block?.identifier, minecraft("stone"))
+        val jump = blocks("barrier", Poses.LONG_JUMPING)
+        assertEquals(jump.size, 3)
+        assertTrue(jump.all { it.blockState?.block?.identifier == minecraft("barrier") })
+        val jumpAir = blocks("air", Poses.LONG_JUMPING)
+        assertEquals(jumpAir.size, 3)
+        assertTrue(jumpAir.all { it.blockState?.block?.identifier == minecraft("stone") })
+    }
+
+    fun `squid heading uses the approximate arctangent`() {
+        val (session, _) = session(1)
+        val water = IT.REGISTRIES.block[WaterFluid]!!.unsafeCast<FluidBlock>().states.withProperties(FluidBlock.LEVEL to 0)
+        session.world.fill(BlockPosition(-5, 0, -5), BlockPosition(5, 8, 5), water)
+        val squid = spawn<Squid>(session, "squid", Vec3d(0.5, 4.0, 0.5))
+        squid.physics.velocity.put(Vec3d(1.0, 0.2, 0.7))
+        squid.tick()
+        val velocity = squid.physics.velocity
+        val yaw = (-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI) * 0.1f
+        val pitch = (-ApproxMath.atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI) * 0.1f
+        assertEquals(squid.bodyYaw, yaw, 0.0f)
+        assertEquals(squid.bodyPitch, pitch, 0.0f)
+    }
+
+    fun `projectile hurtability follows the damage and entity rules`() {
+        val (session, _) = session()
+        val arrowType = DamageType(minecraft("arrow"), 0.1, "arrow", "never")
+        val fireType = DamageType(minecraft("in_fire"), 0.1, "inFire", "never")
+        val bypassType = DamageType(minecraft("out_of_world"), 0.0, "outOfWorld", "never")
+        session.registries.damageType.add(5000, arrowType)
+        session.registries.damageType.add(5001, fireType)
+        session.registries.damageType.add(5002, bypassType)
+        session.tags = TagManager(
+            mapOf(
+                minecraft("damage_type") to TagList(
+                    mapOf(
+                        minecraft("is_fire") to Tag<RegistryItem>(setOf(fireType, bypassType)),
+                        minecraft("bypasses_invulnerability") to Tag<RegistryItem>(setOf(bypassType)),
+                    )
+                )
+            )
+        )
+        fun arrow(owner: Entity? = null) = DamageSource(arrowType, owner)
+
+        val crystal = spawn<EndCrystal>(session, "end_crystal")
+        assertTrue(ProjectileMotion.hurts(crystal, null, DamageSource(arrowType)))
+        assertTrue(ProjectileMotion.hurts(crystal, null, DamageSource(bypassType)))
+        val dragon = spawn<EnderDragon>(session, "ender_dragon")
+        assertFalse(ProjectileMotion.hurts(crystal, dragon, DamageSource(arrowType, dragon)))
+
+        val frame = spawn<ItemFrame>(session, "item_frame")
+        assertTrue(ProjectileMotion.hurts(frame, null, DamageSource(arrowType)))
+        session.player.additional.gamemode = Gamemodes.CREATIVE
+        assertTrue(ProjectileMotion.hurts(frame, session.player, arrow(session.player)))
+        assertTrue(ProjectileMotion.hurts(frame, null, DamageSource(bypassType)))
+        session.player.additional.gamemode = Gamemodes.SURVIVAL
+
+        val painting = spawn<Painting>(session, "painting")
+        assertTrue(ProjectileMotion.hurts(painting, null, DamageSource(arrowType)))
+        val knot = spawn<LeashFenceKnotEntity>(session, "leash_knot")
+        assertTrue(ProjectileMotion.hurts(knot, null, DamageSource(arrowType)))
+
+        val cushion = spawn<Cushion>(session, "cushion")
+        assertTrue(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
+        session.player.additional.gamemode = Gamemodes.ADVENTURE
+        assertFalse(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
+        session.player.additional.gamemode = Gamemodes.SURVIVAL
+
+        val item = spawn<ItemEntity>(session, "item")
+        val stone = ItemStack(session.registries.item[minecraft("stone")]!!)
+        item.data[ItemEntity.ITEM_DATA] = stone
+        assertTrue(ProjectileMotion.hurts(item, null, DamageSource(arrowType)))
+        item.data[ItemEntity.ITEM_DATA] = ItemStack(stone.item, components = ItemComponents(mapOf(minecraft("damage_resistant") to mapOf("types" to Codecs.IdSet(null, intArrayOf(5000))))))
+        assertFalse(ProjectileMotion.hurts(item, null, DamageSource(arrowType)))
+        item.data[ItemEntity.ITEM_DATA] = ItemStack(stone.item, components = ItemComponents(mapOf(minecraft("damage_resistant") to mapOf("types" to Codecs.IdSet(null, intArrayOf(5001))))))
+        assertFalse(ProjectileMotion.hurts(item, null, DamageSource(fireType)))
+        assertTrue(ProjectileMotion.hurts(item, null, DamageSource(bypassType)))
+
+        val orb = spawn<ExperienceOrb>(session, "experience_orb")
+        assertTrue(ProjectileMotion.hurts(orb, null, DamageSource(arrowType)))
+    }
+
+    fun `projectile block hit skips air blocks`() {
+        val session = session(1).first
+        val position = BlockPosition(0, 64, 0)
+        var hits = 0
+        val projectile = object : Projectile(session, session.registries.entityType[minecraft("snowball")]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY) {
+            fun dispatch(block: ProjectileMotion.BlockHit) = handleHit(Hit(block.position, block, null))
+            override fun onHitBlock(hit: ProjectileMotion.BlockHit) {
+                hits++
+            }
+        }
+        session.world[position] = session.registries.block[minecraft("air")]!!.states.default
+        projectile.dispatch(ProjectileMotion.BlockHit(Vec3d(0.5, 64.5, 0.5), position))
+        assertEquals(hits, 0)
+        session.world[position] = session.registries.block[minecraft("stone")]!!.states.default
+        projectile.dispatch(ProjectileMotion.BlockHit(Vec3d(0.5, 64.5, 0.5), position))
+        assertEquals(hits, 1)
+    }
+
+    fun `projectile hit handles null hits and blocks`() {
+        val session = session(1).first
+        var hits = 0
+        val projectile = object : Projectile(session, session.registries.entityType[minecraft("snowball")]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY) {
+            fun dispatch(hit: Hit?) = handleHit(hit)
+            override fun onHitBlock(hit: ProjectileMotion.BlockHit) {
+                hits++
+            }
+        }
+        val position = Vec3d(0.5, 64.5, 0.5)
+        assertFalse(projectile.dispatch(null))
+        assertFalse(projectile.dispatch(Projectile.Hit(position, null, null)))
+        assertFalse(projectile.dispatch(Projectile.Hit(position, ProjectileMotion.BlockHit(position), null)))
+        assertEquals(hits, 0)
+        assertFalse(projectile.dispatch(Projectile.Hit(position, ProjectileMotion.BlockHit(position, border = true), null)))
+        assertEquals(hits, 1)
+    }
+
+    fun `no clip arrows keep the arrow movement path`() {
+        val (session, _) = session(1)
+        for (x in 0..3) session.world[BlockPosition(x, 64, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.5, 64.5, 0.5))
+        arrow.set("ABSTRACT_ARROW_FLAGS", 0x02.toByte())
+        assertTrue(arrow.noPhysics)
+        arrow.physics.velocity.put(Vec3d(3.0, 0.0, 0.0))
+        arrow.tick()
+        assertEquals(arrow.physics.position, Vec3d(3.5, 64.5, 0.5))
+        assertFalse(arrow.inGround)
+        assertEquals(arrow.physics.velocity.x, 3.0 * AbstractArrow.AIR_DRAG, 1.0E-12)
+    }
+
+    fun `loyalty tridents return on the no physics arrow path`() {
+        val (session, _) = session(1)
+        val owner = spawn<ItemEntity>(session, "item", Vec3d(30.5, 64.5, 0.5))
+        val trident = spawn<ThrownTrident>(session, "trident", Vec3d(0.5, 64.5, 0.5))
+        trident.owner = owner
+        trident.set("THROWN_TRIDENT_LOYALTY_LEVEL", 1.toByte())
+        trident.inGround = true
+        for (x in 0..2) session.world[BlockPosition(x, 64, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+        repeat(5) { trident.tick() }
+        assertEquals(trident.returnTicks, 0)
+        trident.tick()
+        assertEquals(trident.returnTicks, 1)
+        assertTrue(trident.noPhysics)
+        assertTrue(trident.physics.position.x > 0.5)
+        assertTrue(trident.physics.velocity.x > 0.0)
+        repeat(10) { trident.tick() }
+        assertEquals(trident.returnTicks, 11)
+        assertTrue(trident.physics.position.x > 1.0)
+        assertTrue(trident.noPhysics)
+    }
+
+    fun `vex disables physics during the living tick`() {
+        val (session, _) = session()
+        val vex = spawn<Vex>(session, "vex")
+        var duringTick: Boolean? = null
+        vex.force("random", object : Random() {
+            override fun nextInt(bound: Int): Int {
+                duringTick = vex.noPhysics
+                return 0
+            }
+        })
+        vex.tick()
+        assertEquals(duringTick, true)
+        assertFalse(vex.noPhysics)
+        assertFalse(vex.hasGravity)
+    }
+
+    fun `ravager movement speed updates in the movement step`() {
+        val (session, _) = session()
+        val ravager = spawn<Ravager>(session, "ravager")
+        val speed = ravager.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
+        speed.base = 0.0
+        ravager.movementStep()
+        assertEquals(speed.base, 0.03, 1.0E-9)
+        ravager.handleEvent(4)
+        ravager.movementStep()
+        assertEquals(speed.base, 0.0, 0.0)
+    }
+
+    fun `muted mob sound draws stay in the entity random`() {
+        val (session, _) = session()
+        val cat = spawn<Cat>(session, "cat")
+        cat.set("CAT_IS_LYING", true)
+        var catFloats = 0
+        cat.force("random", object : Random() {
+            override fun nextInt(bound: Int) = 0
+            override fun nextFloat(): Float {
+                catFloats++
+                return 0.5f
+            }
+
+            override fun nextDouble() = 0.5
+            override fun nextGaussian() = 0.0
+        })
+        cat.tick()
+        assertEquals(catFloats, 2)
+
+        val fox = spawn<Fox>(session, "fox")
+        fox.set("FOX_FLAGS", 0x80.toByte())
+        var foxFloats = 0
+        fox.force("random", object : Random() {
+            override fun nextInt(bound: Int) = 0
+            override fun nextFloat(): Float {
+                foxFloats++
+                return 0.01f
+            }
+
+            override fun nextDouble() = 0.5
+            override fun nextGaussian() = 0.0
+        })
+        fox.tick()
+        assertEquals(foxFloats, 3)
+
+        val slime = spawn<Slime>(session, "slime")
+        var slimeFloats = 0
+        slime.force("random", object : Random() {
+            override fun nextInt(bound: Int) = 0
+            override fun nextFloat(): Float {
+                slimeFloats++
+                return 0.5f
+            }
+
+            override fun nextDouble() = 0.5
+            override fun nextGaussian() = 0.0
+        })
+        slime.setOnGround(true)
+        slime.tick()
+        val width = slime.dimensions.x
+        val expectedParticles = generateSequence(0) { it + 1 }.takeWhile { it < width * 2.0f * 16.0f }.count()
+        assertEquals(slimeFloats, expectedParticles * 2 + 2)
     }
 }

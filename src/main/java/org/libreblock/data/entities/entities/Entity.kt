@@ -36,6 +36,7 @@ import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRenderInfo
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -131,6 +132,7 @@ abstract class Entity(
     var positionBase = initialPosition
 
     var removed = false
+    var noPhysics = false
 
     open val canSprint: Boolean get() = false
     open val hasCustomInventory: Boolean get() = false
@@ -337,6 +339,11 @@ abstract class Entity(
 
     /** Live fire immunity (entity/types). */
     open val isFireImmune: Boolean get() = type.fireImmunity == FireImmunity.IMMUNE
+
+    open fun isInvulnerableTo(source: DamageSource): Boolean {
+        if (session.tags.isIn(DAMAGE_TYPE, BYPASSES_INVULNERABILITY, source.type)) return false
+        return isFireImmune && session.tags.isIn(DAMAGE_TYPE, IS_FIRE, source.type)
+    }
 
     /** Client-side burning time in ticks (rendering/entity-light-shadows A6a). */
     open var burningTime = 0
@@ -581,6 +588,9 @@ abstract class Entity(
         const val FIRE_IGNITION = 160
         const val LAVA_IGNITION = 300
         private val DEFLECTS_PROJECTILES = minecraft("deflects_projectiles")
+        internal val DAMAGE_TYPE = minecraft("damage_type")
+        internal val BYPASSES_INVULNERABILITY = minecraft("bypasses_invulnerability")
+        private val IS_FIRE = minecraft("is_fire")
         private val RENDER_INFO = Entity::renderInfo.field
         private val DEFAULT_AABB = Entity::defaultAABB.field
         private val PHYSICS = Entity::class.java.getFieldOrNull("physics")!!.field

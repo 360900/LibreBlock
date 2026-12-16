@@ -61,11 +61,15 @@ class Ravager(session: PlaySession, entityType: EntityType, data: EntityData, po
     var roarTicks = 0
         private set
 
+    public override fun movementStep() {
+        if (!isDeadOrDying) attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).let { it.base = if (attackTicks > 0 || stunned > 0 || roarTicks > 0) 0.0 else EntityAngles.lerp(0.1, it.base, 0.3) }
+        super.movementStep()
+    }
+
     /** Stun timer and particles (entity/combat-visuals 30, event 39). */
     override fun tick() {
         super.tick()
         if (isDeadOrDying) return
-        attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).let { it.base = if (attackTicks > 0 || stunned > 0 || roarTicks > 0) 0.0 else EntityAngles.lerp(0.1, it.base, 0.3) }
         if (roarTicks > 0) roarTicks--
         if (attackTicks > 0) attackTicks--
         if (stunned <= 0) return

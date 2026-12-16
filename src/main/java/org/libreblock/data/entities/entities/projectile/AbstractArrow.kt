@@ -79,7 +79,6 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
         private set
     var critical = false
     var pierce = 0
-    var noPhysics = false
     private var ticked = false
     protected open val waterDrag: Float get() = 0.6f
 
@@ -150,6 +149,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     private var stepMotion = Vec3d.EMPTY
 
     override val bouncesOnBorder: Boolean get() = true
+    protected open val damageType get() = minecraft("arrow")
 
     override fun canHit(entity: Entity) = entity.id !in pierced && super.canHit(entity)
 
@@ -191,7 +191,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             entity.ignite(BURNING_HIT)
             entity.data[Entity.TICKS_FROZEN_DATA] = 0
         }
-        if (!ProjectileMotion.hurts(entity, owner)) {
+        if (!ProjectileMotion.hurts(entity, owner, ProjectileMotion.source(session, damageType, owner, this))) {
             if (entity !is Enderman) entity.burningTime = burning
             return
         }

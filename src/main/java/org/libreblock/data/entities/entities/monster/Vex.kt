@@ -35,7 +35,9 @@ class Vex(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     /** Vex client tick (entity/mob-client-ticks 39). */
     override fun tick() {
+        noPhysics = true
         super.tick()
+        noPhysics = false
         data[NO_GRAVITY_DATA] = true
     }
 

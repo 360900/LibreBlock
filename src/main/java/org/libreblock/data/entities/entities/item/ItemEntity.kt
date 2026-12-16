@@ -15,12 +15,14 @@ package org.libreblock.data.entities.entities.item
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.input.interaction.InteractionComponents
@@ -50,14 +52,17 @@ class ItemEntity(
     }
 
 
+    private fun isDamageResistant(type: DamageType): Boolean {
+        val types = InteractionComponents.map(stack, DAMAGE_RESISTANT, session.registries)?.get("types") as? Codecs.IdSet ?: return false
+        types.tag?.let { return session.tags.isIn(Entity.DAMAGE_TYPE, ResourceLocation.of(it.removePrefix("#")), type) }
+        return types.ids?.contains(session.registries.damageType.getId(type)) == true
+    }
+
     /** entity/types, Fire immunity: immune while the stack's `minecraft:damage_resistant` holds `minecraft:in_fire`. */
     override val isFireImmune: Boolean
-        get() {
-            val types = InteractionComponents.map(stack, DAMAGE_RESISTANT, session.registries)?.get("types") as? Codecs.IdSet ?: return false
-            val inFire = session.registries.damageType[IN_FIRE] ?: return false
-            types.tag?.let { return session.tags.isIn(DAMAGE_TYPE, ResourceLocation.of(it.removePrefix("#")), inFire) }
-            return types.ids?.contains(session.registries.damageType.getId(inFire)) == true
-        }
+        get() = session.registries.damageType[IN_FIRE]?.let(::isDamageResistant) ?: false
+
+    fun canBeHurtBy(source: DamageSource) = !isDamageResistant(source.type)
 
     /** This item entity's look at this moment, which the pickup animation flies (other/gaps-7 statement 25). */
     fun copy() = ItemEntity(session, type, EntityData(session), physics.position, physics.rotation, bobOffset).also {
@@ -76,7 +81,6 @@ class ItemEntity(
         override val identifier = minecraft("item")
         val ITEM_DATA = EntityDataField("ITEM_ITEM")
         private val DAMAGE_RESISTANT = minecraft("damage_resistant")
-        private val DAMAGE_TYPE = minecraft("damage_type")
         private val IN_FIRE = minecraft("in_fire")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): ItemEntity {

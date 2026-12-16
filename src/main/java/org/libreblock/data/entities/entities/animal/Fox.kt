@@ -17,6 +17,7 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.itemData
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
@@ -132,7 +133,7 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
             it.forwards = 0.0f
         }
         super.movementStep()
-        if (isDefending && random.nextFloat() < 0.05f) repeat(2) { random.nextFloat() }
+        if (isDefending && random.nextFloat() < 0.05f) entitySound(AGGRO, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f)
     }
 
     /** Fox client tick (entity/mob-client-ticks 41). */
@@ -146,6 +147,7 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     companion object : EntityFactory<Fox> {
         override val identifier = minecraft("fox")
+        private val AGGRO = minecraft("entity.fox.aggro")
         private val VARIANT_DATA = EntityDataField("FOX_VARIANT")
         private val FLAGS_DATA = EntityDataField("FOX_FLAGS")
         private val OWNER_DATA = EntityDataField("FOX_TRUSTED_1")

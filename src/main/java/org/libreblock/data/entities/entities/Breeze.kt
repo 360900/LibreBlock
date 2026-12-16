@@ -25,7 +25,10 @@ import org.libreblock.data.entities.entities.monster.Monster
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventHandler
+import org.libreblock.gui.rendering.particle.ParticleWorld
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -56,11 +59,16 @@ class Breeze(session: PlaySession, entityType: EntityType, data: EntityData, pos
         }
     }
 
-    private fun ground() = physics.positionInfo.state ?: physics.getOnState(EntityPhysics.SUPPORT_OFFSET)
+    private fun ground(): BlockState? {
+        val inside = physics.positionInfo.state
+        if (inside != null && !ParticleWorld.isAir(inside)) return inside
+        return physics.getOnState(EntityPhysics.SUPPORT_OFFSET)
+    }
 
     private fun groundParticles(amount: Int) {
         if (attachment.vehicle != null) return
         val ground = ground() ?: return
+        if (ground.block.identifier in LevelEventHandler.INVISIBLE_RENDER) return
         val aabb = physics.aabb ?: return
         val position = Vec3d((aabb.min.x + aabb.max.x) / 2.0, physics.position.y, (aabb.min.z + aabb.max.z) / 2.0)
         val data = blockData(ground)

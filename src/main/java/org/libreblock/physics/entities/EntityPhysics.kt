@@ -405,7 +405,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         if (this is SneakAdjuster && !pushed) {
             adjustMovementForSneaking(adjusted)
         }
-        val collisionMovement = collide(adjusted.unsafe)
+        val collisionMovement = if (entity.noPhysics) adjusted else collide(adjusted.unsafe)
         // TODO: prevent moving into unloaded chunks
 
         val length2 = collisionMovement.length2()

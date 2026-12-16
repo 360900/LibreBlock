@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.Axes
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.damage.DamageSource
 import org.libreblock.data.entities.entities.Cushion
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ExperienceOrb
@@ -26,17 +27,21 @@ import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.LeashFenceKnotEntity
 import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Tilts
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -49,6 +54,7 @@ import kotlin.math.sqrt
 /** Shared projectile client simulation of entity/client-entities 39. */
 object ProjectileMotion {
     val BUBBLE = minecraft("bubble")
+    private val ARROW = minecraft("arrow")
     private const val DEGREES = (180.0 / PI)
     private const val MARGIN = 1.0E-7
 
@@ -85,11 +91,26 @@ object ProjectileMotion {
         }
     }
 
+    fun source(session: PlaySession, id: ResourceLocation, owner: Entity?, direct: Entity? = null): DamageSource {
+        val type = session.registries.damageType[id] ?: DamageType(id, 0.0, null, null)
+        return DamageSource(type, owner, direct)
+    }
+
     /** Client hurtability of [target] (entity/mob-client-ticks 4). */
-    fun hurts(target: Entity, owner: Entity?) = when (target) {
-        is EndCrystal -> owner !is EnderDragon
-        is Boat, is AbstractMinecart, is ShulkerBullet, is ItemFrame, is Painting, is LeashFenceKnotEntity, is Cushion, is ItemEntity, is ExperienceOrb -> true
-        else -> false
+    fun hurts(target: Entity, owner: Entity?, source: DamageSource? = null): Boolean {
+        val damage = source ?: this.source(target.session, ARROW, owner)
+        val attacker = damage.causingEntity ?: owner
+        fun bypasses() = !target.isInvulnerableTo(damage)
+        return when (target) {
+            is EndCrystal -> bypasses() && attacker !is EnderDragon
+            is ItemFrame -> bypasses()
+            is Painting, is LeashFenceKnotEntity -> bypasses()
+            is Cushion -> bypasses() && (attacker !is PlayerEntity || attacker.gamemode.canBuild)
+            is ItemEntity -> bypasses() && target.canBeHurtBy(damage)
+            is ExperienceOrb -> bypasses()
+            is Boat, is AbstractMinecart, is ShulkerBullet -> true
+            else -> false
+        }
     }
 
     /** Point where the segment from [start] along [delta] enters the box. */

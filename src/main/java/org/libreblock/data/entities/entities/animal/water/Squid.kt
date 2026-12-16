@@ -24,8 +24,8 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.math.ApproxMath
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.sqrt
 
 open class Squid(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : WaterAnimal(session, entityType, data, position, rotation), Ageable {
@@ -71,10 +71,10 @@ open class Squid(session: PlaySession, entityType: EntityType, data: EntityData,
             rotateSpeed *= 0.99f
         }
         val velocity = physics.velocity
-        bodyYaw += (-atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI - bodyYaw) * 0.1f
+        bodyYaw += (-ApproxMath.atan2(velocity.x, velocity.z).toFloat() * 180.0f / VanillaMath.PI - bodyYaw) * 0.1f
         physics.setRotation(bodyYaw, physics.rotation.pitch)
         bodyRoll += VanillaMath.PI * rotateSpeed * 1.5f
-        bodyPitch += (-atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI - bodyPitch) * 0.1f
+        bodyPitch += (-ApproxMath.atan2(sqrt(velocity.x * velocity.x + velocity.z * velocity.z), velocity.y).toFloat() * 180.0f / VanillaMath.PI - bodyPitch) * 0.1f
     }
 
     override fun handleEvent(id: Int): Boolean {

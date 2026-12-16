@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.monster
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -55,6 +56,7 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
     private var wasOnGround = false
     protected open val squishDecay: Float get() = 0.6f
     protected open val landParticle: ResourceLocation get() = ITEM_SLIME
+    private val squishSound: ResourceLocation get() = minecraft("entity.${type.identifier.path}.squish")
 
     init {
         data.observe<Any>(SIZE_DATA) {
@@ -83,7 +85,7 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
                 particle(landParticle, Vec3d(position.x + VanillaMath.sin(direction) * width * distance, position.y, position.z + VanillaMath.cos(direction) * width * distance))
                 i++
             }
-            repeat(2) { random.nextFloat() }
+            entitySound(squishSound, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f)
             targetSquish = -0.5f
         } else if (!ground && wasOnGround) {
             targetSquish = 1.0f

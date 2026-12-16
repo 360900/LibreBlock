@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.animal
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -88,7 +89,7 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
         super.tick()
         val lying = isLying
         val relaxed = isRelaxed
-        if ((lying || relaxed) && age % 5 == 0) repeat(2) { random.nextFloat() }
+        if ((lying || relaxed) && age % 5 == 0) entitySound(PURR, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f)
         oldLieDown = lieDown
         oldLieDownTail = lieDownTail
         lieDown = step(lieDown, lying, 0.15f, 0.22f)
@@ -104,6 +105,7 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
 
     companion object : EntityFactory<Cat> {
         override val identifier = minecraft("cat")
+        private val PURR = minecraft("entity.cat.purr")
         private val VARIANT_DATA = EntityDataField("CAT_VARIANT")
         private val IS_LYING_DATA = EntityDataField("CAT_IS_LYING")
         private val IS_RELAXED_DATA = EntityDataField("CAT_IS_RELAXED")

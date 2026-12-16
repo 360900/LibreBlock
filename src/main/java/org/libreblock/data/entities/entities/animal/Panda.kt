@@ -17,6 +17,7 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.EntityEffects
+import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.itemData
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
@@ -129,7 +130,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     private fun eatParticles() {
         random.nextInt(2)
-        repeat(2) { random.nextFloat() }
+        entitySound(EAT, 1.0f, (random.nextFloat() - random.nextFloat()) * 0.2f + 1.0f)
         val stack = equipment[EquipmentSlots.MAIN_HAND] ?: return
         val data = itemData(stack)
         val position = physics.position
@@ -199,6 +200,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
 
     companion object : EntityFactory<Panda> {
         private val SNEEZE = minecraft("sneeze")
+        private val EAT = minecraft("entity.panda.eat")
         private const val SNEEZE_RADIUS = 10.0
         override val identifier = minecraft("panda")
         private val BAMBOO_ASK_TIMER_DATA = EntityDataField("PANDA_UNHAPPY_TIMER")
