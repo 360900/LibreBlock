@@ -51,6 +51,7 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     override fun narrateTitle(output: NarrationOutput) = WidgetNarration.loadingTitle(output, null)
 
     override val menuBlur get() = reason == WorldLoadReasons.OTHER
+    override val panorama get() = reason == WorldLoadReasons.OTHER
     override val endPortal get() = reason == WorldLoadReasons.END_PORTAL
 
     /** Takes the reason of a new load without reopening (statement 20). */
@@ -64,8 +65,9 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
     override fun drawBackground(canvas: HudCanvas) {
         when (reason) {
             WorldLoadReasons.OTHER -> {
-                canvas.fill(0, 0, canvas.width, canvas.height, 0xFF000000.toInt())
-                ScreenBackground.menu(canvas, inWorld = false)
+                val blurred = menuBlur && (context.environmentOrNull?.profiles?.gui?.menuBackgroundBlur ?: 0) >= 1
+                if (!blurred) ScreenBackground.panorama(canvas)
+                ScreenBackground.menu(canvas)
             }
             WorldLoadReasons.NETHER_PORTAL -> {
                 canvas.fill(0, 0, canvas.width, canvas.height, 0xFF000000.toInt())
@@ -104,7 +106,7 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
                 if (guiRenderer.context.session !== session || it != PlaySessionStates.SPAWNING) return@observeRendering
                 val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
                 if (top is TerrainScreen) return@observeRendering top.update()
-                guiRenderer.gui.clear()
+                guiRenderer.gui.clear(preserveChat = true)
                 guiRenderer.gui.push(TerrainScreen(guiRenderer, session))
             }
         }

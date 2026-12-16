@@ -201,6 +201,17 @@ class MusicManagerTest {
         assertEquals(1, setup.untilStart())
     }
 
+    /** The music manager does not start new tracks while the world loading screen is open (ui/title-loading). */
+    @Test
+    fun `level loading delays new tracks`() {
+        val setup = Setup(MusicManager.DRAGON)
+        setup.manager.levelLoading = { true }
+        repeat(10) { setup.manager.tick() }
+        assertTrue(setup.audio.started.isEmpty())
+        setup.manager.levelLoading = { false }
+        assertEquals(1, setup.untilStart())
+    }
+
     @Test
     fun `failed start clears the track and hides the toast`() {
         val setup = Setup(MusicManager.DRAGON)

@@ -46,7 +46,6 @@ class PositionRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             @Suppress("SENSELESS_COMPARISON")
             if (entity.renderInfo != null) entity.renderInfo.reset()
         }
-        session.load.positioned = true
     }
 
     override fun log(reducedLog: Boolean) {

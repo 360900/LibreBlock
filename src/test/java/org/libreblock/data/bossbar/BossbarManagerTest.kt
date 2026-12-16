@@ -16,6 +16,8 @@ package org.libreblock.data.bossbar
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Spec ui/hud statement 45: bars are kept in arrival order by UUID. */
 class BossbarManagerTest {
@@ -45,6 +47,52 @@ class BossbarManagerTest {
         assertEquals(listOf(replacement, second, third), manager.ordered())
         manager.bossbars.remove(b)
         assertEquals(listOf(replacement, third), manager.ordered())
+    }
+
+    /** Each flag is OR-combined over all active bars (ui/hud, rendering/sky). */
+    @Test
+    fun `flags are combined over all active bars and recalculated on removal and replacement`() {
+        val manager = BossbarManager()
+        val (a, b, c) = List(3) { UUID.randomUUID() }
+        fun bar(dark: Boolean = false, fog: Boolean = false) = Bossbar(flags = BossbarFlags(darkSky = dark, dragonBar = false, fog = fog))
+
+        val first = bar(dark = true)
+        manager.bossbars[a] = first
+        assertTrue(manager.darkSky)
+        assertFalse(manager.fog)
+
+        val second = bar(fog = true)
+        manager.bossbars[b] = second
+        assertTrue(manager.darkSky)
+        assertTrue(manager.fog)
+
+        first.flags = flags
+        assertFalse(manager.darkSky)
+        assertTrue(manager.fog)
+
+        second.flags = BossbarFlags(darkSky = true, dragonBar = false, fog = false)
+        assertTrue(manager.darkSky)
+        assertFalse(manager.fog)
+
+        manager.bossbars.remove(b)
+        assertFalse(manager.darkSky)
+        assertFalse(manager.fog)
+
+        manager.bossbars[c] = bar(dark = true, fog = true)
+        assertTrue(manager.darkSky)
+        assertTrue(manager.fog)
+        manager.bossbars[c] = bar()
+        assertFalse(manager.darkSky)
+        assertFalse(manager.fog)
+
+        manager.bossbars.remove(c)
+        val removed = manager.bossbars[a]
+        manager.bossbars.remove(a)
+        assertFalse(manager.darkSky)
+        assertFalse(manager.fog)
+        removed!!.flags = BossbarFlags(darkSky = true, dragonBar = false, fog = true)
+        assertFalse(manager.darkSky)
+        assertFalse(manager.fog)
     }
 
     /** rendering/sky rule 57: 0x01 darkens, 0x02 marks the dragon bar, only 0x04 requests the world fog that skips the sky (rule 7). */

@@ -61,6 +61,15 @@ class BrandingTest {
     }
 
     @Test
+    fun `end poem comes from libreblock assets and not vanilla text`() {
+        val stream = IntegratedAssets.DEFAULT.getOrNull(libreblock("texts/end.txt"))
+        assertNotNull(stream)
+        val poem = stream.bufferedReader().use { it.readText() }
+        assertTrue(poem.contains("PLAYERNAME"))
+        assertFalse(BRANDS.containsMatchIn(poem))
+    }
+
+    @Test
     fun `credits screen uses libreblock header, bundled credits and gpl notice`() {
         assertEquals("LibreBlock", CreditsScreen.HEADER_TEXT)
         val entries = CreditsScreen.loadCredits(IntegratedAssets.DEFAULT)

@@ -67,6 +67,7 @@ class VanillaBrandingAssetsTest {
         "textures/gui/title/background/panorama_overlay.png",
         "texts/splashes.txt",
         "texts/credits.json",
+        "texts/end.txt",
         "texts/postcredits.txt",
     )
 

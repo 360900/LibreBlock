@@ -30,43 +30,23 @@ class BossbarManager {
     init {
         this::bossbars.observeMap(this) {
             for ((_, bossbar) in it.adds) {
-                processFlags(bossbar.flags, ignoreRecalculate = true)
-                bossbar::flags.observe(this) { flags -> processFlags(flags) }
+                bossbar::flags.observe(this) { calculateFlags() }
             }
+            calculateFlags()
         }
     }
 
     /** The bars in arrival order by UUID; a bar added again under a known UUID keeps its place (ui/hud statement 45). */
     fun ordered(): List<Bossbar> = _bossbar.lock.acquired { _bossbar.unsafe.values.toList() }
 
-    private fun processFlags(flags: BossbarFlags, ignoreRecalculate: Boolean = false) {
-        var recalculate = false
-        if (flags.darkSky) {
-            this.darkSky = true
-        } else if (this.darkSky) {
-            recalculate = true
-        }
-        if (flags.fog) {
-            this.fog = true
-        } else if (this.fog) {
-            recalculate = true
-        }
-        if (!ignoreRecalculate && recalculate) {
-            calculateFlags()
-        }
-    }
-
+    /** Combines darken-screen and world-fog by OR over all active bars (ui/hud, rendering/sky). */
     private fun calculateFlags() {
         _bossbar.lock.acquire()
         var darkSky = false
         var fog = false
         for (bossbar in _bossbar.values) {
-            if (bossbar.flags.darkSky) {
-                darkSky = true
-            }
-            if (bossbar.flags.fog) {
-                fog = true
-            }
+            if (bossbar.flags.darkSky) darkSky = true
+            if (bossbar.flags.fog) fog = true
         }
         _bossbar.lock.release()
         this.darkSky = darkSky

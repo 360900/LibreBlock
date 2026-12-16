@@ -18,7 +18,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.misc.event.world.handler.win.WinGameEvent
 import org.libreblock.data.text.ChatComponent
@@ -147,9 +146,9 @@ class CreditsRollScreen(
     }
 
     companion object {
-        private val END = minecraft("texts/end.txt")
+        private val END = libreblock("texts/end.txt")
         private val CREDITS = libreblock("texts/credits.json")
-        private val POST_CREDITS = minecraft("texts/postcredits.txt")
+        private val POST_CREDITS = libreblock("texts/postcredits.txt")
 
         fun open(guiRenderer: GUIRenderer, poem: Boolean) = guiRenderer.gui.push(CreditsRollScreen(guiRenderer, poem))
 

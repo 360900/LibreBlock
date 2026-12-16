@@ -34,6 +34,7 @@ import org.libreblock.data.world.audio.TickableSoundInstance
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -74,6 +75,7 @@ class AudioPlayer(
     private val reloadListener = ::reload
 
     init {
+        music.levelLoading = { rendering.context.renderer[GUIRenderer]?.levelLoading == true }
         for (category in SoundCategories.VALUES) {
             profile.volume.property(category).observe(this, false) { engine.updateVolume(category, session?.world?.loaded == true) }
         }

@@ -86,6 +86,7 @@ class GUIManager(
     private val ticks = FrameTicks()
 
     private var order: Collection<GUIElement> = emptyList()
+    private var preservedChat: GUIElement? = null
     private val panoramaData = lazy { FloatListUtil.direct(512, false) }
     private val panoramaIndex = lazy { IntListUtil.direct(128, false) }
 
@@ -114,6 +115,7 @@ class GUIManager(
     }
 
     fun unloadPlay() {
+        dropPreservedChat()
         context.narrator.clear()
         for (builder in PLAY_ELEMENTS) {
             val element = elementCache.remove(builder) ?: continue
@@ -228,7 +230,7 @@ class GUIManager(
                 continue
             }
             if (index == order.size - 1 && element.menuBlur()) {
-                if (context.session == null) drawPanorama()
+                if (element.panorama()) drawPanorama()
                 context.framebuffer.blurMenu()
             }
             if (element is Drawable && !element.skip) {
@@ -265,6 +267,8 @@ class GUIManager(
         return screen.menuBlur
     }
 
+    private fun GUIElement.panorama(): Boolean = ((this as? LayoutedGUIElement<*>)?.element as? Screen)?.panorama == true
+
     val capturesTextInput: Boolean
         get() = (elementOrder.firstOrNull() as? GUIMeshElement<*>)?.element?.capturesTextInput == true
 
@@ -299,6 +303,7 @@ class GUIManager(
 
     /** Closes the open screen to no screen when it may not stay inside a nether portal (other/gaps-6 statement 4). */
     fun closeInPortal() {
+        dropPreservedChat()
         val screen = elementOrder.firstOrNull()?.screen ?: return
         if (screen is TerrainScreen || ScreenInterruption.allowedInPortal(screen)) return
         if (screen is LecternScreen) screen.keepMenu = true
@@ -414,6 +419,10 @@ class GUIManager(
     }
 
     private fun _push(element: GUIElement, replacing: Boolean = false) {
+        if (element === preservedChat || element.isChat()) {
+            if (preservedChat != null && preservedChat !== element) dropPreservedChat()
+            preservedChat = null
+        }
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = guiRenderer
             guiRenderer.widgetInput.onScreenOpened(false)
@@ -583,15 +592,49 @@ class GUIManager(
         narrateTop()
     }
 
-    /** Opening "no screen" opens the title screen without a world, and while the local player is dead the death screen or a respawn (spec ui/screens statement 7). */
+    /** Opening "no screen" opens the title screen without a world, the death screen while dead, otherwise a preserved chat screen (ui/screens). */
     fun openNoScreen() {
-        val session = context.session ?: return push(TitleScreen)
-        if ((session.player as LocalPlayerEntity?)?.isDeadOrDying == true) RespawnMenu.openDead(guiRenderer, session)
+        val session = context.session
+        if (session == null) {
+            dropPreservedChat()
+            return push(TitleScreen)
+        }
+        if ((session.player as LocalPlayerEntity?)?.isDeadOrDying == true) {
+            RespawnMenu.openDead(guiRenderer, session)
+            return
+        }
+        val chat = preservedChat ?: return
+        preservedChat = null
+        _push(chat)
     }
 
-    fun clear() {
+    private fun GUIElement.isChat() = (this as? LayoutedGUIElement<*>)?.layout is ChatElement
+
+    private fun dropPreservedChat() {
+        val chat = preservedChat ?: return
+        preservedChat = null
+        if (chat !is GUIMeshElement<*> || chat.state != ElementStates.CLOSED) chat.onClose()
+        unloadTransient(chat)
+    }
+
+    fun clear(preserveChat: Boolean = false) {
+        var preserved: GUIElement? = null
+        if (!preserveChat || context.session == null) {
+            dropPreservedChat()
+        } else {
+            val chat = elementOrder.firstOrNull { it.isChat() }
+            if (chat == null) {
+                dropPreservedChat()
+            } else {
+                if (chat is GUIMeshElement<*> && chat.state == ElementStates.OPENED) chat.onHide()
+                if (preservedChat != null && preservedChat !== chat) dropPreservedChat()
+                preservedChat = chat
+                preserved = chat
+            }
+        }
         orderLock.acquire()
         for (element in elementOrder) {
+            if (element === preserved) continue
             if (element !is GUIMeshElement<*> || element.state != ElementStates.CLOSED) element.onClose()
             unloadTransient(element)
         }
@@ -607,7 +650,7 @@ class GUIManager(
     }
 
     fun unload() {
-        clear()
+        clear(preserveChat = false)
         orderLock.lock()
         try {
             val iterator = elementCache.entries.iterator()

@@ -23,6 +23,8 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.sound.SoundBackend
@@ -30,9 +32,11 @@ import org.libreblock.gui.rendering.sound.SoundVoice
 import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -114,6 +118,42 @@ class ClientAudioTest {
             client.leavePlay()
             assertNull(session.world.audio)
             assertTrue(backend.releases > releases)
+        } finally {
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+        }
+    }
+
+    /** The music manager sees the world loading screen through the client audio player (ui/title-loading). */
+    fun `terrain loading screen stops new music tracks`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(MENU to sound("music/menu/menu1"))) { true }
+            }
+            client.rendering.audioPlayer = audio
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            assertFalse(audio.music.levelLoading())
+            client.context.rendering.runOnRenderThread {
+                session.state = PlaySessionStates.SPAWNING
+            }
+            assertTrue((gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen)
+            assertTrue(audio.music.levelLoading())
+            client.context.rendering.runOnRenderThread {
+                ((gui.elementOrder.first() as LayoutedGUIElement<*>).layout as TerrainScreen).close()
+            }
+            assertFalse(audio.music.levelLoading())
         } finally {
             client.rendering.audioPlayer = null
             client.stop()

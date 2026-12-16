@@ -14,10 +14,17 @@
 
 package org.libreblock.protocol.network.session.play.load
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.concurrent.schedule.RepeatedTask
 import de.bixilon.kutil.concurrent.schedule.TaskScheduler
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -34,10 +41,6 @@ class ClientLoad(private val session: PlaySession) {
     var reason = WorldLoadReasons.OTHER
         private set
 
-    /** If the server placed the player since the load started; LibreBlock only builds chunk meshes after loading. */
-    @Volatile
-    var positioned = false
-
     /** The close delay of the next load only: 500 ms when the world was just created (spec ui/lan-host statement 41 item 4). */
     @Volatile
     var nextCloseDelay = 0L
@@ -47,7 +50,6 @@ class ClientLoad(private val session: PlaySession) {
     @Synchronized
     fun start(reason: WorldLoadReasons) {
         this.reason = reason
-        positioned = false
         if (tracker == null) TaskScheduler += task
         tracker = ClientLoadTracker(millis(), nextCloseDelay)
         nextCloseDelay = 0L
@@ -74,15 +76,30 @@ class ClientLoad(private val session: PlaySession) {
         TaskScheduler -= task
     }
 
+    private fun cameraPosition(context: RenderContext?): Vec3d {
+        context?.cameraOrNull?.let { return it.view.view.eyePosition }
+        val entity: Entity? = session.camera.entity
+        return entity?.renderInfo?.eyePosition ?: session.player.physics.let { Vec3d(it.position.x, it.eyeY, it.position.z) }
+    }
+
     private fun escape(): Boolean {
         val player = session.player
-        val position = player.physics.position
-        val y = floor(player.physics.eyeY).toInt()
+        val context = Rendering.current?.takeIf { it.session === session }
+        val camera = cameraPosition(context)
+        val y = floor(camera.y).toInt()
         val dimension = session.world.dimension
         if (y < dimension.minY || y > dimension.maxY) return true
         if (player.gamemode == Gamemodes.SPECTATOR) return true
         if (player.health <= 0.0) return true
-        return positioned && session.world.chunks[ChunkPosition(floor(position.x).toInt() shr 4, floor(position.z).toInt() shr 4)] != null
+        val x = floor(camera.x).toInt()
+        val z = floor(camera.z).toInt()
+        val renderer = context?.renderer[ChunkRenderer]
+        if (renderer != null) {
+            val block = BlockPosition(x, y, z)
+            return VisibilityManager.sectionGate(false, renderer.sections.hasMesh(block.sectionPosition), renderer.getSectionVisibility(block))
+        }
+        // No renderer yet on first login; fall back to the loaded chunk check.
+        return session.world.chunks[ChunkPosition(x shr 4, z shr 4)] != null
     }
 
     companion object {

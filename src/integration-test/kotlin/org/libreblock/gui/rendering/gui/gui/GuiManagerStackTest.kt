@@ -26,12 +26,16 @@ import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
@@ -224,6 +228,105 @@ class GuiManagerStackTest {
             runOnRenderThread(client.context) { gui.pause() }
             runOnRenderThread(client.context) { gui.pop() }
 
+            assertNull(gui.elementOrder.singleOrNull())
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** An open chat screen survives the terrain screen with its input (ui/title-loading, ui/screens). */
+    @Test(timeOut = 30_000)
+    fun `open chat is preserved across the terrain loading screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            runOnRenderThread(client.context) { ChatElement.open(renderer, "hello chat") }
+            val chat = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as ChatElement
+            val input = ChatElement::class.java.getDeclaredField("input").apply { isAccessible = true }.get(chat) as TextInputElement
+            assertEquals(input.value, "hello chat")
+
+            runOnRenderThread(client.context) { session.state = PlaySessionStates.SPAWNING }
+            val terrain = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as? TerrainScreen
+            assertNotNull(terrain)
+            assertTrue(gui.elementOrder.none { (it as? LayoutedGUIElement<*>)?.layout is ChatElement })
+
+            runOnRenderThread(client.context) {
+                session.state = PlaySessionStates.PLAYING
+                terrain!!.tick()
+            }
+            assertSame((gui.elementOrder.single() as LayoutedGUIElement<*>).layout, chat)
+            assertEquals(input.value, "hello chat")
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `normal clear and open do not keep a preserved chat`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            runOnRenderThread(client.context) { ChatElement.open(renderer, "not preserved") }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is ChatElement)
+
+            runOnRenderThread(client.context) { gui.clear() }
+            assertNull(gui.elementOrder.singleOrNull())
+            runOnRenderThread(client.context) { gui.openNoScreen() }
+            assertNull(gui.elementOrder.singleOrNull())
+
+            runOnRenderThread(client.context) { ChatElement.open(renderer, "not preserved by open") }
+            val chat = gui.elementOrder.single() as LayoutedGUIElement<*>
+            runOnRenderThread(client.context) { session.state = PlaySessionStates.SPAWNING }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is TerrainScreen)
+            assertEquals(chat.state, ElementStates.HIDDEN)
+
+            runOnRenderThread(client.context) { gui.open(TitleScreen) }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is TitleScreen)
+            assertEquals(chat.state, ElementStates.CLOSED)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `closeInPortal drops a chat preserved by the terrain screen`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            runOnRenderThread(client.context) { ChatElement.open(renderer, "portal chat") }
+            val chat = gui.elementOrder.single() as LayoutedGUIElement<*>
+            assertTrue(chat.layout is ChatElement)
+
+            runOnRenderThread(client.context) { session.state = PlaySessionStates.SPAWNING }
+            val terrain = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as? TerrainScreen
+            assertNotNull(terrain)
+            assertEquals(chat.state, ElementStates.HIDDEN)
+
+            runOnRenderThread(client.context) { gui.closeInPortal() }
+            assertEquals(chat.state, ElementStates.CLOSED)
+
+            runOnRenderThread(client.context) {
+                session.state = PlaySessionStates.PLAYING
+                terrain!!.tick()
+            }
             assertNull(gui.elementOrder.singleOrNull())
         } finally {
             client.stop()

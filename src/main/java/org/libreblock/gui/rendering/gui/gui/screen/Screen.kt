@@ -36,6 +36,9 @@ abstract class Screen(
      */
     open val menuBlur: Boolean get() = true
 
+    /** Whether the screen uses the panorama even while a world is loaded (the terrain loading screen's Other background). */
+    open val panorama: Boolean get() = context.session == null
+
     override var _size: Vec2f
         get() = guiRenderer.scaledSize
         set(value) {}
@@ -46,7 +49,7 @@ abstract class Screen(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (context.session == null && (!menuBlur || context.environment.profiles.gui.menuBackgroundBlur < 1)) {
+        if (panorama && (!menuBlur || context.environment.profiles.gui.menuBackgroundBlur < 1)) {
             ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, consumer, options))
         }
         background.render(Vec2f.EMPTY, consumer, options)

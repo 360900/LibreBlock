@@ -33,6 +33,7 @@ object VanillaBrandingAssets {
         "textures/gui/title/realms.png.mcmeta",
         "texts/splashes.txt",
         "texts/credits.json",
+        "texts/end.txt",
         "texts/postcredits.txt",
     )
     private const val PANORAMA_PREFIX = "textures/gui/title/background/panorama_"
