@@ -13,6 +13,7 @@
 
 package org.libreblock.data.registries.registries.synced
 
+import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.BlockPredicates
@@ -37,6 +38,16 @@ object SyncedSchemas {
     private val PROVIDER_TYPES = setOf("simple", "rule_based", "copy_properties", "weighted", "random_block", "rotated", "randomized_int", "noise", "noise_threshold", "dual_noise")
     private val SCALING = setOf("never", "when_caused_by_living_non_player", "always")
     private val SLOTS = setOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
+    private val SOUND_EVENT = minecraft("sound_event")
+    private val ATTRIBUTE = minecraft("attribute")
+    private val OPERATIONS = setOf("add_value", "add_multiplied_base", "add_multiplied_total")
+    private val SOUND_VARIANTS = mapOf(
+        "wolf_sound_variant" to listOf("ambient_sound", "death_sound", "growl_sound", "hurt_sound", "pant_sound", "whine_sound", "step_sound"),
+        "pig_sound_variant" to listOf("ambient_sound", "hurt_sound", "death_sound", "step_sound", "eat_sound"),
+        "cat_sound_variant" to listOf("ambient_sound", "stray_ambient_sound", "hiss_sound", "hurt_sound", "death_sound", "eat_sound", "beg_for_food_sound", "purr_sound", "purreow_sound"),
+        "chicken_sound_variant" to listOf("ambient_sound", "hurt_sound", "death_sound", "step_sound"),
+    )
+    private val COW_SOUNDS = listOf("ambient_sound", "hurt_sound", "death_sound", "step_sound")
     private const val MIN_SCALE = 1.0E-5f
     private val CHAT_PARAMETERS = setOf("sender", "target", "content")
 
@@ -57,8 +68,12 @@ object SyncedSchemas {
             "cat_variant" -> data.compound().required("asset_id", "baby_asset_id")
             "frog_variant" -> data.compound().required("asset_id")
             "zombie_nautilus_variant" -> data.compound().let { it.required("asset_id"); it.enum("model", "normal", "warm") }
-            "wolf_sound_variant", "pig_sound_variant", "cat_sound_variant", "chicken_sound_variant" -> data.compound().let { it["adult_sounds"].compound(); it["baby_sounds"].compound() }
-            "cow_sound_variant", "world_clock" -> data.compound()
+            "wolf_sound_variant", "pig_sound_variant", "cat_sound_variant", "chicken_sound_variant" -> data.compound().let {
+                for (age in arrayOf("adult_sounds", "baby_sounds")) sounds(it[age].compound(), SOUND_VARIANTS[registry.path]!!, references)
+            }
+
+            "cow_sound_variant" -> sounds(data.compound(), COW_SOUNDS, references)
+            "world_clock" -> data.compound()
             "trim_material" -> data.compound().required("palette_id", "description")
             "trim_pattern" -> data.compound().required("asset_id", "description")
             "banner_pattern" -> data.compound().required("asset_id", "translation_key")
@@ -81,7 +96,7 @@ object SyncedSchemas {
                 val slots = it["slots"] as? List<*> ?: throw IllegalArgumentException("Missing slots")
                 for (slot in slots) require(slot in SLOTS) { "Unknown slot group $slot" }
                 it["exclusive_set"]?.let { set -> references.holderSet(ENCHANTMENT, set) }
-                references.effects(it["effects"])
+                it["effects"]?.let { effects -> enchantmentEffects(effects.compound(), references) }
             }
 
             "instrument" -> data.compound().let {
@@ -98,12 +113,24 @@ object SyncedSchemas {
             }
 
             "sulfur_cube_archetype" -> data.compound().let {
-                it.required("attribute_modifiers")
                 references.holderSet(ITEM, it["items"] ?: throw IllegalArgumentException("Missing items"))
-                references.effects(it["location_based_effects"])
+                for (modifier in it["attribute_modifiers"] as? List<*> ?: throw IllegalArgumentException("Missing attribute_modifiers")) attribute(modifier.compound(), references) { amount -> require(amount is Number) { "Invalid amount $amount" } }
+                if ("buoyant" in it) it.bool("buoyant")
+                it["explosion"]?.compound()?.let { explosion ->
+                    require(explosion.int("power") >= 0 && explosion.int("fuse") >= 1) { "Explosion out of range" }
+                    explosion.bool("causes_fire")
+                }
+                it["contact_damage"]?.compound()?.let { damage ->
+                    references.element(DAMAGE_TYPE, damage.string("damage_type") ?: throw IllegalArgumentException("Missing damage type"))
+                    floatProviderBounds(damage["amount"]).let { (min, max) -> require(min >= 0.0f && max.isFinite()) { "Contact damage out of range" } }
+                    damage.bool("attribute_to_source")
+                }
                 it["knockback_modifiers"].compound().let { k -> k.float("horizontal_power"); k.float("vertical_power") }
-                it["sound_settings"].compound().let { s -> s.float("push_sound_impulse_threshold"); s.float("push_sound_cooldown") }
-                (it["contact_damage"] as Map<*, *>?)?.let { damage -> references.element(DAMAGE_TYPE, damage.string("damage_type") ?: throw IllegalArgumentException("Missing damage type")) }
+                it["sound_settings"].compound().let { s ->
+                    sounds(s, listOf("hit_sound", "push_sound"), references)
+                    s.float("push_sound_impulse_threshold"); s.float("push_sound_cooldown")
+                }
+                references.effects(it["location_based_effects"])
             }
 
             "test_environment" -> testEnvironment(data, references)
@@ -248,6 +275,78 @@ object SyncedSchemas {
         }
     }
 
+    /** The present [keys] of [map] are sound event holders: a built-in sound event id or an inline `{sound_id, range?}`. */
+    private fun sounds(map: Map<*, *>, keys: List<String>, references: SyncedReferences) {
+        for (key in keys) when (val sound = map[key] ?: continue) {
+            is String -> references.element(SOUND_EVENT, sound)
+            else -> require(sound.compound()["sound_id"] is String) { "Missing sound_id in $key" }
+        }
+    }
+
+    /** An attribute modifier record `{id, attribute, amount, operation}`. */
+    private fun attribute(record: Map<*, *>, references: SyncedReferences, amount: (Any?) -> Unit) {
+        record.required("id")
+        references.element(ATTRIBUTE, record.string("attribute") ?: throw IllegalArgumentException("Missing attribute"))
+        amount(record["amount"])
+        require(record.string("operation") in OPERATIONS) { "Unknown attribute operation ${record["operation"]}" }
+    }
+
+    /** Enchantment effect components: the shapes of those the client evaluates, the references of all. */
+    private fun enchantmentEffects(effects: Map<*, *>, references: SyncedReferences) {
+        for ((key, value) in effects) when (key.toString().removePrefix("minecraft:")) {
+            "attributes" -> for (record in value as? List<*> ?: throw IllegalArgumentException("Expected a list of attributes")) attribute(record.compound(), references, ::levelBased)
+            "crossbow_charge_time", "trident_spin_attack_strength" -> valueEffect(value)
+        }
+        references.effects(effects)
+    }
+
+    private fun valueEffect(effect: Any?) {
+        val map = effect.compound()
+        when (map.string("type")?.removePrefix("minecraft:")) {
+            "add", "set" -> levelBased(map["value"])
+            "multiply" -> levelBased(map["factor"])
+            "exponential" -> { levelBased(map["base"]); levelBased(map["exponent"]) }
+            "all_of" -> (map["effects"] as? List<*> ?: throw IllegalArgumentException("Missing effects")).forEach { valueEffect(it) }
+            "remove_binomial" -> levelBased(map["chance"])
+            else -> throw IllegalArgumentException("Unknown value effect type ${map["type"]}")
+        }
+    }
+
+    /** A level-based value: a bare float, or a typed compound other than `constant`. */
+    private fun levelBased(value: Any?) {
+        if (value is Number) return
+        val map = value.compound()
+        when (map.string("type")?.removePrefix("minecraft:")) {
+            "linear" -> { map.float("base"); map.float("per_level_above_first") }
+            "clamped" -> { levelBased(map["value"]); require(map.float("max") > map.float("min")) { "Clamped maximum must exceed its minimum" } }
+            "fraction" -> { levelBased(map["numerator"]); levelBased(map["denominator"]) }
+            "levels_squared" -> map.float("added")
+            "exponent" -> { levelBased(map["base"]); levelBased(map["power"]) }
+            "lookup" -> {
+                require((map["values"] as? List<*>)?.all { it is Number } == true) { "Invalid lookup values" }
+                levelBased(map["fallback"])
+            }
+
+            else -> throw IllegalArgumentException("Unknown level-based value type ${map["type"]}")
+        }
+    }
+
+    /**
+     * The lowest and highest value of a float provider. Its own min/max checks are plain comparisons, which are false for not-a-number,
+     * so a not-a-number field gets through them and is left to the caller's range check.
+     */
+    private fun floatProviderBounds(value: Any?): Pair<Float, Float> {
+        if (value is Number) return value.toFloat().let { it to it }
+        val map = value.compound()
+        return when (map.string("type")?.removePrefix("minecraft:")) {
+            "constant" -> map.float("value").let { it to it }
+            "uniform" -> (map.float("min_inclusive") to map.float("max_exclusive")).also { (min, max) -> require(!(max <= min)) { "Uniform maximum must exceed its minimum" } }
+            "clamped_normal" -> (map.float("min") to map.float("max")).also { (min, max) -> map.float("mean"); map.float("deviation"); require(!(max < min)) { "Clamped normal maximum below its minimum" } }
+            "trapezoid" -> (map.float("min") to map.float("max")).also { (min, max) -> require(!(max < min) && !(map.float("plateau") > max - min)) { "Invalid trapezoid" } }
+            else -> throw IllegalArgumentException("Unknown float provider type ${map["type"]}")
+        }
+    }
+
     private fun variant(data: Any?, vararg models: String) = data.compound().let { it.required("asset_id", "baby_asset_id"); it.enum("model", *models) }
 
     fun testEnvironment(data: Any?, references: SyncedReferences) {
@@ -377,33 +476,41 @@ class SyncedReferences {
 
     /**
      * The references of enchantment effects and their requirements that the built-in pack makes (data/core-pack-items 9.3):
-     * item, block, fluid and entity type holder sets of predicates, damage type tags of damage source predicates and the damage type of a damage effect.
+     * item, block, fluid, biome and entity type holder sets of predicates, damage type tags of damage source predicates and the damage type of a damage effect.
+     * The block predicate of a replace disk effect decodes like a transformer's.
      */
     fun effects(value: Any?) {
         when (value) {
             is List<*> -> value.forEach { effects(it) }
-            is Map<*, *> -> for ((key, child) in value) {
-                val registry = HOLDER_SETS[key]
-                when {
-                    child == null -> Unit
-                    registry != null && (child is String || child is List<*> && child.all { it is String }) -> holderSet(registry, child)
-                    key == "damage_type" && child is String -> element(DAMAGE_TYPE, child)
-                    key == "tags" && child is List<*> -> for (tag in child) ((tag as? Map<*, *>)?.get("id") as? String)?.let { tag(DAMAGE_TYPE, it) }
-                    else -> effects(child)
+            is Map<*, *> -> {
+                if (value["type"]?.toString()?.removePrefix("minecraft:") == "replace_disk") value["predicate"]?.let { BlockPredicates.validate(it) }
+                for ((key, child) in value) {
+                    val registry = HOLDER_SETS[key]
+                    when {
+                        child == null -> Unit
+                        registry != null && (child is String || child is List<*> && child.all { it is String }) -> holderSet(registry, child)
+                        key == "damage_type" && child is String -> element(DAMAGE_TYPE, child)
+                        key == "tags" && child is List<*> -> for (tag in child) ((tag as? Map<*, *>)?.get("id") as? String)?.let { tag(DAMAGE_TYPE, it) }
+                        else -> effects(child)
+                    }
                 }
             }
         }
     }
 
+    /** Built-in tables cover the built-in registries the client keeps no registry for, such as attributes. */
     fun check(registries: Registries, bound: TagManager) {
-        for ((registry, id) in elements) require(registries.syncedRegistry(registry)?.has(id) == true) { "Unbound reference $id in $registry" }
+        for ((registry, id) in elements) {
+            val known = registries.syncedRegistry(registry)?.has(id) == true || (BuiltinRegistries.find(registry.path)?.registry?.getId(id) ?: -1) >= 0
+            require(known) { "Unbound reference $id in $registry" }
+        }
         for ((registry, tag) in tags) require(bound.bound(registry, tag)) { "Unbound tag reference #$tag in $registry" }
     }
 
     private companion object {
         val DAMAGE_TYPE = minecraft("damage_type")
         val HOLDER_SETS = mapOf(
-            "items" to minecraft("item"), "blocks" to minecraft("block"), "immune_blocks" to minecraft("block"), "fluids" to minecraft("fluid"), "minecraft:entity_type" to minecraft("entity_type"),
+            "items" to minecraft("item"), "blocks" to minecraft("block"), "immune_blocks" to minecraft("block"), "fluids" to minecraft("fluid"), "biomes" to minecraft("worldgen/biome"), "minecraft:entity_type" to minecraft("entity_type"),
         )
     }
 }

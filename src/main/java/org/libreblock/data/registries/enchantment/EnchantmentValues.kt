@@ -29,6 +29,9 @@ import kotlin.math.sqrt
 object EnchantmentValues {
     const val CROSSBOW_CHARGE_SECONDS = 1.25f
 
+    /** The effect component [name] of an `effects` map, keyed with or without the default namespace. */
+    fun component(effects: Map<*, *>, name: String): Any? = effects["minecraft:$name"] ?: effects[name]
+
     fun level(value: Any?, level: Int): Float {
         if (value is Number) return value.toFloat()
         val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid level-based value $value")

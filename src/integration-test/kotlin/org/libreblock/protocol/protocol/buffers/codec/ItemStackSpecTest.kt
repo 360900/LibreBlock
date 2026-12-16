@@ -13,27 +13,44 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
+import org.libreblock.protocol.network.network.client.netty.pipeline.encoding.PacketEncoder
+import org.libreblock.protocol.network.network.client.netty.pipeline.exception.OutExceptionHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.writeHashedSlot
 import org.libreblock.tags.TagManager
+import io.netty.channel.embedded.EmbeddedChannel
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
 /** Slot, patch, length-prefixed slot and hashed slot vectors of protocol/item-components. */
 @Test(groups = ["network"])
 class ItemStackSpecTest {
-    private val session: PlaySession by lazy {
-        createSession().also { session ->
+    private val session: PlaySession by lazy { newSession() }
+
+    private fun newSession(): PlaySession {
+        return createSession().also { session ->
             ItemComponentCodecs.COMPONENT_IDS.forEach { (name, id) -> session.registries.dataComponentType.addItem(ResourceLocation.of(name), id) }
             session.registries.damageType.parent = null
             listOf("explosion", "player_explosion", "fireworks", "wind_charge").forEachIndexed { id, name -> session.registries.damageType.add(id, DamageType(minecraft(name), 0.1, name, "never")) }
@@ -136,6 +153,29 @@ class ItemStackSpecTest {
     @Test(expectedExceptions = [IllegalArgumentException::class])
     fun `enchantment level above 255`() {
         slot("01 01 01 00 0D 01 00 80 02")
+    }
+
+    @Test
+    fun `enchantment level zero passes the wire but fails the hash`() {
+        val zero = "01 01 01 00 0D 01 00 00"
+        assertEquals(slot(zero), bytes(zero))
+        hashed(SlotCodec.read(PlayInByteBuffer(bytes("01 01 01 00 0D 01 00 01"), session)))
+        assertThrows(IllegalArgumentException::class.java) { hashed(SlotCodec.read(PlayInByteBuffer(bytes(zero), session))) }
+    }
+
+    @Test
+    fun `a click carrying a level zero enchantment ends the session with a packet error`() {
+        val session = newSession()
+        val stack = SlotCodec.read(PlayInByteBuffer(bytes("01 01 01 00 0D 01 00 00"), session))
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        session::connection.forceSet(connection)
+        session::error.forceSet(DataObserver(null))
+        val client = NettyClient(connection, session)
+        connection.state = ProtocolStates.PLAY
+        val channel = EmbeddedChannel(PacketEncoder(client), OutExceptionHandler(client))
+        assertFalse(channel.writeAndFlush(ContainerClickC2SP(0, 0, 0, 0, 0, 0, Int2ObjectOpenHashMap(), stack)).isSuccess)
+        assertTrue(session.error is IllegalArgumentException)
+        assertNull(connection.state)
     }
 
     @Test(expectedExceptions = [IllegalArgumentException::class])

@@ -41,6 +41,11 @@ import org.libreblock.gui.rendering.tint.sampler.SampledColor
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.DryFoliageTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.FoliageTintCalculator
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.tags.Tag
@@ -549,5 +554,157 @@ class SyncedRegistriesTest {
         assertEquals(place.volume, 0.9f, 1.0E-6f)
         assertEquals(place.pitch, 0.96f, 1.0E-6f)
         assertEquals(BlockSoundSet.of(registries, rl("missing")), BlockSoundSet.EMPTY)
+    }
+
+    private fun finishWith(registry: String, data: Any, registries: Registries = registries()) = collector().apply {
+        addEntries(rl("damage_type"), listOf(rl("a") to valid(rl("damage_type"))))
+        addEntries(rl(registry), listOf(rl("x") to data))
+    }.finish(registries)
+
+    private fun enchanted(effects: Map<String, Any>, registries: Registries = registries()) = finishWith("enchantment", sharpness + ("effects" to effects), registries)
+
+    private fun stack(item: String, vararg enchantments: Pair<String, Int>) = ItemStack(object : Item(rl(item)) {}, components = ItemComponents(added = mapOf(rl("enchantments") to enchantments.associate { (name, level) -> rl(name) to level })))
+
+    private val linear = mapOf("type" to "minecraft:linear", "base" to 0.1f, "per_level_above_first" to 0.05f)
+    private val speed = mapOf("id" to "lb:zap", "attribute" to "minecraft:movement_speed", "amount" to linear, "operation" to "add_multiplied_total")
+
+    fun `sound variant sounds are optional built-in sound event holders`() {
+        val none = emptyMap<String, Any>()
+        val sounds = mapOf("ambient_sound" to "minecraft:entity.wolf.ambient", "step_sound" to mapOf("sound_id" to "lb:step", "range" to 8.0f), "lb:unknown" to 1)
+        finishWith("wolf_sound_variant", mapOf("adult_sounds" to sounds, "baby_sounds" to none))
+        finishWith("cow_sound_variant", mapOf("hurt_sound" to "minecraft:entity.cow.hurt"))
+        assertThrows { finishWith("wolf_sound_variant", mapOf("adult_sounds" to mapOf("growl_sound" to "minecraft:entity.wolf.missing"), "baby_sounds" to none)) }
+        assertThrows { finishWith("cat_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("purr_sound" to 3))) }
+        assertThrows { finishWith("pig_sound_variant", mapOf("adult_sounds" to mapOf("eat_sound" to mapOf("range" to 1.0f)), "baby_sounds" to none)) }
+        assertThrows { finishWith("chicken_sound_variant", mapOf("adult_sounds" to none, "baby_sounds" to mapOf("step_sound" to "minecraft:entity.chicken.missing"))) }
+        assertThrows { finishWith("cow_sound_variant", mapOf("death_sound" to "minecraft:entity.cow.missing")) }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun `sulfur cube archetype fields`() {
+        val modifier = mapOf("attribute" to "minecraft:bounciness", "id" to "minecraft:a", "amount" to 0.5, "operation" to "add_value")
+        val sounds = mapOf("hit_sound" to "minecraft:entity.sulfur_cube.bounce", "push_sound" to mapOf("sound_id" to "lb:push"), "push_sound_impulse_threshold" to 0.1f, "push_sound_cooldown" to 5.0f)
+        val sulfur = mapOf(
+            "items" to emptyList<String>(), "attribute_modifiers" to listOf(modifier),
+            "knockback_modifiers" to mapOf("horizontal_power" to 1.0f, "vertical_power" to 1.0f), "sound_settings" to sounds,
+        )
+        fun damage(amount: Any) = "contact_damage" to mapOf("damage_type" to "minecraft:a", "amount" to amount, "attribute_to_source" to false)
+        finishWith("sulfur_cube_archetype", sulfur)
+        finishWith("sulfur_cube_archetype", sulfur + mapOf(
+            "buoyant" to 1.toByte(), "lb:unknown" to 1, "explosion" to mapOf("power" to 3, "causes_fire" to false, "fuse" to 120),
+            damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to 2.0f)),
+        ))
+        finishWith("sulfur_cube_archetype", sulfur + damage(1.0f))
+        fun invalid(vararg changes: Pair<String, Any>) = assertThrows { finishWith("sulfur_cube_archetype", sulfur + changes) }
+        invalid("attribute_modifiers" to listOf(modifier + ("attribute" to "minecraft:missing")))
+        invalid("attribute_modifiers" to listOf(modifier + ("operation" to "add")))
+        invalid("attribute_modifiers" to listOf(modifier - "amount"))
+        invalid("buoyant" to "yes")
+        invalid("explosion" to mapOf("power" to -1, "causes_fire" to false, "fuse" to 1))
+        invalid("explosion" to mapOf("power" to 0, "causes_fire" to false, "fuse" to 0))
+        invalid(damage(-1.0f))
+        invalid(damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to 1.0f, "max_exclusive" to 1.0f)))
+        invalid(damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to -1.0f, "max_exclusive" to 1.0f)))
+        invalid(damage(Float.POSITIVE_INFINITY))
+        invalid(damage(Float.NaN))
+        invalid(damage(mapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to Float.POSITIVE_INFINITY)))
+        invalid(damage(mapOf("type" to "minecraft:clamped_normal", "mean" to 1.0f, "deviation" to 1.0f, "min" to 0.0f, "max" to Float.NaN)))
+        invalid(damage(mapOf("type" to "minecraft:trapezoid", "min" to 0.0f, "max" to Float.POSITIVE_INFINITY, "plateau" to 1.0f)))
+        invalid("sound_settings" to sounds + ("hit_sound" to "minecraft:entity.sulfur_cube.missing"))
+        invalid("sound_settings" to sounds + ("push_sound" to 5))
+    }
+
+    fun `enchantment value effects and attributes decode`() {
+        enchanted(mapOf(
+            "minecraft:attributes" to listOf(speed, speed + ("amount" to 2.0f)),
+            "crossbow_charge_time" to mapOf("type" to "minecraft:all_of", "effects" to listOf(
+                mapOf("type" to "add", "value" to linear),
+                mapOf("type" to "minecraft:remove_binomial", "chance" to mapOf("type" to "minecraft:lookup", "values" to listOf(0.5f), "fallback" to mapOf("type" to "minecraft:clamped", "value" to linear, "min" to 0.0f, "max" to 1.0f))),
+            )),
+            "minecraft:trident_spin_attack_strength" to mapOf(
+                "type" to "minecraft:exponential", "base" to mapOf("type" to "minecraft:fraction", "numerator" to 1.0f, "denominator" to mapOf("type" to "minecraft:levels_squared", "added" to 1.0f)),
+                "exponent" to mapOf("type" to "minecraft:exponent", "base" to 2.0f, "power" to linear),
+            ),
+        ))
+        fun invalid(effects: Map<String, Any>) = assertThrows { enchanted(effects) }
+        invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:all_of", "effects" to "x")))
+        invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add")))
+        invalid(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:divide", "value" to 1.0f)))
+        invalid(mapOf("minecraft:trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:constant", "value" to 1.0f))))
+        invalid(mapOf("trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:clamped", "value" to 1.0f, "min" to 1.0f, "max" to 1.0f))))
+        invalid(mapOf("minecraft:trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to mapOf("type" to "minecraft:lookup", "values" to "x", "fallback" to 1.0f))))
+        invalid(mapOf("minecraft:attributes" to listOf(speed + ("attribute" to "minecraft:missing"))))
+        invalid(mapOf("attributes" to listOf(speed + ("operation" to "add"))))
+        invalid(mapOf("minecraft:attributes" to listOf(speed - "amount")))
+    }
+
+    fun `bare effect component keys apply at runtime`() {
+        val registries = registries()
+        enchanted(mapOf("crossbow_charge_time" to mapOf("type" to "add", "value" to -0.25f), "attributes" to listOf(speed)), registries)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 1), registries), 20)
+        assertEquals(tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 3)).last().message, "attribute.modifier.plus.2(20, attribute.name.movement_speed)")
+    }
+
+    fun `level zero hides the name but keeps attribute modifiers`() {
+        val registries = registries()
+        enchanted(mapOf("minecraft:attributes" to listOf(speed)), registries)
+        val lines = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 0))
+        assertTrue(lines.none { it.message.startsWith("Sharpness") })
+        assertEquals(lines.last().message, "attribute.modifier.plus.2(5, attribute.name.movement_speed)")
+    }
+
+    fun `late lookup failures go to the error route`() {
+        val registries = registries()
+        val errors = ArrayList<Throwable>()
+        registries.onSyncedDataError = { errors += it }
+        val lookup = mapOf("type" to "minecraft:lookup", "values" to listOf(1.0f), "fallback" to 2.0f)
+        enchanted(mapOf(
+            "minecraft:attributes" to listOf(speed + ("amount" to lookup)),
+            "minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add", "value" to lookup),
+            "minecraft:trident_spin_attack_strength" to mapOf("type" to "minecraft:set", "value" to lookup),
+        ), registries)
+        val lines = tooltip("book", registries, TagManager(), "enchantments" to linkedMapOf(rl("x") to 0))
+        assertTrue(lines.none { it.message.startsWith("attribute.modifier") })
+        assertEquals(errors.size, 1)
+        assertEquals(PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), registries), 25)
+        assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident", "x" to 0), registries), 0.0f)
+        assertEquals(errors.size, 3)
+        assertEquals(PerItemPredictions.riptideSpinStrength(stack("trident", "x" to 1), registries), 1.0f)
+        assertEquals(registries.evaluateSynced<Int> { throw StackOverflowError() }, null)
+        assertTrue(errors.last() is StackOverflowError)
+    }
+
+    fun `late synchronized data failures disconnect the session`() {
+        val template = createSession()
+        val session = PlaySession(NetworkConnection(ServerAddress("h"), false), template.account, template.version, template.profiles)
+        val lookup = mapOf("type" to "minecraft:lookup", "values" to listOf(1.0f), "fallback" to 2.0f)
+        enchanted(mapOf("minecraft:crossbow_charge_time" to mapOf("type" to "minecraft:add", "value" to lookup)), session.registries)
+        PerItemPredictions.crossbowChargeDuration(stack("crossbow", "x" to 0), session.registries)
+        assertTrue(session.error is PacketHandleException)
+    }
+
+    fun `replace disk predicates follow the block predicate rules`() {
+        fun disk(predicate: Any) = mapOf("minecraft:location_changed" to listOf(mapOf("effect" to mapOf(
+            "type" to "minecraft:replace_disk", "block_state" to mapOf("id" to "minecraft:a"), "radius" to 1.0f, "height" to 1.0f, "predicate" to predicate,
+        ))))
+        val references = SyncedReferences()
+        fun validate(predicate: Any) = SyncedSchemas.validate(enchantment, sharpness + ("effects" to disk(predicate)), references)
+        validate(mapOf("type" to "minecraft:all_of", "predicates" to listOf(
+            mapOf("type" to "minecraft:matching_block_tag", "tag" to "minecraft:air"),
+            mapOf("type" to "minecraft:solid", "offset" to listOf(16, -16, 0)),
+            mapOf("type" to "minecraft:not", "predicate" to mapOf("type" to "minecraft:replaceable")),
+            mapOf("type" to "minecraft:any_of", "predicates" to emptyList<Any>()),
+            mapOf("type" to "minecraft:unobstructed", "offset" to listOf(100, 0, 0)),
+            mapOf("type" to "minecraft:true"),
+        )))
+        assertThrows { validate(mapOf("type" to "minecraft:solid", "offset" to listOf(17, 0, 0))) }
+        assertThrows { validate(mapOf("type" to "minecraft:shiny")) }
+        assertThrows { validate(mapOf("type" to "minecraft:volume_match", "min" to listOf(1, 0, 0), "max" to listOf(0, 0, 0), "match" to mapOf("type" to "minecraft:true"))) }
+        val sulfur = mapOf(
+            "items" to emptyList<String>(), "attribute_modifiers" to emptyList<Any>(), "knockback_modifiers" to mapOf("horizontal_power" to 1.0f, "vertical_power" to 1.0f),
+            "sound_settings" to mapOf("push_sound_impulse_threshold" to 0.1f, "push_sound_cooldown" to 5.0f),
+            "location_based_effects" to (disk(mapOf("type" to "minecraft:solid", "offset" to listOf(0, 17, 0)))["minecraft:location_changed"] as List<*>),
+        )
+        assertThrows { SyncedSchemas.validate(rl("sulfur_cube_archetype"), sulfur, references) }
     }
 }

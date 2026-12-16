@@ -307,6 +307,7 @@ object ComponentDataForm {
         @Suppress("UNCHECKED_CAST")
         val map = value as Map<Int, Int>
         return HashNode.MapNode(map.map { (id, level) ->
+            require(level in 1..255) { "Enchantment level $level" }
             HashNode.StringNode(registryName(registries, "enchantment", id)) to HashNode.of(level)
         })
     }

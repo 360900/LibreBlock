@@ -76,6 +76,7 @@ import org.libreblock.modding.loader.phase.DefaultModPhases
 import org.libreblock.protocol.ServerConnection
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.CookieStorage
 import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.load.ClientLoad
@@ -116,7 +117,13 @@ class PlaySession(
 ) : Session() {
     val sessionId = KUtil.secureRandomUUID()
     val settingsManager = ClientSettingsManager(this)
-    val registries = Registries(version = version)
+    private val syncedDataErrorLock = Any()
+    val registries = Registries(version = version).apply {
+        onSyncedDataError = {
+            synchronized(syncedDataErrorLock) { if (this@PlaySession.error == null) this@PlaySession.error = PacketHandleException(it) }
+            connection.disconnect()
+        }
+    }
     var clocks = ClockManager()
     val world = World(this)
     /** The connection's own random source (other/gaps-7 statement 24.3). */

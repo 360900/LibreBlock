@@ -798,11 +798,13 @@ object ItemTooltipGenerator {
             else -> null
         } ?: return null
         val tag = ctx.tags?.get(minecraft("enchantment"))?.get(minecraft("curse"))
-        ctx.registries?.let { SyncedData.entry(it, minecraft("enchantment"), id) }?.let { entry ->
+        val registries = ctx.registries
+        val entry = registries?.let { SyncedData.entry(it, minecraft("enchantment"), id) }
+        if (registries != null && entry != null) {
             return EnchantmentMeta(
                 id, maxLevel = (entry["max_level"] as Number).toInt(), isCurse = tag?.any { it.identifier == id } == true,
                 description = entry["description"],
-                attributeModifiers = modifierLevel?.let { enchantmentModifiers(entry, it) }.orEmpty(),
+                attributeModifiers = modifierLevel?.let { registries.evaluateSynced { enchantmentModifiers(entry, it) } }.orEmpty(),
             )
         }
         val isCurse = id.path.endsWith("_curse") || tag?.any { it.identifier == id } == true
@@ -811,7 +813,7 @@ object ItemTooltipGenerator {
     }
 
     private fun enchantmentModifiers(entry: Map<*, *>, level: Int): Map<String, List<Map<String, Any?>>> {
-        val attributes = (entry["effects"] as? Map<*, *>)?.get("minecraft:attributes") as? List<*> ?: return emptyMap()
+        val attributes = (entry["effects"] as? Map<*, *>)?.let { EnchantmentValues.component(it, "attributes") } as? List<*> ?: return emptyMap()
         val slots = entry["slots"] as? List<*> ?: return emptyMap()
         return slots.filterIsInstance<String>().associateWith { slot ->
             attributes.mapNotNull { effect ->
@@ -869,7 +871,6 @@ object ItemTooltipGenerator {
 
         val modifiers = enchants.mapNotNull { (key, value) ->
             val level = (value as? Number)?.toInt() ?: return@mapNotNull null
-            if (level <= 0) return@mapNotNull null
             resolveEnchantment(key, ctx, level)?.attributeModifiers
         }
         for (group in SLOT_GROUPS) {

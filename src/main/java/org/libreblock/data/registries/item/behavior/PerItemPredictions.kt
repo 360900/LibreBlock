@@ -133,9 +133,9 @@ object PerItemPredictions {
     }
 
     fun crossbowChargeDuration(stack: ItemStack, registries: Registries? = null): Int {
-        enchantmentEffects(stack, "crossbow_charge_time", registries)?.let { return EnchantmentValues.crossbowChargeTicks(it) }
-        val qc = ItemData.enchantment(stack, "minecraft:quick_charge", registries)
-        return crossbowChargeDuration(qc)
+        val effects = enchantmentEffects(stack, "crossbow_charge_time", registries)
+        if (effects != null) registries?.evaluateSynced { EnchantmentValues.crossbowChargeTicks(effects) }?.let { return it }
+        return crossbowChargeDuration(ItemData.enchantment(stack, "minecraft:quick_charge", registries))
     }
 
     /** The [effect] value effects of the stack's enchantments with their levels; null without synchronized enchantments (data/synced-registries, 5.13). */
@@ -144,7 +144,7 @@ object PerItemPredictions {
         val enchantments = ItemData[stack, "minecraft:enchantments"] as? Map<*, *> ?: return emptyList()
         return enchantments.mapNotNull { (key, level) ->
             val id = if (key is Int) registries.enchantment.getOrNull(key)?.identifier else ResourceLocation.of(key.toString())
-            ((data[id] as? Map<*, *>)?.get("effects") as? Map<*, *>)?.get("minecraft:$effect")?.let { it to (level as Number).toInt() }
+            ((data[id] as? Map<*, *>)?.get("effects") as? Map<*, *>)?.let { EnchantmentValues.component(it, effect) }?.let { it to (level as Number).toInt() }
         }
     }
 
@@ -178,8 +178,9 @@ object PerItemPredictions {
         if (riptideLevel <= 0) 0.0f else 1.5f + 0.75f * (riptideLevel - 1)
 
     fun riptideSpinStrength(stack: ItemStack, registries: Registries? = null): Float {
-        val effects = enchantmentEffects(stack, "trident_spin_attack_strength", registries) ?: return riptideSpinStrength(ItemData.enchantment(stack, "minecraft:riptide", registries))
-        return effects.fold(0.0f) { strength, (effect, level) -> EnchantmentValues.apply(effect, level, strength) }
+        val effects = enchantmentEffects(stack, "trident_spin_attack_strength", registries)
+        if (effects != null) registries?.evaluateSynced { effects.fold(0.0f) { strength, (effect, level) -> EnchantmentValues.apply(effect, level, strength) } }?.let { return it }
+        return riptideSpinStrength(ItemData.enchantment(stack, "minecraft:riptide", registries))
     }
 
     data class RiptideLaunch(

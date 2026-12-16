@@ -172,6 +172,17 @@ class Registries(
     /** Decoded data of each synchronized registry entry, by registry and entry. */
     val syncedData: MutableMap<ResourceLocation, Map<ResourceLocation, Any?>> = HashMap()
 
+    /** Receives failures of synchronized data evaluated after configuration; the session disconnects. */
+    var onSyncedDataError: (Throwable) -> Unit = { throw it }
+
+    /** The result of [block], or null once its failure went to [onSyncedDataError]. */
+    inline fun <T : Any> evaluateSynced(block: () -> T): T? = try {
+        block()
+    } catch (error: Throwable) {
+        onSyncedDataError(error)
+        null
+    }
+
     init {
         for (id in SyncedRegistries.IDS) {
             if (syncedRegistry(id) == null) registries[id] = Registry(codec = SyncedEntry)

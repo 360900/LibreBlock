@@ -64,7 +64,7 @@ object ComponentDataFormReader {
             path == "rarity" -> RARITIES.indexOf(value).also { require(it >= 0) }
             path == "custom_name" || path == "item_name" -> TextDataForm.of(value)
             path == "lore" -> (value as List<Any?>).map { TextDataForm.of(it) }
-            path == "enchantments" || path == "stored_enchantments" -> (value as Map<String, Any>).entries.associateTo(LinkedHashMap()) { (name, level) -> synced(registries, "enchantment", name) to (level as Number).toInt() }
+            path == "enchantments" || path == "stored_enchantments" -> (value as Map<String, Any>).entries.associateTo(LinkedHashMap()) { (name, level) -> synced(registries, "enchantment", name) to (level as Number).toInt().also { require(it in 1..255) { "Enchantment level $it" } } }
             path == "potion_contents" -> {
                 val map = value as Map<String, Any?>
                 require((map["custom_effects"] as List<*>?).isNullOrEmpty()) { "Custom effects" }

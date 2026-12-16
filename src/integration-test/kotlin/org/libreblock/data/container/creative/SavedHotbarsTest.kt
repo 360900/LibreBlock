@@ -78,6 +78,17 @@ class SavedHotbarsTest {
         assertTrue(hotbars.isEmpty(0))
     }
 
+    fun `a saved enchantment level of zero is outside the data form`() {
+        val path = file()
+        fun book(level: Int) = mapOf("id" to "minecraft:enchanted_book", "count" to 1, "components" to mapOf("minecraft:stored_enchantments" to mapOf("minecraft:sharpness" to level)))
+        write(path, mapOf("DataVersion" to 5136, "0" to listOf(stone, book(0), book(1), mapOf("id" to "minecraft:dirt", "count" to 3)) + List(5) { emptyMap<String, Any>() }))
+        val stacks = SavedHotbars(path).get(0, registries)
+        assertEquals(stacks[0]!!.id, "stone")
+        assertNull(stacks[1])
+        assertEquals(stacks[2]!!.id, "enchanted_book")
+        assertEquals(stacks[3]!!.count, 3)
+    }
+
     fun `count defaults to 1 and a stack that fails to parse is empty`() {
         val path = file()
         val empty = emptyMap<String, Any>()
