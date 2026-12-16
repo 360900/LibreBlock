@@ -15,20 +15,39 @@ package org.libreblock.gui.rendering.system.dummy.texture
 
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
+import java.util.concurrent.ConcurrentHashMap
 
-class DummyDynamicTextureArray(context: RenderContext) : DynamicTextureArray(context, 1, 0) {
+class DummyDynamicTextureArray(context: RenderContext, initialSize: Int = 1, mipmaps: Int = 0, resolution: Int = 64) : DynamicTextureArray(context, initialSize, mipmaps, resolution) {
     val index = context.system.textureUnits.allocate()
 
-    override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture(identifier)
+    /** The levels last written to each layer */
+    val layers: MutableMap<Int, List<TextureBuffer>> = ConcurrentHashMap()
 
-    override fun unload() = Unit
+    override fun createTexture(identifier: Any, index: Int) = DummyDynamicTexture(identifier, ShaderTextureIds.of(this.index, index))
+
+    init {
+        upload() // like the render loader does for the real arrays
+    }
+
+    override fun unload() = unloaded()
     override fun unsafeUse(shader: TextureShader, name: String) = Unit
-    override fun upload() = Unit
-    override fun upload(index: Int, texture: DynamicTexture) {
+    override fun upload() {
+        val textures = this.textures
+        val written = mutableListOf<Pair<Int, DynamicTexture>>()
+        for ((index, reference) in textures.withIndex()) {
+            val texture = reference?.get() ?: continue
+            if (texture.data == null) continue
+            layers[index] = levels(texture)
+            written += index to texture
+        }
+        uploaded(textures.size, written)
+    }
 
-        texture.state = DynamicTextureState.LOADED
+    override fun upload(index: Int, texture: DynamicTexture) = uploadOwned(index, texture) {
+        layers[index] = levels(texture)
     }
 }

@@ -71,7 +71,8 @@ class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
 
     private fun icon(effect: ResourceLocation) = icons.getOrPut(effect) {
         val texture = ResourceLocation(effect.namespace, "mob_effect/${effect.path}").texture()
-        context.textures.dynamic.pushRaw("mob_effect:$effect") { context.environment.assets[texture].readAllBytes() }.apply { addListener(this@EffectsElement) }
+        val assets = context.environment.assets
+        context.textures.dynamic.pushRaw("mob_effect:$effect" to assets) { assets[texture].readAllBytes() }.apply { addListener(this@EffectsElement) }
     }
 
     override fun onDynamicTextureChange(texture: DynamicTexture): Boolean {

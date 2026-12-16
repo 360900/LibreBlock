@@ -17,8 +17,10 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.concurrent.lock.RWLock
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 
@@ -30,22 +32,39 @@ abstract class DynamicTexture(
     override var transparency = TextureTransparencies.OPAQUE
 
     var data: MipmapTextureData? = null
-    var state: DynamicTextureState = DynamicTextureState.WAITING
-        set(value) {
-            if (field == value) {
-                return
-            }
-            field = value
-            lock.acquire()
-            val iterator = callbacks.iterator()
-            for (callback in iterator) {
-                val remove = ignoreAll { callback.onDynamicTextureChange(this) } ?: continue
-                if (remove) {
-                    iterator.remove()
-                }
-            }
-            lock.release()
+    @Volatile
+    var sampler = TextureSampler.SPRITE
+        internal set
+
+    /** Written by the loading thread, read by the render thread through [shaderId] */
+    @Volatile
+    var samplerFlags = 0
+        internal set
+
+    /** The file a standalone texture is read from again on every reload */
+    internal var source: TextureLoader? = null
+    @Volatile
+    private var _state = DynamicTextureState.WAITING
+    var state: DynamicTextureState
+        get() = _state
+        set(value) = setStateIf(value) { true }
+
+    /** Sets [state] to [value] only if [condition] holds, checked atomically with any other change; the listeners run afterwards, outside that check. */
+    internal fun setStateIf(value: DynamicTextureState, condition: () -> Boolean) {
+        synchronized(callbacks) {
+            if (_state == value || !condition()) return
+            _state = value
         }
+        lock.acquire()
+        val iterator = callbacks.iterator()
+        for (callback in iterator) {
+            val remove = ignoreAll { callback.onDynamicTextureChange(this) } ?: continue
+            if (remove) {
+                iterator.remove()
+            }
+        }
+        lock.release()
+    }
 
     override fun toString(): String {
         return identifier.toString()

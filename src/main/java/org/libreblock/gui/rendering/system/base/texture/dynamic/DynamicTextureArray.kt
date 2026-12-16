@@ -21,25 +21,29 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.shader.ShaderUniforms
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.ByteArrayInputStream
+import java.io.FileNotFoundException
 import java.lang.ref.WeakReference
 
 abstract class DynamicTextureArray(
     val context: RenderContext,
     val initialSize: Int,
     val mipmaps: Int,
+    val resolution: Int,
 ) : TextureArray {
     protected var textures: Array<WeakReference<DynamicTexture>?> = arrayOfNulls(initialSize)
     protected val shaders: MutableSet<TextureShader> = mutableSetOf()
     private val lock = ReentrantRWLock()
-    private var reload = false
 
     val capacity get() = textures.size
 
@@ -89,11 +93,35 @@ abstract class DynamicTextureArray(
         upload(index, this)
     }
 
+    /** Missing files give the missing image; other failures too, unless [strict] and the texture already has an image. */
+    private fun DynamicTexture.loadStandalone(index: Int, strict: Boolean) {
+        synchronized(this) {
+            val result = try {
+                source!!.load(context)
+            } catch (error: Exception) {
+                if (strict && data != null && error !is FileNotFoundException) throw error
+                Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load standalone texture $identifier: $error" }
+                null
+            }
+            val buffer = result?.buffer ?: MissingTexture.createImage()
+            sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
+            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution)
+            data = MipmapTextureData(buffer, 0)
+            transparency = buffer.getTransparency()
+        }
+        if (!strict) upload(index, this) // a reload uploads every layer afterwards
+    }
+
     fun pushRaw(identifier: Any, async: Boolean = true, creator: () -> ByteArray): DynamicTexture {
         return push(identifier, async) { ByteArrayInputStream(creator()).readTexture() }
     }
 
-    fun push(identifier: Any, async: Boolean = true, creator: () -> TextureBuffer): DynamicTexture {
+    fun push(identifier: Any, async: Boolean = true, creator: () -> TextureBuffer) = push(identifier, async, null) { load(it, creator) }
+
+    /** A standalone texture file: one mip level, sampled as its metadata says and read again on every [reload]. */
+    fun pushStandalone(identifier: Any, loader: TextureLoader, async: Boolean = true) = push(identifier, async, loader) { loadStandalone(it, false) }
+
+    private fun push(identifier: Any, async: Boolean, source: TextureLoader?, read: DynamicTexture.(Int) -> Unit): DynamicTexture {
         lock.lock()
         cleanup()
         unsafeGet(identifier)?.let { lock.unlock(); return it }
@@ -101,16 +129,16 @@ abstract class DynamicTextureArray(
         val index = getNextIndex()
 
         val texture = createTexture(identifier, index)
+        texture.source = source
         textures[index] = WeakReference(texture)
         texture.state = DynamicTextureState.LOADING
+        lock.unlock()
 
         if (async) {
-            DefaultIOPool += ThreadPoolRunnable(forcePool = true) { texture.load(index, creator) }
+            DefaultIOPool += ThreadPoolRunnable(forcePool = true) { texture.read(index) }
         } else {
-            texture.load(index, creator)
+            texture.read(index)
         }
-
-        lock.unlock()
         return texture
     }
 
@@ -135,15 +163,61 @@ abstract class DynamicTextureArray(
         val data = MipmapTextureData(buffer, mipmaps)
         texture.data = data
         texture.transparency = data.buffer.getTransparency()
-        upload(index, texture)
         lock.unlock()
+        upload(index, texture)
         return texture
     }
 
     fun clear() {
         lock.lock()
+        val removed = textures.mapNotNull { it?.get() }
         textures.fill(null)
         lock.unlock()
+        for (texture in removed) texture.state = DynamicTextureState.ERROR
+    }
+
+    /**
+     * Runs [upload] and marks [texture] loaded, only while it still holds layer [index] (a texture that lost it fails)
+     * and the uploaded storage has that layer (else the next bulk [upload] writes and loads it).
+     * Neither the upload nor the state listeners run under the array lock.
+     */
+    protected fun uploadOwned(index: Int, texture: DynamicTexture, upload: () -> Unit) {
+        if (!owns(index, texture)) {
+            texture.state = DynamicTextureState.ERROR
+            return
+        }
+        if (index !in 0 until allocatedLayers) return
+        upload()
+        texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
+    }
+
+    private fun owns(index: Int, texture: DynamicTexture): Boolean {
+        lock.acquire()
+        val owned = textures.getOrNull(index)?.get() === texture
+        lock.release()
+        return owned
+    }
+
+    /** Layers of the uploaded storage, -1 while none is uploaded. Only changed on the render thread by [uploaded] and [unloaded]. */
+    @Volatile
+    protected var allocatedLayers = -1
+        private set
+
+    /** Call once the storage of [layers] layers is uploaded and published: the [written] textures (by layer) are loaded now. */
+    protected fun uploaded(layers: Int, written: List<Pair<Int, DynamicTexture>>) {
+        allocatedLayers = layers
+        for ((index, texture) in written) texture.setStateIf(DynamicTextureState.LOADED) { owns(index, texture) }
+    }
+
+    /** Call once the storage is deleted */
+    protected fun unloaded() {
+        allocatedLayers = -1
+    }
+
+    /** The images of every level of [texture]'s layer: its mip levels, each filled to the layer as its sampler says. */
+    protected fun levels(texture: DynamicTexture): List<TextureBuffer> {
+        val data = texture.data ?: throw IllegalArgumentException("No texture data?")
+        return data.collect().mapIndexed { level, image -> texture.sampler.fill(image, resolution shr level) }
     }
 
 
@@ -183,8 +257,7 @@ abstract class DynamicTextureArray(
         }
         this.textures = textures
 
-        this.reload = true
-        context.queue += { context.profiler("dynamic textures") { reload() } }
+        context.queue += { context.profiler("dynamic textures") { unload(); upload() } }
         lock.unlock()
     }
 
@@ -199,10 +272,14 @@ abstract class DynamicTextureArray(
         lock.unlock()
     }
 
+    /** A resource reload: standalone textures are read again, then every layer is uploaded again. */
     fun reload() {
+        lock.lock()
+        val standalone = textures.withIndex().mapNotNull { (index, reference) -> reference?.get()?.takeIf { it.source != null }?.let { index to it } }
+        lock.unlock()
+        for ((index, texture) in standalone) texture.loadStandalone(index, true)
         unload()
         upload()
-        this.reload = false
     }
 
 

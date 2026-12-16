@@ -17,7 +17,6 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureArray
-import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -39,9 +38,9 @@ class OpenGlDynamicTextureArray(
     val system: OpenGlRenderSystem,
     val index: Int = system.textureUnits.allocate(),
     initialSize: Int = 32,
-    val resolution: Int,
+    resolution: Int,
     mipmaps: Int,
-) : DynamicTextureArray(system.context, initialSize, mipmaps) {
+) : DynamicTextureArray(system.context, initialSize, mipmaps, resolution) {
     private val empty = IntArray(resolution * resolution) { 0x00 }
     private var handle = -1
 
@@ -51,14 +50,15 @@ class OpenGlDynamicTextureArray(
             return
         }
 
-        system.activeTexture(this.index)
-        if (system.boundTexture != handle) {
-            gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
-            system.boundTexture = handle
-        }
+        uploadOwned(index, texture) {
+            system.activeTexture(this.index)
+            if (system.boundTexture != handle) {
+                gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
+                system.boundTexture = handle
+            }
 
-        unsafeUpload(index, texture)
-        texture.state = DynamicTextureState.LOADED
+            unsafeUpload(index, texture)
+        }
     }
 
     private fun unsafeUpload(index: Int, texture: DynamicTexture) {
@@ -67,10 +67,11 @@ class OpenGlDynamicTextureArray(
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Dynamic texture is too big: $texture" }
         }
 
-        for ((level, buffer) in data.collect().withIndex()) {
-            if (data.size.x != resolution || data.size.y != resolution) {
+        for ((level, buffer) in levels(texture).withIndex()) {
+            val size = resolution shr level
+            if (buffer.size.x != size || buffer.size.y != size) {
                 // clear first
-                gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, index, resolution shr level, resolution shr level, 1, GL_RGBA, GL_UNSIGNED_BYTE, empty) }
+                gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, level, 0, 0, index, size, size, 1, GL_RGBA, GL_UNSIGNED_BYTE, empty) }
             }
             buffer.data.position(0)
             buffer.data.limit(buffer.data.capacity())
@@ -81,18 +82,22 @@ class OpenGlDynamicTextureArray(
     override fun upload() {
         if (handle >= 0) throw MemoryLeakException("Texture was not unloaded!")
         system.log { "Uploading dynamic textures" }
+        val textures = this.textures
         val handle = OpenGlTextureUtil.createTextureArray(index, mipmaps)
 
         for (level in 0..mipmaps) {
             gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, level, GL_RGBA, resolution shr level, resolution shr level, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
         }
 
+        val written = mutableListOf<Pair<Int, DynamicTexture>>()
         for ((index, textureReference) in textures.withIndex()) {
             val texture = textureReference?.get() ?: continue
             if (texture.data == null) continue
             unsafeUpload(index, texture)
+            written += index to texture
         }
         this.handle = handle
+        uploaded(textures.size, written)
 
         for (shader in shaders) {
             unsafeUse(shader)
@@ -113,6 +118,7 @@ class OpenGlDynamicTextureArray(
         system.activeTexture(index)
         gl { glDeleteTextures(handle) }
         this.handle = -1
+        unloaded()
     }
 
     private fun createShaderIdentifier(array: Int = this.index, index: Int) = ShaderTextureIds.of(array, index)

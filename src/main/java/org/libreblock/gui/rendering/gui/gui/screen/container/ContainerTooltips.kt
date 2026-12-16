@@ -443,6 +443,7 @@ object ContainerTooltips {
 
     fun loadEffectIcon(gui: GUIRenderer, icons: MutableMap<ResourceLocation, DynamicTexture>, id: ResourceLocation): DynamicTexture = icons.getOrPut(id) {
         val texture = ResourceLocation(id.namespace, "mob_effect/${id.path}").texture()
-        gui.context.textures.dynamic.pushRaw("mob_effect:$id") { gui.context.environment.assets[texture].readAllBytes() }
+        val assets = gui.context.environment.assets
+        gui.context.textures.dynamic.pushRaw("mob_effect:$id" to assets) { assets[texture].readAllBytes() }
     }
 }

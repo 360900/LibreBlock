@@ -30,6 +30,8 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
@@ -40,6 +42,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
+import org.libreblock.gui.rendering.gui.elements.primitive.SkinHeadElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -58,7 +61,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScr
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -283,6 +290,44 @@ class MultiplayerScreenTest {
         entry.tick()
 
         assertFalse(entry.cacheUpToDate)
+    }
+
+    /** Fills the dynamic texture array, so the next push grows it and loads only once the grown storage is uploaded. Hold the result. */
+    private fun fill(context: RenderContext): List<DynamicTexture> {
+        val dynamic = context.textures.dynamic
+        val held = mutableListOf<DynamicTexture>()
+        while (dynamic.size < dynamic.capacity) held += dynamic.pushOrUpdate("filler:${held.size}", RGBA8Buffer(Vec2i(1, 1)))
+        return held
+    }
+
+    private fun pushed(context: RenderContext, prefix: String, vararg names: ResourceLocation) = names.firstNotNullOf { context.textures.dynamic["$prefix$it"] }
+
+    fun `a default favicon pushed while the texture array grows is drawn once loaded`() = withRendering(environment()) { guiRenderer, context ->
+        val held = fill(context)
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val entry = screen.entries.first() as ServerEntryElement
+        val favicon = pushed(context, "server-icon:default:", minecraft("misc/unknown_server"), libreblock("misc/unknown_server"))
+        assertEquals(favicon.state, DynamicTextureState.LOADING)
+        entry.cacheUpToDate = true
+
+        context.queue.work()
+        assertEquals(favicon.state, DynamicTextureState.LOADED)
+        assertFalse(entry.cacheUpToDate)
+        assertTrue(held.isNotEmpty())
+    }
+
+    fun `a default skin head pushed while the texture array grows is drawn once loaded`() = withRendering(environment()) { guiRenderer, context ->
+        val held = fill(context)
+        val head = SkinHeadElement(guiRenderer, OfflineAccount("Test", null), Vec2f(16.0f, 16.0f))
+        val texture = pushed(context, "account-head:", minecraft("entity/player/wide/steve").texture(), minecraft("entity/steve").texture(), libreblock("misc/default_skin").texture())
+        assertEquals(texture.state, DynamicTextureState.LOADING)
+        head.cacheUpToDate = true
+
+        context.queue.work()
+        assertEquals(texture.state, DynamicTextureState.LOADED)
+        assertFalse(head.cacheUpToDate)
+        assertTrue(held.isNotEmpty())
     }
 
     fun `adding a server saves it and unhiding keeps its policy`() = withRendering(environment()) { guiRenderer, _ ->

@@ -43,6 +43,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -183,7 +184,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
         val background = tab.display.background ?: return null
         return backgrounds.getOrPut(background) {
             val path = background.texture()
-            context.textures.dynamic.pushRaw("advancement_background:$path") { context.environment.assets[path].readAllBytes() }
+            context.textures.dynamic.pushStandalone("advancement_background:$path" to context.environment.assets, PNGTextureLoader(path))
         }
     }
 

@@ -31,7 +31,7 @@ class SkinHeadElement(
     account: Account,
     size: Vec2f,
 ) : Element(guiRenderer, 1) {
-    private val image = DynamicImageElement(guiRenderer, headTexture(guiRenderer, account), HEAD_UV_START, HEAD_UV_END, size)
+    private val image = DynamicImageElement(guiRenderer, headTexture(guiRenderer, account), HEAD_UV_START, HEAD_UV_END, size, parent = this)
 
     override var size: Vec2f
         get() = super.size
@@ -46,6 +46,11 @@ class SkinHeadElement(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         image.render(offset, consumer, options)
+    }
+
+    /** The head texture changed (it loads after the head was built): its size did not */
+    override fun onChildChange(child: Element) {
+        cacheUpToDate = false
     }
 
     override fun forceSilentApply() {

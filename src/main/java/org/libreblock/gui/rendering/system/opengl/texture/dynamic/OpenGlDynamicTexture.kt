@@ -16,11 +16,11 @@ package org.libreblock.gui.rendering.system.opengl.texture.dynamic
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 
-class OpenGlDynamicTexture(identifier: Any, shaderId: Int) : DynamicTexture(identifier) {
+class OpenGlDynamicTexture(identifier: Any, private val baseShaderId: Int) : DynamicTexture(identifier) {
 
-    override var shaderId: Int = shaderId
+    override val shaderId: Int
         get() {
             if (state == DynamicTextureState.LOADING) throw IllegalStateException("Texture was not loaded yet!")
-            return field
+            return baseShaderId or samplerFlags
         }
 }
