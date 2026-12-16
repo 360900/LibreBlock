@@ -38,6 +38,7 @@ class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : Entit
     val bobOffset get() = entity.bobOffset
     override val shadowRadius get() = ItemCluster.SHADOW
     override val shadowStrength get() = ItemCluster.SHADOW_STRENGTH
+    override val showsName get() = item.hasLayers
     private var partial = 0.0f
 
     init {

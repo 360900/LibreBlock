@@ -1596,7 +1596,7 @@ class BlockEntitySpecTest {
         val entity = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
         entity.prepareRender()
         assertNotNull(entity.nextSpawnData)
-        assertNull(entity.displayMob)
+        assertNull(entity.displayEntity)
         assertEquals(entity.spin, 0.0)
 
         val other = MobSpawnerBlockEntity(session, BlockPosition(4, 64, 3), state("spawner"))

@@ -278,24 +278,24 @@ object ItemTooltipGenerator {
     }
 
     /** Statement 44: unstyled hover name (for containers, bundle, pot decorations, etc.). */
-    fun hoverName(stack: ItemStack, ctx: TooltipContext): ChatComponent {
+    fun hoverName(stack: ItemStack, ctx: TooltipContext) = customName(stack, ctx) ?: baseName(stack, ctx) ?: ctx.translate(descriptionId(stack.item))
+
+    fun customName(stack: ItemStack, ctx: TooltipContext): ChatComponent? {
         val customName = ItemData[stack, "minecraft:custom_name"]
         if (customName != null) return ctx.textOf(customName)
+        val book = ItemData[stack, "minecraft:written_book_content"] as? Map<*, *> ?: return null
+        val title = extractRawTitle(book["title"])?.takeUnless { isJavaBlank(it) } ?: return null
+        return TextComponent(title)
+    }
 
-        val writtenBook = ItemData[stack, "minecraft:written_book_content"] as? Map<*, *>
-        if (writtenBook != null) {
-            val titleRaw = extractRawTitle(writtenBook["title"])
-            if (titleRaw != null && !isJavaBlank(titleRaw)) {
-                return TextComponent(titleRaw)
-            }
-        }
-
+    /** Null without `minecraft:item_name`; a dropped item then shows empty text. */
+    fun baseName(stack: ItemStack, ctx: TooltipContext): ChatComponent? {
         val path = stack.item.identifier.path
         val descId = descriptionId(stack.item)
         when (path) {
             "air" -> {
                 val proto = stack.item.defaults["minecraft:item_name"]
-                return if (proto != null) ctx.textOf(proto) else ctx.translate(descId)
+                return proto?.let(ctx::textOf)
             }
 
             "compass" -> if (ItemData.has(stack, "minecraft:lodestone_tracker")) {
@@ -319,8 +319,7 @@ object ItemTooltipGenerator {
             }
         }
 
-        val itemName = ItemData[stack, "minecraft:item_name"]
-        return if (itemName != null) ctx.textOf(itemName) else ctx.translate(descId)
+        return ItemData[stack, "minecraft:item_name"]?.let(ctx::textOf)
     }
 
     /** The name key of a potion-carrying item with potion contents (data/potion-effects, rule 9). */

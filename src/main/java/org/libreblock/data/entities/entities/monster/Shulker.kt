@@ -153,12 +153,16 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         reportedFace = attachmentFace
     }
 
-    override val dimensions: Vec2f
+    val heightFactor: Float
         get() {
             updateReported()
+            return if (reportedFace == Directions.DOWN && peekAmount > 0.0f) 1.0f + peekAmount else 1.0f
+        }
+
+    override val dimensions: Vec2f
+        get() {
             val base = Vec2f(type.width, type.height) * sizeScale
-            if (reportedFace == Directions.DOWN && peekAmount > 0.0f) return Vec2f(base.x, base.y * (1.0f + peekAmount))
-            return base
+            return Vec2f(base.x, base.y * heightFactor)
         }
 
     override val eyeHeight: Float

@@ -23,7 +23,6 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -39,9 +38,16 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     val isImmovable: Boolean
         get() = data.getBoolean(IMMOVABLE_DATA, false)
 
+    // Metadata can clear the description; absent until then means the default label.
+    private var descriptionCleared = false
+
+    init {
+        data.observe<ChatComponent>(DESCRIPTION_DATA) { descriptionCleared = it == null }
+    }
+
     @get:SynchronizedEntityData
-    val description: ChatComponent
-        get() = data.getChatComponent(DESCRIPTION_DATA, DEFAULT_DESCRIPTION)
+    val description: ChatComponent?
+        get() = if (descriptionCleared) null else data.get<ChatComponent?>(DESCRIPTION_DATA, null) ?: session.language.forceTranslate(DEFAULT_DESCRIPTION)
 
     override fun tick() {
         super.tick()
@@ -70,8 +76,8 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
         override val identifier = minecraft("mannequin")
         private val PROFILE_DATA = EntityDataField("MANNEQUIN_PROFILE")
         private val IMMOVABLE_DATA = EntityDataField("MANNEQUIN_IMMOVABLE")
-        private val DESCRIPTION_DATA = EntityDataField("MANNEQUIN_DESCRIPTION")
-        private val DEFAULT_DESCRIPTION = TextComponent("entity.minecraft.mannequin.label")
+        val DESCRIPTION_DATA = EntityDataField("MANNEQUIN_DESCRIPTION")
+        private val DEFAULT_DESCRIPTION = minecraft("entity.minecraft.mannequin.label")
 
         private val SNEAKING = Vec2f(0.6f, 1.5f)
         private val DIMENSIONS: Map<Poses, Vec2f> = EnumMap(mapOf(

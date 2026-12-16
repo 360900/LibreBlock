@@ -22,6 +22,7 @@ import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
@@ -42,13 +43,13 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     var maxNearbyEntities = 6
     var requiredPlayerRange = 16
     var spawnRange = 4
-    var spawnData: SpawnData? = null
-        private set
     var nextSpawnData: SpawnData? = null
         private set
     val potentials: MutableList<Potential> = mutableListOf()
-    var displayMob: String? = null
+    var displayEntity: SpawnerEntity? = null
         private set
+    // one build per load
+    private var built = false
     var spin = 0.0
         private set
     var previousSpin = 0.0
@@ -66,67 +67,47 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
         maxNearbyEntities = nbt.int("MaxNearbyEntities", 6)
         requiredPlayerRange = nbt.int("RequiredPlayerRange", 16)
         spawnRange = nbt.int("SpawnRange", 4)
-        displayMob = null
-        val loaded = nbt.map("SpawnData")?.let { spawnData(it) }
-        if (loaded != null) {
-            spawnData = loaded
+        displayEntity = null
+        built = false
+        nbt.map("SpawnData")?.let {
+            nextSpawnData = spawnData(it)
             session.world.invalidate(position)
         }
-        val list = nbt.list("SpawnPotentials")
-        val decoded = list?.mapNotNull { value ->
+        val decoded = nbt.list("SpawnPotentials")?.mapNotNull { value ->
             val entry = value?.toJsonObject() ?: return@mapNotNull null
-            val data = entry.map("data")?.let { spawnData(it) } ?: return@mapNotNull null
-            Potential(data, entry.int("weight", 1))
+            Potential(spawnData(entry.map("data") ?: return@mapNotNull null), entry.int("weight", 1))
         }
-        if (decoded != null && decoded.isNotEmpty()) {
-            potentials.clear()
-            potentials += decoded
-        } else {
-            potentials.clear()
-            potentials += Potential(spawnData ?: SpawnData(null, null), 1)
-        }
-        if (nbt.containsKey("SpawnPotentials")) Unit
-        nextSpawnData = null
+        potentials.clear()
+        potentials += decoded?.takeIf { it.isNotEmpty() } ?: listOf(Potential(nextSpawnData ?: SpawnData(null, null), 1))
     }
 
-    private fun spawnData(data: JsonObject): SpawnData? {
+    private fun spawnData(data: JsonObject): SpawnData {
         val entity = data.map("entity") ?: return SpawnData(null, null)
-        val id = entity.stringOrNull("id")
-            ?: (entity["id"] as? String)
-            ?: return SpawnData(null, data)
-        if (runCatching { org.libreblock.data.registries.identified.ResourceLocation.of(id) }.isFailure) return SpawnData(null, data)
+        val id = entity.stringOrNull("id") ?: return SpawnData(null, data)
+        if (runCatching { ResourceLocation.of(id) }.isFailure) return SpawnData(null, data)
         return SpawnData(id, data)
     }
 
     /** Render-time next spawn data creation (block/entities, Mob spawner). */
     fun prepareRender() {
-        if (displayMob != null || nextSpawnData != null) {
-            buildDisplayMob()
-            return
+        if (built) return
+        built = true
+        val data = nextSpawnData ?: chooseSpawnData().also {
+            nextSpawnData = it
+            session.world.invalidate(position)
         }
-        val total = potentials.sumOf { it.weight }
-        val data = if (total > 0) {
-            var index = session.world.random.nextInt(total)
-            var chosen = potentials.last()
-            for (potential in potentials) {
-                if (index < potential.weight) {
-                    chosen = potential
-                    break
-                }
-                index -= potential.weight
-            }
-            chosen.data
-        } else {
-            SpawnData(null, null)
-        }
-        nextSpawnData = data
-        session.world.invalidate(position)
-        buildDisplayMob()
+        if (data.entityId != null) displayEntity = data.raw?.map("entity")?.let { SpawnerEntity.load(this, it) }
     }
 
-    private fun buildDisplayMob() {
-        if (displayMob != null) return
-        displayMob = nextSpawnData?.entityId
+    private fun chooseSpawnData(): SpawnData {
+        val total = potentials.sumOf { it.weight }
+        if (total <= 0) return SpawnData(null, null)
+        var index = session.world.random.nextInt(total)
+        for (potential in potentials) {
+            if (index < potential.weight) return potential.data
+            index -= potential.weight
+        }
+        return potentials.last().data
     }
 
     private fun playerInRange(): Boolean {
@@ -141,11 +122,7 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     override fun tick() {
-        if (!playerInRange()) {
-            previousSpin = spin
-            return
-        }
-        if (displayMob == null) {
+        if (displayEntity == null || !playerInRange()) {
             previousSpin = spin
             return
         }

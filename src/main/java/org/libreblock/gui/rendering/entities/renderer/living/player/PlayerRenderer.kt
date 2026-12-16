@@ -33,7 +33,6 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
-import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
@@ -62,8 +61,6 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.PLAYER, visibility = true)
-
-    val score = EntityScoreFeature(this).register()
 
     override val nameTagEars get() = (model?.mask ?: 0) and PlayerModelMeshBuilder.EARS_BIT != 0
 

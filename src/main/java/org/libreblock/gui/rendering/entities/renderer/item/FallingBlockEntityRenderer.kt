@@ -34,6 +34,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
  */
 class FallingBlockEntityRenderer(renderer: EntitiesRenderer, entity: FallingBlockEntity) : EntityRenderer<FallingBlockEntity>(renderer, entity) {
     val block = BlockFeature(this, null).register()
+    override val showsName get() = block.state != null
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)

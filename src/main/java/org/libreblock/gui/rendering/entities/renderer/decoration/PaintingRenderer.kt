@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.skeletal.SkeletalManager
  * Z −0.03125, the whole back sprite on the back at Z +0.03125 and the one-pixel edge strips of the outer cells, textured from the back sprite.
  */
 class PaintingRenderer(renderer: EntitiesRenderer, entity: Painting) : ModelEntityRenderer<Painting>(renderer, entity) {
+    override val showsName get() = entity.motif != null
     private var pose: ModelPose? = null
 
     override fun submit(base: MMat4f) {

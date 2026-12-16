@@ -23,6 +23,7 @@ class CollectItemAnimationEvent(
     val collectedEntity: Entity,
     val collector: Entity,
     val count: Int,
+    val source: Entity = collectedEntity,
 ) : PlaySessionEvent(session), CancelableEvent {
 
     constructor(session: PlaySession, packet: EntityCollectS2CP) : this(session, session.world.entities[packet.itemEntityId].unsafeCast<Entity>(), session.world.entities[packet.collectorEntityId].unsafeCast<Entity>(), packet.count)

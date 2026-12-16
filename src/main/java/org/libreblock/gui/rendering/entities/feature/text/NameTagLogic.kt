@@ -49,6 +49,12 @@ object NameTagLogic {
     /** Statement 5.3: floor(max((o + 0.75) × 0.5, 0.5) × 255). */
     fun textAlpha(opacity: Float) = floor(max((opacity + 0.75f) * 0.5f, 0.5f) * 255.0f).toInt()
 
+    /** Choose glyphs separately in submission order, including for an empty line with a backdrop. */
+    inline fun passes(discrete: Boolean, opacity: Float, draw: (opaque: Boolean, alpha: Int, background: Int) -> Unit) {
+        if (!discrete) draw(true, 255, 0)
+        draw(false, textAlpha(opacity), background(opacity))
+    }
+
     /** Statement 6: each light channel raised to at least 2. */
     fun solidLight(light: LightLevel) = LightLevel(max(light.block, MIN_SOLID_LIGHT), max(light.sky, MIN_SOLID_LIGHT))
 
@@ -65,7 +71,9 @@ object NameTagLogic {
     fun penY(ears: Boolean) = if (ears) EARS_PEN_Y else 0.0f
 
     /** Statement 4.1: the vertical distance from the render position to the text origin, a name above a score line one [step] higher. */
-    fun height(attachment: Float, step: Float) = step + attachment + LIFT
+    fun height(attachment: Float, step: Float) = height(attachment.toDouble(), step)
+
+    fun height(attachment: Double, step: Float) = step + (attachment + LIFT).toFloat()
 
     /**
      * Statement 4: [base] (the render position, or the spawner frame of statement 19.5), moved by ([x], [y], [z]) (render offset, step, attachment and lift),
@@ -74,8 +82,8 @@ object NameTagLogic {
     fun matrix(base: Mat4f, x: Float, y: Float, z: Float, yaw: Float, pitch: Float, penX: Float, penY: Float): MMat4f = MMat4f(base).apply {
         translateAssign(Vec3f(x, y, z))
         rotateYAssign((180.0f - yaw).rad)
-        rotateXAssign((180.0f - pitch).rad)
-        scaleAssign(Vec3f(SCALE))
+        rotateXAssign((-pitch).rad)
+        scaleAssign(Vec3f(SCALE, -SCALE, SCALE))
         translateAssign(Vec3f(penX, penY, 0.0f))
     }
 

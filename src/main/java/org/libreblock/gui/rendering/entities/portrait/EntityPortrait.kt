@@ -112,7 +112,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         val chat = entities.session.profiles.gui.chat
         val opacity = NameTagLogic.opacity(chat.backgroundForChatOnly, chat.textBackgroundOpacity)
         val render = renderer.renderOffset
-        val y = render.y + NameTagLogic.height(entity.dimensions.y, feature.offset)
+        val y = render.y + NameTagLogic.height(renderer.nameAttachment, feature.offset)
         val penY = NameTagLogic.penY(renderer.nameTagEars || entity.renderer?.nameTagEars == true)
         fun pass(alpha: Int, background: Int, kind: Text, target: MutableList<Quad>) {
             val collector = TextCollector(entities.context.textures.whiteTexture.texture)

@@ -31,9 +31,11 @@ class ChunkMeshes(
     val details: IntInlineSet,
 
     val meshes: ChunkMeshTypeMap,
-    val entities: Array<BlockEntityRenderer>?,
+    entities: Array<BlockEntityRenderer>?,
     private val references: BlockEntityReferences? = null,
 ) {
+    var entities = entities
+        private set
     var visibility = FaceVisibility.ALL
 
     /** Monotonic ns its compile was scheduled at (spec other/gaps-8 statement 34). */
@@ -48,6 +50,13 @@ class ChunkMeshes(
 
     init {
         entities?.forEach { references?.retain(it) }
+    }
+
+    /** Render thread: the column was forgotten, so its block entities leave this mesh before it is rebuilt. */
+    fun forgetEntities() {
+        val entities = entities ?: return
+        this.entities = null
+        entities.forEach { references?.release(it) }
     }
 
     fun load() {

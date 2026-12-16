@@ -36,6 +36,11 @@ class LoadedMeshes(
 
     operator fun get(position: SectionPosition) = lock.acquired { meshes[position.chunkPosition]?.get(position.y) }
 
+    fun forEach(column: ChunkPosition, action: (ChunkMeshes) -> Unit) {
+        val meshes = lock.acquired { meshes[column]?.values?.toList() } ?: return
+        meshes.forEach(action)
+    }
+
     operator fun plusAssign(mesh: ChunkMeshes) {
         val previous = lock.locked { meshes.getOrPut(mesh.position.chunkPosition) { Int2ObjectOpenHashMap() }.put(mesh.position.y, mesh) }
         mesh.fadeStart = previous?.fadeStart ?: System.currentTimeMillis()

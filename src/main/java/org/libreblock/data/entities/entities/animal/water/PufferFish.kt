@@ -29,15 +29,15 @@ class PufferFish(session: PlaySession, entityType: EntityType, data: EntityData,
     val puffState: Int
         get() = data.get(PUFF_STATE_DATA, 0)
 
-    override val dimensions: Vec2f
-        get() {
-            val factor = when (puffState) {
-                0 -> 0.5f
-                1 -> 0.7f
-                else -> 1.0f
-            }
-            return Vec2f(type.width, type.height) * factor * sizeScale
+    val sizeFactor: Float
+        get() = when (puffState) {
+            0 -> 0.5f
+            1 -> 0.7f
+            else -> 1.0f
         }
+
+    override val dimensions: Vec2f
+        get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
 
 
     init {

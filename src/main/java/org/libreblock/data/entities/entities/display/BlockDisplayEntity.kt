@@ -28,7 +28,11 @@ class BlockDisplayEntity(session: PlaySession, entityType: EntityType, data: Ent
 
     @get:SynchronizedEntityData
     val blockState: BlockState?
-        get() = session.registries.blockState.getOrNull(data.get(BLOCK_STATE, 0))
+        get() = when (val state = data.get<Any?>(BLOCK_STATE, null)) {
+            is BlockState -> state // the metadata decoder resolves the registry id
+            is Int -> session.registries.blockState.getOrNull(state)
+            else -> null
+        }
 
     companion object : EntityFactory<BlockDisplayEntity> {
         override val identifier = minecraft("block_display")

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.entities.entities.monster.raid.AbstractIllager
 import org.libreblock.data.entities.entities.monster.raid.Evoker
 import org.libreblock.data.entities.entities.monster.raid.Illusioner
@@ -219,7 +220,13 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
                     val oy = lerp(k, illusionCurr[i].y, illusionPrev[i].y) + cos(i + state.age * 0.75f) * 0.0125f
                     val oz = lerp(k, illusionCurr[i].z, illusionPrev[i].z) + cos(i + state.age * 0.7f) * 0.025f
                     copies[i] = Vec3f(ox, oy, oz)
-                    val copy = MMat4f(base).apply { translateAssign(copies[i]) }
+                    // Copy and tag share the entity frame, before the body's turn, scale and axis flips.
+                    val shift = matrix.unsafe * Vec4f(ox, oy, oz, 0.0f)
+                    val copy = MMat4f(base).apply {
+                        this[0, 3] += shift.x
+                        this[1, 3] += shift.y
+                        this[2, 3] += shift.z
+                    }
                     submit(model.name, model.mesh, pose, copy, translucent = false)
                 }
                 this.copies = copies

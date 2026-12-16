@@ -241,7 +241,8 @@ class EntityNameFeatureTest {
         name.isNameVisible(true)
         name.setTargeted(true)
         name.updateName()
-        name.assertEmpty()
+        // rendering/text 56-57 and entity-team-names 2: a missing type translation falls back to the key itself.
+        assertEquals(name.text?.message, "libreblock:key")
     }
 
     fun `boat with custom visible name`() {

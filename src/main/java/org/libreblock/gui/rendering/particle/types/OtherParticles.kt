@@ -243,7 +243,8 @@ class ElderGuardianParticle(session: PlaySession, x: Double, y: Double, z: Doubl
 }
 
 /** Item-pickup animation of rule 145. */
-class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Entity, random: Random = ParticleRandom()) :
+/** [item] is the flying copy; [source] is the original, which carries the fire flag and the labels. */
+class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Entity, random: Random = ParticleRandom(), source: Entity = item) :
     Particle(session, item.physics.position.x, item.physics.position.y, item.physics.position.z, null, random) {
     override val group get() = ParticleGroups.ITEM_PICKUP
     val startX = x; val startY = y; val startZ = z
@@ -252,14 +253,15 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
     var life = 0
 
     /** rendering/entity-flames 4.2: the fire flag, extracted once when the animation starts. */
-    val burning = EntityLight.flame(item)
+    val burning = EntityLight.flame(source)
 
     /** rendering/entity-light-shadows A13.1: the light extracted once, with partial tick 1, when the animation starts. */
-    val light = EntityLight.light(item, 1.0f, session.world::getLight)
+    val light = EntityLight.light(source, 1.0f, session.world::getLight)
 
-    /** other/gaps-14 Edge case 9: the name tag the item shows when the animation starts, with its discrete flag. */
-    val name = item.renderer?.name?.takeIf { it.isVisible() }?.text
-    val discrete = item.renderer?.name?.discrete ?: item.isSneaking
+    /** Both lines the original shows when the animation starts, with its discrete flag. */
+    val name = source.renderer?.name?.takeIf { it.isVisible() }?.text
+    val score = source.renderer?.score?.takeIf { it.isVisible() }?.text
+    val discrete = source.renderer?.name?.discrete ?: source.isSneaking
 
     init {
         updateTarget()

@@ -34,7 +34,7 @@ class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: Ent
 
     @get:SynchronizedEntityData
     var blockState: BlockState? by observed(null)
-        private set
+        internal set
 
     @get:SynchronizedEntityData
     val spawnPosition: BlockPosition

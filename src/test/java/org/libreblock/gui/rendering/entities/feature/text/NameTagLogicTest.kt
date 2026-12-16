@@ -17,10 +17,10 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.block.SpawnerEntity
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
-import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import kotlin.math.sqrt
 import kotlin.test.Test
@@ -167,7 +167,7 @@ class NameTagLogicTest {
 
     @Test
     fun `spawn data without Pos gates from the world origin`() {
-        val gate = SpawnerDisplayRenderer.gatePosition(mutableMapOf("id" to "minecraft:zombie", "CustomNameVisible" to 1.toByte()))
+        val gate = SpawnerEntity.position(mutableMapOf("id" to "minecraft:zombie", "CustomNameVisible" to 1.toByte()))
         assertEquals(Vec3d.EMPTY, gate)
         val distance2 = Vec3dUtil.distance2(gate, Vec3d(0.0, 63.0, 0.0))
         assertEquals(3969.0, distance2)
@@ -178,15 +178,15 @@ class NameTagLogicTest {
 
     @Test
     fun `spawn data Pos is the gate position`() {
-        val gate = SpawnerDisplayRenderer.gatePosition(mutableMapOf("Pos" to listOf(5.0, 64.0, 5.0)))
+        val gate = SpawnerEntity.position(mutableMapOf("Pos" to listOf(5.0, 64.0, 5.0)))
         assertEquals(Vec3d(5.0, 64.0, 5.0), gate)
         assertTrue(NameTagLogic.within(Vec3dUtil.distance2(gate, Vec3d(15.0, 64.0, 5.0)), 64.0))
     }
 
     @Test
     fun `spawn data Pos is clamped`() {
-        assertEquals(Vec3d(30000512.0, 20000000.0, 0.0), SpawnerDisplayRenderer.gatePosition(mutableMapOf("Pos" to listOf(40000000.0, 30000000.0, 0.0))))
-        assertEquals(Vec3d(-30000512.0, -20000000.0, -30000512.0), SpawnerDisplayRenderer.gatePosition(mutableMapOf("Pos" to listOf(-40000000.0, -30000000.0, -40000000.0))))
+        assertEquals(Vec3d(30000512.0, 20000000.0, 0.0), SpawnerEntity.position(mutableMapOf("Pos" to listOf(40000000.0, 30000000.0, 0.0))))
+        assertEquals(Vec3d(-30000512.0, -20000000.0, -30000512.0), SpawnerEntity.position(mutableMapOf("Pos" to listOf(-40000000.0, -30000000.0, -40000000.0))))
     }
 
     @Test

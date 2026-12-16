@@ -87,6 +87,7 @@ class PoseCache {
 
 /** Behaviors 59 to 61, 130 and 131: cow, mooshroom and pig with the standard quadruped animation. */
 class FarmAnimalRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E, private val skin: (E) -> AgedSkin?) : QuadrupedRenderer<E>(renderer, entity) {
+    override val showsName get() = skin(entity) != null
     private val poses = PoseCache()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
@@ -209,6 +210,7 @@ object SheepWool {
 
 /** Behaviors 63 and 133: the chicken. */
 class ChickenRenderer(renderer: EntitiesRenderer, entity: Chicken) : QuadrupedRenderer<Chicken>(renderer, entity) {
+    override val showsName get() = FarmSkins.chicken(entity) != null
     private val poses = PoseCache()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {

@@ -29,7 +29,7 @@ class Salmon(session: PlaySession, entityType: EntityType, data: EntityData, pos
     val size: Int
         get() = data.get(SIZE_DATA, 1).coerceIn(0, 2)
 
-    private val sizeFactor: Float
+    val sizeFactor: Float
         get() = when (size) {
             0 -> 0.5f
             2 -> 1.5f

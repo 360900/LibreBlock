@@ -19,7 +19,11 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.monster.Vex
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -49,6 +53,31 @@ abstract class TamableAnimal(session: PlaySession, entityType: EntityType, data:
     @get:SynchronizedEntityData
     val owner: UUID?
         get() = data.get(OWNER_DATA, null)
+
+    override val team: Team?
+        get() {
+            super.team?.let { return it }
+            if (!isTamed) return null
+            var next = owner ?: return null
+            // Without a cycle, every step resolves a different loaded entity.
+            repeat(session.world.entities.size) {
+                val living = session.world.entities[next] as? LivingEntity ?: return null
+                if (living.removed) return null
+                next = when (living) {
+                    is TamableAnimal -> living.owner
+                    is AbstractHorse -> living.owner
+                    is Vex -> null
+                    is PlayerEntity -> return session.scoreboard.getTeam(living.additional.name)
+                    else -> return living.team
+                } ?: return null
+            }
+            return null
+        }
+
+    fun loadOwner(uuid: UUID?) {
+        data[OWNER_DATA] = uuid
+        data[FLAGS_DATA] = if (uuid != null) 0x04 else 0
+    }
 
     companion object {
         private val FLAGS_DATA = EntityDataField("TAMABLE_ENTITY_FLAGS")

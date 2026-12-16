@@ -21,6 +21,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 object DefaultParticleBehavior {
 
     fun register(session: PlaySession, renderer: ParticleRenderer) {
-        renderer.context.events.listen<CollectItemAnimationEvent> { renderer.add(ItemPickupParticle(session, it.collectedEntity, it.collector)) }
+        renderer.context.events.listen<CollectItemAnimationEvent> { renderer.add(ItemPickupParticle(session, it.collectedEntity, it.collector, source = it.source)) }
     }
 }

@@ -39,8 +39,10 @@ class PolarBear(session: PlaySession, entityType: EntityType, data: EntityData, 
     var warningSoundTicks = 0
     private var sizeAmount = 0
 
+    val heightFactor get() = 1.0f + sizeAmount / 6.0f
+
     override val dimensions: Vec2f
-        get() = Vec2f(super.dimensions.x, super.dimensions.y * (1.0f + sizeAmount / 6.0f))
+        get() = Vec2f(super.dimensions.x, super.dimensions.y * heightFactor)
 
     override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (isBabyForSize) it.plus(y = it.y * (sizeAmount / 6.0f).toDouble()) else it }
 

@@ -41,7 +41,7 @@ class EntityCollectS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             val seed = session.world.random.nextLong()
             session.world.audio?.playLevel(if (orb) ORB_PICKUP else ITEM_PICKUP, entity.physics.position, SoundCategories.PLAYER, if (orb) 0.1f else 0.2f, pitch, seed = seed)
         }
-        if (collector != null) session.events.fire(CollectItemAnimationEvent(session, (entity as? ItemEntity)?.copy() ?: entity, collector, count))
+        if (collector != null) session.events.fire(CollectItemAnimationEvent(session, (entity as? ItemEntity)?.copy() ?: entity, collector, count, entity))
         when (entity) {
             is ItemEntity -> {
                 val stack = entity.stack

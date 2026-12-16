@@ -51,6 +51,7 @@ class MeshLoadingQueue(
             while (meshes.isNotEmpty()) {
                 val mesh = this.meshes.removeFirst()
                 this.positions -= mesh.position
+                if (renderer.world.chunks[mesh.position.chunkPosition] == null) mesh.forgetEntities() // its column unloaded while it compiled
 
                 mesh.load()
 

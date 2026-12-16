@@ -59,6 +59,8 @@ open class ItemFeature(
     /** When set, the light of the item instead of the entity light, such as a content light. */
     var light: LightLevel? = null
     private var identity: List<Any?>? = null
+    var hasLayers = false
+        private set
     var stack: ItemStack? = stack
         set(value) {
             if (field == value) return
@@ -85,10 +87,10 @@ open class ItemFeature(
         super.update(delta)
 
         updateDistance()
-        updateState()
+        val state = updateState()
         if (this.mesh == null) {
             val stack = this.stack ?: return unload()
-            createMesh(stack)
+            createMesh(stack, state)
         }
         updateMatrix()
     }
@@ -100,24 +102,24 @@ open class ItemFeature(
         this.inRange = inRange
     }
 
-    private fun resolve(stack: ItemStack?): ItemRenderState? {
-        val models = renderer.renderer.context.models.item.models
-        if (!models.loaded) return null
-        return models.resolve(stack, display?.let { DisplayContext.fromPosition(it) } ?: DisplayContext.NONE, owner(), renderer.entity.id ?: 0)
-    }
-
     protected open fun owner(): ItemOwnerView = EntityItemOwner(renderer.entity)
 
-    private fun updateState() {
-        val state = resolve(stack ?: return) ?: return
-        if (state.identity == identity) return
-        identity = state.identity
-        unload = true
+    /** The model-layer gate applies even outside the mesh cache's range. */
+    private fun updateState(): ItemRenderState? {
+        val models = renderer.renderer.context.models.item.models
+        val state = stack?.let { models.resolve(it, display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE, owner(), renderer.entity.id ?: 0) }
+        hasLayers = state != null && !state.empty
+        if (!models.loaded) return null // legacy model drawing
+        if (state != null && state.identity != identity) {
+            identity = state.identity
+            unload = true
+        }
+        return state
     }
 
-    private fun createMesh(stack: ItemStack) {
+    private fun createMesh(stack: ItemStack, resolved: ItemRenderState?) {
         if (!inRange) return
-        resolve(stack)?.let { return createMesh(stack, it) }
+        if (resolved != null) return createResolvedMesh(stack, resolved)
         val session = renderer.renderer.session
         val model = stack.item.getModel(session) ?: return
         val display = this.display?.let { model.getDisplay(it) }
@@ -140,7 +142,7 @@ open class ItemFeature(
         this.mesh = mesh.bake()
     }
 
-    private fun createMesh(stack: ItemStack, state: ItemRenderState) {
+    private fun createResolvedMesh(stack: ItemStack, state: ItemRenderState) {
         val context = renderer.renderer.context
         val mesh = BlockMeshBuilder(context)
         val bounds = state.bounds()

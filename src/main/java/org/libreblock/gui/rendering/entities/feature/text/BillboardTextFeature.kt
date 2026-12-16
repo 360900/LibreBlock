@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.entities.feature.text
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -38,7 +40,6 @@ import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import kotlin.time.Duration
 
 /**
  * An entity name tag or score line (other/gaps-14): the see-through look draws an opaque, lit [solid] pass with the solid entity features and a faded,
@@ -69,47 +70,63 @@ open class BillboardTextFeature(
     var capturedDiscrete: Boolean? = null
 
     /** Statements 2 and 3: the sneak key flag selects the depth-tested look. */
-    val discrete: Boolean get() = capturedDiscrete ?: renderer.entity.isSneaking
+    val discrete: Boolean get() = capturedDiscrete ?: when (val entity = renderer.entity) {
+        is LocalPlayerEntity -> entity.isSneaking
+        else -> entity.data.get(Entity.FLAGS_DATA, 0) and 0x02 != 0
+    }
 
     /** A line submitted right before this one, such as the score line before the name (statement 10). */
     var below: BillboardTextFeature? = null
 
-    val solid = Pass(true)
-    val faded = Pass(false)
+    /** Each copy submits and sorts its own passes, including independent obfuscated glyphs. */
+    private inner class Copy(index: Int) {
+        val solid = Pass(true, index)
+        val faded = Pass(false, index)
+        var origin2 = 0.0
+    }
+
+    private val copies = mutableListOf(Copy(0))
+    val solid get() = copies.first().solid
+    val faded get() = copies.first().faded
 
     /** The pose of each copy this frame, one per copy offset of the renderer (Edge case 7). */
     var matrices: Array<MMat4f> = emptyArray()
         private set
 
-    /** The squared camera distance to the text origin (statement 11). */
-    var origin2 = 0.0
-        private set
+    private inline fun forEachPass(action: (Pass) -> Unit) {
+        for (copy in copies) {
+            action(copy.solid)
+            action(copy.faded)
+        }
+    }
 
     override fun updateVisibility(level: EntityVisibilityLevels) {
-        val level = if (level >= EntityVisibilityLevels.VISIBLE && !isInRenderDistance()) EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE else level
         super.updateVisibility(level)
-        solid.updateVisibility(level)
-        faded.updateVisibility(level)
+        forEachPass { it.updateVisibility(level) }
     }
 
     protected open fun isInRenderDistance(): Boolean {
         return NameTagLogic.within(renderer.nameDistance2, RENDER_DISTANCE)
     }
 
-    override fun update(delta: Duration) {
-        val text = this.text?.takeIf { it.length > 0 } ?: return
+    private fun prepare(text: ChatComponent, attachment: Double, offsets: Array<Vec3f>) {
         val context = renderer.renderer.context
         if (obfuscated || pending || fonts != context.fontRevision) revision++
         fonts = context.fontRevision
         val chat = renderer.renderer.session.profiles.gui.chat
         val opacity = NameTagLogic.opacity(chat.backgroundForChatOnly, chat.textBackgroundOpacity)
-        faded.prepare(text, NameTagLogic.textAlpha(opacity), NameTagLogic.background(opacity))
-        if (!discrete) solid.prepare(text, 0xFF, 0)
+        for (i in offsets.indices) {
+            if (i == copies.size) copies += Copy(i)
+            val copy = copies[i]
+            NameTagLogic.passes(discrete, opacity) { opaque, alpha, background ->
+                (if (opaque) copy.solid else copy.faded).prepare(text, alpha, background)
+            }
+        }
         pending = TextLayout.pending(text, context.font)
-        updateMatrix()
+        updateMatrix(attachment, offsets)
     }
 
-    private fun updateMatrix() {
+    private fun updateMatrix(attachment: Double, offsets: Array<Vec3f>) {
         val context = renderer.renderer.context
         val offset = context.camera.offset.offset
         val position = renderer.positionOverride ?: renderer.entity.renderInfo.position
@@ -119,21 +136,30 @@ open class BillboardTextFeature(
         }.unsafe
         val rotation = context.camera.view.view.rotation
         val render = renderer.renderOffset
-        val y = render.y + NameTagLogic.height(renderer.entity.dimensions.y, this.offset)
+        val y = render.y + NameTagLogic.height(attachment, this.offset)
         val penX = NameTagLogic.penX(width)
         val penY = NameTagLogic.penY(renderer.nameTagEars)
-        val copies = renderer.copyOffsets
-        matrices = Array(copies.size) { NameTagLogic.matrix(base, render.x + copies[it].x, y + copies[it].y, render.z + copies[it].z, rotation.yaw, rotation.pitch, penX, penY) }
         val eye = context.camera.view.view.eyePosition
-        val first = copies.firstOrNull() ?: Vec3f.EMPTY
-        origin2 = NameTagLogic.origin2(base, render.x + first.x, y + first.y, render.z + first.z, Vec3f((eye.x - offset.x).toFloat(), (eye.y - offset.y).toFloat(), (eye.z - offset.z).toFloat()))
+        val camera = Vec3f((eye.x - offset.x).toFloat(), (eye.y - offset.y).toFloat(), (eye.z - offset.z).toFloat())
+        matrices = Array(offsets.size) { i ->
+            val copy = offsets[i]
+            copies[i].origin2 = NameTagLogic.origin2(base, render.x + copy.x, y + copy.y, render.z + copy.z, camera)
+            NameTagLogic.matrix(base, render.x + copy.x, y + copy.y, render.z + copy.z, rotation.yaw, rotation.pitch, penX, penY)
+        }
     }
 
     /** Statement 10: pass 1 before pass 2. */
     fun submit(drawer: EntityDrawer) {
-        if (text.let { it == null || it.length == 0 } || matrices.isEmpty()) return
-        if (!discrete) drawer += solid
-        drawer += faded
+        val text = text
+        if (text == null) {
+            matrices = emptyArray()
+            return
+        }
+        prepare(text, renderer.nameAttachment, renderer.copyOffsets)
+        for (i in matrices.indices) {
+            if (!discrete) drawer += copies[i].solid
+            drawer += copies[i].faded
+        }
     }
 
     override fun collect(drawer: EntityDrawer) {
@@ -141,26 +167,18 @@ open class BillboardTextFeature(
         submit(drawer)
     }
 
-    override fun enqueueUnload() {
-        solid.enqueueUnload()
-        faded.enqueueUnload()
-    }
+    override fun enqueueUnload() = forEachPass { it.enqueueUnload() }
 
     @Deprecated("What, why and how?")
-    override fun invalidate() {
-        solid.invalidate()
-        faded.invalidate()
-    }
+    override fun invalidate() = forEachPass { it.invalidate() }
 
-    override fun unload() {
-        solid.unload()
-        faded.unload()
-    }
+    override fun unload() = forEachPass { it.unload() }
 
     /** One pass of the text: [opaque] is pass 1 of the see-through look (statement 6), otherwise pass 2 (statement 7) or the discrete pass (statement 8). */
-    inner class Pass(val opaque: Boolean) : MeshedFeature<Mesh>(renderer) {
+    inner class Pass(val opaque: Boolean, private val index: Int) : MeshedFeature<Mesh>(renderer) {
         private var built = -1
         private var key = 0L
+        private var empty = false
 
         private val seeThrough get() = !opaque && !discrete
 
@@ -173,21 +191,26 @@ open class BillboardTextFeature(
         override val sort get() = if (seeThrough) EntityLayer.SeeThrough.KEY else PRIORITY
 
         /** Statements 11 and 12: the see-through pass is sorted by the origin distance, the depth-tested phases keep submission order. */
-        override val distance2 get() = if (seeThrough) origin2 else 0.0
+        override val distance2 get() = if (seeThrough) copies[index].origin2 else 0.0
 
         fun prepare(text: ChatComponent, alpha: Int, background: Int) {
             val key = (alpha.toLong() shl 32) or (background.toLong() and 0xFFFFFFFFL)
-            if (mesh != null && !unload && built == revision && key == this.key) return
+            if ((mesh != null || empty) && !unload && built == revision && key == this.key) return
             this.built = revision
             this.key = key
             mesh = build(text, alpha, background)
         }
 
-        private fun build(text: ChatComponent, alpha: Int, background: Int): Mesh {
+        private fun build(text: ChatComponent, alpha: Int, background: Int): Mesh? {
             val context = renderer.renderer.context
             val mesh = BillboardTextMeshBuilder(context, 1.0f)
             mesh.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(text) + 1)
             width = render(context.font, text, alpha, background, mesh)
+            empty = mesh.data.isEmpty
+            if (empty) {
+                mesh.drop()
+                return null
+            }
             return mesh.bake()
         }
 
@@ -209,10 +232,8 @@ open class BillboardTextFeature(
             shader.use()
             shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.renderer.context.light.map.buffer[light(opaque).index]
             shader.fogged = if (seeThrough) 0 else 1
-            for (matrix in matrices) {
-                shader.matrix = matrix.unsafe
-                super.draw(mesh)
-            }
+            shader.matrix = matrices[index].unsafe
+            super.draw(mesh)
         }
     }
 

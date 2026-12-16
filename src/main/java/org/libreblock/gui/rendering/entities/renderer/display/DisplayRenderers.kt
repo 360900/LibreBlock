@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
@@ -100,10 +101,13 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
 /** Behavior 88: the block model of the block display, with no overlay. */
 class BlockDisplayRenderer(renderer: EntitiesRenderer, entity: BlockDisplayEntity) : DisplayRenderer<BlockDisplayEntity>(renderer, entity) {
     val block = BlockFeature(this, null).register()
+    override val showsName get() = state != null && block.enabled
 
     override fun updateContent(state: DisplayState?) {
-        block.enabled = state != null
-        block.state = entity.blockState
+        val carried = entity.blockState
+        block.enabled = state != null && carried != null && (carried.block.model != null || carried.model != null ||
+            BlockStateForms.form(carried) != null || BlockStateForms.endCube(carried) != null)
+        block.state = carried
         block.transform = content
     }
 
@@ -115,6 +119,7 @@ class BlockDisplayRenderer(renderer: EntitiesRenderer, entity: BlockDisplayEntit
 /** Behavior 88: the item of the item display at its stored display context, turned 180 degrees around Y, with no overlay. */
 class ItemDisplayRenderer(renderer: EntitiesRenderer, entity: ItemDisplayEntity) : DisplayRenderer<ItemDisplayEntity>(renderer, entity) {
     val item = ItemFeature(this, null, null, many = false).register()
+    override val showsName get() = state != null && item.hasLayers
 
     override fun updateContent(state: DisplayState?) {
         item.enabled = state != null
@@ -131,13 +136,15 @@ class ItemDisplayRenderer(renderer: EntitiesRenderer, entity: ItemDisplayEntity)
 /** Behavior 89: the text display. */
 class TextDisplayRenderer(renderer: EntitiesRenderer, entity: TextDisplayEntity) : DisplayRenderer<TextDisplayEntity>(renderer, entity) {
     val text = TextDisplayFeature(this).register()
+    override val showsName get() = state != null && text.enabled
 
     override fun updateContent(state: DisplayState?) {
-        text.enabled = state != null
-        if (state == null) return
+        val message = entity.text
+        text.enabled = state != null && message != null
+        if (state == null || message == null) return
         val chat = renderer.session.profiles.gui.chat
         val flags = entity.flags
-        text.set(entity.text, entity.lineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
+        text.set(message, entity.lineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
         text.transform = MMat4f(content).apply { DisplayRenderLogic.textPose(this) }
     }
 

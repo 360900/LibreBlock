@@ -21,7 +21,9 @@ import de.bixilon.kutil.math.interpolation.DoubleInterpolation.interpolateLinear
 import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.CameraUtil
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.entities.feature.flame.FlameFeature
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature
 import org.libreblock.gui.rendering.entities.feature.text.name.EntityNameFeature
+import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -54,6 +57,7 @@ abstract class EntityRenderer<E : Entity>(
 
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()
+    val score = EntityScoreFeature(this).register()
     val flame = FlameFeature(this).register()
     val shadow = ShadowFeature(this).register()
 
@@ -80,6 +84,8 @@ abstract class EntityRenderer<E : Entity>(
 
     /** The squared camera distance of the name tag and score line gates: from a block entity's display to its own gate position (other/gaps-14 statement 19.2). */
     val nameDistance2: Double get() = display?.position?.let { Vec3dUtil.distance2(it, renderer.context.camera.view.view.eyePosition) } ?: distance2
+    val nameAttributes get() = if (entity is LivingEntity && entity !is EnderDragon) entity.attributes else null
+    val nameAttachment get() = EntityAttachments.nameTagHeight(entity)
 
     /** The renderer's render offset, added to the render position (rendering/entity-models, rendering/entity-flames 11). */
     open val renderOffset: Vec3f get() = Vec3f.EMPTY
@@ -130,6 +136,7 @@ abstract class EntityRenderer<E : Entity>(
     fun update(time: ValueTimeMark) {
         val delta = if (this.update == TimeUtil.NULL) Duration.ZERO else (time - update)
         update(time, delta)
+        if (portrait == null) name.extract()
         this.update = time
     }
 
@@ -141,9 +148,8 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun updateRenderInfo(time: ValueTimeMark) {
+        if (portrait == null) distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)
         entity.draw(time)
-        if (portrait != null) return
-        this.distance2 = Vec3dUtil.distance2(entity.renderInfo.eyePosition, renderer.session.camera.entity.renderInfo.eyePosition)
     }
 
     /** A2 to A8 at the entity's partial tick. */
@@ -162,9 +168,11 @@ abstract class EntityRenderer<E : Entity>(
         features.invalidate()
     }
 
-    /** An entity hidden from the camera still submits its flame (rendering/entity-flames 1.1). */
+    /** The flame and both label lines have their own visibility rules, independent of model invisibility. */
     open fun collect(drawer: EntityDrawer) {
-        if (!isHidden()) features.collect(drawer) else if (flame.isVisible()) flame.collect(drawer)
+        if (!isHidden()) return features.collect(drawer)
+        if (flame.isVisible()) flame.collect(drawer)
+        if (name.isVisible()) name.collect(drawer)
     }
 
     open fun isHidden() = !isVisibleTo(renderer.context.requireSession().camera.entity)

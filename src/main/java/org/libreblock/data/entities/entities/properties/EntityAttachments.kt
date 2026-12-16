@@ -15,12 +15,28 @@ package org.libreblock.data.entities.entities.properties
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Goat
+import org.libreblock.data.entities.entities.animal.PolarBear
+import org.libreblock.data.entities.entities.animal.Sniffer
+import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.water.PufferFish
+import org.libreblock.data.entities.entities.animal.water.Salmon
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
+import org.libreblock.data.entities.entities.display.DisplayEntity
+import org.libreblock.data.entities.entities.monster.Phantom
+import org.libreblock.data.entities.entities.monster.Shulker
+import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.monster.Warden
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.util.math.SineTable
 
-/** Passenger and vehicle attachment points (entity/interpolation-tracking 36, 37 and Data and identifiers). */
+/** Passenger, vehicle and name tag attachment points. */
 object EntityAttachments {
     private const val RADIANS = 0.017453292f
 
@@ -113,6 +129,51 @@ object EntityAttachments {
 
     /** Baby age scale of entity/interpolation-tracking 37d. */
     fun ageScale(type: EntityType) = AGE_SCALE[type.identifier] ?: 0.5f
+
+    /** Babies whose dimensions scale the type instead of having their own height. */
+    private val BABY_HEIGHT_SCALE = HashMap<ResourceLocation, Float>().apply {
+        put(0.6f, "armadillo", "fox")
+        put(0.65f, "dolphin")
+        put(0.7f, "horse", "skeleton_horse", "zombie_horse")
+        put(0.2375f, "happy_ghast")
+        put(0.3f, "turtle")
+    }
+
+    /** Scales the base point in double, not the rounded dimension. */
+    fun nameTagHeight(entity: Entity): Double {
+        val type = entity.type
+        if (entity is DisplayEntity) return type.height.toDouble()
+        if (entity !is LivingEntity) return entity.dimensions.y.toDouble()
+        val pose = entity.pose
+        if (pose == Poses.SLEEPING || entity is Avatar && pose == Poses.DYING) return 0.2f.toDouble()
+        if (entity is Warden && (pose == Poses.EMERGING || pose == Poses.DIGGING)) return 1.0
+        val height = type.height.toDouble()
+        val baby = entity.isBabyForSize
+        val base = when (entity) {
+            is Sniffer -> (if (entity.state == Sniffer.States.DIGGING) type.height - 0.4f else 2.05f).toDouble() * (if (baby) 0.5 else 1.0)
+            is ArmorStand -> if (entity.isMarker) return 0.0 else if (entity.isSmall) height * 0.5 else height
+            is Avatar -> when (pose) {
+                Poses.SNEAKING -> 1.5
+                Poses.ELYTRA_FLYING, Poses.SWIMMING, Poses.SPIN_ATTACK -> 0.6f.toDouble()
+                else -> 1.8f.toDouble()
+            }
+            is Slime -> height * entity.size.toFloat()
+            is Phantom -> height * (1.0f + 0.15f * entity.size)
+            is PufferFish -> height * entity.sizeFactor
+            is Salmon -> height * entity.sizeFactor
+            is Shulker -> height * entity.heightFactor
+            else -> {
+                val normal = if (!baby) height else BABY_HEIGHT_SCALE[type.identifier]?.let { height * it } ?: type.babySize?.height?.toDouble() ?: (height * 0.5)
+                when {
+                    entity is Camel && pose == Poses.SITTING -> (if (baby) 0.425f else 0.94500005f).toDouble()
+                    entity is Goat && pose == Poses.LONG_JUMPING -> normal * 0.7f
+                    entity is PolarBear -> normal * entity.heightFactor
+                    else -> normal
+                }
+            }
+        }
+        return base * entity.sizeScale
+    }
 
     private fun Vec3f.scale(first: Float, second: Float): Vec3d {
         val factor = first.toDouble() * second.toDouble()

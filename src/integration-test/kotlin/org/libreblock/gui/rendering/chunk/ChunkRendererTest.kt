@@ -29,6 +29,7 @@ import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.types.test.TestAccount
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -43,6 +44,7 @@ import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.data.world.chunk.update.chunk.ChunkUnloadUpdate
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
@@ -52,6 +54,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
@@ -84,6 +87,7 @@ import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.BitSet
@@ -659,5 +663,78 @@ class ChunkRendererTest {
             assertTrue(tracker.isDirty(position), "$position")
             assertFalse(tracker.isPlayerCaused(position), "$position")
         }
+    }
+
+    private fun ChunkRenderer.blockEntityLayer(): () -> Unit {
+        registerLayers()
+        return layers.elements.single { it.layer::class.simpleName == "BlockEntitiesLayer" }.renderer
+    }
+
+    private class CountingRenderer(override val entity: BlockEntity) : BlockEntityRenderer {
+        var draws = 0
+        override fun load() = Unit
+        override fun unload() = Unit
+        override fun drop() = Unit
+        override fun draw() { draws++ }
+    }
+
+    private fun ChunkRenderer.blockEntityMesh(position: BlockPosition): Pair<ChunkMeshes, CountingRenderer> {
+        world[position] = IT.REGISTRIES.block[minecraft("chest")]!!.states.default
+        val drawn = CountingRenderer(world.getBlockEntity(position)!!)
+        val section = world.chunks[position.chunkPosition]!![position.sectionHeight]!!
+        return ChunkMeshes(section, position.sectionPosition, InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), ChunkMeshTypeMap(), arrayOf(drawn)) to drawn
+    }
+
+    private fun ChunkRenderer.unloadColumn(position: ChunkPosition) {
+        val chunk = world.chunks[position]!!
+        world.chunks.unload(position)
+        context.events.fire(WorldUpdateEvent(session, ChunkUnloadUpdate(chunk)))
+        context.queue.work()
+    }
+
+    fun `block entities draw from the view eye until their column is forgotten`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        val draw = renderer.blockEntityLayer()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val (mesh, drawn) = renderer.blockEntityMesh(position)
+        renderer.loaded += mesh
+        mesh.fadeStart = 0L
+        renderer.meshes.add(mesh)
+
+        val view = renderer.context.camera.view.view as FirstPersonView
+        view.eyePosition = Vec3d(1.5, 66.5, 3.5)
+        draw()
+        assertEquals(drawn.draws, 0)
+        view.eyePosition = Vec3d(1.5, 65.5, 3.5)
+        draw()
+        assertEquals(drawn.draws, 1)
+
+        renderer.unloadColumn(position.chunkPosition)
+        draw()
+        assertEquals(drawn.draws, 1)
+        assertNull(mesh.entities)
+        assertSame(renderer.loaded[position.sectionPosition], mesh)
+    }
+
+    fun `a mesh queued when its column unloads is uploaded without its block entities`() {
+        val renderer = create()
+        ChunkRendererChangeListener.register(renderer)
+        val draw = renderer.blockEntityLayer()
+        renderer.load(0, 0)
+        val position = BlockPosition(1, 2, 3)
+        val (mesh, drawn) = renderer.blockEntityMesh(position)
+        renderer.loadingQueue += mesh
+
+        renderer.unloadColumn(position.chunkPosition)
+        renderer.loadingQueue.work()
+        mesh.fadeStart = 0L
+        renderer.meshes.add(mesh)
+        (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(1.5, 65.5, 3.5)
+        draw()
+
+        assertEquals(drawn.draws, 0)
+        assertNull(mesh.entities)
     }
 }

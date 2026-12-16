@@ -17,12 +17,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.block.SpawnerEntity
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
@@ -110,15 +110,14 @@ class EntityFlamesWorldTest {
     }
 
     fun `spawner display mob burns from its spawn data fire`() {
-        val burning = mapOf<String, Any>("entity" to mapOf("id" to "minecraft:zombie", "Fire" to 100.toShort()))
-        assertEquals(SpawnerDisplayRenderer.fire(burning), 100)
+        val burning = mapOf<String, Any>("id" to "minecraft:zombie", "Fire" to 100.toShort())
+        assertEquals(SpawnerEntity.fire(burning), 100)
         val zombie = createSession().spawn("zombie")
-        zombie.burningTime = SpawnerDisplayRenderer.fire(burning)!!
+        zombie.burningTime = SpawnerEntity.fire(burning)!!
         assertTrue(EntityLight.flame(zombie))
 
-        val visual = mapOf<String, Any>("entity" to mapOf("id" to "minecraft:zombie", "HasVisualFire" to 1.toByte()))
-        assertNull(SpawnerDisplayRenderer.fire(visual))
-        assertNull(SpawnerDisplayRenderer.fire(mapOf<String, Any>("entity" to mapOf("id" to "minecraft:zombie", "Fire" to (-1).toShort()))))
+        assertNull(SpawnerEntity.fire(mapOf<String, Any>("id" to "minecraft:zombie", "HasVisualFire" to 1.toByte())))
+        assertNull(SpawnerEntity.fire(mapOf<String, Any>("id" to "minecraft:zombie", "Fire" to (-1).toShort())))
         assertFalse(EntityLight.flame(createSession().spawn("zombie")))
     }
 

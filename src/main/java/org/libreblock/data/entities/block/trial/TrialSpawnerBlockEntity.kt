@@ -19,6 +19,7 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNeighbours
+import org.libreblock.data.entities.block.SpawnerEntity
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.list
 import org.libreblock.data.entities.block.BlockEntityNbt.long
@@ -61,6 +62,8 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
     var targetCooldownLength = 36000
     var requiredPlayerRange = 14
     var displayMob: String? = null
+        private set
+    var displayEntity: SpawnerEntity? = null
         private set
     var spin = 0.0
         private set
@@ -154,9 +157,11 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         return DecodedConfig(Config(potentials, data.stringOrNull("loot_table") ?: "minecraft:empty", cooldown, range), cooldown, range)
     }
 
+    val displaysMob get() = stateName == TrialSpawnerStates.WAITING_FOR_PLAYERS || stateName == TrialSpawnerStates.ACTIVE
+
     fun prepareRender() {
-        if (stateName != TrialSpawnerStates.WAITING_FOR_PLAYERS && stateName != TrialSpawnerStates.ACTIVE) return
-        if (displayMob == null && nextSpawnData == null) {
+        if (!displaysMob || displayMob != null) return
+        if (nextSpawnData == null) {
             val potentials = normalConfig.spawnPotentials
             val total = potentials.sumOf { it.weight }
             nextSpawnData = if (total > 0) {
@@ -176,7 +181,9 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
             BlockEntityNeighbours.changed(session.world, position)
             session.world.invalidate(position)
         }
-        if (displayMob == null) displayMob = nextSpawnData?.entityId
+        val data = nextSpawnData ?: return
+        displayMob = data.entityId ?: return
+        displayEntity = data.raw?.map("entity")?.let { SpawnerEntity.load(this, it) }
     }
 
     override fun tick() {

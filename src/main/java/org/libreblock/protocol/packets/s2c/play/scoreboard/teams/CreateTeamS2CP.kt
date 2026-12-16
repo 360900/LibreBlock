@@ -14,7 +14,6 @@
 package org.libreblock.protocol.packets.s2c.play.scoreboard.teams
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
-import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.protocol.protocol.buffers.play.readNameTagVisibility
 import org.libreblock.protocol.protocol.buffers.play.readTeamColor
@@ -45,7 +44,7 @@ class CreateTeamS2CP(
 
     override fun handle(session: PlaySession) {
         val scoreboard = session.scoreboard
-        val team = scoreboard.teams[name] ?: Team(name, members = synchronizedSetOf()).also { scoreboard.teams[name] = it }
+        val team = scoreboard.teams[name] ?: Team(name).also { scoreboard.teams[name] = it }
         team.update(displayName, prefix, suffix, color, friendlyFire, canSeeInvisibleTeam, nameTagVisibility, collisionRule)
         for (member in members) scoreboard.join(team, member)
 

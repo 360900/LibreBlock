@@ -62,7 +62,7 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
         flame.frozen = particle.burning
         lightOverride = particle.light
         shadow.enabled = false
-        name.capture(particle.name, particle.discrete)
+        name.capture(particle.name, particle.discrete, particle.score)
         hitbox.enabled = false
     }
 }

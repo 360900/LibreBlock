@@ -115,6 +115,7 @@ object NautilusAnimation {
  * A zombie nautilus takes its mesh (normal or warm) and texture from its synced variant and draws nothing while the variant is unknown.
  */
 class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity: E, private val skin: (E) -> AgedSkin?) : LivingModelRenderer<E>(renderer, entity) {
+    override val showsName get() = skin(entity) != null
     private val poses = IdentityHashMap<BlockEntityModel, ModelPose>()
 
     private fun pose(mesh: BlockEntityModel, state: LivingRenderState) = poses.getOrPut(mesh) { ModelPose(mesh) }.apply {

@@ -12,6 +12,7 @@
  */
 package org.libreblock.data.scoreboard.team
 
+import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import org.libreblock.data.scoreboard.NameTagVisibilities
 import org.libreblock.data.scoreboard.TeamCollisionRules
 import org.libreblock.data.text.ChatComponent
@@ -24,7 +25,7 @@ data class Team(
     var friendlyFire: Boolean = true,
     val visibility: TeamVisibility = TeamVisibility(),
     var collisions: TeamCollisionRules = TeamCollisionRules.ALWAYS,
-    val members: MutableSet<String> = mutableSetOf(),
+    val members: MutableSet<String> = synchronizedSetOf(),
 ) {
     override fun toString(): String {
         return name

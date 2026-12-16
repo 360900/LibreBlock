@@ -23,10 +23,6 @@ data class VillagerData(
     val level: Int,
 ) {
     companion object {
-        fun default(session: PlaySession): VillagerData? {
-            val professions = session.registries.villagerProfession
-            val profession = professions.getOrNull(professions.size.takeIf { it > 0 }?.let { kotlin.random.Random.nextInt(it) } ?: 0) ?: return null
-            return VillagerData(minecraft("plains"), profession, 1)
-        }
+        fun default(session: PlaySession) = session.registries.villagerProfession[minecraft("none")]?.let { VillagerData(minecraft("plains"), it, 1) }
     }
 }

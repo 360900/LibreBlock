@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import de.bixilon.kutil.latch.AbstractLatch
@@ -24,6 +25,7 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.entities.block.BlockEntityRenderGate
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.chunk.fade.ChunkFade
 import org.libreblock.gui.rendering.chunk.entities.GlobalBlockEntities
+import org.libreblock.gui.rendering.chunk.entities.renderer.spawner.SpawnerDisplayRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkCacheManager
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
@@ -47,6 +50,7 @@ import org.libreblock.gui.rendering.chunk.shader.TerrainUniforms
 import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.chunk.visible.VisibleMeshes
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings.debugFeedback
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
@@ -137,6 +141,7 @@ class ChunkRenderer(
         }
 
         ChunkRendererChangeListener.register(this)
+        context.renderer[EntitiesRenderer]?.let { it.lateSubmitters += this::submitSpawnerEntities }
 
         var paused = false
         context::state.observe(this) {
@@ -272,21 +277,35 @@ class ChunkRenderer(
     }
 
 
+    /** The block entity layer; spinning spawner entities go to the entity pass instead, see [submitSpawnerEntities]. */
     private fun drawBlockEntities() {
         context.transparency.fog(shader.native)
-        val session = context.requireSession()
-        val camera = session.camera.entity.renderInfo.position
-        val distance = session.world.view.viewDistance
-        meshes.apply {
-            lock.locked {
-                entities.forEach { renderer ->
-                    if (!org.libreblock.data.entities.block.BlockEntityRenderGate.passes(renderer.entity, camera, distance)) return@forEach
-                    if (getSectionVisibility(renderer.entity.position) < ChunkFade.ENTITY_VISIBILITY) return@forEach
-                    renderer.draw()
-                }
+        val camera = context.camera.view.view.eyePosition
+        val distance = world.view.viewDistance
+        drawVisible(camera, distance, false)
+        global.draw(camera, distance)
+    }
+
+    /** Submits the spinning entities of visible spawners after the world entities and before the entity pass sorts. */
+    private fun submitSpawnerEntities() = drawVisible(context.camera.view.view.eyePosition, world.view.viewDistance, true)
+
+    private fun drawVisible(camera: Vec3d, distance: Int, spawners: Boolean) {
+        val meshes = meshes
+        meshes.lock.locked {
+            for (renderer in meshes.entities) {
+                if ((renderer is SpawnerDisplayRenderer) != spawners) continue
+                if (!BlockEntityRenderGate.passes(renderer.entity, camera, distance)) continue
+                if (getSectionVisibility(renderer.entity.position) < ChunkFade.ENTITY_VISIBILITY) continue
+                renderer.draw()
             }
         }
-        global.draw(camera, distance)
+    }
+
+    /** Render thread: a forgotten column keeps its terrain meshes but stops drawing its block entities. */
+    fun forgetBlockEntities(column: ChunkPosition) {
+        loaded.forEach(column) { it.forgetEntities() }
+        val meshes = meshes
+        meshes.lock.locked { meshes.entities.removeIf { it.entity.position.chunkPosition == column } }
     }
 
     override fun unload() {

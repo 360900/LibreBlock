@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
+import java.util.concurrent.CopyOnWriteArrayList
 
 class EntitiesRenderer(
     val session: PlaySession,
@@ -45,6 +46,9 @@ class EntitiesRenderer(
     val trims = TrimTextures(context)
     val queue = Queue()
 
+
+    /** Run after the world entities are collected, before sorting. */
+    val lateSubmitters: MutableList<() -> Unit> = CopyOnWriteArrayList()
 
     private var invalid = false
 
@@ -96,6 +100,7 @@ class EntitiesRenderer(
 
     override fun postPrepareDraw() {
         context.profiler("queue") { queue.work() }
+        for (submit in lateSubmitters) submit()
         drawer.prepare()
     }
 

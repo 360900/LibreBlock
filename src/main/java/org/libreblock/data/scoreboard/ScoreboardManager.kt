@@ -25,6 +25,8 @@ class ScoreboardManager(private val session: PlaySession) {
 
     val positions: MutableMap<ScoreboardPositions, ScoreboardObjective> = synchronizedMapOf()
 
+    /** Joins come from team packets on the network thread and from spawner entities built on the render thread. */
+    private val membership = Any()
 
     /** A new play phase starts with an empty store (other/gaps-7 statement 1). */
     fun clear() {
@@ -34,7 +36,7 @@ class ScoreboardManager(private val session: PlaySession) {
     }
 
     /** [member] leaves its current team, if any, and joins [team] (other/gaps-7 statement 7.4). */
-    fun join(team: Team, member: String) {
+    fun join(team: Team, member: String): Unit = synchronized(membership) {
         getTeam(member)?.let { leave(it, member) }
         team.members += member
         session.tabList.name[member]?.team = team
@@ -42,7 +44,7 @@ class ScoreboardManager(private val session: PlaySession) {
     }
 
     /** False when [member] is not in [team]. */
-    fun leave(team: Team, member: String): Boolean {
+    fun leave(team: Team, member: String): Boolean = synchronized(membership) {
         if (!team.members.remove(member)) return false
         session.tabList.name[member]?.let { if (it.team === team) it.team = null }
         updateScoreTeams(team, setOf(member), true)

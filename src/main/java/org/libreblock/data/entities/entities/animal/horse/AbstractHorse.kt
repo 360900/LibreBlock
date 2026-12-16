@@ -108,9 +108,7 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
     val isMouthOpen: Boolean
         get() = getAbstractHorseFlag(0x40)
 
-    @get:SynchronizedEntityData
-    val owner: UUID?
-        get() = data.get(OWNER_DATA, null)
+    var owner: UUID? = null
 
     override val canJump: Boolean get() = isSaddled
 
@@ -180,6 +178,5 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
 
     companion object {
         val FLAGS_DATA = EntityDataField("ABSTRACT_HORSE_FLAGS")
-        private val OWNER_DATA = EntityDataField("ABSTRACT_HORSE_OWNER_UUID")
     }
 }

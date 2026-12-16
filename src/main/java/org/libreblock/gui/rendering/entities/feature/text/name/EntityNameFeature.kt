@@ -13,155 +13,158 @@
 
 package org.libreblock.gui.rendering.entities.feature.text.name
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
-import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
-import org.libreblock.data.entities.entities.monster.EvokerFangs
-import org.libreblock.data.entities.entities.player.Avatar
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.item.FallingBlockEntity
+import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.npc.villager.Villager
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.hover.EntityHoverEvent
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
+import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(renderer, null) {
-    private var delta = Duration.ZERO
     private var captured = false
 
-    init {
-        renderer.entity::customName.observe(this) { delta = Duration.ZERO }
-    }
-
-    /** other/gaps-14 Edge case 9: keeps [text] and the [discrete] flag captured when an item pickup animation starts. */
-    fun capture(text: ChatComponent?, discrete: Boolean) {
+    /** A pickup animation keeps both lines and the discrete flag it started with. */
+    fun capture(text: ChatComponent?, discrete: Boolean, secondary: ChatComponent? = null) {
         captured = true
         this.text = text
         capturedDiscrete = discrete
-    }
-
-    override fun update(delta: Duration) {
-        this.delta += delta
-        if (this.delta >= UPDATE_INTERVAL && !captured) {
-            updateName()
-            this.delta = Duration.ZERO
+        below?.let {
+            it.text = secondary
+            it.capturedDiscrete = discrete
         }
-        super.update(delta)
+        offset = if (secondary == null) DEFAULT_OFFSET else NameTagLogic.STEP
     }
 
-    /** A closed renderer gate or the hidden HUD (other/corrections-1 statement 5) hides the tag and has the name computed on the first frame it opens. */
-    override fun isVisible(): Boolean {
-        if (renderer.showsName && !renderer.renderer.hudHidden) return super.isVisible()
-        delta = UPDATE_INTERVAL
-        return false
+    /** Runs after the renderer's own update, which decides [EntityRenderer.showsName]. */
+    fun extract() {
+        if (captured) return
+        if (enabled && renderer.showsName) return updateName()
+        text = null
+        (below as? EntityScoreFeature)?.extract(false)
     }
+
+    override fun isVisible() = super.isVisible() && if (captured) !renderer.renderer.hudHidden else renderer.showsName
 
     private fun updateName() {
-        this.text = getEntityName()
+        val entity = renderer.entity
+        val name = getEntityName()
+        (below as? EntityScoreFeature)?.extract(name != null)
+        text = when {
+            name == null || !isInRenderDistance() -> null
+            entity is PlayerEntity || entity is ItemFrame -> name
+            else -> entity.decorate(name)
+        }
     }
 
-    private fun Entity.getName(invisible: Boolean): ChatComponent? {
-        if (invisible) return null
-        if (this.isNameVisible || isTargeted()) return name
-        return null
+    private fun Entity.decorate(name: ChatComponent): ChatComponent {
+        val formatting = team?.formatting
+        val decorated = formatting?.decorate(name) ?: name
+        val uuid = uuid ?: return decorated
+        val root = TextComponent(color = formatting?.color?.rgba(), hoverEvent = EntityHoverEvent(uuid, type.identifier, name), insertion = uuid.toString())
+        return BaseComponent(root, decorated)
     }
 
-    private fun LivingEntity.isNameHidden(invisible: Boolean): Boolean {
-        if (this.primaryPassenger != null || invisible) return true
-        val renderer = this@EntityNameFeature.renderer.renderer
-        val profile = renderer.profile.features.name
-        return this === renderer.session.camera.entity && (!renderer.context.camera.view.view.renderSelf || !profile.local)
-    }
-
-    private fun LivingEntity.getName(invisible: Boolean): ChatComponent? {
-        if (isNameHidden(invisible) || !this.isNameVisible) return null
-        return this.name
-    }
-
-    /** Mobs and avatars: the living rule, then show name or a targeted custom name (entity/client-entities 54). */
-    private fun LivingEntity.getMobName(invisible: Boolean): ChatComponent? {
-        if (isNameHidden(invisible)) return null
-        if (this.isNameVisible) return this.name ?: session.language.translate(type.translationKey)
-        return customName?.takeIf { isTargeted() }
-    }
-
-    private fun ArmorStand.getName(): ChatComponent? {
-        if (!isNameVisible) return null
-
-        return customName
-    }
-
-    /** other/gaps-13 4.6: the custom name visible flag alone shows the display name; the invisible flag is ignored. */
-    private fun EvokerFangs.getName(): ChatComponent? {
-        if (!isNameVisible && (customName == null || !isTargeted())) return null
-        return displayName
+    private fun Entity.selectedName(): ChatComponent? {
+        if (this is PlayerEntity) return additional.tabDisplayName
+        customName?.let { return it }
+        val language = session.language
+        when (this) {
+            is Villager -> {
+                val job = villagerData?.profession?.identifier ?: minecraft("none")
+                return language.forceTranslate(minecraft("entity.${job.namespace}.villager.${job.path}"))
+            }
+            is FallingBlockEntity -> {
+                val block = blockState?.block ?: return null
+                return language.forceTranslate(minecraft("entity.minecraft.falling_block_type"), data = arrayOf(language.forceTranslate(block.translationKey)))
+            }
+            is ItemEntity -> return ItemTooltipGenerator.baseName(stack ?: return null, ItemTooltipGenerator.TooltipContext(language, session.registries)) ?: ChatComponent.EMPTY
+        }
+        type.translationKey?.let { return language.forceTranslate(it) }
+        val id = type.identifier
+        return language.forceTranslate(minecraft("entity.${id.namespace}.${id.path.replace('/', '.')}"))
     }
 
     private fun ItemFrame.getName(): ChatComponent? {
-        if (!isTargeted()) return null
-        val item = this.item ?: return null
-
-        return item.display.displayName
+        if (this@EntityNameFeature.renderer.renderer.hudHidden || !isTargeted()) return null
+        return ItemTooltipGenerator.customName(item ?: return null, ItemTooltipGenerator.TooltipContext(session.language, session.registries))
     }
 
+    /** The admission both lines share; each then applies its own distance limit. */
     private fun getEntityName(): ChatComponent? {
-        val profile = renderer.renderer.profile.features.name
-        if (!profile.enabled) return null
-
+        val view = renderer.renderer
+        val camera: Entity? = view.session.camera.entity
+        if (camera == null || !view.profile.features.name.enabled) return null
         val entity = renderer.entity
-
-        if (!isInRenderDistance() || !NameTagLogic.discreteGate(entity is LivingEntity, entity is ArmorStand, discrete, renderer.nameDistance2)) return null
-
-        val invisible = isInvisible()
-
-        return when (renderer.entity) {
-            is ItemFrame -> renderer.entity.getName()
-            is ArmorStand -> renderer.entity.getName()
-            is EvokerFangs -> renderer.entity.getName()
-            is Mob, is Avatar -> renderer.entity.unsafeCast<LivingEntity>().getMobName(invisible)
-            is LivingEntity -> renderer.entity.getName(invisible)
-            else -> renderer.entity.getName(invisible)
+        if (entity is ItemFrame) return entity.getName()
+        if (entity is ArmorStand) return if (!view.hudHidden && entity.isNameVisible) entity.selectedName() else null
+        if (!entity.isNameVisible && (entity.customName == null || !isTargeted())) return null
+        if (entity is LivingEntity) {
+            if (!livingAdmitted(entity, camera, view)) return null
+        } else if (view.hudHidden) {
+            return null
         }
+        return entity.selectedName()
     }
 
-    /** Hidden by invisibility or, for a living entity on a team other than the local player, by its team's name tag visibility (rendering/entity-models 6). */
-    private fun isInvisible(): Boolean {
-        val player = renderer.renderer.session.player
-        val entity = renderer.entity
-        val visible = entity.isVisibleTo(player)
-        if (entity !is LivingEntity || entity === player) return !visible
-        val team = entity.team ?: return !visible
+    private fun livingAdmitted(entity: LivingEntity, camera: Entity, view: EntitiesRenderer): Boolean {
+        val player = view.session.player
         val local = player.team
-        return !EntityRenderLogic.teamNameTag(team.visibility.name, visible, local != null, local?.name == team.name, team.visibility.invisibleTeam)
+        val team = entity.team
+        val dragon = entity is EnderDragon
+        return EntityRenderLogic.showLivingNameTag(
+            true,
+            view.hudHidden,
+            isCamera(entity, camera, view),
+            entity.isVisibleTo(player),
+            entity.attachment.passengers.isNotEmpty(),
+            if (dragon) false else discrete,
+            renderer.nameDistance2,
+            entity === player,
+            if (dragon) null else team?.visibility?.name,
+            local != null,
+            local != null && local.name == team?.name,
+            team?.visibility?.invisibleTeam == true,
+        )
+    }
+
+    /** The local player shows its own label only in a view that draws it and with the local profile option. */
+    private fun isCamera(entity: Entity, camera: Entity, view: EntitiesRenderer): Boolean {
+        if (entity !== camera) return false
+        if (entity !== view.session.player) return true
+        return !view.context.camera.view.view.renderSelf || !view.profile.features.name.local
     }
 
     /** rendering/entity-models 7: below the name tag distance attribute of a living entity, 64 blocks for any other. */
     override fun isInRenderDistance(): Boolean {
-        val distance = renderer.entity.nullCast<LivingEntity>()?.attributes?.get(MinecraftAttributes.NAME_TAG_DISTANCE) ?: DISTANCE
+        val distance = renderer.nameAttributes?.get(MinecraftAttributes.NAME_TAG_DISTANCE) ?: DISTANCE
         return NameTagLogic.within(renderer.nameDistance2, distance)
     }
 
     private fun isTargeted(): Boolean {
-        val camera = renderer.renderer.session.camera
-        val target = camera.target.target
-        if (target !is EntityTarget || target.entity !== renderer.entity) return false
-
-        val distance = camera.entity.nullCast<LocalPlayerEntity>()?.reachDistance ?: 3.0
-        if (target.distance > distance) return false
-        return true
+        if (renderer.display != null) return false
+        val session = renderer.renderer.session
+        val target = session.camera.target.target
+        return target is EntityTarget && target.entity === renderer.entity && target.distance < session.player.attributes[MinecraftAttributes.ENTITY_INTERACTION_RANGE]
     }
 
     companion object {
         const val DISTANCE = 64.0
-        val UPDATE_INTERVAL = 200.milliseconds
     }
 }
