@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElementDrawer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptionsElement
@@ -66,6 +67,7 @@ class HUDManager(
 
     private var values: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
+    private var overlay: Collection<HUDElement> = emptyList()
 
     fun register(hudBuilder: HUDBuilder<*>) {
         val hudElement = hudBuilder.build(guiRenderer)
@@ -130,7 +132,11 @@ class HUDManager(
         val order = DEFAULT_ELEMENTS.map { it.identifier }
         val screen = guiRenderer.gui.elementOrder.isNotEmpty()
         val sorted = hudElements.entries.filter { it.key != ToastsElement.identifier }.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
-        this.values = sorted.filter { enabled || it.key in UNHIDDEN || (screen && it.key in HIDDEN_WITH_SCREEN) }.map { it.value }
+        val shown = sorted.filter { enabled || it.key in UNHIDDEN || (screen && it.key in HIDDEN_WITH_SCREEN) }
+        val behindScreen = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is DebugOptionsScreen
+        val (hud, overlay) = shown.partition { inHudBlock(it.key, behindScreen) }
+        this.values = hud.map { it.value }
+        this.overlay = overlay.map { it.value }
         hudElements.lock.release()
         tickElements(sorted.map { it.value })
         prepareElements(values)
@@ -140,9 +146,10 @@ class HUDManager(
         drawElements(values)
     }
 
-    /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden (ui/hud statement 2, ui/gaps C2). */
+    /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden; the debug overlay follows the toasts. */
     fun drawToastsAsync() {
-        toasts = listOfNotNull(hudElements[ToastsElement.identifier])
+        toasts = listOfNotNull(hudElements[ToastsElement.identifier]) + overlay
+        overlay = emptyList()
         prepareElements(toasts)
     }
 
@@ -167,6 +174,10 @@ class HUDManager(
     companion object {
         private val UNHIDDEN = setOf(SleepOverlayElement.identifier, SavingIndicatorElement.identifier)
         private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
+        private val DEBUG_OVERLAY = setOf(DebugHUDElement.identifier, DebugChartsElement.identifier)
+
+        /** The debug overlay follows the toasts, unless the Debug Options screen draws it behind its blur. */
+        fun inHudBlock(key: ResourceLocation, debugOptions: Boolean) = debugOptions || key !in DEBUG_OVERLAY
         val ATLASES = listOf(
             minecraft("hud/hud"),
             minecraft("hud/bossbar"),

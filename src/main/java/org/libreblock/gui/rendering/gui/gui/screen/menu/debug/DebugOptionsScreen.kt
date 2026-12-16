@@ -59,7 +59,7 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
             ButtonElement(guiRenderer, "Profile: Performance") { debug.load("performance"); rebuild() },
         )
         val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
-        val maxScale = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt()).scale.coerceAtLeast(1)
+        val maxScale = HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt(), forcedUnicode = guiRenderer.environment.profiles.gui.forceUnicodeFont).scale.coerceAtLeast(1)
         scaleSlider = SliderElement(guiRenderer, "Debug GUI Scale", -1.0f, maxScale.toFloat(), hud.debugScale.toFloat()) { value ->
             hud.debugScale = value.roundToInt()
             updateScaleLabel()

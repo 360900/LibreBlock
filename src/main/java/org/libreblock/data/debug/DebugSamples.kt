@@ -46,6 +46,11 @@ class DebugSamples {
         receivedAverage = 0.25f * receivedPackets.getAndSet(0) + 0.75f * receivedAverage
     }
 
+    /** Sends a ping timestamp and records the round trip of its echo, both in monotonic milliseconds. */
+    fun pong(payload: Long, now: Long = millis()) {
+        ping += now - payload
+    }
+
     fun disconnect() {
         ticks.clear()
         ping.clear()
@@ -107,5 +112,7 @@ class DebugSamples {
         const val SIZE = 240
         const val TICK_TIME = 0
         const val TICK_TIME_LENGTH = 4
+
+        fun millis() = System.nanoTime() / 1_000_000L
     }
 }

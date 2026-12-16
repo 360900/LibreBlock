@@ -16,7 +16,10 @@ package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.gui.hud.HUDManager
+import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.DebugSide
 import java.io.File
@@ -27,6 +30,36 @@ import kotlin.test.assertTrue
 
 /** Behavior and test vectors of spec ui/debug-overlay. */
 class DebugOverlayTest {
+
+    @Test
+    fun `overlay draws after the toasts unless the debug options screen is open`() {
+        assertFalse(HUDManager.inHudBlock(DebugHUDElement.identifier, debugOptions = false))
+        assertFalse(HUDManager.inHudBlock(DebugChartsElement.identifier, debugOptions = false))
+        assertTrue(HUDManager.inHudBlock(DebugHUDElement.identifier, debugOptions = true))
+        assertTrue(HUDManager.inHudBlock(ChatElement.identifier, debugOptions = false))
+    }
+
+    @Test
+    fun `day count, post effects and filtering`() {
+        assertEquals(3, DebugFormat.day(72000L + 23999L))
+        assertEquals(-1, DebugFormat.day(-24000L))
+        assertNull(DebugFormat.postEffects(emptyList()))
+        assertEquals("minecraft:creeper, minecraft:invert", DebugFormat.postEffects(listOf(minecraft("creeper"), minecraft("invert"))))
+        assertEquals("None", DebugFormat.filtering(TextureFiltering.NONE, 2))
+        assertEquals("RGSS", DebugFormat.filtering(TextureFiltering.RGSS, 2))
+        assertEquals("Anisotropic 4x", DebugFormat.filtering(TextureFiltering.ANISOTROPIC, 2))
+    }
+
+    @Test
+    fun `chunk render stats show culling off only without smart culling`() {
+        for (smart in listOf(true, false)) {
+            val builder = DebugGroupBuilder()
+            DebugHUDElement.chunkRenderStats(builder, 12, 40, smart, 8, 3)
+            val facts = builder[DebugGroups.CHUNK_RENDERING].facts.map { it.name to it.value.message }
+            val culling = if (smart) emptyList() else listOf("Culling" to "off")
+            assertEquals(listOf("Chunk Sections" to "12 / 40") + culling + listOf("View Distance" to "8", "Queued" to "3"), facts)
+        }
+    }
 
     @Test
     fun `51 entries, 14 allowed under reduced debug info`() {

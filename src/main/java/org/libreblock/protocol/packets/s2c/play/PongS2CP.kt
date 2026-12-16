@@ -24,7 +24,7 @@ class PongS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val payload = buffer.readLong()
 
     override fun handle(session: PlaySession) {
-        session.debugSamples.ping += System.currentTimeMillis() - payload
+        session.debugSamples.pong(payload)
     }
 
     override fun log(reducedLog: Boolean) {

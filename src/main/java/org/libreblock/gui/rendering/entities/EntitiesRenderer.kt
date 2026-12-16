@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class EntitiesRenderer(
     val session: PlaySession,
@@ -51,6 +52,10 @@ class EntitiesRenderer(
     val lateSubmitters: MutableList<() -> Unit> = CopyOnWriteArrayList()
 
     private var invalid = false
+
+    /** Entities drawn this frame. */
+    var rendered = 0
+        private set
 
     /** The time of this frame's entity update; code models, which play no skeletal animations, take it instead of reading the clock per draw */
     var time = now()
@@ -73,6 +78,7 @@ class EntitiesRenderer(
         this.time = time
         this.visibility.update()
         drawer.clear()
+        val rendered = AtomicInteger()
 
         renderers.iterate {
             try {
@@ -87,6 +93,7 @@ class EntitiesRenderer(
 
                 it.update(time)
                 it.enqueueUnload()
+                rendered.incrementAndGet()
 
                 it.collect(drawer)
             } catch (error: Throwable) {
@@ -95,6 +102,7 @@ class EntitiesRenderer(
             }
         }
         this.invalid = false
+        this.rendered = rendered.get()
         pickups.collect(time, drawer)
     }
 

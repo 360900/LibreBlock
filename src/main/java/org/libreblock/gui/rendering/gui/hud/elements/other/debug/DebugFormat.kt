@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
+import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -104,9 +105,20 @@ object DebugFormat {
     /** Arrow tip wing length of Behavior 8. */
     fun arrowTip(length: Float) = (length * 0.1f).coerceIn(0.1f, 1.0f)
 
+    /** Elapsed periods of the overworld day timeline. */
+    fun day(clock: Long) = (clock / 24000L).toInt()
+
+    fun postEffects(ids: List<Any>) = ids.takeIf { it.isNotEmpty() }?.joinToString(", ")
+
     fun mood(moodiness: Float) = format("%.2f%%", moodiness * 100.0f)
 
     fun filtering(mode: String, maxAnisotropy: Int = 1) = if (maxAnisotropy > 1) "$mode ${maxAnisotropy}x" else mode
+
+    fun filtering(mode: TextureFiltering, anisotropy: Int) = when (mode) {
+        TextureFiltering.NONE -> filtering("None")
+        TextureFiltering.RGSS -> filtering("RGSS")
+        TextureFiltering.ANISOTROPIC -> filtering("Anisotropic", 1 shl anisotropy)
+    }
 
     /** Truncates [text] at [limit] Unicode code points, appending `...` when exceeded (Behavior 4.32). */
     fun truncateCodePoints(text: String, limit: Int = 100): String {

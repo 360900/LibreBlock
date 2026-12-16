@@ -19,6 +19,13 @@ import kotlin.test.assertEquals
 class DebugSamplesTest {
 
     @Test
+    fun `ping records the monotonic round trip of the echoed timestamp`() {
+        val samples = DebugSamples()
+        samples.pong(1000L, now = 1250L)
+        assertEquals(listOf(250L), samples.ping.toList())
+    }
+
+    @Test
     fun `frame window reports median and worst, then starts over`() {
         val samples = DebugSamples()
         var now = 1_000_000_000L

@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -36,6 +37,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
 import org.libreblock.protocol.packets.c2s.play.PingC2SP
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.Initializable
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -60,7 +62,6 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         context.events.listen<KeyInputEvent> { event ->
             if (event.change != KeyChangeTypes.PRESS) return@listen
             if (!overlayShown || !toggles.profiler) return@listen
-            if (guiRenderer.gui.elementOrder.isNotEmpty()) return@listen
             if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@listen
             val digit = digit(event.code) ?: return@listen
             profilerPath = HudSpec.profilerNavigate(profilerPath, digit, lastChildren)
@@ -88,7 +89,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
             subscribed = fps
             session.connection.send(DebugSubscriptionRequestC2SP(if (fps) intArrayOf(TICK_TIME_SUBSCRIPTION) else IntArray(0)))
         }
-        if (overlayShown && toggles.network) session.connection.send(PingC2SP(System.currentTimeMillis()))
+        if (overlayShown && toggles.network) session.connection.send(PingC2SP(DebugSamples.millis()))
     }
 
     override fun forceSilentApply() {
@@ -107,7 +108,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
             if (ticks.isNotEmpty()) tpsChart(canvas, canvas.width - width, width, ticks, millisecondsPerTick)
         }
         if (toggles.network) {
-            bandwidthChart(canvas, 0, width)
+            if (SingleplayerSessions.manager(session) == null) bandwidthChart(canvas, 0, width)
             pingChart(canvas, canvas.width - width, width)
         }
         if (toggles.profiler) {

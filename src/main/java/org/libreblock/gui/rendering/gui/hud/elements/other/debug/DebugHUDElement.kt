@@ -24,15 +24,18 @@ import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.manager.ChunkManager
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -48,6 +51,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.Initializable
@@ -151,12 +155,14 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         return HudSpec.debugHelpLines(
             modifier = modifier,
             toggles = toggles,
-            integratedServer = false,
-            localServer = false,
+            integratedServer = singleplayer,
+            localServer = singleplayer,
             lightmap = debug.isEnabled(DebugEntries.LIGHTMAP_TEXTURE),
             environmentAttributes = debug.restricted && !context.reducedDebugInfo,
         )
     }
+
+    private val singleplayer get() = SingleplayerSessions.manager(session) != null
 
     private fun collect(entry: ResourceLocation, builder: DebugGroupBuilder) {
         val entity = session.camera.entity
@@ -233,10 +239,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
             DebugEntries.CHUNK_RENDER_STATS -> {
                 val renderer = context.renderer[ChunkRenderer] ?: return
-                val visible = renderer.meshes.meshes.maxOf { it.size }
-                builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$visible / ${renderer.loaded.sections}")
-                builder.fact(DebugGroups.CHUNK_RENDERING, "View Distance", world.view.viewDistance.toString())
-                builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", renderer.sections.queue.size.toString())
+                val smartCulling = RenderConstants.CPU_OCCLUSION_CULLING && context.environment.profiles.rendering.performance.smartCulling
+                chunkRenderStats(builder, renderer.meshes.meshes.maxOf { it.size }, renderer.loaded.sections, smartCulling, world.view.viewDistance, renderer.sections.queue.size)
             }
 
             DebugEntries.CHUNK_SECTION_STATUS -> {
@@ -250,12 +254,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             }
 
             DebugEntries.ENTITY_RENDER_STATS -> {
-                val renderer = context.renderer[EntitiesRenderer]
-                builder.fact(DebugGroups.MISCELLANEOUS, "Entities", "${renderer?.drawer?.size ?: 0} / ${world.entities.size}")
+                val renderer = context.renderer[EntitiesRenderer] ?: return
+                builder.fact(DebugGroups.MISCELLANEOUS, "Entities", "${renderer.rendered} / ${world.entities.size}")
                 builder.fact(DebugGroups.MISCELLANEOUS, "Simulation Distance", world.view.simulationDistance.toString())
             }
 
-            DebugEntries.PARTICLE_RENDER_STATS -> builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Particles", (context.renderer[ParticleRenderer]?.size ?: 0).toString())
+            DebugEntries.PARTICLE_RENDER_STATS -> builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Particles", (context.renderer[ParticleRenderer]?.size ?: return).toString())
 
             DebugEntries.PLAYER_POSITION -> {
                 builder.fact(DebugGroups.POSITION, "XYZ", DebugFormat.position(position.x, position.y, position.z))
@@ -285,12 +289,12 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 builder.fact(DebugGroups.POSITION, "Biome", physics.positionInfo.biome?.identifier?.toString() ?: return)
             }
 
-            DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", (world.time.clock / 24000L).toString())
+            DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", DebugFormat.day(session.clocks[DAY_CLOCK].total).toString())
             DebugEntries.SOUND_MOOD -> {
                 val audio = context.rendering.audioPlayer ?: return
                 val backend = audio.backend
                 builder.fact(DebugGroups.MISCELLANEOUS, "Sounds", "${backend.staticCount}/${backend.staticCapacity} static + ${backend.streamingCount}/${backend.streamingCapacity} streaming")
-                builder.fact(DebugGroups.MISCELLANEOUS, "Mood", DebugFormat.mood(0.0f))
+                builder.fact(DebugGroups.MISCELLANEOUS, "Mood", DebugFormat.mood(session.player.sounds.moodiness))
             }
 
             DebugEntries.SOUND_CACHE -> {
@@ -305,13 +309,13 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 builder.fact(DebugGroups.MISCELLANEOUS, "GPU Utilization", text)
             }
 
-            DebugEntries.POST_EFFECTS -> context.framebuffer.world.`fun`.effect?.identifier?.let { builder.fact(DebugGroups.MISCELLANEOUS, "Post Effects", it.toString()) }
+            DebugEntries.POST_EFFECTS -> DebugFormat.postEffects(context.framebuffer.post.effects?.applied?.map { it.id } ?: return)?.let { builder.fact(DebugGroups.MISCELLANEOUS, "Post Effects", it) }
             DebugEntries.SIMPLE_PERFORMANCE_IMPACTORS -> {
                 val rendering = context.environment.profiles.rendering
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "OIT", if (hud.oit) "On" else "Off")
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Clouds", if (!rendering.sky.clouds.enabled) "Off" else if (rendering.sky.clouds.flat) "Fast" else "Fancy")
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Biome Blend", (if (rendering.biome.blending.enabled) rendering.biome.blending.radius else 0).toString())
-                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Filtering", DebugFormat.filtering("None"))
+                builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Filtering", DebugFormat.filtering(rendering.textures.filtering, rendering.textures.anisotropy))
                 builder.fact(DebugGroups.PERFORMANCE_IMPACTORS, "Multi-draw", "Off")
             }
 
@@ -362,11 +366,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                     val pos = ChunkPosition(center.x + dx, center.z + dz)
                     val cx = x + (dx + radius) * 5
                     val cy = y + (dz + radius) * 5
-                    val chunk = chunks[pos]
-                    val compiled = renderer.loaded.hasColumn(pos)
-                    val queued = renderer.sections.queue.hasColumn(pos)
-                    val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
-                    val color = DebugFormat.chunkSectionCellColor(compiled, queued, empty, lightingEnabled = true)
+                    val color = chunkSectionCellColor(chunks[pos], renderer.loaded.hasColumn(pos), renderer.sections.queue.hasColumn(pos))
                     if (pos in renderer.context.camera.frustum) {
                         canvas.fill(cx - 1, cy - 1, cx + 4, cy + 4, HudCanvas.WHITE)
                     }
@@ -397,6 +397,19 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
         private const val RAYCAST = 20.0
+        private val DAY_CLOCK = minecraft("overworld")
+
+        fun chunkRenderStats(builder: DebugGroupBuilder, rendered: Int, total: Int, smartCulling: Boolean, viewDistance: Int, queued: Int) {
+            builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$rendered / $total")
+            if (!smartCulling) builder.fact(DebugGroups.CHUNK_RENDERING, "Culling", "off")
+            builder.fact(DebugGroups.CHUNK_RENDERING, "View Distance", viewDistance.toString())
+            builder.fact(DebugGroups.CHUNK_RENDERING, "Queued", queued.toString())
+        }
+
+        fun chunkSectionCellColor(chunk: Chunk?, compiled: Boolean, queued: Boolean): Int {
+            val empty = chunk == null || chunk.sections.sections.all { it == null || it.blocks.isEmpty }
+            return DebugFormat.chunkSectionCellColor(compiled, queued, empty, chunk?.light?.enabled ?: true)
+        }
 
         /** ui/debug-overlay 12: the storage slots holding a chunk and the slot count (other/gaps-11 statements 18 to 20). */
         fun clientChunks(chunks: ChunkManager) = "${chunks.held} loaded (${chunks.capacity} max)"
@@ -425,7 +438,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
         fun canvas(guiRenderer: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?): HudCanvas {
             val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
-            val (scale, width, height) = viewport(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale) ?: return HudCanvas(guiRenderer, offset, consumer, options)
+            val (scale, width, height) = viewport(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale, guiRenderer.environment.profiles.gui.forceUnicodeFont) ?: return HudCanvas(guiRenderer, offset, consumer, options)
             return HudCanvas(guiRenderer, offset, consumer, options, scale, width, height)
         }
 
