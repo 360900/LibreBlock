@@ -12,6 +12,8 @@
  */
 package org.libreblock.protocol.packets.s2c.play.entity.passenger
 
+import org.libreblock.data.entities.entities.Mob
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -25,6 +27,7 @@ class EntityAttachS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[attachedEntityId] ?: return
+        if (entity !is Mob && entity !is Boat) return
         entity.attachment.link(holdingEntityId)
     }
 

@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.decoration
 import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.camera.target.targets.EntityTarget
+import org.libreblock.data.Axes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
@@ -67,7 +68,9 @@ open class ItemFrame(session: PlaySession, entityType: EntityType, data: EntityD
     }
 
     override fun setObjectData(data: Int) {
-        facing = Directions.VALUES[abs(data % 6)]
+        val facing = Directions.VALUES[abs(data % 6)]
+        this.facing = facing
+        if (facing.axis == Axes.Y) physics.setRotation(0.0f, -90.0f * facing.vector.y) else physics.setRotation(facing.inverted.index.y * 90.0f, 0.0f)
         physics.forceTeleport(physics.position)
     }
 

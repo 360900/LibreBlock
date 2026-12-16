@@ -26,6 +26,7 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.display.DisplayEntity
+import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.entities.entities.monster.piglin.Piglin
@@ -42,6 +43,7 @@ import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.physics.entities.living.LivingEntityPhysics
@@ -61,6 +63,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.move.RelativeMoveS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.TeleportS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityAttachS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityPassengerS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
 import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -739,6 +742,41 @@ class InterpolationTrackingTest {
         assertEquals(mob.attachment.leashHolderId, 0)
         link(0)
         assertNull(mob.attachment.leashHolder)
+    }
+
+    fun `only mobs and boats take a leash link`() {
+        val session = createSession()
+        val stand = spawn<Entity>(session, "armor_stand", id = 10)
+        val boat = spawn<Entity>(session, BOAT, id = 11)
+        spawn<Entity>(session, "zombie", id = 25)
+        for (id in 10..11) EntityAttachS2CP(session.packet { writeInt(id); writeInt(25) }).handle(session)
+        assertNull(stand.attachment.leashHolder)
+        assertEquals(stand.attachment.leashHolderId, 0)
+        assertEquals(boat.attachment.leashHolder, session.world.entities[25])
+    }
+
+    private fun PlaySession.addEntity(name: String, position: Vec3d, data: Int) = EntityObjectSpawnS2CP(packet {
+        writeVarInt(1); writeUUID(UUID.randomUUID()); writeVarInt(registries.entityType.getId(registries.entityType[minecraft(name)]!!))
+        writeVec3d(position)
+        writeByte(0)
+        writeByte(32); writeByte(64); writeByte(0)
+        writeVarInt(data)
+    }).entity!!
+
+    fun `item frame spawn turns to its facing`() {
+        val session = createSession()
+        for ((data, yaw, pitch) in listOf(Triple(0, 0.0f, 90.0f), Triple(1, 0.0f, -90.0f), Triple(2, 180.0f, 0.0f), Triple(3, 0.0f, 0.0f), Triple(4, 90.0f, 0.0f), Triple(-5, 270.0f, 0.0f))) {
+            val frame = session.addEntity("item_frame", Vec3d(3.2, 64.7, -1.4), data)
+            assertEquals(frame.physics.rotation, EntityRotation(yaw, pitch))
+            assertEquals(frame.physics.oldRotation, EntityRotation(yaw, pitch))
+            assertEquals(frame.physics.oldPosition, frame.physics.position)
+        }
+    }
+
+    fun `falling block records its start block`() {
+        val session = createSession()
+        val block = session.addEntity("falling_block", Vec3d(3.5, 64.0, -1.5), session.registries.blockState.getId(session.registries.block[minecraft("sand")]!!.states.default)) as FallingBlockEntity
+        assertEquals(block.spawnPosition, BlockPosition(3, 64, -2))
     }
 
     fun `baby piglins stack on a hoglin`() {

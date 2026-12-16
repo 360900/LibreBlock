@@ -25,6 +25,7 @@ import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil.blockPosition
 import org.libreblock.physics.entities.item.FallingBlockPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -46,6 +47,7 @@ class FallingBlockEntity(session: PlaySession, entityType: EntityType, data: Ent
 
     override fun setObjectData(data: Int) {
         blockState = session.registries.blockState.getOrNull(data)
+        this.data[SPAWN_POSITION_DATA] = physics.position.blockPosition
     }
 
     override fun tick() {
