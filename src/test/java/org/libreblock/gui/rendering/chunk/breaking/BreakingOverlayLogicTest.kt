@@ -56,7 +56,10 @@ class BreakingOverlayLogicTest {
         assertFalse(BreakingOverlayLogic.model(minecraft("barrier")))
         assertFalse(BreakingOverlayLogic.model(minecraft("light")))
         assertFalse(BreakingOverlayLogic.model(minecraft("water")))
+        assertFalse(BreakingOverlayLogic.model(minecraft("bubble_column")))
         assertFalse(BreakingOverlayLogic.model(minecraft("moving_piston")))
+        assertFalse(BreakingOverlayLogic.model(minecraft("end_portal")))
+        assertFalse(BreakingOverlayLogic.model(minecraft("end_gateway")))
         assertTrue(BreakingOverlayLogic.model(minecraft("stone")))
     }
 

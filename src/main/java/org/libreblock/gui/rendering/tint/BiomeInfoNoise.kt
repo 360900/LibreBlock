@@ -20,7 +20,7 @@ import kotlin.math.sqrt
 object BiomeInfoNoise {
     const val SEED = 2345L
     const val FREQUENCY = 0.0225
-    const val SWAMP_THRESHOLD = -0.1f
+    const val SWAMP_THRESHOLD = -0.1
     const val SWAMP_COLD_COLOR = 0xFF4C763C.toInt() // -11766212
     const val SWAMP_WARM_COLOR = 0xFF6A7039.toInt() // -9801671
 
@@ -115,6 +115,6 @@ object BiomeInfoNoise {
 
     fun swampGrassColor(x: Int, z: Int): Int {
         val noise = getValue(x * FREQUENCY, z * FREQUENCY)
-        return if (noise < SWAMP_THRESHOLD) SWAMP_COLD_COLOR else SWAMP_WARM_COLOR
+        return if (noise.toDouble() < SWAMP_THRESHOLD) SWAMP_COLD_COLOR else SWAMP_WARM_COLOR
     }
 }

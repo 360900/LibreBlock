@@ -467,6 +467,8 @@ class BlockFlagsTest {
         assertFalse(cull(glass, Directions.EAST, state("white_stained_glass")))
         assertFalse(cull(state("oak_leaves"), Directions.EAST, state("birch_leaves")))
         assertTrue(cull(state("oak_leaves"), Directions.EAST, state("birch_leaves"), leaves = false))
+        assertFalse(cull(state("oak_leaves"), Directions.EAST, state("glass"), leaves = false))
+        assertFalse(cull(state("oak_leaves"), Directions.EAST, state("air"), leaves = false))
         assertTrue(cull(state("oak_slab", "type" to "bottom"), Directions.UP, stone))
         assertFalse(cull(stone, Directions.DOWN, state("oak_slab", "type" to "bottom")))
         assertTrue(cull(state("oak_slab", "type" to "bottom"), Directions.EAST, state("oak_slab", "type" to "bottom")))

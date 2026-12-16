@@ -40,7 +40,8 @@ class BakedModel(
     /** Quads grouped by cull face (direction order, the last group has no cull face), repeated for each part */
     val culled: Array<Array<BakedFace>> = group(quads),
 ) : BlockRender {
-    override val translucent = culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } }
+    override val translucent = faces.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } } ||
+        culled.any { group -> group.any { it.transparency == TextureTransparencies.TRANSLUCENT } }
 
     init {
         if (faces.size != Directions.SIZE) throw IllegalArgumentException()

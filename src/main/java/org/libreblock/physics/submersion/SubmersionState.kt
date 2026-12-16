@@ -23,8 +23,6 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -60,14 +58,6 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     var waterSurface: Double? = null
         private set
 
-
-    private fun getFluidHeight(position: BlockPosition, state: BlockState, fluid: Fluid): Float {
-        val top = world[position + Directions.UP]
-        if (fluid.matches(top)) {
-            return 1.0f
-        }
-        return fluid.getHeight(state)
-    }
 
     private fun getFluidUpdate(fluid: Fluid, aabb: AABB, pushable: Boolean): FluidUpdate? {
         val wide = AABB(aabb.min.x - 1, aabb.min.y, aabb.min.z - 1, aabb.max.x + 1, aabb.max.y, aabb.max.z + 1)
@@ -160,23 +150,21 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
     private fun updateWaterSubmersion() {
         waterSubmersionState = eye is WaterFluid
         eye = null
-        val eyeHeight = physics.eyeY - Fluid.MIN_LEVEL
-
-        val vehicle = physics.entity.attachment.vehicle
-        if (vehicle is Boat) {
-            // TODO
-        }
+        val eyeHeight = physics.eyeY
         val position = physics.position
         val eyePosition = BlockPosition(position.x.floor, eyeHeight.floor.clamp(BlockPosition.MIN_Y, BlockPosition.MAX_Y), position.z.floor)
 
-        val block = physics.positionInfo.chunk?.get(eyePosition.inChunkPosition) ?: return
-        if (BlockStateFlags.FLUID !in block.flags || block.block !is FluidHolder) {
-            return
-        }
-
-        val fluidHeight = eyePosition.y + getFluidHeight(eyePosition, block, block.block.fluid)
-        if (fluidHeight > eyeHeight) {
-            eye = block.block.fluid
+        val block = world[eyePosition] ?: return
+        val fluids = physics.entity.session.registries.fluid
+        val fluid = when {
+            fluids.water?.matches(block) == true -> fluids.water
+            fluids.lava?.matches(block) == true -> fluids.lava
+            else -> return
+        } ?: return
+        if (eyeHeight < eyePosition.y) return
+        val above = world[eyePosition + Directions.UP]
+        if (eyeHeight <= eyePosition.y + fluid.cameraHeight(block, above).toDouble()) {
+            eye = fluid
         }
     }
 
@@ -282,7 +270,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             }
             val fluid = fluids[index]!!
             val above = world[position + Directions.UP]
-            val fluidHeight = if (fluid.matches(above)) 1.0f else fluid.getHeight(state)
+            val fluidHeight = fluid.cellHeight(state, above)
             val surface = y + fluidHeight.toDouble()
             if (surface < box.min.y) continue
             val contact = contacts[index]
@@ -290,8 +278,8 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             contact.count++
             contact.height = maxOf(contact.height, surface - aabb.min.y)
             if (x == eyeX && z == eyeZ) {
-                val camera = if (fluid.getHeight(state) == Fluid.MAX_LEVEL && above != null && BlockStateFlags.FULL_COLLISION in above.flags) 1.0f else fluidHeight
-                if (eyeY >= y && eyeY <= y + camera.toDouble()) if (index == 0) eyeWater = true else eyeLava = true
+                val camera = fluid.cameraHeight(state, above).toDouble()
+                if (eyeY >= y && eyeY <= y + camera) if (index == 0) eyeWater = true else eyeLava = true
             }
             if (!pushable) continue
             val chunk = world.chunks[position.chunkPosition] ?: continue

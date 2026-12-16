@@ -20,7 +20,6 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
-import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
@@ -30,10 +29,8 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 /** Breaking overlay quads: model texture coordinates are replaced by the sheeted decal projection of the block-space positions. */
 class BreakingMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, Struct), BlockVertexConsumer {
     var translucent = false
-        private set
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        if (texture.transparency == TextureTransparencies.TRANSLUCENT) translucent = true
         ensureSize(1)
         val decal = BreakingOverlayLogic.quad(positions)
 

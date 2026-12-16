@@ -13,13 +13,22 @@
 
 package org.libreblock.gui.rendering.chunk.mesher.light
 
+import de.bixilon.kutil.enums.inline.IntInlineSet
 import org.junit.jupiter.api.Test
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.Halves
+import org.libreblock.data.registries.blocks.settings.BlockSettings
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.blocks.types.properties.size.DoubleSizeBlock
 import org.libreblock.data.registries.dimension.CardinalLight
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil
 import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil.blend
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil.pack
+import org.libreblock.protocol.versions.Versions
 import java.util.*
 import kotlin.test.assertEquals
 
@@ -84,4 +93,18 @@ class TerrainLightUtilTest {
         assertEquals(-0.2f, TerrainSeeds.quantize(-0.19f), 0.0001f)
         assertEquals(0.0f, TerrainSeeds.quantize(0.01f))
     }
+
+    @Test
+    fun `double plants use the y of their lower half for the seed`() {
+        fun state(id: String) = BlockState(TestBlock(id), mapOf(DoubleSizeBlock.HALF to Halves.UPPER), IntInlineSet())
+        val position = BlockPosition(10, 65, 10)
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("tall_seagrass"), position))
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("pitcher_plant"), position))
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("small_dripleaf"), position))
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(state("pitcher_crop"), position))
+        assertEquals(BlockPosition(10, 64, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("tall_grass"), mapOf(DoubleSizeBlock.HALF to Halves.UPPER), IntInlineSet()), position))
+        assertEquals(BlockPosition(10, 65, 10), TerrainSeeds.seedPosition(BlockState(TestBlock("tall_seagrass"), mapOf(DoubleSizeBlock.HALF to Halves.LOWER), IntInlineSet()), position))
+    }
+
+    private class TestBlock(id: String) : Block(minecraft(id), BlockSettings(Versions.AUTOMATIC))
 }

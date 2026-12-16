@@ -21,7 +21,6 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.flags.FluidKind
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.effects.damage.DamageEffect
 import org.libreblock.data.registries.effects.vision.VisionEffect
@@ -58,12 +57,8 @@ class FogManager(
         val state = session.world[position] ?: return null
         if (!fluid.matches(state)) return null
         val type = if (fluid is WaterFluid) FogType.WATER else if (fluid is LavaFluid) FogType.LAVA else return null
-        var surface = fluid.getHeight(state).toDouble()
-        if (surface >= Fluid.MAX_LEVEL) {
-            val above = session.world[position + BlockPosition(0, 1, 0)]
-            if (above != null && BlockStateFlags.FULL_COLLISION in above.flags) surface = 1.0
-        }
-        return FogCalculator.Fluid(type, surface, fluid is WaterFluid)
+        val above = session.world[position + BlockPosition(0, 1, 0)]
+        return FogCalculator.Fluid(type, fluid.cameraHeight(state, above).toDouble(), fluid is WaterFluid)
     }
 
     private fun fluid(x: Int, y: Int, z: Int): FogCalculator.Fluid? {

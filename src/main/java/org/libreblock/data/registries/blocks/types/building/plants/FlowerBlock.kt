@@ -15,7 +15,6 @@ package org.libreblock.data.registries.blocks.types.building.plants
 
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.properties.item.BlockWithItem
@@ -25,21 +24,12 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.network.session.play.PlaySession
 
 abstract class FlowerBlock(identifier: ResourceLocation, settings: BlockSettings) : Block(identifier, settings), BlockWithItem<Item>, OutlinedBlock, RandomOffsetBlock {
     override val randomOffset get() = base.offset
     override val item: Item = this::item.inject(identifier)
 
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
-
-    override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState) = SHAPE
-
-    companion object {
-        private val SHAPE = AABB(0.3125, 0.0, 0.3125, 0.6875, 0.625, 0.6875)
-    }
 
     open class Dandelion(identifier: ResourceLocation = Companion.identifier, settings: BlockSettings) : FlowerBlock(identifier, settings) {
 

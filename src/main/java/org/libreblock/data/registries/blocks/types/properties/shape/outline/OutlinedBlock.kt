@@ -21,7 +21,11 @@ import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -40,7 +44,23 @@ interface OutlinedBlock {
             item = player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier,
             entityBottom = player.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM,
         )
-        return BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context, offset = false) ?: getOutlineShape(state)
+        return BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context, offset = true) ?: getOutlineShape(state)
     }
     fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState, entity: BlockEntity) = getOutlineShape(session, position, state)
+}
+
+fun BlockState.resolveOutlineShape(session: PlaySession, position: BlockPosition, entity: BlockEntity?): Shape? {
+    val block = block
+    if (block is FluidBlock || BlockStateFlags.OUTLINE !in flags || block !is OutlinedBlock) return null
+    val shape = when {
+        BlockStateFlags.FULL_OUTLINE in flags -> AABB.BLOCK
+        else -> entity?.let { block.getOutlineShape(session, position, this, it) }
+            ?: block.getOutlineShape(session, position, this)
+            ?: block.outlineShape
+            ?: block.getOutlineShape(this)
+    } ?: return null
+    if (BlockShapes[block.identifier] == null && BlockStateFlags.OFFSET in flags && block is OffsetBlock) {
+        return shape + block.getShapeOffset(position)
+    }
+    return shape
 }

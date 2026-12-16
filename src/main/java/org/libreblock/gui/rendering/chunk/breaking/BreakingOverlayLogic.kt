@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
@@ -26,7 +27,9 @@ object BreakingOverlayLogic {
     const val DEPTH_BIAS_SLOPE = 1.0f
     const val DEPTH_BIAS_CONSTANT = 10.0f
     private val ORDER = arrayOf(Directions.DOWN, Directions.UP, Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST)
-    private val INVISIBLE = setOf("air", "cave_air", "void_air", "barrier", "light", "structure_void", "water", "lava", "moving_piston").map { minecraft(it) }.toSet()
+    private val INVISIBLE = setOf(
+        "air", "cave_air", "void_air", "water", "lava", "bubble_column", "barrier", "light", "structure_void", "moving_piston", "end_portal", "end_gateway",
+    ).map { minecraft(it) }.toSet()
 
     private fun distance2(position: BlockPosition, camera: Vec3d): Double {
         val x = position.x + 0.5 - camera.x
@@ -43,6 +46,9 @@ object BreakingOverlayLogic {
 
     /** Whether the block's render shape is model; air and invisible blocks draw no overlay. */
     fun model(block: ResourceLocation) = block !in INVISIBLE
+
+    /** The block translucency flag of a block state's model. */
+    fun translucent(state: BlockState): Boolean = (state.model ?: state.block.model)?.translucent == true
 
     fun texture(stage: Int, oit: Boolean, translucent: Boolean): ResourceLocation = minecraft("textures/block/destroy_${if (oit && translucent) "oit_" else ""}stage_$stage.png")
 

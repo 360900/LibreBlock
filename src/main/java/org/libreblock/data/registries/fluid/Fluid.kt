@@ -14,6 +14,7 @@ package org.libreblock.data.registries.fluid
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -120,6 +121,15 @@ abstract class Fluid(override val identifier: ResourceLocation) : RegistryItem()
             return MAX_LEVEL
         }
         return (LEVELS - level) / DIVIDER
+    }
+
+    /** Height of the fluid cell top in the block of [state] with [above] above it. */
+    fun cellHeight(state: BlockState, above: BlockState?): Float = if (matches(above)) 1.0f else getHeight(state)
+
+    /** Surface height the camera and eye tests use for a fluid cell. */
+    fun cameraHeight(state: BlockState, above: BlockState?): Float {
+        if (state.fluidContent.source && above?.stateFlags?.isFaceSturdy(Directions.DOWN) == true) return 1.0f
+        return cellHeight(state, above)
     }
 
     open fun createModel(): FluidModel? {

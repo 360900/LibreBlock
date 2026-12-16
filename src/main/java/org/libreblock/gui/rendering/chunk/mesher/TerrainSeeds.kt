@@ -14,8 +14,6 @@
 package org.libreblock.gui.rendering.chunk.mesher
 
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.building.DoorBlock
-import org.libreblock.data.registries.blocks.types.building.plants.DoublePlant
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil.property
 
@@ -26,8 +24,8 @@ object TerrainSeeds {
     /** The position whose seed chooses the parts of [state] at [position] */
     fun seedPosition(state: BlockState, position: BlockPosition): BlockPosition {
         val block = state.block
-        if (block is DoorBlock || block is DoublePlant) {
-            return if (property(state, "half") == "upper") position.minusY() else position
+        if (block.identifier.namespace == "minecraft" && property(state, "half") == "upper") {
+            return position.minusY()
         }
         if (block.identifier.path.endsWith("_bed") && property(state, "part") == "foot") {
             return when (property(state, "facing")) {

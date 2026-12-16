@@ -35,12 +35,10 @@ import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.properties.BlockProperties
-import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.fluid.Fluid
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
-import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
-import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
+import org.libreblock.data.registries.blocks.types.properties.shape.outline.resolveOutlineShape
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -232,17 +230,7 @@ class TargetHandler(
 
     /** The outline (selection) shape of [state], moved to [position]. */
     fun outline(state: BlockState, position: BlockPosition): Shape? {
-        val block = state.block
-        if (block is FluidBlock || BlockStateFlags.OUTLINE !in state.flags || block !is OutlinedBlock) return null
-        var shape = when {
-            BlockStateFlags.FULL_OUTLINE in state.flags -> AABB.BLOCK
-            else -> block.outlineShape ?: block.getOutlineShape(state)
-                ?: session.world.getBlockEntity(position)?.let { block.getOutlineShape(session, position, state, it) }
-                ?: block.getOutlineShape(session, position, state)
-        } ?: return null
-        if (BlockStateFlags.OFFSET in state.flags && block is OffsetBlock) {
-            shape += block.getShapeOffset(position)
-        }
+        val shape = state.resolveOutlineShape(session, position, session.world.getBlockEntity(position)) ?: return null
         return shape + position
     }
 
