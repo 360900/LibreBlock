@@ -26,12 +26,17 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
+import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -70,6 +75,16 @@ class SignTextRendererTest {
 
     fun `a line fits the hanging sign line height`() {
         assertEquals(measure(60.0f, 9.0f), measure(60.0f, Float.MAX_VALUE))
+    }
+
+    /** A line wider than the sign is split at its last space and only the first piece is drawn. */
+    fun `a sign line wider than the sign draws only its first word-wrapped piece`() {
+        val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, ' '.code to 4.0f))), MissingGlyph.create(null)))
+        assertEquals(SignTextRenderer.firstPiece(TextComponent("aaaaaaaa aaaaaaaa aaaa"), 90, fonts)?.message, "aaaaaaaa aaaaaaaa")
+        assertEquals(SignTextRenderer.firstPiece(TextComponent("aaaa aaaa aaaa"), 60, fonts)?.message, "aaaa aaaa")
+        assertEquals(SignTextRenderer.firstPiece(TextComponent("aaaaaaaaaaaaaaaaaaaa"), 90, fonts)?.message, "aaaaaaaaaaaaaaaaaa")
+        assertEquals(SignTextRenderer.firstPiece(TextComponent("aa"), 90, fonts)?.message, "aa")
+        assertNull(SignTextRenderer.firstPiece(TextComponent(""), 90, fonts))
     }
 
     fun `only signs with obfuscated text rebuild their mesh every frame`() {

@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshBuilder
 import org.libreblock.gui.rendering.font.WorldCharConsumer
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -106,7 +107,8 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         if (passes.isEmpty()) return null
         val height = if (hanging) 9 else 10
         val width = if (hanging) 60 else 90
-        val measured = ChatComponentRenderer.render3d(context, PROPERTIES, Vec2f(width.toFloat(), height.toFloat()), Measure, line, null)
+        val piece = firstPiece(line, width, context.font) ?: return null
+        val measured = ChatComponentRenderer.render3d(context, PROPERTIES, Vec2f(width.toFloat(), height.toFloat()), Measure, piece, null)
         val lineWidth = measured.size.x.toInt()
         if (lineWidth <= 0) return null
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index
@@ -116,7 +118,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val builder = ChunkMeshBuilder(context, 16)
         for (pass in passes) {
             val text = if (pass.outline) PROPERTIES.copy(forcedColor = argb(pass.color), outline = Vec2f(pass.dx, pass.dy)) else PROPERTIES.copy(fallbackColor = argb(pass.color))
-            line(builder, transform, x, y, light, text, width, height, line)
+            line(builder, transform, x, y, light, text, width, height, piece)
         }
         return builder.bake()
     }
@@ -166,6 +168,9 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
     companion object {
         /** No vertical char spacing: the glyphs start at the line's Y (behavior 31) and fit the 9 and 10 pixel line heights. */
         val PROPERTIES = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, shadow = false, allowNewLine = false)
+
+        /** The drawn part of a sign line: the first piece of the line split at the sign's maximum [width], null when it splits to nothing */
+        fun firstPiece(line: ChatComponent, width: Int, fonts: FontManager): ChatComponent? = TextLayout.split(line, width.toFloat(), fonts).firstOrNull()?.text
 
         /** Lines with obfuscated text get new glyphs every frame (rendering/text statement 31), so the meshes of those lines are rebuilt every frame */
         fun obfuscated(vararg sides: List<ChatComponent>) = sides.any { side -> side.any { TextLayout.obfuscated(it) } }
