@@ -313,4 +313,54 @@ class NbtTextComponentsTest {
         for (components in cases) assertThrows<IllegalArgumentException> { NbtComponents.validate(hover(components), null) }
         assertThrows<IllegalArgumentException> { NbtComponents.validate(hover("not a compound"), null) }
     }
+
+    private fun rejectsComponent(component: Any) {
+        assertThrows<IllegalArgumentException> { NbtComponents.validate(component, null) }
+    }
+
+    @Test
+    fun `nbt component validation checks style clicks and hovers`() {
+        NbtComponents.validate(mapOf("text" to "a", "color" to "red", "bold" to 1.toByte(), "shadow_color" to 0xFF00FF00.toInt(), "font" to "minecraft:alt", "insertion" to "x"), null)
+        rejectsComponent(mapOf("text" to "a", "color" to "not_a_color"))
+        rejectsComponent(mapOf("text" to "a", "shadow_color" to listOf(1.0f, 2.0f, 3.0f)))
+        rejectsComponent(mapOf("text" to "a", "font" to "Not A Font"))
+        rejectsComponent(mapOf("text" to "a", "bold" to "yes"))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "open_file", "path" to "x")))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "open_url", "url" to "ftp://example.com")))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "run_command", "command" to "say \u00A7")))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "change_page", "page" to 0)))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "custom", "id" to "Bad Id")))
+        rejectsComponent(mapOf("text" to "a", "click_event" to mapOf("action" to "unknown")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "unknown")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_text", "value" to mapOf("text" to "b", "color" to "nope"))))
+        NbtComponents.validate(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone")), null)
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "value" to "minecraft:stone")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:air")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "count" to 100)))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to "bad")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_entity", "id" to "minecraft:pig")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to "not-a-uuid")))
+        rejectsComponent(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to listOf(1, 2, 3))))
+    }
+
+    @Test
+    fun `nbt component validation reports registry references`() {
+        val references = mutableListOf<Pair<String, String>>()
+        val component = mapOf(
+            "text" to "a",
+            "hover_event" to mapOf(
+                "action" to "show_item", "id" to "minecraft:stone", "count" to 2,
+                "components" to mapOf(
+                    "minecraft:enchantments" to mapOf("minecraft:sharpness" to 1),
+                    "minecraft:can_break" to mapOf("blocks" to "#minecraft:logs"),
+                ),
+            ),
+            "click_event" to mapOf("action" to "show_dialog", "dialog" to "minecraft:known"),
+        )
+        NbtComponents.validate(component, null, reference = { registry, id -> references += registry to id })
+        assertTrue(("dialog" to "minecraft:known") in references)
+        assertTrue(("item" to "minecraft:stone") in references)
+        assertTrue(("enchantment" to "minecraft:sharpness") in references)
+        assertTrue(("block" to "#minecraft:logs") in references)
+    }
 }

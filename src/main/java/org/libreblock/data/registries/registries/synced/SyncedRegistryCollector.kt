@@ -15,12 +15,15 @@ package org.libreblock.data.registries.registries.synced
 
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.ResourceLocationRegistry
+import org.libreblock.data.world.environment.Timeline
+import org.libreblock.data.world.environment.Timelines
 import org.libreblock.protocol.packets.s2c.configuration.KnownPacksS2CP.KnownPack
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.tagIds
 import org.libreblock.tags.Tag
@@ -49,7 +52,11 @@ class SyncedRegistryCollector {
         if (!received) return tags.with(bind(registries, this.tags, builtIn, strict), ids(registries, this.tags))
 
         val references = SyncedReferences()
-        for (id in SyncedRegistries.IDS) build(id, registries, repository, references, strict)
+        val timeline = minecraft("timeline")
+        for (id in SyncedRegistries.IDS) {
+            build(id, registries, repository, references, strict)
+            if (id == timeline) prepareTimelines(registries, this.tags)
+        }
         val cleared = SyncedRegistries.IDS.associateWith { TagList<RegistryItem>() }
         val bound = this.tags.filterValues { it.isNotEmpty() }
         val result = tags.with(cleared, SyncedRegistries.IDS.associateWith { emptyMap() }).with(bind(registries, bound, builtIn, strict), ids(registries, bound))
@@ -70,8 +77,8 @@ class SyncedRegistryCollector {
         registry.clear()
         if (registry !== registries.messageType) registry.parent = null // the client's own system and game message types stay reachable
         val decoded = entries.mapIndexed { index, (name, nbt) ->
-            val data = nbt ?: repository.read(packs, id, name)
-            if (strict) SyncedSchemas.validate(id, data, references)
+            val raw = nbt ?: repository.read(packs, id, name)
+            val data = requireNotNull(if (strict) SyncedSchemas.decode(id, raw, references, registries) else raw) { "Empty $id entry $name" }
             Triple(index, name, data)
         }
         registries.putSynced(id, decoded.map { (_, name, data) -> name to data })
@@ -84,6 +91,18 @@ class SyncedRegistryCollector {
     }
 
     companion object {
+        private fun prepareTimelines(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) {
+            val timeline = minecraft("timeline")
+            val names = registries.synced[timeline].orEmpty().map { it.first }
+            val data = registries.syncedData[timeline].orEmpty()
+            registries.timelines = names.associateWith { name ->
+                val value = data[name] as? Map<*, *> ?: throw IllegalArgumentException("Invalid timeline data for $name")
+                Timelines.decode(name, value)
+            }
+            registries.timelineTags = tags[timeline].orEmpty().mapValues { (_, ids) ->
+                ids.filter { it in names.indices }.map { names[it] }
+            }
+        }
 
         /**
          * Binds tag payloads to the registries they name. An unknown registry fails when [strict];
@@ -103,9 +122,9 @@ class SyncedRegistryCollector {
             return result
         }
 
-        /** The tag ids of [tags], those of built-in registries without the ids out of range. */
+        /** The tag ids of [tags], those of built-in and synchronized registries without the ids out of range. */
         fun ids(registries: Registries, tags: Map<ResourceLocation, Map<ResourceLocation, IntArray>>) = tags.mapValues { (id, entries) ->
-            val registry = if (id.namespace == Namespaces.MINECRAFT && id.path in BuiltinRegistries.names) registries[id] else null
+            val registry = if (id.namespace == Namespaces.MINECRAFT && id.path in BuiltinRegistries.names) registries[id] else registries.syncedRegistry(id)
             if (registry == null) entries else entries.mapValues { registry.tagIds(it.value) }
         }
 

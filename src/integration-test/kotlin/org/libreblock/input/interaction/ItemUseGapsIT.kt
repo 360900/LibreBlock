@@ -169,7 +169,7 @@ class ItemUseGapsIT {
     }
 
     fun `offset out of range fails decoding`() {
-        fun validate(predicate: Map<String, Any?>) = SyncedSchemas.validate(transformer, listOf(mapOf("block_state_provider" to rules(predicate to simple("minecraft:dirt")))))
+        fun validate(predicate: Map<String, Any?>) = SyncedSchemas.decode(transformer, listOf(mapOf("block_state_provider" to rules(predicate to simple("minecraft:dirt")))))
         assertThrows(IllegalArgumentException::class.java) { validate(blocks("minecraft:stone", listOf(0, 17, 0))) }
         validate(blocks("minecraft:stone", listOf(0, -16, 0)))
         validate(blocks("minecraft:stone", listOf(0, Int.MIN_VALUE, 0)))

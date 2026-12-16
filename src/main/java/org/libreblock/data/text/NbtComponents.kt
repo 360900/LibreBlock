@@ -14,21 +14,23 @@ package org.libreblock.data.text
 
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
+import java.net.URI
 
-/** Validates NBT text components; registry-bound references fail unless [registryAccess] is true. */
+/** Validates NBT text components; registry-bound references are reported to [reference] or fail unless [registryAccess] is true. */
 object NbtComponents {
 
-    fun of(tag: Any?, translator: Translator?, registries: Registries?, registryAccess: Boolean = false): ChatComponent {
-        validate(tag, registries, registryAccess)
+    fun of(tag: Any?, translator: Translator?, registries: Registries?, reference: ((String, String) -> Unit)? = null, registryAccess: Boolean = registries != null): ChatComponent {
+        validate(tag, registries, reference, registryAccess)
         return ChatComponent.ofTree(tag, translator, null, restricted = true)
     }
 
-    fun validate(tag: Any?, registries: Registries?, registryAccess: Boolean = false) {
+    fun validate(tag: Any?, registries: Registries?, reference: ((String, String) -> Unit)? = null, registryAccess: Boolean = false) {
         when (tag) {
             is String -> Unit
-            is List<*> -> tag.forEach { validate(it, registries, registryAccess) }
-            is Map<*, *> -> validateComponent(tag, registries, registryAccess)
+            is List<*> -> tag.forEach { validate(it, registries, reference, registryAccess) }
+            is Map<*, *> -> validateComponent(tag, registries, reference, registryAccess)
             else -> throw IllegalArgumentException("Invalid text component: $tag")
         }
     }
@@ -117,94 +119,167 @@ object NbtComponents {
         map["fallback"]?.let(::requireDecodable)
     }
 
-    fun requireStyle(map: Map<*, *>) {
+    fun requireStyle(map: Map<*, *>, reference: ((String, String) -> Unit)? = null, registries: Registries? = null, registryAccess: Boolean = true) {
         map["color"]?.let { color ->
             require(color is String && (color in NAMED_COLORS || color.startsWith("#") && hexColor(color.substring(1)) != null)) { "Invalid color name: $color" }
         }
+        map["shadow_color"]?.let { TextComponentDecoder.shadowColor(it) }
         for (key in listOf("bold", "italic", "underlined", "strikethrough", "obfuscated")) {
-            map[key]?.let { require(it is Number) { "Not a boolean: $key" } }
+            map[key]?.let { require(it is Number || it is Boolean) { "Not a boolean: $key" } }
         }
         map["insertion"]?.let { require(it is String) { "Not a string: insertion" } }
-        map["font"]?.let { require(it is String) { "Not a string: font" } }
-        map["click_event"]?.let { require(it is Map<*, *> && it["action"] is String) { "Invalid click event" } }
-        map["hover_event"]?.let { require(it is Map<*, *> && it["action"] is String) { "Invalid hover event" } }
+        map["font"]?.let { font ->
+            require(font is String) { "Not a string: font" }
+            identifier(font)
+        }
+        map["click_event"]?.let { requireClickEvent(it, registries, reference, registryAccess) }
+        map["hover_event"]?.let { requireHoverEvent(it, registries, reference, registryAccess) }
+    }
+
+    private fun requireClickEvent(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        val event = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid click event")
+        val action = event["action"] as? String ?: throw IllegalArgumentException("Invalid click event")
+        when (action) {
+            "open_file" -> throw IllegalArgumentException("open_file is never allowed")
+            "open_url" -> {
+                val url = event["url"] as? String ?: throw IllegalArgumentException("Missing url")
+                val uri = try { URI(url) } catch (error: Exception) { throw IllegalArgumentException("Invalid url", error) }
+                require(uri.scheme?.lowercase() in setOf("http", "https")) { "Invalid url scheme" }
+            }
+
+            "run_command", "suggest_command" -> {
+                val command = event["command"] as? String ?: throw IllegalArgumentException("Missing command")
+                require(command.all { it.code >= 0x20 && it.code != 0x7F && it.code != 0xA7 }) { "Invalid command character" }
+            }
+
+            "change_page" -> require(((event["page"] as? Number)?.toInt() ?: 0) >= 1) { "Page must be at least 1" }
+            "copy_to_clipboard" -> require(event["value"] is String) { "Missing clipboard value" }
+            "custom" -> requireIdentifier(event["id"], "custom action id")
+            "show_dialog" -> {
+                val dialog = event["dialog"] ?: throw IllegalArgumentException("Missing dialog")
+                if (dialog is String) checkReference("dialog", dialog, registries, reference, registryAccess) { _, _ -> true }
+                else require(dialog is Map<*, *>) { "Invalid dialog" }
+            }
+
+            else -> throw IllegalArgumentException("Unknown click action $action")
+        }
+    }
+
+    private fun requireHoverEvent(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        val event = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid hover event")
+        when (val action = event["action"]) {
+            "show_text" -> validate(event["contents"] ?: event["value"] ?: throw IllegalArgumentException("Missing hover text"), registries, reference, registryAccess)
+            "show_item" -> {
+                val item = event["contents"] ?: event["value"] ?: event
+                require(item is Map<*, *>) { "Invalid show_item" }
+                scanItem(item, registries, reference, registryAccess)
+                item["count"]?.let { count ->
+                    require(count is Number && count.toInt() in 1..99) { "Invalid show_item count $count" }
+                }
+                item["components"]?.let { components -> require(components is Map<*, *>) { "Invalid show_item components" } }
+            }
+
+            "show_entity" -> {
+                checkReference("entity_type", event["id"] ?: throw IllegalArgumentException("Missing entity id"), registries, reference, registryAccess) { registries, id -> registries.entityType[id] }
+                val uuid = event["uuid"] ?: throw IllegalArgumentException("Missing entity uuid")
+                if (uuid is String) {
+                    runCatching { java.util.UUID.fromString(uuid) }.getOrElse { throw IllegalArgumentException("Invalid uuid $uuid") }
+                } else if (uuid is IntArray) {
+                    require(uuid.size == 4) { "Invalid uuid ${uuid.contentToString()}" }
+                } else {
+                    require(uuid is List<*> && uuid.size == 4 && uuid.all { it is Number }) { "Invalid uuid $uuid" }
+                }
+                event["name"]?.let { validate(it, registries, reference, registryAccess) }
+            }
+
+            else -> throw IllegalArgumentException("Unknown hover action $action")
+        }
     }
 
     private fun hexColor(text: String): Int? = text.toIntOrNull(16)?.takeIf { it in 0..0xFFFFFF }
 
     private val NAMED_COLORS = setOf("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white")
 
-    private fun validateComponent(component: Map<*, *>, registries: Registries?, registryAccess: Boolean) {
-        val hover = component["hover_event"] ?: component["hoverEvent"]
-        if (hover != null) {
-            val event = hover as? Map<*, *> ?: throw IllegalArgumentException("Invalid hover event")
-            when (event["action"]?.toString()) {
-                "show_item" -> scanItem((event["contents"] ?: event["value"] ?: event) as? Map<*, *>, registries, registryAccess)
-                "show_text" -> validate(event["contents"] ?: event["value"], registries, registryAccess)
-                "show_entity" -> {
-                    event["id"]?.toString()?.let { id ->
-                        if (registries != null && registries.entityType[ResourceLocation.of(id)] == null) {
-                            throw IllegalArgumentException("Unknown entity type: $id")
-                        }
-                    }
-                    event["name"]?.let { validate(it, registries, registryAccess) }
-                }
-            }
-        }
-        val click = component["click_event"] ?: component["clickEvent"]
-        if (click != null) {
-            val event = click as? Map<*, *> ?: throw IllegalArgumentException("Invalid click event")
-            if (event["action"]?.toString() == "show_dialog") {
-                val dialog = event["dialog"] ?: throw IllegalArgumentException("Missing dialog")
-                if (!registryAccess && dialog !is Map<*, *>) throw IllegalArgumentException("Registry-bound dialog reference")
-            }
-        }
+    private fun validateComponent(component: Map<*, *>, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        requireStyle(component, reference, registries, registryAccess)
+        component["hoverEvent"]?.let { hover -> requireHoverEvent(hover, registries, reference, registryAccess) }
+        component["clickEvent"]?.let { click -> requireClickEvent(click, registries, reference, registryAccess) }
         for (key in listOf("extra", "with")) {
             val value = component[key] ?: continue
             val list = value as? List<*> ?: throw IllegalArgumentException("Invalid text component $key")
-            list.forEach { if (key == "extra" || it !is Number) validate(it, registries, registryAccess) }
+            list.forEach { if (key == "extra" || it !is Number) validate(it, registries, reference, registryAccess) }
         }
-        component["separator"]?.let { validate(it, registries, registryAccess) }
-        component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, registryAccess) }
+        component["separator"]?.let { validate(it, registries, reference, registryAccess) }
+        component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, reference, registryAccess) }
     }
 
-    private fun scanItem(item: Map<*, *>?, registries: Registries?, registryAccess: Boolean) {
-        if (item == null) return
-        item["id"]?.toString()?.let { id ->
-            if (registries != null && registries.item[ResourceLocation.of(id)] == null) {
-                throw IllegalArgumentException("Unknown item: $id")
-            }
-        }
-        item["components"]?.let { scanComponents(it, registries, registryAccess) }
+    private fun scanItem(item: Map<*, *>, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        val id = item["id"] ?: throw IllegalArgumentException("Missing item id")
+        val identifier = identifier(id)
+        require(identifier != "minecraft:air") { "show_item can not show air" }
+        checkReference("item", identifier, registries, reference, registryAccess) { registries, entry -> registries.item[entry] }
+        scanComponents(item["components"], registries, reference, registryAccess)
     }
 
-    private fun scanComponents(components: Any?, registries: Registries?, registryAccess: Boolean) {
-        val map = components as? Map<*, *> ?: throw IllegalArgumentException("Invalid item components")
-        if (registryAccess) return
+    private fun scanComponents(components: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        val map = components as? Map<*, *> ?: return
         for ((key, value) in map) {
-            when (key) {
-                "minecraft:enchantments", "minecraft:stored_enchantments" -> {
-                    if (value is Map<*, *> && value.isNotEmpty()) throw IllegalArgumentException("Registry-bound enchantment reference")
-                    if (value is Collection<*> && value.isNotEmpty()) throw IllegalArgumentException("Registry-bound enchantment reference")
+            when (key.toString().removePrefix("minecraft:")) {
+                "enchantments", "stored_enchantments" -> when (value) {
+                    is Map<*, *> -> for (name in value.keys) checkReference("enchantment", name, registries, reference, registryAccess) { registries, entry -> registries.enchantment[entry] }
+                    is List<*> -> for (name in value) if (name !is Number) checkReference("enchantment", name, registries, reference, registryAccess) { registries, entry -> registries.enchantment[entry] }
                 }
 
-                "minecraft:can_break", "minecraft:can_place_on" -> {
-                    if (hasBlockReference(value)) throw IllegalArgumentException("Registry-bound block reference")
-                }
+                "can_break", "can_place_on" -> scanBlockPredicate(value, registries, reference, registryAccess)
             }
         }
     }
 
-    private fun hasBlockReference(value: Any?): Boolean {
-        return when (value) {
-            is String -> true
-            is List<*> -> value.isNotEmpty()
+    private fun scanBlockPredicate(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
+        when (value) {
+            is String -> checkReference("block", value, registries, reference, registryAccess) { registries, entry -> registries.block[entry] }
+            is List<*> -> value.forEach { scanBlockPredicate(it, registries, reference, registryAccess) }
             is Map<*, *> -> {
-                val blocks = value["blocks"] ?: value["block_predicates"]
-                blocks != null && ((blocks is Collection<*> && blocks.isNotEmpty()) || blocks is String || blocks is Map<*, *>)
+                value["blocks"]?.let { scanBlockPredicate(it, registries, reference, registryAccess) }
+                value["predicates"]?.let { if (it is List<*>) it.forEach { child -> scanBlockPredicate(child, registries, reference, registryAccess) } }
+                value["predicate"]?.let { scanBlockPredicate(it, registries, reference, registryAccess) }
+                value["match"]?.let { scanBlockPredicate(it, registries, reference, registryAccess) }
             }
-
-            else -> false
         }
+    }
+
+    private val DIRECT_REGISTRIES = setOf("item", "entity_type")
+
+    private fun checkReference(registry: String, value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean, lookup: (Registries, ResourceLocation) -> Any?) {
+        val text = value as? String ?: throw IllegalArgumentException("Expected $registry identifier: $value")
+        val tag = text.startsWith("#")
+        val id = identifier(if (tag) text.substring(1) else text)
+        if (reference != null) {
+            reference(registry, if (tag) "#$id" else id)
+            return
+        }
+        if (!registryAccess) {
+            if (registry in DIRECT_REGISTRIES && !tag) {
+                if (registries != null) require(lookup(registries, ResourceLocation.of(id)) != null) { "Unknown $registry: $id" }
+                return
+            }
+            throw IllegalArgumentException("Registry-bound $registry reference ${if (tag) "#$id" else id}")
+        }
+        if (registries == null || tag) return
+        when (registry) {
+            "item", "entity_type", "enchantment", "block" -> require(lookup(registries, ResourceLocation.of(id)) != null) { "Unknown $registry: $id" }
+        }
+    }
+
+    private fun identifier(value: Any?): String {
+        val text = value as? String ?: throw IllegalArgumentException("Expected identifier: $value")
+        val identifier = try { ResourceLocationUtil.identifier(text) } catch (error: IllegalArgumentException) { throw IllegalArgumentException("Invalid identifier: $text", error) }
+        require(identifier.path.isNotEmpty()) { "Invalid identifier: $text" }
+        return identifier.toString()
+    }
+
+    private fun requireIdentifier(value: Any?, field: String) {
+        if (value == null) throw IllegalArgumentException("Missing $field")
+        identifier(value)
     }
 }

@@ -13,7 +13,7 @@
 
 package org.libreblock.data.world.environment
 
-import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 
 /** A layer's modifier applied to the running value of an attribute (rendering/sky, rules 1 and 4). */
 sealed interface AttributeModifier {
@@ -103,42 +103,129 @@ sealed interface AttributeModifier {
     }
 
     companion object {
-        private fun Any?.float() = (this as? Number)?.toFloat() ?: this?.toString()?.toFloatOrNull()
+        private fun Any?.float() = (this as? Number)?.toFloat()
         private fun Any?.bool() = AttributeKind.Bool.parse(this)
 
-        fun parse(attribute: EnvironmentAttribute<*>, data: Any?): AttributeModifier? {
-            if (data !is Map<*, *> || "modifier" !in data) return attribute.kind.parse(data)?.let { Override(it) }
+        private fun fail(message: String): Nothing = throw IllegalArgumentException(message)
+
+        private fun parseValue(attribute: EnvironmentAttribute<*>, value: Any?): Any {
+            val parsed = attribute.kind.parse(value) ?: fail("Invalid value $value for ${attribute.identifier}")
+            require(attribute.kind.valid(parsed)) { "Value $value out of range for ${attribute.identifier}" }
+            return parsed
+        }
+
+        private fun parseFloat(value: Any?, field: String): Float = (value as? Number)?.toFloat() ?: fail("Expected number $field")
+
+        /**
+         * Strict network attribute modifier decode (data/synced-registries): an unknown modifier, a modifier
+         * not valid for the attribute's kind or an invalid argument fails decode.
+         */
+        fun parseStrict(attribute: EnvironmentAttribute<*>, data: Any?): AttributeModifier {
+            if (data !is Map<*, *> || "modifier" !in data) {
+                val parsed = attribute.kind.parse(data) ?: fail("Invalid value $data for ${attribute.identifier}")
+                require(attribute.kind.valid(parsed)) { "Value $data out of range for ${attribute.identifier}" }
+                return Override(parsed)
+            }
+            val name = (data["modifier"] as? String ?: fail("Modifier must be a string")).removePrefix("minecraft:")
             val argument = data["argument"]
-            return when (data["modifier"].toString().toResourceLocation().path) {
-                "override" -> attribute.kind.parse(argument)?.let { Override(it) }
-                "multiply" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Multiply(it) }
-                "add" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Add(it) }
-                "subtract" -> (if (attribute.kind is AttributeKind.ColorKind) attribute.kind.parse(argument) else argument.float())?.let { Subtract(it) }
-                "maximum" -> argument.float()?.let { Maximum(it) }
-                "minimum" -> argument.float()?.let { Minimum(it) }
-                "or" -> argument.bool()?.let { Or(it) }
-                "and" -> argument.bool()?.let { And(it) }
-                "nand" -> argument.bool()?.let { Nand(it) }
-                "nor" -> argument.bool()?.let { Nor(it) }
-                "xor" -> argument.bool()?.let { Xor(it) }
-                "xnor" -> argument.bool()?.let { Xnor(it) }
-                "append" -> (attribute.kind.parse(argument) as? List<*>)?.let { Append(it) }
-                "blend_to_gray" -> (argument as? Map<*, *>)?.let { BlendToGray(it["brightness"].float() ?: 1.0f, it["factor"].float() ?: 0.0f) }
-                "alpha_blend" -> when (attribute.kind) {
-                    is AttributeKind.ColorKind -> AttributeKind.ColorKind(true).parse(argument)?.let { AlphaBlend(it) }
-                    else -> (argument as? Map<*, *>)?.let { FloatAlphaBlend(it["value"].float() ?: 0.0f, it["alpha"].float() ?: 1.0f) }
+            val kind = attribute.kind
+            fun color() = kind.parse(argument) ?: fail("Invalid color argument $argument for ${attribute.identifier}")
+            fun number() = parseFloat(argument, "argument for ${attribute.identifier}")
+            return when (name) {
+                "override" -> Override(parseValue(attribute, argument))
+                "multiply" -> when (kind) {
+                    is AttributeKind.ColorKind -> Multiply(color())
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> Multiply(number())
+                    else -> fail("Modifier multiply is not valid for ${attribute.identifier}")
                 }
 
-                else -> null
+                "add" -> when (kind) {
+                    is AttributeKind.ColorKind -> Add(color())
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> Add(number())
+                    else -> fail("Modifier add is not valid for ${attribute.identifier}")
+                }
+
+                "subtract" -> when (kind) {
+                    is AttributeKind.ColorKind -> Subtract(color())
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> Subtract(number())
+                    else -> fail("Modifier subtract is not valid for ${attribute.identifier}")
+                }
+
+                "maximum" -> when (kind) {
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> Maximum(number())
+                    else -> fail("Modifier maximum is not valid for ${attribute.identifier}")
+                }
+
+                "minimum" -> when (kind) {
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> Minimum(number())
+                    else -> fail("Modifier minimum is not valid for ${attribute.identifier}")
+                }
+
+                "or", "and", "nand", "nor", "xor", "xnor" -> {
+                    require(kind === AttributeKind.Bool) { "Modifier $name is not valid for ${attribute.identifier}" }
+                    val bool = argument.bool() ?: fail("Invalid boolean argument $argument")
+                    when (name) {
+                        "or" -> Or(bool)
+                        "and" -> And(bool)
+                        "nand" -> Nand(bool)
+                        "nor" -> Nor(bool)
+                        "xor" -> Xor(bool)
+                        else -> Xnor(bool)
+                    }
+                }
+
+                "append" -> {
+                    val list = kind.parse(argument) as? List<*> ?: fail("Modifier append is not valid for ${attribute.identifier}")
+                    Append(list)
+                }
+
+                "blend_to_gray" -> {
+                    require(kind is AttributeKind.ColorKind) { "Modifier blend_to_gray is not valid for ${attribute.identifier}" }
+                    val map = argument as? Map<*, *> ?: fail("Invalid blend_to_gray argument $argument")
+                    val brightness = map["brightness"]?.let { parseFloat(it, "brightness") } ?: 1.0f
+                    val factor = map["factor"]?.let { parseFloat(it, "factor") } ?: 0.0f
+                    BlendToGray(brightness, factor)
+                }
+
+                "alpha_blend" -> when (kind) {
+                    is AttributeKind.ColorKind -> {
+                        val source = AttributeKind.ColorKind(true).parse(argument) ?: fail("Invalid alpha_blend argument $argument")
+                        AlphaBlend(source)
+                    }
+
+                    is AttributeKind.FloatKind, AttributeKind.Angle -> {
+                        val map = argument as? Map<*, *> ?: fail("Invalid alpha_blend argument $argument")
+                        val value = map["value"]?.let { parseFloat(it, "value") } ?: 0.0f
+                        val alpha = map["alpha"]?.let { parseFloat(it, "alpha") } ?: 1.0f
+                        FloatAlphaBlend(value, alpha)
+                    }
+
+                    else -> fail("Modifier alpha_blend is not valid for ${attribute.identifier}")
+                }
+
+                else -> fail("Unknown attribute modifier $name for ${attribute.identifier}")
             }
         }
 
+        fun parse(attribute: EnvironmentAttribute<*>, data: Any?): AttributeModifier? = try {
+            parseStrict(attribute, data)
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
+        /** The network environment attribute map: validates every entry, including non-syncable ones, then drops non-syncable attributes. */
         fun parseMap(data: Map<*, *>?): Map<EnvironmentAttribute<*>, AttributeModifier> {
             if (data == null) return emptyMap()
             val result = LinkedHashMap<EnvironmentAttribute<*>, AttributeModifier>()
             for ((key, value) in data) {
-                val attribute = EnvironmentAttributes[key.toString().toResourceLocation()] ?: continue
-                result[attribute] = parse(attribute, value) ?: continue
+                val id = try {
+                    ResourceLocationUtil.identifier(key.toString())
+                } catch (error: IllegalArgumentException) {
+                    throw IllegalArgumentException("Invalid attribute id $key", error)
+                }
+                val attribute = EnvironmentAttributes[id] ?: throw IllegalArgumentException("Unknown environment attribute $id")
+                val modifier = parseStrict(attribute, value)
+                if (attribute.syncable) result[attribute] = modifier
             }
             return result
         }

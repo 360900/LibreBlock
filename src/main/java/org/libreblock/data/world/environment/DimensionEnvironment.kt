@@ -15,6 +15,7 @@ package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.environment.AttributeModifier.Override
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
@@ -80,23 +81,43 @@ data class DimensionEnvironment(
             ),
         )
 
-        private fun timelines(data: Any?): List<Timeline>? = when (data) {
+        private fun shippedTimelines(data: Any?): List<Timeline>? = when (data) {
             null -> null
             is String -> Timelines[data.removePrefix("#").toResourceLocation()]
-            is Collection<*> -> data.flatMap { timelines(it) ?: emptyList() }.distinct()
+            is Collection<*> -> data.flatMap { shippedTimelines(it) ?: emptyList() }.distinct()
             else -> null
         }
 
-        fun deserialize(identifier: ResourceLocation?, data: Map<String, Any>): DimensionEnvironment {
+        private fun serverTimelines(data: Any?, registries: Registries): List<Timeline> {
+            val entries = when (data) {
+                null -> return emptyList()
+                is String -> listOf(data)
+                is Collection<*> -> data.map { it as? String ?: throw IllegalArgumentException("Invalid timeline reference $it") }
+                else -> throw IllegalArgumentException("Invalid timeline holder set $data")
+            }
+            return entries.flatMap { entry ->
+                val ids = if (entry.startsWith("#")) {
+                    val tag = ResourceLocation.of(entry.removePrefix("#"))
+                    registries.timelineTags[tag] ?: throw IllegalArgumentException("Unbound tag reference #$tag in minecraft:timeline")
+                } else {
+                    listOf(ResourceLocation.of(entry))
+                }
+                ids.map { id -> registries.timelines[id] ?: throw IllegalArgumentException("Unbound reference $id in minecraft:timeline") }
+            }
+        }
+
+        fun deserialize(identifier: ResourceLocation?, data: Map<String, Any>, registries: Registries? = null): DimensionEnvironment {
             val shipped = identifier?.let { SHIPPED[it] }
             val skybox = data["skybox"]?.toString()?.let { name -> SkyBox.entries.firstOrNull { it.name.equals(name.removePrefix("minecraft:"), true) } }
             val attributes = (data["attributes"] as? Map<*, *>)?.let { AttributeModifier.parseMap(it) }
+            val timelines = if (registries != null && minecraft("timeline") in registries.syncedData) serverTimelines(data["timelines"], registries)
+            else shippedTimelines(data["timelines"]) ?: shipped?.timelines ?: emptyList()
             return DimensionEnvironment(
                 identifier = identifier,
                 skybox = skybox ?: shipped?.skybox ?: SkyBox.OVERWORLD,
                 hasCeiling = (data["has_ceiling"] as? Boolean) ?: (data["has_ceiling"] as? Number)?.let { it.toInt() != 0 } ?: shipped?.hasCeiling ?: false,
                 attributes = attributes ?: shipped?.attributes ?: emptyMap(),
-                timelines = timelines(data["timelines"]) ?: shipped?.timelines ?: emptyList(),
+                timelines = timelines,
             )
         }
     }

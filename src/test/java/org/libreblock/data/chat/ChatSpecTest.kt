@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -309,5 +310,28 @@ class ChatSpecTest {
         mode = NarratorModes.OFF
         narrator.narrate(Kind.SYSTEM_OR_CHAT, "system")
         assertTrue(spoken.isEmpty())
+    }
+
+    @Test
+    fun `decoration style carries shadow click and hover to arguments`() {
+        val translator = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
+                return PlaceholderUtil.format("%s %s", parent, restricted, *data)
+            }
+        }
+        val style = mapOf(
+            "shadow_color" to 0xFF00FF00.toInt(),
+            "click_event" to mapOf("action" to "open_url", "url" to "https://example.com"),
+            "hover_event" to mapOf("action" to "show_text", "value" to "Tip"),
+        )
+        val properties = TypeProperties("chat.type.text", listOf(ChatParameter.SENDER, ChatParameter.CONTENT), style)
+        val decorated = properties.decorate(translator, mapOf(ChatParameter.SENDER to TextComponent("Steve"), ChatParameter.CONTENT to TextComponent("hi"))) as BaseComponent
+        val parts = decorated.parts.filterIsInstance<TextComponent>()
+        assertTrue(parts.isNotEmpty())
+        for (part in parts) {
+            assertEquals(0xFF00FF00.toInt(), part.shadowColor)
+            assertTrue(part.clickEvent is OpenURLClickEvent)
+            assertEquals("Tip", (part.hoverEvent as TextHoverEvent).text.message)
+        }
     }
 }

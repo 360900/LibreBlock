@@ -24,14 +24,17 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
     open fun lerp(t: Float, from: T, to: T): T = if (t >= 1.0f) to else from
     open fun clamp(value: T): T = value
 
+    open fun valid(value: Any?): Boolean = true
+
     class FloatKind(val min: Float = Float.NEGATIVE_INFINITY, val max: Float = Float.POSITIVE_INFINITY) : AttributeKind<Float>(true) {
-        override fun parse(value: Any?) = (value as? Number)?.toFloat() ?: value?.toString()?.toFloatOrNull()
+        override fun parse(value: Any?) = (value as? Number)?.toFloat()
+        override fun valid(value: Any?) = value is Float && value.compareTo(min) >= 0 && value.compareTo(max) <= 0
         override fun lerp(t: Float, from: Float, to: Float) = from + t * (to - from)
         override fun clamp(value: Float) = value.coerceIn(min, max)
     }
 
     object Angle : AttributeKind<Float>(true) {
-        override fun parse(value: Any?) = (value as? Number)?.toFloat() ?: value?.toString()?.toFloatOrNull()
+        override fun parse(value: Any?) = (value as? Number)?.toFloat()
         override fun lerp(t: Float, from: Float, to: Float) = from + t * (to - from)
 
         /** Partial tick interpolation with degree wrapping; 90 degrees or more jump to the current sample. */
@@ -55,7 +58,11 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
                 null -> return null
                 is Number -> value.toLong().toInt()
                 is String -> value.removePrefix("#").toLongOrNull(16)?.toInt() ?: return null
-                is List<*> -> return (value.mapNotNull { (it as? Number)?.toFloat() }).let { if (it.size >= 3) EnvColor(it[0], it[1], it[2], it.getOrElse(3) { 1.0f }) else null }
+                is List<*> -> {
+                    if (value.size !in 3..4 || value.any { it !is Number }) return null
+                    val channels = value.map { (it as Number).toFloat() }
+                    return EnvColor(channels[0], channels[1], channels[2], channels.getOrElse(3) { 1.0f })
+                }
                 else -> return null
             }
             if (!alpha) return EnvColor.rgb(int)
@@ -69,9 +76,13 @@ sealed class AttributeKind<T : Any>(val interpolates: Boolean) {
     object Bool : AttributeKind<Boolean>(false) {
         override fun parse(value: Any?) = when (value) {
             is Boolean -> value
-            is Number -> value.toInt() != 0
-            else -> value?.toString()?.toBooleanStrictOrNull()
+            is Number -> value.toDouble() != 0.0
+            else -> null
         }
+    }
+
+    object Text : AttributeKind<String>(false) {
+        override fun parse(value: Any?) = value as? String
     }
 
     object Ambient : AttributeKind<AmbientSounds>(false) {
@@ -103,14 +114,15 @@ class EnvironmentAttribute<T : Any>(
     val default: T,
     val positional: Boolean = true,
     val spatial: Boolean = true,
+    val syncable: Boolean = true,
 ) {
     override fun toString() = identifier.toString()
 }
 
 object EnvironmentAttributes {
     private val all = mutableListOf<EnvironmentAttribute<*>>()
-    private fun <T : Any> register(path: String, kind: AttributeKind<T>, default: T, positional: Boolean = true, spatial: Boolean = true) =
-        EnvironmentAttribute(minecraft(path), kind, default, positional, spatial).also { all += it }
+    private fun <T : Any> register(path: String, kind: AttributeKind<T>, default: T, positional: Boolean = true, spatial: Boolean = true, syncable: Boolean = true) =
+        EnvironmentAttribute(minecraft(path), kind, default, positional, spatial, syncable).also { all += it }
 
     private val RGB = AttributeKind.ColorKind(false)
     private val ARGB = AttributeKind.ColorKind(true)
@@ -142,7 +154,6 @@ object EnvironmentAttributes {
     val AMBIENT_LIGHT_COLOR = register("visual/ambient_light_color", RGB, EnvColor.BLACK)
     val SKY_LIGHT_LEVEL = register("gameplay/sky_light_level", AttributeKind.FloatKind(0.0f, 15.0f), 15.0f, positional = false)
     val AMBIENT_SOUNDS = register("audio/ambient_sounds", AttributeKind.Ambient, AmbientSounds.NONE, positional = true, spatial = false)
-    val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false)
     val AMBIENT_PARTICLES = register("visual/ambient_particles", AttributeKind.AmbientParticles, emptyList(), positional = true, spatial = false)
     val DEFAULT_DRIPSTONE_PARTICLE = register("visual/default_dripstone_particle", AttributeKind.ParticleId, minecraft("dripping_dripstone_water"), positional = true, spatial = false)
     val BACKGROUND_MUSIC = register("audio/background_music", AttributeKind.BackgroundMusicKind, BackgroundMusic.EMPTY, positional = true, spatial = false)
@@ -150,6 +161,27 @@ object EnvironmentAttributes {
     val FIREFLY_BUSH_SOUNDS = register("audio/firefly_bush_sounds", AttributeKind.Bool, false, positional = true, spatial = false)
     val CREAKING_ACTIVE = register("gameplay/creaking_active", AttributeKind.Bool, false, positional = true, spatial = false)
     val WATER_EVAPORATES = register("gameplay/water_evaporates", AttributeKind.Bool, false, positional = true, spatial = false)
+    val FAST_LAVA = register("gameplay/fast_lava", AttributeKind.Bool, false, positional = false)
+    val PIGLINS_ZOMBIFY = register("gameplay/piglins_zombify", AttributeKind.Bool, true, positional = true, spatial = false)
+
+    val BEES_STAY_IN_HIVE = register("gameplay/bees_stay_in_hive", AttributeKind.Bool, false, positional = false, syncable = false)
+    val BED_RULE = register("gameplay/bed_rule", AttributeKind.Text, "any", positional = false, syncable = false)
+    val STRAW_BED_RULE = register("gameplay/straw_bed_rule", AttributeKind.Text, "any", positional = false, syncable = false)
+    val RESPAWN_ANCHOR_WORKS = register("gameplay/respawn_anchor_works", AttributeKind.Bool, false, positional = false, syncable = false)
+    val NETHER_PORTAL_SPAWNS_PIGLIN = register("gameplay/nether_portal_spawns_piglin", AttributeKind.Bool, false, positional = false, syncable = false)
+    val CAN_START_RAID = register("gameplay/can_start_raid", AttributeKind.Bool, true, positional = false, syncable = false)
+    val SNOW_GOLEM_MELTS = register("gameplay/snow_golem_melts", AttributeKind.Bool, false, positional = false, syncable = false)
+    val NATURAL_MOB_SPAWNS = register("gameplay/natural_mob_spawns", AttributeKind.Bool, true, positional = false, syncable = false)
+    val CREATURE_WORLD_GEN_SPAWN_PROBABILITY = register("gameplay/creature_world_gen_spawn_probability", AttributeKind.FloatKind(0.0f, 1.0f), 0.0f, positional = false, syncable = false)
+    val INCREASED_FIRE_BURNOUT = register("gameplay/increased_fire_burnout", AttributeKind.Bool, false, positional = false, syncable = false)
+    val CAN_PILLAGER_PATROL_SPAWN = register("gameplay/can_pillager_patrol_spawn", AttributeKind.Bool, true, positional = false, syncable = false)
+    val CAT_WAKING_UP_GIFT_CHANCE = register("gameplay/cat_waking_up_gift_chance", AttributeKind.FloatKind(0.0f, 1.0f), 0.0f, positional = false, syncable = false)
+    val EYEBLOSSOM_OPEN = register("gameplay/eyeblossom_open", AttributeKind.Bool, false, positional = false, syncable = false)
+    val MONSTERS_BURN = register("gameplay/monsters_burn", AttributeKind.Bool, false, positional = false, syncable = false)
+    val TURTLE_EGG_HATCH_CHANCE = register("gameplay/turtle_egg_hatch_chance", AttributeKind.FloatKind(0.0f, 1.0f), 0.0f, positional = false, syncable = false)
+    val SURFACE_SLIME_SPAWN_CHANCE = register("gameplay/surface_slime_spawn_chance", AttributeKind.FloatKind(0.0f, 1.0f), 0.0f, positional = false, syncable = false)
+    val VILLAGER_ACTIVITY = register("gameplay/villager_activity", AttributeKind.Text, "", positional = false, syncable = false)
+    val BABY_VILLAGER_ACTIVITY = register("gameplay/baby_villager_activity", AttributeKind.Text, "", positional = false, syncable = false)
 
     val ATTRIBUTES: List<EnvironmentAttribute<*>> = all
 

@@ -14,9 +14,14 @@
 package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.time.MoonPhases
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Keyframe easing (rendering/sky, rule 18). */
 fun interface Easing {
@@ -69,6 +74,111 @@ class CubicBezier(private val x1: Float, private val y1: Float, private val x2: 
     }
 }
 
+/** Named easing functions and cubic bezier easing of timeline tracks (data/synced-registries; rendering/sky). */
+object Easings {
+    private val NAMES: Map<String, Easing> = linkedMapOf<String, Easing>().apply {
+        fun add(name: String, easing: (Float) -> Float) { put(name, Easing(easing)) }
+        add("constant") { 0.0f }
+        add("linear") { it }
+        add("in_quad") { it * it }
+        add("out_quad") { 1.0f - (1.0f - it).let { t -> t * t } }
+        add("in_out_quad") { if (it < 0.5f) 2.0f * it * it else 1.0f - 2.0f * (1.0f - it) * (1.0f - it) }
+        add("in_cubic") { it * it * it }
+        add("out_cubic") { 1.0f - (1.0f - it).let { t -> t * t * t } }
+        add("in_out_cubic") { if (it < 0.5f) 4.0f * it * it * it else 1.0f - (-2.0f * it + 2.0f).pow(3) / 2.0f }
+        add("in_quart") { it * it * it * it }
+        add("out_quart") { 1.0f - (1.0f - it).let { t -> t * t * t * t } }
+        add("in_out_quart") { if (it < 0.5f) 8.0f * it * it * it * it else 1.0f - (-2.0f * it + 2.0f).pow(4) / 2.0f }
+        add("in_quint") { it * it * it * it * it }
+        add("out_quint") { 1.0f - (1.0f - it).let { t -> t * t * t * t * t } }
+        add("in_out_quint") { if (it < 0.5f) 16.0f * it * it * it * it * it else 1.0f - (-2.0f * it + 2.0f).pow(5) / 2.0f }
+        add("in_sine") { 1.0f - cos(it * (Math.PI / 2.0)).toFloat() }
+        add("out_sine") { sin(it * (Math.PI / 2.0)).toFloat() }
+        add("in_out_sine") { -(cos(Math.PI * it.toDouble()).toFloat() - 1.0f) / 2.0f }
+        add("in_expo") { if (it == 0.0f) 0.0f else 2.0.pow((10.0 * it - 10.0).toDouble()).toFloat() }
+        add("out_expo") { if (it == 1.0f) 1.0f else 1.0f - 2.0.pow((-10.0 * it).toDouble()).toFloat() }
+        add("in_out_expo") {
+            when {
+                it == 0.0f -> 0.0f
+                it == 1.0f -> 1.0f
+                it < 0.5f -> 2.0.pow((20.0 * it - 10.0).toDouble()).toFloat() / 2.0f
+                else -> (2.0f - 2.0.pow((-20.0 * it + 10.0).toDouble()).toFloat()) / 2.0f
+            }
+        }
+        add("in_circ") { 1.0f - sqrt((1.0 - it * it).coerceAtLeast(0.0)).toFloat() }
+        add("out_circ") { sqrt((1.0 - (it - 1.0f) * (it - 1.0f)).coerceAtLeast(0.0)).toFloat() }
+        add("in_out_circ") {
+            if (it < 0.5f) (1.0f - sqrt((1.0 - 4.0 * it * it).coerceAtLeast(0.0)).toFloat()) / 2.0f
+            else (sqrt((1.0 - (-2.0 * it + 2.0).let { t -> t * t }).coerceAtLeast(0.0)).toFloat() + 1.0f) / 2.0f
+        }
+        val c1 = 1.70158f
+        val c3 = c1 + 1.0f
+        add("in_back") { c3 * it * it * it - c1 * it * it }
+        add("out_back") { 1.0f + c3 * (it - 1.0f).let { t -> t * t * t } + c1 * (it - 1.0f) * (it - 1.0f) }
+        add("in_out_back") {
+            val c2 = c1 * 1.525f
+            if (it < 0.5f) {
+                val t = 2.0f * it
+                t * t * ((c2 + 1.0f) * t - c2) / 2.0f
+            } else {
+                val t = 2.0f * it - 2.0f
+                (t * t * ((c2 + 1.0f) * t + c2) + 2.0f) / 2.0f
+            }
+        }
+        fun outBounce(t: Float): Float {
+            var x = t
+            return when {
+                x < 1.0f / 2.75f -> 7.5625f * x * x
+                x < 2.0f / 2.75f -> { x -= 1.5f / 2.75f; 7.5625f * x * x + 0.75f }
+                x < 2.5f / 2.75f -> { x -= 2.25f / 2.75f; 7.5625f * x * x + 0.9375f }
+                else -> { x -= 2.625f / 2.75f; 7.5625f * x * x + 0.984375f }
+            }
+        }
+        add("out_bounce") { outBounce(it) }
+        add("in_bounce") { 1.0f - outBounce(1.0f - it) }
+        add("in_out_bounce") { if (it < 0.5f) (1.0f - outBounce(1.0f - 2.0f * it)) / 2.0f else (1.0f + outBounce(2.0f * it - 1.0f)) / 2.0f }
+        fun inElastic(t: Float): Float = when {
+            t == 0.0f -> 0.0f
+            t == 1.0f -> 1.0f
+            else -> -(2.0.pow((10.0 * t - 10.0).toDouble()).toFloat()) * sin((10.0 * t - 10.75) * (2.0 * Math.PI / 3.0)).toFloat()
+        }
+        fun outElastic(t: Float): Float = when {
+            t == 0.0f -> 0.0f
+            t == 1.0f -> 1.0f
+            else -> 2.0.pow((-10.0 * t).toDouble()).toFloat() * sin((10.0 * t - 0.75) * (2.0 * Math.PI / 3.0)).toFloat() + 1.0f
+        }
+        add("in_elastic") { inElastic(it) }
+        add("out_elastic") { outElastic(it) }
+        add("in_out_elastic") {
+            when {
+                it == 0.0f -> 0.0f
+                it == 1.0f -> 1.0f
+                it < 0.5f -> -(2.0.pow((20.0 * it - 10.0).toDouble()).toFloat()) * sin((20.0 * it - 11.125) * (2.0 * Math.PI / 4.5)).toFloat() / 2.0f
+                else -> 2.0.pow((-20.0 * it + 10.0).toDouble()).toFloat() * sin((20.0 * it - 11.125) * (2.0 * Math.PI / 4.5)).toFloat() / 2.0f + 1.0f
+            }
+        }
+    }
+
+    fun parse(value: Any?): Easing = when (value) {
+        null -> Easing.LINEAR
+        is String -> {
+            val name = value.removePrefix("minecraft:")
+            NAMES[name] ?: throw IllegalArgumentException("Unknown easing $value")
+        }
+
+        is Map<*, *> -> {
+            require(value.size == 1 && "cubic_bezier" in value) { "Unknown easing $value" }
+            val values = value["cubic_bezier"] as? List<*> ?: throw IllegalArgumentException("Invalid cubic bezier $value")
+            require(values.size == 4 && values.all { it is Number }) { "Invalid cubic bezier $value" }
+            val floats = values.map { (it as Number).toFloat() }
+            require(floats[0] in 0.0f..1.0f && floats[2] in 0.0f..1.0f) { "Cubic bezier control points out of range $value" }
+            CubicBezier(floats[0], floats[1], floats[2], floats[3])
+        }
+
+        else -> throw IllegalArgumentException("Invalid easing $value")
+    }
+}
+
 class Keyframe<T : Any>(val tick: Int, val value: T)
 
 /** A track: keyframes at increasing whole ticks and the modifier built from the sampled value. */
@@ -99,7 +209,7 @@ class TimelineTrack<T : Any>(
     }
 }
 
-class Timeline(val identifier: ResourceLocation, val period: Int?, val tracks: List<TimelineTrack<*>>) {
+class Timeline(val identifier: ResourceLocation, val period: Int?, val tracks: List<TimelineTrack<*>>, val clock: ResourceLocation = minecraft("overworld")) {
 
     fun modifier(attribute: EnvironmentAttribute<*>, time: Long): AttributeModifier? {
         for (index in tracks.indices) {
@@ -167,5 +277,126 @@ object Timelines {
         MOON.identifier -> listOf(MOON)
         minecraft("in_overworld") -> IN_OVERWORLD
         else -> emptyList()
+    }
+
+    /** Decodes one synchronized `minecraft:timeline` entry, validating every track and dropping non-syncable ones. */
+    fun decode(identifier: ResourceLocation, data: Map<*, *>): Timeline {
+        val clock = ResourceLocationUtil.identifier(data["clock"] as? String ?: throw IllegalArgumentException("Timeline $identifier has no clock"))
+        val period = (data["period_ticks"] as? Number)?.toInt()
+        if (period != null) require(period >= 1) { "Timeline period must be positive" }
+        val rawTracks = if ("tracks" in data) data["tracks"] as? Map<*, *> ?: throw IllegalArgumentException("Invalid tracks $identifier") else emptyMap<Any, Any>()
+        val tracks = rawTracks.mapNotNull { (key, value) ->
+            val attribute = EnvironmentAttributes[ResourceLocationUtil.identifier(key.toString())] ?: throw IllegalArgumentException("Unknown track attribute $key")
+            val track = decodeTrack(attribute, value as? Map<*, *> ?: throw IllegalArgumentException("Invalid track $key"), period)
+            if (attribute.syncable) track else null
+        }
+        return Timeline(identifier, period, tracks, clock)
+    }
+
+    private fun parseFloat(value: Any?, field: String): Float = (value as? Number)?.toFloat() ?: throw IllegalArgumentException("Expected number $field")
+
+    private fun parseTrackValue(attribute: EnvironmentAttribute<*>, modifier: String, value: Any?): Any {
+        fun parsed() = attribute.kind.parse(value)?.also { require(attribute.kind.valid(it)) { "Value $value out of range for ${attribute.identifier}" } } ?: throw IllegalArgumentException("Invalid value $value for ${attribute.identifier}")
+        fun number() = parseFloat(value, "track value").also { if (attribute.kind is AttributeKind.FloatKind) require(attribute.kind.valid(it)) { "Value $value out of range for ${attribute.identifier}" } }
+        val kind = attribute.kind
+        return when (modifier) {
+            "override" -> parsed()
+            "multiply", "add", "subtract" -> when (kind) {
+                is AttributeKind.ColorKind -> kind.parse(value) ?: throw IllegalArgumentException("Invalid color $value")
+                is AttributeKind.FloatKind, AttributeKind.Angle -> number()
+                else -> throw IllegalArgumentException("Modifier $modifier is not valid for ${attribute.identifier}")
+            }
+
+            "maximum", "minimum" -> {
+                require(kind is AttributeKind.FloatKind || kind === AttributeKind.Angle) { "Modifier $modifier is not valid for ${attribute.identifier}" }
+                number()
+            }
+
+            "or", "and", "nand", "nor", "xor", "xnor" -> {
+                require(kind === AttributeKind.Bool) { "Modifier $modifier is not valid for ${attribute.identifier}" }
+                (value as? Boolean ?: (value as? Number)?.let { it.toInt() != 0 } ?: throw IllegalArgumentException("Invalid boolean $value"))
+            }
+
+            "append" -> kind.parse(value) as? List<*> ?: throw IllegalArgumentException("Modifier append is not valid for ${attribute.identifier}")
+            "alpha_blend" -> when (kind) {
+                is AttributeKind.ColorKind -> AttributeKind.ColorKind(true).parse(value) ?: throw IllegalArgumentException("Invalid color $value")
+                is AttributeKind.FloatKind, AttributeKind.Angle -> {
+                    val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid alpha_blend $value")
+                    val argument = map["value"]?.let { parseFloat(it, "value") } ?: 0.0f
+                    val alpha = map["alpha"]?.let { parseFloat(it, "alpha") } ?: 1.0f
+                    argument to alpha
+                }
+
+                else -> throw IllegalArgumentException("Modifier alpha_blend is not valid for ${attribute.identifier}")
+            }
+
+            "blend_to_gray" -> {
+                require(kind is AttributeKind.ColorKind) { "Modifier blend_to_gray is not valid for ${attribute.identifier}" }
+                val map = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid blend_to_gray $value")
+                (map["brightness"]?.let { parseFloat(it, "brightness") } ?: 1.0f) to (map["factor"]?.let { parseFloat(it, "factor") } ?: 0.0f)
+            }
+
+            else -> throw IllegalArgumentException("Unknown track modifier $modifier for ${attribute.identifier}")
+        }
+    }
+
+    private fun keyframes(ticks: List<Int>, period: Int?) {
+        require(ticks.isNotEmpty()) { "Empty keyframes" }
+        for ((index, tick) in ticks.withIndex()) {
+            require(tick >= 0) { "Negative keyframe tick" }
+            if (period != null) require(tick <= period) { "Keyframe $tick outside period $period" }
+            if (index > 0) require(tick >= ticks[index - 1]) { "Keyframes out of order" }
+        }
+        if (ticks.size <= 1) return
+        var prior = ticks.last()
+        var repeats = 0
+        for (tick in ticks) {
+            if (tick == prior) {
+                require(++repeats <= 2) { "Too many keyframes on tick $tick" }
+            } else {
+                repeats = 0
+            }
+            prior = tick
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun decodeTrack(attribute: EnvironmentAttribute<*>, data: Map<*, *>, period: Int?): TimelineTrack<*> {
+        val modifierName = (data["modifier"] as? String ?: "override").removePrefix("minecraft:")
+        val easing = Easings.parse(data["ease"])
+        val keyframes = data["keyframes"] as? List<*> ?: throw IllegalArgumentException("Missing keyframes")
+        require(keyframes.isNotEmpty()) { "Empty keyframes" }
+        val frames = ArrayList<Keyframe<Any>>(keyframes.size)
+        for (entry in keyframes) {
+            val map = entry as? Map<*, *> ?: throw IllegalArgumentException("Invalid keyframe $entry")
+            val ticks = (map["ticks"] as? Number)?.toInt() ?: throw IllegalArgumentException("Missing keyframe ticks")
+            require(ticks >= 0) { "Negative keyframe tick" }
+            frames += Keyframe(ticks, parseTrackValue(attribute, modifierName, map["value"]))
+        }
+        keyframes(frames.map { it.tick }, period)
+        val attr = attribute as EnvironmentAttribute<Any>
+        val modifier: (Any) -> AttributeModifier = when (modifierName) {
+            "override" -> { value -> AttributeModifier.Override(value) }
+            "multiply" -> { value -> AttributeModifier.Multiply(value) }
+            "add" -> { value -> AttributeModifier.Add(value) }
+            "subtract" -> { value -> AttributeModifier.Subtract(value) }
+            "maximum" -> { value -> AttributeModifier.Maximum(value as Float) }
+            "minimum" -> { value -> AttributeModifier.Minimum(value as Float) }
+            "or" -> { value -> AttributeModifier.Or(value as Boolean) }
+            "and" -> { value -> AttributeModifier.And(value as Boolean) }
+            "nand" -> { value -> AttributeModifier.Nand(value as Boolean) }
+            "nor" -> { value -> AttributeModifier.Nor(value as Boolean) }
+            "xor" -> { value -> AttributeModifier.Xor(value as Boolean) }
+            "xnor" -> { value -> AttributeModifier.Xnor(value as Boolean) }
+            "append" -> { value -> AttributeModifier.Append(value as List<*>) }
+            "alpha_blend" -> {
+                if (attribute.kind is AttributeKind.ColorKind) { value -> AttributeModifier.AlphaBlend(value as EnvColor) }
+                else { value -> val pair = value as Pair<*, *>; AttributeModifier.FloatAlphaBlend(pair.first as Float, pair.second as Float) }
+            }
+
+            "blend_to_gray" -> { value -> val pair = value as Pair<*, *>; AttributeModifier.BlendToGray(pair.first as Float, pair.second as Float) }
+            else -> throw IllegalArgumentException("Unknown track modifier $modifierName")
+        }
+        return TimelineTrack(attr, frames, easing, modifier)
     }
 }

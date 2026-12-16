@@ -15,6 +15,7 @@ package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.data.world.environment.AttributeModifier.Override
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
@@ -126,34 +127,34 @@ object ShippedBiomes {
 internal object AmbientAttributeParser {
     fun soundId(value: Any?): ResourceLocation? = when (value) {
         is ResourceLocation -> value
-        is String -> value.toResourceLocation()
-        is Map<*, *> -> (value["sound_id"] ?: value["id"])?.toString()?.toResourceLocation()
+        is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
+        is Map<*, *> -> (value["sound_id"] ?: value["sound_name"] ?: value["id"])?.let { soundId(it) }
         else -> null
     }
 
     fun particleId(value: Any?): ResourceLocation? = when (value) {
         is ResourceLocation -> value
-        is String -> value.toResourceLocation()
-        is Map<*, *> -> value["type"]?.toString()?.toResourceLocation()
+        is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
+        is Map<*, *> -> (value["type"] as? String)?.let { runCatching { ResourceLocation.of(SoundEvents.identifier(it)) }.getOrNull() }
         else -> null
     }
 
-    fun float(value: Any?): Float? = (value as? Number)?.toFloat() ?: value?.toString()?.toFloatOrNull()
-    fun double(value: Any?): Double? = (value as? Number)?.toDouble() ?: value?.toString()?.toDoubleOrNull()
-    fun int(value: Any?): Int? = (value as? Number)?.toInt() ?: value?.toString()?.toIntOrNull()
+    fun float(value: Any?): Float? = (value as? Number)?.toFloat()
+    fun double(value: Any?): Double? = (value as? Number)?.toDouble()
+    fun int(value: Any?): Int? = (value as? Number)?.toInt()
     fun bool(value: Any?): Boolean? = when (value) {
         is Boolean -> value
-        is Number -> value.toInt() != 0
-        else -> value?.toString()?.toBooleanStrictOrNull()
+        is Number -> value.toDouble() != 0.0
+        else -> null
     }
 
     fun ambientParticles(value: Any?): List<AmbientParticleEntry>? {
         val list = value as? List<*> ?: return null
-        return list.mapNotNull { entry ->
-            val map = entry as? Map<*, *> ?: return@mapNotNull null
+        return list.map { entry ->
+            val map = entry as? Map<*, *> ?: return null
             val raw = map["particle"]
-            val id = particleId(raw) ?: return@mapNotNull null
-            val probability = float(map["probability"])?.coerceIn(0.0f, 1.0f) ?: return@mapNotNull null
+            val id = particleId(raw) ?: return null
+            val probability = float(map["probability"])?.coerceIn(0.0f, 1.0f) ?: return null
             val options = (raw as? Map<*, *>)?.entries?.mapNotNull { (k, v) -> k?.toString()?.takeIf { it != "type" }?.let { it to v } }?.toMap() ?: emptyMap()
             AmbientParticleEntry(id, probability, options)
         }
@@ -164,16 +165,21 @@ internal object AmbientAttributeParser {
         val sound = soundId(map["sound"]) ?: return null
         val min = int(map["min_delay"]) ?: return null
         val max = int(map["max_delay"]) ?: return null
-        val replace = bool(map["replace_current_music"]) ?: false
+        val replace = if ("replace_current_music" in map) bool(map["replace_current_music"]) ?: return null else false
         return MusicTrack(sound, min, max, replace)
     }
 
     fun backgroundMusic(value: Any?): BackgroundMusic? {
         val map = value as? Map<*, *> ?: return null
-        return BackgroundMusic(
-            default = musicTrack(map["default"]),
-            creative = musicTrack(map["creative"]),
-            underwater = musicTrack(map["underwater"]),
-        )
+        fun track(key: String): MusicTrack? = if (key !in map) null else musicTrack(map[key]) ?: throw IllegalArgumentException("Invalid music track $key")
+        return try {
+            BackgroundMusic(
+                default = track("default"),
+                creative = track("creative"),
+                underwater = track("underwater"),
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 }

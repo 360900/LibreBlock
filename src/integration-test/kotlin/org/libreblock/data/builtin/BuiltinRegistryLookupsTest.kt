@@ -170,7 +170,8 @@ class BuiltinRegistryLookupsTest {
         assertEquals(ids("potion", "douses_fire").map { registries.potion[it] }, listOf(minecraft("water"), minecraft("long_freezing")))
         assertEquals(ids("game_event", "vibrations").map { registries.vibrationEvent[it] }, listOf(minecraft("resonate_15"), minecraft("step")))
         assertEquals(ids("point_of_interest_type", "bee_home").map { registries.pointOfInterestType[it] }, listOf(minecraft("beehive"), minecraft("bee_nest")))
-        assertEquals(ids("painting_variant", "placeable"), listOf(5, 99)) // synchronized, not looked up here
+        assertEquals(ids("painting_variant", "placeable"), emptyList<Int>()) // synchronized registry is empty here, so both ids are dropped
+        assertTrue(tags.bound(minecraft("painting_variant"), minecraft("placeable")))
         assertTrue(tags.bound(minecraft("potion"), minecraft("douses_fire")))
         assertFalse(tags.bound(minecraft("potion"), minecraft("vibrations")))
     }

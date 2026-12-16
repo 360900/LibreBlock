@@ -18,6 +18,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -155,9 +156,10 @@ object ItemData {
 
     /** The sound id of a `Sound` value: a registry id, an inline sound event or an identifier. */
     fun sound(value: Any?, registries: Registries?): ResourceLocation? = when (value) {
-        is Codecs.IdOr<*> -> if (value.id >= 0) registries?.soundEvent?.getOrNull(value.id) else (value.value as Map<*, *>?)?.get("sound_name")?.let { ResourceLocation.of(it.toString()) }
-        is String -> ResourceLocation.of(value)
-        is Map<*, *> -> (value["sound_id"] ?: value["sound_name"])?.let { ResourceLocation.of(it.toString()) }
+        is Codecs.IdOr<*> -> if (value.id >= 0) registries?.soundEvent?.getOrNull(value.id) else sound(value.value, registries)
+        is ResourceLocation -> value
+        is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
+        is Map<*, *> -> (value["sound_id"] as? String ?: value["sound_name"] as? String)?.let { name -> runCatching { ResourceLocation.of(SoundEvents.identifier(name)) }.getOrNull() }
         else -> null
     }
 

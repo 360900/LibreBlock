@@ -57,8 +57,9 @@ data class BlockSoundSet(
             if (data == null) return EMPTY
             fun sound(key: String) = when (val value = data[key]) {
                 null -> null
-                is Map<*, *> -> ResourceLocation.of(value["sound_id"].toString())
-                else -> ResourceLocation.of(value.toString())
+                is Map<*, *> -> (value["sound_id"] as? String ?: value["sound_name"] as? String)?.let { ResourceLocation.of(SoundEvents.identifier(it)) }
+                is String -> ResourceLocation.of(SoundEvents.identifier(value))
+                else -> null
             }
             return BlockSoundSet(
                 volume = (data["volume"] as Number?)?.toFloat() ?: 1.0f,

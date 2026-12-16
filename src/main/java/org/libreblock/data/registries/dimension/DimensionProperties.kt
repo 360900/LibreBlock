@@ -22,6 +22,7 @@ import org.libreblock.data.registries.dimension.effects.DefaultDimensionEffects
 import org.libreblock.data.registries.dimension.effects.DimensionEffects
 import org.libreblock.data.registries.dimension.effects.minecraft.OverworldEffects
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.util.KUtil.toResourceLocation
@@ -66,7 +67,7 @@ data class DimensionProperties(
     companion object {
         const val DEFAULT_HEIGHT = 256
 
-        fun deserialize(identifier: ResourceLocation? = null, data: Map<String, Any>): DimensionProperties {
+        fun deserialize(identifier: ResourceLocation? = null, data: Map<String, Any>, registries: Registries? = null): DimensionProperties {
             val attributes = data["attributes"]?.asJsonObject()
             fun attribute(name: String) = attributes?.get("minecraft:$name")
             return DimensionProperties(
@@ -90,7 +91,7 @@ data class DimensionProperties(
                 defaultClock = data["default_clock"]?.toString()?.toResourceLocation(),
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
                 defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.let { (it as? Map<*, *>)?.get("type") ?: it }?.toString()?.toResourceLocation(),
-                environment = DimensionEnvironment.deserialize(identifier, data),
+                environment = DimensionEnvironment.deserialize(identifier, data, registries),
             )
         }
     }

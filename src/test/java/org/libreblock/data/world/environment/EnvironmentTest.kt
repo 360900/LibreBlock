@@ -16,9 +16,12 @@ package org.libreblock.data.world.environment
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
 import org.libreblock.data.world.environment.AttributeModifier.Override
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.util.math.LegacyRandom
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
 
 /** Test vectors of rendering/sky: attribute evaluation, sky colour, timelines and sky darkening. */
@@ -248,4 +251,62 @@ class EnvironmentTest {
     }
 
     private fun draw(high: Int, low: Int) = LegacyRandom.double((high.toLong() shl 27) + low)
+
+    @Test
+    fun `all environment attributes are registered and only syncable ones are kept`() {
+        assertEquals(52, A.ATTRIBUTES.size)
+        assertEquals(34, A.ATTRIBUTES.count { it.syncable })
+        assertEquals(18, A.ATTRIBUTES.count { !it.syncable })
+        assertTrue(A.FAST_LAVA.syncable)
+        assertTrue(A.PIGLINS_ZOMBIFY.syncable)
+        assertTrue(!A.BEES_STAY_IN_HIVE.syncable && !A.BED_RULE.syncable && !A.VILLAGER_ACTIVITY.syncable)
+
+        val parsed = AttributeModifier.parseMap(mapOf("minecraft:gameplay/fast_lava" to true, "minecraft:gameplay/bees_stay_in_hive" to true))
+        assertEquals(setOf(A.FAST_LAVA), parsed.keys)
+        assertEquals(Override(true), parsed[A.FAST_LAVA])
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:gameplay/bees_stay_in_hive" to "true")) }
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:visual/unknown" to 1.0f)) }
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:visual/star_brightness" to 2.0f)) }
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:gameplay/fast_lava" to mapOf("modifier" to "add", "argument" to 1.0f))) }
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:gameplay/fast_lava" to mapOf("modifier" to "mystery", "argument" to true))) }
+        assertFailsWith<IllegalArgumentException> { AttributeModifier.parseMap(mapOf("minecraft:audio/ambient_sounds" to mapOf("mood" to mapOf("sound" to mapOf("sound_id" to 5))))) }
+    }
+
+    @Test
+    fun `named easings and cubic bezier easing`() {
+        val names = listOf(
+            "constant", "linear", "in_quad", "out_quad", "in_out_quad",
+            "in_cubic", "out_cubic", "in_out_cubic", "in_quart", "out_quart", "in_out_quart",
+            "in_quint", "out_quint", "in_out_quint", "in_sine", "out_sine", "in_out_sine",
+            "in_expo", "out_expo", "in_out_expo", "in_circ", "out_circ", "in_out_circ",
+            "in_back", "out_back", "in_out_back", "out_bounce", "in_bounce", "in_out_bounce",
+            "in_elastic", "out_elastic", "in_out_elastic",
+        )
+        assertEquals(32, names.toSet().size)
+        for (name in names) {
+            assertEquals(0.0f, Easings.parse(name).ease(0.0f), 0.0001f, name)
+        }
+        assertEquals(0.0f, Easings.parse("constant").ease(0.75f))
+        assertEquals(0.5f, Easings.parse("linear").ease(0.5f))
+        assertEquals(-0.09953f, Easings.parse("in_out_back").ease(0.25f), 0.001f)
+        assertEquals(1.09953f, Easings.parse("in_out_back").ease(0.75f), 0.001f)
+        val bezier = Easings.parse(mapOf("cubic_bezier" to listOf(0.25f, 0.1f, 0.25f, 1.0f)))
+        assertEquals(0.8024f, bezier.ease(0.5f), 0.002f)
+        assertFailsWith<IllegalArgumentException> { Easings.parse("unknown") }
+        assertFailsWith<IllegalArgumentException> { Easings.parse(mapOf("cubic_bezier" to listOf(1.5f, 0.0f, 0.0f, 1.0f))) }
+        assertFailsWith<IllegalArgumentException> { Easings.parse(mapOf("cubic_bezier" to listOf(0.0f, 0.0f, 0.0f))) }
+        assertFailsWith<IllegalArgumentException> { Easings.parse(mapOf("other" to listOf(0.0f, 0.0f, 0.0f, 1.0f))) }
+    }
+
+    @Test
+    fun `timelines sample their own clock`() {
+        val clock = minecraft("the_end")
+        val timeline = Timeline(minecraft("test"), 10, listOf(TimelineTrack(A.CLOUD_HEIGHT, listOf(Keyframe(0, 100.0f), Keyframe(10, 200.0f)))), clock)
+        val dimension = DimensionEnvironment(timelines = listOf(timeline))
+        fun value(input: EnvironmentInput) = Environment.evaluate(A.CLOUD_HEIGHT, input, position)
+        val base = EnvironmentInput(dimension, null, true, { _, _, _ -> null }, emptySet(), 0L)
+        assertEquals(100.0f, value(base))
+        val byClock = EnvironmentInput(dimension, null, true, { _, _, _ -> null }, emptySet(), 0L, clocks = { if (it == clock) 9L else 0L })
+        assertEquals(190.0f, value(byClock))
+    }
 }

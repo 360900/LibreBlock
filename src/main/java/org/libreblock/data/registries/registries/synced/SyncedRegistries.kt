@@ -26,8 +26,8 @@ object SyncedRegistries {
     val IDS: List<ResourceLocation> = listOf(
         "worldgen/biome", "chat_type", "trim_pattern", "trim_material", "wolf_variant", "wolf_sound_variant", "pig_variant", "pig_sound_variant",
         "frog_variant", "cat_variant", "cat_sound_variant", "cow_variant", "cow_sound_variant", "chicken_variant", "chicken_sound_variant",
-        "zombie_nautilus_variant", "painting_variant", "sulfur_cube_archetype", "dimension_type", "damage_type", "banner_pattern", "enchantment",
-        "jukebox_song", "instrument", "test_environment", "test_instance", "dialog", "world_clock", "timeline", "decorated_pot_pattern",
+        "zombie_nautilus_variant", "painting_variant", "sulfur_cube_archetype", "world_clock", "timeline", "dimension_type", "damage_type", "banner_pattern", "enchantment",
+        "jukebox_song", "instrument", "test_environment", "test_instance", "dialog", "decorated_pot_pattern",
         "block_transformer", "worldgen/block_state_provider", "block_sound_set", "dispense_behavior",
     ).map { minecraft(it) }
 

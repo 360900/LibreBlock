@@ -17,6 +17,7 @@ import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
 /** Looks up decoded synchronized registry entries from holders (numeric id, `id or inline` value, identifier or inline compound). */
@@ -53,8 +54,9 @@ object SyncedData {
     fun sound(registries: Registries, value: Any?): ResourceLocation? = when (value) {
         null -> null
         is Codecs.IdOr<*> -> if (value.id >= 0) registries.soundEvent.getOrNull(value.id) else sound(registries, value.value)
-        is Map<*, *> -> value["sound_id"]?.let { ResourceLocation.of(it.toString()) }
-        else -> ResourceLocation.of(value.toString())
+        is Map<*, *> -> (value["sound_id"] as? String ?: value["sound_name"] as? String)?.let { ResourceLocation.of(SoundEvents.identifier(it)) }
+        is String -> ResourceLocation.of(SoundEvents.identifier(value))
+        else -> null
     }
 
     private fun identifier(value: Any) = when (value) {

@@ -76,11 +76,22 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
     var testPadding = 0
     var testRequired = true
 
+    private fun applyTest(test: String?) {
+        testRotation = Rotation.NONE
+        testPadding = 0
+        testRequired = true
+        val entry = test?.toResourceLocation()?.let { session.registries.syncedData[minecraft("test_instance")]?.get(it) as? Map<*, *> } ?: return
+        (entry["rotation"] as? String)?.let { name -> testRotation = runCatching { Rotation.valueOf(name.uppercase().replace("180", "CLOCKWISE_180")) }.getOrDefault(Rotation.NONE) }
+        testPadding = (entry["padding"] as? Number)?.toInt() ?: 0
+        testRequired = (entry["required"] as? Boolean) ?: (entry["required"] as? Number)?.let { it.toDouble() != 0.0 } ?: true
+    }
+
     override fun read(nbt: JsonObject) {
         val data = nbt.map("data")
         if (data != null) {
             val test = data.stringOrNull("test")
             this.test = test?.takeIf { runCatching { it.toResourceLocation() }.isSuccess }
+            applyTest(this.test)
             size = data.intArray("size")?.takeIf { it.size == 3 } ?: intArrayOf(0, 0, 0)
             rotation = runCatching { Rotation.valueOf(data.string("rotation", "").uppercase().replace("180", "CLOCKWISE_180")) }.getOrDefault(Rotation.NONE)
             ignoreEntities = data.boolean("ignore_entities", false)

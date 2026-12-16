@@ -1514,6 +1514,34 @@ class BlockEntitySpecTest {
         assertEquals(entity.box()!!.sizeZ, 3)
     }
 
+    fun `test instance block reads its synced test fields`() {
+        val session = session()
+        session.registries.syncedData[minecraft("test_instance")] = mapOf(
+            minecraft("case") to mapOf("rotation" to "clockwise_90", "padding" to 3, "required" to false),
+        )
+        val entity = TestInstanceBlockBlockEntity(session, BlockPosition(3, 64, 3), state("test_instance_block"))
+        entity.load(mapOf(
+            "data" to mapOf(
+                "size" to listOf(2, 1, 4), "rotation" to "180", "ignore_entities" to 0,
+                "status" to "finished", "test" to "minecraft:case",
+            ),
+        ))
+        assertEquals(entity.testRotation, TestInstanceBlockBlockEntity.Rotation.CLOCKWISE_90)
+        assertEquals(entity.testPadding, 3)
+        assertFalse(entity.testRequired)
+        assertEquals(entity.effectiveRotation, TestInstanceBlockBlockEntity.Rotation.COUNTERCLOCKWISE_90)
+        val box = entity.box()!!
+        assertEquals(listOf(box.x, box.y, box.z, box.sizeX, box.sizeY, box.sizeZ), listOf(3, 4, 4, 4, 1, 2))
+
+        entity.load(mapOf(
+            "data" to mapOf("size" to listOf(2, 1, 4), "rotation" to "none", "ignore_entities" to 0, "status" to "cleared"),
+        ))
+        assertNull(entity.test)
+        assertEquals(entity.testRotation, TestInstanceBlockBlockEntity.Rotation.NONE)
+        assertEquals(entity.testPadding, 0)
+        assertTrue(entity.testRequired)
+    }
+
     fun `43 beacon forced section gap`() {
         val session = session()
         val position = BlockPosition(1, 0, 1)

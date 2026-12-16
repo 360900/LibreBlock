@@ -28,7 +28,7 @@ data class Dimension(
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Dimension {
             return Dimension(
                 identifier = identifier,
-                properties = DimensionProperties.deserialize(identifier, data)
+                properties = DimensionProperties.deserialize(identifier, data, registries)
             )
         }
     }

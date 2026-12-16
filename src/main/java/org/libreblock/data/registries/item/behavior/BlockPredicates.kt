@@ -22,6 +22,7 @@ import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
@@ -130,7 +131,10 @@ object BlockPredicates {
         }
     }
 
-    private fun direction(name: Any?) = Directions.entries.firstOrNull { it.name.lowercase() == name?.toString() }
+    private fun direction(name: Any?): Directions? {
+        val text = (name as? String ?: return null).removePrefix("minecraft:")
+        return Directions.entries.firstOrNull { it.name.lowercase() == text }
+    }
 
     private fun Level.anchor(anchor: Map<*, *>): Int {
         val (key, value) = anchor.entries.single()
@@ -200,53 +204,130 @@ object BlockPredicates {
         return (block.states as? PropertyStateManager)?.name(property, value) ?: value.toString().lowercase()
     }
 
-    /** Decode checks of one predicate (statements 1 to 7); [blocks], [fluids] and [biomes] receive the element ids it names. */
-    fun validate(predicate: Any?, blocks: (String) -> Unit = {}, fluids: (String) -> Unit = {}, biomes: (Any) -> Unit = {}) {
+    /** Decode checks of one predicate; callbacks receive the registry references it names. */
+    fun validate(
+        predicate: Any?,
+        blocks: (String) -> Unit = {},
+        fluids: (String) -> Unit = {},
+        biomes: (Any) -> Unit = {},
+        blockTags: (String) -> Unit = {},
+        fluidTags: (String) -> Unit = {},
+    ) {
         val map = predicate as? Map<*, *> ?: throw IllegalArgumentException("Expected a block predicate: $predicate")
-        val type = type(map)
-        require(type in TYPES) { "Unknown block predicate type ${map["type"]}" }
+        val rawType = map["type"]
+        require(rawType is String) { "Expected a block predicate type: $predicate" }
+        val type = rawType.removePrefix("minecraft:")
+        require(type in TYPES) { "Unknown block predicate type $rawType" }
         if (type in OFFSET_TYPES) checkOffset(map["offset"], required = false)
-        fun children(key: String) = (map[key] as? List<*> ?: throw IllegalArgumentException("Missing $key")).forEach { validate(it, blocks, fluids, biomes) }
+        fun children(key: String) = (map[key] as? List<*> ?: throw IllegalArgumentException("Missing $key")).forEach { validate(it, blocks, fluids, biomes, blockTags, fluidTags) }
         when (type) {
-            "matching_blocks" -> elements(map["blocks"] ?: throw IllegalArgumentException("Missing blocks"), blocks)
-            "matching_block_tag" -> require(map["tag"] is String) { "Missing tag" }
+            "matching_blocks" -> elements(map["blocks"] ?: throw IllegalArgumentException("Missing blocks"), blocks, blockTags)
+            "matching_block_tag" -> {
+                val tag = map["tag"] as? String ?: throw IllegalArgumentException("Missing tag")
+                require(!tag.startsWith("#")) { "Block tag id must not start with #: $tag" }
+                blockTags(identifier(tag, "tag"))
+            }
+
             "all_of", "any_of" -> children("predicates")
-            "not" -> validate(map["predicate"], blocks, fluids, biomes)
+            "not" -> validate(map["predicate"], blocks, fluids, biomes, blockTags, fluidTags)
             "matching_fluids" -> {
-                elements(map["fluids"] ?: throw IllegalArgumentException("Missing fluids"), fluids)
-                map["state"]?.let { require(it is Map<*, *>) { "Invalid fluid state matcher" } }
+                elements(map["fluids"] ?: throw IllegalArgumentException("Missing fluids"), fluids, fluidTags)
+                map["state"]?.let { state ->
+                    val properties = state as? Map<*, *> ?: throw IllegalArgumentException("Invalid fluid state matcher")
+                    for ((key, value) in properties) {
+                        require(key is String) { "Invalid fluid state property $key" }
+                        when (value) {
+                            is String -> Unit
+                            is Map<*, *> -> {
+                                require(value.keys.all { it == "min" || it == "max" }) { "Invalid fluid state bounds $value" }
+                                require(value.values.all { it is String }) { "Invalid fluid state bounds $value" }
+                            }
+
+                            else -> throw IllegalArgumentException("Invalid fluid state value $value")
+                        }
+                    }
+                }
             }
 
             "has_sturdy_face" -> requireNotNull(direction(map["direction"])) { "Unknown direction ${map["direction"]}" }
-            "would_survive" -> require(map["state"] is Map<*, *>) { "Missing state" }
+            "would_survive" -> {
+                val state = map["state"] as? Map<*, *> ?: throw IllegalArgumentException("Missing state")
+                val rawId = state["id"] as? String ?: throw IllegalArgumentException("Missing state block id")
+                blocks(identifier(rawId, "state block id"))
+                state["properties"]?.let { properties ->
+                    require(properties is Map<*, *> && properties.keys.all { it is String } && properties.values.all { it is String }) { "Invalid block state properties" }
+                }
+            }
             "height_range" -> for (key in arrayOf("min_inclusive", "max_inclusive")) {
                 val anchor = map[key] as? Map<*, *> ?: throw IllegalArgumentException("Missing $key")
                 require(anchor.size == 1 && anchor.keys.single().toString() in ANCHORS) { "Invalid vertical anchor $anchor" }
                 require((anchor.values.single() as? Number)?.toInt() in MIN_ANCHOR..MAX_ANCHOR) { "Vertical anchor out of range" }
             }
 
-            "below_heightmap" -> require(map["heightmap"]?.toString() in HEIGHTMAPS) { "Unknown heightmap ${map["heightmap"]}" }
-            "matching_biomes" -> biomes(map["biomes"] ?: throw IllegalArgumentException("Missing biomes"))
+            "below_heightmap" -> {
+                val heightmap = map["heightmap"] as? String ?: throw IllegalArgumentException("Unknown heightmap ${map["heightmap"]}")
+                require(heightmap in HEIGHTMAPS) { "Unknown heightmap $heightmap" }
+            }
+            "matching_biomes" -> {
+                val set = map["biomes"] ?: throw IllegalArgumentException("Missing biomes")
+                validateHolderSet(set, "biomes")
+                biomes(set)
+            }
             "unobstructed" -> requireNotNull(offset(map["offset"])) { "Invalid offset" }
             "volume_match" -> {
                 val min = checkOffset(map["min"], required = true)
                 val max = checkOffset(map["max"], required = true)
                 for (axis in 0 until 3) require(min[axis] <= max[axis]) { "Volume min above max" }
-                validate(map["match"], blocks, fluids, biomes)
+                validate(map["match"], blocks, fluids, biomes, blockTags, fluidTags)
             }
+        }
+    }
+
+    private fun identifier(raw: String, field: String): String {
+        val id = try {
+            ResourceLocationUtil.identifier(raw)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid $field: $raw", error)
+        }
+        require(id.path.isNotEmpty()) { "Invalid $field: $raw" }
+        return id.toString()
+    }
+
+    private fun validateHolderSet(value: Any, field: String) {
+        when (value) {
+            is String -> if (value.startsWith("#")) {
+                require(value.length > 1) { "Empty tag in $field" }
+                identifier(value.substring(1), field)
+            } else identifier(value, field)
+            is List<*> -> value.forEach { element ->
+                val text = element as? String ?: throw IllegalArgumentException("Invalid $field element $element")
+                require(!text.startsWith("#")) { "Tags are not allowed in the $field list" }
+                identifier(text, field)
+            }
+            else -> throw IllegalArgumentException("Invalid $field: $value")
         }
     }
 
     private fun checkOffset(value: Any?, required: Boolean): IntArray {
         if (required) requireNotNull(value) { "Missing offset" }
         val offset = offset(value) ?: throw IllegalArgumentException("Invalid offset $value")
+        // Int.MIN_VALUE overflows its own negation, so the absolute value stays negative and passes the range check.
         for (component in offset) require(abs(component) <= MAX_OFFSET) { "Offset $component out of range" }
         return offset
     }
 
-    private fun elements(set: Any, element: (String) -> Unit) = when (set) {
-        is String -> if (!set.startsWith("#")) element(set) else Unit
-        is List<*> -> set.forEach { element(it.toString()) }
+    private fun elements(set: Any, element: (String) -> Unit, tag: (String) -> Unit) = when (set) {
+        is String -> if (set.startsWith("#")) {
+            require(set.length > 1) { "Empty tag" }
+            tag(identifier(set.substring(1), "tag"))
+        } else element(identifier(set, "holder set"))
+
+        is List<*> -> set.forEach {
+            val value = it as? String ?: throw IllegalArgumentException("Invalid holder set element $it")
+            require(!value.startsWith("#")) { "Tags are not allowed in holder set lists" }
+            element(identifier(value, "holder set element"))
+        }
+
         else -> throw IllegalArgumentException("Invalid holder set $set")
     }
 }

@@ -22,6 +22,9 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextComponentDecoder
+import org.libreblock.data.text.events.click.ClickEvents
+import org.libreblock.data.text.events.hover.HoverEvents
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors.toColor
 import org.libreblock.util.KUtil.toResourceLocation
@@ -46,6 +49,9 @@ data class TypeProperties(
             if (style[code.json]?.toBoolean() == true) parent.formatting += code
         }
         parent.insertion = style["insertion"]?.toString()
+        parent.shadowColor = style["shadow_color"]?.let { TextComponentDecoder.shadowColor(it) }
+        parent.clickEvent = style["click_event"]?.let { ClickEvents.build(it.toJsonObject() ?: throw IllegalArgumentException("Invalid click event"), false) ?: throw IllegalArgumentException("Unknown click event action") }
+        parent.hoverEvent = style["hover_event"]?.let { HoverEvents.build(it.toJsonObject() ?: throw IllegalArgumentException("Invalid hover event"), false) ?: throw IllegalArgumentException("Unknown hover event action") }
         return parent
     }
 
@@ -65,6 +71,9 @@ data class TypeProperties(
                     if (color == null) color = parent.color
                     if (font == null) font = parent.font
                     if (insertion == null) insertion = parent.insertion
+                    if (shadowColor == null) shadowColor = parent.shadowColor
+                    if (clickEvent == null) clickEvent = parent.clickEvent
+                    if (hoverEvent == null) hoverEvent = parent.hoverEvent
                     formatting += parent.formatting
                 }
                 is BaseComponent -> parts.forEach { it.inherit(parent) }

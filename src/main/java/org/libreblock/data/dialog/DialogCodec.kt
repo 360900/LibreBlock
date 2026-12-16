@@ -33,16 +33,27 @@ object DialogCodec {
 
     fun interface DialogLookup {
         fun contains(id: ResourceLocation): Boolean
+        fun containsTag(id: ResourceLocation): Boolean = true
     }
 
-    private class Context(val registries: Registries, val translator: Translator?, val lookup: DialogLookup?, val registryAccess: Boolean)
+    private class Context(
+        val registries: Registries?,
+        val translator: Translator?,
+        val lookup: DialogLookup?,
+        val registryAccess: Boolean,
+        val reference: ((String, String) -> Unit)?,
+    )
 
-    fun decode(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): Dialog {
-        return Context(registries, translator, lookup, registryAccess).dialog(compound(tag, "dialog"))
+    fun decode(tag: Any?, registries: Registries?, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): Dialog {
+        return Context(registries, translator, lookup, registryAccess, null).dialog(compound(tag, "dialog"))
     }
 
-    fun decodeHolder(tag: Any?, registries: Registries, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): DialogHolder {
-        return Context(registries, translator, lookup, registryAccess).holder(tag)
+    fun decode(tag: Any?, registries: Registries?, translator: Translator?, lookup: DialogLookup?, reference: ((String, String) -> Unit)?): Dialog {
+        return Context(registries, translator, lookup, lookup != null || reference != null, reference).dialog(compound(tag, "dialog"))
+    }
+
+    fun decodeHolder(tag: Any?, registries: Registries?, translator: Translator? = null, lookup: DialogLookup? = null, registryAccess: Boolean = true): DialogHolder {
+        return Context(registries, translator, lookup, registryAccess, null).holder(tag)
     }
 
     private fun Context.dialog(node: Map<*, *>): Dialog {
@@ -82,6 +93,7 @@ object DialogCodec {
         val lookup = lookup ?: fail("Dialog references need registry access: $id")
         val identifier = identifier(id)
         require(lookup.contains(identifier)) { "Unknown dialog: $identifier" }
+        reference?.invoke("dialog", identifier.toString())
         return DialogHolder.Reference(identifier)
     }
 
@@ -92,8 +104,11 @@ object DialogCodec {
 
     private fun Context.dialogSet(node: Any?): DialogSet {
         if (node is String && node.startsWith("#")) {
-            if (lookup == null) fail("Dialog tags need registry access: $node")
-            return DialogSet.Tag(identifier(node.substring(1)))
+            val lookup = lookup ?: fail("Dialog tags need registry access: $node")
+            val id = identifier(node.substring(1))
+            require(lookup.containsTag(id)) { "Unknown dialog tag: $id" }
+            reference?.invoke("dialog", "#$id")
+            return DialogSet.Tag(id)
         }
         return DialogSet.Direct(values(node, compact = true).map { holder(it) })
     }
@@ -141,14 +156,14 @@ object DialogCodec {
                 count = int(node, "count", 1, 1, 99)
                 components = node["components"]
                 if (components != null) {
-                    NbtComponents.validate(mapOf("hover_event" to mapOf("action" to "show_item", "id" to id, "components" to components)), registries, registryAccess)
+                    NbtComponents.validate(mapOf("hover_event" to mapOf("action" to "show_item", "id" to id, "components" to components)), registries, reference, registryAccess)
                 }
             }
 
             else -> fail("Invalid template item")
         }
         val identifier = identifier(id)
-        require(registries.item[identifier] != null) { "Unknown item: $identifier" }
+        if (reference != null) reference("item", identifier.toString()) else if (registries != null) require(registries.item[identifier] != null) { "Unknown item: $identifier" }
         require(identifier.toString() != "minecraft:air") { "Template item is air" }
         return Triple(identifier, count, components)
     }
@@ -263,7 +278,8 @@ object DialogCodec {
     }
 
     private fun Context.text(node: Any?): ChatComponent {
-        return NbtComponents.of(node, translator, registries, registryAccess)
+        NbtComponents.requireDecodable(node)
+        return NbtComponents.of(node, translator, registries, reference, registryAccess)
     }
 
     private fun values(node: Any?, compact: Boolean): List<Any?> {

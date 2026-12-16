@@ -23,6 +23,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -87,9 +88,10 @@ data class JukeboxSong(
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): JukeboxSong {
             val sound = data["sound_event"]
             val soundEvent = when (sound) {
-                is Map<*, *> -> sound["sound_id"]
-                else -> sound
-            }?.toString()?.toResourceLocation() ?: throw IllegalArgumentException("Jukebox song $identifier has no sound event")
+                is Map<*, *> -> SoundEvents.identifier(sound["sound_id"] ?: throw IllegalArgumentException("Jukebox song $identifier has no sound event"))
+                is String -> SoundEvents.identifier(sound)
+                else -> throw IllegalArgumentException("Jukebox song $identifier has no sound event")
+            }.toResourceLocation()
             val description = data["description"] ?: throw IllegalArgumentException("Jukebox song $identifier has no description")
             val length = (data["length_in_seconds"] as? Number)?.toFloat() ?: throw IllegalArgumentException("Jukebox song $identifier has no length")
             require(length > 0.0f && length <= Float.MAX_VALUE) { "Invalid length of jukebox song $identifier: $length" }

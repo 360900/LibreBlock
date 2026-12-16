@@ -25,6 +25,7 @@ import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.particle.data.CodecParticleData
@@ -64,9 +65,9 @@ object EntityEffects {
     /** A sound event of an item component: a registry id or an inline event. */
     fun soundId(session: PlaySession, value: Any?): ResourceLocation? = when (value) {
         is ResourceLocation -> value
-        is String -> ResourceLocation.of(value)
+        is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
         is Codecs.IdOr<*> -> if (value.id >= 0) session.registries.soundEvent.getOrNull(value.id) else soundId(session, value.value)
-        is Map<*, *> -> (value["sound_name"] ?: value["sound_id"])?.let { ResourceLocation.of(it.toString()) }
+        is Map<*, *> -> (value["sound_name"] as? String ?: value["sound_id"] as? String)?.let { name -> runCatching { ResourceLocation.of(SoundEvents.identifier(name)) }.getOrNull() }
         else -> null
     }
 

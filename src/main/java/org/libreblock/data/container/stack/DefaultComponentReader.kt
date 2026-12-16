@@ -23,6 +23,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.data.registries.registries.registry.ResourceLocationRegistry
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
+import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
@@ -227,8 +228,8 @@ class DefaultComponentReader(private val registries: Registries?, private val ta
     }
 
     private fun sound(value: Any?): Codecs.IdOr<Map<String, Any?>> = when (value) {
-        is String -> Codecs.IdOr(id("sound_event", value), null)
-        else -> map(value).let { Codecs.IdOr(-1, linkedMapOf("sound_name" to ResourceLocation.of(it["sound_id"] as String).toString(), "fixed_range" to it["range"]?.let(::float))) }
+        is String -> Codecs.IdOr(id("sound_event", SoundEvents.identifier(value)), null)
+        else -> SoundEvents.of(value, registries?.soundEvent ?: BuiltinRegistries.find("sound_event")?.registry)
     }
 
     private fun holderSet(value: Any?, registry: String): Codecs.IdSet = when {

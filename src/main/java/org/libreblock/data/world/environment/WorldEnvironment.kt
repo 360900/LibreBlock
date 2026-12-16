@@ -80,6 +80,7 @@ class WorldEnvironment(private val world: World) {
             rain = weather.rain,
             thunder = weather.thunderLevel,
             flash = flash > 0 && !hideFlash,
+            clocks = { id -> world.session.clocks.total(id) },
         )
     }
 

@@ -14,6 +14,7 @@
 package org.libreblock.data.world.environment
 
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.sound.SoundEvents
 
 typealias AmbientMood = AmbientSounds.Mood
 typealias AmbientAddition = AmbientSounds.Addition
@@ -34,25 +35,35 @@ data class AmbientSounds(
 
         /** A sound event holder: a registry id or an inline `{sound_id, range}` object. */
         private fun sound(value: Any?): ResourceLocation? = when (value) {
-            is String -> ResourceLocation.of(value)
             is ResourceLocation -> value
-            is Map<*, *> -> sound(value["sound_id"] ?: value["id"])
+            is String -> runCatching { ResourceLocation.of(SoundEvents.identifier(value)) }.getOrNull()
+            is Map<*, *> -> sound(value["sound_id"] ?: value["sound_name"] ?: value["id"])
             else -> null
         }
 
-        private fun Any?.number() = (this as? Number) ?: this?.toString()?.toDoubleOrNull()
+        private fun Map<*, *>.number(key: String, default: Double): Double? = if (key !in this) default else (this[key] as? Number)?.toDouble()
 
         fun parse(value: Any?): AmbientSounds? {
             if (value !is Map<*, *>) return null
-            val mood = (value["mood"] as? Map<*, *>)?.let { mood ->
-                Mood(sound(mood["sound"]) ?: return@let null, mood["tick_delay"].number()?.toInt() ?: 6000, mood["block_search_extent"].number()?.toInt() ?: 8, mood["offset"].number()?.toDouble() ?: 2.0)
-            }
-            val additions = when (val additions = value["additions"]) {
-                is List<*> -> additions
+            val loop = if ("loop" in value) sound(value["loop"]) ?: return null else null
+            val mood = if ("mood" in value) {
+                val map = value["mood"] as? Map<*, *> ?: return null
+                val delay = map.number("tick_delay", 6000.0)?.toInt() ?: return null
+                val extent = map.number("block_search_extent", 8.0)?.toInt() ?: return null
+                val offset = map.number("offset", 2.0) ?: return null
+                Mood(sound(map["sound"]) ?: return null, delay, extent, offset)
+            } else null
+            val rawAdditions = value["additions"]
+            val additions = when (rawAdditions) {
                 null -> emptyList()
-                else -> listOf(additions)
-            }.mapNotNull { addition -> (addition as? Map<*, *>)?.let { Addition(sound(it["sound"]) ?: return@let null, it["tick_chance"].number()?.toDouble() ?: return@let null) } }
-            return AmbientSounds(sound(value["loop"]), mood, additions)
+                is List<*> -> rawAdditions
+                is Map<*, *> -> listOf(rawAdditions)
+                else -> return null
+            }.map { addition ->
+                val map = addition as? Map<*, *> ?: return null
+                Addition(sound(map["sound"]) ?: return null, (map["tick_chance"] as? Number)?.toDouble() ?: return null)
+            }
+            return AmbientSounds(loop, mood, additions)
         }
     }
 }

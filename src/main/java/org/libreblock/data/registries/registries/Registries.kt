@@ -64,6 +64,7 @@ import org.libreblock.data.registries.registries.synced.SyncedEntry
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.data.registries.shapes.ShapeRegistry
 import org.libreblock.data.registries.statistics.Statistic
+import org.libreblock.data.world.environment.Timeline
 import org.libreblock.datafixer.enumeration.EntityDataTypesFixer
 import org.libreblock.datafixer.rls.BlockEntityFixer
 import org.libreblock.datafixer.rls.ContainerTypeFixer
@@ -171,6 +172,10 @@ class Registries(
 
     /** Decoded data of each synchronized registry entry, by registry and entry. */
     val syncedData: MutableMap<ResourceLocation, Map<ResourceLocation, Any?>> = HashMap()
+
+    /** Decoded `minecraft:timeline` entries by identifier, and the members of each timeline tag. */
+    var timelines: Map<ResourceLocation, Timeline> = emptyMap()
+    var timelineTags: Map<ResourceLocation, List<ResourceLocation>> = emptyMap()
 
     /** Receives failures of synchronized data evaluated after configuration; the session disconnects. */
     var onSyncedDataError: (Throwable) -> Unit = { throw it }

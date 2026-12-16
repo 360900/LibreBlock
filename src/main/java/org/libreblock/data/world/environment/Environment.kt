@@ -30,6 +30,7 @@ class EnvironmentInput(
     val rain: Float = 0.0f,
     val thunder: Float = 0.0f,
     val flash: Boolean = false,
+    val clocks: ((ResourceLocation) -> Long)? = null,
 ) {
     val weather get() = hasSkyLight && !dimension.hasCeiling && dimensionKey != DimensionEnvironment.END
 }
@@ -118,7 +119,8 @@ object Environment {
             }
         }
         for (timeline in input.dimension.timelines) {
-            timeline.modifier(attribute, input.clock)?.let { value = it.apply(value) as T }
+            val time = input.clocks?.invoke(timeline.clock) ?: input.clock
+            timeline.modifier(attribute, time)?.let { value = it.apply(value) as T }
         }
         if (input.weather) value = WeatherLayers.weather(attribute, value, input.rain, input.thunder)
         if (input.flash) value = WeatherLayers.flash(attribute, value)

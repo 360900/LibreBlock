@@ -74,7 +74,7 @@ class CorePackTest {
     private val tags: Map<String, List<String>> by lazy {
         CreativeTestUtil.VERSION
         mapOf(
-            "block" to listOf("infiniburn_overworld", "infiniburn_nether", "infiniburn_end", "blocks_wind_charge_explosions", "lightning_rods", "soul_speed_blocks"),
+            "block" to listOf("infiniburn_overworld", "infiniburn_nether", "infiniburn_end", "blocks_wind_charge_explosions", "lightning_rods", "soul_speed_blocks", "air", "turns_into_farmland", "turns_into_dirt_path", "beneath_tree_podzol_replaceable", "cannot_replace_below_tree_trunk"),
             "timeline" to listOf("in_overworld", "in_nether", "in_end"),
             "item" to enchantable.map { "enchantable/$it" } + CorePackTable.entries("sulfur_cube_archetype").keys.map { "sulfur_cube_archetype/$it" },
             "entity_type" to listOf("arrows", "sensitive_to_bane_of_arthropods", "sensitive_to_impaling", "sensitive_to_smite"),
@@ -161,7 +161,7 @@ class CorePackTest {
         server(listed = mapOf("trim_pattern" to emptyList())).apply {
             addEntries(rl("trim_pattern"), listOf(rl("coast") to mapOf("asset_id" to "minecraft:other", "description" to "Other"), rl("bolt") to null))
         }.finish(registries)
-        assertEquals(registries.data("trim_pattern", "coast"), mapOf("asset_id" to "minecraft:other", "description" to "Other"))
+        assertEquals(registries.data("trim_pattern", "coast"), mapOf("asset_id" to "minecraft:other", "description" to "Other", "decal" to false))
         assertEquals(registries.data("trim_pattern", "bolt").map()["asset_id"], "minecraft:bolt")
         assertEquals(registries.syncedRegistry(rl("trim_pattern"))!!.size, 2)
     }
@@ -201,7 +201,7 @@ class CorePackTest {
         server(listed = unlisted("damage_type", "thorns") + unlisted("enchantment", "thorns")).finish()
         server(listed = unlisted("dispense_behavior", "honeycomb") + unlisted("block_transformer", "honeycomb")).finish()
         val accepted = server(listed = mapOf("test_instance" to listOf("always_pass"), "test_environment" to listOf("default"))).finish().data("test_instance", "always_pass").map()
-        assertEquals(listOf("max_ticks", "setup_ticks", "required", "padding", "rotation").map { accepted[it] }, listOf(1, 1, false, null, null))
+        assertEquals(listOf("max_ticks", "setup_ticks", "required", "padding", "rotation").map { accepted[it] }, listOf(1, 1, false, 0, "none"))
     }
 
     fun `dimension types`() {
@@ -265,7 +265,7 @@ class CorePackTest {
         val freeze = resolved.damageType[rl("freeze")]!!
         assertEquals(listOf(freeze.messageId, freeze.scaling, freeze.exhaustion, freeze.effects, freeze.hurtSound), listOf("freeze", "when_caused_by_living_non_player", 0.0, "freezing", rl("entity.player.hurt_freeze")))
         val explosion = resolved.damageType[rl("player_explosion")]!!
-        assertEquals(listOf(explosion.messageId, explosion.scaling, explosion.exhaustion.toFloat(), explosion.effects, explosion.hurtSound), listOf("explosion.player", "always", 0.1f, null, rl("entity.player.hurt")))
+        assertEquals(listOf(explosion.messageId, explosion.scaling, explosion.exhaustion.toFloat(), explosion.effects, explosion.hurtSound), listOf("explosion.player", "always", 0.1f, "hurt", rl("entity.player.hurt")))
         assertEquals(resolved.damageType[rl("campfire")]!!.messageId, resolved.damageType[rl("in_fire")]!!.messageId)
         assertEquals(resolved.damageType[rl("mace_smash")]!!.messageId, "mace_smash")
 
@@ -383,7 +383,7 @@ class CorePackTest {
 
     fun `block state keys`() {
         val references = SyncedReferences()
-        fun provider(provider: Any?) = SyncedSchemas.validate(rl("worldgen/block_state_provider"), provider, references)
+        fun provider(provider: Any?) = SyncedSchemas.decode(rl("worldgen/block_state_provider"), provider, references)
         provider(mapOf("id" to "minecraft:dirt"))
         provider(mapOf("id" to "minecraft:farmland", "properties" to mapOf("moisture" to "0")))
         provider(mapOf("type" to "minecraft:simple", "state" to "minecraft:dirt"))
@@ -420,8 +420,8 @@ class CorePackTest {
         val charge = resolved.data("dispense_behavior", "fire_charge").list().single().map()
         assertEquals(listOf(charge["type"], charge["offset"], charge["scale"], (charge["uncertainty"] as Number).toFloat(), charge["power"]), listOf("minecraft:shoot_projectile", listOf(0.0, 0.0, 0.0), 1.0, 6.6666665f, 1.0))
         assertEquals(charge["sound"], mapOf("sound" to "minecraft:entity.blaze.shoot", "volume" to 2.0, "pitch" to mapOf("type" to "minecraft:trapezoid", "min" to 0.8, "max" to 1.2, "plateau" to 0.0)))
-        assertThrows { SyncedSchemas.validate(rl("dispense_behavior"), listOf(mapOf("offset" to listOf(0.0, 0.0, 0.0)))) }
-        assertThrows { SyncedSchemas.validate(rl("dispense_behavior"), mapOf("type" to "minecraft:drop_item")) }
+        assertThrows { SyncedSchemas.decode(rl("dispense_behavior"), listOf(mapOf("offset" to listOf(0.0, 0.0, 0.0)))) }
+        assertThrows { SyncedSchemas.decode(rl("dispense_behavior"), mapOf("type" to "minecraft:drop_item")) }
 
         val plain = resolved.data("worldgen/block_state_provider", "flower_plain").map()
         assertEquals(listOf(plain["type"], (plain["threshold"] as Number).toFloat(), (plain["high_chance"] as Number).toFloat(), plain["default_state"]), listOf("minecraft:noise_threshold", -0.8f, 0.33333334f, "minecraft:dandelion"))
