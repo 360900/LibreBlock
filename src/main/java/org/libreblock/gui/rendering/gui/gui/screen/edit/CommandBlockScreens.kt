@@ -49,8 +49,9 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES,
         onCursorMove = { if (!cycling) suggest(edit = false) },
         onChange = { if (!cycling) suggest() },
+        narration = "advMode.command",
     )
-    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES).apply { editable = false }
+    protected val previousOutput = EditTextInput(guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES, narration = "advMode.previousOutput").apply { editable = false }
     protected var trackOutput = true
     protected val buttons: MutableList<ButtonElement> = mutableListOf()
     private lateinit var commandBox: Widget
@@ -390,6 +391,7 @@ class CommandMinecartScreen(guiRenderer: GUIRenderer, val minecart: CommandBlock
 
     init {
         command.value = minecart.command
+        trackOutput = minecart.trackOutput
         previousOutput.value = outputText(trackOutput)
     }
 
@@ -399,7 +401,9 @@ class CommandMinecartScreen(guiRenderer: GUIRenderer, val minecart: CommandBlock
         command.replace(text)
     }
 
-    override fun writeTrackOutput(value: Boolean) = Unit
+    override fun writeTrackOutput(value: Boolean) {
+        minecart.trackOutput = value
+    }
 
     override fun outputText(trackOutput: Boolean) = if (trackOutput) minecart.lastOutput.message else "-"
 

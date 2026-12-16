@@ -36,6 +36,8 @@ class CommandBlockMinecart(session: PlaySession, entityType: EntityType, data: E
     val lastOutput: ChatComponent
         get() = data.getChatComponent(LAST_OUTPUT_DATA, "")
 
+    var trackOutput = true
+
     fun clearLastOutput() {
         data[LAST_OUTPUT_DATA] = ChatComponent.EMPTY
     }

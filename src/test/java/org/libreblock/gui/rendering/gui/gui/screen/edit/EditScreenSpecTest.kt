@@ -178,6 +178,7 @@ class EditScreenSpecTest {
     fun `plain sign editor layout and color`() {
         assertEquals(104, EditScreenSpec.signStackTop(300, false))
         assertEquals(10, EditScreenSpec.signLineHeight(false))
+        assertEquals(Rect(85, 274, 150, 20), EditScreenSpec.signDone(320, 300))
         assertEquals(Rect(-12, -13, 24, 26), EditScreenSpec.signSprite(false, false))
         assertEquals(Rect(-12, -13, 24, 12), EditScreenSpec.signSprite(false, true))
         assertEquals("gui/signs/oak", EditScreenSpec.signTexture(false, "oak"))

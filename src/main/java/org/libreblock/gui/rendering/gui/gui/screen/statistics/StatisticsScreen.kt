@@ -74,6 +74,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private var received = false
     private var lists: List<StatisticsList>? = null
     private var tab = 0
+    private var barFocused = false
     private var mouse: Vec2f? = null
     private var absolute = Vec2f.EMPTY
     private var tooltip: Popper? = null
@@ -114,6 +115,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (!received || lists != null) return
         lists = listOf(GeneralList(), ItemsList(), MobsList())
         tab = 0
+        barFocused = true
     }
 
     private fun active(index: Int) = index == 0 || lists?.get(index)?.size?.let { it > 0 } == true
@@ -125,15 +127,15 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         val mouse = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
         val hoveredTab = mouse?.let { tabAt(it.x, it.y) }
         val entries = ArrayList<NarratableEntry>()
-        entries += NarratableEntry(tabNames, false, hoveredTab != null) { output ->
+        entries += NarratableEntry(tabNames, barFocused, hoveredTab != null) { output ->
             val index = WidgetNarration.narratedRow(output.trigger, hoveredTab, tab) ?: return@NarratableEntry
-            WidgetNarration.tab(output, tabNames[index].plain, "", if (lists != null && !active(index)) output.tr("gui.stats.none_found") else null, index, tabNames.size, null, false, PlatformInfo.OS == OSTypes.MAC)
+            WidgetNarration.tab(output, tabNames[index].plain, "", if (lists != null && !active(index)) output.tr("gui.stats.none_found") else null, index, tabNames.size, null, barFocused, PlatformInfo.OS == OSTypes.MAC)
         }
         lists?.get(tab)?.let { list ->
             val hovered = mouse?.let { list.indexAt(it.x, it.y) }
             entries += NarratableEntry(list, list.focused, hovered != null) { output ->
                 val index = WidgetNarration.narratedRow(output.trigger, hovered, list.selected.takeIf { it >= 0 }) ?: return@NarratableEntry
-                WidgetNarration.selectionList(output, list.rowTitle(output, index), index, list.size, list.focused)
+                list.narrate(output, index)
             }
         }
         val doneHovered = mouse != null && mouse.x >= doneX && mouse.y >= doneY && mouse.x < doneX + done.size.x && mouse.y < doneY + done.size.y
@@ -178,10 +180,13 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         return Rect(rect.x + origin.x.toInt(), rect.y + origin.y.toInt(), rect.width, rect.height)
     }
 
+    /** The hovered tab under mouse input, the selected tab of the focused bar under keyboard input. */
+    private fun highlighted(index: Int) = guiRenderer.widgetInput.isHighlighted(mouse?.let { tabAt(it.x, it.y) } == index, barFocused && index == tab)
+
     private fun drawTab(canvas: ScreenCanvas, index: Int) {
         val x = barX + index * tabWidth
         val selected = index == tab
-        val hovered = mouse?.let { tabAt(it.x, it.y) } == index
+        val hovered = highlighted(index)
         canvas.sprite("widget/tab" + (if (selected) "_selected" else "") + (if (hovered) "_highlighted" else ""), x, 0, tabWidth, 24)
         if (selected) canvas.tile(ScreenSprites.MENU_BACKGROUND, 32, 32, x + 2, 2, x + tabWidth - 2, 24)
         val name = tabNames[index]
@@ -285,7 +290,9 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
         open fun tooltip(x: Float, y: Float): Pair<Any, () -> Popper>? = null
 
-        abstract fun rowTitle(output: NarrationOutput, index: Int): String?
+        open fun rowTitle(output: NarrationOutput, index: Int): String? = null
+
+        open fun narrate(output: NarrationOutput, index: Int) = WidgetNarration.selectionList(output, rowTitle(output, index), index, size, focused)
     }
 
     private inner class GeneralList : StatisticsList(14, true) {
@@ -308,7 +315,18 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         private var rows = StatisticsLists.items(registries.item.ordered(), registries.block.ordered(), counter::get, blockItems::get, registries.item[minecraft("air")])
         override val size get() = if (rows.isEmpty()) 0 else rows.size + 1
 
-        override fun rowTitle(output: NarrationOutput, index: Int) = if (index == 0) null else output.tr("narration.item", session.language.forceTranslate(rows[index - 1].translationKey).plain)
+        /** A widget-row list: the hovered column button of the header, or the item of a row. */
+        override fun narrate(output: NarrationOutput, index: Int) {
+            val column = mouse?.takeIf { index == 0 && !guiRenderer.widgetInput.inputType.isKeyboard }?.let { buttonAt(it.x, it.y) }
+            val widget: ((NarrationOutput) -> Unit)? = when {
+                index > 0 -> { it -> WidgetNarration.item(it, session.language.forceTranslate(rows[index - 1].translationKey).plain, null) }
+                column != null -> { it -> RowNarration.statColumn(it, columnName(column).plain) }
+                else -> null
+            }
+            WidgetNarration.widgetRow(output, widget, column ?: 0, if (index == 0) COLUMNS.size else 1, index, size)
+        }
+
+        private fun columnName(column: Int) = translate("stat_type.${COLUMNS[column].first.namespace}.${COLUMNS[column].first.path}")
 
         private fun button(column: Int) = Rect(rowLeft + 2 + StatisticsLists.columnX(column) - 18, entryTop(0) + 3, 18, 18)
 
@@ -356,7 +374,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
 
         override fun tooltip(x: Float, y: Float): Pair<Any, () -> Popper>? {
-            buttonAt(x, y)?.let { column -> return Pair(column, { TextPopper(guiRenderer, absolute, translate("stat_type.${COLUMNS[column].first.namespace}.${COLUMNS[column].first.path}"), widget = widget(button(column))) }) }
+            buttonAt(x, y)?.let { column -> return Pair(column, { TextPopper(guiRenderer, absolute, columnName(column), widget = widget(button(column))) }) }
             val item = slotAt(x, y) ?: return null
             val stack = ItemStackUtil.of(item, 1, session) ?: return null
             return Pair(item, { ItemInfoPopper(guiRenderer, absolute, stack) })
@@ -459,11 +477,14 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (action == MouseActions.RELEASE) list?.dragging = false
         if (action == MouseActions.PRESS && button == MouseButtons.LEFT) {
             tabAt(position.x, position.y)?.let {
+                barFocused = true
+                lists?.forEach { list -> list.focused = false }
                 selectTab(it)
                 updateTooltip()
                 return true
             }
             if (list?.press(position.x, position.y) == true) {
+                barFocused = false
                 updateTooltip()
                 return true
             }

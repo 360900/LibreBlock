@@ -28,6 +28,7 @@ import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.ChatTrust
 import org.libreblock.data.chat.message.ChatErrorMessage
 import org.libreblock.data.chat.message.ChatMessage
+import org.libreblock.data.chat.message.ClientChatMessage
 import org.libreblock.data.chat.message.FormattedChatMessage
 import org.libreblock.data.chat.message.PlayerSentMessage
 import org.libreblock.data.chat.message.SignedChatMessage
@@ -105,6 +106,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private val internal = InternalChatElement(guiRenderer).apply { parent = this@ChatElement }
     private val log = ChatLog<ChatComponent, Line>(::split)
     private val history = ChatHistory(ChatHistory.Commands.DEFAULT)
+    private var laidOut: Vec2f? = null
     private val leaveBed = ButtonElement(guiRenderer, TextComponent("")) { leaveBed() }.apply { parent = this@ChatElement; size = Vec2f(200.0f, 20.0f) }
     private var tick = 0L
     private var mouse: Vec2f? = null
@@ -256,7 +258,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     private fun source(message: ChatMessage) = when (message) {
-        is InternalChatMessage -> ChatLog.Source.CLIENT_SYSTEM
+        is InternalChatMessage, is ClientChatMessage -> ChatLog.Source.CLIENT_SYSTEM
         is PlayerSentMessage, is FormattedChatMessage -> ChatLog.Source.PLAYER
         else -> ChatLog.Source.SERVER_SYSTEM
     }
@@ -465,6 +467,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun forceSilentApply() {
+        if (active && laidOut != guiRenderer.scaledSize) history.layout()
+        laidOut = guiRenderer.scaledSize
         _size = guiRenderer.scaledSize
         if (active) {
             input.prefMaxSize = Vec2f(size.x - 4.0f, 12.0f)
@@ -763,7 +767,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     }
 
     override fun tick() {
-        session?.chat?.tick(false)
+        val paused = context.paused
+        session?.chat?.tick(paused)
+        if (paused) return
         super.tick()
         tick++
         if (log.pendingDeletions > 0) log.tick(tick, marker())

@@ -45,7 +45,10 @@ import org.libreblock.protocol.packets.c2s.play.block.TestInstanceBlockActionC2S
 private val FIELD = TextRenderProperties(allowNewLine = false, charSpacing = EditScreen.COMPACT_SPACING)
 private val STATUS_TEXT = TextRenderProperties(shadow = true, charSpacing = EditScreen.COMPACT_SPACING)
 
-private fun EditScreen.field(value: String, maxLength: Int, onChange: () -> Unit = {}) = EditTextInput(guiRenderer, value, maxLength, FIELD, onChange = onChange)
+/** A single-line field narrated by [name]. */
+private fun EditScreen.field(value: String, maxLength: Int, name: String, onChange: () -> Unit = {}) = EditTextInput(guiRenderer, value, maxLength, FIELD, onChange = onChange, narration = name)
+
+private val AXES = listOf("x", "y", "z")
 
 private fun EditScreen.onOff(value: Boolean) = translate(if (value) "options.on" else "options.off")
 
@@ -55,12 +58,12 @@ private fun EditScreen.label(key: String, x: Int, y: Int, offset: Vec2f, consume
 /** Jigsaw block editor (statements 30 and 31). */
 class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
-    private val pool = field(entity.pool, 128) { update() }
-    private val name = field(entity.name, 128) { update() }
-    private val target = field(entity.target, 128) { update() }
-    private val finalState = field(entity.finalState, 256)
-    private val selection = field(entity.selectionPriority.toString(), 3)
-    private val placement = field(entity.placementPriority.toString(), 3)
+    private val pool = field(entity.pool, 128, "jigsaw_block.pool") { update() }
+    private val name = field(entity.name, 128, "jigsaw_block.name") { update() }
+    private val target = field(entity.target, 128, "jigsaw_block.target") { update() }
+    private val finalState = field(entity.finalState, 256, "jigsaw_block.final_state")
+    private val selection = field(entity.selectionPriority.toString(), 3, "jigsaw_block.selection_priority")
+    private val placement = field(entity.placementPriority.toString(), 3, "jigsaw_block.placement_priority")
     private val vertical = entity.state.getOrNull(BlockProperties.ORIENTATION)?.let { JigsawBlockEntity.verticalFront(it) } ?: false
     private var joint = entity.joint
     private var levels = 0
@@ -138,12 +141,12 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
 /** Structure block editor (statements 32 and 33). */
 class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockEntity) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
-    private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar)
-    private val position = arrayOf(entity.posX, entity.posY, entity.posZ).map { field(it.toString(), 15) }
-    private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).map { field(it.toString(), 15) }
-    private val integrity = field(EditScreenSpec.formatIntegrity(entity.integrity), 15)
-    private val seed = field(entity.seed.toString(), 31)
-    private val data = field(entity.metadata, 128)
+    private val name = EditTextInput(guiRenderer, entity.name, 128, FIELD, typed = EditScreenSpec::structureNameChar, narration = "structure_block.structure_name")
+    private val position = arrayOf(entity.posX, entity.posY, entity.posZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.position.$axis") }
+    private val sizes = arrayOf(entity.sizeX, entity.sizeY, entity.sizeZ).zip(AXES).map { (value, axis) -> field(value.toString(), 15, "structure_block.size.$axis") }
+    private val integrity = field(EditScreenSpec.formatIntegrity(entity.integrity), 15, "structure_block.integrity.integrity")
+    private val seed = field(entity.seed.toString(), 31, "structure_block.integrity.seed")
+    private val data = field(entity.metadata, 128, "structure_block.custom_data")
     private var submitted = false
     private val modeWidgets: MutableMap<Widget, Set<StructureBlockModes>> = mutableMapOf()
     private lateinit var mode: ButtonElement
@@ -282,7 +285,7 @@ class StructureBlockScreen(guiRenderer: GUIRenderer, val entity: StructureBlockE
 class TestBlockScreen(guiRenderer: GUIRenderer, val entity: TestBlockBlockEntity) : EditScreen(guiRenderer) {
     private val initialMessage = entity.message
     private var mode = entity.mode
-    private val message = field(initialMessage, 128)
+    private val message = field(initialMessage, 128, "test_block.message")
     private lateinit var messageBox: Widget
     private lateinit var modeButton: ButtonElement
 
@@ -331,8 +334,8 @@ class TestInstanceScreen(guiRenderer: GUIRenderer, val entity: TestInstanceBlock
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
         val left = EditScreenSpec.testLeft(width)
-        id = field(entity.test ?: "", 128) { query() }
-        sizes = entity.size.map { field(it.toString(), 15) }
+        id = field(entity.test ?: "", 128, "test_instance_block.test_id") { query() }
+        sizes = entity.size.map { field(it.toString(), 15, "test_instance_block.size") }
         pendingSize?.let {
             pendingSize = null
             for ((index, value) in intArrayOf(it.x, it.y, it.z).withIndex()) sizes[index].replace(value.toString())

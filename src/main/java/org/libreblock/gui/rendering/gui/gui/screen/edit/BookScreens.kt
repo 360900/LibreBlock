@@ -165,7 +165,7 @@ class BookSignScreen(guiRenderer: GUIRenderer, val editor: BookEditScreen) : Edi
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
-        title = EditTextInput(guiRenderer, savedTitle, EditScreenSpec.TITLE_LENGTH, BOOK_TEXT, onChange = { update() })
+        title = EditTextInput(guiRenderer, savedTitle, EditScreenSpec.TITLE_LENGTH, BOOK_TEXT, onChange = { update() }, narration = "book.sign.titlebox")
         titleBox = add(title, EditScreenSpec.titleBox(width), centered = true)
         sign = button(translate("book.finalizeButton"), EditScreenSpec.leftButton(width)) { sign() }.element as ButtonElement
         button(translate("gui.cancel"), EditScreenSpec.rightButton(width)) { cancel() }

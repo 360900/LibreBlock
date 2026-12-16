@@ -39,6 +39,8 @@ import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.glint.GlintManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenInterruption
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugFormat
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
@@ -67,6 +69,8 @@ import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.singleplayer.SingleplayerSessions
 import java.util.concurrent.atomic.AtomicReference
 
 class RenderContext(
@@ -126,6 +130,33 @@ class RenderContext(
         },
     )
     val loadingOverlay: LoadingOverlayState? get() = reloadManager.overlay
+    val overlayActive: Boolean get() = loadingOverlay != null || renderer[GUIRenderer]?.overlay != null
+
+    @Volatile
+    var paused = false
+        private set
+
+    fun updatePause() {
+        val session = this.session
+        if (session == null) {
+            setPaused(false)
+            return
+        }
+        val gui = renderer[GUIRenderer]
+        val overlay = loadingOverlay != null || gui?.overlay != null
+        val top = gui?.gui?.elementOrder?.firstOrNull()
+        val screen = (top as? LayoutedGUIElement<*>)?.layout ?: top
+        val pausing = overlay || (screen != null && ScreenInterruption.pauses(screen))
+        setPaused(SingleplayerSessions.pausable(session) && pausing)
+    }
+
+    private fun setPaused(next: Boolean) {
+        if (paused == next) return
+        paused = next
+        TickTimer.GAME.paused = next
+        val audio = rendering.audioPlayer
+        if (next) audio?.pause() else audio?.resume()
+    }
 
     /** False while the work of a reload asked from [reloadManager] is outstanding. */
     @Volatile
@@ -148,9 +179,15 @@ class RenderContext(
     val mapAtlas = MapDecorationsAtlas(this)
     var mapDrawer: WorldMapDrawer? = null
 
-    val narrator by lazy {
+    private var _narrator: Narrator? = null
+
+    /** The system narrator, created on first use. */
+    val narrator: Narrator
+        @Synchronized get() = _narrator ?: createNarrator().also { _narrator = it }
+
+    private fun createNarrator(): Narrator {
         val chat = { this.environment.profiles.gui.chat }
-        Narrator(NarratorBackend.system(), { chat().narrator }, { chat().narrator = it }, { this.environment.profiles.audio.volume.gain(SoundCategories.VOICE) }).apply {
+        return Narrator(NarratorBackend.system(), { chat().narrator }, { chat().narrator = it }, { this.environment.profiles.audio.volume.gain(SoundCategories.VOICE) }).apply {
             translator = { key, data -> (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(minecraft(key), *data).plain }
         }
     }

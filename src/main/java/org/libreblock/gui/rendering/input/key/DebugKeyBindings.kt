@@ -18,7 +18,7 @@ import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.message.ClientChatMessage
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -56,14 +56,14 @@ object DebugKeyBindings {
     fun PlaySession.debugFeedback(key: String, warning: Boolean = false, vararg data: Any?) {
         val prefix = TextComponent(language.forceTranslate(minecraft("debug.prefix")).message, color = if (warning) ChatColors.RED else ChatColors.YELLOW).bold()
         val type = registries.messageType[DefaultMessageTypes.CHAT] ?: return
-        chat.client(SimpleChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), type))
+        chat.client(ClientChatMessage(BaseComponent(prefix, " ", language.forceTranslate(minecraft(key), data = data)), type))
     }
 
     /** F3+V (ui/controls statement 60): the `debug.version.header` feedback, then each of [lines] as a plain chat line */
     fun PlaySession.debugVersion(lines: List<String>) {
         debugFeedback("debug.version.header")
         val type = registries.messageType[DefaultMessageTypes.CHAT] ?: return
-        for (line in lines) chat.client(SimpleChatMessage(TextComponent(line), type))
+        for (line in lines) chat.client(ClientChatMessage(TextComponent(line), type))
     }
 
     private fun BindingsManager.registerNetwork(session: PlaySession) {

@@ -447,7 +447,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
             val session = context.session ?: return
             if (!available(session)) {
                 val text = session.language.forceTranslate(minecraft("multiplayer.other_players.not_available"))
-                session.chat.overlay(text, false)
+                session.chat.overlay(text, true)
                 context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
                 return
             }

@@ -20,7 +20,7 @@ import org.libreblock.commands.nodes.SessionNode.Companion.COMMAND_PREFIX
 import org.libreblock.commands.stack.CommandStack
 import org.libreblock.commands.util.CommandReader
 import org.libreblock.data.chat.ChatUtil
-import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.message.ClientChatMessage
 import org.libreblock.data.chat.message.internal.DebugChatMessage
 import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.data.chat.type.DefaultMessageTypes
@@ -47,7 +47,7 @@ class SessionUtil(
     }
 
     fun sendSystem(message: ChatComponent) {
-        session.chat.client(SimpleChatMessage(message, session.registries.messageType[DefaultMessageTypes.CHAT]!!))
+        session.chat.client(ClientChatMessage(message, session.registries.messageType[DefaultMessageTypes.CHAT]!!))
     }
 
     fun sendInternal(raw: Any) {

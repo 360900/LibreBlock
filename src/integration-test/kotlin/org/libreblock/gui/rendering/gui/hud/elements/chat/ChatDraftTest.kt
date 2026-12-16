@@ -14,10 +14,15 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.chat.ChatHistory
+import org.libreblock.data.chat.message.ClientChatMessage
+import org.libreblock.data.chat.message.SimpleChatMessage
+import org.libreblock.data.chat.message.internal.InternalChatMessage
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -28,7 +33,11 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.modding.event.events.chat.ChatMessageEvent
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -41,12 +50,13 @@ class ChatDraftTest {
     private lateinit var context: RenderContext
     private lateinit var chat: ChatElement
 
-    private fun run(saveDrafts: Boolean, test: () -> Unit) {
+    private fun run(saveDrafts: Boolean, mode: ChatModes = ChatModes.EVERYTHING, test: () -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
         val profiles = createProfiles()
         profiles.gui.chat.saveDrafts = saveDrafts
+        profiles.gui.chat.chatMode = mode
         val client = Client(profiles)
         try {
             client.start(audio = false, assets = false)
@@ -128,5 +138,39 @@ class ChatDraftTest {
         fire { chat.onOpen() }
         assertPlain("")
         fire { chat.onClose() }
+    }
+
+    /** Each layout, a resize included, puts the history position at the end. */
+    fun `resizing the chat screen puts the history position at the end`() = run(saveDrafts = false) {
+        val history = ChatElement::class.java.getDeclaredField("history").apply { isAccessible = true }.get(chat) as ChatHistory
+        fire {
+            history.add("a")
+            history.add("b")
+            chat.onOpen()
+            chat.forceSilentApply()
+            chat.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        }
+        assertEquals(history.position, history.entries.size - 1)
+        val renderer = context.renderer[GUIRenderer]!!
+        fire {
+            renderer.scaledSize = Vec2f(renderer.scaledSize.x + 2.0f, renderer.scaledSize.y)
+            chat.forceSilentApply()
+        }
+        assertEquals(history.position, history.entries.size)
+        fire { chat.onClose() }
+    }
+
+    /** ui/chat: with chat hidden, client system messages (feedback such as mute toggles or debug keys) are still logged, server messages are not. */
+    fun `client system messages survive hidden chat`() = run(saveDrafts = false, mode = ChatModes.NOTHING) {
+        @Suppress("UNCHECKED_CAST")
+        val log = ChatElement::class.java.getDeclaredField("log").apply { isAccessible = true }.get(chat) as ChatLog<ChatComponent, *>
+        assertEquals(log.visibility, ChatLog.Visibility.HIDDEN)
+        val session = PlaySession::class.java.allocate()
+        fire {
+            chat.postInit()
+            context.events.fire(ChatMessageEvent(session, SimpleChatMessage(TextComponent("server"), InternalChatMessage.TYPE)))
+            context.events.fire(ChatMessageEvent(session, ClientChatMessage(TextComponent("client"), InternalChatMessage.TYPE)))
+        }
+        assertEquals(log.messages.map { it.message.message to it.source }, listOf("client" to ChatLog.Source.CLIENT_SYSTEM))
     }
 }

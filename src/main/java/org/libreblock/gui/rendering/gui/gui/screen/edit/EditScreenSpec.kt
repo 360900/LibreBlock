@@ -129,6 +129,7 @@ object EditScreenSpec {
     fun signSprite(hanging: Boolean, wall: Boolean) = if (hanging) Rect(-8, -16, 16, 16) else Rect(-12, -13, 24, if (wall) 12 else 26)
     fun signTexture(hanging: Boolean, wood: String) = if (hanging) "gui/hanging_signs/$wood" else "gui/signs/$wood"
     fun signSide(id: Int) = id == 1
+    fun signDone(width: Int, height: Int) = Rect((width - 150) / 2, height - 26, 150, 20)
 
     fun signTextColor(dye: DyeColors, glowing: Boolean) = BlockEntityRenderLogic.signText(dye, glowing, false).color
 

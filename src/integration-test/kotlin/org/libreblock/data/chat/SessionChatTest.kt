@@ -30,6 +30,11 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.modding.event.events.chat.ChatConfigurationEvent
 import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -271,5 +276,25 @@ class SessionChatTest {
         assertFalse(sender.isAlive)
         assertNull(failure.get())
         assertEquals(received, (0 until total).map { "m$it" })
+    }
+
+    /** The social interactions key outside a multiplayer server narrates queued and immediately. */
+    fun `social interactions key without a multiplayer server narrates twice`() = setup {
+        SingleplayerSessions.attach(session, SingleplayerManager::class.java.allocate())
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.session = session
+        val immediate = mutableListOf<String>()
+        val backend = object : NarratorBackend {
+            override val active get() = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) {
+                if (interrupt) immediate += text
+            }
+
+            override fun clear() = Unit
+        }
+        RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(renderer.context, Narrator(backend, { NarratorModes.ALL }))
+        SocialInteractionsScreen.open(renderer, true)
+        assertEquals(spoken.size, 1)
+        assertEquals(immediate, spoken)
     }
 }

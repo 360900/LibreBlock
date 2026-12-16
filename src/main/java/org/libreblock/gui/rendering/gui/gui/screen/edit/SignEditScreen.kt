@@ -32,6 +32,7 @@ import org.libreblock.protocol.packets.c2s.play.block.SignTextC2SP
 /** Sign and hanging sign editor (statements 20 to 24). */
 class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val side: SignSides, val entity: SignBlockEntity) : EditScreen(guiRenderer) {
     override val pausesGame: Boolean get() = false
+    override val capturesTextInput: Boolean get() = true
     private val path = entity.state.block.identifier.path
     val hanging = "hanging" in path
     val wall = "wall" in path
@@ -60,7 +61,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
             val rect = Rect((width - boxWidth) / 2, top + index * lineHeight, boxWidth, lineHeight)
             boxes[index]?.let { it.rect = rect } ?: run { boxes[index] = add(line, rect, centered = true) }
         }
-        val done = Rect((width - 150) / 2, height - FOOTER + (FOOTER - 20) / 2, 150, 20)
+        val done = EditScreenSpec.signDone(width, height)
         this.done?.let { it.rect = done } ?: run { this.done = button(translate("gui.done"), done) { close() } }
         if (!resize) focus(boxes[0])
     }
@@ -125,6 +126,5 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
 
     companion object {
         const val HEADER = 33
-        const val FOOTER = 33
     }
 }

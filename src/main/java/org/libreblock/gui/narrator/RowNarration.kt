@@ -62,6 +62,9 @@ object RowNarration {
     /** Statement 44: a mob statistics row. */
     fun mobStat(output: NarrationOutput, kills: String, killedBy: String) = select(output, join(kills, killedBy))
 
+    /** An item statistics column header button, hinted by its column name. */
+    fun statColumn(output: NarrationOutput, name: String) = WidgetNarration.button(output, WidgetNarration.buttonTitle(output, name), true, false, name)
+
     enum class DebugStates(val key: String) {
         ALWAYS("debug.entry.currently.alwaysOn"),
         IN_OVERLAY("debug.entry.currently.inOverlay"),

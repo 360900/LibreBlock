@@ -128,12 +128,12 @@ class WorldTelemetrySession(
     }
 
     @Synchronized
-    fun onAdvancementCompleted(id: ResourceLocation, sendsTelemetryEvent: Boolean) {
+    fun onAdvancementCompleted(id: ResourceLocation, sendsTelemetryEvent: Boolean, gameTime: Long) {
         if (!sendsTelemetryEvent || id.namespace != Namespaces.MINECRAFT) return
         manager.send(
             TelemetryManager.EVENT_ADVANCEMENT_MADE,
             optIn = true,
-            payload = mapOf("advancement_id" to id.toString()),
+            payload = mapOf("advancement_id" to id.toString(), "advancement_game_time" to gameTime),
         )
     }
 

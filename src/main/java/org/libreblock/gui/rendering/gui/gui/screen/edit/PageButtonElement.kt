@@ -15,6 +15,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
@@ -25,7 +28,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.CursorShapes
 
 /** 23 × 13 book page turn button (statement 12); [sound] plays the page turn sound on press. */
-class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val sound: Boolean, val action: () -> Unit) : Element(guiRenderer) {
+class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val sound: Boolean, val action: () -> Unit) : Element(guiRenderer), NarratableWidget {
     private var hovered = false
     var isFocused = false
         set(value) {
@@ -52,6 +55,12 @@ class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val soun
 
     override fun forceSilentApply() {
         cacheUpToDate = false
+    }
+
+    override val canFocus get() = true
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        WidgetNarration.button(output, WidgetNarration.buttonTitle(output, output.tr(if (forward) "book.page_button.next" else "book.page_button.previous")), true, focused)
     }
 
     fun press() {

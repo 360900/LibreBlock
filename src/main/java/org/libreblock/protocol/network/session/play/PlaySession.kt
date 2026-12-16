@@ -28,6 +28,7 @@ import org.libreblock.advancements.ClientAdvancements
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.camera.SessionCamera
+import org.libreblock.client.Client
 import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.server.ServerData
 import org.libreblock.commands.arguments.CommandDispatcher
@@ -65,6 +66,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -151,7 +153,7 @@ class PlaySession(
             gameVersion = version.name,
             extraTelemetryOptIn = { GameOptionsManager.options.telemetryOptInExtra.value },
         )
-    ).apply { advancements.completed = { onAdvancementCompleted(it.id, it.advancement.sendsTelemetryEvent) } }
+    ).apply { advancements.completed = { if (world.loaded) onAdvancementCompleted(it.id, it.advancement.sendsTelemetryEvent, world.time.age) } }
 
 
     lateinit var assets: SessionAssetsManager
@@ -349,7 +351,11 @@ class PlaySession(
 
             state = PlaySessionStates.LOADING
 
-            language = LanguageUtil.reload(profiles.session.language ?: profiles.eros.general.language, assets) ?: LanguageUtil.loadBuiltin(assets)
+            val languageCode = profiles.session.language ?: profiles.eros.general.language
+            language = LanguageUtil.reload(languageCode, assets) { missing ->
+                val shown = languageOrNull ?: LanguageUtil.loadBuiltin(assets)
+                Client.active?.openScreen { LanguageErrorMenu.open(it, shown, missing) }
+            } ?: LanguageUtil.loadBuiltin(assets)
 
             this::player.forceSet(LocalPlayerEntity(account, this, keyManagement))
             world.entities.add(null, null, player)

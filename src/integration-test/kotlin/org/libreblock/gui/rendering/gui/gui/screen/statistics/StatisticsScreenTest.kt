@@ -1,0 +1,132 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2020-2025 Moritz Zwerger
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.statistics
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.statistics.StatisticsCounter
+import org.libreblock.data.registries.statistics.StatisticsLists
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+@Test(groups = ["gui"])
+class StatisticsScreenTest {
+    private val width = 1920
+
+    private class Recorder(override val trigger: NarrationTriggers) : NarrationOutput {
+        val parts = mutableListOf<String>()
+        override fun tr(key: String, vararg data: Any?) = if (data.isEmpty()) key else "$key(${data.joinToString()})"
+        override fun add(type: NarrationElements, vararg text: String) {
+            parts += "$type ${text.joinToString()}"
+        }
+
+        override fun nest() = this
+    }
+
+    private fun create(): Pair<GUIRenderer, StatisticsScreen> {
+        val renderer = GuiRenderTestUtil.create(Vec2f(width.toFloat(), 1080.0f))
+        val session = SessionTestUtil.createSession()
+        session.player.statistics = StatisticsCounter().apply {
+            this[StatisticsLists.ITEM_COLUMNS[0], session.registries.item[minecraft("stone")]!!] = 1
+            this[StatisticsLists.KILLED, session.registries.entityType[minecraft("zombie")]!!] = 1
+        }
+        renderer.context.session = session
+        return Pair(renderer, StatisticsScreen(renderer))
+    }
+
+    private fun StatisticsScreen.receive() {
+        StatisticsScreen::class.java.getDeclaredField("received").apply { isAccessible = true }.setBoolean(this, true)
+        StatisticsScreen::class.java.getDeclaredMethod("load").apply { isAccessible = true }.invoke(this)
+    }
+
+    private fun StatisticsScreen.highlighted(index: Int) = StatisticsScreen::class.java.getDeclaredMethod("highlighted", Int::class.javaPrimitiveType).apply { isAccessible = true }.invoke(this, index) as Boolean
+
+    private fun StatisticsScreen.click(x: Int, y: Int) = onMouseAction(Vec2f(x.toFloat(), y.toFloat()), MouseButtons.LEFT, MouseActions.PRESS, 1)
+
+    private fun StatisticsScreen.clickTab(index: Int) = click(StatisticsLists.tabBarX(width) + index * StatisticsLists.tabWidth(width) + 5, 10)
+
+    /** The first row of the current list (top 24, row padding 2); the mobs tab is used as its rows are selectable. */
+    private fun StatisticsScreen.clickRow() = click(StatisticsLists.rowLeft(width) + 10, 30)
+
+    private fun StatisticsScreen.focus() = narratables().let { Pair(it[0].focused, it[1].focused) }
+
+    /** The statistics arriving replace the loading tabs and focus the tab bar. */
+    fun `loaded statistics focus the tab bar`() {
+        val (_, screen) = create()
+        assertFalse(screen.narratables().first().focused)
+        screen.receive()
+        assertTrue(screen.narratables().first().focused)
+    }
+
+    /** Only one of the tab bar and the list holds focus: a row click moves it to the list, a tab click back to the bar. */
+    fun `clicks move focus between the tab bar and the list`() {
+        val (_, screen) = create()
+        screen.receive()
+        screen.clickTab(2)
+        assertEquals(screen.focus(), Pair(true, false))
+        screen.clickRow()
+        assertEquals(screen.focus(), Pair(false, true))
+        screen.clickTab(2)
+        assertEquals(screen.focus(), Pair(true, false))
+        screen.clickRow()
+        screen.clickTab(1)
+        assertEquals(screen.focus(), Pair(true, false))
+        screen.clickTab(2)
+        assertEquals(screen.focus(), Pair(true, false))
+    }
+
+    /** In keyboard mode the selected tab of the focused bar is highlighted; without a hovered tab nothing is in mouse mode. */
+    fun `selected tab is highlighted while the bar has keyboard focus`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(true, false, false))
+        screen.clickTab(2)
+        assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, true))
+        screen.clickRow()
+        assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, false))
+        screen.clickTab(2)
+        assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, true))
+        renderer.widgetInput.setType(InputType.MOUSE)
+        assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, false))
+    }
+
+    /** The item list header narrates the column button under the mouse, never while the keyboard drives the screen. */
+    fun `item header narrates the hovered column only under mouse input`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        screen.clickTab(1)
+        val column = Vec2f((StatisticsLists.rowLeft(width) + 2 + StatisticsLists.columnX(1) - 18 + 5).toFloat(), 34.0f)
+        StatisticsScreen::class.java.getDeclaredField("mouse").apply { isAccessible = true }.set(screen, column._0)
+
+        renderer.widgetInput.setType(InputType.MOUSE)
+        val mouse = Recorder(NarrationTriggers.MOUSE).also { screen.narratables()[1].narrate(it) }.parts
+        assertTrue(mouse.any { "stat_type.minecraft.broken" in it }, mouse.toString())
+
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val keyboard = Recorder(NarrationTriggers.KEYBOARD).also { screen.narratables()[1].narrate(it) }.parts
+        assertFalse(keyboard.any { "stat_type" in it }, keyboard.toString())
+    }
+}

@@ -70,8 +70,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     var focused: Widget? = null
         private set
     override val capturesTextInput: Boolean get() = focused?.takeIf { it.visible }?.element?.capturesTextInput == true
-    protected var lastInputKeyboard = false
-        private set
+    protected val lastInputKeyboard get() = guiRenderer.widgetInput.inputType.isKeyboard
     private var built: Vec2f? = null
 
     val width get() = size.x.toInt()
@@ -255,7 +254,6 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        lastInputKeyboard = false
         capturing?.let { widget ->
             val element = widget.element
             if (element is MouseCapturing && element.isCapturingMouse) {
@@ -288,7 +286,6 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        lastInputKeyboard = false
         capturing?.let { widget ->
             val element = widget.element
             if (element is MouseCapturing && element.isCapturingMouse && element.onMouseActionOutside(local(widget, position), button, action)) {
@@ -308,7 +305,6 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        lastInputKeyboard = false
         val widget = widgetAt(position) ?: return true
         widget.element.onScroll(local(widget, position), scrollOffset)
         return true
@@ -329,7 +325,6 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             onKeyRelease(key)
             return true
         }
-        lastInputKeyboard = true
         if (keyBefore(key)) return true
         if (key == KeyCodes.KEY_TAB) {
             cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))

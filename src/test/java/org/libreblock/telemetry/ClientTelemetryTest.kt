@@ -138,13 +138,14 @@ class ClientTelemetryTest {
         val events = mutableListOf<TelemetryManager.TelemetryEvent>()
         val session = WorldTelemetrySession(manager(dir, events))
 
-        session.onAdvancementCompleted(ResourceLocation("custom", "root"), sendsTelemetryEvent = true)
-        session.onAdvancementCompleted(minecraft("story/root"), sendsTelemetryEvent = false)
+        session.onAdvancementCompleted(ResourceLocation("custom", "root"), sendsTelemetryEvent = true, gameTime = 0L)
+        session.onAdvancementCompleted(minecraft("story/root"), sendsTelemetryEvent = false, gameTime = 0L)
         assertTrue(events.isEmpty())
 
-        session.onAdvancementCompleted(minecraft("story/mine_stone"), sendsTelemetryEvent = true)
+        session.onAdvancementCompleted(minecraft("story/mine_stone"), sendsTelemetryEvent = true, gameTime = 1234L)
         assertEquals(listOf(TelemetryManager.EVENT_ADVANCEMENT_MADE), events.map { it.id })
         assertEquals("minecraft:story/mine_stone", events[0].properties["advancement_id"])
+        assertEquals(1234L, events[0].properties["advancement_game_time"])
     }
 
     @Test

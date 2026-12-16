@@ -16,6 +16,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
@@ -44,7 +47,8 @@ open class EditTextInput(
     var typed: ((text: String, cursor: Int, char: Char) -> Boolean)? = null,
     var onCursorMove: () -> Unit = {},
     onChange: () -> Unit = {},
-) : TextInputElement(guiRenderer, value, maxLength, editable = true, onChangeCallback = onChange, background = null, properties = properties) {
+    private val narration: String? = null,
+) : TextInputElement(guiRenderer, value, maxLength, editable = true, onChangeCallback = onChange, background = null, properties = properties), NarratableWidget {
     private var selectionAnchor = -1
     var scrollLine = 0
         private set
@@ -343,5 +347,13 @@ open class EditTextInput(
         val handled = super.onKey(key, type)
         if (_pointer != prev) onCursorMove()
         return handled
+    }
+
+    override val canFocus get() = true
+
+    /** Named boxes narrate the edit box title; the specs give sign lines and the book page no name, so those narrate their text alone. */
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        val name = narration ?: return WidgetNarration.text(output, value)
+        WidgetNarration.editBox(output, output.tr(name), value)
     }
 }
