@@ -25,6 +25,9 @@ import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.util.math.SineTable
@@ -35,6 +38,8 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
 
     var primaryEffect: ResourceLocation? = null
     var secondaryEffect: ResourceLocation? = null
+    var customName: ChatComponent? = null
+    var lock: Any? = null
     var levels = 0
     var cursor = Int.MIN_VALUE
     val working = mutableListOf<Section>()
@@ -48,7 +53,15 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     override fun read(nbt: JsonObject) {
         primaryEffect = effect(nbt["primary_effect"])
         secondaryEffect = effect(nbt["secondary_effect"])
-        nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
+        customName = nbt["CustomName"]?.let {
+            try {
+                NbtComponents.of(it, session.language, session.registries)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read beacon custom name: $error" }
+                null
+            }
+        }
+        lock = nbt["lock"]
     }
 
     private fun effect(value: Any?): ResourceLocation? {

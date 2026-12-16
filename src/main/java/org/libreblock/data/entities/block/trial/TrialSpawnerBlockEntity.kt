@@ -25,6 +25,8 @@ import org.libreblock.data.entities.block.BlockEntityNbt.list
 import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.entities.block.SpawnDataModel
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.TrialSpawnerStates
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -39,13 +41,19 @@ private val SMALL_FLAME = minecraft("small_flame")
 private val SOUL_FIRE_FLAME = minecraft("soul_fire_flame")
 
 class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
-    data class SpawnData(val entityId: String?, val raw: JsonObject?)
+    data class SpawnData(val entityId: String?, val raw: JsonObject?, val model: SpawnDataModel? = null)
     data class Potential(val data: SpawnData, val weight: Int)
+    data class WeightedLootTable(val lootTable: String, val weight: Int)
     data class Config(
+        val spawnRange: Int = 4,
+        val ticksBetweenSpawn: Int = 40,
+        val totalMobs: Float = 6.0f,
+        val simultaneousMobs: Float = 2.0f,
+        val totalMobsAddedPerPlayer: Float = 2.0f,
+        val simultaneousMobsAddedPerPlayer: Float = 1.0f,
         val spawnPotentials: List<Potential> = emptyList(),
-        val lootTable: String = "minecraft:empty",
-        val targetCooldown: Int = 36000,
-        val requiredPlayerRange: Int = 14,
+        val lootTablesToEject: List<WeightedLootTable> = DEFAULT_LOOT_TABLES,
+        val itemsToDropWhenOminous: String = DEFAULT_ITEMS_TO_DROP,
     )
 
     var nextMobSpawnsAt = 0L
@@ -76,17 +84,17 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
     override fun read(nbt: JsonObject) {
         nextMobSpawnsAt = nbt.long("next_mob_spawns_at", 0)
         nextSpawnData = nbt.map("spawn_data")?.let { spawnData(it) }
-        registeredPlayers = runCatching { uuids(nbt.list("registered_players")) }.getOrDefault(emptySet())
-        currentMobs = runCatching { uuids(nbt.list("current_mobs")) }.getOrDefault(emptySet())
+        registeredPlayers = uuids(nbt["registered_players"])
+        currentMobs = uuids(nbt["current_mobs"])
         cooldownEndsAt = nbt.long("cooldown_ends_at", 0)
         totalMobsSpawned = nbt.int("total_mobs_spawned", 0).coerceIn(0, Int.MAX_VALUE)
-        ejectingLootTable = nbt.stringOrNull("ejecting_loot_table")
+        ejectingLootTable = nbt.stringOrNull("ejecting_loot_table")?.let { AdventurePredicates.normalizeIdentifier(it) }
 
         val defaults = Config()
-        var normal = defaults
-        var ominous = defaults
-        var cooldown = defaults.targetCooldown
-        var range = defaults.requiredPlayerRange
+        var normal: Config? = null
+        var ominous: Config? = null
+        var cooldown: Int? = null
+        var range: Int? = null
         var failed = false
         if (nbt.containsKey("normal_config")) {
             val decoded = decodeConfig(nbt["normal_config"])
@@ -101,23 +109,23 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
             if (decoded == null) failed = true else ominous = decoded.config
         }
         if (!failed && nbt.containsKey("target_cooldown_length")) {
-            val value = nbt["target_cooldown_length"]
-            if (value !is Number || value.toInt() < 0) failed = true else cooldown = value.toInt()
+            val value = intValue(nbt["target_cooldown_length"])
+            if (value == null || value < 0) failed = true else cooldown = value
         }
         if (!failed && nbt.containsKey("required_player_range")) {
-            val value = nbt["required_player_range"]
-            if (value !is Number || value.toInt() !in 1..128) failed = true else range = value.toInt()
+            val value = intValue(nbt["required_player_range"])
+            if (value == null || value !in 1..128) failed = true else range = value
         }
         if (failed) {
             normalConfig = defaults
             ominousConfig = defaults
-            targetCooldownLength = defaults.targetCooldown
-            requiredPlayerRange = defaults.requiredPlayerRange
+            targetCooldownLength = defaults.targetCooldown()
+            requiredPlayerRange = defaults.requiredPlayerRange()
         } else {
-            normalConfig = normal
-            ominousConfig = ominous
-            targetCooldownLength = cooldown
-            requiredPlayerRange = range
+            normalConfig = normal ?: defaults
+            ominousConfig = ominous ?: defaults
+            targetCooldownLength = cooldown ?: 36000
+            requiredPlayerRange = range ?: 14
         }
 
         if (session.world.getBlockEntityOrNull(position) === this) {
@@ -126,35 +134,119 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         }
     }
 
-    private fun spawnData(data: JsonObject): SpawnData? {
-        val entity = data.map("entity") ?: return SpawnData(null, data)
-        return SpawnData(entity.stringOrNull("id"), data)
+    private fun Config.targetCooldown() = 36000
+    private fun Config.requiredPlayerRange() = 14
+
+    private fun spawnData(data: Map<*, *>): SpawnData {
+        val model = SpawnDataModel.parse(data)
+        return SpawnData(model.entityId, model.toNbt(), model)
     }
 
-    private fun uuids(data: List<Any?>?): Set<UUID> {
-        if (data == null) return emptySet()
+    private fun intValue(value: Any?): Int? {
+        val number = value as? Number ?: return null
+        if (number is Float && number.isNaN() || number is Double && number.isNaN()) return 0
+        return number.toDouble().let { if (it.isFinite()) kotlin.math.floor(it).coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt() else if (it > 0) Int.MAX_VALUE else Int.MIN_VALUE }
+    }
+
+    private fun uuids(data: Any?): Set<UUID> {
+        val list = data as? List<*> ?: return emptySet()
         val out = LinkedHashSet<UUID>()
-        for (value in data) {
-            val array = (value as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: continue
-            if (array.size != 4) continue
+        for (value in list) {
+            val array = when (value) {
+                is IntArray -> value
+                is List<*> -> value.mapNotNull { (it as? Number)?.toInt() }.toIntArray()
+                else -> return emptySet()
+            }
+            if (array.size != 4) return emptySet()
             out += UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL))
         }
         return out
     }
 
-    private data class DecodedConfig(val config: Config, val targetCooldown: Int, val requiredPlayerRange: Int)
+    private data class DecodedConfig(val config: Config, val targetCooldown: Int? = null, val requiredPlayerRange: Int? = null)
 
     private fun decodeConfig(value: Any?): DecodedConfig? {
-        val data = value?.toJsonObject() ?: return null
-        val potentials = data.list("spawn_potentials")?.mapNotNull { raw ->
-            val entry = raw?.toJsonObject() ?: return@mapNotNull null
-            val data = entry.map("data")?.let { spawnData(it) } ?: return@mapNotNull null
-            Potential(data, entry.int("weight", 1))
-        } ?: emptyList()
-        val cooldown = (data["target_cooldown_length"] as? Number)?.toInt() ?: 36000
-        val range = (data["required_player_range"] as? Number)?.toInt() ?: 14
-        if (cooldown < 0 || range !in 1..128) return null
-        return DecodedConfig(Config(potentials, data.stringOrNull("loot_table") ?: "minecraft:empty", cooldown, range), cooldown, range)
+        val data = value as? Map<*, *> ?: return null
+        fun int(key: String, default: Int): Int? {
+            if (!data.containsKey(key)) return default
+            return intValue(data[key])
+        }
+
+        fun float(key: String, default: Float): Float? {
+            if (!data.containsKey(key)) return default
+            val number = data[key] as? Number ?: return null
+            val result = number.toFloat()
+            if (result.isNaN() || result.isInfinite() || java.lang.Float.compare(result, 0.0f) < 0) return null
+            return result
+        }
+
+        val spawnRange = int("spawn_range", 4) ?: return null
+        if (spawnRange !in 1..128) return null
+        val ticks = int("ticks_between_spawn", 40) ?: return null
+        if (ticks < 0) return null
+        val totalMobs = float("total_mobs", 6.0f) ?: return null
+        val simultaneousMobs = float("simultaneous_mobs", 2.0f) ?: return null
+        val totalAdded = float("total_mobs_added_per_player", 2.0f) ?: return null
+        val simultaneousAdded = float("simultaneous_mobs_added_per_player", 1.0f) ?: return null
+        val potentials = if (data.containsKey("spawn_potentials")) {
+            parseSpawnPotentials(data["spawn_potentials"]) ?: return null
+        } else emptyList()
+        val ejections = if (data.containsKey("loot_tables_to_eject")) {
+            parseLootTables(data["loot_tables_to_eject"]) ?: return null
+        } else DEFAULT_LOOT_TABLES
+        val items = if (data.containsKey("items_to_drop_when_ominous")) {
+            val raw = data["items_to_drop_when_ominous"] as? String ?: return null
+            AdventurePredicates.normalizeIdentifier(raw) ?: return null
+        } else DEFAULT_ITEMS_TO_DROP
+
+        val cooldown = if (data.containsKey("target_cooldown_length")) {
+            val parsed = intValue(data["target_cooldown_length"]) ?: return null
+            if (parsed < 0) return null
+            parsed
+        } else null
+        val range = if (data.containsKey("required_player_range")) {
+            val parsed = intValue(data["required_player_range"]) ?: return null
+            if (parsed !in 1..128) return null
+            parsed
+        } else null
+
+        return DecodedConfig(
+            Config(spawnRange, ticks, totalMobs, simultaneousMobs, totalAdded, simultaneousAdded, potentials, ejections, items),
+            cooldown,
+            range,
+        )
+    }
+
+    private fun parseSpawnPotentials(value: Any?): List<Potential>? {
+        val list = value as? List<*> ?: return null
+        val out = ArrayList<Potential>(list.size)
+        var total = 0L
+        for (raw in list) {
+            val entry = raw as? Map<*, *> ?: return null
+            val data = entry["data"] as? Map<*, *> ?: return null
+            val weight = intValue(entry["weight"]) ?: return null
+            if (weight < 0) return null
+            total += weight
+            if (total > Int.MAX_VALUE) throw IllegalArgumentException("Weighted list sum exceeds ${Int.MAX_VALUE}")
+            out += Potential(spawnData(data), weight)
+        }
+        return out
+    }
+
+    private fun parseLootTables(value: Any?): List<WeightedLootTable>? {
+        val list = value as? List<*> ?: return null
+        val out = ArrayList<WeightedLootTable>(list.size)
+        var total = 0L
+        for (raw in list) {
+            val entry = raw as? Map<*, *> ?: return null
+            val id = (entry["data"] as? String)?.let { AdventurePredicates.normalizeIdentifier(it) } ?: return null
+            val weight = intValue(entry["weight"]) ?: return null
+            if (weight < 0) return null
+            total += weight
+            if (total > Int.MAX_VALUE) throw IllegalArgumentException("Weighted list sum exceeds ${Int.MAX_VALUE}")
+            out += WeightedLootTable(id, weight)
+        }
+        return out
     }
 
     val displaysMob get() = stateName == TrialSpawnerStates.WAITING_FOR_PLAYERS || stateName == TrialSpawnerStates.ACTIVE
@@ -163,9 +255,9 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         if (!displaysMob || displayMob != null) return
         if (nextSpawnData == null) {
             val potentials = normalConfig.spawnPotentials
-            val total = potentials.sumOf { it.weight }
+            val total = potentials.sumOf { it.weight.toLong() }
             nextSpawnData = if (total > 0) {
-                var index = session.world.random.nextInt(total)
+                var index = session.world.random.nextInt(total.toInt())
                 var chosen = potentials.last()
                 for (potential in potentials) {
                     if (index < potential.weight) {
@@ -176,7 +268,7 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
                 }
                 chosen.data
             } else {
-                SpawnData(null, null)
+                SpawnData(null, null, SpawnDataModel(emptyMap(), null, null, null))
             }
             BlockEntityNeighbours.changed(session.world, position)
             session.world.invalidate(position)
@@ -237,6 +329,12 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
     fun drawnRotation(partial: Float): Float = (previousSpin + (spin - previousSpin) * partial).toFloat()
 
     companion object : BlockEntityFactory<TrialSpawnerBlockEntity> {
+        const val DEFAULT_ITEMS_TO_DROP = "minecraft:spawners/trial_chamber/items_to_drop_when_ominous"
+        val DEFAULT_LOOT_TABLES = listOf(
+            WeightedLootTable("minecraft:spawners/trial_chamber/consumables", 1),
+            WeightedLootTable("minecraft:spawners/trial_chamber/key", 1),
+        )
+
         override val identifier = minecraft("trial_spawner")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = TrialSpawnerBlockEntity(session, position, state)

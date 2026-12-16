@@ -16,19 +16,11 @@ package org.libreblock.data.registries.item.behavior
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
 import org.libreblock.data.SoundCategories
-import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.blocks.settings.BlockSettings
-import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.audio.AbstractAudioPlayer
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.protocol.versions.Version
-import org.libreblock.protocol.versions.VersionTypes
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -41,13 +33,6 @@ class ItemBehaviorHelpersTest {
             this.defaults = defaults
         }
     }
-
-    private class TestBlock(id: String) : Block(
-        minecraft(id),
-        BlockSettings(
-            Version("26.4", 778, 778, VersionTypes.RELEASE, lazy { error("") }),
-        ),
-    )
 
     private class RecordingAudio : AbstractAudioPlayer {
         val played = mutableListOf<Triple<ResourceLocation, SoundCategories, Pair<Float, Float>>>()
@@ -132,41 +117,5 @@ class ItemBehaviorHelpersTest {
         val res4 = ItemBehaviorHelpers.filledResult(ItemStack(bucket, 1), ItemStack(waterBucket, 1), true, invCreativeEmpty) { swings++ }
         assertEquals(bucket, res4?.item)
         assertEquals(waterBucket, invCreativeEmpty.slots[0]?.item)
-    }
-
-    @Test
-    fun `statement 1c may use item at check`() {
-        val stone = TestBlock("stone")
-        val dirt = TestBlock("dirt")
-        val stoneState = BlockState(stone, emptyMap(), de.bixilon.kutil.enums.inline.IntInlineSet())
-        val dirtState = BlockState(dirt, emptyMap(), de.bixilon.kutil.enums.inline.IntInlineSet())
-        val bucket = TestItem("water_bucket")
-
-        val posA = BlockPosition(0, 65, 0)
-        val face = Directions.UP // against = (0, 64, 0)
-        val blockAt: (BlockPosition) -> BlockState? = { p -> if (p == BlockPosition(0, 64, 0)) stoneState else dirtState }
-
-        // Survival (mayBuild = true) always allowed
-        assertTrue(ItemBehaviorHelpers.mayUseItemAt(true, ItemStack(bucket), posA, face, blockAt))
-
-        // Adventure (mayBuild = false) without can_place_on denied
-        assertFalse(ItemBehaviorHelpers.mayUseItemAt(false, ItemStack(bucket), posA, face, blockAt))
-
-        // Adventure with matching can_place_on allowed
-        val withCanPlace = ItemStack(
-            bucket,
-            components = ItemComponents(
-                added = mapOf(minecraft("can_place_on") to listOf(mapOf("blocks" to "minecraft:stone")))
-            ),
-        )
-        assertTrue(ItemBehaviorHelpers.mayUseItemAt(false, withCanPlace, posA, face, blockAt))
-
-        val wrongCanPlace = ItemStack(
-            bucket,
-            components = ItemComponents(
-                added = mapOf(minecraft("can_place_on") to listOf(mapOf("blocks" to "minecraft:dirt")))
-            ),
-        )
-        assertFalse(ItemBehaviorHelpers.mayUseItemAt(false, wrongCanPlace, posA, face, blockAt))
     }
 }

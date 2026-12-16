@@ -518,14 +518,14 @@ object PerItemPredictions {
         }
     }
 
-    /** Statement 29a.8: painting / item_frame / glow_item_frame block use; [canBePlaced] runs only after the face, height and may-use checks pass. */
+    /** Painting / item_frame / glow_item_frame block use; [mayUseItemAt] and [canBePlaced] run after the face and height checks pass. */
     fun useHangingEntityOnBlock(
         stack: ItemStack,
         adjacent: BlockPosition,
         face: Directions,
         minY: Int,
         maxY: Int,
-        mayUseItemAt: Boolean,
+        mayUseItemAt: () -> Boolean,
         canBePlaced: () -> Boolean,
     ): ItemUseOutcome {
         val path = stack.item.identifier.path
@@ -534,7 +534,7 @@ object PerItemPredictions {
         } else {
             if (adjacent.y < minY || adjacent.y > maxY) return ItemUseOutcome.FAIL
         }
-        if (!mayUseItemAt) return ItemUseOutcome.FAIL
+        if (!mayUseItemAt()) return ItemUseOutcome.FAIL
         return if (canBePlaced()) ItemUseOutcome.success(stack.with(count = stack.count - 1)) else ItemUseOutcome.consume(stack)
     }
 

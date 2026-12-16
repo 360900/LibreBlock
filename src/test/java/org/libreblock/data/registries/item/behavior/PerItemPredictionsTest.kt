@@ -237,8 +237,8 @@ class PerItemPredictionsTest {
 
         val painting = TestItem("painting")
         val itemFrame = TestItem("item_frame")
-        assertEquals(UseResultKind.FAIL, PerItemPredictions.useHangingEntityOnBlock(ItemStack(painting, 1), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true) { true }.kind)
-        val frameRes = PerItemPredictions.useHangingEntityOnBlock(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP, -64, 319, true) { true }
+        assertEquals(UseResultKind.FAIL, PerItemPredictions.useHangingEntityOnBlock(ItemStack(painting, 1), BlockPosition(0, 65, 0), Directions.UP, -64, 319, { true }) { true }.kind)
+        val frameRes = PerItemPredictions.useHangingEntityOnBlock(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP, -64, 319, { true }) { true }
         assertEquals(UseResultKind.SUCCESS, frameRes.kind)
         assertEquals(1, frameRes.stack?.count)
 
@@ -293,6 +293,36 @@ class PerItemPredictionsTest {
         val rodRng = CountingRandom(2L)
         assertEquals(UseResultKind.SUCCESS, PerItemPredictions.useFishingRod(rodRng).kind)
         assertEquals(1, rodRng.floatDraws)
+    }
+
+    @Test
+    fun `hanging entity prerequisite then secondary order`() {
+        val painting = TestItem("painting")
+        val itemFrame = TestItem("item_frame")
+        var secondaryCalls = 0
+        var candidateCalls = 0
+        fun check(stack: ItemStack, adjacent: BlockPosition, face: Directions, mayUse: Boolean = true, canPlace: Boolean = true): ItemUseOutcome =
+            PerItemPredictions.useHangingEntityOnBlock(stack, adjacent, face, -64, 319, { secondaryCalls++; mayUse }) { candidateCalls++; canPlace }
+
+        assertEquals(UseResultKind.FAIL, check(ItemStack(painting), BlockPosition(0, 65, 0), Directions.UP).kind)
+        assertEquals(0, secondaryCalls)
+        assertEquals(0, candidateCalls)
+
+        assertEquals(UseResultKind.FAIL, check(ItemStack(itemFrame), BlockPosition(0, 320, 0), Directions.UP).kind)
+        assertEquals(0, secondaryCalls)
+        assertEquals(0, candidateCalls)
+
+        assertEquals(UseResultKind.FAIL, check(ItemStack(itemFrame), BlockPosition(0, 65, 0), Directions.UP, mayUse = false).kind)
+        assertEquals(1, secondaryCalls)
+        assertEquals(0, candidateCalls)
+
+        val consumed = check(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP, canPlace = false)
+        assertEquals(UseResultKind.CONSUME, consumed.kind)
+        assertEquals(2, consumed.stack?.count)
+
+        val placed = check(ItemStack(itemFrame, 2), BlockPosition(0, 65, 0), Directions.UP)
+        assertEquals(UseResultKind.SUCCESS, placed.kind)
+        assertEquals(1, placed.stack?.count)
     }
 
     @Test

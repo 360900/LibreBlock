@@ -66,6 +66,7 @@ class BlockEventSpecTest {
 
     private fun PlaySession.block(position: BlockPosition, state: BlockState?) {
         world[position] = state
+        if (state?.block?.identifier?.path == "moving_piston") world.createMovingPiston(position)
     }
 
     private fun event(session: PlaySession, position: BlockPosition = BlockPosition(0, 64, 0), action: Int = 0, parameter: Int = 0) = BlockEvents.handle(session, position, action, parameter)

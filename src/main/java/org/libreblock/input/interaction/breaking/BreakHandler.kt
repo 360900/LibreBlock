@@ -19,6 +19,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.effects.other.OtherEffect
@@ -71,17 +72,18 @@ class BreakHandler(
         return speed / time / divisor
     }
 
-    /** Statement 9. */
-    fun restricted(state: BlockState?) = when (player.gamemode) {
-        Gamemodes.SPECTATOR -> true
-        Gamemodes.ADVENTURE -> !InteractionComponents.predicate(session, mainHand, InteractionComponents.CAN_BREAK, state)
-        else -> false
+    /** Adventure break permission gate. */
+    fun restricted(position: BlockPosition, state: BlockState = AdventurePredicates.stateAt(session, position)): Boolean {
+        if (player.gamemode == Gamemodes.SPECTATOR) return true
+        if (player.abilities.mayBuild) return false
+        val stack = mainHand ?: return true
+        val observation = AdventurePredicates.Observation(session, position, state)
+        return !AdventurePredicates.test(observation, stack, InteractionComponents.CAN_BREAK)
     }
 
     private fun same(position: BlockPosition): Boolean {
-        val stack = mainHand
-        val item = item
-        return position == this.position && (stack == item || (stack != null && stack.matches(item) && stack.components == item?.components))
+        if (position != this.position) return false
+        return AdventurePredicates.sameStack(mainHand, item)
     }
 
     private fun send(action: PlayerActionC2SP.Actions, position: BlockPosition, face: Directions?, sequence: Int) {
@@ -90,20 +92,21 @@ class BreakHandler(
 
     /** Statement 40. */
     fun start(position: BlockPosition, face: Directions): Boolean {
-        if (restricted(session.world[position]) || !session.world.border.isInside(position)) return false
+        val observed = AdventurePredicates.stateAt(session, position)
+        if (restricted(position, observed)) return false
+        if (!session.world.border.isInside(position)) return false
         if (player.abilities.instantBreak) {
-            Tutorial.instance.breaking(session.world[position]?.block, 1.0f)
+            Tutorial.instance.breaking(observed.block, 1.0f)
             session.predictions.predict { destroy(position); send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it) }
             delay = DELAY
             return true
         }
         if (destroying && same(position)) return true
-        Tutorial.instance.breaking(session.world[position]?.block, 0.0f)
+        Tutorial.instance.breaking(observed.block, 0.0f)
         if (destroying) send(PlayerActionC2SP.Actions.CANCELLED_DIGGING, this.position, face, 0)
         session.predictions.predict {
-            val state = session.world[position]
-            if (state != null && !isAir(state) && progress == 0.0f) interactions.use.reactions.attack(position, state)
-            if (state != null && !isAir(state) && progress(state) >= 1.0f) {
+            if (!isAir(observed) && progress == 0.0f) interactions.use.reactions.attack(position, observed)
+            if (!isAir(observed) && progress(observed) >= 1.0f) {
                 destroy(position)
             } else {
                 destroying = true
@@ -112,7 +115,7 @@ class BreakHandler(
                 this.item = mainHand
                 this.progress = 0.0f
                 display(null)
-                if (!isAir(state)) LevelEventHandler.handle(session, 2020, position, face.ordinal, false)
+                if (!isAir(observed)) LevelEventHandler.handle(session, 2020, position, face.ordinal, false)
             }
             send(PlayerActionC2SP.Actions.START_DIGGING, position, face, it)
         }
@@ -133,8 +136,8 @@ class BreakHandler(
             return true
         }
         if (!same(position)) return start(position, face)
-        val state = session.world[position]
-        if (state == null || isAir(state)) {
+        val state = AdventurePredicates.stateAt(session, position)
+        if (isAir(state)) {
             destroying = false
             return false
         }
@@ -165,7 +168,7 @@ class BreakHandler(
         player.resetAttackStrength()
     }
 
-    /** Statement 45, kept per entity by block/client-prediction 13. */
+    /** Block break animation progress, kept per entity. */
     private fun display(position: BlockPosition?) {
         val stage = if (position != null) BlockBreakingProgress.stage(progress) else -1
         session.world.breaking.update(player.id, position ?: this.position, stage, session.world.time.age)
@@ -182,10 +185,10 @@ class BreakHandler(
         delay = 0
     }
 
-    /** Statement 43 (block/client-prediction 18), with the reactions of block/destroy-overrides. */
+    /** Destruction permission, reactions and completion. */
     fun destroy(position: BlockPosition): Boolean {
-        val state = session.world[position] ?: return false
-        if (restricted(state)) return false
+        val state: BlockState = AdventurePredicates.stateAt(session, position)
+        if (restricted(position, state)) return false
         val stack = mainHand
         if (stack?.item?.identifier == DEBUG_STICK || (player.abilities.instantBreak && !InteractionComponents.canDestroyInCreative(stack))) return false
         if (state.block.identifier in GAME_MASTER && !(player.abilities.instantBreak && player.permissionLevel >= 2)) return false

@@ -29,6 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.util.math.SineTable
+import java.util.UUID
 
 private val NAUTILUS = minecraft("nautilus")
 
@@ -43,7 +44,16 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
     val frames: MutableList<BlockPosition> = mutableListOf()
 
     override fun read(nbt: JsonObject) {
-        target = nbt.stringOrNull("Target")
+        target = when (val value = nbt["Target"]) {
+            is String -> value
+            is IntArray -> if (value.size == 4) UUID((value[0].toLong() shl 32) or (value[1].toLong() and 0xFFFFFFFFL), (value[2].toLong() shl 32) or (value[3].toLong() and 0xFFFFFFFFL)).toString() else null
+            is List<*> -> if (value.size == 4 && value.all { it is Number }) {
+                val array = IntArray(4) { (value[it] as Number).toInt() }
+                UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL)).toString()
+            } else null
+
+            else -> null
+        }
     }
 
     override fun tick() {

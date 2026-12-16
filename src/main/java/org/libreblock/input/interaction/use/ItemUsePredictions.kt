@@ -32,6 +32,7 @@ import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
@@ -76,6 +77,7 @@ import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
+import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionMath
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.protocol.network.session.play.tick.Ticks
@@ -430,13 +432,21 @@ class ItemUsePredictions(private val use: UseHandler) {
             PerItemPredictions.isSpawnEgg(path) -> useSpawnEgg(stack)
             path == "painting" || path == "item_frame" || path == "glow_item_frame" -> {
                 val at = position + target.direction
-                val mayUse = ItemBehaviorHelpers.mayUseItemAt(player.abilities.mayBuild, stack, at, target.direction, { world[it] }, session.registries, session.tags)
-                PerItemPredictions.useHangingEntityOnBlock(stack, at, target.direction, world.dimension.minY, world.dimension.maxY, mayUse) { canHang(stack, at, target.direction, path == "painting") }
+                PerItemPredictions.useHangingEntityOnBlock(
+                    stack = stack,
+                    adjacent = at,
+                    face = target.direction,
+                    minY = world.dimension.minY,
+                    maxY = world.dimension.maxY,
+                    mayUseItemAt = {
+                        player.abilities.mayBuild || AdventurePredicates.test(session, stack, InteractionComponents.CAN_PLACE_ON, at + target.direction.inverted)
+                    },
+                ) { canHang(stack, at, target.direction, path == "painting") }
             }
 
             else -> return null
         }
-        if (outcome.stack !== stack && !player.abilities.infiniteMaterials) player.items.inventory[hand] = outcome.stack
+        if (outcome.kind != UseResultKind.FAIL && outcome.kind != UseResultKind.PASS && outcome.stack !== stack && !player.abilities.infiniteMaterials) player.items.inventory[hand] = outcome.stack
         return when (outcome.kind) {
             UseResultKind.FAIL -> UseHandler.Results.FAIL
             UseResultKind.CONSUME, UseResultKind.SERVER_SUCCESS -> UseHandler.Results.SUCCESS_NO_SWING
@@ -710,7 +720,10 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun createItem(id: ResourceLocation) = session.registries.item[id]?.let { ItemStack(it, 1) }
         override fun swingMainHandDefault() = swingMainHand()
-        override fun mayUseItemAt(held: ItemStack, position: BlockPosition, face: Directions) = ItemBehaviorHelpers.mayUseItemAt(mayBuild, held, position, face, { session.world[it] }, session.registries, session.tags)
+        override fun mayUseItemAt(held: ItemStack, position: BlockPosition, face: Directions): Boolean {
+            if (mayBuild) return true
+            return AdventurePredicates.test(session, held, InteractionComponents.CAN_PLACE_ON, position + face.inverted)
+        }
     }
 
     private companion object {

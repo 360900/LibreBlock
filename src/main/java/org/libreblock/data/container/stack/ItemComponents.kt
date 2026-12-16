@@ -14,6 +14,7 @@
 package org.libreblock.data.container.stack
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
@@ -22,7 +23,16 @@ import org.libreblock.data.text.NbtComponents
 data class ItemComponents(
     val added: Map<ResourceLocation, Any?> = emptyMap(),
     val removed: Set<ResourceLocation> = emptySet(),
+    val dataForm: Boolean = false,
 ) {
+    override fun equals(other: Any?): Boolean = other is ItemComponents && AdventurePredicates.sameComponents(this, other)
+
+    override fun hashCode(): Int {
+        var hash = removed.hashCode()
+        for ((type, value) in added) hash += type.hashCode() xor AdventurePredicates.hashComponent(type, value)
+        return hash
+    }
+
     operator fun get(type: ResourceLocation) = added[type]
 
     /** Typed access to a component value. */

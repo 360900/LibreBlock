@@ -15,14 +15,10 @@ package org.libreblock.data.entities.block
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.entities.block.BlockEntityNbt.int
-import org.libreblock.data.entities.block.BlockEntityNbt.list
 import org.libreblock.data.entities.block.BlockEntityNbt.map
-import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
@@ -33,7 +29,7 @@ private val SMOKE = minecraft("smoke")
 private val FLAME = minecraft("flame")
 
 class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
-    data class SpawnData(val entityId: String?, val raw: JsonObject?)
+    data class SpawnData(val entityId: String?, val raw: JsonObject?, val model: SpawnDataModel? = null)
     data class Potential(val data: SpawnData, val weight: Int)
 
     var delay = 20
@@ -69,23 +65,47 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
         spawnRange = nbt.int("SpawnRange", 4)
         displayEntity = null
         built = false
-        nbt.map("SpawnData")?.let {
-            nextSpawnData = spawnData(it)
+        val loaded = nbt["SpawnData"]
+        if (loaded is Map<*, *>) {
+            nextSpawnData = spawnData(loaded)
             session.world.invalidate(position)
         }
-        val decoded = nbt.list("SpawnPotentials")?.mapNotNull { value ->
-            val entry = value?.toJsonObject() ?: return@mapNotNull null
-            Potential(spawnData(entry.map("data") ?: return@mapNotNull null), entry.int("weight", 1))
-        }
+        val list = nbt["SpawnPotentials"]
+        val decoded = if (list is List<*>) parsePotentials(list) else null
         potentials.clear()
-        potentials += decoded?.takeIf { it.isNotEmpty() } ?: listOf(Potential(nextSpawnData ?: SpawnData(null, null), 1))
+        if (decoded != null) {
+            potentials += decoded
+        } else {
+            potentials += Potential(nextSpawnData ?: emptySpawnData(), 1)
+        }
     }
 
-    private fun spawnData(data: JsonObject): SpawnData {
-        val entity = data.map("entity") ?: return SpawnData(null, null)
-        val id = entity.stringOrNull("id") ?: return SpawnData(null, data)
-        if (runCatching { ResourceLocation.of(id) }.isFailure) return SpawnData(null, data)
-        return SpawnData(id, data)
+    private fun emptySpawnData() = SpawnData(null, null, SpawnDataModel(emptyMap(), null, null, null))
+
+    private fun spawnData(data: Map<*, *>): SpawnData {
+        val model = SpawnDataModel.parse(data)
+        return SpawnData(model.entityId, model.toNbt(), model)
+    }
+
+    private fun intValue(value: Any?): Int? {
+        val number = value as? Number ?: return null
+        if (number is Float && number.isNaN() || number is Double && number.isNaN()) return 0
+        return number.toDouble().let { if (it.isFinite()) kotlin.math.floor(it).coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt() else if (it > 0) Int.MAX_VALUE else Int.MIN_VALUE }
+    }
+
+    private fun parsePotentials(list: List<*>): List<Potential>? {
+        val out = ArrayList<Potential>(list.size)
+        var total = 0L
+        for (raw in list) {
+            val entry = raw as? Map<*, *> ?: return null
+            val data = entry["data"] as? Map<*, *> ?: return null
+            val weight = intValue(entry["weight"]) ?: return null
+            if (weight < 0) return null
+            total += weight
+            if (total > Int.MAX_VALUE) throw IllegalArgumentException("Weighted list sum exceeds ${Int.MAX_VALUE}")
+            out += Potential(spawnData(data), weight)
+        }
+        return out
     }
 
     /** Render-time next spawn data creation (block/entities, Mob spawner). */
@@ -100,9 +120,9 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     private fun chooseSpawnData(): SpawnData {
-        val total = potentials.sumOf { it.weight }
-        if (total <= 0) return SpawnData(null, null)
-        var index = session.world.random.nextInt(total)
+        val total = potentials.sumOf { it.weight.toLong() }
+        if (total <= 0) return emptySpawnData()
+        var index = session.world.random.nextInt(total.toInt())
         for (potential in potentials) {
             if (index < potential.weight) return potential.data
             index -= potential.weight

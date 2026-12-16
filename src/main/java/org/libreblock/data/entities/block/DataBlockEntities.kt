@@ -19,6 +19,9 @@ import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.intArray
 import org.libreblock.data.entities.block.BlockEntityNbt.list
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.predicates.BlockEntitySave
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
@@ -26,6 +29,10 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemStatueRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
+import java.util.UUID
 
 class BeehiveBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     data class Bee(val entityData: JsonObject?, val ticksInHive: Int, val minTicksInHive: Int)
@@ -57,15 +64,98 @@ class BeehiveBlockEntity(session: PlaySession, position: BlockPosition, state: B
     }
 }
 
+data class VibrationEventModel(
+    var gameEvent: String,
+    var distance: Float,
+    var pos: List<Double>,
+    var source: UUID? = null,
+    var projectileOwner: UUID? = null,
+)
+
+data class VibrationListenerModel(
+    var eventDelay: Int = 0,
+    var selectorTick: Long = -1L,
+    var event: VibrationEventModel? = null,
+) {
+    fun read(value: Any?) {
+        eventDelay = 0
+        selectorTick = -1L
+        event = null
+        val map = value as? Map<*, *> ?: return
+        eventDelay = (map["event_delay"] as? Number)?.toInt() ?: 0
+        selectorTick = ((map["selector"] as? Map<*, *>)?.get("tick") as? Number)?.toLong() ?: -1L
+        event = (map["event"] as? Map<*, *>)?.let { event ->
+            val gameEvent = (event["game_event"] as? String)?.let { AdventurePredicates.normalizeIdentifier(it) } ?: return@let null
+            val distance = (event["distance"] as? Number)?.toFloat() ?: 0.0f
+            val pos = (event["pos"] as? List<*>)?.takeIf { it.size == 3 }?.map { (it as? Number)?.toDouble() ?: return@let null } ?: return@let null
+            VibrationEventModel(gameEvent, distance, pos, uuid(event["source"]), uuid(event["projectile_owner"]))
+        }
+    }
+
+    fun toNbt(): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        out["event_delay"] = eventDelay
+        out["selector"] = mapOf("tick" to selectorTick)
+        event?.let { event ->
+            val map = LinkedHashMap<String, Any>()
+            map["game_event"] = event.gameEvent
+            map["distance"] = event.distance
+            map["pos"] = event.pos
+            event.source?.let { map["source"] = BlockEntitySave.uuidInts(it) }
+            event.projectileOwner?.let { map["projectile_owner"] = BlockEntitySave.uuidInts(it) }
+            out["event"] = map
+        }
+        return out
+    }
+
+    private fun uuid(value: Any?): UUID? = when (value) {
+        is IntArray -> if (value.size == 4) UUID((value[0].toLong() shl 32) or (value[1].toLong() and 0xFFFFFFFFL), (value[2].toLong() shl 32) or (value[3].toLong() and 0xFFFFFFFFL)) else null
+        is List<*> -> if (value.size == 4 && value.all { it is Number }) {
+            val array = value.map { (it as Number).toInt() }
+            UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL))
+        } else null
+
+        is String -> try {
+            UUID.fromString(value)
+        } catch (error: IllegalArgumentException) {
+            Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Invalid UUID in vibration event: $value ($error)" }
+            null
+        }
+
+        else -> null
+    }
+}
+
+data class CatalystCursorModel(
+    var pos: IntArray,
+    var charge: Int = 0,
+    var decayDelay: Int = 1,
+    var updateDelay: Int = 0,
+    var facings: List<Directions> = emptyList(),
+) {
+    fun toNbt(): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        out["pos"] = pos.copyOf()
+        if (charge != 0) out["charge"] = charge
+        if (decayDelay != 1) out["decay_delay"] = decayDelay
+        if (updateDelay != 0) out["update_delay"] = updateDelay
+        val distinct = facings.distinct().sortedBy { it.ordinal }
+        if (distinct.isNotEmpty()) out["facings"] = distinct.map { it.name.lowercase() }
+        return out
+    }
+}
+
 open class DataBlockEntityWithListener(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state)
 
 class SculkSensorBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : DataBlockEntityWithListener(session, position, state) {
     var lastVibrationFrequency = 0
     var listener: JsonObject? = null
+    val listenerData = VibrationListenerModel()
 
     override fun read(nbt: JsonObject) {
         lastVibrationFrequency = nbt.int("last_vibration_frequency", 0)
         listener = nbt["listener"]?.toJsonObject()
+        listenerData.read(nbt["listener"])
     }
 
     companion object : BlockEntityFactory<SculkSensorBlockEntity> {
@@ -77,10 +167,12 @@ class SculkSensorBlockEntity(session: PlaySession, position: BlockPosition, stat
 class CalibratedSculkSensorBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : DataBlockEntityWithListener(session, position, state) {
     var lastVibrationFrequency = 0
     var listener: JsonObject? = null
+    val listenerData = VibrationListenerModel()
 
     override fun read(nbt: JsonObject) {
         lastVibrationFrequency = nbt.int("last_vibration_frequency", 0)
         listener = nbt["listener"]?.toJsonObject()
+        listenerData.read(nbt["listener"])
     }
 
     companion object : BlockEntityFactory<CalibratedSculkSensorBlockEntity> {
@@ -92,10 +184,12 @@ class CalibratedSculkSensorBlockEntity(session: PlaySession, position: BlockPosi
 class SculkShriekerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : DataBlockEntityWithListener(session, position, state) {
     var warningLevel = 0
     var listener: JsonObject? = null
+    val listenerData = VibrationListenerModel()
 
     override fun read(nbt: JsonObject) {
         warningLevel = nbt.int("warning_level", 0)
         listener = nbt["listener"]?.toJsonObject()
+        listenerData.read(nbt["listener"])
     }
 
     companion object : BlockEntityFactory<SculkShriekerBlockEntity> {
@@ -105,7 +199,31 @@ class SculkShriekerBlockEntity(session: PlaySession, position: BlockPosition, st
 }
 
 class SculkCatalystBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : DataBlockEntityWithListener(session, position, state) {
-    override fun read(nbt: JsonObject) = Unit
+    val cursors: MutableList<CatalystCursorModel> = mutableListOf()
+
+    override fun read(nbt: JsonObject) {
+        cursors.clear()
+        val list = nbt["cursors"] as? List<*> ?: return
+        for (raw in list.take(32)) {
+            val map = raw as? Map<*, *> ?: continue
+            val rawPos = map["pos"]
+            val pos = when (rawPos) {
+                is IntArray -> if (rawPos.size == 3) rawPos.copyOf() else continue
+                is List<*> -> if (rawPos.size == 3 && rawPos.all { it is Number }) IntArray(3) { (rawPos[it] as Number).toInt() } else continue
+                else -> continue
+            }
+            val charge = (map["charge"] as? Number)?.toInt() ?: 0
+            val decayDelay = (map["decay_delay"] as? Number)?.toInt() ?: 1
+            val updateDelay = (map["update_delay"] as? Number)?.toInt() ?: 0
+            val facings = (map["facings"] as? List<*>)?.mapNotNull { value ->
+                when (value) {
+                    is Number -> Directions[Math.floorMod(value.toInt(), Directions.SIZE)]
+                    else -> Directions.VALUES.firstOrNull { it.name.equals(value?.toString(), ignoreCase = true) }
+                }
+            } ?: emptyList()
+            cursors += CatalystCursorModel(pos, charge, decayDelay, updateDelay, facings)
+        }
+    }
 
     companion object : BlockEntityFactory<SculkCatalystBlockEntity> {
         override val identifier = minecraft("sculk_catalyst")
@@ -118,7 +236,16 @@ class CreakingHeartBlockEntity(session: PlaySession, position: BlockPosition, st
 
     override fun read(nbt: JsonObject) {
         super.read(nbt)
-        creaking = nbt.stringOrNull("creaking")
+        creaking = when (val value = nbt["creaking"]) {
+            is String -> value
+            is IntArray -> if (value.size == 4) UUID((value[0].toLong() shl 32) or (value[1].toLong() and 0xFFFFFFFFL), (value[2].toLong() shl 32) or (value[3].toLong() and 0xFFFFFFFFL)).toString() else null
+            is List<*> -> if (value.size == 4 && value.all { it is Number }) {
+                val array = IntArray(4) { (value[it] as Number).toInt() }
+                UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL)).toString()
+            } else null
+
+            else -> null
+        }
     }
 
     companion object : BlockEntityFactory<CreakingHeartBlockEntity> {

@@ -14,30 +14,21 @@
 package org.libreblock.data.entities.block.vault
 
 import de.bixilon.kutil.json.JsonObject
-import de.bixilon.kutil.json.JsonUtil.toJsonObject
-import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
-import org.libreblock.data.entities.block.BlockEntityNbt.boolean
-import org.libreblock.data.entities.block.BlockEntityNbt.double
-import org.libreblock.data.entities.block.BlockEntityNbt.int
-import org.libreblock.data.entities.block.BlockEntityNbt.intArray
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
-import org.libreblock.data.entities.block.BlockEntityNbt.list
-import org.libreblock.data.entities.block.BlockEntityNbt.long
-import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
 import java.util.UUID
 
 class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     data class Config(
-        val lootTable: String = "minecraft:chests/trial_chambers/reward",
+        val lootTable: String = DEFAULT_LOOT_TABLE,
         val activationRange: Double = 4.0,
         val deactivationRange: Double = 4.5,
         val keyItem: ItemStack? = null,
@@ -57,45 +48,47 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         private set
 
     override fun read(nbt: JsonObject) {
-        val sharedData = nbt.map("shared_data")
+        val sharedData = nbt["shared_data"] as? Map<*, *>
         if (sharedData != null) {
             shared = Shared(
                 displayItem = itemStack(session, sharedData["display_item"]),
-                connectedPlayers = uuids(sharedData.list("connected_players")) ?: LinkedHashSet(),
-                range = sharedData.double("connected_particles_range", 4.5),
+                connectedPlayers = uuids(sharedData["connected_players"]) ?: LinkedHashSet(),
+                range = number(sharedData["connected_particles_range"])?.toDouble() ?: 4.5,
             )
         }
-        val configData = nbt.map("config")
+        val configData = nbt["config"] as? Map<*, *>
         config = if (configData != null) decodeConfig(configData) ?: defaultConfig else defaultConfig
-        val server = nbt.map("server_data")
+        val server = nbt["server_data"] as? Map<*, *>
         if (server != null) {
-            val rewarded = uuids(server.list("rewarded_players"))
-            val resume = server["state_updating_resumes_at"]
-            val items = server.list("items_to_eject")?.mapNotNull { itemStack(session, it) }
-            serverData = ServerData(rewarded ?: LinkedHashSet(), (resume as? Number)?.toLong() ?: 0, items ?: emptyList())
+            val rewarded = uuids(server["rewarded_players"])
+            val resume = number(server["state_updating_resumes_at"])?.toLong() ?: 0L
+            val items = (server["items_to_eject"] as? List<*>)?.mapNotNull { itemStack(session, it) } ?: emptyList()
+            serverData = ServerData(rewarded ?: LinkedHashSet(), resume, items)
             // total_ejections_needed is never replaced by server_data.
         }
     }
 
-    private fun decodeConfig(data: JsonObject): Config? {
-        val loot = data.stringOrNull("loot_table") ?: "minecraft:chests/trial_chambers/reward"
-        val activation = data.double("activation_range", 4.0)
-        val deactivation = data.double("deactivation_range", 4.5)
+    private fun number(value: Any?): Number? = value as? Number
+
+    private fun decodeConfig(data: Map<*, *>): Config? {
+        val loot = (data["loot_table"] as? String)?.let { AdventurePredicates.normalizeIdentifier(it) } ?: DEFAULT_LOOT_TABLE
+        val activation = number(data["activation_range"])?.toDouble() ?: 4.0
+        val deactivation = number(data["deactivation_range"])?.toDouble() ?: 4.5
         if (activation > deactivation) return null
-        return Config(
-            lootTable = loot,
-            activationRange = activation,
-            deactivationRange = deactivation,
-            keyItem = itemStack(session, data["key_item"]),
-            overrideLootTable = data.stringOrNull("override_loot_table_to_display"),
-        )
+        val keyItem = itemStack(session, data["key_item"])
+        val override = (data["override_loot_table_to_display"] as? String)?.let { AdventurePredicates.normalizeIdentifier(it) }
+        return Config(loot, activation, deactivation, keyItem, override)
     }
 
-    private fun uuids(data: List<Any?>?): LinkedHashSet<UUID>? {
-        if (data == null) return null
+    private fun uuids(data: Any?): LinkedHashSet<UUID>? {
+        val list = data as? List<*> ?: return null
         val out = LinkedHashSet<UUID>()
-        for (value in data) {
-            val array = (value as? List<*>)?.mapNotNull { (it as? Number)?.toInt() } ?: continue
+        for (value in list) {
+            val array = when (value) {
+                is IntArray -> value
+                is List<*> -> value.mapNotNull { (it as? Number)?.toInt() }.toIntArray()
+                else -> return null
+            }
             if (array.size != 4) return null
             out += UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL))
         }
@@ -138,6 +131,8 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
     private val defaultConfig get() = Config(keyItem = session.registries.item["minecraft:trial_key"]?.let { ItemStack(it) })
 
     companion object : BlockEntityFactory<VaultBlockEntity> {
+        const val DEFAULT_LOOT_TABLE = "minecraft:chests/trial_chambers/reward"
+
         override val identifier = minecraft("vault")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = VaultBlockEntity(session, position, state)

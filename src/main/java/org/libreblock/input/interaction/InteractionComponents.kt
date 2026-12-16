@@ -91,21 +91,5 @@ object InteractionComponents {
         return Pair(speed ?: tool["default_mining_speed"] as Float, correct ?: false)
     }
 
-    /** A `minecraft:can_break` or `minecraft:can_place_on` predicate list: blocks and exact state properties are tested. */
-    @Suppress("UNCHECKED_CAST")
-    fun predicate(session: PlaySession, stack: ItemStack?, type: ResourceLocation, state: BlockState?): Boolean {
-        if (state == null) return false
-        val predicates = this[stack, type, session.registries] as List<Map<String, Any?>>? ?: return false
-        return predicates.any { predicate ->
-            val blocks = predicate["blocks"] as Codecs.IdSet?
-            if (blocks != null && !matches(session, blocks, state)) return@any false
-            val properties = predicate["state"] as List<Map<String, Any?>>? ?: return@any true
-            properties.all { property ->
-                val value = state.properties.entries.firstOrNull { it.key.name == property["name"] }?.value ?: return@all false
-                property["exact"] != true || value.toString().lowercase() == property["value"].toString().lowercase()
-            }
-        }
-    }
-
     fun canDestroyInCreative(stack: ItemStack?) = map(stack, TOOL)?.get("can_destroy_blocks_in_creative") as Boolean? ?: true
 }

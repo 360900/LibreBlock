@@ -171,7 +171,7 @@ object BlockEvents {
 
     private fun placeMoving(session: PlaySession, position: BlockPosition, moved: BlockState?, facing: Directions, type: PistonTypes, extending: Boolean, source: Boolean, immediate: Boolean = true) {
         session.world.write(position, session.registries.block[minecraft("moving_piston")]!!.states.default.withProperties(BlockProperties.FACING to facing, BlockProperties.PISTON_TYPE to type), immediate)
-        (session.world.getBlockEntity(position) as? PistonBlockEntity)?.setMovement(moved, facing, extending, source, 0.0f)
+        session.world.createMovingPiston(position)?.setMovement(moved, facing, extending, source, 0.0f)
     }
 
     private val BlockState.facing get() = getOrNull(BlockProperties.FACING) ?: Directions.NORTH

@@ -27,6 +27,7 @@ import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.signals.BlockInstruments
 import org.libreblock.data.registries.blocks.signals.BlockSignals
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
@@ -504,7 +505,7 @@ object BlockPlacement {
 
             path == "mangrove_propagule" -> default.with("age", 4)?.with("hanging", false)
             path == "big_dripleaf" -> default.with("facing", if (below.path() == "big_dripleaf" || below.path() == "big_dripleaf_stem") below!!.facing() else horizontal.inverted)
-            path == "test_block" -> testMode(context.stack)?.let { default.with("mode", it) } ?: default
+            path == "test_block" -> testMode(context.stack, default) ?: default
             else -> default
         }
     }
@@ -526,10 +527,17 @@ object BlockPlacement {
 
     private fun Level.fullWater(position: BlockPosition) = with(BlockSurvival) { fluid(position).let { fluidIn("water", it) && it.level == 8 } }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun testMode(stack: ItemStack?): String? {
-        val entries = InteractionComponents[stack, InteractionComponents.BLOCK_STATE] as? List<Map<String, Any?>> ?: return null
-        return entries.firstOrNull { it["name"] == "mode" }?.get("value")?.toString()
+    private fun testMode(stack: ItemStack?, default: BlockState): BlockState? {
+        val entries = InteractionComponents[stack, InteractionComponents.BLOCK_STATE] as? List<*> ?: return null
+        var text: String? = null
+        for (raw in entries) {
+            val entry = raw as? Map<*, *> ?: continue
+            if (entry["name"] == "mode") text = entry["value"] as? String
+        }
+        if (text == null) return null
+        val property = default.properties.keys.firstOrNull { it.name == "mode" } ?: return null
+        val parsed = AdventurePredicates.parseExact(default, "mode", text) ?: return null
+        return default.withProperties(property to parsed)
     }
 
     private fun Level.locked(position: BlockPosition, facing: Directions): Boolean = with(BlockSurvival) {

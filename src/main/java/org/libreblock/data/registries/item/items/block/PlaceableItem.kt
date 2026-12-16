@@ -16,7 +16,6 @@ package org.libreblock.data.registries.item.items.block
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.entities.block.BeehiveBlockEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
@@ -24,12 +23,12 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
-import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.shapes.collision.context.PlacementCollisionContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
+import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.predicates.PlacementComponents
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
@@ -71,14 +70,20 @@ interface PlaceableItem : ItemInteractBlockHandler {
         BlockPlacement.preWrite(level, context, state)?.let { (above, written) -> world.setBlock(above, written, updateNeighbors = false) }
         if (!session.predictions.set(position, state)) return InteractionResults.FAILED
 
-        var placed = world[position]
-        if (placed != null && placed.block == state.block) {
-            val properties = blockState(placed, stack)
-            if (properties != placed && session.predictions.set(position, properties)) placed = properties
+        var placed = AdventurePredicates.stateAt(session, position)
+        if (placed.block == state.block) {
+            val entries = InteractionComponents[stack, InteractionComponents.BLOCK_STATE, session.registries] as? List<*>
+            if (!entries.isNullOrEmpty()) {
+                val combined = AdventurePredicates.applyStateOverrides(placed, entries)
+                if (combined != placed) {
+                    session.world.setBlock(position, combined, updateNeighbors = false)
+                    placed = combined
+                }
+            }
+            world.getBlockEntity(position)?.let { entity -> PlacementComponents.absorb(session, entity, stack) }
             for ((at, written) in BlockPlacement.reactions(level, context, placed)) world.setBlock(at, written)
-            (ItemData[stack, "minecraft:bees"] as? List<*>)?.let { bees -> (world.getBlockEntity(position) as? BeehiveBlockEntity)?.occupy(bees) }
         }
-        placed?.let { BlockSoundSet.of(session.registries, it).place() }?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
+        BlockSoundSet.of(session.registries, placed).place()?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
         if (!player.abilities.instantBreak) {
             player.items.inventory[hand] = stack.with(count = stack.count - 1)
         }
@@ -106,17 +111,6 @@ interface PlaceableItem : ItemInteractBlockHandler {
             entities.lock.release()
         }
         return false
-    }
-
-    /** The stack's `minecraft:block_state` properties applied to [state] (block/client-prediction 22.3). */
-    @Suppress("UNCHECKED_CAST")
-    private fun blockState(state: BlockState, stack: ItemStack): BlockState {
-        val entries = InteractionComponents[stack, InteractionComponents.BLOCK_STATE] as List<Map<String, Any?>>? ?: return state
-        val properties: Map<BlockProperty<*>, Any> = entries.mapNotNull { entry ->
-            val property = state.properties.keys.firstOrNull { it.name == entry["name"] } ?: return@mapNotNull null
-            runCatching { property to property.parse(entry["value"]!!)!! }.getOrNull()
-        }.toMap()
-        return runCatching { state.withProperties(properties) }.getOrDefault(state)
     }
 
     override fun interactBlock(player: LocalPlayerEntity, target: BlockTarget, hand: Hands, stack: ItemStack): InteractionResults {

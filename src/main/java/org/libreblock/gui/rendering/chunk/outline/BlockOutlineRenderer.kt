@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.chunk.outline
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -32,25 +31,23 @@ import org.libreblock.data.entities.block.container.LecternBlockEntity
 import org.libreblock.data.entities.block.container.storage.EnderChestBlockEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
-import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
-import org.libreblock.data.registries.blocks.types.properties.shape.outline.OutlinedBlock
+import org.libreblock.data.registries.blocks.types.properties.shape.outline.resolveOutlineShape
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic.Phase
 import org.libreblock.gui.rendering.gui.GUIRenderer
-import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -62,13 +59,10 @@ import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
-import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
-import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
-import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.input.interaction.InteractionComponents
 
 class BlockOutlineRenderer(
     val session: PlaySession,
@@ -172,41 +166,22 @@ class BlockOutlineRenderer(
         return entity is ContainerBlockEntity && entity !is EnderChestBlockEntity && entity !is ChiseledBookshelfBlockEntity
     }
 
-    private fun predicates(player: LocalPlayerEntity, state: BlockState): Boolean {
-        val stack = player.items.inventory[EquipmentSlots.MAIN_HAND] ?: return false
-        val id = session.registries.block.getId(state.block)
-        val properties = state.shapeProperties().mapValues { it.value.toString().lowercase() }
-        val tag = { name: ResourceLocation -> session.tags.isIn(MinecraftTagTypes.BLOCK, name, state.block) }
-        return BlockOutlineLogic.predicates(stack.components[CAN_BREAK], id, tag, properties) || BlockOutlineLogic.predicates(stack.components[CAN_PLACE_ON], id, tag, properties)
-    }
+    private fun predicates(player: LocalPlayerEntity, target: BlockTarget): Boolean =
+        AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition)
 
     private fun allowed(target: BlockTarget): Boolean {
         val player = session.camera.entity.nullCast<LocalPlayerEntity>() ?: return true
-        val gamemode = player.gamemode
-        return BlockOutlineLogic.allowed(gamemode.canBuild, gamemode == Gamemodes.SPECTATOR, { BlockOutlineLogic.spectatorInteractable(target.state.block.identifier, menu(target.blockPosition, target.state)) }, { predicates(player, target.state) })
-    }
-
-    private fun shape(target: BlockTarget): Shape? {
-        val state = target.state
-        val block = state.block
-        if (BlockStateFlags.OUTLINE !in state.flags || block !is OutlinedBlock) return null
-        return block.outlineShape ?: block.getOutlineShape(state) ?: target.entity?.let { block.getOutlineShape(session, target.blockPosition, state, it) } ?: block.getOutlineShape(session, target.blockPosition, state)
-    }
-
-    private fun translucent(state: BlockState): Boolean {
-        val probe = TranslucencyProbe()
-        (state.model ?: state.block.model)?.render(probe, state, null, null, null)
-        return probe.translucent
+        val canBuild = player.abilities.mayBuild
+        return BlockOutlineLogic.allowed(canBuild, player.gamemode == Gamemodes.SPECTATOR, { BlockOutlineLogic.spectatorInteractable(target.state.block.identifier, menu(target.blockPosition, target.state)) }, { predicates(player, target) })
     }
 
     override fun prepareDrawAsync() {
         val target = session.camera.target.target.nullCast<BlockTarget>()
         if (target == null || !visible() || BlockOutlineLogic.air(target.state.block.identifier) || session.world.border.isOutside(target.blockPosition) || target.distance >= session.player.reachDistance || !allowed(target)) return hide()
         val state = target.state
-        val shape = shape(target) ?: return hide()
+        val shape = state.resolveOutlineShape(session, target.blockPosition, target.entity) ?: return hide()
 
         val origin = MVec3d(target.blockPosition)
-        if (BlockStateFlags.OFFSET in state.flags && state.block is OffsetBlock) origin += state.block.getShapeOffset(target.blockPosition)
         val offset = context.camera.offset.offset
         val base = Vec3d(origin.x - offset.x, origin.y - offset.y, origin.z - offset.z)
         val highContrast = profile.highContrast
@@ -217,7 +192,7 @@ class BlockOutlineRenderer(
             state.block.collisionShape ?: state.block.getCollisionShape(state) ?: EntityCollisionContext.of(session.player)?.let { state.block.getCollisionShape(session, it, target.blockPosition, state) }
         } else null
 
-        next = Outline(key, mesh(shape, base), collision?.let { mesh(it, base) }, translucent(state), highContrast)
+        next = Outline(key, mesh(shape, base), collision?.let { mesh(it, base) }, BreakingOverlayLogic.translucent(state), highContrast)
         unload = false
         reload = false
     }
@@ -232,14 +207,6 @@ class BlockOutlineRenderer(
             )
         }
         return builder.bake()
-    }
-
-    private class TranslucencyProbe : BlockVertexConsumer {
-        var translucent = false
-
-        override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-            if (texture.transparency == TextureTransparencies.TRANSLUCENT) translucent = true
-        }
     }
 
     private class OutlineLayer(override val priority: Int, override val transparency: LayerTransparency) : RenderLayer {

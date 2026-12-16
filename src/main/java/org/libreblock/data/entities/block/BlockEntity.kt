@@ -18,6 +18,7 @@ import de.bixilon.kutil.json.MutableJsonObject
 import org.libreblock.data.Tickable
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.blocks.entites.BlockEntityType
+import org.libreblock.data.predicates.BlockEntitySave
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -37,7 +38,11 @@ abstract class BlockEntity(
     var components: ItemComponents = ItemComponents.EMPTY
         protected set
 
-    fun toNbt() = HashMap<String, Any>().apply { toNbt(this) }
+    fun replaceComponents(value: ItemComponents) {
+        components = value
+    }
+
+    fun toNbt(): Map<String, Any> = BlockEntitySave.save(session, this)
     open fun toNbt(nbt: MutableJsonObject) = Unit
 
     /** Starts from creation defaults, then applies [nbt] (block/entities, Loading). */

@@ -21,6 +21,7 @@ import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.registries.blocks.entites.BlockEntityType
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.chunk.ChunkSize
@@ -36,7 +37,8 @@ class BlockEntityDataProvider(
 
     override fun create() = ArraySectionStorage(arrayOfNulls<BlockEntity?>(ChunkSize.BLOCKS_PER_SECTION))
 
-    private fun create(position: InSectionPosition, state: BlockState): BlockEntity? {
+    private fun create(position: InSectionPosition, state: BlockState, allowMovingPiston: Boolean = false): BlockEntity? {
+        if (!allowMovingPiston && state.block.identifier == minecraft("moving_piston")) return null
         val session = section.chunk.world.session
         val blockPosition = BlockPosition.of(section.chunk.position, section.height, position)
         var entity = BlockEntityTypes.build(session, blockPosition, state)
@@ -59,6 +61,13 @@ class BlockEntityDataProvider(
         this[position]?.let { return it }
         val state = section.blocks[position] ?: return null
         return create(position, state)
+    }
+
+    /** Piston moves create their moving piston entity directly (block/entities, Piston). */
+    fun createMovingPiston(position: InSectionPosition): BlockEntity? {
+        this[position]?.let { return it }
+        val state = section.blocks[position] ?: return null
+        return create(position, state, allowMovingPiston = true)
     }
 
     fun update(position: InSectionPosition): BlockEntity? {

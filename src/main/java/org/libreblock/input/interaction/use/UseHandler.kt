@@ -33,6 +33,7 @@ import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.registries.item.handler.ItemInteractEntityAtHandler
 import org.libreblock.data.registries.item.handler.item.ItemUseHandler
 import org.libreblock.data.registries.item.items.block.PlaceableItem
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
 import org.libreblock.input.interaction.InteractionComponents
@@ -169,7 +170,9 @@ class UseHandler(
     private fun useOnLocal(target: BlockTarget, hand: Hands): Results {
         if (player.gamemode == Gamemodes.SPECTATOR) return Results.SUCCESS_NO_SWING
         val stack = inventory[hand]
-        val block = target.state.block
+        val observed = AdventurePredicates.observation(session, target.blockPosition)
+        val block = observed.state.block
+        val reactTarget = copy(target, observed.state)
         if (!(player.isSneaking && (inventory[Hands.MAIN] != null || inventory[Hands.OFF] != null))) {
             if (block.identifier in BreakHandler.GAME_MASTER) {
                 if (canUseGameMasterBlocks() && session.world.getBlockEntity(target.blockPosition) != null) {
@@ -177,16 +180,16 @@ class UseHandler(
                     return Results.SUCCESS
                 }
             } else {
-                val reaction = reactions.use(target, hand, stack)
-                val container = if (reaction != null) null else containers.item(target, hand, stack)?.let { if (it == ContainerReactions.Reaction.FALLBACK && hand == Hands.MAIN) containers.empty(target) else it }
+                val reaction = reactions.use(reactTarget, hand, stack)
+                val container = if (reaction != null) null else containers.item(reactTarget, hand, stack)?.let { if (it == ContainerReactions.Reaction.FALLBACK && hand == Hands.MAIN) containers.empty(reactTarget) else it }
                 when {
                     reaction != null -> if (reaction.success) return reaction
                     container == ContainerReactions.Reaction.SUCCESS -> return Results.SUCCESS
                     container == ContainerReactions.Reaction.SERVER_SUCCESS || container == ContainerReactions.Reaction.CONSUME -> return Results.SUCCESS_NO_SWING
                     container == null -> {
-                        predictions.react(target, hand, stack)?.let { return it }
+                        predictions.react(reactTarget, hand, stack)?.let { return it }
                         if (block is InteractBlockHandler) {
-                            val result = block.interact(session, target, hand, stack).result
+                            val result = block.interact(session, reactTarget, hand, stack).result
                             if (result.success) return result
                         }
                     }
@@ -194,19 +197,24 @@ class UseHandler(
             }
         }
         if (stack == null || stack in player.items.cooldown) return Results.PASS
-        if (player.gamemode == Gamemodes.ADVENTURE && !InteractionComponents.predicate(session, stack, InteractionComponents.CAN_PLACE_ON, target.state)) return Results.PASS
-        var result = predictions.useOn(target, hand, stack)
+        val current = if (!player.abilities.mayBuild) AdventurePredicates.observation(session, target.blockPosition) else null
+        if (current != null && !AdventurePredicates.test(current, stack, InteractionComponents.CAN_PLACE_ON)) return Results.PASS
+        val actionTarget = copy(target, current?.state ?: AdventurePredicates.stateAt(session, target.blockPosition))
+        var result = predictions.useOn(actionTarget, hand, stack)
         if (result.success) {
             remainder(hand, stack)
             player.items.cooldown.apply(stack)
         }
         if (!result.success && stack.item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack)
         if (player.abilities.instantBreak) {
-            val current = inventory[hand]
-            if (current != null && current.item == stack.item && current.count != stack.count) inventory[hand] = current.with(count = stack.count)
+            val after = inventory[hand]
+            if (after != null && after.item == stack.item && after.count != stack.count) inventory[hand] = after.with(count = stack.count)
         }
         return result
     }
+
+    private fun copy(target: BlockTarget, state: org.libreblock.data.registries.blocks.state.BlockState) =
+        BlockTarget(target.position, target.distance, target.direction, state, target.entity, target.blockPosition, target.inside, target.worldBorder)
 
     /** Statement 56. */
     fun useItem(hand: Hands): Results {

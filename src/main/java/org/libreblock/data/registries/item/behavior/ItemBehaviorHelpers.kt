@@ -17,17 +17,10 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
-import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.SoundAttenuation
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
-import org.libreblock.tags.MinecraftTagTypes
-import org.libreblock.tags.TagManager
 import org.libreblock.util.math.SineTable
 
 /**
@@ -110,146 +103,6 @@ object ItemBehaviorHelpers {
         return remaining
     }
 
-    /** Statement 1c: may-use-item-at check for position [position] and face [face]. */
-    fun mayUseItemAt(
-        mayBuild: Boolean,
-        held: ItemStack?,
-        position: BlockPosition,
-        face: Directions,
-        blockAt: (BlockPosition) -> BlockState?,
-        registries: Registries? = null,
-        tags: TagManager? = null,
-    ): Boolean {
-        if (mayBuild) return true
-        if (held == null) return false
-        val against = position + face.inverted
-        val state = blockAt(against) ?: return false
-        return matchesBlockPredicates(ItemData[held, "minecraft:can_place_on"], state, registries, tags)
-    }
-
-    /** Matches a `minecraft:can_place_on` or `minecraft:can_break` predicate list against [state]. */
-    fun matchesBlockPredicates(
-        raw: Any?,
-        state: BlockState,
-        registries: Registries? = null,
-        tags: TagManager? = null,
-    ): Boolean {
-        val predicates = when (raw) {
-            is List<*> -> raw
-            is Map<*, *> -> (raw["predicates"] as? List<*>) ?: listOf(raw)
-            else -> return false
-        }
-        return predicates.any { it is Map<*, *> && matchesSingleBlockPredicate(it, state, registries, tags) }
-    }
-
-    private fun matchesSingleBlockPredicate(
-        predicate: Map<*, *>,
-        state: BlockState,
-        registries: Registries?,
-        tags: TagManager?,
-    ): Boolean {
-        val blocks = predicate["blocks"]
-        if (blocks != null && !matchesBlockHolderSet(blocks, state, registries, tags)) return false
-
-        val stateProps = predicate["state"]
-        if (stateProps != null && !matchesBlockProperties(stateProps, state)) return false
-        return true
-    }
-
-    private fun matchesBlockHolderSet(
-        blocks: Any,
-        state: BlockState,
-        registries: Registries?,
-        tags: TagManager?,
-    ): Boolean {
-        val blockId = state.block.identifier
-        return when (blocks) {
-            is Codecs.IdSet -> {
-                val tag = blocks.tag
-                if (tag != null) {
-                    val tagKey = ResourceLocation.of(tag.removePrefix("#"))
-                    val blockTags = tags?.get(MinecraftTagTypes.BLOCK)
-                    blockTags?.get(tagKey)?.any { it.identifier == blockId } == true
-                } else {
-                    val ids = blocks.ids ?: return false
-                    val stateBlockId = registries?.block?.getId(state.block)
-                    stateBlockId != null && stateBlockId in ids
-                }
-            }
-
-            is String -> {
-                if (blocks.startsWith("#")) {
-                    val tagKey = ResourceLocation.of(blocks.removePrefix("#"))
-                    val blockTags = tags?.get(MinecraftTagTypes.BLOCK)
-                    blockTags?.get(tagKey)?.any { it.identifier == blockId } == true
-                } else {
-                    ResourceLocation.of(blocks) == blockId
-                }
-            }
-
-            is List<*> -> blocks.any { it != null && matchesBlockHolderSet(it, state, registries, tags) }
-            else -> false
-        }
-    }
-
-    private fun matchesBlockProperties(stateProps: Any, state: BlockState): Boolean {
-        val props = state.properties
-        when (stateProps) {
-            is List<*> -> {
-                for (entry in stateProps) {
-                    val map = entry as? Map<*, *> ?: continue
-                    val name = map["name"]?.toString() ?: continue
-                    val actual = props.entries.firstOrNull { it.key.name == name }?.value?.toString() ?: return false
-                    if (map["exact"] == true) {
-                        if (actual != map["value"]?.toString()) return false
-                    } else {
-                        val min = map["min"]?.toString()
-                        val max = map["max"]?.toString()
-                        val actualInt = actual.toIntOrNull()
-                        if (min != null) {
-                            val minInt = min.toIntOrNull()
-                            if (actualInt != null && minInt != null) {
-                                if (actualInt < minInt) return false
-                            } else if (actual < min) return false
-                        }
-                        if (max != null) {
-                            val maxInt = max.toIntOrNull()
-                            if (actualInt != null && maxInt != null) {
-                                if (actualInt > maxInt) return false
-                            } else if (actual > max) return false
-                        }
-                    }
-                }
-            }
-
-            is Map<*, *> -> {
-                for ((key, expected) in stateProps) {
-                    val name = key?.toString() ?: continue
-                    val actual = props.entries.firstOrNull { it.key.name == name }?.value?.toString() ?: return false
-                    if (expected is Map<*, *>) {
-                        val min = expected["min"]?.toString()
-                        val max = expected["max"]?.toString()
-                        val actualInt = actual.toIntOrNull()
-                        if (min != null) {
-                            val minInt = min.toIntOrNull()
-                            if (actualInt != null && minInt != null) {
-                                if (actualInt < minInt) return false
-                            } else if (actual < min) return false
-                        }
-                        if (max != null) {
-                            val maxInt = max.toIntOrNull()
-                            if (actualInt != null && maxInt != null) {
-                                if (actualInt > maxInt) return false
-                            } else if (actual > max) return false
-                        }
-                    } else if (actual != expected?.toString()) {
-                        return false
-                    }
-                }
-            }
-        }
-        return true
-    }
 }
 
 /** Inventory operations needed by local item predictions (statements 1a, 1b, 10.2, 28, 29.5, 29.6). */

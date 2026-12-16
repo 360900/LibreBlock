@@ -22,6 +22,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.Tickable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.physics.parts.EntityPushPhysics
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -236,6 +237,13 @@ class World(
     fun getBlockEntity(position: BlockPosition): BlockEntity? = synchronized(chunks) {
         if (!isBlockEntityLookupAllowed(position.x shr 4, position.z shr 4, position.y)) return null
         return chunks[position.chunkPosition]?.updateBlockEntity(position.inChunkPosition)
+    }
+
+    /** Creates the moving piston entity for a piston move; ordinary block entity lookup never does. */
+    fun createMovingPiston(position: BlockPosition): PistonBlockEntity? {
+        val chunk = chunks[position.chunkPosition] ?: return null
+        val section = chunk[position.sectionHeight] ?: return null
+        return section.entities.createMovingPiston(position.inSectionPosition) as? PistonBlockEntity
     }
 
     fun getBlockEntityOrNull(position: BlockPosition): BlockEntity? {

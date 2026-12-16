@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.book.LecternBookRend
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class FurnaceBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 3) {
+    override val lootCapable get() = false
     var cookingTimeSpent = 0
     var cookingTotalTime = 0
     var litTimeRemaining = 0
@@ -71,10 +72,11 @@ class BlastFurnaceBlockEntity(session: PlaySession, position: BlockPosition, sta
 }
 
 class BrewingStandBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 5) {
+    override val lootCapable get() = false
     var brewTime = 0
-    var totalBrewTime = 400
+    var totalBrewTime = 0
     var fuel = 0
-    var totalFuel = 20
+    var totalFuel = 0
     var speedMultiplier = 1.0f
 
     override fun read(nbt: JsonObject) {
@@ -127,6 +129,7 @@ class CrafterBlockEntity(session: PlaySession, position: BlockPosition, state: B
 }
 
 class ChiseledBookshelfBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 6) {
+    override val lootCapable get() = false
     var lastInteractedSlot = -1
 
     override fun read(nbt: JsonObject) {
@@ -141,6 +144,7 @@ class ChiseledBookshelfBlockEntity(session: PlaySession, position: BlockPosition
 }
 
 class LecternBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : ContainerBlockEntity(session, position, state, 1) {
+    override val lootCapable get() = false
     var book: ItemStack? = null
     var page = 0
 

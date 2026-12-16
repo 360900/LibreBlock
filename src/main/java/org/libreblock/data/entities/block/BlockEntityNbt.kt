@@ -64,7 +64,9 @@ object BlockEntityNbt {
     fun JsonObject.list(key: String): List<Any?>? = this[key]?.listCast<Any?>()
 
     fun JsonObject.intArray(key: String): IntArray? {
-        val list = this[key]?.listCast<Any?>() ?: return null
+        val raw = this[key] ?: return null
+        if (raw is IntArray) return raw.copyOf()
+        val list = raw.listCast<Any?>() ?: return null
         val out = IntArray(list.size)
         for ((index, value) in list.withIndex()) {
             val number = value as? Number ?: return null
@@ -95,8 +97,8 @@ object BlockEntityNbt {
             else -> null
         } ?: return null
         val count = data.int("count", 1)
-        if (count <= 0) return ItemStack(item, 1, components = data.itemComponents(session))
-        return ItemStack(item, count.coerceAtMost(99), components = data.itemComponents(session))
+        val components = data.itemComponents(session)
+        return if (count <= 0) ItemStack(item, 1, components = components) else ItemStack(item, count.coerceAtMost(99), components = components)
     }
 
     fun itemTemplate(session: PlaySession, tag: Any?): ItemStack? {
@@ -111,10 +113,15 @@ object BlockEntityNbt {
     private fun JsonObject.itemComponents(session: PlaySession): ItemComponents {
         val data = map("components") ?: return ItemComponents.EMPTY
         val added = LinkedHashMap<ResourceLocation, Any?>()
+        val removed = LinkedHashSet<ResourceLocation>()
         for ((key, value) in data) {
+            if (key.startsWith("!")) {
+                removed += key.substring(1).toResourceLocation()
+                continue
+            }
             val type = key.toResourceLocation()
-            if (value != null) added[type] = value
+            added[type] = value
         }
-        return ItemComponents(added, emptySet())
+        return ItemComponents(added, removed, dataForm = true)
     }
 }

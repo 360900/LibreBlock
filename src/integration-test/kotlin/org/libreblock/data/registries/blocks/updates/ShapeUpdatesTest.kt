@@ -595,7 +595,7 @@ class ShapeUpdatesTest {
         val world = modern().session.world
         fun moving(moved: BlockState, source: Boolean = false): PistonBlockEntity {
             world[T] = s("moving_piston", "facing" to "east")
-            return (world.getBlockEntity(T) as PistonBlockEntity).apply { setMovement(moved, Directions.EAST, extending = true, source = source, progress = 1.0f) }
+            return world.createMovingPiston(T)!!.apply { setMovement(moved, Directions.EAST, extending = true, source = source, progress = 1.0f) }
         }
 
         world[E] = stone

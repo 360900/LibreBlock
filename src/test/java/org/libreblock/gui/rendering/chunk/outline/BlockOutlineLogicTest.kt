@@ -20,7 +20,6 @@ import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic.Edge
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic.Pass
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic.Phase
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -108,22 +107,9 @@ class BlockOutlineLogicTest {
 
     @Test
     fun `adventure outline`() {
-        val stone = 1
-        val dirt = 10
-        val canBreak = listOf(mapOf("blocks" to Codecs.IdSet(null, intArrayOf(stone)), "state" to null, "nbt" to null, "components" to emptyList<Any>(), "predicates" to emptyList<Any>()))
-        fun adventure(id: Int) = BlockOutlineLogic.allowed(false, false, { true }, { BlockOutlineLogic.predicates(canBreak, id, { false }, emptyMap()) })
-        assertTrue(adventure(stone))
-        assertFalse(adventure(dirt))
-        assertFalse(BlockOutlineLogic.allowed(false, false, { true }, { BlockOutlineLogic.predicates(null, stone, { false }, emptyMap()) }))
+        assertTrue(BlockOutlineLogic.allowed(false, false, { false }, { true }))
+        assertFalse(BlockOutlineLogic.allowed(false, false, { true }, { false }))
         assertTrue(BlockOutlineLogic.allowed(true, false, { false }, { false }))
-    }
-
-    @Test
-    fun `predicate tags and properties`() {
-        val tagged = mapOf("blocks" to Codecs.IdSet("minecraft:mineable/pickaxe", null), "state" to listOf(mapOf("name" to "layers", "exact" to false, "value" to null, "min" to "2", "max" to "4")))
-        assertTrue(BlockOutlineLogic.predicate(tagged, 5, { it == minecraft("mineable/pickaxe") }, mapOf("layers" to "3")))
-        assertFalse(BlockOutlineLogic.predicate(tagged, 5, { true }, mapOf("layers" to "5")))
-        assertFalse(BlockOutlineLogic.predicate(tagged, 5, { false }, mapOf("layers" to "3")))
     }
 
     @Test

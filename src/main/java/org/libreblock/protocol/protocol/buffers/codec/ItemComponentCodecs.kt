@@ -15,6 +15,7 @@ package org.libreblock.protocol.protocol.buffers.codec
 
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
@@ -152,10 +153,12 @@ object ItemComponentCodecs {
 
     private val BLOCK_SET = holderSet("block")
 
+    private val PREDICATE_NBT = Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) })
+
     val BLOCK_PREDICATE = Codecs.of<Map<String, Any?>>({
         val blocks = Codecs.optional(BLOCK_SET).read(this)
         val state = Codecs.optional(Codecs.list(PROPERTY)).read(this)
-        val nbt = Codecs.optional(TEXT).read(this)
+        val nbt = Codecs.optional(PREDICATE_NBT).read(this)
         val components = Codecs.list(EXACT_COMPONENT).read(this)
         val predicates = Codecs.list(PARTIAL_PREDICATE).read(this)
         val direct = HashSet<Int>()
@@ -167,14 +170,18 @@ object ItemComponentCodecs {
         Codecs.optional(ID_SET).write(this, it["blocks"] as Codecs.IdSet?)
         @Suppress("UNCHECKED_CAST")
         Codecs.optional(Codecs.list(PROPERTY)).write(this, it["state"] as List<Map<String, Any?>>?)
-        Codecs.optional(TEXT).write(this, it["nbt"])
+        Codecs.optional(PREDICATE_NBT).write(this, it["nbt"])
         @Suppress("UNCHECKED_CAST")
         Codecs.list(EXACT_COMPONENT).write(this, it["components"] as List<Map<String, Any?>>)
         @Suppress("UNCHECKED_CAST")
         Codecs.list(PARTIAL_PREDICATE).write(this, it["predicates"] as List<Map<String, Any?>>)
     })
 
-    private val BLOCK_PREDICATES = Codecs.list(BLOCK_PREDICATE)
+    private val BLOCK_PREDICATES = Codecs.of<List<Map<String, Any?>>>({
+        AdventurePredicates.decodePredicates(Codecs.list(BLOCK_PREDICATE).read(this))
+    }, {
+        Codecs.list(BLOCK_PREDICATE).write(this, it)
+    })
 
     val FIREWORK_EXPLOSION = Codecs.record(
         "shape" to Codecs.ENUM,

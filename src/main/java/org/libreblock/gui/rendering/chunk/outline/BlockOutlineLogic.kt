@@ -18,7 +18,6 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
 
 /** Pure rules of rendering/block-breaking-outline, section "Block selection outline". */
 object BlockOutlineLogic {
@@ -47,34 +46,6 @@ object BlockOutlineLogic {
         spectator -> interactable()
         else -> predicates()
     }
-
-    /** Whether one `can_break` or `can_place_on` block predicate accepts a block of registry [id] with string [properties]; [tag] tests tag membership. */
-    fun predicate(predicate: Map<*, *>, id: Int, tag: (ResourceLocation) -> Boolean, properties: Map<String, String>): Boolean {
-        val blocks = predicate["blocks"] as Codecs.IdSet?
-        if (blocks != null && !(blocks.ids?.contains(id) ?: tag(ResourceLocation.of(blocks.tag!!)))) return false
-        for (property in predicate["state"] as List<*>? ?: emptyList<Any>()) {
-            property as Map<*, *>
-            val value = properties[property["name"]] ?: return false
-            if (property["exact"] == true) {
-                if (value != property["value"]) return false
-                continue
-            }
-            val min = property["min"] as String?
-            val max = property["max"] as String?
-            val number = value.toIntOrNull()
-            if (number == null) {
-                if ((min != null && min != value) || (max != null && max != value)) return false
-                continue
-            }
-            if (min != null && number < (min.toIntOrNull() ?: return false)) return false
-            if (max != null && number > (max.toIntOrNull() ?: return false)) return false
-        }
-        return predicate["nbt"] == null && (predicate["components"] as List<*>?).isNullOrEmpty() && (predicate["predicates"] as List<*>?).isNullOrEmpty()
-    }
-
-    /** Whether a `can_break` or `can_place_on` component value (a list of predicates) accepts the block. */
-    fun predicates(value: Any?, id: Int, tag: (ResourceLocation) -> Boolean, properties: Map<String, String>) =
-        (value as? List<*>)?.any { it is Map<*, *> && predicate(it, id, tag, properties) } == true
 
     enum class Phase { SOLID, SHAPE_OUTLINES, AFTER_TRANSLUCENT }
 

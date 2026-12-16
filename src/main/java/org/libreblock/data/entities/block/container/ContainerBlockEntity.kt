@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.block.container
 
 import de.bixilon.kutil.json.JsonObject
+import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
@@ -22,13 +23,15 @@ import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.long
 import org.libreblock.data.entities.block.BlockEntityNbt.map
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.KUtil.toResourceLocation
-import org.libreblock.util.nbt.tag.NBTUtil.listCast
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 /** A lockable container: `lock`, `CustomName`, `LootTable`, `LootTableSeed` and `Items`. */
 abstract class ContainerBlockEntity(
@@ -38,21 +41,32 @@ abstract class ContainerBlockEntity(
     val slots: Int,
 ) : BlockEntity(session, position, state) {
     val items: Array<ItemStack?> = arrayOfNulls(slots)
-    var lock: ItemStack? = null
+    var lock: Any? = null
     var customName: ChatComponent? = null
     var lootTable: String? = null
     var lootTableSeed: Long = 0
 
+    open val lootCapable: Boolean get() = true
+
     override fun read(nbt: JsonObject) {
-        lock = itemStack(session, nbt["lock"])
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
-        lootTableSeed = nbt.long("LootTableSeed", 0)
-        val table = nbt.stringOrNull("LootTable")
-        lootTable = table?.takeIf { runCatching { it.toResourceLocation() }.isSuccess }
+        lock = nbt["lock"]
+        customName = nbt["CustomName"]?.let {
+            try {
+                NbtComponents.of(it, session.language, session.registries)
+            } catch (error: Throwable) {
+                Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read container custom name: $error" }
+                null
+            }
+        }
+        lootTableSeed = if (lootCapable) nbt.long("LootTableSeed", 0) else 0
+        lootTable = if (lootCapable) nbt.stringOrNull("LootTable")?.let { raw ->
+            AdventurePredicates.normalizeIdentifier(raw)
+        } else null
         for (index in items.indices) items[index] = null
         if (lootTable != null) return
-        val data = nbt["Items"]?.listCast<JsonObject>() ?: return
-        for (entry in data) {
+        val data = nbt["Items"] as? List<*> ?: return
+        for (value in data) {
+            val entry = value?.toJsonObject() ?: continue
             val slot = entry.int("Slot", 0)
             if (slot !in 0 until slots) continue
             items[slot] = itemStack(session, entry)

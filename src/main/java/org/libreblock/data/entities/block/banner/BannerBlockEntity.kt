@@ -39,7 +39,7 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     var customName: ChatComponent? = null
 
     /** A pattern layer; [pattern] is the pattern's asset id. */
-    data class Layer(val pattern: String, val color: DyeColors)
+    data class Layer(val pattern: String, val color: DyeColors, val holder: Any? = null)
 
     override fun read(nbt: JsonObject) {
         patterns.clear()
@@ -47,9 +47,10 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
         val data = nbt.list("patterns") ?: return
         for (value in data) {
             val layer = value?.toJsonObject() ?: continue
-            val pattern = SyncedData.bannerPatternAsset(session.registries, layer["pattern"]) ?: continue
+            val holder = layer["pattern"]
+            val pattern = SyncedData.bannerPatternAsset(session.registries, holder) ?: continue
             val color = DyeColors.NAME_MAP[layer.stringOrNull("color")?.lowercase()] ?: continue
-            patterns += Layer(pattern, color)
+            patterns += Layer(pattern, color, holder)
         }
     }
 

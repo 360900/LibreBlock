@@ -16,6 +16,7 @@ package org.libreblock.data.entities.block
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
 import org.libreblock.data.entities.block.BlockEntityNbt.int
@@ -39,10 +40,14 @@ import kotlin.math.PI
 class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     var hitDirection: Directions? = null
     var item: ItemStack? = null
+    var lootTable: String? = null
+    var lootTableSeed = 0L
 
     override fun read(nbt: JsonObject) {
         hitDirection = (nbt["hit_direction"] as? Number)?.toInt()?.let { Directions[Math.floorMod(it, 6)] }
-        val table = nbt.stringOrNull("LootTable")
+        val table = nbt.stringOrNull("LootTable")?.let { AdventurePredicates.normalizeIdentifier(it) }
+        lootTable = table
+        lootTableSeed = nbt.long("LootTableSeed", 0)
         item = if (table != null) null else itemStack(session, nbt["item"])
     }
 
@@ -100,7 +105,7 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
                 this.sherds[key] = template.item.identifier.toString()
             }
         }
-        val table = nbt.stringOrNull("LootTable")
+        val table = nbt.stringOrNull("LootTable")?.let { AdventurePredicates.normalizeIdentifier(it) }
         lootTable = table
         lootTableSeed = nbt.long("LootTableSeed", 0)
         item = if (table != null) null else itemStack(session, nbt["item"])
@@ -141,8 +146,8 @@ class ShelfBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
 
     override fun read(nbt: JsonObject) {
         for (index in items.indices) items[index] = null
-        val data = nbt.list("Items") ?: return
-        for (value in data) {
+        val data = nbt.list("Items")
+        if (data != null) for (value in data) {
             val entry = value?.toJsonObject() ?: continue
             val slot = entry.int("Slot", 0)
             if (slot !in 0..2) continue
