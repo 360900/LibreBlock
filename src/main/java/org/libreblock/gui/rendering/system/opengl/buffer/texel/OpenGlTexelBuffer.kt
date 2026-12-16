@@ -13,11 +13,11 @@
 
 package org.libreblock.gui.rendering.system.opengl.buffer.texel
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.OpenGlGpuBuffer
+import org.libreblock.util.Cleanup
 import org.libreblock.util.collections.MemoryOptions
 import org.lwjgl.opengl.GL11.glBindTexture
 import org.lwjgl.opengl.GL11.glDeleteTextures
@@ -33,8 +33,9 @@ import java.nio.IntBuffer
 /** A buffer texture of RGBA32UI texels, core since OpenGL 3.1 */
 class OpenGlTexelBuffer(
     system: OpenGlRenderSystem,
-    val data: IntBuffer,
+    data: IntBuffer,
 ) : OpenGlGpuBuffer(system), TexelBuffer {
+    private var data: IntBuffer? = data
     override val texels = data.limit() / TexelBuffer.INTS
     override val glType get() = GL_TEXTURE_BUFFER
     private var handle = -1
@@ -49,6 +50,7 @@ class OpenGlTexelBuffer(
     }
 
     override fun initialUpload() {
+        val data = data!!
         if (data.isDirect) gl { GL15C.nglBufferData(glType, data.limit().toLong() * Int.SIZE_BYTES, memAddress0(data), GL_DYNAMIC_DRAW) } else gl { glBufferData(glType, data.array().copyOf(data.limit()), GL_DYNAMIC_DRAW) }
         unsafeDrop()
     }
@@ -64,14 +66,18 @@ class OpenGlTexelBuffer(
         system.boundTexture = -1
     }
 
-    override fun unload() {
-        super.unload()
-        gl { glDeleteTextures(handle) }
-        handle = -1
+    override fun release() {
+        val handle = handle
+        this.handle = -1
+        val cleanup = Cleanup()
+        cleanup.step { super.release() }
+        if (handle >= 0) cleanup.step { gl { glDeleteTextures(handle) } }
+        cleanup.finish()
     }
 
     override fun unsafeDrop() {
+        val data = data ?: return
+        this.data = null
         MemoryOptions.free(data)
-        this::data.forceSet(null)
     }
 }

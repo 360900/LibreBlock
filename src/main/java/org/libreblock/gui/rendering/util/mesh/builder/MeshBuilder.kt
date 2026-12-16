@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import org.libreblock.util.Cleanup
 import org.libreblock.util.collections.MemoryOptions
 import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
@@ -97,22 +98,22 @@ abstract class MeshBuilder(
     open fun bake() = Mesh(createVertexBuffer())
 
     protected fun dropIndex(free: Boolean) {
-        if (free && !reused) {
-            _index?.free()
-        }
-        this._index = null
+        val index = _index ?: return
+        _index = null
+        if (free && !reused) index.free()
     }
 
     protected fun dropData(free: Boolean) {
-        if (free && !reused) {
-            _data?.free()
-        }
-        this._data = null
+        val data = _data ?: return
+        _data = null
+        if (free && !reused) data.free()
     }
 
     open fun drop(free: Boolean = true) {
-        dropIndex(free)
-        dropData(free)
+        val cleanup = Cleanup()
+        cleanup.step { dropIndex(free) }
+        cleanup.step { dropData(free) }
+        cleanup.finish()
     }
 
     override fun ensureSize(primitives: Int) {

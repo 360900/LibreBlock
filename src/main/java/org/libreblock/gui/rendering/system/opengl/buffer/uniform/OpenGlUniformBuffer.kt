@@ -59,9 +59,11 @@ abstract class OpenGlUniformBuffer(
         system.boundBuffer.put(glType, id)
     }
 
-    override fun unload() {
-        super.unload()
-        unsafeDrop()
-        system.releaseUniformBinding(bindingIndex)
+    override fun release() {
+        try {
+            super.release()
+        } finally {
+            system.releaseUniformBinding(bindingIndex)
+        }
     }
 }

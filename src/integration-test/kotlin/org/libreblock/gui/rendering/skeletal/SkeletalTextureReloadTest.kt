@@ -47,6 +47,7 @@ import org.libreblock.util.collections.MemoryOptions
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -77,13 +78,19 @@ class SkeletalTextureReloadTest {
         val live = HashSet<VertexBuffer>()
         var created = 0
         var dropped = 0
+        var failInit = false
 
         override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
             val buffer = system.createVertexBuffer(struct, data, primitive, index, reused)
             created++
             return object : VertexBuffer by buffer {
-                override fun init() = check(live.add(buffer))
+                override fun init() {
+                    check(!failInit) { "init" }
+                    check(live.add(buffer))
+                }
+
                 override fun unload() = check(live.remove(buffer))
+
                 override fun drop() {
                     check(buffer !in live)
                     dropped++
@@ -245,4 +252,22 @@ class SkeletalTextureReloadTest {
         assertEquals(scene.buffers.created, 1)
         assertEquals(scene.buffers.dropped, 1)
     }
+
+    fun `a failed replacement upload is dropped and retried on the next draw`() {
+        Scene().use { scene ->
+            val instance = scene.instance()
+            val before = scene.draw { instance.draw(LightLevel.MAX) }
+            scene.reload(CLAMP)
+            scene.buffers.failInit = true
+            repeat(2) { assertThrows(IllegalStateException::class.java) { instance.draw(LightLevel.MAX) } }
+            assertEquals(scene.buffers.created, 3)
+            assertEquals(scene.buffers.dropped, 2)
+            assertEquals(scene.buffers.live, setOf<VertexBuffer>(before))
+            scene.buffers.failInit = false
+            scene.draw { instance.draw(LightLevel.MAX) }
+            assertEquals(scene.buffers.created, 4)
+            instance.unload()
+        }
+    }
+
 }

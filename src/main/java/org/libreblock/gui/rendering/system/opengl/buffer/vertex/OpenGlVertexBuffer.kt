@@ -21,6 +21,7 @@ import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.FloatOpenGlBuffer
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
+import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -94,21 +95,23 @@ class OpenGlVertexBuffer(
         vao.unbind()
     }
 
+    /** Frees whatever exists, also after a failed upload. */
     override fun drop() {
-        assert(state == GpuBufferStates.PREPARING)
-        data.drop()
-        index?.drop()
-
-        state = GpuBufferStates.UNLOADED
+        if (state != GpuBufferStates.UNLOADED) release()
     }
 
     override fun unload() {
         check(state == GpuBufferStates.INITIALIZED) { "Vertex buffer is not uploaded: $state" }
-        data.unload()
-        vao.unload()
-        index?.unload()
+        release()
+    }
 
+    private fun release() {
         state = GpuBufferStates.UNLOADED
+        val cleanup = Cleanup()
+        cleanup.step(data::drop)
+        cleanup.step(vao::unload)
+        index?.let { cleanup.step(it::drop) }
+        cleanup.finish()
     }
 
     override fun toString() = "OpenGlVertexBuffer(vertices=$vertices, state=$state)"

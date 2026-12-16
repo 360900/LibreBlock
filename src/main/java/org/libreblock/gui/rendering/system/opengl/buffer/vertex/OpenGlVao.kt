@@ -69,13 +69,13 @@ class OpenGlVao(
         unsafeUnbind()
     }
 
+    /** Frees the handle in any state. */
     fun unload() {
-        assert(state == GpuBufferStates.INITIALIZED)
-        gl { glDeleteVertexArrays(handle) }
-        if (system.boundVao == handle) {
-            system.boundVao = -1
-        }
-        handle = -1
+        val handle = handle
+        this.handle = -1
         this.state = GpuBufferStates.UNLOADED
+        if (handle < 0) return
+        if (system.boundVao == handle) system.boundVao = -1
+        gl { glDeleteVertexArrays(handle) }
     }
 }

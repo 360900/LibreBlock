@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.system.base.buffer.GpuBufferStates
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.error.MemoryLeakException
+import org.libreblock.util.Cleanup
 import org.lwjgl.opengl.GL15.*
 import java.lang.ref.Cleaner
 import java.util.concurrent.atomic.AtomicInteger
@@ -85,19 +86,27 @@ abstract class OpenGlGpuBuffer(
 
     override fun unload() {
         if (this.state != GpuBufferStates.INITIALIZED) throw IllegalStateException("Not uploaded (buffer=$this, state=$state)")
-        gl { glDeleteBuffers(id) }
-        if (system.boundBuffer[glType] == id) {
-            system.boundBuffer -= glType
-        }
-        id = -1
-        state = GpuBufferStates.UNLOADED
-        LIVE.decrementAndGet()
+        release()
     }
 
+    /** Frees whatever exists, also after a failed upload. */
     fun drop() {
-        assert(state == GpuBufferStates.PREPARING)
-        unsafeDrop()
-        this.state = GpuBufferStates.UNLOADED
+        if (state != GpuBufferStates.UNLOADED) release()
+    }
+
+    /** Runs every step once, even if one throws. */
+    protected open fun release() {
+        val id = id
+        if (state == GpuBufferStates.INITIALIZED) LIVE.decrementAndGet()
+        this.id = -1
+        state = GpuBufferStates.UNLOADED
+        val cleanup = Cleanup()
+        if (id >= 0) cleanup.step {
+            if (system.boundBuffer[glType] == id) system.boundBuffer -= glType
+            gl { glDeleteBuffers(id) }
+        }
+        cleanup.step { unsafeDrop() }
+        cleanup.finish()
     }
 
     private class LeakCheck(val system: OpenGlRenderSystem, val creation: Exception) : Runnable {

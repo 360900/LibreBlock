@@ -39,9 +39,9 @@ class FloatOpenGlBuffer(
     }
 
     override fun unsafeDrop() {
-        val data = data
-        if (free && data.isDirect) memFree(data)
+        val data = _data ?: return
         _data = null
+        if (free && data.isDirect) memFree(data)
     }
 
 

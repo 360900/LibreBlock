@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.util.mesh
 
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.util.Cleanup
 
 open class Mesh(
     buffer: VertexBuffer,
@@ -26,14 +27,19 @@ open class Mesh(
 
     open fun load() {
         assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
-        buffer.init()
+        try {
+            buffer.init()
+        } catch (error: Throwable) {
+            Cleanup(error).apply { step(::drop) }.finish()
+            throw error
+        }
         state = MeshStates.LOADED
     }
 
     open fun unload() {
         assert(state == MeshStates.LOADED) { "Invalid mesh state: $state" }
-        buffer.unload()
         state = MeshStates.UNLOADED
+        buffer.unload()
     }
 
     override fun draw() {
@@ -41,10 +47,12 @@ open class Mesh(
         return buffer.draw()
     }
 
+    /** Frees a mesh that was never uploaded or whose upload failed. */
     fun drop() {
+        if (state == MeshStates.UNLOADED) return
         assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
-        buffer.drop()
         state = MeshStates.UNLOADED
+        buffer.drop()
     }
 
     fun dispose() {

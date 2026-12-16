@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
+import org.libreblock.util.Cleanup
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
 
@@ -53,9 +54,14 @@ class SkeletalMesh(context: RenderContext, estimate: Int = 12) : AbstractSkeleta
     }
 
     override fun bake(): Mesh {
-        val data = _data?.toArray() ?: FloatArray(0)
-        val index = _index?.takeIf { !it.isEmpty }?.toArray()
-        drop()
+        val data: FloatArray
+        val index: IntArray?
+        try {
+            data = _data?.toArray() ?: FloatArray(0)
+            index = _index?.takeIf { !it.isEmpty }?.toArray()
+        } finally {
+            drop()
+        }
         return TextureTrackingMesh(context, primitive, data, index, quadTextures)
     }
 
@@ -80,7 +86,7 @@ private fun RenderContext.createBuffer(primitive: PrimitiveTypes, data: FloatArr
 private class TextureTrackingMesh(
     private val context: RenderContext,
     private val primitive: PrimitiveTypes,
-    private val data: FloatArray,
+    private var data: FloatArray,
     private val index: IntArray?,
     quadTextures: List<ShaderTexture>,
 ) : Mesh(context.createBuffer(primitive, data, index)) {
@@ -107,14 +113,21 @@ private class TextureTrackingMesh(
 
     private fun refresh() {
         val ids = IntArray(textures.size) { textures[it].shaderId }
+        val data = data.copyOf()
         for (quad in slots.indices) {
             val id = ids[slots[quad]].buffer()
             for (vertex in quad * 4 until quad * 4 + 4) data[textureOffset(vertex)] = id
         }
         val replacement = context.createBuffer(primitive, data, index)
-        replacement.init()
+        try {
+            replacement.init()
+        } catch (error: Throwable) {
+            Cleanup(error).apply { step(replacement::drop) }.finish()
+            throw error
+        }
         val previous = buffer
         buffer = replacement
+        this.data = data
         this.ids = ids
         previous.unload()
     }
