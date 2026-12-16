@@ -273,6 +273,17 @@ class LocalPlayerEntity(
 
     override val lastDeathPosition: GlobalPosition? get() = lastDeathLocation
 
+    override fun tickDeath() {
+        super.tickDeath()
+        if (deathTime == 20) discard()
+    }
+
+    /** Keep the player's entity id and uuid registered so a same-dimension respawn keeps receiving its packets. */
+    override fun discard() {
+        if (removed) return
+        removed = true
+    }
+
     fun resetCombatStateForSpawn() {
         healthReceived = false
         hurtTime = 0
@@ -280,6 +291,7 @@ class LocalPlayerEntity(
         damageCooldown = 0
         deathTime = 0
         dead = false
+        removed = false
         lastHurt = 0.0f
     }
 

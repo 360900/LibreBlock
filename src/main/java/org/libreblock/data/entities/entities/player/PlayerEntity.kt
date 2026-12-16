@@ -179,8 +179,6 @@ abstract class PlayerEntity(
         }
     }
 
-    fun swingHand(hand: Hands) = swing(hand)
-
     override fun createInterpolator(): EntityInterpolator = SteppedInterpolator(this, PLAYER_STEPS, PLAYER_WEIGHT)
 
     open var reducedDebugInfo = false

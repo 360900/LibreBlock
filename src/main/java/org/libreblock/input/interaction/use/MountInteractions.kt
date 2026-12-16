@@ -63,8 +63,11 @@ class MountInteractions(private val use: UseHandler, private val entities: Entit
         inventory[hand] = ItemBehaviorHelpers.filledResult(stack, bucket, player.abilities.infiniteMaterials, PlayerInventoryOps(inventory), use.predictions::swingMainHand)
     }
 
-    /** The pitch draws of a muted sound. */
-    private fun pitch(mount: Entity) = entities.voice(mount)
+    /** The pitch draws and seed of a muted sound. */
+    private fun pitch(mount: Entity) {
+        entities.voice(mount)
+        entities.mutedSound()
+    }
 
     /** Statement 18.2. */
     private fun happy(mount: Entity) = entities.happy(mount)

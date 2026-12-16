@@ -15,6 +15,7 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
@@ -86,6 +87,12 @@ class EntityInteractionsIT {
         }
     }
 
+    private class Seeds : Random() {
+        val values = ArrayList<Long>()
+
+        override fun nextLong(): Long = (100L + values.size).also { values += it }
+    }
+
     private class Setup(val session: PlaySession, val player: LocalPlayerEntity, val particles: LevelEventTestUtil.Recorder, val audio: LevelEventTestUtil.Audio) {
         val hand get() = player.items.inventory[Hands.MAIN]
         val inventory get() = player.items.inventory
@@ -100,6 +107,7 @@ class EntityInteractionsIT {
         }
 
         fun levelDraws() = Draws().also { LevelEventTestUtil.setRandom(session, it) }.draws
+        fun seeds() = Seeds().also { session.world::soundSeeds.forceSet(it) }
 
         fun count(name: String) = (0 until 46).sumOf { slot -> inventory.items[slot]?.takeIf { it.item.identifier == minecraft(name) }?.count ?: 0 }
     }
@@ -119,7 +127,7 @@ class EntityInteractionsIT {
                 MinecraftTagTypes.ITEM to tags(
                     { registries.item[minecraft(it)] },
                     "furnace_minecart_fuel" to listOf("coal", "charcoal"), "cow_food" to listOf("wheat"), "sheep_food" to listOf("wheat"), "goat_food" to listOf("wheat"),
-                    "frog_food" to listOf("slime_ball"), "sulfur_cube_food" to listOf("slime_ball"), "cat_food" to listOf("cod", "salmon"), "ocelot_food" to listOf("cod", "salmon"),
+                    "frog_food" to listOf("slime_ball"), "fox_food" to listOf("sweet_berries"), "sulfur_cube_food" to listOf("slime_ball"), "cat_food" to listOf("cod", "salmon"), "ocelot_food" to listOf("cod", "salmon"),
                     "parrot_poisonous_food" to listOf("cookie"), "parrot_food" to listOf("wheat_seeds"), "chicken_food" to listOf("wheat_seeds"), "duplicates_allays" to listOf("amethyst_shard"),
                     "creeper_igniters" to listOf("flint_and_steel", "fire_charge"), "shearable_from_copper_golem" to listOf("poppy"),
                     "sheep_wool_dyes" to dyes, "wolf_collar_dyes" to dyes, "cat_collar_dyes" to dyes, "wolf_food" to listOf("beef"), "repairs_wolf_armor" to listOf("armadillo_scute"),
@@ -398,25 +406,30 @@ class EntityInteractionsIT {
         val goat: AgeableMob = setup.spawn("goat")
         goat.baby()
         val draws = setup.levelDraws()
+        val seeds = setup.seeds()
         setup.hold("wheat")
         assertEquals(setup.interact(goat), Results.SUCCESS)
         assertNull(setup.hand)
         assertEquals(draws, listOf('f'))
+        assertEquals(seeds.values.size, 1)
 
         draws.clear()
         setup.hold("wheat", 2)
         assertEquals(setup.interact(goat), Results.SUCCESS)
         assertEquals(setup.hand!!.count, 1)
         assertEquals(draws, listOf('f', 'f'))
+        assertEquals(seeds.values.size, 3)
     }
 
     fun `sniffer eating call`() {
         val setup = setup()
         val draws = setup.levelDraws()
+        val seeds = setup.seeds()
         setup.hold("torchflower_seeds")
         assertEquals(setup.interact(setup.spawn("sniffer")), Results.SUCCESS_NO_SWING)
         assertEquals(setup.hand!!.count, 1)
         assertEquals(draws, listOf('f'))
+        assertEquals(seeds.values.size, 1)
     }
 
     // Part 7
@@ -705,7 +718,7 @@ class EntityInteractionsIT {
         assertEquals(setup.interact(holding), Results.SUCCESS)
         assertNull(holding.equipment[EquipmentSlots.MAIN_HAND])
         assertEquals(setup.count("stick"), 1)
-        assertTrue(holding.swinging)
+        assertEquals(holding.swing.active?.hand, Hands.MAIN)
     }
 
     fun `dancing allay duplication`() {
@@ -856,5 +869,183 @@ class EntityInteractionsIT {
         setup.hold(null)
         assertEquals(setup.interact(golem), Results.SUCCESS)
         assertNull(golem.equipment[EquipmentSlots.MAIN_HAND])
+    }
+
+    fun `played interaction sounds draw seeds from the sound-seed source`() {
+        run {
+            val setup = setup()
+            val seeds = setup.seeds()
+            setup.hold("bucket")
+            assertEquals(setup.interact(setup.spawn("cow")), Results.SUCCESS)
+            val played = setup.audio.played.single()
+            assertEquals(played.sound, minecraft("entity.cow.milk"))
+            assertEquals(played.seed, seeds.values.single())
+        }
+        run {
+            val setup = setup()
+            val seeds = setup.seeds()
+            setup.hold("flint_and_steel")
+            assertEquals(setup.interact(setup.spawn("creeper")), Results.SUCCESS)
+            assertEquals(setup.audio.played.single().seed, seeds.values.single())
+        }
+        run {
+            val setup = setup()
+            val seeds = setup.seeds()
+            setup.hold("red_dye")
+            assertEquals(setup.interact(setup.spawn("sheep")), Results.SUCCESS)
+            val sound = setup.followed().single()
+            assertEquals(seeds.values.size, 1)
+            assertEquals(sound.random.nextLong(), Random(seeds.values.single()).nextLong())
+        }
+    }
+
+    fun `muted interaction sounds draw their seeds and draws`() {
+        run {
+            val setup = setup()
+            val fox: Entity = setup.spawn("fox")
+            fox.baby()
+            val seeds = setup.seeds()
+            setup.hold("sweet_berries")
+            assertEquals(setup.interact(fox), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val frog: Entity = setup.spawn("frog")
+            frog.baby()
+            val seeds = setup.seeds()
+            setup.hold("slime_ball")
+            assertEquals(setup.interact(frog), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            setup.session.registries.syncedData[minecraft("cat_sound_variant")] = mapOf(
+                minecraft("classic") to mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to mapOf("eat_sound" to "minecraft:entity.baby_cat.eat")),
+            )
+            val cat: Entity = setup.spawn("cat")
+            setup.tame(cat)
+            cat.baby()
+            val seeds = setup.seeds()
+            setup.hold("cod")
+            assertEquals(setup.interact(cat), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+            val silent: Entity = setup.spawn("cat", 11)
+            setup.tame(silent)
+            silent.baby()
+            silent.set("ENTITY_SILENT", true)
+            assertEquals(setup.interact(silent), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val armadillo: Entity = setup.spawn("armadillo")
+            armadillo.baby()
+            val draws = armadillo.draws()
+            val seeds = setup.seeds()
+            setup.hold("spider_eye")
+            assertEquals(setup.interact(armadillo), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val cod: LivingEntity = setup.spawn("cod")
+            cod.health(3.0f, 3.0)
+            val seeds = setup.seeds()
+            setup.hold("water_bucket")
+            assertEquals(setup.interact(cod), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+            val silent: LivingEntity = setup.spawn("cod", 11)
+            silent.health(3.0f, 3.0)
+            silent.set("ENTITY_SILENT", true)
+            setup.hold("water_bucket")
+            assertEquals(setup.interact(silent), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val cow: Mooshroom = setup.spawn("mooshroom")
+            cow.set("MOOSHROOM_VARIANT", 1)
+            val seeds = setup.seeds()
+            setup.hold("oxeye_daisy")
+            assertEquals(setup.interact(cow), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+            setup.hold("bowl")
+            assertEquals(setup.interact(cow), Results.SUCCESS)
+            assertEquals(seeds.values.size, 2)
+        }
+        run {
+            val setup = setup()
+            val wolf: Wolf = setup.spawn("wolf")
+            setup.tame(wolf, 0x05)
+            wolf.equipment[EquipmentSlots.BODY] = stack("wolf_armor", components = mapOf("damage" to 20))
+            val seeds = setup.seeds()
+            setup.hold("armadillo_scute")
+            assertEquals(setup.interact(wolf), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val wolf: Wolf = setup.spawn("wolf")
+            setup.tame(wolf)
+            wolf.equipment[EquipmentSlots.BODY] = stack("wolf_armor")
+            val seeds = setup.seeds()
+            setup.hold("shears")
+            assertEquals(setup.interact(wolf), Results.SUCCESS)
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val parrot: LivingEntity = setup.spawn("parrot")
+            val draws = parrot.draws()
+            val seeds = setup.seeds()
+            setup.hold("wheat_seeds")
+            assertEquals(setup.interact(parrot), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val golem: LivingEntity = setup.spawn("iron_golem")
+            golem.health(80.0f, 100.0)
+            val draws = golem.draws()
+            val seeds = setup.seeds()
+            setup.hold("iron_ingot")
+            assertEquals(setup.interact(golem), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 1)
+        }
+        run {
+            val setup = setup()
+            val baby: SulfurCube = setup.spawn("sulfur_cube")
+            baby.baby()
+            val draws = baby.draws()
+            val seeds = setup.seeds()
+            setup.hold("slime_ball")
+            assertEquals(setup.interact(baby), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 1)
+            val adult: SulfurCube = setup.spawn("sulfur_cube", 11)
+            adult.equipment[EquipmentSlots.BODY] = stack("magma_block")
+            setup.hold("blue_ice")
+            assertEquals(setup.interact(adult), Results.SUCCESS_NO_SWING)
+            assertEquals(seeds.values.size, 2)
+            val empty: SulfurCube = setup.spawn("sulfur_cube", 12)
+            setup.hold("bucket")
+            assertEquals(setup.interact(empty), Results.SUCCESS)
+            assertEquals(seeds.values.size, 3)
+        }
+        run {
+            val setup = setup()
+            val chicken: AgeableMob = setup.spawn("chicken")
+            chicken.baby()
+            val seeds = setup.seeds()
+            setup.hold("golden_dandelion", 2)
+            assertEquals(setup.interact(chicken), Results.SUCCESS)
+            chicken.dandelionCooldown = 0
+            assertEquals(setup.interact(chicken), Results.SUCCESS)
+            assertEquals(seeds.values.size, 2)
+        }
     }
 }

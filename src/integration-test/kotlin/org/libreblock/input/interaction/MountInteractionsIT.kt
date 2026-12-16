@@ -15,6 +15,7 @@ package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -72,6 +73,12 @@ class MountInteractionsIT {
         }
     }
 
+    private class Seeds : Random() {
+        var draws = 0
+
+        override fun nextLong(): Long = (100L + draws++)
+    }
+
     private class Setup(val session: PlaySession, val player: LocalPlayerEntity, val particles: LevelEventTestUtil.Recorder) {
         val hand get() = player.items.inventory[Hands.MAIN]
 
@@ -83,6 +90,8 @@ class MountInteractionsIT {
         fun sneak(sneak: Boolean = true) {
             player.input = PlayerMovementInput(sneak = sneak)
         }
+
+        fun seeds() = Seeds().also { session.world::soundSeeds.forceSet(it) }
     }
 
     private fun setup(gamemode: Gamemodes = Gamemodes.SURVIVAL): Setup {
@@ -593,6 +602,101 @@ class MountInteractionsIT {
         setup.hold("snowball", 2)
         assertEquals(setup.interact(ghast), Results.SUCCESS)
         assertEquals(setup.hand!!.count, 1)
+    }
+
+    fun `mount muted sounds draw their seeds`() {
+        run {
+            val setup = setup()
+            val horse = setup.horse(health = 10.0f)
+            val seeds = setup.seeds()
+            setup.hold("golden_apple")
+            assertEquals(setup.interact(horse), Results.SUCCESS_NO_SWING)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val horse = setup.horse(health = 10.0f)
+            horse.set("ENTITY_SILENT", true)
+            val seeds = setup.seeds()
+            setup.hold("sugar")
+            assertEquals(setup.interact(horse), Results.SUCCESS_NO_SWING)
+            assertEquals(seeds.draws, 0)
+        }
+        run {
+            val setup = setup()
+            val donkey: AbstractChestedHorse = setup.horse("donkey").unsafeCast()
+            val seeds = setup.seeds()
+            setup.hold("chest")
+            assertEquals(setup.interact(donkey), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val camel = setup.horse("camel")
+            camel.health(15.0f, 20.0)
+            val seeds = setup.seeds()
+            setup.hold("cactus")
+            assertEquals(setup.interact(camel), Results.SUCCESS_NO_SWING)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val strider: AgeableMob = setup.spawn("strider")
+            strider.baby()
+            val seeds = setup.seeds()
+            setup.hold("warped_fungus")
+            assertEquals(setup.interact(strider), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val nautilus: AgeableMob = setup.spawn("nautilus")
+            nautilus.set("TAMABLE_ENTITY_FLAGS", 0x04.toByte())
+            nautilus.health(5.0f, 15.0)
+            val seeds = setup.seeds()
+            setup.hold("cod")
+            assertEquals(setup.interact(nautilus), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val nautilus: AgeableMob = setup.spawn("nautilus")
+            nautilus.baby()
+            val seeds = setup.seeds()
+            setup.hold("cod")
+            assertEquals(setup.interact(nautilus), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            setup.session.registries.syncedData[minecraft("pig_sound_variant")] = mapOf(
+                minecraft("classic") to mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to mapOf("eat_sound" to "minecraft:entity.baby_pig.eat")),
+            )
+            val pig: AgeableMob = setup.spawn("pig")
+            pig.baby()
+            val seeds = setup.seeds()
+            setup.hold("carrot")
+            assertEquals(setup.interact(pig), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val horse = setup.horse()
+            horse.baby()
+            val seeds = setup.seeds()
+            setup.hold("golden_dandelion")
+            assertEquals(setup.interact(horse), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
+        run {
+            val setup = setup()
+            val pig: AgeableMob = setup.spawn("pig")
+            pig.equipment[EquipmentSlots.SADDLE] = stack("saddle")
+            val seeds = setup.seeds()
+            setup.hold("shears")
+            assertEquals(setup.interact(pig), Results.SUCCESS)
+            assertEquals(seeds.draws, 1)
+        }
     }
 
     fun `slot table`() {

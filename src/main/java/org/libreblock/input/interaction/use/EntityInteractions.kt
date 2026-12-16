@@ -144,8 +144,14 @@ class EntityInteractions(private val use: UseHandler) {
     /** One `minecraft:happy_villager` at (random x(1), random y + 0.5, random z(1)). */
     fun happy(entity: Entity) = with(entity) { particle(EntityEffects.HAPPY_VILLAGER, Vec3d(randomX(1.0), randomY() + 0.5, randomZ(1.0))) }
 
+    /** A muted sound call only draws its sound seed. */
+    fun mutedSound() {
+        session.world.soundSeeds.nextLong()
+    }
+
     private fun entitySound(entity: Entity, sound: ResourceLocation, category: SoundCategories, volume: Float = 1.0f) {
-        session.world.audio?.play(EntityFollowingSound(sound, category, volume, 1.0f, entity, Random()))
+        val seed = session.world.soundSeeds.nextLong()
+        session.world.audio?.play(EntityFollowingSound(sound, category, volume, 1.0f, entity, Random(seed)))
     }
 
     private fun filled(hand: Hands, stack: ItemStack, result: ItemStack?, shortcut: Boolean = true) {
@@ -195,7 +201,9 @@ class EntityInteractions(private val use: UseHandler) {
             val worn = mob.equipment[slot] ?: return@firstOrNull false
             (ItemData[worn, "minecraft:equippable"] as? Map<*, *>)?.get("can_be_sheared") == true && ItemData.equippable(worn)?.slot == slot && (player.gamemode == Gamemodes.CREATIVE || !locked(worn))
         } ?: return false
+        val equippable = mob.equipment[slot]?.let { ItemData[it, "minecraft:equippable"] as? Map<*, *> }
         mob.equipment[slot] = null
+        if (equippable?.get("shearing_sound") != null) mutedSound()
         return true
     }
 
@@ -238,7 +246,9 @@ class EntityInteractions(private val use: UseHandler) {
         is Cat -> cat(mob, hand, stack)
         is Ocelot -> ocelot(mob, hand, stack)
         is Parrot -> parrot(mob, hand, stack)
-        is Chicken, is Rabbit, is Turtle, is Fox, is Frog, is Hoglin -> animal(mob as AgeableMob, hand, stack, food(mob.type.identifier.path, stack))
+        is Fox -> animal(mob, hand, stack, food("fox", stack)) { consume(hand, stack!!); if (!mob.isSilent) mutedSound() }
+        is Frog -> animal(mob, hand, stack, food("frog", stack)) { consume(hand, stack!!); mutedSound() }
+        is Chicken, is Rabbit, is Turtle, is Hoglin -> animal(mob as AgeableMob, hand, stack, food(mob.type.identifier.path, stack))
         is PolarBear -> animal(mob, hand, stack, false)
         is Squid -> dandelion(mob, hand, stack)
         is Tadpole -> tadpole(mob, hand, stack)
@@ -306,6 +316,7 @@ class EntityInteractions(private val use: UseHandler) {
         if (mob.ageLocked) mob.persistenceRequired = true
         mob.dandelionCooldown = DANDELION_COOLDOWN
         shrink(hand, stack)
+        mutedSound()
         if (mob is Dolphin) mob.rawAge = DOLPHIN_DANDELION_AGE
         if (mob is Tadpole) mob.localAge = 0
         return Results.SUCCESS
@@ -314,6 +325,7 @@ class EntityInteractions(private val use: UseHandler) {
     /** The goat and sniffer eating hook: one level `f` for the pitch (statement 27). */
     private fun levelPitch() {
         session.world.random.nextFloat()
+        mutedSound()
     }
 
     /** Statements 27.4, 28 and 36. */
@@ -351,6 +363,7 @@ class EntityInteractions(private val use: UseHandler) {
                 val effects = cow.stewEffects
                 cow.stewEffects = null
                 filled(hand, stack, if (effects != null) item(SUSPICIOUS_STEW, mapOf(SUSPICIOUS_STEW_EFFECTS to effects)) else item(MUSHROOM_STEW), false)
+                if (!cow.isSilent) mutedSound()
                 return Results.SUCCESS
             }
             if (stack.isItem(SHEARS)) return Results.SUCCESS
@@ -360,6 +373,7 @@ class EntityInteractions(private val use: UseHandler) {
                 if (cow.stewEffects != null) return Results.SUCCESS
                 shrink(hand, stack)
                 cow.stewEffects = listOf(linkedMapOf("type_id" to session.registries.statusEffect.getId(effect), "duration" to flower.second))
+                if (!cow.isSilent) mutedSound()
                 return Results.SUCCESS
             }
         }
@@ -415,6 +429,7 @@ class EntityInteractions(private val use: UseHandler) {
                 val damage = armor?.let { ItemData.damage(it) } ?: 0
                 if (armor != null && wolf.isSitting && armored && owned && damage > 0 && repairs(armor, stack)) {
                     inventory[hand] = stack.with(count = stack.count - 1)
+                    if (!wolf.isSilent) mutedSound()
                     val repaired = max(0, damage - ((ItemData.maxDamage(armor) ?: 0) * WOLF_REPAIR).toInt())
                     wolf.equipment[EquipmentSlots.BODY] = armor.copy(components = armor.components.copy(added = armor.components.added + (DAMAGE to repaired)))
                     return Results.SUCCESS
@@ -429,12 +444,13 @@ class EntityInteractions(private val use: UseHandler) {
     private fun cat(cat: Cat, hand: Hands, stack: ItemStack?): Results {
         val food = food("cat", stack)
         if (!cat.isTamed) return if (food) Results.SUCCESS else animal(cat, hand, stack, false)
-        if (!owned(cat)) return animal(cat, hand, stack, food)
+        val eat = { consume(hand, stack!!); if (!cat.isSilent && cat.hasEatSound) mutedSound() }
+        if (!owned(cat)) return animal(cat, hand, stack, food, eat)
         if (stack != null && tagged(CAT_COLLAR_DYES, stack)) {
             val dye = dye(stack)
             if (dye != null && dye != cat.collar) return Results.SUCCESS
         } else if (food && cat.healable) return Results.SUCCESS
-        val result = animal(cat, hand, stack, food)
+        val result = animal(cat, hand, stack, food, eat)
         return if (result.success) result else Results.SUCCESS
     }
 
@@ -452,7 +468,10 @@ class EntityInteractions(private val use: UseHandler) {
     private fun parrot(parrot: Parrot, hand: Hands, stack: ItemStack?): Results {
         if (!parrot.isTamed && food("parrot", stack)) {
             consume(hand, stack!!)
-            if (!parrot.isSilent) voice(parrot)
+            if (!parrot.isSilent) {
+                voice(parrot)
+                mutedSound()
+            }
             return Results.SUCCESS
         }
         if (!tagged(PARROT_POISONOUS_FOOD, stack)) return if (parrot.physics.onGround && parrot.isTamed && owned(parrot)) Results.SUCCESS else animal(parrot, hand, stack, false)
@@ -468,6 +487,7 @@ class EntityInteractions(private val use: UseHandler) {
     /** Statements 30 and 31: null when the pickup does not apply. */
     private fun bucket(mob: Mob, hand: Hands, stack: ItemStack?, held: ResourceLocation, bucket: ResourceLocation): Results? {
         if (stack == null || !mob.isAlive || !stack.isItem(held)) return null
+        if (!mob.isSilent) mutedSound()
         val data = linkedMapOf<String, Any>()
         if (!mob.hasAi) data["NoAI"] = TRUE
         if (mob.isSilent) data["Silent"] = TRUE
@@ -533,7 +553,10 @@ class EntityInteractions(private val use: UseHandler) {
         if (cube.isBaby) {
             if (stack == null || !tagged(SULFUR_CUBE_FOOD, stack) || cube.ageLocked) return dandelion(cube, hand, stack)
             consume(hand, stack)
-            if (!cube.isSilent) voice(cube)
+            if (!cube.isSilent) {
+                voice(cube)
+                mutedSound()
+            }
             return Results.SUCCESS
         }
         if (cube.fuse >= 0) return Results.PASS
@@ -541,6 +564,7 @@ class EntityInteractions(private val use: UseHandler) {
         if (stack.isItem(SHEARS) && body != null) return Results.SUCCESS
         if (stack != null && tagged(SULFUR_CUBE_SWALLOWABLE, stack)) {
             if (body?.item == stack.item) return Results.PASS
+            if (!cube.isSilent) mutedSound()
             shrink(hand, stack)
             return Results.SUCCESS_NO_SWING
         }
@@ -567,7 +591,6 @@ class EntityInteractions(private val use: UseHandler) {
         entitySound(allay, ALLAY_ITEM_TAKEN, SoundCategories.NEUTRAL, 2.0f)
         val (type, duration) = InteractionComponents.animation(held, InteractionComponents.INTERACT_ANIMATION)
         allay.startSwing(Hands.MAIN, SwingTypes[type], duration)
-        if (type != 0) allay.swing(Hands.MAIN)
         ops.insert(held, infinite)
         return Results.SUCCESS
     }
@@ -586,7 +609,8 @@ class EntityInteractions(private val use: UseHandler) {
     private fun creeper(creeper: Creeper, stack: ItemStack?): Results {
         if (!tagged(CREEPER_IGNITERS, stack)) return Results.PASS
         val pitch = 0.8f + 0.4f * creeper.random.nextFloat()
-        session.world.audio?.playLevel(if (stack.isItem(FIRE_CHARGE)) FIRE_CHARGE_USE else FLINT_AND_STEEL_USE, creeper.physics.position, SoundCategories.HOSTILE, 1.0f, pitch)
+        val seed = session.world.soundSeeds.nextLong()
+        session.world.audio?.playLevel(if (stack.isItem(FIRE_CHARGE)) FIRE_CHARGE_USE else FLINT_AND_STEEL_USE, creeper.physics.position, SoundCategories.HOSTILE, 1.0f, pitch, seed = seed)
         return Results.SUCCESS
     }
 
@@ -595,6 +619,7 @@ class EntityInteractions(private val use: UseHandler) {
         if (stack == null || !stack.isItem(IRON_INGOT) || !golem.healable) return Results.PASS
         golem.heal(IRON_GOLEM_HEAL)
         voice(golem)
+        if (!golem.isSilent) mutedSound()
         shrink(hand, stack)
         return Results.SUCCESS
     }
@@ -653,7 +678,10 @@ class EntityInteractions(private val use: UseHandler) {
         if (armadillo.state != Armadillo.States.IDLE) return Results.FAIL
         return animal(armadillo, hand, stack, food("armadillo", stack)) {
             consume(hand, stack!!)
-            if (!armadillo.isSilent) voice(armadillo)
+            if (!armadillo.isSilent) {
+                voice(armadillo)
+                mutedSound()
+            }
         }
     }
 

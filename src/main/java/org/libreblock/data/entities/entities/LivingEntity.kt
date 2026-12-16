@@ -21,7 +21,6 @@ import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.container.equipment.EntityEquipment
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.entities.EntityAnimations
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.EntityEffects.entitySound
 import org.libreblock.data.entities.EntityEffects.itemData
@@ -246,18 +245,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     var fallFlyTicks = 0
         private set
 
-    var swinging = false
-        private set
-    var swingTicks = 0
-        private set
-    var swingHand = Hands.MAIN
-        private set
-    var attackAnimation = 0.0f
-        private set
-    var oldAttackAnimation = 0.0f
-        private set
-    open val swingDuration: Int get() = SWING_DURATION
-
     open val isDeadOrDying: Boolean get() = health <= 0.0 || dead
 
     open val redOverlay: Boolean get() = hurtTime > 0 || deathTime > 0
@@ -308,42 +295,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         headSteps--
     }
 
-    fun swing(hand: Hands) {
-        swingTicks = 0
-        swinging = true
-        swingHand = hand
-    }
-
-    override fun handleAnimation(animation: EntityAnimations) {
-        when (animation) {
-            EntityAnimations.SWING_MAIN_ARM -> swing(Hands.MAIN)
-            EntityAnimations.SWING_OFF_ARM -> swing(Hands.OFF)
-            else -> Unit
-        }
-    }
-
-    private fun tickSwing() {
-        oldAttackAnimation = attackAnimation
-        if (!swinging) {
-            attackAnimation = 0.0f
-            return
-        }
-        val duration = swingDuration
-        if (duration > 0) attackAnimation = min(swingTicks.toFloat() / duration, 1.0f)
-        val previous = swingTicks++
-        if (previous > duration) {
-            swinging = false
-            swingTicks = 0
-            attackAnimation = 0.0f
-        }
-    }
-
-    fun attackAnimation(partial: Float): Float {
-        var delta = attackAnimation - oldAttackAnimation
-        if (delta < 0.0f) delta += 1.0f
-        return oldAttackAnimation + delta * partial
-    }
-
     private fun isInDeathRange(): Boolean {
         val player = session.player.physics.positionInfo.chunkPosition
         val chunk = physics.positionInfo.chunkPosition
@@ -351,7 +302,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     }
 
     protected open fun baseTick() {
-        tickSwing()
+        swing.tick()
         baseTickFire()
         if (hurtTime > 0) hurtTime--
         if (damageCooldown > 0) damageCooldown--
@@ -399,7 +350,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     /** Body yaw target from the horizontal movement (entity/client-entities 25). */
     private fun bodyTarget(): Float {
         val yaw = physics.rotation.yaw
-        if (attackAnimation > 0.0f) return yaw
+        if (swing.value > 0.0f) return yaw
         val position = physics.position
         val old = physics.oldPosition
         val x = position.x - old.x
@@ -431,7 +382,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         baseTick()
         if (usingHand != null) remoteUsingTicks++ else remoteUsingTicks = 0
         movementStep()
-        swing.tick()
         turnBody(bodyTarget())
         physics.rebaseOld()
         oldBodyYaw = EntityAngles.rebase(bodyYaw, oldBodyYaw)
@@ -466,12 +416,11 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     val activelyRiding: Boolean get() = false
 
-    /** Swing animation at the partial tick: the typed swing while one runs, else the packet swing. */
-    fun swingAnimation(partial: Float): Float = if (swing.active != null) swing.value(partial) else attackAnimation(partial)
+    fun swingAnimation(partial: Float): Float = swing.value(partial)
 
-    val swingingHand: Hands get() = swing.active?.hand ?: swingHand
+    val swingingHand: Hands get() = swing.hand
 
-    val swingType: SwingTypes get() = swing.active?.type ?: SwingTypes.WHACK
+    val swingType: SwingTypes get() = swing.type
 
     override fun physics(): LivingEntityPhysics<*> = super.physics().unsafeCast()
 
@@ -591,7 +540,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val DAMAGE_TYPE = minecraft("damage_type")
         private val NO_HURT_SOUND = minecraft("no_hurt_sound")
         private val BREAK_SLOTS = EquipmentSlots.VALUES.associateBy { it.breakEvent }
-        const val SWING_DURATION = 6
         const val WALK_DIRECTION_THRESHOLD = 0.0025000002f
         private val SLEEPING_SIZE = Vec2f(0.2f, 0.2f)
         private val EFFECT_PARTICLE_VELOCITY = Vec3d(1.0, 1.0, 1.0)

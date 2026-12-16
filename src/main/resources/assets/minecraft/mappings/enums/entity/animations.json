@@ -1,10 +1,8 @@
 {
-  "931": [
-    "SWING_MAIN_ARM",
-    "TAKE_DAMAGE",
-    "LEAVE_BED",
-    "SWING_OFF_ARM",
-    "CRITICAL_HIT",
-    "ENCHANTED_HIT"
-  ]
+  "931": {
+    "1": "TAKE_DAMAGE",
+    "2": "LEAVE_BED",
+    "4": "CRITICAL_HIT",
+    "5": "ENCHANTED_HIT"
+  }
 }

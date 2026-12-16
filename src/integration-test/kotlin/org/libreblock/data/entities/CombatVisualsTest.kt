@@ -21,6 +21,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.damage.DamageSource
+import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.Entity
@@ -39,6 +40,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.entities.entities.projectile.Arrow
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
 import org.libreblock.data.entities.entities.projectile.IceBall
@@ -51,6 +53,7 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.event.EntityEventHandler
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.damage.DamageType
+import org.libreblock.data.registries.effects.mining.MiningEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
@@ -74,15 +77,20 @@ import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.network.session.play.tick.Ticks
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.entity.EntityAnimationS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.SwingAnimationS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
+import java.util.UUID
 
 @Test(groups = ["entity"])
 class CombatVisualsTest {
@@ -130,8 +138,8 @@ class CombatVisualsTest {
         }
     }
 
-    private fun prepareSession(): Pair<PlaySession, RecordingParticles> {
-        val session = SessionTestUtil.createSession()
+    private fun prepareSession(worldSize: Int = 0): Pair<PlaySession, RecordingParticles> {
+        val session = SessionTestUtil.createSession(worldSize)
         EntityDataLayout.load(session.registries)
         val particles = RecordingParticles()
         session.world.particle = particles
@@ -668,6 +676,56 @@ class CombatVisualsTest {
         assertEquals(first.velocity.x, 0.0, 1.0E-9)
         assertEquals(first.velocity.y, 0.45, 1.0E-9)
         assertEquals(first.velocity.z, 0.0, 1.0E-9)
+    }
+
+    fun `local player removes itself at death time 20`() {
+        val (session, _) = prepareSession(1)
+        session.player.forceTeleport(Vec3d(0.0, 64.0, 0.0))
+        val uuid = UUID.randomUUID()
+        session.world.entities.add(42, uuid, session.player)
+        val pig = spawn(session, Pig(session, entityType(session, "pig"), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY), id = 10)
+        pig.dead = true
+        repeat(25) { pig.tick() }
+        assertEquals(pig.deathTime, 25)
+        assertFalse(pig.removed)
+
+        session.player.dead = true
+        repeat(19) { session.player.tick() }
+        assertEquals(session.player.deathTime, 19)
+        assertFalse(session.player.removed)
+        session.player.tick()
+        assertEquals(session.player.deathTime, 20)
+        assertTrue(session.player.removed)
+        assertSame(session.world.entities[42], session.player)
+        assertSame(session.world.entities[uuid], session.player)
+
+        session::util.forceSet(SessionUtil(session))
+        session.player.respawn(false, false)
+        assertFalse(session.player.removed)
+        assertSame(session.world.entities[42], session.player)
+        assertSame(session.world.entities[uuid], session.player)
+    }
+
+    fun `swing animation packet keeps one swing state for rendering and body orientation`() {
+        val (session, _) = prepareSession()
+        session.player.forceTeleport(Vec3d(0.0, 64.0, 0.0))
+        val pig = spawn(session, Pig(session, entityType(session, "pig"), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY), id = 42)
+        pig.effects += StatusEffectInstance(MiningEffect.Haste, 1, Ticks(1000))
+        PlayPacketTestUtil.read(session, "2A 00 01 06", ::SwingAnimationS2CP).handle(session)
+        assertEquals(pig.swing.active?.hand, Hands.MAIN)
+        assertEquals(pig.swing.active?.type, SwingTypes.WHACK)
+        assertEquals(pig.swing.active?.adjusted, 4)
+        repeat(7) { pig.tick() }
+        assertNull(pig.swing.active)
+        assertEquals(pig.swingAnimation(0.0f), 0.0f)
+
+        val player = spawn(session, RemotePlayerEntity(session, entityType(session, "player"), EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation(90.0f, 0.0f), PlayerAdditional("p")), id = 43)
+        player.startSwing(Hands.MAIN, SwingTypes.WHACK, 6)
+        player.tick()
+        player.physics.storeOld()
+        player.forceTeleport(Vec3d(0.0, 64.0, 1.0))
+        player.tick()
+        assertEquals(player.bodyYaw, 55.0f, 1.0E-4f)
     }
 
     fun `death ticking pauses outside simulation distance and dragon death particles`() {

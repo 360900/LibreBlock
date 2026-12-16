@@ -119,7 +119,6 @@ class InteractionManager(val camera: SessionCamera) {
     fun swing(hand: Hands, animation: ResourceLocation, stack: ItemStack?) {
         val (type, duration) = InteractionComponents.animation(stack, animation)
         session.player.startSwing(hand, SwingTypes[type], duration)
-        if (type != 0) session.player.swingHand(hand)
     }
 
     fun punch() {

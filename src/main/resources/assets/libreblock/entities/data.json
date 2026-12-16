@@ -91,7 +91,7 @@
     "TraderLlama": {"parent": "Llama", "data": []},
     "Mule": {"parent": "ChestedHorse", "data": []},
     "TameableAnimal": {"parent": "Animal", "data": [["Byte", "TamableAnimal.TAMABLE_ENTITY_FLAGS"], ["Optional Living Entity Reference", "TamableAnimal.TAMABLE_ENTITY_OWNER_UUID"]]},
-    "Cat": {"parent": "TameableAnimal", "data": [["Cat Variant", "Cat.CAT_VARIANT"], ["Boolean", "Cat.CAT_IS_LYING"], ["Boolean", "Cat.CAT_IS_RELAXED"], ["VarInt", "Cat.CAT_GET_COLLAR_COLOR"], ["Cat Sound Variant", null]]},
+    "Cat": {"parent": "TameableAnimal", "data": [["Cat Variant", "Cat.CAT_VARIANT"], ["Boolean", "Cat.CAT_IS_LYING"], ["Boolean", "Cat.CAT_IS_RELAXED"], ["VarInt", "Cat.CAT_GET_COLLAR_COLOR"], ["Cat Sound Variant", "Cat.CAT_SOUND_VARIANT"]]},
     "Parrot": {"parent": "TameableAnimal", "data": [["VarInt", "Parrot.PARROT_VARIANT"]]},
     "Wolf": {"parent": "TameableAnimal", "data": [["Boolean", "Wolf.WOLF_IS_BEGGING"], ["VarInt", "Wolf.WOLF_COLLAR_COLOR"], ["VarLong", "Wolf.WOLF_ANGER_TIME"], ["Wolf Variant", "Wolf.WOLF_VARIANT"], ["Wolf Sound Variant", null]]},
     "AbstractNautilus": {"parent": "TameableAnimal", "data": [["Boolean", "AbstractNautilus.NAUTILUS_DASHING"]]},

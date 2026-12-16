@@ -58,6 +58,14 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
     /** The collar dye id. */
     val collar: Int get() = data.get(COLLAR_COLOR_DATA, 14)
 
+    val hasEatSound: Boolean
+        get() {
+            val variants = session.registries.synced[SOUND_VARIANT]
+            val id = (data.get<Any?>(SOUND_VARIANT_DATA, null) as? Number)?.let { variants?.getOrNull(it.toInt())?.first } ?: minecraft("classic")
+            val sounds = (session.registries.syncedData[SOUND_VARIANT]?.get(id) as? Map<*, *>)?.get(if (isBaby) "baby_sounds" else "adult_sounds") as? Map<*, *>
+            return sounds?.get("eat_sound") != null
+        }
+
     var lieDown = 0.0f
         private set
     var oldLieDown = 0.0f
@@ -100,6 +108,8 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
         private val IS_LYING_DATA = EntityDataField("CAT_IS_LYING")
         private val IS_RELAXED_DATA = EntityDataField("CAT_IS_RELAXED")
         private val COLLAR_COLOR_DATA = EntityDataField("CAT_GET_COLLAR_COLOR")
+        private val SOUND_VARIANT_DATA = EntityDataField("CAT_SOUND_VARIANT")
+        private val SOUND_VARIANT = minecraft("cat_sound_variant")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Cat {
             return Cat(session, entityType, data, position, rotation)

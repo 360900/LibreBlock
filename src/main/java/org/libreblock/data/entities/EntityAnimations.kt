@@ -17,8 +17,6 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 
 enum class EntityAnimations {
-    SWING_MAIN_ARM,
-    SWING_OFF_ARM,
     TAKE_DAMAGE,
     LEAVE_BED,
     EAT_FOOD,

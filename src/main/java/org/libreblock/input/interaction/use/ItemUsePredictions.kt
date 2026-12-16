@@ -121,7 +121,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override fun swingMainHandDefault() = swingMainHand()
 
         override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
-            ItemBehaviorHelpers.playPlayerSound(session.world.audio, player.physics.position, sound, volume, pitch, category)
+            ItemBehaviorHelpers.playPlayerSound(session.world.audio, player.physics.position, sound, volume, pitch, category, seed = session.world.soundSeeds.nextLong())
         }
 
         override fun spawnConsumeParticle(particle: ConsumeParticle) {
@@ -167,7 +167,6 @@ class ItemUsePredictions(private val use: UseHandler) {
     /** Statement 1a: the local drop's default main-hand swing, without a packet. */
     fun swingMainHand() {
         player.startSwing(Hands.MAIN)
-        player.swingHand(Hands.MAIN)
     }
 
     fun tick() = ItemUseLifecycle.tick(callbacks) { stack, remaining -> onUseTick(stack, remaining) }

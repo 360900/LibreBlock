@@ -47,6 +47,10 @@ class Swing {
 
     var active: Active? = null
         private set
+    var hand = Hands.MAIN
+        private set
+    var type = SwingTypes.WHACK
+        private set
     var ticks = 0
         private set
     var value0 = 0.0f
@@ -58,6 +62,8 @@ class Swing {
     fun start(hand: Hands, type: SwingTypes, duration: Int, adjusted: Int): Boolean {
         val active = this.active
         if (active != null && ticks > 0 && ticks <= active.adjusted / 2) return false
+        this.hand = hand
+        this.type = type
         val next = Active(hand, type, duration, adjusted)
         if (active != next) {
             value = 0.0f

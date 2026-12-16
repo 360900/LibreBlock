@@ -48,7 +48,6 @@ class EntityAnimationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             EntityAnimations.ENCHANTED_HIT -> session.world.particle?.add(TrackingEmitter(session, entity, ENCHANTED_HIT))
             else -> Unit
         }
-        entity.handleAnimation(animation)
     }
 
     private companion object {
