@@ -15,6 +15,7 @@ package org.libreblock.data.chat.signature
 
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.ClientOptions
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.LiteralNode
@@ -32,6 +33,7 @@ import org.libreblock.data.chat.signature.signer.MessageSigningUtil
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
 import org.libreblock.data.entities.entities.player.local.ProfileKeyManager
+import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.chat.ChatParameter
@@ -40,6 +42,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -62,6 +66,9 @@ import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
 import org.libreblock.protocol.packets.s2c.play.chat.HideMessageS2CP
 import org.libreblock.protocol.packets.s2c.play.chat.SignedChatMessageS2CP
 import org.libreblock.protocol.protocol.buffers.play.readChatType
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -234,6 +241,28 @@ class SecureChatSessionTest {
         assertTrue(session.secureChat.local === local)
     }
 
+    fun `publishing to LAN prepares a key pair`() {
+        val (session, _) = session()
+        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        assertNull(HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(true, 25565)))
+        assertNull(HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(false, null)))
+        session.secureChat.tick()
+        session.assertNoPacket()
+        HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(false, 25565))
+        session.secureChat.tick()
+        session.assertPacket(SessionDataC2SP::class.java)
+    }
+
+    fun `offline developer mode never obtains a key pair`() {
+        val (session, _) = session()
+        ClientOptions.offlineDeveloperMode = true
+        try {
+            assertNull(SignatureKeyManagement(session, session.account).manager)
+        } finally {
+            ClientOptions.offlineDeveloperMode = false
+        }
+    }
+
     fun `unprompted command is not signed`() {
         val (session, _) = session()
         session.commands()
@@ -270,6 +299,29 @@ class SecureChatSessionTest {
         session.assertNoPacket()
         session.secureChat.use(pair.copy(refreshAfter = now))
         assertTrue(session.assertPacket(SessionDataC2SP::class.java).sessionId != update.sessionId)
+    }
+
+    fun `publishing restarts social state and key preparation before listening`() {
+        val (session, _) = session()
+        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        session.social.seen[steve] = "Steve"
+        session.social.signedMessage(steve, "Steve")
+        HostedWorld.publish(session)
+        assertTrue(session.social.seen.isEmpty())
+        assertTrue(session.social.messageSenders().isEmpty())
+        session.secureChat.tick()
+        session.assertPacket(SessionDataC2SP::class.java)
+    }
+
+    fun `published login starts key preparation`() {
+        val (session, _) = session()
+        session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
+        val manager = SingleplayerManager::class.java.allocate()
+        manager::published.forceSet(true)
+        SingleplayerSessions.attach(session, manager)
+        session.secureChat.login(false, false)
+        session.secureChat.tick()
+        session.assertPacket(SessionDataC2SP::class.java)
     }
 
     fun `login reset and toast`() {

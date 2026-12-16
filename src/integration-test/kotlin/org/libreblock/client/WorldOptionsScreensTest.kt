@@ -44,12 +44,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirma
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -57,8 +59,10 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.registry.DefaultPackets
+import org.libreblock.protocol.packets.s2c.play.LowDiskSpaceWarningS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import org.testng.Assert.assertEquals
@@ -493,6 +497,19 @@ class WorldOptionsScreensTest {
         }
     }
 
+    private fun systemToasts(toasts: ToastsElement): List<ToastsElement.SystemToast> {
+        val result = java.util.concurrent.atomic.AtomicReference<List<ToastsElement.SystemToast>>()
+        check(context.rendering.runOnRenderThread {
+            val visible = ToastsElement::class.java.getDeclaredField("visible").apply { isAccessible = true }.get(toasts) as List<*>
+            val queue = ToastsElement::class.java.getDeclaredField("queue").apply { isAccessible = true }.get(toasts) as List<*>
+            result.set(
+                (visible.map { entry -> entry!!::class.java.getDeclaredField("toast").apply { isAccessible = true }.get(entry)!! } + queue.filterNotNull())
+                    .filterIsInstance<ToastsElement.SystemToast>()
+            )
+        })
+        return result.get()
+    }
+
     private fun mode(key: String, mode: String) = "${t(key)}: ${t("selectWorld.gameMode.$mode")}"
     private fun onOff(key: String, on: Boolean) = "${t(key)}: ${t(if (on) "options.on" else "options.off")}"
     private fun tip(button: TipButton) = button.tooltipNarration?.invoke()
@@ -633,6 +650,29 @@ class WorldOptionsScreensTest {
         assertEquals(host.calls, listOf("difficulty hard"))
         assertEquals(sent(), emptyList<String>())
         assertTrue(top() is PauseMenu)
+    }
+
+    fun `low disk warning shows and replaces one system toast`() = run {
+        val packet = LowDiskSpaceWarningS2CP(PlayInByteBuffer(ByteArray(0), session))
+        packet.handle(session)
+        frames()
+        val toasts = gui.hud!![ToastsElement]!!.layout
+        assertEquals(toasts.shown + toasts.waiting, 1)
+        val toast = systemToasts(toasts).single()
+        assertEquals(toast.title.message, t("chunk.toast.lowDiskSpace"))
+        assertEquals(toast.message!!.message, t("chunk.toast.lowDiskSpace.description"))
+        packet.handle(session)
+        frames()
+        assertEquals(toasts.shown + toasts.waiting, 1)
+        assertEquals(systemToasts(toasts).single().title.message, t("chunk.toast.lowDiskSpace"))
+    }
+
+    fun `already published scope change keeps social state`() = run {
+        val manager = SingleplayerManager::class.java.allocate()
+        val id = session.player.uuid
+        session.social.seen[id] = "Player"
+        fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(true, 12345)) }
+        assertEquals(session.social.seen[id], "Player")
     }
 
     fun `hosted world options host notices`() = run {

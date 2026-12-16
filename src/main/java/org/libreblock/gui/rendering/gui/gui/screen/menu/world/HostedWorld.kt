@@ -72,16 +72,27 @@ object HostedWorld {
         for (message in messages) session.util.sendSystem(message)
     }
 
+    /** Publishing starts a profile key pair request before listening, also when it then fails. */
+    fun prepareKeys(session: PlaySession, scope: Spec.Scope) = if (!scope.wasPublished && scope.port != null) session.player.keyManagement.startPending() else null
+
     private fun translate(gui: GUIRenderer): (String, Array<out Any?>) -> ChatComponent = { key, data -> ScreenText.tr(gui.context, key, *data) }
 
+    /** Publishing restarts the client's online social state and starts a profile key pair request before listening. */
+    fun publish(session: PlaySession) {
+        session.social.restart()
+        session.player.keyManagement.startPending()
+    }
+
     /**
-     * Statement 33. The external server cannot start or stop listening while it runs, so the client lets go of the session, the server restarts on
+     * The external server cannot start or stop listening while it runs, so the client lets go of the session, the server restarts on
      * the new address after a save and the client joins it again behind the starting screen; the messages follow once it plays.
      */
     fun changeScope(gui: GUIRenderer, host: WorldHost, scope: Spec.Scope) {
         val manager = host as? SingleplayerManager ?: return
         val context = gui.context
         val session = context.session ?: return
+        if (!scope.wasPublished && scope.port != null) publish(session)
+        val keys = prepareKeys(session, scope)
         if (!scope.wasPublished && scope.port != null && !LanHost.available(scope.port)) {
             context.queue += { post(session, messages(translate(gui), scope, false)) }
             return
@@ -92,7 +103,10 @@ object HostedWorld {
         manager.detach()
         client.suspendPlay { next ->
             next.gui.push(StartingWorldScreen(next, world, WorldStore(), manager, launch = { manager.rebind(scope.port).also { published = it.published }.endpoint }, title = RESTARTING.i18n(), account = session.account) { joined ->
-                client.whenPlaying(joined) { post(joined, messages(translate(next), scope, published)) }
+                client.whenPlaying(joined) {
+                    keys?.let { joined.player.keyManagement.startPending(it) }
+                    post(joined, messages(translate(next), scope, published))
+                }
             })
         }
     }

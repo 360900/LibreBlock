@@ -28,6 +28,12 @@ class SocialSession(
 
     fun messageSenders(): List<Pair<UUID, String>> = synchronized(senders) { senders.toList() }
 
+    /** Publishing restarts the client's online social state. */
+    fun restart() {
+        seen.clear()
+        synchronized(senders) { senders.clear() }
+    }
+
     fun signedMessage(uuid: UUID, name: String) = synchronized(senders) {
         senders.addFirst(Pair(uuid, name))
         while (senders.size > MAX_MESSAGES) senders.removeLast()

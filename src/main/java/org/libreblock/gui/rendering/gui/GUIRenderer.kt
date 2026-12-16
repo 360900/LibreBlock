@@ -280,9 +280,9 @@ class GUIRenderer(
     }
 
     /** A system toast (spec ui/screens statement 70); outside a play session, where there is no HUD, a toast layer of its own shows it. */
-    fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null) {
+    fun systemToast(title: ChatComponent, message: ChatComponent?, kind: ToastsElement.Kinds? = null, long: Boolean = false) {
         val toasts = hud?.get(ToastsElement)?.layout ?: (menuToasts ?: LayoutedGUIElement(ToastsElement(this)).also { menuToasts = it }).layout
-        toasts.add(toasts.SystemToast(kind, title, message))
+        toasts.add(toasts.SystemToast(kind, title, message, long))
     }
 
     fun dismissToast(kind: ToastsElement.Kinds) {

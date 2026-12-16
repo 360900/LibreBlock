@@ -58,7 +58,8 @@ class SecureChat(private val session: PlaySession) {
         private set
     var cache = SignatureCache()
         private set
-    private var toastShown = false
+    /** Kept across reconfiguration and transfer, unseen on a fresh connection. */
+    var toastShown = false
 
     /** The insecure-server toast of this connection, for a toast layer created after login. */
     var toast: SystemToastEvent? = null
@@ -76,7 +77,7 @@ class SecureChat(private val session: PlaySession) {
         tracker = LastSeenTracker(::ack)
         cache = SignatureCache()
         enforce = enforcesSecureChat && !keys.empty
-        if (onlineMode) session.player.keyManagement.startPending()
+        if (onlineMode || SingleplayerSessions.manager(session)?.published == true) session.player.keyManagement.startPending()
         if (enforce || toastShown || integrated) return
         toastShown = true
         val title = session.language.forceTranslate(minecraft("multiplayer.unsecureserver.toast.title"))

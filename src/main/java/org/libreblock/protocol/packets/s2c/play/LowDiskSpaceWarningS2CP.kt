@@ -12,6 +12,11 @@
  */
 package org.libreblock.protocol.packets.s2c.play
 
+import org.libreblock.client.Client
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
@@ -19,6 +24,19 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class LowDiskSpaceWarningS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
+    override fun handle(session: PlaySession) {
+        val client = Client.active ?: return
+        val context = client.context
+        context.queue += {
+            context.renderer[GUIRenderer]?.systemToast(
+                ScreenText.tr(context, "chunk.toast.lowDiskSpace"),
+                ScreenText.tr(context, "chunk.toast.lowDiskSpace.description"),
+                ToastsElement.Kinds.LOW_DISK_SPACE,
+                long = true,
+            )
+        }
+    }
+
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_IN, LogLevels.VERBOSE) { "Low disk space warning" }
     }
