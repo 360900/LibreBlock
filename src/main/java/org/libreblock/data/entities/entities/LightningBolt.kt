@@ -17,16 +17,16 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.entities.EntityEffects.localSound
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.util.math.LegacyRandom
 
 class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d) : Entity(session, entityType, data, position, EntityRotation(0.0f, 0.0f)) {
-    val flashes = Flashes(LegacyRandom(random.nextLong()))
+    val flashes = Flashes({ random.nextLong() }, { random.nextInt(it) }, { random.nextFloat() })
     override val defaultAABB get() = null
     private var removing = false
 
@@ -36,8 +36,8 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
         super.tick()
         val world = session.world
         val set = flashes.tick(isSilent) { thunder, impact ->
-            world.audio?.play(THUNDER, physics.position, 10000.0f, thunder, SoundCategories.WEATHER)
-            world.audio?.play(IMPACT, physics.position, 2.0f, impact, SoundCategories.WEATHER)
+            localSound(THUNDER, physics.position, 10000.0f, thunder, SoundCategories.WEATHER)
+            localSound(IMPACT, physics.position, 2.0f, impact, SoundCategories.WEATHER)
         }
         if (set) world.environment.flash = 2
         if (!flashes.removed || removing) return
@@ -47,8 +47,6 @@ class LightningBolt(session: PlaySession, entityType: EntityType, data: EntityDa
 
     /** The bolt's life, restarts and seed (rendering/sky, rule 56). */
     class Flashes(private val nextLong: () -> Long, private val nextInt: (Int) -> Int, private val nextFloat: () -> Float) {
-        constructor(random: LegacyRandom) : this(random::nextLong, random::nextInt, random::nextFloat)
-
         var seed = nextLong()
             private set
         var additional = nextInt(3) + 1

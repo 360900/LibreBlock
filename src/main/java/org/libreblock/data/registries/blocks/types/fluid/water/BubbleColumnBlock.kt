@@ -17,6 +17,8 @@ import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.ThrowableProjectile
+import org.libreblock.data.entities.entities.projectile.ThrownEnderPearl
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.blocks.factory.BlockFactory
@@ -57,10 +59,11 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
             }
             return
         }
+        val clamp = entity !is ThrowableProjectile || entity is ThrownEnderPearl
         if (aboveEmpty) {
-            surfaceCollision(physics, drag)
+            surfaceCollision(physics, drag, clamp)
         } else {
-            onCollision(physics, drag)
+            onCollision(physics, drag, clamp)
         }
     }
 
@@ -77,15 +80,17 @@ class BubbleColumnBlock(identifier: ResourceLocation = Companion.identifier, set
         return shape == null
     }
 
-    private fun onCollision(physics: EntityPhysics<*>, drag: Boolean) {
+    private fun onCollision(physics: EntityPhysics<*>, drag: Boolean, clamp: Boolean) {
         val velocity = physics.velocity
-        physics.velocity.y = if (drag) maxOf(-0.3, velocity.y - 0.03) else minOf(0.7, velocity.y + 0.06)
+        val y = if (drag) velocity.y - 0.03 else velocity.y + 0.06
+        physics.velocity.y = if (!clamp) y else if (drag) maxOf(-0.3, y) else minOf(0.7, y)
         physics.fallDistance = 0.0f
     }
 
-    private fun surfaceCollision(physics: EntityPhysics<*>, drag: Boolean) {
+    private fun surfaceCollision(physics: EntityPhysics<*>, drag: Boolean, clamp: Boolean) {
         val velocity = physics.velocity
-        physics.velocity.y = if (drag) maxOf(-0.9, velocity.y - 0.03) else minOf(1.8, velocity.y + 0.1)
+        val y = if (drag) velocity.y - 0.03 else velocity.y + 0.1
+        physics.velocity.y = if (!clamp) y else if (drag) maxOf(-0.9, y) else minOf(1.8, y)
     }
 
 

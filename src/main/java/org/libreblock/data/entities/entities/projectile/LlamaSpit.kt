@@ -33,10 +33,10 @@ class LlamaSpit(session: PlaySession, entityType: EntityType, data: EntityData, 
     override fun tick() {
         val physics = physics
         physics.submersion.tick()
+        baseTickFire()
         val motion = Vec3d(physics.velocity.x, physics.velocity.y, physics.velocity.z)
-        val hit = hitTest(motion)
-        handleHit(hit)
-        val next = hit?.block?.position ?: (physics.position + motion)
+        handleHit(hitTest(motion))
+        val next = physics.position + motion
         physics.forceSetRotation(ProjectileMotion.ruleA(motion, physics.oldRotation))
         val aabb = physics.aabb
         if (inWater || (aabb != null && !touchesAir(aabb))) return discard()

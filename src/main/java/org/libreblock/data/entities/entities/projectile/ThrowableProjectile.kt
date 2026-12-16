@@ -18,6 +18,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -27,6 +28,10 @@ abstract class ThrowableProjectile(session: PlaySession, entityType: EntityType,
     /** Throwable client tick (entity/client-entities 40). */
     override fun tick() {
         val physics = physics
+        if (age == 1) physics.aabb?.positions()?.forEach { position ->
+            val state = session.world[position] ?: return@forEach
+            (state.block as? BubbleColumnBlock)?.onEntityCollision(this, physics, position, state)
+        }
         val velocity = physics.velocity
         if (hasGravity) velocity.y -= gravity
         if (inWater) {

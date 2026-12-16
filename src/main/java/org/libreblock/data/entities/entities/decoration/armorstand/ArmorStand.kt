@@ -125,11 +125,6 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
     val rightLegRotation: Vec3f by data(RIGHT_LEG_ROTATION_DATA, RIGHT_LEG_ROTATION)
 
 
-    override fun tick() {
-        if (isMarker && age % 20 != 0) return // tick them really slow to improve performance
-        super.tick()
-    }
-
     override fun init() {
         this::flags.observe(this) { updateFlags(false) }
         updateFlags(true)

@@ -15,11 +15,14 @@ package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.AreaEffectCloud
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ExperienceOrb
+import org.libreblock.data.entities.entities.LightningBolt
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -27,11 +30,15 @@ import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.FishingBobber
+import org.libreblock.data.entities.entities.projectile.LlamaSpit
+import org.libreblock.data.entities.entities.projectile.ThrowableProjectile
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.interpolation.InterpolationPath
 import org.libreblock.data.entities.leash.Leash
 import org.libreblock.data.entities.leash.QuadLeash
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.types.fluid.water.BubbleColumnBlock
 import org.libreblock.data.registries.entities.DefaultEntityFactories
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
@@ -295,5 +302,56 @@ class ClientEntitiesSimulationTest {
         cart.physics.velocity.clear()
         cart.moveOrInterpolate(InterpolationPath.linear(Vec3d(1.0, 0.0, 0.0)), 0.0f, 0.0f)
         assertEquals(cart.physics.velocity.unsafe, Vec3d(0.5, 0.0, 0.0))
+    }
+
+    fun `throwable first tick bubble column contact`() {
+        val (session, _) = session(1)
+        val column = IT.REGISTRIES.block[BubbleColumnBlock]!!.states.withProperties(BlockProperties.BUBBLE_COLUMN_DRAG to false)
+        session.world.fill(BlockPosition(0, 0, 0), BlockPosition(0, 0, 0), column)
+        for ((id, impulse) in listOf("snowball" to 1.85, "ender_pearl" to 1.8)) {
+            val projectile = spawn<ThrowableProjectile>(session, id, Vec3d(0.5, 0.5, 0.5))
+            projectile.physics.velocity.put(Vec3d(2.0, 1.75, 0.0))
+            projectile.preTick()
+            projectile.tick()
+            assertEquals(projectile.physics.velocity.y, (impulse - 0.03) * 0.99f.toDouble(), 1.0E-12, id)
+        }
+    }
+
+    fun `llama spit moves by its velocity through a block hit`() {
+        val (session, _) = session(1)
+        session.world[BlockPosition(0, 0, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+        val spit = spawn<LlamaSpit>(session, "llama_spit", Vec3d(0.5, 1.5, 0.5))
+        spit.ignite(20)
+        spit.physics.velocity.put(Vec3d(0.0, -1.0, 0.0))
+        spit.tick()
+        assertFalse(spit.removed)
+        assertEquals(spit.physics.position, Vec3d(0.5, 0.5, 0.5))
+        assertEquals(spit.burningTime, 0)
+    }
+
+    fun `lightning draws from the entity source and seeds its sounds from the level`() {
+        val (session, _) = session()
+        val audio = session.world.audio as LevelEventTestUtil.Audio
+        val bolt = spawn<LightningBolt>(session, "lightning_bolt")
+        bolt.setRandom(Random(1))
+        LevelEventTestUtil.setRandom(session, Random(2))
+        bolt.tick()
+        val pitches = Random(1)
+        val seeds = Random(2)
+        assertEquals(audio.played.map { it.sound }, listOf(minecraft("entity.lightning_bolt.thunder"), minecraft("entity.lightning_bolt.impact")))
+        assertEquals(audio.played.map { it.pitch }, listOf(0.8f + 0.2f * pitches.nextFloat(), 0.5f + 0.2f * pitches.nextFloat()))
+        assertEquals(audio.played.map { it.seed }, listOf(seeds.nextLong(), seeds.nextLong()))
+        assertEquals(audio.played.map { it.category }.toSet(), setOf(SoundCategories.WEATHER))
+    }
+
+    fun `marker armor stand ticks every tick`() {
+        val (session, _) = session()
+        val stand = spawn<ArmorStand>(session, "armor_stand")
+        stand.data[session.registries.getEntityDataIndex(ArmorStand.FLAGS_DATA)!!] = 0x10.toByte()
+        assertTrue(stand.isMarker)
+        stand.physics.forceSetRotation(EntityRotation(45.0f, 0.0f))
+        stand.preTick()
+        stand.tick()
+        assertEquals(stand.bodyYaw, 45.0f)
     }
 }
