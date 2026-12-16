@@ -18,13 +18,16 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.environment.WeatherSheets
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
@@ -112,9 +115,8 @@ class WeatherRenderer(
             if (bottom == top) continue
             val precipitation = Precipitation.at(world, x, cameraY, z) ?: continue
             val position = BlockPosition(x, maxOf(cameraY, height), z)
-            val light = world.getLight(position)
-            val block = maxOf(light.block, world[position]?.luminance ?: 0)
-            val column = Column(dx, dz, bottom, top, block, light.sky)
+            val light = light(world[position], world.getLight(position))
+            val column = Column(dx, dz, bottom, top, light.block, light.sky)
             if (precipitation == BiomePrecipitation.RAIN) rainColumns += column else snowColumns += column
         }
         fun add(columns: List<Column>, snowing: Boolean) {
@@ -212,5 +214,11 @@ class WeatherRenderer(
 
     companion object : RendererBuilder<WeatherRenderer> {
         override fun build(context: RenderContext) = WeatherRenderer(context.requireSession(), context)
+
+        /** Light of a weather column sampled over [state] with engine light [light]: block light raised to the emission, both levels 15 when [state] renders emissive. */
+        fun light(state: BlockState?, light: LightLevel): LightLevel {
+            if (ParticleLight.emissive(state)) return LightLevel.MAX
+            return light.with(block = maxOf(light.block, state?.luminance ?: 0))
+        }
     }
 }
