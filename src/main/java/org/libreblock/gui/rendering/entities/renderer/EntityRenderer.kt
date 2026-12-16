@@ -136,7 +136,7 @@ abstract class EntityRenderer<E : Entity>(
     fun update(time: ValueTimeMark) {
         val delta = if (this.update == TimeUtil.NULL) Duration.ZERO else (time - update)
         update(time, delta)
-        if (portrait == null) name.extract()
+        name.extract()
         this.update = time
     }
 
@@ -148,7 +148,7 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun updateRenderInfo(time: ValueTimeMark) {
-        if (portrait == null) distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)
+        distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)
         entity.draw(time)
     }
 

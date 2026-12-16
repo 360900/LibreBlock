@@ -92,10 +92,9 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
         return quads
     }
 
-    /** Statement 20: the texts the world entity shows, the local player's only while it is not the camera entity; score line first (statement 10). */
+    /** Statement 20: the texts of the portrait's own state under the normal name rules; score line first (statement 10). */
     private fun tags(renderer: EntityRenderer<*>, tilt: Float, quads: MutableList<Quad>) {
-        if (entity === entities.session.camera.entity) return
-        val name = entity.renderer?.name?.takeIf { it.isVisible() && it.text != null } ?: return
+        val name = renderer.name.takeIf { it.isVisible() && it.text != null } ?: return
         val discrete = name.discrete
         val seeThrough = ArrayList<Quad>()
         name.below?.takeIf { it.isVisible() && it.text != null }?.let { tag(renderer, it, tilt, discrete, quads, seeThrough) }

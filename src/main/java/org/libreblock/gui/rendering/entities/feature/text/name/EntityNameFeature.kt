@@ -144,10 +144,10 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         )
     }
 
-    /** The local player shows its own label only in a view that draws it and with the local profile option. */
+    /** The local player shows its own label only in a view that draws it and with the local profile option, never in its portrait. */
     private fun isCamera(entity: Entity, camera: Entity, view: EntitiesRenderer): Boolean {
         if (entity !== camera) return false
-        if (entity !== view.session.player) return true
+        if (entity !== view.session.player || renderer.portrait != null) return true
         return !view.context.camera.view.view.renderSelf || !view.profile.features.name.local
     }
 
