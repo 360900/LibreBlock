@@ -92,7 +92,7 @@ class ChatWrapperTest {
         val reorder = { pieces: List<TextComponent> -> BidiUtil.visualPieces(pieces, true) }
         assertEquals(listOf("\u05d1\u05d0"), lines[0].display(reorder).map { it.message })
         assertEquals(listOf(" ", "\u05d3\u05d2"), lines[1].display(reorder).map { it.message })
-        assertEquals(listOf("\u05d3\u05d2", " "), BidiUtil.visualPieces(lines[1].pieces, true).map { it.message })
+        assertEquals(listOf("\u05d3\u05d2 "), BidiUtil.visualPieces(lines[1].pieces, true).map { it.message })
     }
 
     @Test

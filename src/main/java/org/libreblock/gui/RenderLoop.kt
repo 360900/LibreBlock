@@ -94,7 +94,7 @@ class RenderLoop(
             titleModified = modified
             titlePublished = published
             val connection = session?.let { if (manager == null) WindowTitle.ConnectionType.OTHER else if (published) WindowTitle.ConnectionType.LAN else WindowTitle.ConnectionType.SINGLEPLAYER }
-            baseTitle = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.forceTranslate(minecraft(it)).message }
+            baseTitle = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.formatPlain(minecraft(it)) }
         }
         var title = baseTitle!!
         if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) title += " | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"
@@ -125,7 +125,7 @@ class RenderLoop(
         if (!recovering && context.session?.ticker?.driving != true) {
             val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
             ClientCrashes.ticks += ticks
-            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick() } }
+            context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
         }
         val reloaded = context.reloadDone
         context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
@@ -187,6 +187,7 @@ class RenderLoop(
         }
 
         updateTitle()
+        context.updatePause()
         context.renderStats.endFrame()
         val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)

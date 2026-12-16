@@ -204,7 +204,15 @@ class PackStackAssetsManager(
     }
 
     override fun getAll(path: ResourceLocation, list: MutableList<InputStream>) = useStack { stack ->
-        for (resource in stack.stack(path).asReversed()) list += ByteArrayInputStream(resource.read())
+        for (pack in stack.stackedPacks(path).asReversed()) {
+            val copies = try {
+                pack.resources.readAll(path.namespace, path.path)
+            } catch (error: Exception) {
+                Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read $path from ${pack.resources.name}: $error" }
+                continue
+            }
+            for (data in copies.asReversed()) list += ByteArrayInputStream(data)
+        }
     }
 
     override fun list(directory: String) = useStack { stack ->

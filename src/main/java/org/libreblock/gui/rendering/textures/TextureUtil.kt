@@ -87,6 +87,8 @@ object TextureUtil {
         }
     }
 
+    fun InputStream.readPng(factory: TextureBufferFactory<*>? = null): TextureBuffer = use { readTexture1(factory) }
+
     fun dump(file: File, buffer: TextureBuffer, alpha: Boolean, flipY: Boolean) {
         val bufferedImage = BufferedImage(buffer.size.x, buffer.size.y, if (alpha && buffer.alpha) BufferedImage.TYPE_INT_ARGB else BufferedImage.TYPE_INT_RGB)
 

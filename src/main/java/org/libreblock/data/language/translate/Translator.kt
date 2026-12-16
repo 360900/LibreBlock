@@ -14,16 +14,29 @@
 package org.libreblock.data.language.translate
 
 import org.libreblock.data.language.LanguageUtil
+import org.libreblock.data.language.LanguageUtil.rawKey
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import java.util.IllegalFormatException
+import java.util.Locale
 
 interface Translator {
     val rightToLeft: Boolean get() = false
 
     /** True for the built-in language that is active before the first language load */
     val preReload: Boolean get() = false
+
+    /** Plain-string formatting: looks up [key], defaulting to the key itself, and formats it with the root locale */
+    fun formatPlain(key: ResourceLocation?, vararg data: Any?): String {
+        val value = template(key) ?: key?.rawKey() ?: ""
+        return try {
+            String.format(Locale.ROOT, value, *data)
+        } catch (_: IllegalFormatException) {
+            "Format error: $value"
+        }
+    }
 
     fun forceTranslate(key: ResourceLocation?, vararg data: Any?): ChatComponent {
         return forceTranslate(key, null, false, null, *data)

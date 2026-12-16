@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -26,10 +27,12 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 
 class LanguageErrorMenu(guiRenderer: GUIRenderer, language: Translator, code: String) : Menu(guiRenderer) {
+    val titleText: ChatComponent = language.forceTranslate(TITLE)
+    val messageText: ChatComponent = language.forceTranslate(MESSAGE, code)
 
     init {
-        this += TextElement(guiRenderer, language.forceTranslate(TITLE), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
-        this += TextElement(guiRenderer, language.forceTranslate(MESSAGE, code), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+        this += TextElement(guiRenderer, titleText, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER, scale = 1.5f))
+        this += TextElement(guiRenderer, messageText, background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += SpacerElement(guiRenderer, Vec2f(0.0f, 20.0f))
         this += ButtonElement(guiRenderer, language.forceTranslate(BACK)) { guiRenderer.gui.pop() }
     }

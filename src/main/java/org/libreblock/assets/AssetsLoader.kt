@@ -47,7 +47,7 @@ object AssetsLoader {
         return AssetsManagerProperties(PackProperties(packFormat))
     }
 
-    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager) {
+    private fun PriorityAssetsManager.addResourcePacks(profile: ResourcesProfile, defaults: AssetsManager? = null) {
         val defaultPack = if (profile.assets.defaultResourcePack) {
             DefaultResourcePack.path()?.let { ResourcePack(ResourcePackType.ZIP, it.toString()) }
         } else {
@@ -81,9 +81,11 @@ object AssetsLoader {
 
     fun createIntegrated(profile: ResourcesProfile, version: Version): SessionAssetsManager {
         val manager = SessionAssetsManager(profile.createPackProperties(version))
+        manager.preReload = true
 
         manager += IntegratedAssets.OVERRIDE
         manager += IntegratedAssets.DEFAULTS
+        manager.addResourcePacks(profile)
         manager += IntegratedAssets.DEFAULT
 
         return manager

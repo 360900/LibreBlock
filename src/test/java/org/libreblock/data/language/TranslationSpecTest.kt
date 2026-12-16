@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.data.language.LanguageUtil.applyDeprecations
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.placeholder.PlaceholderUtil
@@ -109,6 +110,17 @@ class TranslationSpecTest {
     @Test
     fun `other values fail the file`() {
         assertThrows<IllegalArgumentException> { read("""{"a":["b"]}""") }
+    }
+
+    @Test
+    fun `language json is strict and has no trailing data`() {
+        assertThrows<Exception> { read("""{"a":"b"} {}""") }
+        assertThrows<Exception> { read("{\"a\":\"line\nbreak\"}") }
+        val data = hashMapOf("r" to "1")
+        data.applyDeprecations("""{"removed":["r"],"renamed":{}} {}""".toByteArray())
+        assertEquals(mapOf("r" to "1"), data)
+        data.applyDeprecations("{\"removed\":[\"r\"],\"renamed\":{},\"x\":\"line\nbreak\"}".toByteArray())
+        assertEquals(mapOf("r" to "1"), data)
     }
 
     private fun assets(vararg packs: MemoryPack) = PriorityAssetsManager().apply { packs.forEach { this += it } }

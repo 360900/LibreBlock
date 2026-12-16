@@ -36,7 +36,7 @@ import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.readPng
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 class BitmapFontType(
@@ -88,7 +88,7 @@ class BitmapFontType(
 
         override fun build(build: FontBuild, data: JsonObject): BitmapFontType {
             val definition = parse(data)
-            val buffer = build.assets[definition.file.texture()].readTexture()
+            val buffer = build.assets[definition.file.texture()].readPng()
             val texture = Texture(MemoryLoader { buffer }, 0)
             build += texture
             return load(buffer, texture, definition, build.missingGlyph)

@@ -60,7 +60,11 @@ object FontLoader {
 
     /** The providers of one font definition file; throws on invalid json or definitions */
     fun parse(json: ByteArray): List<Entry> {
-        val root = Jackson.MAPPER.readValue(json, Any::class.java) as? Map<*, *> ?: throw FontCodecException("Not an object")
+        val root = (try {
+            Jackson.STRICT.readValue(json, Any::class.java)
+        } catch (error: Exception) {
+            throw FontCodecException("Invalid json: ${error.message}")
+        }) as? Map<*, *> ?: throw FontCodecException("Not an object")
         val providers = root["providers"] as? List<*> ?: throw FontCodecException("providers missing")
         return providers.map {
             @Suppress("UNCHECKED_CAST")
@@ -79,7 +83,13 @@ object FontLoader {
             if (!path.path.endsWith(".json")) continue
             val id = ResourceLocation(path.namespace, path.path.removePrefix("$DIRECTORY/").removeSuffix(".json"))
             val entries = fonts.getOrPut(id) { ArrayList() }
-            for (stream in assets.getAllOrNull(path) ?: continue) {
+            val streams = (try {
+                assets.getAllOrNull(path)
+            } catch (error: Exception) {
+                if (skipped(id, null, error)) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Skipping a copy of font $id: $error" }
+                null
+            }) ?: continue
+            for (stream in streams) {
                 var data: ByteArray? = null
                 try {
                     data = stream.use { it.readAllBytes() }
@@ -102,13 +112,17 @@ object FontLoader {
         }
         for (path in assets.list(DIRECTORY).sortedBy { it.toString() }) {
             if (!path.path.endsWith(".json")) continue
-            for (stream in assets.getAllOrNull(path) ?: continue) {
-                val data = stream.use { it.readAllBytes() }
+            val streams = (try { assets.getAllOrNull(path) } catch (_: Exception) { null }) ?: continue
+            for (stream in streams) {
+                val data = try { stream.use { it.readAllBytes() } } catch (_: Exception) { continue }
                 add(path, data)
                 val entries = try { parse(data) } catch (_: Exception) { continue }
                 for (entry in entries) {
                     val files = try { entry.factory.files(entry.data) } catch (_: Exception) { continue }
-                    for (file in files) add(file, assets.getOrNull(file)?.use { it.readAllBytes() })
+                    for (file in files) {
+                        val bytes = try { assets.getOrNull(file)?.use { it.readAllBytes() } } catch (_: Exception) { null }
+                        add(file, bytes)
+                    }
                 }
             }
         }

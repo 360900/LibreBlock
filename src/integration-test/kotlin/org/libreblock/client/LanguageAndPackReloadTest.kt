@@ -16,18 +16,23 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
@@ -35,6 +40,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -48,24 +54,35 @@ import kotlin.time.TimeSource
 @Test(groups = ["rendering"], singleThreaded = true)
 class LanguageAndPackReloadTest {
 
-    private fun run(test: (RenderContext, GUIRenderer) -> Unit) {
+    private fun run(test: (RenderContext, GUIRenderer) -> Unit) = runWithClient { context, gui, _ -> test(context, gui) }
+
+    private fun runWithClient(test: (RenderContext, GUIRenderer, Client) -> Unit) {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         IntegratedLanguage.load("en_us")
         val client = Client(createProfiles())
+        val active = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        val previousActive = active.get(null)
+        active.set(null, client)
         val listeners = PackService.reloadListeners.toList()
         try {
             client.context.window.size = Vec2i(854, 480)
             client.start(audio = false, assets = false)
             val guiRenderer = client.context.renderer[GUIRenderer]!!
             awaitFrames(client.context, 2)
-            test(client.context, guiRenderer)
+            test(client.context, guiRenderer, client)
         } finally {
             client.stop()
+            active.set(null, previousActive)
             PackService.reloadListeners.clear()
             PackService.reloadListeners += listeners
         }
     }
+
+    private fun missingLanguageAssets() = PriorityAssetsManager(MemoryAssetsManager().apply {
+        push(minecraft("pack.mcmeta"), """{"language":{"zz_zz":{"name":"Z","region":"Z"}}}""")
+        push(minecraft("lang/en_us.json"), """{"a":"A","options.language.load_translations_failed":"Pack title","options.language.empty_or_missing_translation":"%1${'$'}s pack message"}""")
+    })
 
     private fun language(context: RenderContext, test: (LanguageSettingsMenu) -> Unit): String {
         val profile = context.environment.profiles.eros.general
@@ -124,6 +141,44 @@ class LanguageAndPackReloadTest {
         val language = context.font.language()
         assertNotNull(language)
         assertSame(language, ScreenText.client(context.environment.assets, context.environment.profiles.eros.general.language))
+    }
+
+    fun `missing translations open the language error screen and keep the previous language`() = runWithClient { context, _, _ ->
+        try {
+            var previous: Translator? = null
+            fire(context) { previous = ScreenText.client(context.environment.assets, "en_us") }
+            assertNotNull(previous)
+            var result: Translator? = null
+            fire(context) { result = ScreenText.client(missingLanguageAssets(), "zz_zz") }
+            assertSame(result, previous)
+            awaitFrames(context, 2)
+            val error = screen<LanguageErrorMenu>(context)
+            assertNotNull(error)
+            assertEquals(error!!.titleText.message, "Couldn't load translations")
+            assertEquals(error.messageText.message, "zz_zz (no text available)")
+        } finally {
+            ScreenText.invalidate()
+        }
+    }
+
+    fun `missing translations without a previous language show the pre-reload english fallback`() = runWithClient { context, _, _ ->
+        val loaded = ScreenText::class.java.getDeclaredField("loaded").apply { isAccessible = true }
+        val saved = loaded.get(ScreenText)
+        try {
+            var result: Translator? = null
+            fire(context) {
+                loaded.set(ScreenText, null)
+                result = ScreenText.client(missingLanguageAssets(), "zz_zz")
+            }
+            assertNull(result)
+            awaitFrames(context, 2)
+            val error = screen<LanguageErrorMenu>(context)
+            assertNotNull(error)
+            assertEquals(error!!.titleText.message, "Couldn't load translations")
+            assertEquals(error.messageText.message, "zz_zz (no text available)")
+        } finally {
+            fire(context) { loaded.set(ScreenText, saved) }
+        }
     }
 
     fun `a pack reload rebuilds the textures`() = run { context, _ ->

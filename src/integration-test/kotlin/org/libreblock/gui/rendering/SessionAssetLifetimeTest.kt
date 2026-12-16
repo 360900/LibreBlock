@@ -79,7 +79,7 @@ class SessionAssetLifetimeTest {
         val session = createSession()
         val child = Child()
         session.assets += child
-        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version).also { it.load() }
         try {
             Rendering.runInContext(context) {
                 val latch = SimpleLatch(1)
@@ -122,7 +122,7 @@ class SessionAssetLifetimeTest {
         val session = createSession()
         val child = Child()
         session.assets += child
-        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+        session.assets += AssetsLoader.createIntegrated(session.profiles.resources, session.version).also { it.load() }
         var started = false
         try {
             rendering.start(SimpleLatch(1), audio = false)

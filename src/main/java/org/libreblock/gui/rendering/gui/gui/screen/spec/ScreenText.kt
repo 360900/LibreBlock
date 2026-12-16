@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
 import org.libreblock.assets.AssetsManager
+import org.libreblock.client.Client
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
@@ -23,6 +24,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 
 /** Looks up a game translation key: the session's language, else the client's game language (no world loaded), else the client's own copy of the English string. */
 object ScreenText {
@@ -58,7 +60,11 @@ object ScreenText {
     fun client(assets: AssetsManager, code: String): Translator? {
         val loaded = loaded
         if (loaded != null && loaded.assets === assets && loaded.code == code) return loaded.language
-        return Loaded(assets, code, LanguageUtil.reload(code, assets) ?: loaded?.language).also { this.loaded = it }.language
+        val previous = loaded?.language
+        val language = LanguageUtil.reload(code, assets) { missing ->
+            Client.active?.openScreen { LanguageErrorMenu.open(it, previous ?: LanguageUtil.loadBuiltin(assets), missing) }
+        } ?: previous
+        return Loaded(assets, code, language).also { this.loaded = it }.language
     }
 
     /** A resource reload finished: the next lookup loads the language again. */

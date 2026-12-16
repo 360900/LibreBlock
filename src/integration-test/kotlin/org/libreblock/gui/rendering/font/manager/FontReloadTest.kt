@@ -27,6 +27,7 @@ import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.loader.FontLoader
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -37,6 +38,7 @@ import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -56,6 +58,16 @@ class FontReloadTest {
 
     private fun bitmap(file: String, chars: String) = """{"providers":[{"type":"bitmap","file":"minecraft:font/$file.png","ascent":7,"chars":["$chars"]}]}"""
 
+    private fun context(stack: PackStackAssetsManager): RenderContext {
+        val session = SessionTestUtil.createSession()
+        session::assets.forceSet(SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat))).apply { this += stack })
+        val context = RenderContext::class.java.allocate()
+        context::session.forceSet(session)
+        context::system.forceSet(DummyRenderSystem(context))
+        context::textures.forceSet(DummyTextureManager(context))
+        return context
+    }
+
     private fun create(): Triple<RenderContext, PackStackAssetsManager, Pack> {
         val vanilla = MemoryAssetsManager().apply {
             push("font/default.json".toResourceLocation(), bitmap("sheet", "ab"))
@@ -68,13 +80,7 @@ class FontReloadTest {
         val vanillaPack = PackSources.vanilla { AssetsManagerPackResources(vanilla) }
         val userPack = Pack("user", "user", PackSource.FOLDER, false, PackPosition.TOP, false, null, PackSources.VANILLA_METADATA) { AssetsManagerPackResources(user, "user") }
         val stack = PackStackAssetsManager(vanilla, listOf(vanillaPack)).apply { load(null) }
-
-        val session = SessionTestUtil.createSession()
-        session::assets.forceSet(SessionAssetsManager(AssetsManagerProperties(PackProperties(session.version.packFormat))).apply { this += stack })
-        val context = RenderContext::class.java.allocate()
-        context::session.forceSet(session)
-        context::system.forceSet(DummyRenderSystem(context))
-        context::textures.forceSet(DummyTextureManager(context))
+        val context = context(stack)
         context.font = FontManager.create(context, SimpleLatch(0))
         return Triple(context, stack, userPack)
     }
@@ -98,6 +104,24 @@ class FontReloadTest {
         stack.reload(listOf(stack.packs.first()))
         reload(context)
         assertEquals(context.font.default['a'.code]!!.advance, 5.0f)
+    }
+
+    fun `a missing or failed default font fails the build`() {
+        val failed = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), bitmap("missing", "a"))
+        }
+        val failedStack = PackStackAssetsManager(failed, listOf(PackSources.vanilla { throw IllegalStateException("base") })).apply { load(null) }
+        val missingStack = PackStackAssetsManager(MemoryAssetsManager(), listOf(PackSources.vanilla { throw IllegalStateException("base") })).apply { load(null) }
+        for (stack in listOf(failedStack, missingStack)) {
+            val context = context(stack)
+            assertThrows(IllegalStateException::class.java) { FontManager().build(context, context.environment.assets) }
+        }
+
+        val malformed = MemoryAssetsManager().apply { push("font/default.json".toResourceLocation(), "{") }
+        val malformedStack = PackStackAssetsManager(malformed, listOf(PackSources.vanilla { throw IllegalStateException("base") })).apply { load(null) }
+        val context = context(malformedStack)
+        val build = FontManager().build(context, context.environment.assets)
+        assertTrue(FontLoader.DEFAULT in build.fonts)
     }
 
     fun `every reload starts a new font revision`() {

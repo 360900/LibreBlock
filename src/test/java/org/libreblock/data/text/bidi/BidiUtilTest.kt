@@ -95,4 +95,20 @@ class BidiUtilTest {
         val font = ResourceLocation.of("minecraft:alt")
         assertEquals(font, TextComponent("ab", font = font).copy(message = "a").font)
     }
+
+    @Test
+    fun `bidi runs split on every style field including font`() {
+        val alt = ResourceLocation.of("minecraft:alt")
+        val plain = TextComponent("x")
+        val other = TextComponent("x", font = alt)
+        val chars = BidiUtil.visual(listOf("a" to plain, "a" to other), false)
+        assertEquals(listOf(null, alt), chars.map { (it.style as TextComponent).font })
+
+        val pieces = BidiUtil.visualPieces(listOf(TextComponent("a"), TextComponent("b", font = alt)), false)
+        assertEquals(listOf("a", "b"), pieces.map { it.message })
+        assertEquals(listOf(null, alt), pieces.map { it.font })
+
+        val merged = BidiUtil.visualPieces(listOf(TextComponent("a", color = ChatColors.RED), TextComponent("b", color = ChatColors.RED)), false)
+        assertEquals(listOf("ab"), merged.map { it.message })
+    }
 }

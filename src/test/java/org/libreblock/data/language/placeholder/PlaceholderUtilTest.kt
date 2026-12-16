@@ -15,10 +15,14 @@
 package org.libreblock.data.language.placeholder
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.libreblock.data.language.lang.GameLanguage
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 
 class PlaceholderUtilTest {
 
@@ -94,5 +98,39 @@ class PlaceholderUtilTest {
         assertEquals("Format error: %x", language.formatPlain("k", "abc"))
         assertEquals("Format error: %d", language.formatPlain("%d", "abc"))
         assertEquals("a b", GameLanguage(mapOf("k" to "%s %s")).formatPlain("k", "a", "b"))
+        assertEquals("Format error: %x", language.formatPlain(minecraft("k"), "abc"))
+        assertEquals("Format error: %d", language.formatPlain(minecraft("%d"), "abc"))
+    }
+
+    @Test
+    fun `plain string formatting agrees with the default for empty and libreblock keys`() {
+        val language = GameLanguage(mapOf(
+            "" to "empty",
+            "libreblock:key" to "brand",
+            "k" to "%s",
+        ))
+        val default = object : Translator {
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+            override fun template(key: ResourceLocation?) = language.template(key)
+        }
+        for (key in listOf<ResourceLocation?>(null, ResourceLocation.of(""), minecraft("k"), ResourceLocation.of("libreblock:key"), ResourceLocation.of("libreblock:"))) {
+            assertEquals(default.formatPlain(key, "A"), language.formatPlain(key, "A"), "key $key")
+        }
+        for (key in listOf("", "k", "libreblock:key", "libreblock:")) {
+            assertEquals(default.formatPlain(ResourceLocation.of(key), "A"), language.formatPlain(key, "A"), "key $key")
+        }
+        assertEquals("", language.formatPlain(null))
+        assertEquals("empty", language.formatPlain(minecraft("")))
+        assertEquals("libreblock:key", language.formatPlain(ResourceLocation.of("libreblock:key")))
+        assertEquals("libreblock:key", language.formatPlain("libreblock:key"))
+    }
+
+    @Test
+    fun `invalid template is one raw literal piece`() {
+        val result = PlaceholderUtil.format("§a50% off", null, false, "A")
+        val piece = result as org.libreblock.data.text.TextComponent
+        assertEquals("§a50% off", piece.message)
+        assertEquals("§a50% off", piece.plain)
+        assertNull(piece.color)
     }
 }

@@ -92,6 +92,7 @@ class FontManager(default: FontType? = null) {
     fun build(context: RenderContext, assets: AssetsManager, latch: AbstractLatch? = null): FontBuild {
         val build = FontBuild(assets)
         val resolved = FontLoader.resolve(FontLoader.definitions(assets), latch) { it.factory.build(build, it.data) }
+        if (FontLoader.DEFAULT !in resolved) throw IllegalStateException("The default font is missing or failed to load!")
         build.fonts = resolved.mapValues { (_, providers) -> Font(providers, build.missingGlyph, options) }
         context.textures.font.prepare(build.pages)
         (build.missingGlyph as? TextureGlyph)?.updateArray()

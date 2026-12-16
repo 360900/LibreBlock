@@ -21,4 +21,7 @@ class SessionAssetsManager(
     override val properties: AssetsManagerProperties,
 ) : PriorityAssetsManager() {
     var packs: PackStackAssetsManager? = null
+
+    /** True for the built-in fallback environment before the first resource reload. */
+    var preReload: Boolean = false
 }

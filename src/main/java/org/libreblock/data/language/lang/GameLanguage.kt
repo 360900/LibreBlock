@@ -21,8 +21,6 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import java.util.IllegalFormatException
-import java.util.Locale
 
 /**
  * The merged translations of a language stack (`en_us`, then the selected language)
@@ -45,11 +43,6 @@ class GameLanguage(
     }
 
     fun formatPlain(key: String, vararg data: Any?): String {
-        val value = this.data[key] ?: key
-        return try {
-            String.format(Locale.ROOT, value, *data)
-        } catch (_: IllegalFormatException) {
-            "Format error: $value"
-        }
+        return formatPlain(ResourceLocation.of(key), *data)
     }
 }

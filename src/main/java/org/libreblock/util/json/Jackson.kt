@@ -68,6 +68,11 @@ object Jackson {
 
     val MAPPER_LENIENT = MAPPER.copy().apply { enable(JsonReadFeature.ALLOW_UNQUOTED_FIELD_NAMES.mappedFeature()); enable(JsonReadFeature.ALLOW_SINGLE_QUOTES.mappedFeature()) }
 
+    val STRICT = JsonMapper.builder()
+        .disable(JsonParser.Feature.AUTO_CLOSE_SOURCE)
+        .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+        .build()
+
 
     val JSON_MAP_TYPE: MapType = MAPPER.typeFactory.constructMapType(HashMap::class.java, Any::class.java, Any::class.java)
     val MAP_READER = MAPPER.readerFor(JSON_MAP_TYPE)

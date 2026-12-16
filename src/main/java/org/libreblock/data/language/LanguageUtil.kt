@@ -16,6 +16,7 @@ package org.libreblock.data.language
 import com.fasterxml.jackson.core.JsonToken
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.minecraft.JarAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
@@ -103,7 +104,7 @@ object LanguageUtil {
     }
 
     fun readTranslations(json: ByteArray, output: MutableMap<String, String>, builtin: Boolean = true) {
-        Jackson.MAPPER.factory.createParser(json).use { parser ->
+        Jackson.STRICT.factory.createParser(json).use { parser ->
             require(parser.nextToken() == JsonToken.START_OBJECT) { "Translations are not an object" }
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 val key = parser.currentName()
@@ -125,7 +126,7 @@ object LanguageUtil {
 
     fun MutableMap<String, String>.applyDeprecations(json: ByteArray?) {
         val rules = try {
-            json?.let { Jackson.MAPPER.readValue(it, Map::class.java) }
+            json?.let { Jackson.STRICT.readValue(it, Map::class.java) }
         } catch (_: IOException) {
             null
         } ?: return
@@ -150,7 +151,7 @@ object LanguageUtil {
         }
     }
 
-    private fun AssetsManager.jar() = ((this as? SessionAssetsManager)?.packs?.vanilla ?: this).packs().firstOrNull { it is JarAssetsManager }
+    private fun AssetsManager.jar(): AssetsManager? = ((this as? SessionAssetsManager)?.packs?.vanilla ?: this).packs().firstOrNull { it is JarAssetsManager } ?: IntegratedAssets.DEFAULTS
 
     /** The translations of [code] on top of en_us, from every namespace and pack (lowest priority first) */
     fun stack(code: String, languages: Map<String, LanguageInfo>): List<String> {
@@ -159,7 +160,8 @@ object LanguageUtil {
     }
 
     fun loadGame(code: String, assets: AssetsManager, jar: AssetsManager? = assets.jar()): GameLanguage {
-        val languages = assets.languages()
+        val preReload = assets is SessionAssetsManager && assets.preReload
+        val languages = if (preReload) mapOf(FALLBACK_LANGUAGE to ENGLISH) else assets.languages()
         val stack = stack(code, languages)
         val data: MutableMap<String, String> = HashMap()
 
@@ -186,7 +188,7 @@ object LanguageUtil {
         }
         data.applyDeprecations(jar?.let { try { it.read(DEPRECATED) } catch (_: IOException) { null } })
 
-        return GameLanguage(data, stack.size > 1 && languages[code]!!.bidirectional)
+        return GameLanguage(data, stack.size > 1 && languages[code]!!.bidirectional, preReload)
     }
 
     /** en_us from the client jar only, active before the first language load */

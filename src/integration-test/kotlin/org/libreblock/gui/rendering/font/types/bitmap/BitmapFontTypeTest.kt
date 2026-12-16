@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.font.types.bitmap
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
@@ -22,7 +24,11 @@ import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 
 @Test(groups = ["font"])
 class BitmapFontTypeTest {
@@ -79,5 +85,15 @@ class BitmapFontTypeTest {
         assertEquals(glyph.advance, 7.0f)
         assertEquals(glyph.top, -3.0f)
         assertEquals(glyph.bottom, 9.0f)
+    }
+
+    fun `bitmap textures must be png`() {
+        val image = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(image, "jpg", it) }.toByteArray()
+        val assets = MemoryAssetsManager().apply { push("textures/font/sheet.png".toResourceLocation(), jpeg) }
+        val build = FontBuild(assets)
+        assertThrows(Exception::class.java) {
+            BitmapFontType.build(build, mapOf("file" to "minecraft:font/sheet.png", "ascent" to 7, "chars" to listOf("a")))
+        }
     }
 }

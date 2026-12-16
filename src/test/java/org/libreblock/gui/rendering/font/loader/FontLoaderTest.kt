@@ -20,6 +20,14 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.FormatRange
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackFormat
+import org.libreblock.assets.pack.PackMetadata
+import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.data.language.lang.GameLanguageTest.MemoryPack
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.font.types.FontType
@@ -133,6 +141,52 @@ class FontLoaderTest {
         ))
         for (id in arrayOf("test:a", "test:b", "test:c")) assertEquals(emptyList<FontProvider>(), fonts[font(id)], id)
     }
+
+    @Test
+    fun `malformed json is strict and has no trailing data`() {
+        for (json in listOf("""{"providers":[]} {}""", "{\"providers\":[],\"x\":\"line\nbreak\"}")) {
+            assertFailsWith<FontCodecException> { FontLoader.parse(json.toByteArray()) }
+        }
+        val json = """{"providers":[]} {}"""
+        val pack = pack("test:f" to json)
+        assertEquals(emptyList<FontProvider>(), resolve(pack)[font("test:f")])
+    }
+
+    @Test
+    fun `unreadable font definition copies are skipped`() {
+        val lower = resources(mapOf("font/test.json" to providers(space("a" to 3))))
+        val broken = resources(mapOf("font/test.json" to providers(space("a" to 7)), "font/default.json" to providers(space(" " to 8))), IOException("disk error"))
+        val upper = resources(mapOf("font/test.json" to providers(space("b" to 4))))
+        val metadata = PackMetadata("d", FormatRange(PackFormat.GAME, PackFormat.GAME))
+        val packs = mutableListOf<Pack>(PackSources.vanilla { throw IllegalStateException("base") })
+        listOf("lower" to lower, "broken" to broken, "upper" to upper).forEach { (name, resource) ->
+            packs += Pack("file/$name", name, PackSource.FOLDER, false, PackPosition.TOP, false, null, metadata) { resource }
+        }
+        val base = MemoryPack(mapOf("minecraft:font/default.json" to providers(space(" " to 4))))
+        val manager = PackStackAssetsManager(base, packs).apply { load() }
+        try {
+            val fonts = FontLoader.resolve(FontLoader.definitions(manager), null) { EmptyFontType(EmptyFontType.load(it.data)) }
+            val font = Font(fonts[font("test")]!!, missing)
+            assertEquals(3.0f, font['a'.code].advance)
+            assertEquals(4.0f, font['b'.code].advance)
+            assertEquals(4.0f, Font(fonts[font("default")]!!, missing)[' '.code].advance)
+        } finally {
+            manager.unload()
+        }
+    }
+
+    private class FailingResources(private val files: Map<String, String>, private val readFailure: IOException? = null) : org.libreblock.assets.pack.PackResources {
+        override val name = "font"
+        override val namespaces = setOf("minecraft")
+        override fun root(file: String): ByteArray? = null
+        override fun read(namespace: String, path: String): ByteArray? {
+            if (readFailure != null && path in files) throw readFailure
+            return files[path]?.toByteArray()
+        }
+        override fun list(namespace: String, directory: String) = files.keys.filter { it.startsWith("$directory/") }
+    }
+
+    private fun resources(files: Map<String, String>, readFailure: IOException? = null) = FailingResources(files, readFailure)
 
     @Test
     fun `failed providers fail the font and its references`() {

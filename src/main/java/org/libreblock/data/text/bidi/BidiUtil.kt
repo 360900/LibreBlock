@@ -61,6 +61,11 @@ object BidiUtil {
         return output
     }
 
+    private fun sameStyle(first: Any?, second: Any?): Boolean {
+        if (first is TextComponent && second is TextComponent) return first.sameStyle(second)
+        return first == second
+    }
+
     /** Shapes Arabic letters and reorders [pieces] into visual order, mirroring right to left runs */
     fun <S> visual(pieces: List<Pair<String, S>>, rightToLeft: Boolean): List<VisualChar<S>> {
         val output: MutableList<VisualChar<S>> = ArrayList()
@@ -91,7 +96,7 @@ object BidiUtil {
             val subRuns: MutableList<IntRange> = ArrayList()
             var start = visual.start
             for (index in visual.start + 1 until visual.limit) {
-                if (styles[index] == styles[start]) continue
+                if (sameStyle(styles[index], styles[start])) continue
                 subRuns += start until index; start = index
             }
             subRuns += start until visual.limit
@@ -166,8 +171,9 @@ object BidiUtil {
             style = null
         }
         visual(pieces.map { (if (it is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else it.message) to it }, rightToLeft) { char, rtl ->
-            if (char.style !== style || rtl != reversed || ended || (!rtl && char.index == 0)) push()
-            style = char.style
+            val currentStyle = style
+            if (currentStyle == null || !sameStyle(char.style, currentStyle) || rtl != reversed || ended || (!rtl && char.index == 0)) push()
+            if (style == null) style = char.style
             reversed = rtl
             ended = rtl && char.index == 0
             builder.appendCodePoint(char.codePoint)

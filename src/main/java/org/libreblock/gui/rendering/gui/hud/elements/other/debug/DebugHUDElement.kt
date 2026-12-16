@@ -72,9 +72,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     override fun postInit() {
         context.debugShortcuts = shortcuts
-        context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F3))) {
-            debug.overlayVisible = !debug.overlayVisible
-        }
+        context.input.onDebugOverlayToggle = { debug.overlayVisible = !debug.overlayVisible }
+        context.input.bindings.register(MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        context.input.bindings.register(TOGGLE, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
         shortcuts.register()
     }
 
@@ -151,7 +151,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     private fun help(): List<String> {
         val toggles = guiRenderer.hud?.get(DebugChartsElement)?.layout?.toggles ?: HudSpec.ChartToggles()
-        val modifier = KeyDisplayNames.of(context, context.environment.profiles.controls.bindings[MODIFIER]?.action?.values?.flatten()?.firstOrNull() ?: KeyCodes.KEY_F3)
+        val binding = context.environment.profiles.controls.bindings[MODIFIER]
+        val code = binding?.action?.entries?.firstOrNull { it.key != KeyActions.MODIFIER }?.value?.firstOrNull()
+        val modifier = if (binding == null) KeyDisplayNames.of(context, KeyCodes.KEY_F3) else code?.let { KeyDisplayNames.of(context, it) }
         return HudSpec.debugHelpLines(
             modifier = modifier,
             toggles = toggles,
@@ -437,6 +439,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         }
 
         fun canvas(guiRenderer: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?): HudCanvas {
+            val profile = guiRenderer.environment.profiles.gui
             val framebuffer = Vec2f(guiRenderer.context.window.size) / guiRenderer.context.window.systemScale
             val (scale, width, height) = viewport(framebuffer.x.toInt(), framebuffer.y.toInt(), guiRenderer.environment.profiles.gui.hud.debugScale, guiRenderer.guiScale, guiRenderer.environment.profiles.gui.forceUnicodeFont) ?: return HudCanvas(guiRenderer, offset, consumer, options)
             return HudCanvas(guiRenderer, offset, consumer, options, scale, width, height)
