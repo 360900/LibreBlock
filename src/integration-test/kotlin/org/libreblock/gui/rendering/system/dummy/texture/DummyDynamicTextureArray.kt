@@ -35,7 +35,8 @@ class DummyDynamicTextureArray(context: RenderContext, initialSize: Int = 1, mip
 
     override fun unload() = unloaded()
     override fun unsafeUse(shader: TextureShader, name: String) = Unit
-    override fun upload() {
+    /** Serialized with the layer uploads, as on the render thread */
+    override fun upload() = synchronized(this) {
         val textures = this.textures
         val written = mutableListOf<Pair<Int, DynamicTexture>>()
         for ((index, reference) in textures.withIndex()) {
@@ -47,7 +48,10 @@ class DummyDynamicTextureArray(context: RenderContext, initialSize: Int = 1, mip
         uploaded(textures.size, written)
     }
 
-    override fun upload(index: Int, texture: DynamicTexture) = uploadOwned(index, texture) {
-        layers[index] = levels(texture)
+    /** Wraps each single layer upload */
+    var aroundLayerUpload: (() -> Unit) -> Unit = { it() }
+
+    override fun upload(index: Int, texture: DynamicTexture) = aroundLayerUpload {
+        uploadOwned(index, texture) { synchronized(this) { layers[index] = levels(texture) } }
     }
 }

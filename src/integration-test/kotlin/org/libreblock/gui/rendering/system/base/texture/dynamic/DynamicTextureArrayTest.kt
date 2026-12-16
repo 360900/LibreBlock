@@ -336,7 +336,10 @@ class DynamicTextureArrayTest {
         val array = DummyDynamicTextureArray(context())
         val entered = CountDownLatch(1)
         val gate = CountDownLatch(1)
+        val reloaded = CountDownLatch(1)
+        val written = CountDownLatch(1)
         val rgb = AtomicInteger(RED)
+        array.aroundLayerUpload = { assertTrue(reloaded.await(10, TimeUnit.SECONDS)); it(); written.countDown() }
         val texture = array.pushStandalone("x", loader {
             val read = rgb.get()
             entered.countDown()
@@ -348,6 +351,8 @@ class DynamicTextureArrayTest {
         val reload = Thread { array.reload() }.apply { start() }
         gate.countDown()
         reload.join()
+        reloaded.countDown()
+        assertTrue(written.await(10, TimeUnit.SECONDS))
         assertEquals(texture.data!!.buffer.getRGBA(0, 0).rgb, BLUE)
         assertEquals(array.layers[0]!![0].getRGBA(0, 0).rgb, BLUE)
     }
