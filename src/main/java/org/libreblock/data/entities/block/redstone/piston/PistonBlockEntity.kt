@@ -87,21 +87,23 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
     fun finishNow() {
         progress = 1.0f
         previousProgress = 1.0f
-        if (!isPlaced()) return
-        val world = session.world
-        world.setBlock(position, if (source) null else movedState?.let { ShapeUpdates.settle(world, position, it) }, playerCaused = false, updateNeighbors = true)
+        finish(early = true)
     }
 
-    private fun finish() {
-        if (!isPlaced()) return
+    private fun finish(early: Boolean = false) = synchronized(session.world.chunks) {
+        if (!isPlaced()) return false
         val world = session.world
-        val moved = movedState
+        val moved = if (early && source) null else movedState
         val settled = moved?.let { ShapeUpdates.settle(world, position, it) }
-        if (settled == null) {
-            world.setBlock(position, moved, playerCaused = false, updateNeighbors = false)
-            return
+        // Settlement reads neighbours, which may run nested writes over this block.
+        if (!isPlaced()) return false
+        val placed = when {
+            early -> settled
+            settled == null -> moved
+            BlockStateFlags.WATERLOGGED in settled.flags -> settled.withProperties(BlockProperties.WATERLOGGED to false)
+            else -> settled
         }
-        world.setBlock(position, if (BlockStateFlags.WATERLOGGED in settled.flags) settled.withProperties(BlockProperties.WATERLOGGED to false) else settled, playerCaused = false, updateNeighbors = true)
+        world.setBlock(position, placed, playerCaused = false, updateNeighbors = early || settled != null)
     }
 
     /** A packet or a later event may have replaced this moving block; replacing it clears the slot. */

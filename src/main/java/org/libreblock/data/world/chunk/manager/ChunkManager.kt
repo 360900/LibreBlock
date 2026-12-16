@@ -215,6 +215,7 @@ class ChunkManager(
         world.view.updateServerDistance()
 
         revision++
+        if (created || data.sections != null || data.blocks != null) chunk.loaded = revision
 
         if (affected.isNotEmpty()) {
             ChunkDataUpdate(chunk, affected).fire(world.session)

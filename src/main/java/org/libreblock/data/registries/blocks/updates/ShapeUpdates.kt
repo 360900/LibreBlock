@@ -258,8 +258,11 @@ object ShapeUpdates {
         }
     }
 
-    private fun request(world: World, target: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int) {
+    /** Skipped when the column of [changed] or [target] was loaded after revision [since]. */
+    private fun request(world: World, target: BlockPosition, from: Directions, changed: BlockPosition, state: BlockState?, depth: Int, since: Int) {
         val updater = world.neighborShapeUpdater ?: return
+        val chunks = world.chunks
+        if ((chunks[changed.chunkPosition]?.loaded ?: return) > since || (chunks[target.chunkPosition]?.loaded ?: return) > since) return
         val chain = chain.get()
         if (chain[1] >= CHAIN_LIMIT) return
         chain[1]++
@@ -272,20 +275,20 @@ object ShapeUpdates {
     }
 
     /** The indirect updates of [state] at [position] (statement 8). */
-    fun indirect(world: World, position: BlockPosition, state: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1) {
-        indirect(world, position, state) { target, from, changed, captured -> request(world, target, from, changed, captured, depth) }
+    fun indirect(world: World, position: BlockPosition, state: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1, since: Int = world.chunks.revision) {
+        indirect(world, position, state) { target, from, changed, captured -> request(world, target, from, changed, captured, depth, since) }
     }
 
     /** The direct updates of the six neighbours of [position], which now holds [state], in the direction order. */
-    fun direct(world: World, position: BlockPosition, state: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1) {
-        for (direction in ORDER) request(world, position + direction, direction.inverted, position, state, depth)
+    fun direct(world: World, position: BlockPosition, state: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1, since: Int = world.chunks.revision) {
+        for (direction in ORDER) request(world, position + direction, direction.inverted, position, state, depth, since)
     }
 
     /** The three phases after a write of [new] over [old] at [position] (block/client-prediction 23). */
-    fun run(world: World, position: BlockPosition, old: BlockState?, new: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1) {
-        indirect(world, position, old, depth)
-        direct(world, position, new, depth)
-        indirect(world, position, new, depth)
+    fun run(world: World, position: BlockPosition, old: BlockState?, new: BlockState?, depth: Int = World.MAX_NEIGHBOR_UPDATE_DEPTH - 1, since: Int = world.chunks.revision) {
+        indirect(world, position, old, depth, since)
+        direct(world, position, new, depth, since)
+        indirect(world, position, new, depth, since)
     }
 
     /** [state] updated against its six neighbours in the direction order, as a moving piston's finish does (block/entities, Piston); null for air. */

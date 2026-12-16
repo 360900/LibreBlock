@@ -194,13 +194,15 @@ class World(
         if (normalized == null && (existingSection == null || existingSection.blocks.count == 0)) return false
         val previous = existingSection?.blocks?.get(position.inSectionPosition)
         if (previous == normalized) return false
+        val since = chunks.revision
         if (!chunk.setBlock(position.inChunkPosition, normalized, playerCaused)) return false
 
         if (predictions.isPredicting) {
             val playerPos = session?.player?.physics?.position ?: Vec3d.EMPTY
             predictions.recordWrite(position, previous, playerPos)
         }
-        if (updateNeighbors && neighborDepth > 0) ShapeUpdates.run(this, position, previous, normalized, neighborDepth - 1)
+        // A listener of the write may have replaced it.
+        if (updateNeighbors && neighborDepth > 0 && this[position] == normalized) ShapeUpdates.run(this, position, previous, normalized, neighborDepth - 1, since)
         return true
     }
 
@@ -231,7 +233,7 @@ class World(
     /** In the build height and the valid chunk range (block/client-prediction 26). */
     fun isValidPosition(x: Int, y: Int, z: Int) = y in dimension.minY..dimension.maxY && abs(x shr 4) <= MAX_CHUNK && abs(z shr 4) <= MAX_CHUNK
 
-    fun getBlockEntity(position: BlockPosition): BlockEntity? {
+    fun getBlockEntity(position: BlockPosition): BlockEntity? = synchronized(chunks) {
         if (!isBlockEntityLookupAllowed(position.x shr 4, position.z shr 4, position.y)) return null
         return chunks[position.chunkPosition]?.updateBlockEntity(position.inChunkPosition)
     }

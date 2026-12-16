@@ -83,19 +83,5 @@ class BlockEntityDataProvider(
         entity.load(nbt)
     }
 
-    override fun tick() {
-        if (isEmpty) return
-        val chunk = section.chunk
-        val world = chunk.world
-        synchronized(world.chunks) {
-            forEach { position, entity ->
-                // Stops in a cleared or unloaded column; a column outside a shrunk window keeps ticking.
-                if (!world.runsNormally || world.chunks.chunks.unsafe[chunk.position] !== chunk) return
-                val state = section.blocks[position] ?: return@forEach
-                if (!entity.accepts(state)) return@forEach
-                if (world.border.isOutside(entity.position)) return@forEach
-                entity.tick()
-            }
-        }
-    }
+    override fun tick() = forEach { _, entity -> section.chunk.world.chunks.ticker.tick(entity) }
 }

@@ -113,6 +113,7 @@ object BlockEvents {
 
     private fun retract(session: PlaySession, position: BlockPosition, state: BlockState, action: Int, parameter: Int): SoundRequest {
         val world = session.world
+        val since = world.chunks.revision
         val facing = state.facing
         val type = state.pistonType
         val front = position + facing
@@ -121,7 +122,7 @@ object BlockEvents {
         (entity(session, front) as? PistonBlockEntity)?.finishNow()
         val source = state.withProperties(BlockProperties.FACING to Directions[(parameter and 0x07) % Directions.SIZE], BlockProperties.PISTON_EXTENDED to false)
         placeMoving(session, position, source, facing, type, extending = false, source = true, immediate = false)
-        ShapeUpdates.direct(world, position, world[position])
+        ShapeUpdates.direct(world, position, world[position], since = since)
 
         val extending = if (type == PistonTypes.STICKY && world[two]?.path == "moving_piston") (world.getBlockEntityOrNull(two) as? PistonBlockEntity)?.takeIf { it.facing == facing && it.extending } else null
         when {
@@ -254,6 +255,7 @@ object BlockEvents {
 
         fun apply(type: PistonTypes) {
             val world = session.world
+            val since = world.chunks.revision
             val states = moved.map { world[it] }
             val removed = destroyed.asReversed().map { it to world[it] }
             for ((position, old) in removed) {
@@ -276,8 +278,8 @@ object BlockEvents {
             }
             val vacated = pending.entries()
             for (position in vacated) world[position] = null
-            for (position in vacated) ShapeUpdates.run(world, position, states[moved.indexOf(position)], null)
-            for ((position, old) in removed) ShapeUpdates.indirect(world, position, old)
+            for (position in vacated) ShapeUpdates.run(world, position, states[moved.indexOf(position)], null, since = since)
+            for ((position, old) in removed) ShapeUpdates.indirect(world, position, old, since = since)
         }
 
         private fun BlockPosition.offset(amount: Int) = BlockPosition(x + direction.x * amount, y + direction.y * amount, z + direction.z * amount)

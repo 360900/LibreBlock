@@ -44,6 +44,8 @@ class Chunk(
     val heightmaps = ChunkHeightmaps(this)
     val sections = ChunkSectionManagement(this)
     var biomeSource: BiomeSource? = null
+    /** The manager revision that last loaded this column's blocks. */
+    internal var loaded = 0
 
     val neighbours = ChunkNeighbours(this)
 
