@@ -60,7 +60,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     init {
         widget.searchIndexBuilder = { collections ->
-            RecipeSearchIndex(collections, { results(it) }, { stack -> RecipeBookCanvas.lines(stack, session.language).map { it.message } })
+            RecipeSearchIndex(collections, { results(it) }, { stack -> RecipeBookCanvas.lines(stack, session).map { it.message } })
         }
     }
 
@@ -266,7 +266,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         if (previousShown && inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
         if (nextShown && inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
         val (stack, more) = card(mouseX, mouseY) ?: return null
-        return RecipeBookCanvas.lines(stack, language) + more
+        return RecipeBookCanvas.lines(stack, session) + more
     }
 
     /** The displayed stack of the button under (x, y) and its trailing lines, or null (inventory/containers Recipe book rule 7). */

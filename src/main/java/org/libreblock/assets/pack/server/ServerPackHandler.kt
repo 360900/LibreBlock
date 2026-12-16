@@ -99,7 +99,7 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         ui.closePrompt()
         status = ServerPackStatus.ENABLED
         manager.allow()
-        for (request in prompt.requests) manager.push(request.id, request.url, request.hash)
+        pushAll(prompt.requests)
         ui.saveStatus(status)
     }
 
@@ -109,12 +109,15 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         ui.closePrompt()
         manager.decline()
         if (prompt.required) {
+            manager.replies = logOnlyReplies()
             ui.disconnect(REQUIRED_DISCONNECT)
-        } else {
-            status = ServerPackStatus.DISABLED
+            pushAll(prompt.requests)
+            ui.saveStatus(null)
+            return
         }
-        for (request in prompt.requests) manager.push(request.id, request.url, request.hash)
-        ui.saveStatus(if (prompt.required) null else status)
+        status = ServerPackStatus.DISABLED
+        pushAll(prompt.requests)
+        ui.saveStatus(status)
     }
 
     fun pop(id: UUID?) {
@@ -126,9 +129,17 @@ class ServerPackHandler(val manager: ServerPackManager, var ui: ServerPackUi) {
         reset()
         if (keep) return
         manager.popAll()
-        manager.replies = { id, response -> Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Server pack $id: $response (not sent)" } }
+        manager.replies = logOnlyReplies()
         manager.promptState = PromptState.PENDING
         manager.update()
+    }
+
+    private fun pushAll(requests: List<PackPushRequest>) {
+        for (request in requests) manager.push(request.id, request.url, request.hash)
+    }
+
+    private fun logOnlyReplies(): (UUID, PackResponse) -> Unit = { id, response ->
+        Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Server pack $id: $response (not sent)" }
     }
 
     /** The prompt, progress toast and batches of the previous connection end */

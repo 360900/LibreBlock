@@ -93,6 +93,40 @@ class PackMetadataTest {
         assertNotNull(PackMetadata.read("""{"pack": {"description": "d", "min_format": 104, "max_format": 104}} garbage""".toByteArray()))
     }
 
+    @Test
+    fun `unescaped control characters and invalid utf8 are rejected`() {
+        assertNull(PackMetadata.read(("""{"pack": {"description": "a""" + "\u0001" + """b", "min_format": 104, "max_format": 104}}""").toByteArray()))
+        assertNull(PackMetadata.read(byteArrayOf(0x7B, 0x22, 0xC3.toByte(), 0x28, 0x22, 0x3A, 0x31, 0x7D)))
+        assertNull(PackMetadata.read("""{"pack":{"description":"d","min_format":104,"max_format":104}}""".toByteArray(Charsets.UTF_16)))
+        assertNull(PackMetadata.read(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + """{"pack":{"description":"d","min_format":104,"max_format":104}}""".toByteArray()))
+    }
+
+    @Test
+    fun `format numbers must be integers in range`() {
+        assertUnknown(""""pack_format": 1.0""")
+        assertUnknown(""""pack_format": 1.5""")
+        assertUnknown(""""pack_format": 4294967296""")
+        assertUnknown(""""pack_format": 1e30""")
+        assertUnknown(""""min_format": [104, 1.5], "max_format": 104""")
+        assertUnknown(""""min_format": 104, "max_format": 4294967296""")
+        assertUnknown(""""pack_format": 46, "supported_formats": [46.5, 64]""")
+        assertNull(overlays("""{"directory": "x", "formats": [18.5, 64]}"""))
+    }
+
+    @Test
+    fun `explicit null format keys are parse errors`() {
+        assertUnknown(""""pack_format": null""")
+        assertUnknown(""""min_format": 104, "max_format": 104, "pack_format": null""")
+        assertUnknown(""""pack_format": 46, "min_format": null""")
+        assertUnknown(""""pack_format": 46, "max_format": null""")
+    }
+
+    @Test
+    fun `explicit null features and overlays drop the pack`() {
+        assertNull(read(""""min_format": 104, "max_format": 104""", """, "features": null"""))
+        assertNull(read(""""min_format": 104, "max_format": 104""", """, "overlays": null"""))
+    }
+
     private fun overlays(entries: String) = read(""""min_format": 104, "max_format": 104""", """, "overlays": {"entries": [$entries]}""")
 
     @Test

@@ -13,7 +13,16 @@
 
 package org.libreblock.assets.pack
 
+import java.math.BigInteger
+
 class PackMetadataException(message: String) : Exception(message)
+
+internal fun jsonInt(value: Any?): Int = when (value) {
+    is Byte, is Short, is Int -> value.toInt()
+    is Long -> value.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt() ?: throw PackMetadataException("Not a 32-bit integer: $value")
+    is BigInteger -> value.takeIf { it >= BigInteger.valueOf(Int.MIN_VALUE.toLong()) && it <= BigInteger.valueOf(Int.MAX_VALUE.toLong()) }?.toInt() ?: throw PackMetadataException("Not a 32-bit integer: $value")
+    else -> throw PackMetadataException("Not an integer: $value")
+}
 
 data class PackFormat(val major: Int, val minor: Int) : Comparable<PackFormat> {
 
@@ -36,7 +45,7 @@ data class PackFormat(val major: Int, val minor: Int) : Comparable<PackFormat> {
                 is Number -> listOf(value)
                 is List<*> -> value.also { if (it.size !in 1..256) throw PackMetadataException("Format version needs 1 to 256 elements: $value") }
                 else -> throw PackMetadataException("Not a format version: $value")
-            }.map { (it as? Number)?.toInt()?.takeIf { number -> number >= 0 } ?: throw PackMetadataException("Not a non-negative integer: $it") }
+            }.map { jsonInt(it).takeIf { number -> number >= 0 } ?: throw PackMetadataException("Not a non-negative integer: $it") }
             return PackFormat(parts[0], parts.getOrNull(1) ?: if (max) OPEN else 0)
         }
     }
@@ -78,11 +87,11 @@ data class FormatRange(val min: PackFormat, val max: PackFormat) {
 
         fun ofMajors(first: Int, last: Int) = FormatRange(PackFormat(first, 0), PackFormat(last, 0))
 
-        fun readInt(value: Any?): Int = (value as? Number)?.toInt() ?: throw PackMetadataException("Not an integer: $value")
+        fun readInt(value: Any?): Int = jsonInt(value)
 
         fun readIntRange(value: Any?): IntRange {
             val (first, last) = when (value) {
-                is Number -> value.toInt().let { Pair(it, it) }
+                is Number -> jsonInt(value).let { Pair(it, it) }
                 is List<*> -> value.takeIf { it.size == 2 }?.let { Pair(readInt(it[0]), readInt(it[1])) } ?: throw PackMetadataException("Integer range needs two values: $value")
                 is Map<*, *> -> Pair(readInt(value["min_inclusive"]), readInt(value["max_inclusive"]))
                 else -> throw PackMetadataException("Not an integer range: $value")

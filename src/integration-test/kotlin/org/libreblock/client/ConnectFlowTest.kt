@@ -26,6 +26,7 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.server.ActivationState
+import org.libreblock.assets.pack.server.PromptState
 import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.ClientPacks
 import org.libreblock.client.resourcepack.PackService
@@ -1002,6 +1003,22 @@ class ConnectFlowTest {
                 client.leavePlay()
                 awaitPacks()
             }
+        }
+    }
+
+    /** A Realm connection binds the server pack manager with packs allowed. */
+    fun `a realms connection binds packs with the realms policy`() = withClient { _, _ ->
+        awaitPacks()
+        val session = createPlaySession().apply {
+            server = ServerData("Realm", "127.0.0.1", ServerData.Kinds.REALM).apply { resourcePackPolicy = ServerData.ResourcePackPolicy.DISABLED }
+        }
+        try {
+            PackService.run { PackService.bind(session) }
+            awaitPacks()
+            assertEquals(PackService.manager.promptState, PromptState.ALLOWED)
+        } finally {
+            PackService.run { PackService.leave(session, false) }
+            awaitPacks()
         }
     }
 

@@ -167,7 +167,7 @@ object PackService {
             } catch (error: Throwable) {
                 Log.log(LogMessageType.NETWORK, LogLevels.VERBOSE) { "Can not send server pack response: $error" }
             }
-        }, ServerPackStatus.of(session.server?.resourcePackPolicy?.accept))
+        }, ServerPackStatus.of(session.server?.resourcePackPolicy?.accept), realms = session.server?.isRealm == true)
     }
 
     /** Leaving: packs are kept only for a transfer during play */

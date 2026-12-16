@@ -13,10 +13,14 @@
 
 package org.libreblock.assets.pack
 
+import com.fasterxml.jackson.core.JsonParser
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 
 data class OverlayEntry(val directory: String, val range: FormatRange)
 
@@ -47,7 +51,17 @@ class PackMetadata(
         private val FEATURES = setOf("minecraft:vanilla", "minecraft:trade_rebalance", "minecraft:redstone_experiments", "minecraft:minecart_improvements")
 
         fun parseRoot(data: ByteArray): Map<*, *> {
-            val parser = Jackson.MAPPER.createParser(data)
+            val text = try {
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(data))
+                    .toString()
+            } catch (_: Exception) {
+                throw PackMetadataException("pack.mcmeta is not valid UTF-8")
+            }
+            val parser = Jackson.MAPPER.createParser(text)
+            parser.disable(JsonParser.Feature.ALLOW_UNQUOTED_CONTROL_CHARS)
             if (parser.nextToken() == null) throw PackMetadataException("Empty pack.mcmeta")
             return parser.readValueAs(Any::class.java) as? Map<*, *> ?: throw PackMetadataException("pack.mcmeta root is not an object")
         }
@@ -63,10 +77,10 @@ class PackMetadata(
         fun readPack(value: Any?, type: PackType = PackType.RESOURCES): Pair<Any, FormatRange> {
             val pack = value.section("pack")
             val description = readDescription(pack)
-            val packFormat = pack["pack_format"]?.let { FormatRange.readInt(it) }
-            val supported = pack["supported_formats"]?.let { FormatRange.readIntRange(it) }
-            val min = pack["min_format"]?.let { PackFormat.read(it, false) }
-            val max = pack["max_format"]?.let { PackFormat.read(it, true) }
+            val packFormat = if (pack.containsKey("pack_format")) FormatRange.readInt(pack["pack_format"]) else null
+            val supported = if (pack.containsKey("supported_formats")) FormatRange.readIntRange(pack["supported_formats"]) else null
+            val min = if (pack.containsKey("min_format")) PackFormat.read(pack["min_format"], false) else null
+            val max = if (pack.containsKey("max_format")) PackFormat.read(pack["max_format"], true) else null
             return Pair(description, FormatRange.validate(min, max, supported, packFormat, last = type.last))
         }
 
@@ -76,7 +90,12 @@ class PackMetadata(
             val raw = entries.map { entry ->
                 val directory = entry["directory"] as? String ?: throw PackMetadataException("Overlay directory missing")
                 if (!OVERLAY_DIRECTORY.matches(directory)) throw PackMetadataException("Invalid overlay directory: $directory")
-                Raw(directory, entry["min_format"]?.let { PackFormat.read(it, false) }, entry["max_format"]?.let { PackFormat.read(it, true) }, entry["formats"]?.let { FormatRange.readIntRange(it) })
+                Raw(
+                    directory,
+                    if (entry.containsKey("min_format")) PackFormat.read(entry["min_format"], false) else null,
+                    if (entry.containsKey("max_format")) PackFormat.read(entry["max_format"], true) else null,
+                    if (entry.containsKey("formats")) FormatRange.readIntRange(entry["formats"]) else null,
+                )
             }
             val lowest = raw.minOfOrNull {
                 when {
@@ -150,8 +169,8 @@ class PackMetadata(
                     Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Invalid pack section of $name: ${error.message}" }
                     Pair(readDescription(section.section("pack")), FormatRange.UNKNOWN)
                 }
-                val features = root["features"]?.let { readFeatures(it) } ?: emptySet()
-                val overlays = root["overlays"]?.let { readOverlays(it) } ?: emptyList()
+                val features = if (root.containsKey("features")) readFeatures(root["features"]) else emptySet()
+                val overlays = if (root.containsKey("overlays")) readOverlays(root["overlays"]) else emptyList()
                 val filter = root["filter"]?.let { optional("filter") { readFilter(it) } }
                 val languages = root["language"]?.let { optional("language") { readLanguages(it) } } ?: emptyMap()
                 return PackMetadata(description, range, overlays, features, filter, languages, type)

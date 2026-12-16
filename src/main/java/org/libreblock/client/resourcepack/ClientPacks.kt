@@ -20,6 +20,7 @@ import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.assets.pack.server.ToastProgress
 import org.libreblock.assets.pack.server.ToastText
 import org.libreblock.client.Client
+import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerData.ResourcePackPolicy
 import org.libreblock.client.server.ServerList
 import org.libreblock.data.language.LanguageUtil
@@ -39,6 +40,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ClientPacks(private val client: Client) : ServerPackUi {
     @Volatile
     private var screen: ResourcePackScreen? = null
+    @Volatile
+    private var lastServer: ServerData? = null
     private val reloadListener = ::onReload
 
     /** Installed as the pack service's client; [uninstall] ends it before anything else */
@@ -146,12 +149,13 @@ class ClientPacks(private val client: Client) : ServerPackUi {
     override fun disconnect(reason: String) {
         val session = PackService.session ?: return
         if (!active) return
+        lastServer = session.server
         session.events.fire(KickEvent(session, ChatComponent.of(PackTexts.text(reason))))
         session.terminate()
     }
 
     override fun saveStatus(status: ServerPackStatus?) {
-        val server = PackService.session?.server ?: return
+        val server = PackService.session?.server ?: lastServer ?: return
         if (!active) return
         if (status != null) server.resourcePackPolicy = ResourcePackPolicy.of(status.accept)
         ServerList.saveSingle(server)

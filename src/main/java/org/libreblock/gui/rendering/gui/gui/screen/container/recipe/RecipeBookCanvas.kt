@@ -15,16 +15,15 @@ package org.libreblock.gui.rendering.gui.gui.screen.container.recipe
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.language.translate.Translator
-import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.protocol.network.session.play.PlaySession
 
 /** Draws recipe book sprites, items, text and tooltips at GUI pixel positions, scaled by [scale] about the [offset]. */
 class RecipeBookCanvas(val gui: GUIRenderer, val offset: Vec2f, val consumer: GuiVertexConsumer, val options: GUIVertexOptions?, val scale: Float = 1.0f) {
@@ -97,15 +96,8 @@ class RecipeBookCanvas(val gui: GUIRenderer, val offset: Vec2f, val consumer: Gu
         private const val BACKGROUND = 0xF0100010.toInt()
         private const val BORDER = 0x505000FF
 
-        /** Item tooltip lines (name, lore and enchantments, as the client's item tooltip shows them). */
-        fun lines(stack: ItemStack, language: Translator?): List<ChatComponent> {
-            val lines = ArrayList<ChatComponent>()
-            lines.add(stack.getDisplayName(language))
-            lines.addAll(stack.display.lore)
-            for ((enchantment, level) in stack.enchanting.enchantments) {
-                lines.add(BaseComponent(ChatComponent.of(enchantment, translator = language).apply { setFallbackColor(ChatColors.BLUE) }, TextComponent(" $level", color = ChatColors.BLUE)))
-            }
-            return lines
-        }
+        /** Tooltip lines as a recipe shows them: no player, no advanced lines. */
+        fun lines(stack: ItemStack, session: PlaySession): List<ChatComponent> =
+            ItemTooltipGenerator.generate(stack, ContainerTooltips.tooltipContext(session).copy(hasPlayer = false))
     }
 }

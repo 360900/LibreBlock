@@ -145,7 +145,55 @@ class ServerPackManagerTest {
         handler.decline()
         drain()
         assertEquals(ServerPackHandler.REQUIRED_DISCONNECT, ui.disconnect)
+        assertEquals(listOf<ServerPackStatus?>(null), ui.saved)
         replies()
+    }
+
+    @Test
+    fun `declining a required pack pushes pending requests without replying over the closed connection`() {
+        val wire = mutableListOf<Pair<UUID, PackResponse>>()
+        val logged = mutableListOf<Pair<UUID, PackResponse>>()
+        val saved = mutableListOf<ServerPackStatus?>()
+        var disconnected: String? = null
+        val recording = object : ServerPackUi {
+            override fun prompt(prompt: PackPrompt) = Unit
+            override fun closePrompt() = Unit
+            override fun disconnect(reason: String) {
+                disconnected = reason
+                val previous = manager.replies
+                manager.replies = { id, response ->
+                    logged += id to response
+                    previous(id, response)
+                }
+            }
+            override fun saveStatus(status: ServerPackStatus?) {
+                saved += status
+            }
+        }
+        manager = ServerPackManager(downloads, ServerPackReloads(source) { tasks += { manager.reloadSucceeded() } }) { tasks += it }
+        handler = ServerPackHandler(manager, recording)
+        handler.connect({ id, response -> wire += id to response }, ServerPackStatus.PROMPT)
+        handler.push(a, "https://example.invalid/a.zip", "", false, null)
+        handler.push(b, "https://example.invalid/b.zip", "", true, null)
+        handler.decline()
+        drain()
+        assertEquals(ServerPackHandler.REQUIRED_DISCONNECT, disconnected)
+        assertEquals(PromptState.DECLINED, manager.promptState)
+        assertEquals(listOf(a to DECLINED, b to DECLINED), logged)
+        assertEquals(emptyList<Pair<UUID, PackResponse>>(), wire)
+        assertEquals(listOf<ServerPackStatus?>(null), saved)
+    }
+
+    @Test
+    fun `declining optional pending requests answers each declined`() {
+        setup(ServerPackStatus.PROMPT)
+        push(a)
+        push(b)
+        handler.decline()
+        drain()
+        replies(a to DECLINED, b to DECLINED)
+        assertEquals(listOf<ServerPackStatus?>(ServerPackStatus.DISABLED), ui.saved)
+        assertEquals(PromptState.DECLINED, manager.promptState)
     }
 
     @Test
