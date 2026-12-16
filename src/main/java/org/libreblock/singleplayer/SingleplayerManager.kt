@@ -27,6 +27,8 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.singleplayer.management.KickPlayer
+import org.libreblock.singleplayer.management.ManagedMessage
 import org.libreblock.singleplayer.management.ManagementProtocolException
 import org.libreblock.singleplayer.management.ManagedOperator
 import org.libreblock.singleplayer.management.ManagedPlayer
@@ -130,10 +132,6 @@ class SingleplayerManager(
     var saving = false
         private set
 
-    /** The bonus chest waits for the player: the server keeps no chunk at the spawn loaded before (spec ui/world-create statement 81). */
-    @Volatile
-    private var bonusChest = false
-
     /** Launch options of an optimize run (spec protocol/server-management 68: `--forceUpgrade`, `--eraseCache`); the world is not marked as played. */
     data class Optimize(val eraseCache: Boolean)
 
@@ -156,7 +154,6 @@ class SingleplayerManager(
         this.error = null
         this.crash = null
         this.stopping = false
-        this.bonusChest = false
         this.startedAt = 0L
         this.usedPorts = mutableSetOf()
         this.online = online
@@ -389,9 +386,12 @@ class SingleplayerManager(
         }
     }
 
-    /** Statement 57, unpublish: the broadcast stops and guests lose the level command access gave them; the restart disconnects every player with "Server closed". */
+    /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
     @Synchronized
     private fun unpublish() {
+        api("players") { it.players() }?.filter { it.id != hostId }?.takeIf { it.isNotEmpty() }?.let { guests ->
+            api("players/kick") { it.kick(guests.map { guest -> KickPlayer(guest, ManagedMessage(translatable = SERVER_CLOSED)) }) }
+        }
         broadcast?.stop()
         broadcast = null
         demote()
@@ -481,13 +481,7 @@ class SingleplayerManager(
         session::state.observe(this) {
             if (attached !== session || stopping || state.isTerminal) return@observe
             when {
-                it == PlaySessionStates.JOINING || it == PlaySessionStates.SPAWNING || it == PlaySessionStates.PLAYING -> {
-                    set(SingleplayerState.RUNNING, "Connected")
-                    if (it == PlaySessionStates.PLAYING && bonusChest) {
-                        bonusChest = false
-                        ignoreAll { console(BONUS_CHEST) }
-                    }
-                }
+                it == PlaySessionStates.JOINING || it == PlaySessionStates.SPAWNING || it == PlaySessionStates.PLAYING -> set(SingleplayerState.RUNNING, "Connected")
 
                 it.disconnected -> stopAsync()
             }
@@ -604,14 +598,13 @@ class SingleplayerManager(
 
     private fun creation(world: SingleplayerWorld): ServerConfig.Creation {
         val settings = world.creation ?: CreationSettings()
-        return ServerConfig.Creation(world.name, world.seed, world.hardcore, settings.levelType, settings.generatorSettings, settings.generateStructures, settings.enabledPacks, settings.disabledPacks)
+        return ServerConfig.Creation(world.name, world.seed, world.hardcore, settings.levelType, settings.generatorSettings, settings.generateStructures, settings.enabledPacks, settings.disabledPacks, settings.bonusChest)
     }
 
-    /** Spec ui/world-create statement 81: the creation game rules and the bonus chest, which the server takes only after its first start. */
+    /** The creation game rules, which the server takes only after its first start. */
     private fun applyCreation(world: SingleplayerWorld) {
         val settings = world.creation ?: return
         for ((key, value) in settings.gameRules) ignoreAll { gameRule(key, value) }
-        bonusChest = settings.bonusChest
         world.creation = null
     }
 
@@ -766,10 +759,8 @@ class SingleplayerManager(
         private const val WATCHDOG_MILLIS = 100L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
+        private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
-
-        /** The console runs at the world spawn, where the bonus chest feature places its chest on the surface nearby once the chunk is loaded. */
-        const val BONUS_CHEST = "place feature minecraft:bonus_chest"
 
         fun online(account: Account) = AccountCapabilities.ENCRYPTION in account.capabilities
     }

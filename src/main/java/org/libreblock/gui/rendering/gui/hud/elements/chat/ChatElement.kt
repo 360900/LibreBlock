@@ -709,11 +709,16 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val back = { guiRenderer.gui.pop() }
         val send = { session.connection.send(CommandC2SP(command)) }
         val result = CommandCheck.check(session, command)
-        val (message, accept) = ChatLayout.commandConfirmation(result) ?: run {
+        val suggest = session.createCommandContext().canSendCommands()
+        val (message, accept) = ChatLayout.commandConfirmation(result, suggest) ?: run {
             send()
             return reopen()
         }
-        val action: () -> Unit = if (result == CommandCheck.Results.SIGNATURE_REQUIRED) ({ SystemUtil.api?.setClipboard("/$command"); back() }) else ({ send(); back() })
+        val action: () -> Unit = when {
+            result != CommandCheck.Results.SIGNATURE_REQUIRED -> ({ send(); back() })
+            suggest -> ({ back(); Companion.open(guiRenderer, "/$command") })
+            else -> ({ SystemUtil.api?.setClipboard("/$command"); back() })
+        }
         ChatConfirmScreen(guiRenderer, translate("multiplayer.confirm_command.title"), translate(message, null, TextComponent(command).color(ChatColors.YELLOW)), null, ChatConfirmScreen.COMMAND_BUTTON_WIDTH, listOf(translate(accept) to action, translate("gui.back") to back)).show()
     }
 

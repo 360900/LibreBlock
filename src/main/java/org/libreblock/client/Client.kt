@@ -467,6 +467,7 @@ class Client(
             val connection = NetworkConnection(DNSUtil.resolve(address).first(), previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION)
             val replacement = PlaySession(connection, session.account, session.version, session.profiles, session.cookies.copy())
             replacement.server = session.server
+            replacement.secureChat.toastShown = session.secureChat.toastShown
             connect(next, replacement) { it.connect() }
         } catch (error: Throwable) {
             fail(next, error, transfer = true, server = session.server != null)

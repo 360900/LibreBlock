@@ -66,7 +66,7 @@ class OperatorFileTest {
         assertEquals(U, entry["uuid"].asText())
         assertEquals(false, entry["bypassesPlayerLimit"].asBoolean())
         assertEquals(true, text.contains("\n  "))
-        assertEquals("[ ]", OperatorFile.write(emptyList()).trim())
+        assertEquals("[]\n", OperatorFile.write(emptyList()))
         assertEquals(listOf(steve), OperatorFile.read(text))
     }
 

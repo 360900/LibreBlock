@@ -69,11 +69,11 @@ object ChatLayout {
         else -> LinkActions.OPEN
     }
 
-    /** The confirmation message key and accept button key of a run_command check from chat, null when it is sent at once (statement 36). */
-    fun commandConfirmation(result: CommandCheck.Results): Pair<String, String>? = when (result) {
+    /** The confirmation message key and accept button key of a run_command check from chat, null when it is sent at once; [suggest] when the player can send commands. */
+    fun commandConfirmation(result: CommandCheck.Results, suggest: Boolean): Pair<String, String>? = when (result) {
         CommandCheck.Results.NO_ISSUES -> null
         CommandCheck.Results.PARSE_ERRORS -> Pair("multiplayer.confirm_command.parse_errors", "multiplayer.confirm_command.run_command")
         CommandCheck.Results.PERMISSIONS_REQUIRED -> Pair("multiplayer.confirm_command.permissions_required", "multiplayer.confirm_command.run_command")
-        CommandCheck.Results.SIGNATURE_REQUIRED -> Pair("multiplayer.confirm_command.signature_required", "chat.copy")
+        CommandCheck.Results.SIGNATURE_REQUIRED -> Pair("multiplayer.confirm_command.signature_required", if (suggest) "multiplayer.confirm_command.suggest_command" else "chat.copy")
     }
 }

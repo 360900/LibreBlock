@@ -76,6 +76,8 @@ class ServerFilesTest {
         assertEquals("My World", values["motd"])
         assertEquals(listOf("--nogui", "--world", "world"), config.arguments())
         assertEquals(listOf("--nogui", "--world", "world", "--safeMode"), config.copy(safeMode = true).arguments())
+        assertEquals(listOf("--nogui", "--world", "world", "--bonusChest"), config.copy(creation = config.creation!!.copy(bonusChest = true)).arguments())
+        assertEquals(listOf("--nogui", "--world", "world"), config.copy(creation = null).arguments())
     }
 
     @Test
@@ -109,6 +111,13 @@ class ServerFilesTest {
         assertEquals("minecart_improvements,redstone_experiments", values["initial-disabled-packs"])
         assertEquals("spectator", values["gamemode"])
         assertEquals("peaceful", values["difficulty"])
+    }
+
+    @Test
+    fun `writes normal difficulty for a new debug world`() {
+        val debug = ServerConfig(port = 25601, managementPort = 25602, player = "Player", gameMode = "spectator", difficulty = "peaceful", creation = ServerConfig.Creation("Debug", levelType = "minecraft:debug_all_block_states"))
+        assertEquals("normal", debug.properties()["difficulty"])
+        assertEquals("peaceful", debug.copy(creation = null).properties()["difficulty"])
     }
 
     @Test

@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.process
 
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -28,6 +29,7 @@ import kotlin.system.exitProcess
 object FakeServer {
     @Volatile
     private var started = false
+    const val GUEST = "00000000-0000-0000-0000-000000000002"
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -126,6 +128,8 @@ object FakeServer {
             when (method) {
                 "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
                 "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
+                "minecraft:players" -> answer("""[{"id":"${ResolvableProfile.offline("Player")}","name":"Player"},{"id":"$GUEST","name":"Guest"}]""")
+                "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
                 "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
                 "minecraft:gamerules/update" -> answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
                 "minecraft:server/save" -> {

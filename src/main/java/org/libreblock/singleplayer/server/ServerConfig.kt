@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer.server
 
+import org.libreblock.singleplayer.creation.WorldCreation.Companion.DEBUG
 import java.security.SecureRandom
 import java.util.UUID
 
@@ -47,6 +48,7 @@ data class ServerConfig(
         val generateStructures: Boolean = true,
         val enabledPacks: List<String> = listOf("vanilla"),
         val disabledPacks: List<String> = emptyList(),
+        val bonusChest: Boolean = false,
     )
 
     init {
@@ -81,7 +83,7 @@ data class ServerConfig(
         "entity-broadcast-range-percentage" to entityRange.coerceIn(10, 1000).toString(),
     ).apply {
         gameMode?.let { put("gamemode", it) }
-        difficulty?.let { put("difficulty", it) }
+        difficulty?.let { put("difficulty", if (creation?.levelType == DEBUG.toString()) "normal" else it) }
         creation?.let {
             put("level-name", it.name)
             put("level-seed", it.seed)
@@ -94,8 +96,8 @@ data class ServerConfig(
         }
     }
 
-    /** Launch options after the main class: no console window, the world folder named separately from its name, the optimize and safe mode options (statement 68). */
-    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList())
+    /** Launch options after the main class: no console window, the world folder named separately from its name, the optimize, safe mode and bonus chest options. */
+    fun arguments(): List<String> = listOf("--nogui", "--world", WORLD) + (if (forceUpgrade) listOf("--forceUpgrade") else emptyList()) + (if (eraseCache) listOf("--eraseCache") else emptyList()) + (if (safeMode) listOf("--safeMode") else emptyList()) + (if (creation?.bonusChest == true) listOf("--bonusChest") else emptyList())
 
     override fun toString() = "ServerConfig(host=$host, port=$port, managementPort=$managementPort, player=$player, onlineMode=$onlineMode)"
 

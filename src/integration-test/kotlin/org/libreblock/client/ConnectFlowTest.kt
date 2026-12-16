@@ -827,11 +827,12 @@ class ConnectFlowTest {
         assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
     }
 
-    /** ui/multiplayer-realms 7.2: the next session inherits the entry and cookies; only its ordinary disconnect clears the packs. */
+    /** The next session inherits the entry, cookies and the insecure-server toast state; only its ordinary disconnect clears the packs. */
     fun `a play transfer keeps the server pack until the new connection disconnects`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val key = minecraft("test")
         first.cookies[key] = byteArrayOf(42)
+        first.secureChat.toastShown = true
         val pack = testPack(Files.createTempDirectory("play-transfer"))
         val created = CompletableFuture<PlaySession>()
         val kept = CompletableFuture<ActivationState?>()
@@ -855,6 +856,7 @@ class ConnectFlowTest {
             assertTrue(first.closed)
             assertSame(next.server, first.server)
             assertEquals(next.cookies[key], byteArrayOf(42))
+            assertTrue(next.secureChat.toastShown)
             assertEquals((next.connection as NetworkConnection).transferPort, 25566)
             assertEquals(screen<DisconnectedScreen>(gui)!!.titleText.message, ScreenText.tr(client.context, "connect.failed.transfer").message)
             awaitPacks()

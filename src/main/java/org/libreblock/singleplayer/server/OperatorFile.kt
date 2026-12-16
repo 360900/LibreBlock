@@ -60,6 +60,7 @@ object OperatorFile {
     }
 
     fun write(entries: List<OperatorEntry>): String {
+        if (entries.isEmpty()) return "[]\n"
         val array = JsonNodeFactory.instance.arrayNode()
         for (entry in entries) {
             array.addObject().put("uuid", entry.uuid.toString()).put("name", entry.name).put("level", entry.level.coerceIn(0, 4)).put("bypassesPlayerLimit", entry.bypassesPlayerLimit)

@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.entities.player.local
 
+import org.libreblock.client.ClientOptions
 import org.libreblock.data.accounts.Account
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.CompletableFuture
@@ -23,15 +24,16 @@ class SignatureKeyManagement(
     val account: Account,
 ) {
     var manager: ProfileKeyManager? = null
-        get() = field ?: if (session.profiles.session.signature.disableKeys) null else ProfileKeyManager.of(account).also { field = it }
+        get() = field ?: if (ClientOptions.offlineDeveloperMode || session.profiles.session.signature.disableKeys) null else ProfileKeyManager.of(account).also { field = it }
     private var pending: CompletableFuture<PlayerPrivateKey?>? = null
 
     val key: PlayerPrivateKey? get() = manager?.pair
 
     fun prepare() = manager?.prepare()
 
-    fun startPending() {
-        pending = prepare()
+    fun startPending(pending: CompletableFuture<PlayerPrivateKey?>? = prepare()): CompletableFuture<PlayerPrivateKey?>? {
+        this.pending = pending
+        return pending
     }
 
     /** Refreshes when due (only with a local chat session), then consumes a finished pending result. */

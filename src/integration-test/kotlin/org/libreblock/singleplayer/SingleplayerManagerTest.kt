@@ -211,6 +211,24 @@ class SingleplayerManagerTest {
         assertFalse(alive(runtime.server!!.pid))
     }
 
+    fun `kicks every other player before stopping the server`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Kick"))
+        val runtime = TestRuntime { fake("--management") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+        } finally {
+            manager.stop()
+        }
+        val log = runtime.server!!.logTail
+        val kick = log.indexOfFirst { it.contains("Management minecraft:players/kick") }
+        assertTrue(kick >= 0)
+        assertTrue(log[kick].contains("""{"player":{"id":"${FakeServer.GUEST}","name":"Guest"}""") && log[kick].contains("multiplayer.disconnect.server_shutdown"))
+        assertFalse(log[kick].contains(""""name":"Player""""))
+        assertTrue(kick < log.indexOfFirst { it.contains("Management minecraft:server/stop") })
+    }
+
     fun `follows the saving notifications for the autosave indicator`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Saving"))
