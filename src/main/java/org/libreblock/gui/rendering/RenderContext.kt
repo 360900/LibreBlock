@@ -30,6 +30,10 @@ import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.loader.FontLoader
+import org.libreblock.gui.rendering.font.manager.FontBuild
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -167,15 +171,37 @@ class RenderContext(
      * Rebuilds the fonts and their glyph textures from the current assets, on the render thread.
      * Font definitions come from every enabled pack (rendering/text statements 1 to 3, data/translations-fonts statements 20 to 23), so this runs whenever the pack stack or the assets change.
      * Skipped when [key], the [FontLoader.key] of the assets, equals the one of the fonts already built: they would be built again from the same files.
+     * Only uploads [prepared] when it was built from the current assets.
      */
-    fun reloadFonts(key: String? = fontKey(environment.assets)) {
-        if (key != null && key == fontKey && !font.failed) return
+    fun reloadFonts(key: String? = fontKey(environment.assets), prepared: FontBuild? = null) {
+        if (fontsCurrent(key)) return
         fontKey = null
-        font.reload(this)
+        val assets = environment.assets
+        font.use(this, prepared?.takeIf { it.assets === assets } ?: font.build(this, assets))
         fontKey = key
         renderer[GUIRenderer]?.onFontsChanged()
     }
 
+    /** [reloadFonts] with [prepared], whose key is only used while its assets are the current ones */
+    fun reloadFonts(prepared: PreparedFonts) = reloadFonts(if (prepared.assets === environment.assets) prepared.key else fontKey(environment.assets), prepared.build)
+
+    /** Builds the fonts of [assets] for [reloadFonts] off the render thread; no build when the current ones are built from [key] or the build fails, which the render thread then retries */
+    fun prepareFonts(assets: AssetsManager, key: String? = fontKey(assets)): PreparedFonts {
+        // while loading the fonts are built with the render system
+        val build = if (state == RenderingStates.LOADING) null else try {
+            if (fontsCurrent(key)) null else font.build(this, assets)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Could not build the fonts off the render thread: $error" }
+            null
+        }
+        return PreparedFonts(assets, key, build)
+    }
+
+    class PreparedFonts(val assets: AssetsManager, val key: String?, val build: FontBuild?)
+
+    private fun fontsCurrent(key: String?) = key != null && key == fontKey && !font.failed
+
+    @Volatile
     private var fontKey: String? = null
 
     fun fontKey(assets: AssetsManager): String? = try {

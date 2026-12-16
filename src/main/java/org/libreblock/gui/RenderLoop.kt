@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.profiling.SlowFrames
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.window.EventPolling
 import org.libreblock.gui.rendering.system.window.WindowTitle
@@ -65,6 +66,7 @@ class RenderLoop(
     private var titleModified = false
     private var titlePublished = false
     private var recovering = false
+    private val slowFrames = SlowFrames()
 
     init {
         context.events.listen<WindowCloseEvent> {
@@ -198,8 +200,8 @@ class RenderLoop(
             context.profiler = null
             val segment = it.finish()
             if (context.profilerPieActive) context.profilerSnapshot = flattenProfiler(segment)
-            if (RenderingOptions.profileFrames && segment.duration > 20.milliseconds) {
-                FileOutputStream("libreblock.perf").use { out -> out.write(segment.toPerf().toByteArray()) }
+            if (RenderingOptions.profileFrames && slowFrames.add(segment, "frame at $nowMs ms")) {
+                FileOutputStream("libreblock.perf").use { out -> out.write(slowFrames.perf().toByteArray()) }
             }
             segment
         }

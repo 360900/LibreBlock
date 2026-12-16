@@ -16,8 +16,7 @@ package org.libreblock.gui.rendering.font.types
 
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 
@@ -33,5 +32,5 @@ object ReferenceFontType : FontTypeFactory<FontType> {
         target(data)
     }
 
-    override fun build(context: RenderContext, manager: FontManager, data: JsonObject): FontType = throw IllegalStateException("References are resolved by the loader")
+    override fun build(build: FontBuild, data: JsonObject): FontType = throw IllegalStateException("References are resolved by the loader")
 }

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.font.renderer.code
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
-import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -39,9 +39,9 @@ object MissingGlyph {
         return buffer
     }
 
-    fun create(array: FontTextureArray?): TextureGlyph {
+    fun create(build: FontBuild?): TextureGlyph {
         val texture = Texture(MemoryLoader { buffer() }, 0)
-        array?.push(texture)
+        build?.let { it += texture }
         return TextureGlyph(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), ADVANCE, WIDTH, HEIGHT)
     }
 }

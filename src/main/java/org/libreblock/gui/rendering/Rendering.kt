@@ -208,8 +208,10 @@ class Rendering(
         fun rollback(error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })
             cleanup.step {
+                // fonts of the menus, built here unless this is the render thread
+                val fonts = if (registered && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
                 val undone = registered && runOnRenderThread {
-                    if (context.preparing === session || context.session === session) undoAttach(session, baseShaders)
+                    if (context.preparing === session || context.session === session) undoAttach(session, baseShaders, fonts)
                 }
                 // The loop can stop while preparation is in progress; release the context and the session without GL work.
                 if (!undone) {
@@ -293,7 +295,7 @@ class Rendering(
     }
 
     /** Undoes what the preparation did before it stopped, whatever step that was; every step runs, the first error is thrown with the later ones suppressed. */
-    private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>) {
+    private fun undoAttach(session: PlaySession, baseShaders: Set<Shader>, fonts: RenderContext.PreparedFonts?) {
         if (context.preparing !== session && context.session !== session) return // already detached
         val cleanup = Cleanup()
         cleanup.step { session.events.removeParent(context.events) }
@@ -309,7 +311,7 @@ class Rendering(
         context.environment = environment
         cleanup.step { context.models.updateEnvironment() }
         cleanup.step { session.onDetached() }
-        cleanup.step { context.reloadFonts() }
+        cleanup.step { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) }
         cleanup.finish()
     }
 
@@ -318,8 +320,9 @@ class Rendering(
     private fun gl(action: () -> Unit) = check(runOnRenderThread(action)) { "The render loop is not running" }
 
     fun detachSession(expected: PlaySession? = null) {
-        val assets = environment.assets
-        val fonts = if (context.session != null) context.fontKey(assets) else null
+        val current = context.session
+        // the fonts of the menus are built here, the render thread only uploads them
+        val fonts = if (current != null && (expected == null || current === expected)) context.prepareFonts(environment.assets) else null
         runOnRenderThread {
             val session = context.session ?: return@runOnRenderThread
             if (expected != null && session !== expected) return@runOnRenderThread
@@ -336,7 +339,7 @@ class Rendering(
             context.environment = environment
             cleanup.step { context.models.updateEnvironment() }
             cleanup.step { session.onDetached() }
-            context.queue += { ignoreAll { context.reloadFonts(if (context.environment.assets === assets) fonts else context.fontKey(context.environment.assets)) } }
+            context.queue += { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } }
             cleanup.finish()
         }
     }

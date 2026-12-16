@@ -16,8 +16,7 @@ package org.libreblock.gui.rendering.font.types.factory
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.types.FontType
 
 
@@ -26,7 +25,7 @@ interface FontTypeFactory<T : FontType> : Identified {
     /** Throws a [FontCodecException] if the definition is invalid */
     fun validate(data: JsonObject) = Unit
 
-    fun build(context: RenderContext, manager: FontManager, data: JsonObject): T
+    fun build(build: FontBuild, data: JsonObject): T
 
     /** The assets [build] reads besides the definition */
     fun files(data: JsonObject): Collection<ResourceLocation> = emptyList()

@@ -28,6 +28,7 @@ import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -36,6 +37,7 @@ import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -77,13 +79,15 @@ class FontReloadTest {
         return Triple(context, stack, userPack)
     }
 
+    private fun reload(context: RenderContext) = context.font.use(context, context.font.build(context, context.environment.assets))
+
     fun `a pack overriding one glyph is drawn after the reload`() {
         val (context, stack, user) = create()
         val before = context.font.default['a'.code] as TextureGlyph
         assertEquals(before.advance, 5.0f)
 
         stack.reload(listOf(stack.packs.first(), user))
-        context.font.reload(context)
+        reload(context)
 
         val after = context.font.default['a'.code] as TextureGlyph
         assertEquals(after.advance, 8.0f)
@@ -92,16 +96,33 @@ class FontReloadTest {
         assertEquals(context.font.default['b'.code]!!.advance, 3.0f)
 
         stack.reload(listOf(stack.packs.first()))
-        context.font.reload(context)
+        reload(context)
         assertEquals(context.font.default['a'.code]!!.advance, 5.0f)
     }
 
     fun `every reload starts a new font revision`() {
         val (context, _, _) = create()
         val revision = context.fontRevision
-        context.font.reload(context)
+        reload(context)
         assertEquals(context.fontRevision, revision + 1)
-        context.font.reload(context)
+        reload(context)
         assertEquals(context.fontRevision, revision + 2)
+    }
+
+    fun `fonts built off the render thread upload without reading the assets again`() {
+        val (context, stack, user) = create()
+        stack.reload(listOf(stack.packs.first(), user))
+        var build: FontBuild? = null
+        Thread { build = context.font.build(context, context.environment.assets) }.apply { start(); join() }
+        assertTrue(build!!.pages.all { it.state == TextureStates.LOADED }, "the glyph pages were not decoded by the build")
+        val revision = context.fontRevision
+
+        stack.reload(listOf(stack.packs.first()))
+        context.font.use(context, build!!)
+
+        val glyph = context.font.default['a'.code] as TextureGlyph
+        assertEquals(glyph.advance, 8.0f)
+        assertNotNull(glyph.texture.renderData, "the built glyph page was not uploaded")
+        assertEquals(context.fontRevision, revision + 1)
     }
 }

@@ -17,6 +17,8 @@ package org.libreblock.gui.rendering.font.manager
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
+import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
+import org.libreblock.assets.AssetsManager
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
@@ -83,33 +85,34 @@ class FontManager(default: FontType? = null) {
             for (font in fonts.values) (font as? Font)?.update(value)
         }
 
-    fun postInit(latch: AbstractLatch) {
-        (missingGlyph as? TextureGlyph)?.updateArray()
-        for (font in fonts.values) (font as? PostInitFontType)?.postInit(latch)
-    }
-
     /** The font of a text; unknown and failed fonts are the missing font */
     operator fun get(name: ResourceLocation?): FontType? = if (name == null) null else fonts[name] ?: missing
 
-    fun load(context: RenderContext, latch: AbstractLatch?) {
-        missingGlyph = MissingGlyph.create(context.textures.font)
-        missing = Font(emptyList(), missingGlyph)
-        val definitions = FontLoader.definitions(context.environment.assets)
-        val resolved = FontLoader.resolve(definitions, latch) { it.factory.build(context, this, it.data) }
-        fonts = resolved.mapValues { (_, providers) -> Font(providers, missingGlyph, options) }
-        default = fonts[FontLoader.DEFAULT] ?: missing.also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" } }
+    /** Builds every font of [assets], decodes its glyph pages and assigns them their layers; needs no GL context */
+    fun build(context: RenderContext, assets: AssetsManager, latch: AbstractLatch? = null): FontBuild {
+        val build = FontBuild(assets)
+        val resolved = FontLoader.resolve(FontLoader.definitions(assets), latch) { it.factory.build(build, it.data) }
+        build.fonts = resolved.mapValues { (_, providers) -> Font(providers, build.missingGlyph, options) }
+        context.textures.font.prepare(build.pages)
+        (build.missingGlyph as? TextureGlyph)?.updateArray()
+        val postInit = SimpleLatch(0)
+        for (font in build.fonts.values) (font as? PostInitFontType)?.postInit(postInit)
+        return build
     }
 
-    /** Rebuilds every font and its glyph textures from the current assets, on the render thread */
-    fun reload(context: RenderContext) {
-        val latch = SimpleLatch(1)
-        context.textures.font.clear()
-        load(context, latch)
-        context.textures.font.load(latch)
-        context.textures.font.upload(latch)
-        postInit(latch)
-        latch.dec()
-        latch.await()
+    private fun set(build: FontBuild) {
+        missingGlyph = build.missingGlyph
+        missing = build.missing
+        fonts = build.fonts
+        default = fonts[FontLoader.DEFAULT] ?: missing.also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" } }
+        // the options can change while a build runs
+        for (font in fonts.values) (font as? Font)?.update(options)
+    }
+
+    /** Uploads the glyph pages of [build] and makes its fonts the current ones, on the render thread */
+    fun use(context: RenderContext, build: FontBuild) {
+        context.profiler("font upload") { context.textures.font.swap(build.pages) }
+        set(build)
         context.fontRevision++
     }
 
@@ -126,7 +129,9 @@ class FontManager(default: FontType? = null) {
             manager.language = { context.session?.languageOrNull ?: context.environmentOrNull?.let { ScreenText.client(it.assets, it.profiles.eros.general.language) } }
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)
-            manager.load(context, latch)
+            val build = manager.build(context, context.environment.assets, latch)
+            context.textures.font.replace(build.pages)
+            manager.set(build)
             profile::forceUnicodeFont.observe(manager) { manager.options = options(it, profile.japaneseGlyphVariants); context.fontRevision++ }
             profile::japaneseGlyphVariants.observe(manager) { manager.options = options(profile.forceUnicodeFont, it); context.fontRevision++ }
 

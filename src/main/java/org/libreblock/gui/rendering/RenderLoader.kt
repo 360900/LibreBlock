@@ -126,8 +126,9 @@ object RenderLoader {
         val session = requireSession()
         val latch = SimpleLatch(1)
         joinStep(timings, "atlases") { textures.atlases = buildAtlases() }
+        val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
         gl {
-            joinStep(timings, "fonts") { reloadFonts(fonts) }
+            joinStep(timings, "fonts") { reloadFonts(prepared) }
             joinStep(timings, "camera, tints, skins, maps") {
                 session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
                 camera = Camera(this)
@@ -239,7 +240,6 @@ object RenderLoader {
         textures.font.upload(latch)
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Baking models..." }
-        font.postInit(latch)
         if (session != null) {
             models.bake(latch)
             models.upload()

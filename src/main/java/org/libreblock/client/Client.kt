@@ -41,6 +41,7 @@ import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.narrator.NarratorWarning
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.JoinTimings
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -170,11 +171,12 @@ class Client(
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
             try {
                 val loaded = ClientAssets.loadVersion(profiles, progress, selection)
+                val fonts = loaded?.let { context.prepareFonts(it.assets) }
                 var installed = false
                 rendering.runOnRenderThread {
                     if (!selection.commit()) return@runOnRenderThread
                     if (loaded != null) {
-                        installEnvironment(loaded)
+                        installEnvironment(loaded, fonts)
                         installed = true
                     }
                     selection.finish(loaded != null)
@@ -191,6 +193,8 @@ class Client(
     }
 
     fun applyEnvironment(environment: RenderEnvironment) {
+        // installed right away without a session: its fonts are built here, the render thread only uploads them
+        val fonts = if (context.session == null && context.preparing == null && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
         val applied = rendering.runOnRenderThread {
             when {
                 state == ClientStates.QUITTING -> environment.assets.unload()
@@ -206,13 +210,13 @@ class Client(
                         context.environment = sessionEnvironment
                     }
                 }
-                else -> installEnvironment(environment)
+                else -> installEnvironment(environment, fonts)
             }
         }
         if (!applied) environment.assets.unload()
     }
 
-    private fun installEnvironment(environment: RenderEnvironment) {
+    private fun installEnvironment(environment: RenderEnvironment, fonts: RenderContext.PreparedFonts?) {
         pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
         pendingEnvironment = null
         val previous = this.environment
@@ -224,7 +228,7 @@ class Client(
         context.models.updateEnvironment()
         val gui = context.renderer[GUIRenderer]
         try {
-            context.reloadFonts()
+            if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts)
             if (state == ClientStates.TITLE) {
                 gui?.unload()
                 gui?.reloadAtlas()

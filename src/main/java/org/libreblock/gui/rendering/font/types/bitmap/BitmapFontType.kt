@@ -21,10 +21,9 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderUtil.fixUVEnd
 import org.libreblock.gui.rendering.RenderUtil.fixUVStart
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
@@ -87,12 +86,12 @@ class BitmapFontType(
 
         override fun files(data: JsonObject) = listOf(parse(data).file.texture())
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): BitmapFontType {
+        override fun build(build: FontBuild, data: JsonObject): BitmapFontType {
             val definition = parse(data)
-            val buffer = context.environment.assets[definition.file.texture()].readTexture()
+            val buffer = build.assets[definition.file.texture()].readTexture()
             val texture = Texture(MemoryLoader { buffer }, 0)
-            context.textures.font += texture
-            return load(buffer, texture, definition, manager.missingGlyph)
+            build += texture
+            return load(buffer, texture, definition, build.missingGlyph)
         }
 
         fun actualWidth(buffer: TextureBuffer, x: Int, y: Int, width: Int, height: Int): Int {

@@ -19,8 +19,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
@@ -84,17 +83,17 @@ class UnihexFontType(
 
         override fun files(data: JsonObject) = listOf(data.location("hex_file"))
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): UnihexFontType {
+        override fun build(build: FontBuild, data: JsonObject): UnihexFontType {
             val overrides = parseOverrides(data)
             val glyphs = Int2ObjectOpenHashMap<HexGlyph>()
-            ZipInputStream(context.environment.assets[data.location("hex_file")]).use {
+            ZipInputStream(build.assets[data.location("hex_file")]).use {
                 while (true) {
                     val entry = it.nextEntry ?: break
                     if (!entry.name.endsWith(".hex")) continue
                     read(it.readAllBytes(), glyphs)
                 }
             }
-            return load(glyphs, overrides, GlyphAtlas(context.textures.font), manager.missingGlyph)
+            return load(glyphs, overrides, GlyphAtlas(build), build.missingGlyph)
         }
 
         private fun Byte.hex(): Int = when (val char = toInt()) {

@@ -18,8 +18,7 @@ import de.bixilon.kutil.json.JsonObject
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
@@ -42,7 +41,7 @@ class EmptyFontType(
             load(data)
         }
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject) = EmptyFontType(load(data))
+        override fun build(build: FontBuild, data: JsonObject) = EmptyFontType(load(data))
 
         fun load(data: JsonObject): Int2ObjectOpenHashMap<EmptyCodeRenderer> {
             val advances = data["advances"] as? Map<*, *> ?: throw FontCodecException("advances missing")

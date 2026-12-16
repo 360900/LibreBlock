@@ -16,9 +16,9 @@ package org.libreblock.gui.rendering.font.types
 
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
-import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -27,7 +27,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
  * Packs grayscale glyphs into pages, one pixel apart
  */
 class GlyphAtlas(
-    private val array: FontTextureArray?,
+    private val build: FontBuild?,
     private val size: Int = 1024,
 ) {
     private var buffer: A8Buffer? = null
@@ -41,7 +41,7 @@ class GlyphAtlas(
         val buffer = A8Buffer(Vec2i(size))
         val page = arrayOf<A8Buffer?>(buffer)
         val texture = Texture(MemoryLoader { page[0]!!.also { page[0] = null } }, 0) // handed over once, so the pixels go once the layer is uploaded
-        array?.push(texture)
+        build?.let { it += texture }
         pages += texture
         this.buffer = buffer; this.texture = texture
         x = 0; y = 0; row = 0

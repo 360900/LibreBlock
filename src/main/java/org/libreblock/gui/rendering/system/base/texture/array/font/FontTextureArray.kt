@@ -13,12 +13,8 @@
 
 package org.libreblock.gui.rendering.system.base.texture.array.font
 
-import de.bixilon.kutil.concurrent.lock.Lock
-import de.bixilon.kutil.concurrent.pool.ThreadPool.Priorities.HIGH
-import de.bixilon.kutil.concurrent.pool.io.DefaultIOPool
-import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
@@ -31,30 +27,33 @@ abstract class FontTextureArray(
     val resolution: Int,
     val compression: FontCompressions,
 ) : TextureArray {
-    protected val textures: MutableSet<Texture> = mutableSetOf()
-    private val lock = Lock.lock()
+    protected var textures: List<Texture> = emptyList()
+        private set
     var state: TextureArrayStates = TextureArrayStates.PREPARING
         protected set
 
-    operator fun plusAssign(texture: Texture) = push(texture)
-
-    fun push(texture: Texture) {
-        if (state != TextureArrayStates.PREPARING) throw IllegalStateException("Already loaded!")
-        if (texture.state != TextureStates.LOADED) {
-            DefaultIOPool += ThreadPoolRunnable(forcePool = true, priority = HIGH) { texture.load(context) }
-        }
-        lock.lock()
-        textures += texture
-        lock.unlock()
+    /** Decodes [pages] for an upload; needs no GL context */
+    open fun prepare(pages: List<Texture>) {
+        pages.parallelStream().forEach { it.load(context) }
     }
 
-    /** Drops every texture, so fonts rebuilt after a pack change can push theirs and load and upload again */
-    open fun clear() {
-        lock.lock()
-        textures.clear()
-        lock.unlock()
+    /** The pages of the first [upload] */
+    fun replace(pages: List<Texture>) {
+        textures = pages
         state = TextureArrayStates.PREPARING
     }
+
+    override fun upload(latch: AbstractLatch?) = swap(textures)
+
+    /** Uploads [pages] in place of the uploaded ones, which stay in use if it throws */
+    fun swap(pages: List<Texture>) {
+        upload(pages)
+        textures = pages
+        state = TextureArrayStates.UPLOADED
+    }
+
+    /** Uploads [pages] to a new array, used only once all of them are uploaded */
+    protected abstract fun upload(pages: List<Texture>)
 
     companion object {
 

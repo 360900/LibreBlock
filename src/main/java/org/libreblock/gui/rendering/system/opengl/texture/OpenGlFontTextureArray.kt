@@ -17,12 +17,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.shader.types.TextureShader
-import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray.Companion.rgba
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
@@ -33,6 +33,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import org.lwjgl.opengl.GL30.*
 import java.nio.ByteBuffer
+import java.util.concurrent.CompletableFuture
 
 class OpenGlFontTextureArray(
     val system: OpenGlRenderSystem,
@@ -41,47 +42,58 @@ class OpenGlFontTextureArray(
     val index = system.textureUnits.allocate()
     private var handle = -1
 
+    private fun resolution(pages: List<Texture>) = Integer.highestOneBit(maxOf(1, pages.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)
 
-    override fun upload(latch: AbstractLatch?) {
-        this.handle = OpenGlTextureUtil.createTextureArray(index, 0)
-
+    /** Assigns every page its layer, so the glyphs can transform their uvs before [upload] */
+    override fun prepare(pages: List<Texture>) {
+        super.prepare(pages)
         // layers only need to be as large as the largest font texture
-        val resolution = Integer.highestOneBit(maxOf(1, textures.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)
-
-        gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, resolution, resolution, textures.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
-
-        var index = 0
-        for (texture in textures) {
-            val size = texture.size
-
-            val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
-
-            texture.renderData = OpenGlTextureData(this.index, index++, uvEnd)
-
-            val buffer = texture.data.buffer
-            val next = rgba(buffer)
-
-            next.data.position(0)
-            next.data.limit(next.data.capacity())
-
-            // sub-images shorter than the layer are rejected by some drivers
-            val upload = if (next.size.y >= resolution) next else next.create(Vec2i(next.size.x, resolution)).also { it.data.put(0, next.data, 0, next.size.x * next.size.y * 4) }
-
-            gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, index - 1, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
-            texture.data = TextureData.NULL // fonts are built again on reload, the layer is all that is needed
+        val resolution = resolution(pages)
+        for ((layer, page) in pages.withIndex()) {
+            val size = page.size
+            page.renderData = OpenGlTextureData(index, layer, if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution)
         }
-
-        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${textures.size} font textures" }
-        state = TextureArrayStates.UPLOADED
     }
 
-    override fun clear() {
-        if (handle >= 0) {
-            gl { glDeleteTextures(handle) }
-            if (system.boundTexture == handle) system.boundTexture = -1
-            handle = -1
+    /** [page] as an RGBA layer, at least [resolution] high: sub-images shorter than the layer are rejected by some drivers */
+    private fun layer(page: Texture, resolution: Int): TextureBuffer {
+        val rgba = rgba(page.data.buffer)
+        if (rgba.size.y >= resolution) return rgba.apply { data.clear() }
+        return rgba.create(Vec2i(rgba.size.x, resolution)).also { it.data.put(0, rgba.data, 0, rgba.size.x * rgba.size.y * 4) }
+    }
+
+    override fun upload(pages: List<Texture>) {
+        val resolution = resolution(pages)
+        val handle = OpenGlTextureUtil.createTextureArray(index, 0)
+        // the layers are converted off the render thread, a few ahead of the upload, so only those are held at once
+        val converted = ArrayDeque<CompletableFuture<TextureBuffer>>()
+        var next = 0
+        fun convert() {
+            if (next >= pages.size) return
+            val page = pages[next++]
+            converted += CompletableFuture.supplyAsync { layer(page, resolution) }
         }
-        super.clear()
+        try {
+            gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, resolution, resolution, pages.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+            repeat(CONVERTING) { convert() }
+            for ((layer, page) in pages.withIndex()) {
+                val upload = converted.removeFirst().join()
+                convert()
+                gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, upload.size.x, upload.size.y, 1, upload.glFormat, upload.glType, upload.data) }
+                page.data = TextureData.NULL // fonts are built again on reload, the layer is all that is needed
+            }
+        } catch (error: Throwable) {
+            for (future in converted) future.cancel(false)
+            gl { glDeleteTextures(handle) }
+            system.activeTexture(index)
+            if (this.handle >= 0) gl { glBindTexture(GL_TEXTURE_2D_ARRAY, this.handle) }
+            system.boundTexture = this.handle
+            throw error
+        }
+        if (this.handle >= 0) gl { glDeleteTextures(this.handle) }
+        this.handle = handle
+
+        Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${pages.size} font textures" }
     }
 
     override fun use(shader: TextureShader, name: String) {
@@ -92,20 +104,13 @@ class OpenGlFontTextureArray(
     }
 
 
-    private fun load(texture: Texture) {
-        if (texture.state != TextureStates.LOADED) texture.load(context)
-    }
-
     override fun load(latch: AbstractLatch?) {
         if (state != TextureArrayStates.PREPARING) throw IllegalStateException("Already loaded!")
-        system.log { "Loading font texture" }
-        for (texture in textures) {
-            load(texture)
-        }
         state = TextureArrayStates.LOADED
     }
 
     private companion object {
         const val RESOLUTION = 1024
+        const val CONVERTING = 4
     }
 }

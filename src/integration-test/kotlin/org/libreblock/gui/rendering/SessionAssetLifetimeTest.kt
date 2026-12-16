@@ -38,6 +38,7 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -390,6 +391,39 @@ class SessionAssetLifetimeTest {
             assertFalse(native.loaded, "$shader stayed loaded")
             assertEquals(native.unloads, 1, "Unload count of $shader")
         }
+    }
+
+    /** A font of its own, recording the threads that list the font definitions */
+    private class FontProbe(private val files: MemoryAssetsManager = MemoryAssetsManager()) : AssetsManager by files {
+        val threads: MutableSet<Thread> = ConcurrentHashMap.newKeySet()
+
+        init {
+            files.push(libreblock("font/probe.json"), """{"providers":[{"type":"space","advances":{"x":4}}]}""")
+        }
+
+        override fun list(directory: String): Collection<ResourceLocation> {
+            if (directory == "font") threads += Thread.currentThread()
+            return files.list(directory)
+        }
+    }
+
+    /** Leaving a session builds the fonts of the menus on the leaving thread; the render thread only uploads them. */
+    fun `detach builds the menu fonts off the render thread`() = withRunningSession { rendering, session, _ ->
+        val context = rendering.context
+        val probe = FontProbe()
+        rendering.environment.assets += probe
+        assertTrue(rendering.attachSession(session))
+        val revision = context.fontRevision
+        probe.threads.clear()
+
+        rendering.detachSession()
+        val reloaded = CountDownLatch(1)
+        rendering.runOnRenderThread { context.queue += { reloaded.countDown() } }
+        assertTrue(reloaded.await(30, TimeUnit.SECONDS), "the queued font reload did not run")
+
+        assertEquals(context.fontRevision, revision + 1, "the menu fonts were not reloaded")
+        assertEquals(probe.threads, setOf(Thread.currentThread()), "the fonts were not built only on the leaving thread")
+        assertTrue(context.font.resolve(libreblock("probe")) !== context.font.missing, "the built fonts are not the current ones")
     }
 
     fun `shutdown tail runs when session asset unload throws`() = withRunningSession { rendering, session, child ->

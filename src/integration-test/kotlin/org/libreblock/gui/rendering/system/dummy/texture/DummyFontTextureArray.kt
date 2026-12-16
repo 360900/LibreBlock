@@ -19,12 +19,18 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
     val index = context.system.textureUnits.allocate()
 
-    override fun upload(latch: AbstractLatch?) {
-        for (texture in textures) {
+    override fun prepare(pages: List<Texture>) {
+        super.prepare(pages)
+        for (page in pages) page.renderData = DummyTextureRenderData
+    }
+
+    override fun upload(pages: List<Texture>) {
+        for (texture in pages) {
             texture.renderData = DummyTextureRenderData
             if (texture.loader !is DummyTextureLoader) continue
             texture.state = TextureStates.LOADED

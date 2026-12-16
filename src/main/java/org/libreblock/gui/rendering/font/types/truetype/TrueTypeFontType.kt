@@ -20,8 +20,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
@@ -105,10 +104,10 @@ class TrueTypeFontType(
 
         override fun files(data: JsonObject) = listOf(data.location("file").prefix("font/"))
 
-        override fun build(context: RenderContext, manager: FontManager, data: JsonObject): TrueTypeFontType {
+        override fun build(build: FontBuild, data: JsonObject): TrueTypeFontType {
             val definition = parse(data)
-            val bytes = context.environment.assets[data.location("file").prefix("font/")].use { it.readAllBytes() }
-            return load(bytes, definition, GlyphAtlas(context.textures.font), manager.missingGlyph)
+            val bytes = build.assets[data.location("file").prefix("font/")].use { it.readAllBytes() }
+            return load(bytes, definition, GlyphAtlas(build), build.missingGlyph)
         }
 
         fun load(bytes: ByteArray, definition: Definition, atlas: GlyphAtlas, missing: CodePointRenderer): TrueTypeFontType {
