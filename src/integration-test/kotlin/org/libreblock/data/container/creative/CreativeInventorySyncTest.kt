@@ -15,6 +15,7 @@ package org.libreblock.data.container.creative
 
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
+import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
@@ -58,9 +59,9 @@ class CreativeInventorySyncTest {
     private val PlaySession.sync get() = player.items.creative.sync
     private val PlaySession.inventory get() = player.items.inventory
 
-    private fun PlaySession.setSlot(container: Int, slot: Int, stack: String) {
+    private fun PlaySession.setSlot(container: Int, slot: Int, stack: String, revision: Int = 0) {
         val item = registries.item.getId(registries.stack(stack).item)
-        val bytes = byteArrayOf(container.toByte(), 0, 0, slot.toByte(), 1, item.toByte(), 0, 0)
+        val bytes = byteArrayOf(container.toByte(), revision.toByte(), 0, slot.toByte(), 1, item.toByte(), 0, 0)
         ContainerItemS2CP(PlayInByteBuffer(bytes, this)).handle(this)
     }
 
@@ -198,6 +199,32 @@ class CreativeInventorySyncTest {
         assertNull(menu.floating)
         assertEquals(session.sent(), listOf("39 00 28 40 01 00 00", "39 00 29 40 01 00 00"))
         CreativeInventory.selected = CreativeTabs.DEFAULT
+    }
+
+    fun `drop key on an inventory tab slot with a carried stack still drops from the slot`() {
+        val session = session()
+        session.inventory.items[36] = session.registries.stack("stone").copy(count = 5)
+        val menu = CreativeMenu(session, session.inventory)
+        session.sync.attach()
+        session.sent()
+        menu.selectTab(CreativeTabs.INVENTORY)
+        menu.floating = session.registries.stack("dirt").copy(count = 3)
+        menu.creativeClick(menu.slots.single { (it as? CreativeMenu.WrappedSlot)?.wrapped?.index == 36 }, 0, Container.THROW, outside = false)
+        assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00", "39 00 24 04 01 00 00"))
+        assertEquals(menu.floating?.id, "dirt")
+        assertEquals(menu.floating?.count, 3)
+        CreativeInventory.selected = CreativeTabs.DEFAULT
+    }
+
+    fun `set slot for another container updates the player inventory while creative is open`() {
+        val session = session()
+        session.sync.attach()
+        session.inventory.serverRevision = 3
+        session.setSlot(5, 36, "stone", revision = 7)
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+        assertEquals(session.inventory.items[36]?.id, "stone")
+        assertEquals(session.inventory.items[36]?.popTime, 0)
+        assertEquals(session.inventory.serverRevision, 3)
     }
 
     fun `drop key on an inventory tab slot sends the remainder without updating the copy`() {

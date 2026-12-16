@@ -34,6 +34,10 @@ class BlockItemAndSmallTypesTest {
         private val particles = setOf(minecraft("explosion"), minecraft("dust"))
         private val components = setOf(
             minecraft("custom_name"),
+            minecraft("lore"),
+            minecraft("enchantments"),
+            minecraft("stored_enchantments"),
+            minecraft("dyed_color"),
             minecraft("max_stack_size"),
             minecraft("damage"),
             minecraft("enchantable"),
@@ -246,6 +250,16 @@ class BlockItemAndSmallTypesTest {
             ItemStackArgumentType.parse(BrigadierReader("diamond_sword[creative_slot_lock={}]"), c)
         }
         assertEquals("arguments.item.component.unknown", transientErr.key)
+
+        val emptyComponents = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader("stone[]"), c) }
+        assertEquals("arguments.item.component.expected", emptyComponents.key)
+
+        ItemStackArgumentType.parse(BrigadierReader("stone[lore=[\"Line one\",\"Line two\"],enchantments={sharpness:5},dyed_color=1122867]"), c)
+        ItemStackArgumentType.parse(BrigadierReader("stone[dyed_color=[0.5,0.25,1.0]]"), c)
+        for (text in listOf("stone[lore=5]", "stone[lore=[1]]", "stone[enchantments=[]]", "stone[enchantments={sharpness:0}]", "stone[dyed_color=\"red\"]", "stone[dyed_color=[0.5,0.25]]")) {
+            val malformedComponent = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader(text), c) }
+            assertEquals("arguments.item.component.malformed", malformedComponent.key, text)
+        }
 
         // item_predicate
         val pred = ItemPredicateArgumentType.parse(BrigadierReader("#swords[count=1|!damage~{min:1},custom_name]"), c)

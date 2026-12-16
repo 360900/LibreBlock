@@ -176,7 +176,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
         val searchChanged = tab == CreativeTabs.SEARCH && searchResult?.revision !== creative.search.revision
         if (!rebuilt && !searchChanged) return
         if (tab.type == CreativeTabs.Types.CATEGORY && !contents.isShown(tab)) return selectTab(CreativeTabs.DEFAULT)
-        if (tab != CreativeTabs.INVENTORY) refreshEntriesInPlace(defaultItems(tab))
+        if (tab != CreativeTabs.INVENTORY) refreshEntriesInPlace(if (tab == CreativeTabs.SEARCH) defaultItems(tab) else contents[tab].items)
     }
 
     fun scrollWheel(amount: Double): Boolean {
@@ -274,7 +274,6 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
         if (button != 0 && button != 1) return
         val stack = slot.stack ?: return
         val inventoryTab = tab == CreativeTabs.INVENTORY
-        if (inventoryTab && floating != null) return
         val count = if (button == 0) 1 else if (inventoryTab) minOf(stack.count, ItemRules.maxStackSize(stack)) else stack.count
         val sync = creative.sync
         if (!sync.drop(stack.with(count = count)!!)) return
@@ -320,7 +319,9 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     val searchText get() = container.searchText
 
-    override fun screenTitle(): ChatComponent = CreativeTooltip.translate(session, container.tab.translationKey)
+    override fun screenTitle(): ChatComponent = CreativeTooltip.translate(session, CreativeTabs.TITLE)
+    override fun drawnTitle(): ChatComponent = CreativeTooltip.translate(session, container.tab.translationKey)
+    override fun creativeTooltip(slot: MenuSlot?): Boolean = slot is CreativeMenu.CreativeGridSlot
 
     private fun visibleTabs(): List<CreativeTabs> = container.shownTabs
 
@@ -429,7 +430,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     override fun slotTitle(output: NarrationOutput, slot: MenuSlot, group: String, position: String?): String {
         val contents = slot.stack?.let { narrationStack(output, it).narration }
         return when {
-            slot is CreativeMenu.CreativeGridSlot -> SlotNarration.creativeTitle(output, contents, narrationTitle, container.startRow(), slot.storage, container.entries.size)
+            slot is CreativeMenu.CreativeGridSlot -> SlotNarration.creativeTitle(output, contents, CreativeTooltip.translate(session, container.tab.translationKey).plain, container.startRow(), slot.storage, container.entries.size)
             slot === container.destroySlot -> output.tr("inventory.binSlot")
             else -> SlotNarration.title(output, contents, ((slot as? CreativeMenu.WrappedSlot)?.wrapped ?: slot).narrationName?.let { output.tr(it) } ?: group, position)
         }
@@ -522,6 +523,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             if (slot != null && (slot !is CreativeMenu.CreativeGridSlot || slot.stack != null)) {
                 container.creativeClick(slot, swap, Container.SWAP, false)
                 ignoringText = true
+                suppressChar = true
                 return true
             }
         }

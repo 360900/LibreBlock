@@ -106,6 +106,7 @@ class ComponentReferences(private val registries: CommandRegistryView) {
                 it["custom_effects"].list().forEach(::effect)
             }
             "minecraft:suspicious_stew_effects" -> value.list().forEach(::effect)
+            "minecraft:enchantments", "minecraft:stored_enchantments" -> value.map()?.keys?.forEach { element(ENCHANTMENT, it) }
             "minecraft:debug_stick_state" -> value.map()?.keys?.forEach { element(BLOCK, it) }
             "minecraft:entity_data" -> element(ENTITY_TYPE, value.map()?.get("id"))
             "minecraft:bees" -> value.list().forEach { element(ENTITY_TYPE, it.map()?.get("entity_data").map()?.get("id")) }
@@ -134,6 +135,7 @@ class ComponentReferences(private val registries: CommandRegistryView) {
         private val ENTITY_TYPE = CommandRegistryView.ENTITY_TYPE_REGISTRY
         private val POTION = minecraft("potion")
         private val MOB_EFFECT = minecraft("mob_effect")
+        private val ENCHANTMENT = minecraft("enchantment")
         private val APPLY_EFFECTS = minecraft("apply_effects")
         private val REMOVE_EFFECTS = minecraft("remove_effects")
 

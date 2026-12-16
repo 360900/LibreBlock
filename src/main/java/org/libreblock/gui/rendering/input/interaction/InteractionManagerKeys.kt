@@ -17,8 +17,6 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.chat.message.SimpleChatMessage
-import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.container.creative.CreativeInventory
 import org.libreblock.data.container.creative.CreativeTooltip
 import org.libreblock.data.container.creative.SavedHotbars
@@ -31,7 +29,6 @@ import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.input.controls.ScrollInput
 import org.libreblock.input.interaction.InteractionManager
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 
 class InteractionManagerKeys(
@@ -121,7 +118,7 @@ class InteractionManagerKeys(
         }
         player.items.creative.saveHotbar(index, SavedHotbars.DEFAULT)
         val text = CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, CreativeScreen.keyName(session, CreativeScreen.LOAD_ACTIVATOR), CreativeScreen.keyName(session, CreativeScreen.hotbarKey(index)))
-        session.events.fire(ChatMessageEvent(session, SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.GAME]!!)))
+        session.chat.overlay(text, true)
         return true
     }
 

@@ -319,10 +319,13 @@ abstract class ContainerScreen<C : Container>(
     protected open val labels: Labels get() = Labels(titleX, titleY, centerTitle, drawTitle, inventoryLabelX, inventoryLabelY, drawInventoryLabel)
 
     protected open fun drawLabels(canvas: ContainerSprites.Canvas) {
-        drawPlan(canvas, labels.plan(screenTitle(), session.language.tr("container.inventory"), left, top, imageWidth, imageHeight) { canvas.hud.width(it) })
+        drawPlan(canvas, labels.plan(drawnTitle(), session.language.tr("container.inventory"), left, top, imageWidth, imageHeight) { canvas.hud.width(it) })
     }
 
     protected open fun screenTitle(): ChatComponent? = container.title
+
+    /** The text drawn in the title label; the logical screen title stays [screenTitle]. */
+    protected open fun drawnTitle(): ChatComponent? = screenTitle()
 
     override val narrationTitle get() = screenTitle()?.plain ?: ""
 
@@ -375,7 +378,7 @@ abstract class ContainerScreen<C : Container>(
     /** Statement 31: the tooltip the screen would build now, whether or not it is shown. */
     protected open fun slotHint(slot: MenuSlot): String? {
         val stack = slot.stack
-        if (stack != null) return SlotNarration.hint(ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips, this is CreativeScreen, extraSlotTooltipLines(slot, stack)).map { it.plain })
+        if (stack != null) return SlotNarration.hint(ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips, creativeTooltip(slot), extraSlotTooltipLines(slot, stack)).map { it.plain })
         recipeBook?.ghostStackFor(slot)?.let { ghost -> return SlotNarration.hint(ContainerTooltips.buildLines(session, ghost, ContainerGUIManager.advancedTooltips).map { it.plain }, ghost = true) }
         return emptySlotTooltip(slot)?.joinToString("\n") { it.plain }
     }
@@ -505,7 +508,7 @@ abstract class ContainerScreen<C : Container>(
                     ContainerTooltips.drawItemTooltip(
                         canvas, session, stack, mouseX, mouseY, focusedCell, selected,
                         advanced = ContainerGUIManager.advancedTooltips,
-                        creative = this is CreativeScreen,
+                        creative = creativeTooltip(slot),
                         extraLines = extra,
                     ) { s, ix, iy -> drawItem(canvas, s, ix, iy) }
                     return
@@ -531,6 +534,7 @@ abstract class ContainerScreen<C : Container>(
 
     protected open fun drawExtraTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int): Boolean = false
     protected open fun extraSlotTooltipLines(slot: MenuSlot, stack: ItemStack): List<ChatComponent> = emptyList()
+    protected open fun creativeTooltip(slot: MenuSlot?): Boolean = false
     protected open fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? = null
 
     protected open fun requestedCursor(): CursorShapes? = null

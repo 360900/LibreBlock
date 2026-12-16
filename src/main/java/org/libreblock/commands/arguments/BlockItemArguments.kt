@@ -384,9 +384,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
             val afterOpen = reader.cursor
             suggester = { suggestComponentStart(it.createOffset(afterOpen), allowClose = true) }
             if (reader.canRead() && reader.peek() == ']') {
-                reader.skip()
-                suggester = { SuggestionResult.EMPTY }
-                return
+                throw CommandSyntaxError.at(reader, "arguments.item.component.expected")
             }
             while (reader.canRead()) {
                 val entryStart = reader.cursor
@@ -530,6 +528,32 @@ object ItemComponentSnbtValidator {
         "minecraft:custom_name", "minecraft:item_name" -> {
             if (value !is String && value !is Map<*, *> && value !is List<*>) "Invalid text component: $value" else null
         }
+
+        "minecraft:lore" -> {
+            val lines = value as? List<*> ?: return "Not a list: $value"
+            if (lines.size > 256) return "List too large: ${lines.size}"
+            for (line in lines) if (line !is String && line !is Map<*, *> && line !is List<*>) return "Invalid text component: $line"
+            null
+        }
+
+        "minecraft:enchantments", "minecraft:stored_enchantments" -> {
+            val map = value as? Map<*, *> ?: return "Not a map: $value"
+            for ((key, raw) in map) {
+                if (key !is String) return "Invalid enchantment id: $key"
+                if (raw is Float || raw is Double) return "Not an integer: $raw"
+                val level = (raw as? Number)?.toInt() ?: return "Not a number: $raw"
+                if (level !in 1..255) return "Value must be within range [1;255]: $level"
+            }
+            null
+        }
+
+        "minecraft:dyed_color" -> when (value) {
+            is Int -> null
+            is List<*> -> if (value.size == 3 && value.all { it is Number }) null else "Not an int or a list of three floats: $value"
+            else -> "Not an int or a list of three floats: $value"
+        }
+
+        "minecraft:rarity" -> if (value !in listOf("common", "uncommon", "rare", "epic")) "Unknown rarity: $value" else null
 
         "minecraft:custom_data" -> {
             if (value !is Map<*, *> && value !is String) "Not a compound or SNBT string: $value" else null

@@ -28,9 +28,10 @@ class ComponentReferencesTest {
         CommandRegistryView.ENTITY_TYPE_REGISTRY to listOf("pig", "zombie"),
         minecraft("potion") to listOf("healing", "swiftness"),
         minecraft("mob_effect") to listOf("regeneration", "speed"),
+        minecraft("enchantment") to listOf("sharpness", "smite"),
         CommandRegistryView.DATA_COMPONENT_PREDICATE_TYPE_REGISTRY to listOf("potion_contents", "container"),
     ).mapValues { (_, ids) -> ids.map { minecraft(it) } }
-    private val hidden = setOf("stone", "zombie", "swiftness", "speed").map { minecraft(it) }
+    private val hidden = setOf("stone", "zombie", "swiftness", "speed", "smite").map { minecraft(it) }
 
     private val registries = object : CommandRegistryView {
         override fun hasLookupRegistry(registry: ResourceLocation) = registry in full
@@ -59,6 +60,8 @@ class ComponentReferencesTest {
         assertEquals("Unknown registry key in minecraft:potion: minecraft:swiftness", malformed("minecraft:potion_contents=\"minecraft:swiftness\""))
         assertEquals("Unknown registry key in minecraft:mob_effect: minecraft:speed", malformed("minecraft:suspicious_stew_effects=[{id:\"minecraft:speed\"}]"))
         assertEquals("Unknown registry key in minecraft:mob_effect: minecraft:speed", malformed("minecraft:consumable={on_consume_effects:[{type:\"minecraft:remove_effects\",effects:\"minecraft:speed\"}]}"))
+        assertEquals("Unknown registry key in minecraft:enchantment: minecraft:smite", malformed("minecraft:enchantments={\"minecraft:smite\":1}"))
+        assertEquals("Unknown registry key in minecraft:enchantment: minecraft:smite", malformed("minecraft:stored_enchantments={\"minecraft:smite\":1}"))
         assertEquals("Unknown registry key in minecraft:entity_type: minecraft:zombie", malformed("minecraft:entity_data={id:\"minecraft:zombie\"}"))
         assertEquals("Unknown registry key in minecraft:block: minecraft:stone", malformed("minecraft:debug_stick_state={\"minecraft:stone\":\"axis\"}"))
         assertEquals("Unknown registry key in minecraft:item: minecraft:stone", malformed("minecraft:lock={items:\"minecraft:stone\"}"))
@@ -67,6 +70,7 @@ class ComponentReferencesTest {
     @Test
     fun `tags, visible elements and template item ids are accepted`() {
         stack("minecraft:repairable={items:\"#minecraft:logs\"},minecraft:can_break={blocks:\"minecraft:dirt\"},minecraft:potion_contents={potion:\"minecraft:healing\",custom_effects:[{id:\"minecraft:regeneration\"}]}")
+        stack("minecraft:enchantments={\"minecraft:sharpness\":5},minecraft:stored_enchantments={\"minecraft:sharpness\":1}")
         stack("minecraft:use_remainder={id:\"minecraft:stone\"},minecraft:bundle_contents=[\"minecraft:stone\"]")
         assertEquals("Unknown registry key in minecraft:item: minecraft:stone", malformed("minecraft:container=[{slot:0,item:{id:\"minecraft:stone\",components:{\"minecraft:repairable\":{items:\"minecraft:stone\"}}}}]"))
     }

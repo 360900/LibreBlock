@@ -12,25 +12,29 @@
 package org.libreblock.data.container.creative
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.creative.CreativeTestUtil.id
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.lang.GameLanguage
 import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.KeybindContents
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderEnvironment
-import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
-import org.libreblock.gui.rendering.font.manager.FontManager
-import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -50,28 +54,6 @@ import java.util.concurrent.atomic.AtomicInteger
 /** ui/creative-inventory 31–33, 37; data/resource-packs 37, 39. Real event and screen dispatch, dummy window and textures. */
 @Test(groups = ["creative"])
 class CreativeSearchDispatchTest {
-    private fun PlaySession.withGui(test: GUIRenderer.() -> Unit) {
-        val previous = CreativeInventory.selected
-        val keyboard = ContainerGUIManager.lastInputKeyboard
-        val context = Rendering(RenderEnvironment.from(this)).context
-        context.session = this
-        context.window.size = Vec2i(427, 240)
-        context.textures.loadDefaultTextures()
-        context.font = FontManager(DummyFontType)
-        context.input.init()
-        val renderer = GUIRenderer(context)
-        try {
-            CreativeInventory.selected = CreativeTabs.SEARCH
-            renderer.test()
-        } finally {
-            renderer.unload()
-            context.system.destroy()
-            context.window.destroy()
-            CreativeInventory.selected = previous
-            ContainerGUIManager.lastInputKeyboard = keyboard
-        }
-    }
-
     private fun GUIRenderer.open(): CreativeScreen {
         ContainerGUIManager.setContainer(this, context.requireSession().player.items.inventory)
         return gui.screens.single() as CreativeScreen
@@ -216,6 +198,69 @@ class CreativeSearchDispatchTest {
                 if (original == null) bindings.remove(jump) else bindings[jump] = original
                 if (nextOriginal == null) nextBindings.remove(jump) else nextBindings[jump] = nextOriginal
             }
+        }
+    }
+
+    fun `a number key over a search result swaps its hotbar slot instead of typing`() {
+        val session = CreativeTestUtil.session()
+        session.withGui {
+            val screen = open()
+            val menu = screen.container
+            val stack = menu.slots.first { it is CreativeMenu.CreativeGridSlot && it.stack != null }.stack!!
+            val window = context.window as DummyWindow
+            window.fire(MouseMoveEvent(context, position = Vec2f(134.0f, 79.0f), delta = Vec2f.EMPTY))
+            window.fire(KeyInputEvent(context, KeyCodes.KEY_1, KeyChangeTypes.PRESS))
+            window.fire(CharInputEvent(context, '1'.code))
+            window.fire(KeyInputEvent(context, KeyCodes.KEY_1, KeyChangeTypes.RELEASE))
+            assertEquals(screen.searchText, "")
+            val slot = session.player.items.inventory.getHotbarSlot(0)!!
+            assertEquals(slot.item, stack.item)
+            assertEquals(slot.count, ItemRules.maxStackSize(stack))
+        }
+    }
+
+    fun `the creative screen title is container creative inventory`() {
+        val session = CreativeTestUtil.session()
+        session.withGui {
+            val screen = open()
+            assertEquals(screen.narrationTitle, "Creative Inventory")
+        }
+    }
+
+    private fun GUIRenderer.hoverNarration(screen: CreativeScreen, slot: MenuSlot, session: PlaySession): String {
+        val window = context.window as DummyWindow
+        window.fire(MouseMoveEvent(context, position = Vec2f(screen.left + slot.x + 8.0f, screen.top + slot.y + 8.0f), delta = Vec2f.EMPTY))
+        val entry = screen.narratables().single { it.hovered }
+        val collector = NarrationCollector()
+        collector.update(
+            NarrationTriggers.MOUSE,
+            { key, data -> session.language.forceTranslate(ResourceLocation.of(key), null, false, null, *data).plain },
+        ) { entry.narrate(it) }
+        return collector.collect(true)
+    }
+
+    fun `the creative tooltip variant applies only to grid cells`() {
+        val session = CreativeTestUtil.session()
+        val hidden = ItemStack(session.registries.item[minecraft("stone")]!!, components = ItemComponents(mapOf(
+            minecraft("tooltip_display") to mapOf("split_lines" to true, "hide_tooltip" to true, "hidden_components" to emptyList<Any>()),
+        )))
+        session.player.items.inventory.setHotbarSlot(0, hidden)
+        val previous = ContainerGUIManager.advancedTooltips
+        ContainerGUIManager.advancedTooltips = true
+        try {
+            session.withGui {
+                val screen = open()
+                val wrapped = screen.container.slots.first { it is CreativeMenu.WrappedSlot && it.wrapped.index == 36 }
+                val grid = screen.container.slots.first { it is CreativeMenu.CreativeGridSlot }
+                grid.stack = hidden
+                val wrappedNarration = hoverNarration(screen, wrapped, session)
+                assertTrue(wrappedNarration.contains("Stone"))
+                assertFalse(wrappedNarration.contains("minecraft:stone"))
+                val gridNarration = hoverNarration(screen, grid, session)
+                assertTrue(gridNarration.contains("minecraft:stone"))
+            }
+        } finally {
+            ContainerGUIManager.advancedTooltips = previous
         }
     }
 

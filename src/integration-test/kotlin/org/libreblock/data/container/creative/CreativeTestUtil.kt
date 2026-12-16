@@ -13,21 +13,33 @@
 
 package org.libreblock.data.container.creative
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.LibreBlockSIT
+import org.libreblock.data.chat.ChatTextPositions
+import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.Language
+import org.libreblock.data.registries.chat.ChatMessageType
+import org.libreblock.data.registries.chat.ChatParameter
+import org.libreblock.data.registries.chat.TypeProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.VanillaRegistries
+import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.versions.Versions
@@ -91,6 +103,7 @@ object CreativeTestUtil {
         val session = createSession()
         session.registries.parent = vanilla
         session.registries.fill()
+        session.registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
         session.features = VANILLA
         session.tags = tags()
         PlaySession::language.field.set(session, language)
@@ -102,4 +115,27 @@ object CreativeTestUtil {
     fun Registries.stack(id: String) = ItemStack(item[minecraft(id)]!!)
 
     val ItemStack.id get() = item.identifier.path
+}
+
+/** A dummy GUI on [CreativeTabs.SEARCH], restoring the selected tab and last input after the test. */
+fun PlaySession.withGui(test: GUIRenderer.() -> Unit) {
+    val previous = CreativeInventory.selected
+    val keyboard = ContainerGUIManager.lastInputKeyboard
+    val context = Rendering(RenderEnvironment.from(this)).context
+    context.session = this
+    context.window.size = Vec2i(427, 240)
+    context.textures.loadDefaultTextures()
+    context.font = FontManager(DummyFontType)
+    context.input.init()
+    val renderer = GUIRenderer(context)
+    try {
+        CreativeInventory.selected = CreativeTabs.SEARCH
+        renderer.test()
+    } finally {
+        renderer.unload()
+        context.system.destroy()
+        context.window.destroy()
+        CreativeInventory.selected = previous
+        ContainerGUIManager.lastInputKeyboard = keyboard
+    }
 }

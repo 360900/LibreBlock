@@ -98,6 +98,24 @@ class CreativeContentsTest {
         assertFalse(creative.contents!!.isShown(CreativeTabs.OP_BLOCKS))
     }
 
+    fun `a rebuild on the hotbar tab empties its grid until selected again`() {
+        val previous = CreativeInventory.selected
+        try {
+            val session = CreativeTestUtil.session()
+            session.player.permissionLevel = 1
+            CreativeInventory.selected = CreativeTabs.HOTBAR
+            val menu = CreativeMenu(session, session.player.items.inventory, operatorItemsTab = true)
+            assertEquals(menu.entries.size, 81)
+            session.player.permissionLevel = 2
+            menu.update(true)
+            assertTrue(menu.entries.isEmpty())
+            menu.selectTab(CreativeTabs.HOTBAR)
+            assertEquals(menu.entries.size, 81)
+        } finally {
+            CreativeInventory.selected = previous
+        }
+    }
+
     /** Rules 2 and 12: a rebuild switches away from a tab that is no longer shown, but the tab buttons stay as built until the next init. */
     fun `tab buttons are rebuilt on init only`() {
         val session = CreativeTestUtil.session()
