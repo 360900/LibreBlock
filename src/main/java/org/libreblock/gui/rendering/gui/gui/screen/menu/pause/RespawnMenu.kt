@@ -70,9 +70,11 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
         val title = tr(if (hardcore) "deathScreen.title.hardcore" else "deathScreen.title")
         canvas.text(title, (2 * (Death.titleCenter(width) / 2 - canvas.width(title) / 2)).toFloat(), Death.TITLE_Y.toFloat(), scale = 2.0f)
         cause?.let { canvas.text(it, ScreenSpec.centeredLeft(width / 2, canvas.width(it)), Death.CAUSE_Y) }
-        val score = tr("deathScreen.score.value", TextComponent(context.session?.player?.experienceCondition?.total ?: 0).color(ChatColors.YELLOW))
+        val score = scoreText()
         canvas.text(score, ScreenSpec.centeredLeft(width / 2, canvas.width(score)), Death.SCORE_Y)
     }
+
+    fun scoreText(): ChatComponent = tr("deathScreen.score.value", TextComponent(context.session?.player?.score ?: 0).color(ChatColors.YELLOW))
 
     override fun onOpen() {
         super.onOpen()

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui
 
+import org.libreblock.assets.AssetsManager
 import org.libreblock.config.options.GameOptionsManager
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.AbstractLatch
@@ -87,6 +88,8 @@ class GUIRenderer(
     override val framebuffer: IntegratedFramebuffer get() = context.framebuffer.gui
     val shader = context.system.shader.create(libreblock("gui")) { GUIShader(it) }
     var atlas = AtlasManager(context)
+    /** Assets [atlas] was built from. */
+    private var atlasAssets: AssetsManager? = null
 
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
@@ -129,6 +132,7 @@ class GUIRenderer(
     }
 
     fun initPlay() {
+        syncAtlas()
         gui.initPlay()
         val hud = HUDManager(this)
         this.hud = hud
@@ -139,6 +143,12 @@ class GUIRenderer(
         atlas.load()
         context.textures.static.load(null)
         context.textures.static.upload(null)
+        atlasAssets = context.environment.assets
+    }
+
+    /** Rebuilds [atlas] if the environment's assets changed; render thread only. */
+    fun syncAtlas() {
+        if (atlasAssets !== context.environment.assets) reloadAtlas()
     }
 
     fun reloadAtlas() {

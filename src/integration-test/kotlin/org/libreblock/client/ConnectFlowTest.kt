@@ -38,6 +38,7 @@ import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.JoinTimings
 import org.libreblock.gui.rendering.RenderContext
@@ -45,12 +46,14 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ReconfigureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
@@ -80,6 +83,8 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.net.ConnectException
 import java.net.URI
 import java.nio.file.Files
@@ -92,6 +97,7 @@ import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import javax.imageio.ImageIO
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
@@ -1289,6 +1295,56 @@ class ConnectFlowTest {
         }
     }
 
+    /** Attaching rebuilds the GUI atlas from the session's assets; detaching restores the client's. */
+    fun `attaching a session rebuilds the gui atlas from its assets`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val profiles = createProfiles()
+        val client = Client(profiles)
+        var session: PlaySession? = null
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            assertNull(gui.atlas[ButtonElement.ATLAS]?.get("normal"))
+
+            session = createSession()
+            val assets = AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+            assets.load()
+            val memory = widgetAssets()
+            memory.push(minecraft("textures/gui/sprites/hud/hotbar.png"), png(182, 22, 0xFF336699.toInt()))
+            assets += memory
+            session::assets.forceSet(assets)
+            session::error.forceSet(DataObserver(null))
+            session.state = PlaySessionStates.LOADING
+
+            client.enterPlay(session)
+            assertSame(context.session, session)
+            val normal = gui.atlas[ButtonElement.ATLAS]?.get("normal")
+            assertNotNull(normal)
+            assertTrue(normal!!.texture.uploaded)
+            assertEquals(normal.texture.data.collect()[0].getRGBA(8, 0), RGBAColor(0x24, 0x53, 0x8B))
+            val hotbar = HudSprites[gui, "hud/hotbar"]
+            assertNotNull(hotbar)
+            assertTrue(hotbar!!.texture.uploaded)
+            assertEquals(hotbar.texture.data.collect()[0].getRGBA(8, 0), RGBAColor(0x33, 0x66, 0x99))
+
+            client.leavePlay()
+            assertSame(context.environment, client.environment)
+            assertNull(gui.atlas[ButtonElement.ATLAS]?.get("normal"))
+        } finally {
+            session?.releaseAssets()
+            client.stop()
+        }
+    }
+
+    private fun png(width: Int, height: Int, color: Int): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, color)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
     fun `a pause menu picks up the atlas while playing`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -1300,7 +1356,12 @@ class ConnectFlowTest {
             val context = client.context
             val guiRenderer = context.renderer[GUIRenderer]!!
 
-            val session = createPlaySession()
+            val session = createSession()
+            val assets = AssetsLoader.createIntegrated(session.profiles.resources, session.version)
+            assets.load()
+            session::assets.forceSet(assets)
+            session::error.forceSet(DataObserver(null))
+            session.state = PlaySessionStates.LOADING
             client.connect({ session }, starter = {})
             session.state = PlaySessionStates.PLAYING
             awaitState(client, ClientStates.PLAYING)
@@ -1311,6 +1372,8 @@ class ConnectFlowTest {
             val pause = screen<PauseMenu>(guiRenderer)
             assertNotNull(pause)
             assertTrue(menuButtonElements(pause!!).all { normalAtlas(it) == null })
+            val beforeAtlas = guiRenderer.atlas
+            val before = menuButtonElements(pause).map { normalAtlas(it) }
 
             replacement = ClientAssets.createIntegrated(client.profiles)
             replacement.assets += widgetAssets()
@@ -1318,7 +1381,14 @@ class ConnectFlowTest {
             awaitFrames(context, 2)
 
             assertSame(screen<PauseMenu>(guiRenderer), pause)
-            assertTrue(menuButtonElements(pause).all { normalAtlas(it) != null })
+            assertNotSame(guiRenderer.atlas, beforeAtlas)
+            val buttons = menuButtonElements(pause)
+            for ((index, element) in buttons.withIndex()) {
+                val after = normalAtlas(element)
+                assertNotNull(after)
+                assertNotSame(after, before[index])
+            }
+            assertEquals(guiRenderer.atlas[ButtonElement.ATLAS]!!["normal"]!!.texture.data.collect()[0].getRGBA(8, 0), RGBAColor(0x24, 0x53, 0x8B))
         } finally {
             replacement?.assets?.unload()
             client.stop()
@@ -1683,7 +1753,7 @@ class ConnectFlowTest {
 
     private fun widgetAssets(): MemoryAssetsManager {
         val assets = MemoryAssetsManager()
-        val texture = ConnectFlowTest::class.java.getResourceAsStream("/tint/grass.png")!!.readBytes()
+        val texture = png(200, 20, 0xFF24538B.toInt())
         for (name in listOf("button", "button_disabled", "button_highlighted")) {
             assets.push(minecraft("textures/gui/sprites/widget/$name.png"), texture)
         }

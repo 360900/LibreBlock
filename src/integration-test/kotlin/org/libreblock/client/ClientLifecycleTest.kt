@@ -21,6 +21,9 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.data.EntityDataLayout
+import org.libreblock.data.entities.entities.player.local.ExperienceCondition
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
@@ -163,6 +166,44 @@ class ClientLifecycleTest {
 
             context.rendering.runOnRenderThread { session.state = PlaySessionStates.SPAWNING }
             assertTrue(gui.elementOrder.none { (it as? LayoutedGUIElement<*>)?.layout is RespawnMenu })
+        } finally {
+            client.stop()
+        }
+    }
+
+    /** The death screen prints the player metadata score, not the experience total. */
+    fun `death screen shows the player metadata score`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            val session = createPlaySession()
+            session.state = PlaySessionStates.PLAYING
+            client.enterPlay(session)
+
+            EntityDataLayout.load(session.registries.parent!!)
+            session.player.data[18] = 1234
+            session.player.experienceCondition = ExperienceCondition(total = 7)
+            assertEquals(session.player.score, 1234)
+
+            val out = PlayOutByteBuffer(session)
+            out.writeFloat(-2.0f)
+            out.writeVarInt(20)
+            out.writeFloat(5.0f)
+            HealthS2CP(PlayInByteBuffer(out.toArray(), session)).handle(session)
+
+            var menu: RespawnMenu? = null
+            context.rendering.runOnRenderThread {
+                menu = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? RespawnMenu
+            }
+            assertNotNull(menu)
+            var rendered: String? = null
+            context.rendering.runOnRenderThread { rendered = menu!!.scoreText().message }
+            assertEquals(rendered, "Score: 1234")
         } finally {
             client.stop()
         }

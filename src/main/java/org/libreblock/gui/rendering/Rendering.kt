@@ -33,6 +33,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.PendingAudio
 import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.events.WindowCloseEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.sound.AudioPlayer
@@ -324,6 +325,7 @@ class Rendering(
         context.preparing = null
         context.environment = environment
         cleanup.step { context.models.updateEnvironment() }
+        cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
         cleanup.step { session.onDetached() }
         cleanup.step { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) }
         cleanup.finish()
@@ -352,6 +354,7 @@ class Rendering(
             context.session = null
             context.environment = environment
             cleanup.step { context.models.updateEnvironment() }
+            cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
             cleanup.step { session.onDetached() }
             context.queue += { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } }
             cleanup.finish()
