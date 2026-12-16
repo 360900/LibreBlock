@@ -201,9 +201,23 @@ class Rendering(
      */
     fun attachSession(session: PlaySession, timings: JoinTimings? = context.joinTimings, onAttached: () -> Boolean = { true }, cancelled: () -> Boolean = { false }): Boolean {
         timings?.mark("attach requested")
+        if (!session.claimAssets()) return false
+        try {
+            context.fence.begin()
+        } catch (error: InterruptedException) {
+            session.onDetached()
+            throw error
+        }
+        try {
+            return prepare(session, timings, onAttached, cancelled)
+        } finally {
+            context.fence.end()
+        }
+    }
+
+    private fun prepare(session: PlaySession, timings: JoinTimings?, onAttached: () -> Boolean, cancelled: () -> Boolean): Boolean {
         var baseShaders: Set<Shader> = emptySet()
         var registered = false
-        if (!session.claimAssets()) return false
 
         fun rollback(error: Throwable) {
             val cleanup = Cleanup(error.takeUnless { it is Cancelled })

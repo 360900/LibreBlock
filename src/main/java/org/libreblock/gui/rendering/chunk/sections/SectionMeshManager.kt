@@ -195,9 +195,12 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         for ((position, playerCaused) in selected) {
             val initial = !hasMesh(position)
             val scheduled = MonotonicClock.nanos
-            running.remove(position)?.cancelled = true
-            if (priority.buildsNow(position, playerCaused, cameraBlock)) {
+            // Workers poll and register under the queue lock, so no polled build slips past this.
+            synchronized(queue) {
+                running.remove(position)?.cancelled = true
                 queue.cancel(position)
+            }
+            if (priority.buildsNow(position, playerCaused, cameraBlock)) {
                 build(SectionCompileQueue.Task(position, initial, scheduled, -1))
             } else {
                 queue.add(position, initial, scheduled)
@@ -219,9 +222,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private fun poll() {
         try {
             while (renderer.loadingQueue.size < renderer.loadingQueue.max) {
-                val task = queue.poll(camera) ?: break
-                if (task.cancelled) continue
-                running.put(task.position, task)?.cancelled = true
+                val task = synchronized(queue) { queue.poll(camera)?.also { running.put(it.position, it)?.cancelled = true } } ?: break
                 try {
                     build(task)
                 } finally {
@@ -242,26 +243,32 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             queue.commit(task) { installEmpty(position) }
             return
         }
-        val cache = renderer.cache[position] ?: ChunkMeshCache(renderer.context, renderer.cache.references)
+        // Caches move only within commits: after a reset, the stored one belongs to a newer build.
+        var stored: ChunkMeshCache? = null
+        if (!queue.commit(task) { stored = renderer.cache[position] }) return
+        val cache = stored ?: ChunkMeshCache(renderer.context, renderer.cache.references)
         val mesh = try {
             renderer.mesher.mesh(cache, section)
         } catch (error: Throwable) {
-            renderer.cache[position] = cache
+            if (!queue.commit(task) { renderer.cache[position] = cache }) cache.unload()
             throw error
         }
         if (closed) task.cancelled = true
-        if (cache.isEmpty) cache.drop() else renderer.cache[position] = cache
-        if (mesh == null) {
-            queue.commit(task) { installEmpty(position) }
-            return
-        }
-        mesh.visibility = SectionOcclusionTracer.calculateVisibility(section.blocks)
-        mesh.compileStart = start
+        mesh?.visibility = SectionOcclusionTracer.calculateVisibility(section.blocks)
+        mesh?.compileStart = start
         val committed = queue.commit(task) {
-            renderer.loadingQueue -= position
-            renderer.loadingQueue += mesh
+            if (cache.isEmpty) cache.drop() else renderer.cache[position] = cache
+            if (mesh == null) {
+                installEmpty(position)
+            } else {
+                renderer.loadingQueue -= position
+                renderer.loadingQueue += mesh
+            }
         }
-        if (!committed) mesh.drop()
+        if (!committed) {
+            mesh?.drop()
+            cache.unload()
+        }
     }
 
     private fun installEmpty(position: SectionPosition) {

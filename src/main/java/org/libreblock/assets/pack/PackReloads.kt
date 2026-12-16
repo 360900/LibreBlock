@@ -67,6 +67,10 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
         } finally {
             finished()
         }
+        if (failure is InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw failure
+        }
         if (failure != null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Pack reload failed (recovery=$recovery): $failure" }
         if (!hooks.active()) return
         if (failure == null) {
@@ -74,15 +78,24 @@ class PackReloads(private val repository: PackRepository, private val hooks: Rel
             if (recovery) hooks.toast(LOAD_FAIL, null)
             return
         }
-        when {
-            recovery -> {
-                hooks.serverRecoveryFailed()
-                hooks.abort()
-                hooks.toast(LOAD_FAIL, null)
-            }
-            repository.selected.size > 1 -> recover()
-            else -> hooks.crash(failure)
+        if (recovery) {
+            hooks.serverRecoveryFailed()
+            hooks.abort()
+            hooks.toast(LOAD_FAIL, null)
+        } else {
+            recoverOrCrash(failure)
         }
+    }
+
+    /** A reload that did not go through [reload], like a video settings one, failed: recovery as for a failed [reload]. */
+    @Synchronized
+    fun failed(error: Throwable) {
+        Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Resource reload failed: $error" }
+        if (hooks.active()) recoverOrCrash(error)
+    }
+
+    private fun recoverOrCrash(failure: Throwable) {
+        if (repository.selected.size > 1) recover() else hooks.crash(failure)
     }
 
     private fun recover() {

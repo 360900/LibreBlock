@@ -1,0 +1,349 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.client
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.blocks.TestBlocks.TestBlock
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.view.WorldView
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
+import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
+import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
+import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.block.state.DirectBlockModel
+import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
+import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.FlatItemRender
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
+import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
+import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
+import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.UUID
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.ImageIO
+import kotlin.io.path.div
+
+/** data/resource-packs 37, 38 and 40: a live pack reload rebakes block and item models like a cold join of the same stack. */
+@Test(groups = ["rendering"], singleThreaded = true)
+class ModelPackReloadTest {
+    private val position = BlockPosition(1, 2, 3)
+    private val base = listOf("file/base")
+    private val changed = base + "file/change"
+
+    /** Installs its default state, then throws while [failures] is positive. */
+    private class StagedBlock : TestBlock(libreblock("staged")), ModelChooser {
+        val failures = AtomicInteger()
+
+        override fun bakeModel(context: RenderContext, model: DirectBlockModel) {
+            ModelChooser.fallback(model, this, context)
+            if (failures.getAndDecrement() > 0) throw IllegalStateException("staged bake failure")
+        }
+    }
+
+    private fun pack(root: Path, tint: Boolean) {
+        Files.createDirectories(root)
+        Files.writeString(root / "pack.mcmeta", """{"pack":{"description":"probe","min_format":104,"max_format":104}}""")
+        fun json(path: String, text: String, namespace: String = "minecraft") {
+            val file = root / "assets/$namespace/$path.json"
+            Files.createDirectories(file.parent)
+            Files.writeString(file, text)
+        }
+        fun image(path: String, width: Int, height: Int, color: (Int) -> Int) {
+            val file = root / "assets/minecraft/textures/$path.png"
+            Files.createDirectories(file.parent)
+            val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+            for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, color(x))
+            ImageIO.write(image, "png", file.toFile())
+        }
+        if (!tint) {
+            json("blockstates/grass_block", """{"variants":{"":{"model":"block/grass_block"}}}""")
+            json("models/block/grass_block", """{"parent":"block/probe"}""")
+            json("items/grass_block", """{"model":{"type":"minecraft:model","model":"block/grass_block","tints":[{"type":"minecraft:grass","temperature":1.0,"downfall":1.0}]}}""")
+            json("items/apple", """{"model":{"type":"minecraft:model","model":"item/apple"}}""")
+            json("models/item/apple", """{"parent":"builtin/generated","textures":{"layer0":"item/probe"}}""")
+            json("models/item/stick", """{"textures":{"layer0":"item/probe"}}""")
+            json("blockstates/staged", """{"variants":{"":{"model":"minecraft:block/probe"}}}""", "libreblock")
+        } else {
+            json("items/stick", """{"model":{"type":"minecraft:special","base":"item/stick","model":{"type":"minecraft:shield"}}}""")
+            json("items/paper", """{"model":{"type":"minecraft:model","model":"item/apple","tints":[{"type":"minecraft:constant","value":1193046}]}}""")
+        }
+        val side = if (tint) "blue" else "orange"
+        val index = if (tint) ""","tintindex":0""" else ""
+        json("models/block/probe", """{"textures":{"top":"block/top","side":"block/$side"},"elements":[{"from":[0,0,0],"to":[16,16,16],"faces":{"up":{"texture":"#top"$index},"south":{"texture":"#side"}}}]}""")
+        image("block/top", 16, 16) { -1 }
+        image("block/$side", 16, 16) { if (tint) 0xFF2051FF.toInt() else 0xFFFF8300.toInt() }
+        image("colormap/grass", 256, 256) { if (tint) 0xFF1BFC49.toInt() else 0xFFFF2771.toInt() }
+        // A changed extent and a transparent stripe change the generated silhouette.
+        image("item/probe", 16, if (tint) 8 else 16) { if (!tint) 0xFFFCCC09.toInt() else if (it in 5..10) 0 else 0xFF06FFFF.toInt() }
+    }
+
+    private data class Quad(val color: Int, val sprite: Int, val positions: List<Float>, val uv: List<Float>)
+    private data class Sample(val terrain: List<Int>, val grass: List<Quad>, val apple: List<Quad>, val paper: Int?, val stick: String?, val staged: Boolean)
+
+    private inner class Scene(val client: Client, val session: PlaySession, val staged: StagedBlock) {
+        val context = client.context
+        val grass = ItemStack(session.registries.item[minecraft("grass_block")]!!)
+        val apple = ItemStack(session.registries.item[minecraft("apple")]!!)
+        val paper = ItemStack(session.registries.item[minecraft("paper")]!!)
+        val stick = session.registries.item[minecraft("stick")]!!
+
+        private fun draw(stack: ItemStack): List<Quad> {
+            val state = context.models.item.models.resolve(stack, DisplayContext.GUI, session.player, 0)
+            val quads = ArrayList<Quad>()
+            val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
+                override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+                    val sprite = (texture as Texture).sprite!!
+                    assertTrue(texture.uploaded)
+                    quads += Quad(tint.rgb, sprite.mipChain[0].getRGB(0, 0).rgb, positions.toList(), uv.raw.toList())
+                }
+            }
+            ItemStackDrawer.gui(context, state, stack, Vec2f.EMPTY, Vec2f(16.0f), consumer, null)
+            return quads
+        }
+
+        private fun terrain(): List<Int> {
+            val section = session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!
+            val meshes = context.renderer[ChunkRenderer]!!.mesher.mesh(ChunkMeshCache(context), section)!!
+            try {
+                val mesh = meshes.meshes[ChunkMeshTypes.OPAQUE]!!
+                val data = (mesh.buffer as DummyTexelBuffer).data
+                return List(mesh.faces) { data[it * TerrainPacking.FACE_INTS + 1] }.sorted()
+            } finally {
+                meshes.drop()
+            }
+        }
+
+        fun sample(): Sample {
+            var sample: Sample? = null
+            client.rendering.runOnRenderThread {
+                sample = Sample(terrain(), draw(grass), draw(apple), context.tints.getItemTint(paper)?.get(0)?.rgb, stick.model?.javaClass?.simpleName, staged.states.default.model is BakedModel)
+            }
+            return sample!!
+        }
+
+        fun top() = (session.world[position]!!.model as BakedModel).faces[Directions.UP.ordinal].single().tintIndex
+    }
+
+    private fun Scene.assertStack(tinted: Boolean, sample: Sample = sample()) {
+        assertEquals(top(), if (tinted) 0 else -1)
+        assertEquals(sample.terrain, listOf(TerrainPacking.color(0xFFFFFF), TerrainPacking.color(if (tinted) 0x1BFC49 else 0xFFFFFF)).sorted())
+        assertEquals(sample.grass.size, 2)
+        assertTrue(sample.grass.any { it.sprite == if (tinted) 0x2051FF else 0xFF8300 })
+        val color = sample.grass.single { it.sprite == 0xFFFFFF }.color
+        assertEquals((color shr 8 and 255) > (color shr 16), tinted, "grass item top tint")
+        assertEquals(sample.apple.size, if (tinted) 10 else 6)
+        assertEquals(sample.stick, if (tinted) SpecialItemRender::class.simpleName else FlatItemRender::class.simpleName)
+        assertEquals(sample.paper, if (tinted) 0x123456 else null)
+    }
+
+    private fun Client.play(ids: List<String>, attach: (PlaySession) -> Unit = ::enterPlay, test: (Scene) -> Unit) {
+        PackService.repository.select(ids)
+        val session = createSession(worldSize = 1, light = true)
+        session::sessionId.forceSet(UUID.randomUUID())
+        session::util.forceSet(SessionUtil(session))
+        session.registries.parent = session.version.load(session.profiles.resources, SimpleLatch(0))
+        val staged = StagedBlock()
+        session.registries.block.add(null, staged)
+        session.world::view.forceSet(WorldView(session).apply { viewDistance = 2 })
+        val packs = PackStackAssetsManager(AssetsLoader.createIntegrated(session.profiles.resources, session.version), PackService.repository.selected)
+        PackService.managers += packs
+        session.assets.packs = packs
+        session.assets.add(packs)
+        try {
+            session.assets.load()
+            session.world[position] = session.registries.block[minecraft("grass_block")]!!.states.default
+            attach(session)
+            test(Scene(this, session, staged))
+        } finally {
+            leavePlay()
+            if (context.session === session) rendering.detachSession()
+            PackService.managers -= packs
+            session.assets.unload()
+        }
+        assertFalse(context.models.item.models.loaded)
+    }
+
+    private fun run(test: (Client, Path, MutableList<String>) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val folder = Files.createTempDirectory("libreblock-models").toRealPath()
+        val previous = PackService.folder
+        val selected = PackService.repository.selectedIds
+        val managers = PackService.managers.toList()
+        val client = Client(createProfiles())
+        try {
+            PackService.managers.clear()
+            pack(folder / "base", false)
+            pack(folder / "change", true)
+            PackService.folder = folder
+            client.start(audio = false, assets = false)
+            val toasts = ArrayList<String>()
+            val toast = PackService.toast
+            PackService.toast = { title, message -> synchronized(toasts) { toasts += title }; toast(title, message) }
+            PackService.reloads.reload()
+            test(client, folder, toasts)
+        } finally {
+            client.stop()
+            PackService.managers.addAll(managers)
+            PackService.folder = previous
+            PackService.refresh()
+            PackService.repository.select(selected)
+            folder.toFile().deleteRecursively()
+        }
+    }
+
+    fun `a live reload matches a cold join in both directions`() = run { client, _, _ ->
+        lateinit var cold: Sample
+        lateinit var live: Sample
+        client.play(base) { scene ->
+            cold = scene.sample()
+            scene.assertStack(false, cold)
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            live = scene.sample()
+            scene.assertStack(true, live)
+            val count = scene.context.textures.static.textureCount()
+            PackService.reloads.reload()
+            assertEquals(scene.sample(), live)
+            assertEquals(scene.context.textures.static.textureCount(), count)
+        }
+        client.play(changed) { scene ->
+            assertEquals(scene.sample(), live)
+            PackService.repository.select(base)
+            PackService.reloads.reload()
+            assertEquals(scene.sample(), cold)
+        }
+    }
+
+    /** The reload starts once the join prepares and reaches the fence while it runs; it must not apply before the join ended, attached ([cancel] false) or undone. */
+    private fun Client.reloadDuringJoin(cancel: Boolean): (PlaySession) -> Unit = { session ->
+        PackService.repository.select(changed)
+        val overlay = PackService.overlay
+        val fence = PackService.fence
+        val reached = CountDownLatch(1)
+        val joining = AtomicBoolean(true)
+        var overlapped = false
+        PackService.overlay = { {} }
+        PackService.fence = { action -> reached.countDown(); fence { overlapped = joining.get(); action() } }
+        val reload = Thread { PackService.reloads.reload() }
+        var steps = 0
+        try {
+            // The commit step still holds the fence, so a fenced reload never sees joining set.
+            val attached = rendering.attachSession(session, onAttached = { joining.set(false); !cancel }) {
+                when (steps++) {
+                    0 -> reload.start()
+                    1 -> assertTrue(reached.await(30, TimeUnit.SECONDS))
+                }
+                false
+            }
+            assertEquals(attached, !cancel)
+            reload.join()
+            assertFalse(overlapped, "the reload applied during the join")
+        } finally {
+            PackService.overlay = overlay
+            PackService.fence = fence
+        }
+    }
+
+    fun `a pack reload during a join applies after it`() = run { client, _, _ ->
+        client.play(base, client.reloadDuringJoin(false)) { scene ->
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla") + changed)
+            scene.assertStack(true)
+        }
+    }
+
+    fun `a cancelled join releases a waiting pack reload`() = run { client, _, _ ->
+        client.play(base, client.reloadDuringJoin(true)) { scene ->
+            assertNull(scene.context.session)
+            client.enterPlay(scene.session)
+            scene.assertStack(true)
+        }
+    }
+
+    fun `a failed pack reload recovers to the remaining stack`() = run { client, _, toasts ->
+        client.play(changed) { scene ->
+            val tinted = scene.sample()
+            scene.staged.failures.set(1)
+            PackService.reloads.reload()
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
+            assertNull(scene.session.world[position]!!.model)
+            assertNull(scene.staged.states.default.model)
+            assertNull(scene.stick.model)
+            assertNull(scene.context.models.item.models.definition(minecraft("apple")))
+
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertEquals(scene.sample(), tinted)
+        }
+    }
+
+    fun `a failed video reload recovers to the remaining stack`() = run { client, _, toasts ->
+        client.play(changed) { scene ->
+            val tinted = scene.sample()
+            scene.staged.failures.set(1)
+            val reload = CompletableFuture<CompletableFuture<Unit>>()
+            client.rendering.runOnRenderThread { reload.complete(scene.context.reloadManager.requestReload(ReloadReason.VIDEO)) }
+            reload.get(30, TimeUnit.SECONDS).get(30, TimeUnit.SECONDS)
+            val recovered = CountDownLatch(1)
+            PackService.run { recovered.countDown() }
+            assertTrue(recovered.await(30, TimeUnit.SECONDS))
+            assertEquals(PackService.repository.selectedIds, listOf("vanilla"))
+            assertEquals(toasts, listOf("resourcePack.load_fail"))
+            assertNull(scene.staged.states.default.model)
+
+            PackService.repository.select(changed)
+            PackService.reloads.reload()
+            assertEquals(scene.sample(), tinted)
+        }
+    }
+}

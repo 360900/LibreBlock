@@ -24,7 +24,7 @@ import org.libreblock.client.server.ServerData.ResourcePackPolicy
 import org.libreblock.client.server.ServerList
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.text.ChatComponent
-import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.RenderLoader.reloadResources
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.ResourcePackScreen
@@ -54,6 +54,8 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             }
         }
         PackService.overlay = ::overlay
+        PackService.fence = client.context.fence::exclusive
+        client.context.reloadFailed = { error -> PackService.run { PackService.reloads.failed(error) } }
         PackService.progress = ::progress
         PackService.toast = { title, message -> toast(ToastText(title, emptyList()), message?.let { ToastText(it, emptyList()) }) }
     }
@@ -64,6 +66,8 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             PackService.ui = PackService.NOOP_UI
             PackService.abort = {}
             PackService.overlay = { {} }
+            PackService.fence = { it() }
+            client.context.reloadFailed = { throw it }
             PackService.progress = { PackService.LogProgress }
             PackService.toast = PackService::logToast
         }
@@ -105,10 +109,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             if (!active) return@runOnRenderThread
             val context = client.context
             context.renderer[GUIRenderer]?.reloadAtlas()
-            context.reloadTextures()
-            context.system.shader.reload()
-            context.reloadFonts(fonts)
-            context.tints.reload()
+            context.reloadResources(fonts)
         }
     }
 

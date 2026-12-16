@@ -21,19 +21,17 @@ import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.fluid.Fluid
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.item.items.pixlyzer.PixLyzerItem
 import org.libreblock.data.text.formatting.color.Colors
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
+import org.libreblock.data.world.World
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.tint.item.ItemTintContext
-import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
 import org.libreblock.gui.rendering.tint.sampler.TintSampler
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
@@ -46,12 +44,6 @@ class TintManager(val context: RenderContext) {
     val grass = GrassTintCalculator()
     val foliage = FoliageTintCalculator()
     val dryFoliage = DryFoliageTintCalculator()
-    private val itemTints: MutableMap<ResourceLocation, List<ItemTintSource>> = HashMap()
-
-    fun registerItemTints(item: ResourceLocation, sources: List<ItemTintSource>) {
-        itemTints[item] = sources
-    }
-
 
     /** Reads the colour maps and clears the block tint cache, on resource load and every reload (world/biome-blending 2.1 and 5.4). */
     fun loadColorMaps(assetsManager: AssetsManager) {
@@ -59,12 +51,6 @@ class TintManager(val context: RenderContext) {
         foliage.init(assetsManager)
         dryFoliage.init(assetsManager)
         context.session?.world?.biomes?.clearTints()
-    }
-
-    fun reload() {
-        if (context.session == null) return
-        loadColorMaps(environment.assets)
-        context.renderer[ChunkRenderer]?.sections?.requestReset()
     }
 
     fun init(assetsManager: AssetsManager) {
@@ -85,12 +71,13 @@ class TintManager(val context: RenderContext) {
         DefaultTints.init(this)
     }
 
-    fun createSampler(): TintSampler {
+    /** Samples [world], which a build can outlive as the drawn one. */
+    fun createSampler(world: World): TintSampler {
         val blending = profile.blending.enabled
         val algorithm = profile.blending.algorithm
         val radius = profile.blending.radius.coerceIn(0, 7)
 
-        return TintSampler.of(blending, algorithm, radius, context.session?.world?.biomes?.tints)
+        return TintSampler.of(blending, algorithm, radius, world.biomes.tints)
     }
 
     fun getStandaloneBlockTint(state: BlockState): RGBArray? {
@@ -134,7 +121,7 @@ class TintManager(val context: RenderContext) {
     }
 
     fun getFluidTint(chunk: Chunk, fluid: Fluid, position: BlockPosition): RGBColor {
-        return createSampler().getFluidTint(chunk, fluid, position)
+        return createSampler(chunk.world).getFluidTint(chunk, fluid, position)
     }
 
     private fun Item.getTintProvider(): TintProvider? {
@@ -147,7 +134,7 @@ class TintManager(val context: RenderContext) {
     }
 
     fun getItemTint(stack: ItemStack, owner: LivingEntity? = null): RGBArray? {
-        val sources = itemTints[stack.item.identifier]
+        val sources = context.models.item.tints[stack.item.identifier]
         if (sources != null) {
             if (sources.isEmpty()) return null
             val tintContext = ItemTintContext(grass::lookup, ItemTintContext.teamColor(owner), ItemTintContext.effectColor(context.session), context.session?.registries)

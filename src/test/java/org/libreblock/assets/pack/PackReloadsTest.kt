@@ -14,6 +14,8 @@
 package org.libreblock.assets.pack
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class PackReloadsTest {
@@ -66,6 +68,33 @@ class PackReloadsTest {
         val hooks = Hooks(1)
         PackReloads(repository, hooks).reload()
         assertEquals(listOf("apply vanilla,file/a.zip", "recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail null"), hooks.events)
+        assertEquals(listOf("vanilla"), repository.selectedIds)
+    }
+
+    @Test
+    fun `an interrupted apply is no pack failure`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val events = mutableListOf<String>()
+        val reloads = PackReloads(repository, object : ReloadHooks {
+            override fun apply(packs: List<Pack>) = throw InterruptedException()
+            override fun recoverServerPacks() {
+                events += "recover"
+            }
+        })
+        assertThrows(InterruptedException::class.java) { reloads.reload() }
+        assertTrue(Thread.interrupted())
+        assertEquals(emptyList<String>(), events)
+        assertEquals(listOf("vanilla", "file/a.zip"), repository.selectedIds)
+    }
+
+    @Test
+    fun `a failure reported from outside recovers like a failed reload`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val hooks = Hooks(0)
+        PackReloads(repository, hooks).failed(IllegalStateException("bake"))
+        assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail null"), hooks.events)
         assertEquals(listOf("vanilla"), repository.selectedIds)
     }
 

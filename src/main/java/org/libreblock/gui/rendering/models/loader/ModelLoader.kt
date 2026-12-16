@@ -78,10 +78,29 @@ class ModelLoader(
         skeletal.upload()
     }
 
-    fun cleanup() {
+    /** Rebakes block and item models from the current assets, after their textures were rebuilt. */
+    fun reload() {
+        try {
+            block.load(null)
+            item.load(null)
+            // Baked faces store atlas UVs, so textures new to this stack need their layers first.
+            context.textures.static.load(null)
+            context.textures.static.upload(null)
+            block.bake(null)
+            item.bake(null)
+        } finally {
+            cleanupRegistry()
+        }
+    }
+
+    private fun cleanupRegistry() {
         BakedFaceArrays.clear()
         block.cleanup()
         item.cleanup()
+    }
+
+    fun cleanup() {
+        cleanupRegistry()
         skeletal.cleanup()
         cleanupPending = false
     }
@@ -91,7 +110,8 @@ class ModelLoader(
         // still hold this session's textures, even after their array layers are released.
         if (cleanupPending) cleanup()
         skeletal.unload()
-        item.models.clear()
+        block.unload()
+        item.unload()
     }
 
     fun updateEnvironment() {

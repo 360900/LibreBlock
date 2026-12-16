@@ -89,7 +89,7 @@ class FluidSectionMesher(
         val geometry = FluidGeometry()
         val velocity = MVec3d()
         val offset = MVec3f()
-        val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler() else SingleTintSampler
+        val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler(chunk.world) else SingleTintSampler
 
         fun light(position: BlockPosition, dy: Int): Int {
             val y = position.y + dy

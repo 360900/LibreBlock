@@ -25,6 +25,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -116,6 +117,17 @@ object RenderLoader {
         if (textures.atlases != null) textures.atlases = buildAtlases()
         textures.static.rebuild(profile.textures.mipmaps)
         textures.reload()
+    }
+
+    /** The render thread part of a pack or video reload; models and terrain belong to an attached session. */
+    fun RenderContext.reloadResources(fonts: RenderContext.PreparedFonts? = null) {
+        reloadTextures()
+        system.shader.reload()
+        fonts?.let { reloadFonts(it) } ?: reloadFonts()
+        if (session == null) return
+        tints.loadColorMaps(environment.assets)
+        models.reload()
+        renderer[ChunkRenderer]?.sections?.requestReset()
     }
 
     /**

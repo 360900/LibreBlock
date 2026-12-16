@@ -98,6 +98,9 @@ object PackService {
     var overlay: (recovery: Boolean) -> () -> Unit = { {} }
     var headers: () -> Map<String, String> = { emptyMap() }
 
+    /** Runs a pack apply apart from any session preparation */
+    var fence: (() -> Unit) -> Unit = { it() }
+
     /** The client a running pack task was submitted for; pack thread only. */
     private var owner: ServerPackUi? = null
 
@@ -108,7 +111,7 @@ object PackService {
         override fun active() = Thread.currentThread() !== thread || owner === ui
         override fun started(recovery: Boolean) = overlay(recovery)
 
-        override fun apply(packs: List<Pack>) {
+        override fun apply(packs: List<Pack>) = fence {
             for (manager in managers.toList()) if (manager.loaded) manager.reload(packs)
             for (listener in reloadListeners.toList()) listener()
         }

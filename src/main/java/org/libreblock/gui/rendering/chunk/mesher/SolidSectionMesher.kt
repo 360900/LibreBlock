@@ -87,7 +87,7 @@ class SolidSectionMesher(
         val blocks = section.blocks
         val entities: ArrayList<BlockEntityRenderer> = if (ChunkMeshDetails.ENTITIES in details) ArrayList(section.entities.count) else EMPTY_ARRAY_LIST
 
-        val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in details) tints.createSampler() else SingleTintSampler
+        val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in details) tints.createSampler(chunk.world) else SingleTintSampler
         var tints = RGBArray(1)
         val neighbourBlocks: Array<BlockState?> = arrayOfNulls(Directions.SIZE)
         val light = ByteArray(Directions.SIZE + 1) // last index (6) for the current block

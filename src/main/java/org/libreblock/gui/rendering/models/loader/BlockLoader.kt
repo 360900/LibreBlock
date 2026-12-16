@@ -13,7 +13,6 @@
 
 package org.libreblock.gui.rendering.models.loader
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.collections.iterator.AsyncIteration.async
 import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.concurrent.pool.ThreadPool
@@ -37,9 +36,13 @@ import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 
 class BlockLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap())
+    private val prototypes = ConcurrentHashMap<Block, BlockModelPrototype>()
+    private var baked: Set<Block> = emptySet()
     var assets = loader.context.environment.assets
     lateinit var version: Version
     val missing by lazy { SingleBlockStateApply(BlockModel.MISSING).apply { load(loader.context.textures) }.bake() }
@@ -82,9 +85,10 @@ class BlockLoader(private val loader: ModelLoader) {
         return loadState(block, block.identifier.blockState())
     }
 
+    /** Prototypes stay off the blocks: on a live reload, meshing threads still read the baked models. */
     fun load(latch: AbstractLatch?) {
         loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
-            if (it.model != null) return@async // model already set
+            if (it.model != null && it !in baked) return@async // set by the block itself
             val prototype = try {
                 loadState(it) ?: return@async
             } catch (error: Exception) {
@@ -93,18 +97,32 @@ class BlockLoader(private val loader: ModelLoader) {
                 BlockModelPrototype(MissingBlockModel)
             }
 
-            it.model = prototype
+            prototypes[it] = prototype
         }
     }
 
     fun bake(latch: AbstractLatch?) {
         val context = loader.context
-        loader.context.requireSession().registries.block.async(priority = ThreadPool.Priorities.HIGH) {
-            val prototype = it.model.nullCast<BlockModelPrototype>() ?: return@async
-            it.model = null
-
-            prototype.bake(context, it)
+        for (block in baked) if (!prototypes.containsKey(block)) {
+            block.model = null
+            for (state in block.states) state.model = null
         }
+        baked = HashSet(prototypes.keys)
+        val failure = AtomicReference<Throwable>()
+        prototypes.entries.async(priority = ThreadPool.Priorities.HIGH) { (block, prototype) ->
+            try {
+                block.model = null
+                prototype.bake(context, block)
+            } catch (error: Throwable) {
+                failure.compareAndSet(null, error)
+            }
+        }
+        prototypes.clear()
+        failure.get()?.let { throw it }
+    }
+
+    fun unload() {
+        baked = emptySet()
     }
 
     private object MissingBlockModel : DirectBlockModel {
@@ -113,6 +131,7 @@ class BlockLoader(private val loader: ModelLoader) {
 
     fun cleanup() {
         cache.clear()
+        prototypes.clear()
     }
 
     fun fixTexturePath(name: ResourceLocation): ResourceLocation {

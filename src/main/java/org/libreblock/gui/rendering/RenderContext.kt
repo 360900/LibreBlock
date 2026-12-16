@@ -26,7 +26,7 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
-import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.RenderLoader.reloadResources
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.font.loader.FontLoader
@@ -101,23 +101,27 @@ class RenderContext(
     /** Survives disconnects and world changes (ui/spectator-menu statement 2). */
     val spectatorMenu = SpectatorMenu()
     val fpsCounter = FpsCounter()
+    val fence = PreparationFence { queue += it }
+
+    /** Handles a failed video or manual reload; the client sets pack recovery here. */
+    var reloadFailed: (Throwable) -> Unit = { throw it }
     val reloadManager = ResourceReloadManager(
         onStartReload = { reason ->
             val gui = renderer[GUIRenderer]
             val work = {
                 try {
                     if (reason == ResourceReloadManager.ReloadReason.MANUAL) gui?.reloadAtlas()
-                    reloadTextures()
-                    system.shader.reload()
-                    reloadFonts()
-                    tints.reload()
+                    reloadResources()
                     rendering.client?.reloadNotifications() ?: Unit
+                } catch (error: Throwable) {
+                    reloadFailed(error)
                 } finally {
                     reloadDone = true
                 }
             }
+            val start = { fence.reload(work) }
             reloadDone = false
-            if (gui == null) queue += work else gui.showReload(ResourceReloadManager.fadesIn(reason), { reloadDone }, work)
+            if (gui == null) queue += start else gui.showReload(ResourceReloadManager.fadesIn(reason), { reloadDone }, start)
             rendering.audioPlayer?.reload()
         },
     )
