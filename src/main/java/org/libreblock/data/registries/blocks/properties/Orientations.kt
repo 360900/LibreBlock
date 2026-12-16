@@ -18,16 +18,16 @@ import de.bixilon.kutil.enums.ValuesEnum
 
 enum class Orientations {
     DOWN_EAST,
-    DOWN_WEST,
     DOWN_NORTH,
     DOWN_SOUTH,
+    DOWN_WEST,
     UP_EAST,
-    EAST_UP,
+    UP_NORTH,
+    UP_SOUTH,
     UP_WEST,
     WEST_UP,
-    UP_NORTH,
+    EAST_UP,
     NORTH_UP,
-    UP_SOUTH,
     SOUTH_UP,
     ;
 

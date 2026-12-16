@@ -17,12 +17,12 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 
 enum class TrialSpawnerStates {
-    ACTIVE,
-    COOLDOWN,
-    EJECTING_REWARD,
     INACTIVE,
     WAITING_FOR_PLAYERS,
+    ACTIVE,
     WAITING_FOR_REWARD_EJECTION,
+    EJECTING_REWARD,
+    COOLDOWN,
     ;
 
     companion object : ValuesEnum<TrialSpawnerStates> {

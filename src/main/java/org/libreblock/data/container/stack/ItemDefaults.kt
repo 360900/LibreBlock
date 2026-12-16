@@ -19,6 +19,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
+import org.libreblock.tags.TagManager
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -34,19 +36,22 @@ object ItemDefaults {
     private val builtin = Bound(0)
 
     fun register(item: ResourceLocation, defaults: Map<ResourceLocation, Any?>) {
+        validate(defaults, item)
         overrides[item] = defaults
     }
 
     /** The bound defaults of [item]; without [registries] ids resolve in the built-in tables. */
     fun of(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
-        val defaults = cache(registries).items.getOrPut(item.identifier) { build(item.identifier, item.defaults, registries) }
+        val bound = cache(registries)
+        val defaults = bound.items.getOrPut(item.identifier) { build(item.identifier, item.defaults, registries, bound.tags) }
         return overrides[item.identifier]?.let { defaults + it } ?: defaults
     }
 
     /** The bound defaults the table lists for [item], for an item whose registry has none; empty without the table. */
     fun table(item: ResourceLocation, registries: Registries?): Map<ResourceLocation, Any?> {
         if (!IntegratedAssets.DEFAULT.loaded) return emptyMap()
-        return cache(registries).table.getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries) }
+        val bound = cache(registries)
+        return bound.table.getOrPut(item) { build(item, ItemDefaultsTable[item]?.components ?: emptyMap(), registries, bound.tags) }
     }
 
     private fun cache(registries: Registries?): Bound {
@@ -55,17 +60,39 @@ object ItemDefaults {
         return Bound(registries.revision).also { registries.itemDefaults = it }
     }
 
+    /** Builds and binds the defaults of every item against the frozen registries and tags. */
+    fun bind(registries: Registries, tags: TagManager) {
+        val bound = Bound(registries.revision, tags)
+        for (item in registries.item) {
+            val defaults = build(item.identifier, item.defaults, registries, tags)
+            validate(defaults, item.identifier)
+            bound.items[item.identifier] = defaults
+        }
+        for (entry in ItemDefaultsTable.items) {
+            val defaults = build(entry.identifier, entry.components, registries, tags)
+            validate(defaults, entry.identifier)
+            bound.table[entry.identifier] = defaults
+        }
+        registries.itemDefaults = bound
+    }
+
     /** The defaults bound at [revision], by item id, never by item: an item reaches its session's registries, so a cache keyed by items kept every ended session's registries alive. */
-    class Bound(val revision: Int) {
+    class Bound(val revision: Int, val tags: TagManager? = null) {
         val items = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
         val table = ConcurrentHashMap<ResourceLocation, Map<ResourceLocation, Any?>>()
     }
 
-    /** Binds every default of [item]; a component that does not bind is left out. */
-    fun build(item: Item, registries: Registries?) = build(item.identifier, item.defaults, registries)
+    private fun cachedTags(registries: Registries?): TagManager? = registries?.itemDefaults?.takeIf { it.revision == registries.revision }?.tags
 
-    private fun build(item: ResourceLocation, defaults: Map<String, Any?>, registries: Registries?): Map<ResourceLocation, Any?> {
-        val reader = DefaultComponentReader(registries)
+    /** Binds every default of [item]; a component that does not bind is left out. */
+    fun build(item: Item, registries: Registries?): Map<ResourceLocation, Any?> {
+        val defaults = build(item.identifier, item.defaults, registries, cachedTags(registries))
+        validate(defaults, item.identifier)
+        return defaults
+    }
+
+    private fun build(item: ResourceLocation, defaults: Map<String, Any?>, registries: Registries?, tags: TagManager?): Map<ResourceLocation, Any?> {
+        val reader = DefaultComponentReader(registries, tags)
         val result = LinkedHashMap<ResourceLocation, Any?>()
         for ((type, value) in defaults) {
             try {
@@ -77,6 +104,15 @@ object ItemDefaults {
         return result
     }
 
+    private val DAMAGE = ResourceLocation.of("minecraft:damage")
+    private val MAX_STACK_SIZE = ResourceLocation.of("minecraft:max_stack_size")
+
+    private fun validate(components: Map<*, *>, item: Any?) {
+        if (!components.containsKey(DAMAGE)) return
+        val stack = (components[MAX_STACK_SIZE] as? Number)?.toInt() ?: return
+        require(stack <= 1) { "Invalid default components for $item: damage with max_stack_size $stack" }
+    }
+
     /** The registered item-specific defaults of [item], or null. */
     fun specific(item: ResourceLocation): Map<ResourceLocation, Any?>? = overrides[item]
 
@@ -85,7 +121,7 @@ object ItemDefaults {
 
     /** The common map of every item (statement 3), bound to [registries]. */
     fun common(registries: Registries): Map<ResourceLocation, Any?> {
-        val reader = DefaultComponentReader(registries)
+        val reader = DefaultComponentReader(registries, cachedTags(registries))
         return ItemDefaultsTable.common.entries.associateTo(LinkedHashMap()) { (type, value) -> ResourceLocation.of(type) to reader.read(type, value) }
     }
 
@@ -99,12 +135,25 @@ object ItemDefaults {
             return value.indices.all { equals(value[it], default[it]) }
         }
         if (value is Map<*, *> && default is Map<*, *>) {
-            val effect = value["amplifier"] != null && value["duration"] != null
-            val valueKeys = value.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
-            val defaultKeys = default.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
+            val valueSign = normalizeSignText(value)
+            val defaultSign = normalizeSignText(default)
+            val valueMap = valueSign ?: value
+            val defaultMap = defaultSign ?: default
+            val effect = valueMap["amplifier"] != null && valueMap["duration"] != null
+            val valueKeys = valueMap.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
+            val defaultKeys = defaultMap.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
             if (valueKeys.toSet() != defaultKeys.toSet()) return false
-            return valueKeys.all { key -> equals(value[key], default[key]) }
+            return valueKeys.all { key -> equals(valueMap[key], defaultMap[key]) }
         }
         return value == default
+    }
+
+    private fun normalizeSignText(map: Map<*, *>): Map<*, *>? {
+        val messages = map["messages"] as? List<*> ?: return null
+        if ("filtered_messages" !in map) return null
+        val normalizedMessages = messages.map { TextDataForm.of(it) }
+        val filtered = (map["filtered_messages"] as? List<*>)?.map { TextDataForm.of(it) }?.takeIf { it != normalizedMessages }
+        if (filtered != null) return null
+        return map - "filtered_messages"
     }
 }

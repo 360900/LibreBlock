@@ -23,7 +23,12 @@ abstract class Item(
     override val identifier: ResourceLocation,
 ) : RegistryItem(), Translatable {
     @Deprecated("interface")
-    open val rarity: Rarities get() = Rarities.COMMON
+    open val rarity: Rarities
+        get() = when (val value = defaults["minecraft:rarity"]) {
+            is String -> runCatching { Rarities.valueOf(value.removePrefix("minecraft:").uppercase()) }.getOrDefault(Rarities.COMMON)
+            is Number -> Rarities.VALUES.getOrElse(value.toInt()) { Rarities.COMMON }
+            else -> Rarities.COMMON
+        }
 
     override val translationKey = identifier.translation("item")
 

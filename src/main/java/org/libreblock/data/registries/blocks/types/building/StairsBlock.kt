@@ -17,6 +17,7 @@ import de.bixilon.kutil.enums.ValuesEnum
 import de.bixilon.kutil.enums.ValuesEnum.Companion.names
 import org.libreblock.data.direction.DirectionUtil.rotateY
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.EnumProperty
 import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.list.MapPropertyList
@@ -106,7 +107,7 @@ abstract class StairsBlock(identifier: ResourceLocation, settings: BlockSettings
 
 
     companion object {
-        val FACING = EnumProperty("facing", Directions, Directions.set(Directions.NORTH, Directions.SOUTH, Directions.WEST, Directions.EAST))
+        val FACING = BlockProperties.FACING_HORIZONTAL
         val HALF = EnumProperty("half", Halves, Halves.set(Halves.UPPER, Halves.LOWER))
         val SHAPE = EnumProperty("shape", Shapes)
     }

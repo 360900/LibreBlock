@@ -17,6 +17,7 @@ import org.libreblock.data.Rarities
 import org.libreblock.data.container.stack.properties.*
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.enchantment.Enchantment
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.DurableItem
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.ChatComponent
@@ -43,7 +44,11 @@ data class ItemStack(
 
     val rarity: Rarities
         get() {
-            val rarity = item.rarity
+            val rarity = when {
+                components.rarity != null -> Rarities.VALUES.getOrElse(components.rarity!!) { Rarities.COMMON }
+                ResourceLocation.of("minecraft:rarity") in components.removed -> Rarities.COMMON
+                else -> item.rarity
+            }
             if (enchanting.enchantments.isEmpty()) {
                 return rarity
             }

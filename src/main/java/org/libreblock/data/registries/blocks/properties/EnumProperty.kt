@@ -20,25 +20,26 @@ class EnumProperty<T : Enum<*>>(
     name: String,
     val values: ValuesEnum<T>,
     val allowed: BitEnumSet<T>? = null,
+    order: List<T>? = null,
 ) : BlockProperty<T>(name) {
+    val domain: List<T> = order ?: allowed?.let { allowed -> values.filter { it in allowed } } ?: values.toList()
 
     override fun parse(value: Any): T {
-        val value = values[value] ?: throw IllegalArgumentException("Invalid enum value: $value")
-        if (allowed != null && value !in allowed) {
+        val parsed = values[value] ?: throw IllegalArgumentException("Invalid enum value: $value")
+        if (parsed !in domain) {
             throw IllegalArgumentException("Enum value not allowed: $value")
         }
-
-        return value
+        return parsed
     }
 
 
     override fun equals(other: Any?): Boolean {
         if (other !is EnumProperty<*>) return false
         if (other.name != name) return false
-        return other.values == values && allowed == other.allowed
+        return other.values == values && other.domain == domain
     }
 
     override fun iterator(): Iterator<T> {
-        return allowed?.iterator() ?: values.iterator()
+        return domain.iterator()
     }
 }

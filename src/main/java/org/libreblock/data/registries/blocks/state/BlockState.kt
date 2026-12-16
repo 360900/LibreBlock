@@ -96,11 +96,16 @@ class BlockState(
     }
 
 
+    private fun resolveProperty(property: BlockProperty<*>): BlockProperty<*> {
+        this.properties.keys.firstOrNull { it == property }?.let { return it }
+        return this.properties.keys.firstOrNull { it.name == property.name } ?: property
+    }
+
     fun withProperties(vararg properties: Pair<BlockProperty<*>, Any>): BlockState {
         val nextProperties = this.properties.toMutableMap()
 
         for ((key, value) in properties) {
-            nextProperties[key] = value
+            nextProperties[resolveProperty(key)] = value
         }
 
         return getStateWith(nextProperties)
@@ -110,7 +115,7 @@ class BlockState(
         val nextProperties = this.properties.toMutableMap()
 
         for ((key, value) in properties) {
-            nextProperties[key] = value
+            nextProperties[resolveProperty(key)] = value
         }
 
         return getStateWith(nextProperties)
@@ -130,8 +135,11 @@ class BlockState(
 
     /** The next value of [property] in its declared order, wrapping from the last to the first. */
     fun cycle(property: BlockProperty<*>): BlockState {
-        val values = block.states.unsafeCast<PropertyStateManager>().properties[property]!!
-        return withProperties(property to values[(values.indexOf(this[property]) + 1) % values.size])
+        val manager = block.states as? PropertyStateManager ?: throw IllegalArgumentException("$block is stateless")
+        val actual = manager.properties.keys.firstOrNull { it == property } ?: manager.properties.keys.firstOrNull { it.name == property.name } ?: throw IllegalArgumentException("$block has no property $property")
+        val values = manager.properties[actual]!!
+        val current = this[actual]
+        return withProperties(actual to values[(values.indexOf(current) + 1) % values.size])
     }
 
     /** This state with every property of [source] that this block has with the same name and value domain; the others keep their values. */
@@ -140,9 +148,10 @@ class BlockState(
         val domains = source.block.states as? PropertyStateManager ?: return this
         val copied: MutableMap<BlockProperty<*>, Any> = HashMap()
         for ((property, value) in source.properties) {
-            val domain = domains.properties[property]?.map { domains.name(property, it) } ?: continue
-            val match = target.properties.keys.firstOrNull { it.name == property.name && target.properties[it]!!.map { value -> target.name(it, value) } == domain } ?: continue
-            copied[match] = target.value(match, domains.name(property, value)) ?: continue
+            val sourceProperty = domains.properties.keys.firstOrNull { it == property } ?: continue
+            val domain = domains.properties[sourceProperty]?.map { domains.name(sourceProperty, it) } ?: continue
+            val match = target.properties.keys.firstOrNull { it.name == sourceProperty.name && target.properties[it]!!.map { value -> target.name(it, value) } == domain } ?: continue
+            copied[match] = target.value(match, domains.name(sourceProperty, value)) ?: continue
         }
         return withProperties(copied)
     }

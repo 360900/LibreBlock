@@ -27,6 +27,8 @@ import org.libreblock.protocol.packets.s2c.play.block.BlockDataS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.BlockEntityReader
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityObjectSpawnS2CP
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolder
+import org.libreblock.protocol.protocol.buffers.RegistryLookups.readValue
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData
@@ -103,6 +105,19 @@ class BuiltinRegistryLookupsTest {
         assertEquals(event(1311), minecraft("air"))
         assertEquals(event(-1), minecraft("air"))
         fails { buffer { writeVarInt(1311) }.readRegistryItem(blocks) } // holders have no default
+    }
+
+    fun `block registry default participates in direct value lookup only`() {
+        val blocks = registries.block
+        val air = blocks.default!!
+        fun value(id: Int) = buffer { writeVarInt(id) }.readValue(blocks)
+        assertEquals(value(0), air)
+        assertEquals(value(1310).identifier, minecraft("firefly_bush"))
+        assertEquals(value(1311), air)
+        assertEquals(value(-1), air)
+        fails { buffer { writeVarInt(1311) }.readHolder(blocks) }
+        fails { buffer { writeVarInt(-1) }.readHolder(blocks) }
+        assertEquals(buffer { writeVarInt(1311) }.readValue(blocks, blocks[minecraft("stone")]!!).identifier, minecraft("stone"))
     }
 
     fun `add entity falls back to the default type`() {

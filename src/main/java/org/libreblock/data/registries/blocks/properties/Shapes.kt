@@ -17,17 +17,16 @@ import de.bixilon.kutil.enums.EnumUtil
 import de.bixilon.kutil.enums.ValuesEnum
 
 enum class Shapes {
-    STRAIGHT,
     NORTH_SOUTH,
-    SOUTH_EAST,
-    SOUTH_WEST,
-    NORTH_WEST,
-    NORTH_EAST,
     EAST_WEST,
     ASCENDING_EAST,
     ASCENDING_WEST,
     ASCENDING_NORTH,
     ASCENDING_SOUTH,
+    SOUTH_EAST,
+    SOUTH_WEST,
+    NORTH_WEST,
+    NORTH_EAST,
     ;
 
     companion object : ValuesEnum<Shapes> {

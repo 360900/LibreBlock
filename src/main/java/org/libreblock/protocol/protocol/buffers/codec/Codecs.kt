@@ -113,8 +113,12 @@ object Codecs {
     const val TYPE = "type"
 
     data class IdOr<T>(val id: Int, val value: T?)
-    data class IdSet(val tag: String?, val ids: IntArray?) {
-        override fun equals(other: Any?) = other is IdSet && other.tag == tag && other.ids.contentEquals(ids)
+    data class IdSet(val tag: String?, val ids: IntArray?, val tagSet: Any? = null) {
+        override fun equals(other: Any?): Boolean {
+            if (other !is IdSet) return false
+            if (tagSet != null && other.tagSet != null) return tagSet === other.tagSet
+            return other.tag == tag && other.ids.contentEquals(ids)
+        }
         override fun hashCode() = Objects.hash(tag, ids?.contentHashCode())
     }
 

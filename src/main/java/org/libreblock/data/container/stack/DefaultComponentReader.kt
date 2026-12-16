@@ -27,13 +27,14 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.tags.TagManager
 
 /**
  * Binds a default component in its data form (spec `data/item-defaults`) to the network value a received patch is compared with:
- * ids against [registries], tags by name. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
+ * ids against [registries], tags against [tags]. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
  * which no received value equals.
  */
-class DefaultComponentReader(private val registries: Registries?) {
+class DefaultComponentReader(private val registries: Registries?, private val tags: TagManager? = null) {
 
     fun read(type: String, value: Any?): Any? = when (type) {
         "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost", "minecraft:ominous_bottle_amplifier", "minecraft:map_id", "minecraft:dyed_color" -> int(value)
@@ -108,9 +109,11 @@ class DefaultComponentReader(private val registries: Registries?) {
         "minecraft:compostable" -> mapOf("layers" to resolvable(map(value)["layers"], false))
         "minecraft:mob_visibility" -> map(value).let { linkedMapOf("targeting_entity_types" to holderSet(it["targeting_entity_types"], "entity_type"), "visibility" to float(it["visibility"])) }
         "minecraft:sign_text_front", "minecraft:sign_text_back" -> map(value).let { map ->
+            val messages = list(map["messages"]).map { TextDataForm.of(it) }
+            val filtered = map["filtered_messages"]?.let { messages -> list(messages).map { TextDataForm.of(it) } }?.takeIf { it != messages }
             linkedMapOf(
-                "messages" to list(map["messages"]).map { TextDataForm.of(it) },
-                "filtered_messages" to map["filtered_messages"]?.let { messages -> list(messages).map { TextDataForm.of(it) } },
+                "messages" to messages,
+                "filtered_messages" to filtered,
                 "color" to index(ComponentDataForm.DYE_COLORS, map["color"] ?: "black"),
                 "has_glowing_text" to bool(map["has_glowing_text"], false),
             )
@@ -229,7 +232,11 @@ class DefaultComponentReader(private val registries: Registries?) {
     }
 
     private fun holderSet(value: Any?, registry: String): Codecs.IdSet = when {
-        value is String && value.startsWith("#") -> Codecs.IdSet(ResourceLocation.of(value.substring(1)).toString(), null)
+        value is String && value.startsWith("#") -> {
+            val name = ResourceLocation.of(value.substring(1))
+            val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
+            Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
+        }
         value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))
         else -> Codecs.IdSet(null, list(value).map { id(registry, it) }.toIntArray())
     }

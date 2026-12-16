@@ -15,6 +15,7 @@ package org.libreblock.protocol.protocol.buffers
 
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.registries.registries.registry.Registry
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import it.unimi.dsi.fastutil.ints.IntArrayList
 
@@ -27,7 +28,7 @@ object RegistryLookups {
     /** Direct value lookup: an id out of range reads as [default], and fails without one. */
     fun <T> InByteBuffer.readValue(registry: AbstractRegistry<T>, default: T? = null): T {
         val id = readVarInt()
-        return registry.getOrNull(id) ?: default ?: unknown(id)
+        return registry.getOrNull(id) ?: default ?: (registry as? Registry<T>)?.default ?: unknown(id)
     }
 
     /** [readValue] as an id. */
@@ -37,7 +38,10 @@ object RegistryLookups {
     }
 
     /** Direct holder lookup: an id out of range fails, also in a registry with a default. */
-    fun <T> InByteBuffer.readHolder(registry: AbstractRegistry<T>): T = readValue(registry)
+    fun <T> InByteBuffer.readHolder(registry: AbstractRegistry<T>): T {
+        val id = readVarInt()
+        return registry.getOrNull(id) ?: unknown(id)
+    }
 
     /** [readHolder] as an id. */
     fun InByteBuffer.readHolderId(registry: AbstractRegistry<*>): Int = readValueId(registry)
@@ -54,12 +58,12 @@ object RegistryLookups {
      * Holder set lookup: 0 reads a tag, anything else is the number of holder ids plus one.
      * Without [registry] the ids are not looked up, without [bound] the tag is not.
      */
-    fun InByteBuffer.readHolderSet(registry: AbstractRegistry<*>? = null, bound: ((ResourceLocation) -> Boolean)? = null): Codecs.IdSet {
+    fun InByteBuffer.readHolderSet(registry: AbstractRegistry<*>? = null, bound: ((ResourceLocation) -> Boolean)? = null, tagSet: ((ResourceLocation) -> Any?)? = null): Codecs.IdSet {
         val count = readVarInt() - 1 // wraps for the lowest value, which then runs out of bytes
         if (count == -1) {
             val tag = readResourceLocation()
             require(bound == null || bound(tag)) { "Unbound tag $tag" }
-            return Codecs.IdSet(tag.toString(), null)
+            return Codecs.IdSet(tag.toString(), null, tagSet?.invoke(tag))
         }
         require(count >= 0) { "Negative holder set size" }
         val ids = IntArrayList(minOf(count, HOLDER_SET_PREALLOCATION))

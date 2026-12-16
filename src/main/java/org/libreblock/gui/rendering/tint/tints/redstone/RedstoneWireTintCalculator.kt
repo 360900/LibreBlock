@@ -42,7 +42,7 @@ object RedstoneWireTintCalculator : TintProvider {
 
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
-        val power = state.properties[BlockProperties.REDSTONE_POWER]?.toInt() ?: return Colors.WHITE_RGB
+        val power = state.properties.entries.firstOrNull { it.key.name == "power" }?.value?.toInt() ?: return Colors.WHITE_RGB
 
         return COLORS[power]
     }

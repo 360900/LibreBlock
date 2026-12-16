@@ -17,6 +17,7 @@ import org.libreblock.data.direction.DirectionUtil.rotateY
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.container.storage.StorageBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -31,7 +32,7 @@ interface DoubleChestBlock<T : StorageBlockEntity> : ChestBlock<T> {
     private fun getShape(state: BlockState): Shape {
         val type = state.properties[BlockProperties.CHEST_TYPE] ?: return ChestBlock.SINGLE
         if (type == ChestTypes.SINGLE) return ChestBlock.SINGLE
-        var facing = state[BlockProperties.FACING] // TODO: HORIZONTAL_FACING
+        var facing = state.getFacing()
 
         facing = facing.rotateY(if (type == ChestTypes.LEFT) 1 else -1)
         // TODO: legacy: check if neighbour block is chest

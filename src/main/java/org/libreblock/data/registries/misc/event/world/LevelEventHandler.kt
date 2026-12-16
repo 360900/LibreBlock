@@ -27,6 +27,7 @@ import org.libreblock.data.entities.entities.animal.Parrot
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacingOrNull
 import org.libreblock.data.registries.blocks.properties.VerticalDirections
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
@@ -962,7 +963,7 @@ object LevelEventHandler {
         val vault = session.world.getBlockEntityOrNull(position) as? org.libreblock.data.entities.block.vault.VaultBlockEntity ?: return
         val random = session.world.random
         val state = session.world[position]
-        val facing = state?.getOrNull(BlockProperties.FACING) ?: Directions.NORTH
+        val facing = state?.getFacingOrNull() ?: Directions.NORTH
         val keyhole = Vec3d(position.x + 0.5 + 0.5 * facing.x, position.y + 1.75, position.z + 0.5 + 0.5 * facing.z)
         val type = type(session, VAULT_CONNECTION)
         if (type != null) {

@@ -22,8 +22,6 @@ enum class Thicknesses {
     FRUSTUM,
     MIDDLE,
     BASE,
-    UP,
-    DOWN,
     ;
 
     companion object : ValuesEnum<Thicknesses> {

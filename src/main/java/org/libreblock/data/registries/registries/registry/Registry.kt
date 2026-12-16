@@ -55,6 +55,12 @@ open class Registry<T : RegistryItem>(
         return identifierMap[fixed] ?: parent?.get(fixed)
     }
 
+    open val default: T? get() = null
+
+    open fun getOrDefault(id: Int): T? = getOrNull(id) ?: default
+
+    open fun getOrDefault(identifier: ResourceLocation): T? = get(identifier) ?: default
+
     operator fun set(id: Int, value: T) {
         idValueMap[id] = value
         valueIdMap[value] = id

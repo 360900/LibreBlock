@@ -37,7 +37,24 @@ object FlattenedBlockStateCodec {
         val properties: MutableMap<BlockProperty<*>, MutableSet<Any>> = mutableMapOf()
 
         val states: MutableSet<BlockState> = ObjectOpenHashSet()
-        val unknown = data["properties"]?.let { BlockProperties.unknown(propertyList, it.unsafeCast()) } ?: emptyMap()
+        val declaredData: Map<String, List<Any>>? = data["properties"]?.unsafeCast()
+        val declaredOrder = declaredData != null
+        val collected = LinkedHashMap<String, MutableList<String>>()
+        val rawDeclared: Map<String, List<Any>> = declaredData ?: run {
+            for (stateJson in data["states"].asAnyMap().values) {
+                val values = (stateJson as? Map<*, *>)?.get("properties") as? Map<*, *> ?: continue
+                for ((name, value) in values) {
+                    val list = collected.getOrPut(name.toString()) { ArrayList() }
+                    val raw = value.toString()
+                    if (raw !in list) list += raw
+                }
+            }
+            collected
+        }
+        val resolved: Map<String, BlockProperty<*>> = rawDeclared.mapValues { (name, values) ->
+            BlockProperties.resolveProperty(name, values.map { it.toString() }, ordered = declaredOrder)
+        }
+        val unknown = resolved
 
         for ((stateId, stateJson) in data["states"].asAnyMap()) {
             val settings = BlockStateBuilder.of(block, propertyList, flags, registries, stateJson.unsafeCast(), unknown)
@@ -57,10 +74,30 @@ object FlattenedBlockStateCodec {
         if (states.size == 1) {
             return SingleStateManager(default)
         }
-        val declared: Map<String, List<Any>> = data["properties"]?.unsafeCast() ?: emptyMap()
-        val ordered = properties.mapValues { (property, values) -> declared[property.name]?.order(property, values) }
+        val ordered: Map<BlockProperty<*>, Array<Any>?> = properties.mapValues { (property, values) ->
+            if (declaredOrder) {
+                rawDeclared[property.name]?.order(property, values)
+            } else {
+                val order = property.toList().filterNotNull().filter { it in values }
+                if (order.size == values.size) order.toTypedArray() else null
+            }
+        }
+        val names: Map<BlockProperty<*>, Array<String>> = if (declaredOrder) {
+            ordered.filterValues { it != null }.mapValues { (property, _) -> rawDeclared[property.name]!!.map { it.toString() }.toTypedArray() }
+        } else {
+            val result = LinkedHashMap<BlockProperty<*>, Array<String>>()
+            for ((property, values) in ordered) {
+                if (values == null) continue
+                val raw = rawDeclared[property.name].orEmpty()
+                result[property] = Array(values.size) { index ->
+                    raw.firstOrNull { runCatching { property.parse(if (it is String) it.lowercase() else it) == values[index] }.getOrDefault(false) }?.toString()
+                        ?: values[index].toString().lowercase()
+                }
+            }
+            result
+        }
 
-        return PropertyStateManager(ordered.mapValues { (property, values) -> values ?: properties[property]!!.toTypedArray() }, states, default, ordered.filterValues { it != null }.mapValues { (property, _) -> declared[property.name]!!.map { it.toString() }.toTypedArray() })
+        return PropertyStateManager(ordered.mapValues { (property, values) -> values ?: properties[property]!!.toTypedArray() }, states, default, names)
     }
 
     /** [values] in the declared order of the property's values, index 0 first. */

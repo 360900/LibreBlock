@@ -13,6 +13,7 @@
 
 package org.libreblock.data.builtin
 
+import org.libreblock.data.Rarities
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
@@ -25,6 +26,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -34,9 +36,16 @@ import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.SlotCodec
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.lang.ref.WeakReference
@@ -122,6 +131,93 @@ class ItemDefaultsBindingTest {
         assertEquals(slot("netherite_horse_armor", mapOf("minecraft:attribute_modifiers" to horse[minecraft("attribute_modifiers")], "minecraft:max_stack_size" to 1)), ItemComponents.EMPTY)
         val direct = mapOf("types" to Codecs.IdSet(null, intArrayOf(0)))
         assertEquals(slot("netherite_horse_armor", mapOf("minecraft:damage_resistant" to direct)).added.keys, setOf(minecraft("damage_resistant")))
+    }
+
+    fun `bound defaults hold the frozen tag set instances`() {
+        val previous = registries.itemDefaults
+        val first = Tag<RegistryItem>()
+        val second = Tag<RegistryItem>()
+        val firstTags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to first))))
+        val secondTags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to second))))
+        try {
+            ItemDefaults.bind(registries, firstTags)
+            val firstSet = ((ItemDefaults.of(item("nether_star"), registries)[minecraft("damage_resistant")] as Map<*, *>)["types"] as Codecs.IdSet)
+            assertSame(firstSet.tagSet, first)
+            assertEquals(Codecs.IdSet("minecraft:is_explosion", null, first), firstSet)
+            assertNotEquals(Codecs.IdSet("minecraft:is_explosion", null, second), firstSet)
+            assertNotEquals(Codecs.IdSet(null, intArrayOf(0)), firstSet)
+
+            ItemDefaults.bind(registries, secondTags)
+            val secondSet = ((ItemDefaults.of(item("nether_star"), registries)[minecraft("damage_resistant")] as Map<*, *>)["types"] as Codecs.IdSet)
+            assertSame(secondSet.tagSet, second)
+            assertNotEquals(firstSet, secondSet)
+        } finally {
+            registries.itemDefaults = previous
+        }
+    }
+
+    fun `sign text canonicalizes equal filtered lines`() {
+        val lines = listOf("a", "", "", "")
+        val custom = object : Item(libreblock("sign_default_test")) {
+            init {
+                defaults = mapOf("minecraft:sign_text_front" to mapOf(
+                    "messages" to lines,
+                    "filtered_messages" to lines,
+                    "color" to "white",
+                    "has_glowing_text" to false,
+                ))
+            }
+        }
+        val sign = ItemDefaults.build(custom, null)[minecraft("sign_text_front")] as Map<*, *>
+        assertNull(sign["filtered_messages"])
+        val base = mapOf("messages" to lines, "filtered_messages" to null, "color" to 0, "has_glowing_text" to false)
+        val equal = mapOf("messages" to lines, "filtered_messages" to lines, "color" to 0, "has_glowing_text" to false)
+        val different = mapOf("messages" to lines, "filtered_messages" to listOf("b", "", "", ""), "color" to 0, "has_glowing_text" to false)
+        assertTrue(ItemDefaults.equals(equal, base))
+        assertTrue(ItemDefaults.equals(equal, base - "filtered_messages"))
+        assertFalse(ItemDefaults.equals(different, base))
+    }
+
+    fun `damage requires max stack size one`() {
+        val invalid = object : Item(libreblock("invalid_damage_item")) {
+            init {
+                defaults = mapOf("minecraft:damage" to 1, "minecraft:max_stack_size" to 2)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { ItemDefaults.build(invalid, null) }
+        assertEquals(ItemDefaults.of(invalid, null)[minecraft("damage")], 1)
+        assertThrows(IllegalArgumentException::class.java) {
+            ItemDefaults.register(libreblock("invalid_damage_item"), mapOf(minecraft("damage") to 1, minecraft("max_stack_size") to 2))
+        }
+        val valid = object : Item(libreblock("valid_damage_item")) {
+            init {
+                defaults = mapOf("minecraft:damage" to 0, "minecraft:max_stack_size" to 1)
+            }
+        }
+        assertEquals(ItemDefaults.build(valid, null)[minecraft("damage")], 0)
+        assertEquals(ItemDefaults.build(valid, null)[minecraft("max_stack_size")], 1)
+    }
+
+    fun `rarity is derived from item defaults and stack components`() {
+        val uncommon = object : Item(libreblock("rarity_uncommon")) {
+            init {
+                defaults = mapOf("minecraft:rarity" to "uncommon")
+            }
+        }
+        val rare = object : Item(libreblock("rarity_rare")) {
+            init {
+                defaults = mapOf("minecraft:rarity" to 2)
+            }
+        }
+        val common = object : Item(libreblock("rarity_common")) {}
+        assertEquals(uncommon.rarity, Rarities.UNCOMMON)
+        assertEquals(rare.rarity, Rarities.RARE)
+        assertEquals(common.rarity, Rarities.COMMON)
+        assertEquals(ItemStack(uncommon).rarity, Rarities.UNCOMMON)
+        assertEquals(ItemStack(rare).rarity, Rarities.RARE)
+        assertEquals(ItemStack(common).rarity, Rarities.COMMON)
+        assertEquals(ItemStack(uncommon, components = ItemComponents(mapOf(minecraft("rarity") to 3))).rarity, Rarities.EPIC)
+        assertEquals(ItemStack(uncommon, components = ItemComponents(removed = setOf(minecraft("rarity")))).rarity, Rarities.COMMON)
     }
 
     fun `client readers see the defaults`() {

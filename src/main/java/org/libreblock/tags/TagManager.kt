@@ -26,6 +26,9 @@ class TagManager(
         return tags[type]
     }
 
+    /** The bound tag [name] of registry [type], or null. */
+    fun tag(type: ResourceLocation, name: ResourceLocation): Tag<*>? = tags[type]?.get(name)
+
     /** Whether the registry [type] has the tag [name]. */
     fun bound(type: ResourceLocation, name: ResourceLocation): Boolean = tags[type]?.get(name) != null || ids[type]?.containsKey(name) == true
 

@@ -16,7 +16,13 @@ package org.libreblock.data.builtin
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.entities.data.types.BlockStateEntityDataType
 import org.libreblock.data.entities.data.types.OptionalBlockStateEntityDataType
+import org.libreblock.data.Axes
+import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.blocks.properties.BlockProperty
+import org.libreblock.data.registries.blocks.properties.EnumProperty
+import org.libreblock.data.registries.blocks.properties.primitives.NamedProperty
 import org.libreblock.data.registries.blocks.registry.BlockStateRegistry
 import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -87,6 +93,75 @@ class BlockStateLookupsTest {
         assertEquals(id(registries.block[minecraft("firefly_bush")]!!.states.default), 37839)
     }
 
+    fun `canonical facing properties per domain`() {
+        val barrel = registries.block[minecraft("barrel")]!!.states.default
+        val hopper = registries.block[minecraft("hopper")]!!.states.default
+        val stairs = state("oak_stairs", "facing=north,half=bottom,shape=straight,waterlogged=false")
+        val furnace = state("furnace", "facing=north,lit=false")
+        fun domain(state: BlockState, name: String): List<String> {
+            val manager = state.block.states as PropertyStateManager
+            val prop = property(state, name)
+            return manager.properties[prop]!!.map { manager.name(prop, it) }
+        }
+        assertEquals(domain(barrel, "facing"), listOf("north", "east", "south", "west", "up", "down"))
+        assertEquals(domain(hopper, "facing"), listOf("down", "north", "south", "west", "east"))
+        assertEquals(domain(stairs, "facing"), listOf("north", "south", "west", "east"))
+        assertEquals(property(barrel, "facing"), BlockProperties.FACING)
+        assertEquals(property(hopper, "facing"), BlockProperties.FACING_HOPPER)
+        assertEquals(property(stairs, "facing"), BlockProperties.FACING_HORIZONTAL)
+        assertEquals(property(stairs, "facing"), property(furnace, "facing"))
+        assertEquals(barrel.getFacing(), Directions.NORTH)
+        assertEquals(hopper.getFacing(), Directions.DOWN)
+        assertEquals(stairs.getFacing(), Directions.NORTH)
+
+        // Domain-agnostic property operations use the state's own definition and its declared order.
+        assertEquals(name(stairs.withProperties(BlockProperties.FACING to Directions.WEST), "facing"), "west")
+        assertEquals(name(hopper.withProperties(BlockProperties.FACING to Directions.EAST), "facing"), "east")
+        assertEquals(name(stairs.cycle(BlockProperties.FACING), "facing"), "south")
+        assertEquals(name(hopper.cycle(BlockProperties.FACING), "facing"), "north")
+        assertEquals(name(barrel.cycle(BlockProperties.FACING), "facing"), "east")
+    }
+
+    fun `exact domains are resolved from block data`() {
+        val portal = state("nether_portal", "axis=x")
+        val manager = portal.block.states as PropertyStateManager
+        val axis = property(portal, "axis")
+        assertEquals(manager.properties[axis]!!.map { manager.name(axis, it) }, listOf("x", "z"))
+        assertTrue(axis != BlockProperties.AXIS)
+        assertEquals(name(portal.withProperties(BlockProperties.AXIS to Axes.Z), "axis"), "z")
+        assertEquals(name(portal.cycle(BlockProperties.AXIS), "axis"), "z")
+
+        val comparator = state("comparator", "facing=north,mode=compare,powered=false")
+        val structure = state("structure_block", "mode=load")
+        val testBlock = state("test_block", "mode=start")
+        assertEquals(property(comparator, "mode"), BlockProperties.COMPARATOR_MODE)
+        assertEquals(property(structure, "mode"), BlockProperties.STRUCTURE_BLOCK_MODE)
+        assertTrue(property(comparator, "mode") != property(structure, "mode"))
+        assertTrue(property(testBlock, "mode") is NamedProperty)
+        assertEquals(listOf("compare", "subtract"), (property(comparator, "mode") as EnumProperty<*>).domain.map { it.name.lowercase() })
+        assertEquals(listOf("start", "log", "fail", "accept"), (property(testBlock, "mode") as NamedProperty).values)
+    }
+
+    fun `every property definition matches its declared domain`() {
+        for (blockInfo in table.blocks) {
+            val block = registries.block[blockInfo.identifier]!!
+            val manager = block.states as? PropertyStateManager ?: continue
+            for ((property, values) in manager.properties) {
+                assertEquals(property.toList(), values.toList(), "${block.identifier} ${property.name}")
+            }
+        }
+    }
+
+    fun `every state schema resolves its properties to the declared table`() {
+        for (blockInfo in table.blocks) {
+            val block = registries.block[blockInfo.identifier]!!
+            val manager = block.states as? PropertyStateManager ?: continue
+            for ((property, values) in manager.properties) {
+                assertEquals(values.map { manager.name(property, it) }, blockInfo.schema.properties.first { it.name == property.name }.values, "${block.identifier} ${property.name}")
+            }
+        }
+    }
+
     fun `values are in declared order`() {
         val furnace = registries.block[minecraft("furnace")]!!.states as PropertyStateManager
         assertEquals(furnace.properties[property(furnace.default, "lit")]!!.toList(), listOf(true, false))
@@ -138,6 +213,26 @@ class BlockStateLookupsTest {
         assertEquals(BlockStateDataCodec.encodeCompact(state(6908)), "minecraft:oak_sign")
         assertEquals(BlockStateDataCodec.encodeCompact(state(5509)), mapOf("id" to "minecraft:oak_stairs", "properties" to mapOf("facing" to "west", "half" to "top", "shape" to "outer_left", "waterlogged" to "true")))
         assertEquals(id(BlockStateDataCodec.decode(registries, BlockStateDataCodec.encodeCompact(state(5509)))), 5509)
+    }
+
+    fun `air variants stay distinguishable in block data but air states are null`() {
+        val voidAir = states.forceGet(19478)
+        val caveAir = states.forceGet(19479)
+        assertTrue(voidAir != null && voidAir.block.identifier == minecraft("void_air"))
+        assertTrue(caveAir != null && caveAir.block.identifier == minecraft("cave_air"))
+        assertNull(states.getOrNull(19478))
+        assertNull(states.getOrNull(19479))
+        assertEquals(BlockStateDataCodec.decode(registries, "minecraft:cave_air")!!.block.identifier, minecraft("cave_air"))
+        assertEquals(BlockStateDataCodec.decode(registries, mapOf("id" to "minecraft:void_air"))!!.block.identifier, minecraft("void_air"))
+        assertNull(BlockStateDataCodec.decode(registries, "minecraft:air"))
+        assertNull(BlockStateDataCodec.decode(registries, "minecraft:not_a_block"))
+        assertNull(BlockStateDataCodec.decode(registries, mapOf("id" to "minecraft:not_a_block")))
+        val air = registries.block.default!!
+        assertEquals(air.identifier, minecraft("air"))
+        assertEquals(registries.block.getOrDefault(-1), air)
+        assertEquals(registries.block.getOrDefault(1311), air)
+        assertEquals(registries.block.getOrDefault(minecraft("not_a_block")), air)
+        assertEquals(registries.block.getOrDefault(0), air)
     }
 
     fun `strict wire lookups fail outside the states`() {

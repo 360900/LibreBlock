@@ -20,6 +20,7 @@ import de.bixilon.kutil.time.DateUtil
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacingOrNull
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.gui.rendering.chunk.entities.renderer.golem.CopperGolemStatueRenderer
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -175,5 +176,5 @@ object BlockStateForms {
 
     private fun oxidation(path: String) = COPPER.firstOrNull { path.contains(it) }
 
-    private fun BlockState.facing(): Directions = getOrNull(BlockProperties.FACING) ?: Directions.NORTH
+    private fun BlockState.facing(): Directions = getFacingOrNull() ?: Directions.NORTH
 }

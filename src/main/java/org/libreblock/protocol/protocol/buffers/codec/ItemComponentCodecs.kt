@@ -95,7 +95,7 @@ object ItemComponentCodecs {
             if (registry == null) return buffer.readHolderSet()
             val tags = (buffer as? PlayInByteBuffer)?.session?.tags
             val name = BuiltinRegistries.find(registry)?.name ?: minecraft(registry)
-            return buffer.readHolderSet(registry(buffer, registry), tags?.let { { tag -> it.bound(name, tag) } })
+            return buffer.readHolderSet(registry(buffer, registry), tags?.let { { tag -> it.bound(name, tag) } }, tags?.let { { tag -> it.tag(name, tag) } })
         }
 
         override fun write(buffer: OutByteBuffer, value: Codecs.IdSet) = Codecs.ID_SET.write(buffer, value)
@@ -563,7 +563,8 @@ object ItemComponentCodecs {
 
     private val SIGN_TEXT = Codecs.of<Map<String, Any?>>({
         val messages = List(4) { TEXT.read(this) }
-        val filtered = if (readBoolean()) List(4) { TEXT.read(this) } else null
+        val rawFiltered = if (readBoolean()) List(4) { TEXT.read(this) } else null
+        val filtered = rawFiltered?.takeIf { !sameText(it, messages) }
         linkedMapOf(
             "messages" to messages,
             "filtered_messages" to filtered,
@@ -572,14 +573,18 @@ object ItemComponentCodecs {
         )
     }, {
         @Suppress("UNCHECKED_CAST")
-        (it["messages"] as List<Any?>).forEach { message -> TEXT.write(this, message) }
+        val messages = it["messages"] as List<Any?>
+        messages.forEach { message -> TEXT.write(this, message) }
         @Suppress("UNCHECKED_CAST")
-        val filtered = it["filtered_messages"] as List<Any?>?
+        val rawFiltered = it["filtered_messages"] as List<Any?>?
+        val filtered = rawFiltered?.takeIf { !sameText(it, messages) }
         writeBoolean(filtered != null)
         filtered?.forEach { message -> TEXT.write(this, message) }
         writeVarInt(it["color"] as Int)
         writeBoolean(it["has_glowing_text"] as Boolean)
     })
+
+    private fun sameText(a: List<*>, b: List<*>): Boolean = a.size == b.size && a.indices.all { TextDataForm.of(a[it]) == TextDataForm.of(b[it]) }
 
     private val CONTAINER = Codecs.of<List<ItemStackTemplate?>>({
         val count = readVarInt()

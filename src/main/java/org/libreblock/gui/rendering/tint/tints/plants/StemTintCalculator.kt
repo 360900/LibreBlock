@@ -29,7 +29,7 @@ object StemTintCalculator : TintProvider {
     override val flags get() = IntInlineEnumSet<TintProviderFlags>()
 
     override fun getBlockTint(state: BlockState, biome: Biome?, position: BlockPosition, tintIndex: Int): RGBColor {
-        val age = state.properties[BlockProperties.AGE]?.toInt() ?: return Colors.WHITE_RGB
+        val age = state.properties.entries.firstOrNull { it.key.name == "age" }?.value?.toInt() ?: return Colors.WHITE_RGB
 
         return color(age)
     }

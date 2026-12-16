@@ -16,7 +16,7 @@ package org.libreblock.data.registries.blocks.registry.codec
 import org.libreblock.data.registries.blocks.properties.BlockProperty
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
-import org.libreblock.data.registries.blocks.types.air.AirBlock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.util.KUtil.toResourceLocation
 
@@ -26,15 +26,15 @@ object BlockStateDataCodec {
     private const val PROPERTIES = "properties"
     private const val AIR = "minecraft:air"
 
-    /** Either form. Missing or malformed properties, unknown keys and unparseable values keep the default state's values; an unknown block is an error. */
+    /** Either form. Missing or malformed properties, unknown keys and unparseable values keep the default state's values; an unknown block resolves to air. */
     fun decode(registries: Registries, data: Any?): BlockState? {
         val id = when (data) {
             is String -> data
             is Map<*, *> -> data[ID] as? String
             else -> null
         } ?: throw IllegalArgumentException("Not a block state: $data")
-        val block = registries.block[id.toResourceLocation()] ?: throw IllegalArgumentException("Unknown block: $id")
-        if (block is AirBlock) return null
+        val block = registries.block.getOrDefault(id.toResourceLocation()) ?: throw IllegalArgumentException("Unknown block: $id")
+        if (block.identifier == minecraft("air")) return null
         val default = block.states.default
         val manager = block.states as? PropertyStateManager ?: return default
         val properties = (data as? Map<*, *>)?.get(PROPERTIES) as? Map<*, *> ?: return default

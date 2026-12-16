@@ -254,6 +254,22 @@ class ItemStackSpecTest {
     }
 
     @Test
+    fun `sign text equal filtered lines are canonicalized on the wire`() {
+        val codec = ItemComponentCodecs["minecraft:sign_text_front"]
+        val lines = listOf("A", "", "", "")
+        val base = linkedMapOf<String, Any?>("messages" to lines, "filtered_messages" to null, "color" to 0, "has_glowing_text" to false)
+        val equal = linkedMapOf<String, Any?>("messages" to lines, "filtered_messages" to lines, "color" to 0, "has_glowing_text" to false)
+        fun write(value: Map<String, Any?>) = PlayOutByteBuffer(session).also { codec.write(it, value) }.toArray()
+        assertEquals(write(equal).toList(), write(base).toList())
+        val raw = bytes("08 00 01 41 08 00 00 08 00 00 08 00 00 01 08 00 01 41 08 00 00 08 00 00 08 00 00 00 00")
+        val read = codec.read(PlayInByteBuffer(raw, session)) as Map<*, *>
+        assertEquals(read["messages"], lines)
+        assertNull(read["filtered_messages"])
+        assertEquals(read["color"], 0)
+        assertEquals(read["has_glowing_text"], false)
+    }
+
+    @Test
     fun `apple defaults`() {
         val apple = item("minecraft:apple")
         ItemDefaults.register(apple.identifier, mapOf(

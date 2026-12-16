@@ -39,8 +39,8 @@ enum class Instruments(
     PLING,
     TRUMPET,
     EXPOSED_TRUMPET("trumpet_exposed"),
-    WEATHERED_TRUMPET("trumpet_weathered"),
     OXIDIZED_TRUMPET("trumpet_oxidized"),
+    WEATHERED_TRUMPET("trumpet_weathered"),
 
     ZOMBIE,
     SKELETON,

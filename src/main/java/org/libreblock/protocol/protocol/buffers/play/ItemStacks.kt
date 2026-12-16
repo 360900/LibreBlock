@@ -117,7 +117,7 @@ fun PlayOutByteBuffer.writeItemComponents(components: ItemComponents, lengthPref
 
 /** `ID Set` of items: a tag (wire 0) or direct item ids. Tags must be in the client's item tags. */
 fun PlayInByteBuffer.readItemIdSet(allowEmpty: Boolean): Codecs.IdSet {
-    val set = readHolderSet(session.registries.item) { session.tags.bound(MinecraftTagTypes.ITEM, it) }
+    val set = readHolderSet(session.registries.item, { session.tags.bound(MinecraftTagTypes.ITEM, it) }, { session.tags.tag(MinecraftTagTypes.ITEM, it) })
     val ids = set.ids
     if (ids != null && !allowEmpty) {
         check(ids.isNotEmpty()) { "Empty item id set" }

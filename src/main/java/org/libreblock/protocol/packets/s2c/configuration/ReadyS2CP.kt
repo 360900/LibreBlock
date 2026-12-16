@@ -14,6 +14,7 @@ package org.libreblock.protocol.packets.s2c.configuration
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.registries.registries.synced.KnownPackRepository
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
@@ -41,6 +42,7 @@ class ReadyS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val tags = configuration.finish(session.registries, session.tags, KnownPackRepository.of(session.version.name), BuiltinRegistries.identifiers, strict)
         if (strict) SyncedRegistryCollector.checkRequired(session.registries, tags)
         session.tags = tags
+        ItemDefaults.bind(session.registries, tags)
         if (configuration.received) session.registries.syncedData[DialogRegistry.REGISTRY]?.let { session.dialogs.entries = it.toList() }
         tags.ids[DialogRegistry.REGISTRY]?.let { session.dialogs.tags = it }
         session.player.items.creative.onTags()

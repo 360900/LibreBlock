@@ -29,6 +29,7 @@ import org.libreblock.protocol.versions.Version
 class BlockRegistry(
     parent: Registry<Block>? = null,
 ) : Registry<Block>(parent = parent) {
+    override val default: Block? get() = super.getOrNull(0)
 
 
     override fun deserialize(identifier: ResourceLocation, data: JsonObject, version: Version, registries: Registries?): Block {
