@@ -51,6 +51,7 @@ IDLE = 5400  # seconds without an opencode event after which a run counts as hun
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
 RETRIES = 5
 LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|\b429\b|credit balance)[^\n]*")
+PTY = Path.home() / ".local/state/opencode/pty"  # private per clean agent: a shared terminal daemon runs commands outside the sandbox
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
 HIDDEN = (DIRTY, Path.home() / ".claude/projects")
@@ -273,7 +274,7 @@ def clean_opencode(model: str, name: str, tree: Path, env: dict[str, str]) -> tu
         config.parent.mkdir(parents=True, exist_ok=True)
         (temp := config.with_suffix(f".{os.getpid()}")).write_text(text)
         temp.replace(config)
-    command = [*bwrap(HIDDEN), "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
+    command = [*bwrap((*HIDDEN, PTY)), "opencode", "run", "--standalone", "-m", model, "--archived", "--auto", "--title", f"clean: {name}"]
     return command, env | {"XDG_CONFIG_HOME": str(CLEAN_CONFIG), "OPENCODE_DISABLE_CLAUDE_CODE": "1", "OPENCODE_DISABLE_AUTOUPDATE": "1"}
 
 
