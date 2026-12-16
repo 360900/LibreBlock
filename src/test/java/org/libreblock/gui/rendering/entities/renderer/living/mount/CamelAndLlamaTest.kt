@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.mount
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -38,7 +39,8 @@ class CamelAndLlamaTest {
         assertEquals(45.0f, CamelAnimation.head(0.0f, 60.0f, 0.0f).second)
 
         val pose = ModelPose(CamelRenderer.ADULT_MESH)
-        CamelAnimation.animate(pose, false, 50.0f, 40.0f, 11.0f, 0.0f, 0.0f, 0.0f, CamelAnimation.States())
+        val states = CamelAnimation.States(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        CamelAnimation.animate(pose, false, 50.0f, 40.0f, 11.0f, 0.0f, 0.0f, 0.0f, states)
         assertEquals(30.0f * deg, pose["head"].yaw, 1e-5f)
         assertEquals(49.0f * deg, pose["head"].pitch, 1e-5f)
     }
@@ -84,14 +86,6 @@ class CamelAndLlamaTest {
         pose.reset()
         CamelAnimation.BABY.walk.walk(pose, 7.5f, 0.2f, 2.0f, 2.5f)
         assertEquals(22.5f * 0.5f * deg, pose["right_front_leg"].pitch, 1e-5f)
-    }
-
-    @Test
-    fun camelPoseTime() {
-        assertEquals(0L, CamelAnimation.poseTime(1000, -1000))
-        assertEquals(53L, CamelAnimation.poseTime(1000, 947))
-        assertEquals(true, CamelAnimation.inTransition(true, 0))
-        assertEquals(false, CamelAnimation.inTransition(false, 53))
     }
 
     @Test

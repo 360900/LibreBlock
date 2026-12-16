@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.entities.animation
 
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.interpolation.EntityAngles
 
 /** Wing flap state of chickens and parrots (entity/mob-client-ticks 43). */
 class FlapAnimation {
@@ -26,6 +27,12 @@ class FlapAnimation {
     var oldSpeed = 0.0f
         private set
     private var flapping = 0.0f
+
+    /** Flap angle progress interpolated from the previous to the current tick by [partial]. */
+    fun flapAt(partial: Float) = EntityAngles.lerp(partial, oldFlap, flap)
+
+    /** Flap speed interpolated from the previous to the current tick by [partial]. */
+    fun speedAt(partial: Float) = EntityAngles.lerp(partial, oldSpeed, speed)
 
     fun tick(entity: LivingEntity, airborne: Boolean) {
         oldFlap = flap

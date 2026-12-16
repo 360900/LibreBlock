@@ -18,9 +18,9 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.animal.horse.CamelHusk
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
@@ -29,7 +29,7 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
-import kotlin.math.abs
+import kotlin.math.max
 
 /** Code meshes of rendering/entity-models behavior 122: adult camel, baby camel and the camel saddle model. */
 object CamelMeshes {
@@ -115,14 +115,14 @@ object CamelAnimation {
         KeyframeAnimation.parse(0.5f, true, CamelKeyframes.BABY_DASH),
     )
 
-    /** The animation states of one camel. */
-    class States {
-        val sit = AnimationState()
-        val sitPose = AnimationState()
-        val standUp = AnimationState()
-        val idle = AnimationState()
-        val dash = AnimationState()
-    }
+    /** The animation states of one camel, referencing the entity's trackers. */
+    class States(
+        val sit: TrackerState,
+        val sitPose: TrackerState,
+        val standUp: TrackerState,
+        val idle: TrackerState,
+        val dash: TrackerState,
+    )
 
     /** Head yaw and pitch in degrees: yaw clamped to ±30, pitch to −25..45, then raised by 45 c / 55 up to 70 while the jump cooldown [cooldown] is above 0. */
     fun head(headYaw: Float, headPitch: Float, cooldown: Float): Pair<Float, Float> {
@@ -145,25 +145,16 @@ object CamelAnimation {
         set.idle.apply(pose, states.idle, age)
         set.dash.apply(pose, states.dash, age)
     }
-
-    /** Pose time in ticks from the last pose change metadata: game time minus its absolute value. */
-    fun poseTime(gameTime: Long, lastPoseTick: Long) = gameTime - abs(lastPoseTick)
-
-    fun inTransition(sitting: Boolean, poseTime: Long) = poseTime < if (sitting) 40 else 52
 }
 
-/**
- * Behaviors 99, 122 and 148: camel and camel husk. The sit, sit pose and stand up states follow the last pose change metadata, started
- * at the pose change; dash follows the dashing flag. The idle state has no trigger in the spec and the jump cooldown is not tracked, so both stay off.
- */
+/** Camel and camel husk, using the entity's sit, sit-pose, stand-up, idle and dash trackers and jump cooldown. */
 class CamelRenderer<E : Camel>(renderer: EntitiesRenderer, entity: E, private val type: Type) : LivingModelRenderer<E>(renderer, entity) {
     private val adult = ModelPose(type.skin.adult.mesh)
     private val baby = ModelPose(type.skin.baby.mesh)
     private val saddle = ModelPose(SADDLE_MESH)
-    private val states = CamelAnimation.States()
+    private val states = CamelAnimation.States(entity.sit, entity.sitPose, entity.sitUp, entity.idle, entity.dash)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        updateStates(state)
         val model = type.skin[state.baby]
         val pose = if (state.baby) baby else adult
         animate(pose, state)
@@ -176,25 +167,10 @@ class CamelRenderer<E : Camel>(renderer: EntitiesRenderer, entity: E, private va
         for (draw in draws) submit(draw, SADDLE_MESH, saddle, base)
     }
 
-    private fun updateStates(state: LivingRenderState) {
-        val last = entity.lastPoseTick
-        val sitting = last < 0
-        val time = CamelAnimation.poseTime(entity.session.world.time.age, last)
-        val transition = CamelAnimation.inTransition(sitting, time)
-        val start = state.age - (time + state.partial)
-        start(states.sit, sitting && transition, start)
-        start(states.sitPose, sitting && !transition, start)
-        start(states.standUp, !sitting && transition, start)
-        states.dash.animateWhen(entity.dashing, state.age)
-    }
-
-    private fun start(animation: AnimationState, running: Boolean, start: Float) {
-        if (!running) animation.stop() else if (!animation.started) animation.start(start)
-    }
-
     private fun animate(pose: ModelPose, state: LivingRenderState) {
         pose.reset()
-        CamelAnimation.animate(pose, state.baby, state.headYaw, state.headPitch, 0.0f, state.walkPosition, state.walkSpeed, state.age, states)
+        val cooldown = max(entity.dashCooldown - state.partial, 0.0f)
+        CamelAnimation.animate(pose, state.baby, state.headYaw, state.headPitch, cooldown, state.walkPosition, state.walkSpeed, state.age, states)
     }
 
     /** One camel type: adult and baby textures and the saddle layer use. */

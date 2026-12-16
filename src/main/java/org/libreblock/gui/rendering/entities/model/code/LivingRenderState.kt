@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -80,7 +81,7 @@ class LivingRenderState {
         this.walkSpeed = if (passenger || dead) 0.0f else walkSpeed.coerceAtMost(1.0f)
         hurt = entity.hurtTime > 0 || entity.deathTime > 0
         baby = entity.isBabyForSize
-        ageScale = if (baby) 0.5f else 1.0f
+        ageScale = if (baby) EntityAttachments.ageScale(entity.type) else 1.0f
         scale = entity.attributes[MinecraftAttributes.SCALE].toFloat()
         width = entity.dimensions.x
         height = entity.dimensions.y

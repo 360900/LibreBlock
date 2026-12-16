@@ -37,7 +37,7 @@ class TeleportS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val entities = session.world.entities
         val entity = entities[entityId]
         if (entity == null) {
-            if (entities.formerVehicle == entityId) PositionRotationS2CP.teleport(session.player, position, velocity, rotation, flags, exact = true)
+            if (entities.formerVehicle == entityId) PositionRotationS2CP.teleport(session.player, position, velocity, rotation, flags)
             return
         }
         val source = Triple(entity.currentPosition, entity.knownMovement, entity.currentRotation)

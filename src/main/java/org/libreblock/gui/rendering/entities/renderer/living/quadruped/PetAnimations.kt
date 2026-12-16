@@ -16,26 +16,25 @@ package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.animal.Armadillo
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** Animations and client state machines for rabbit, wolf, feline, fox, iron golem, snow golem, strider, armadillo, goat, panda and polar bear. */
+/** Animations for rabbit, wolf, feline, fox, iron golem, snow golem, strider, armadillo, goat, panda and polar bear. */
 object PetAnimations {
     private const val PI_F = PI.toFloat()
     private const val HALF_PI = (PI / 2.0).toFloat()
     private const val DEG = (PI / 180.0).toFloat()
 
-    /** Behavior 64: rabbit head look and hop/idle keyframe animations. */
-    fun rabbit(pose: ModelPose, baby: Boolean, headYaw: Float, headPitch: Float, age: Float, hop: AnimationState, idleTilt: AnimationState) {
+    /** Rabbit head look and hop/idle keyframe animations, driven by the entity's animation state trackers. */
+    fun rabbit(pose: ModelPose, baby: Boolean, headYaw: Float, headPitch: Float, age: Float, hop: TrackerState, idleTilt: TrackerState) {
         if (!idleTilt.started) QuadrupedAnimation.head(pose, headYaw, headPitch)
         val hopDef = if (baby) PetKeyframes.BABY_RABBIT_HOP else PetKeyframes.RABBIT_HOP
         val idleDef = if (baby) PetKeyframes.BABY_RABBIT_IDLE else PetKeyframes.RABBIT_IDLE
@@ -66,12 +65,6 @@ object PetAnimations {
             }
         }
 
-        fun tailAngle(angry: Boolean, tame: Boolean, health: Float, maxHealth: Float): Float = when {
-            angry -> 1.5393804f
-            tame -> (0.55f - 0.4f * (maxHealth - health) / maxHealth) * PI_F
-            else -> PI_F / 5.0f
-        }
-
         fun shakeRoll(shake: Float, offset: Float): Float {
             val q = ((shake + offset) / 1.8f).coerceIn(0.0f, 1.0f)
             return sin(q * PI_F) * sin(11.0f * q * PI_F) * 0.15f * PI_F
@@ -88,7 +81,7 @@ object PetAnimations {
             angry: Boolean,
             sitting: Boolean,
             tailAngle: Float,
-            interest: Float,
+            headRollAngle: Float,
             shake: Float,
         ) {
             pose["tail"].yaw = if (angry) 0.0f else cos(position * QuadrupedAnimation.RATE) * QuadrupedAnimation.AMPLITUDE * speed
@@ -107,7 +100,6 @@ object PetAnimations {
             } else {
                 QuadrupedAnimation.legs(pose, position, speed)
             }
-            val headRollAngle = interest * 0.15f * PI_F
             pose["body"].roll = shakeRoll(shake, -0.16f)
             if (baby) {
                 pose["head"].roll = headRollAngle + shakeRoll(shake, 0.0f)
@@ -122,35 +114,8 @@ object PetAnimations {
         }
     }
 
-    /** Behaviors 91 and 137: feline animation and per-cat tick state. */
+    /** Feline animation. */
     object Feline {
-        class CatState {
-            var prevLieDown = 0.0f; private set
-            var lieDown = 0.0f; private set
-            var prevTailLieDown = 0.0f; private set
-            var tailLieDown = 0.0f; private set
-            var prevRelax = 0.0f; private set
-            var relax = 0.0f; private set
-
-            fun tick(lying: Boolean, relaxed: Boolean) {
-                prevLieDown = lieDown
-                prevTailLieDown = tailLieDown
-                prevRelax = relax
-                if (lying) {
-                    lieDown = min(1.0f, lieDown + 0.15f)
-                    tailLieDown = min(1.0f, tailLieDown + 0.08f)
-                } else {
-                    lieDown = max(0.0f, lieDown - 0.22f)
-                    tailLieDown = max(0.0f, tailLieDown - 0.13f)
-                }
-                relax = if (relaxed) min(1.0f, relax + 0.1f) else max(0.0f, relax - 0.13f)
-            }
-
-            fun lieDown(partial: Float) = prevLieDown + partial * (lieDown - prevLieDown)
-            fun tailLieDown(partial: Float) = prevTailLieDown + partial * (tailLieDown - prevTailLieDown)
-            fun relax(partial: Float) = prevRelax + partial * (relax - prevRelax)
-        }
-
         fun blend(x: Float, t: Float, y: Float): Float = x + t * EntityRenderLogic.wrapDegrees(y - x)
 
         fun catLieTransform(lieDown: Float, onSleepingPlayer: Boolean): FloatArray {
@@ -238,27 +203,8 @@ object PetAnimations {
         }
     }
 
-    /** Behaviors 92 and 136: fox animation and per-fox tick state. */
+    /** Fox animation. */
     object Fox {
-        class FoxState {
-            var prevInterest = 0.0f; private set
-            var interest = 0.0f; private set
-            var prevCrouch = 0.0f; private set
-            var crouch = 0.0f; private set
-
-            fun tick(interested: Boolean, crouching: Boolean) {
-                prevInterest = interest
-                prevCrouch = crouch
-                val target = if (interested) 1.0f else 0.0f
-                interest += (target - interest) * 0.4f
-                crouch = if (crouching) min(5.0f, crouch + 0.2f) else 0.0f
-            }
-
-            fun interest(partial: Float) = prevInterest + partial * (interest - prevInterest)
-            fun crouch(partial: Float) = prevCrouch + partial * (crouch - prevCrouch)
-            fun headRoll(partial: Float) = interest(partial) * 0.11f * PI_F
-        }
-
         class FaceplantCounter {
             var value = 0.0f
             fun advance(): Float {
@@ -472,9 +418,9 @@ object PetAnimations {
             speed: Float,
             age: Float,
             inShell: Boolean,
-            rollOut: AnimationState,
-            rollUp: AnimationState,
-            peek: AnimationState,
+            rollOut: TrackerState,
+            rollUp: TrackerState,
+            peek: TrackerState,
         ) {
             pose["body_boxes"].visible = !inShell
             pose["tail"].visible = !inShell
@@ -498,25 +444,8 @@ object PetAnimations {
         }
     }
 
-    /** Behavior 97: goat ramming counter and animation. */
+    /** Goat animation. */
     object Goat {
-        class RamState {
-            var lowering = false
-            var counter = 0
-                private set
-
-            fun onEvent(status: Int) {
-                if (status == 58) lowering = true
-                else if (status == 59) lowering = false
-            }
-
-            fun tick() {
-                counter = (counter + if (lowering) 1 else -2).coerceIn(0, 20)
-            }
-
-            fun ramPitch(baby: Boolean): Float = (counter / 20.0f) * (if (baby) 52.5f else 30.0f) * DEG
-        }
-
         fun animate(pose: ModelPose, baby: Boolean, headYaw: Float, headPitch: Float, position: Float, speed: Float, leftHorn: Boolean, rightHorn: Boolean, ramPitch: Float) {
             QuadrupedAnimation.animate(pose, headYaw, headPitch, position, speed)
             pose["left_horn"].visible = leftHorn
@@ -526,68 +455,8 @@ object PetAnimations {
         }
     }
 
-    /** Behavior 97: panda client tick machine, roll/sit/lie transforms and animation. */
+    /** Panda roll transforms and animation. */
     object Panda {
-        class PandaState {
-            var sitting = false
-            var onBack = false
-            var rolling = false
-            var sneezing = false
-            var unhappyCounter = 0
-            var sneezeCounter = 0
-            var eatCounter = 0
-            var rollCounter = 0
-            var prevSit = 0.0f; private set
-            var sit = 0.0f; private set
-            var prevOnBack = 0.0f; private set
-            var onBackAmount = 0.0f; private set
-            var prevRoll = 0.0f; private set
-            var rollAmount = 0.0f; private set
-
-            fun tick(worried: Boolean, thundering: Boolean, inWater: Boolean, hasMainHand: Boolean, eatDraw: () -> Int = { 0 }) {
-                if (worried) {
-                    if (thundering && !inWater) {
-                        sitting = true
-                        eatCounter = 0
-                    } else if (eatCounter <= 0) {
-                        sitting = false
-                    }
-                }
-                if (unhappyCounter > 0) unhappyCounter--
-                if (sneezing) {
-                    sneezeCounter++
-                    if (sneezeCounter > 20) {
-                        sneezing = false
-                        sneezeCounter = 0
-                    }
-                }
-                if (rolling) {
-                    rollCounter++
-                    if (rollCounter > 32) rolling = false
-                } else {
-                    rollCounter = 0
-                }
-                prevSit = sit
-                sit = if (sitting) min(1.0f, sit + 0.15f) else max(0.0f, sit - 0.19f)
-                val scared = worried && thundering
-                if (eatCounter <= 0 && sitting && !scared && hasMainHand) {
-                    if (eatDraw() == 1) eatCounter = 1
-                } else if (!hasMainHand || !sitting) {
-                    eatCounter = 0
-                }
-                if (eatCounter > 0) eatCounter++
-                prevOnBack = onBackAmount
-                onBackAmount = if (onBack) min(1.0f, onBackAmount + 0.15f) else max(0.0f, onBackAmount - 0.19f)
-                prevRoll = rollAmount
-                rollAmount = if (rolling) min(1.0f, rollAmount + 0.15f) else max(0.0f, rollAmount - 0.19f)
-            }
-
-            fun sit(partial: Float) = prevSit + partial * (sit - prevSit)
-            fun onBack(partial: Float) = prevOnBack + partial * (onBackAmount - prevOnBack)
-            fun roll(baby: Boolean, partial: Float) = if (baby) 0.0f else prevRoll + partial * (rollAmount - prevRoll)
-            fun rollTime(partial: Float) = if (rollCounter > 0) rollCounter + partial else 0.0f
-        }
-
         /** Returns (liftY, angleDeg) for the roll transform, or null when inactive (n >= 32 or T <= 0). */
         fun rollTransform(rollTime: Float, baby: Boolean): FloatArray? {
             if (rollTime <= 0.0f) return null
@@ -691,20 +560,8 @@ object PetAnimations {
         }
     }
 
-    /** Behavior 97: polar bear stand counter and rearing animation. */
+    /** Polar bear rearing animation. */
     object PolarBear {
-        class StandState {
-            var prev = 0; private set
-            var current = 0; private set
-
-            fun tick(standing: Boolean) {
-                prev = current
-                current = (current + if (standing) 1 else -1).coerceIn(0, 6)
-            }
-
-            fun amount(partial: Float): Float = (prev + partial * (current - prev)) / 6.0f
-        }
-
         fun animate(pose: ModelPose, headYaw: Float, headPitch: Float, position: Float, speed: Float, ageScale: Float, standAmount: Float) {
             QuadrupedAnimation.animate(pose, headYaw, headPitch, position, speed)
             val s2 = standAmount * standAmount

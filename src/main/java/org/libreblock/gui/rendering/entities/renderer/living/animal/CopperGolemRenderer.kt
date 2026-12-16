@@ -16,10 +16,10 @@ package org.libreblock.gui.rendering.entities.renderer.living.animal
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.CopperGolem
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -69,22 +69,14 @@ object CopperGolemAnimation {
     val NO_ITEM_GET = KeyframeAnimation.parse(3.0f, true, CreatureAnimations.COPPER_GOLEM_NO_ITEM_GET)
     val NO_ITEM_NO_GET = KeyframeAnimation.parse(3.0f, true, CreatureAnimations.COPPER_GOLEM_NO_ITEM_NO_GET)
 
-    /** The state-driven animations of one copper golem. */
-    class States {
-        val idle = AnimationState()
-        val itemDrop = AnimationState()
-        val itemNoDrop = AnimationState()
-        val noItemGet = AnimationState()
-        val noItemNoGet = AnimationState()
-
-        /** The chest interactions follow the copper golem state metadata. */
-        fun update(state: CopperGolem.States, age: Float) {
-            noItemGet.animateWhen(state == CopperGolem.States.GETTING_ITEM, age)
-            noItemNoGet.animateWhen(state == CopperGolem.States.GETTING_NO_ITEM, age)
-            itemDrop.animateWhen(state == CopperGolem.States.DROPPING_ITEM, age)
-            itemNoDrop.animateWhen(state == CopperGolem.States.DROPPING_NO_ITEM, age)
-        }
-    }
+    /** The state-driven animations of one copper golem, referencing the entity's trackers. */
+    class States(
+        val idle: TrackerState,
+        val itemDrop: TrackerState,
+        val itemNoDrop: TrackerState,
+        val noItemGet: TrackerState,
+        val noItemNoGet: TrackerState,
+    )
 
     /** Head render angles, the walk (or walk with item and its arm clamps; maximum speed 2, scale factor 2.5), then idle and the chest interactions. */
     fun animate(pose: ModelPose, holding: Boolean, headYaw: Float, headPitch: Float, position: Float, speed: Float, age: Float, states: States) {
@@ -120,11 +112,10 @@ object CopperGolemAnimation {
  */
 class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : LivingModelRenderer<CopperGolem>(renderer, entity) {
     private val pose = ModelPose(MESH)
-    private val states = CopperGolemAnimation.States()
+    private val states = CopperGolemAnimation.States(entity.idle, entity.droppingItem, entity.droppingNoItem, entity.gettingItem, entity.gettingNoItem)
     private val held = HeldItems.Layer(this)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        states.update(entity.state, state.age)
         pose.reset()
         val holding = entity.equipment[EquipmentSlots.MAIN_HAND] != null
         CopperGolemAnimation.animate(pose, holding, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, states)

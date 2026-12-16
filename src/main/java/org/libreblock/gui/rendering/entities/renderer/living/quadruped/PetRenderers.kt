@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import java.util.IdentityHashMap
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -31,11 +32,14 @@ import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.SnowGolem
 import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.animal.Wolf
+import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -43,19 +47,18 @@ import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidArmor
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 
 /** Behavior 64 and 134: rabbit renderer. */
 class RabbitRenderer(renderer: EntitiesRenderer, entity: Rabbit) : QuadrupedRenderer<Rabbit>(renderer, entity) {
     private val poses = PoseCache()
-    private val hop = AnimationState()
-    private val idle = AnimationState()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val skin = if (entity.customName?.message == "Toast") TOAST else VARIANTS[entity.variant] ?: DEFAULT
         val model = skin[state.baby]
         val pose = poses[model]
-        PetAnimations.rabbit(pose, state.baby, state.headYaw, state.headPitch, state.age, hop, idle)
+        PetAnimations.rabbit(pose, state.baby, state.headYaw, state.headPitch, state.age, entity.hop, entity.idleHeadTilt)
         submitBase(model.name, model.mesh, pose, base)
     }
 
@@ -83,17 +86,23 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
     private val poses = PoseCache()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val angry = entity.angerTime > 0
+        val angry = entity.isAngry
         val model = SKINS[entity.variant]?.let { it[skinIndex(entity.isTamed, angry)][state.baby] } ?: return
         val pose = poses[model]
-        val maxHp = entity.attributes[MinecraftAttributes.MAX_HEALTH].toFloat().coerceAtLeast(1.0f)
-        val tailAngle = PetAnimations.Wolf.tailAngle(angry, entity.isTamed, entity.health.toFloat(), maxHp)
-        PetAnimations.Wolf.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, angry, entity.isSitting, tailAngle, if (entity.isBegging) 1.0f else 0.0f, 0.0f)
-        submitBase(model.name, model.mesh, pose, base)
+        val shake = EntityAngles.lerp(state.partial, entity.oldShake, entity.shake)
+        PetAnimations.Wolf.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, angry, entity.isSitting, entity.tailAngle, entity.headRoll(state.partial), shake)
+        submitBase(model.name, model.mesh, pose, base, PetAnimations.Wolf.wetTint(entity.wetShade(state.partial)))
         if (!state.baby && !state.invisible) {
             val armorStack = entity.equipment[EquipmentSlots.BODY]
-            if (armorStack != null) {
+            if (armorStack != null && HumanoidArmor.asset(armorStack, EquipmentSlots.BODY) != null) {
                 submit(ARMOR.name, ARMOR.mesh, pose, layer(base, MountEquipment.Z_OFFSET))
+                val crack = when (PetAnimations.Wolf.armorCrackiness(ItemData.damage(armorStack) ?: 0, ItemData.maxDamage(armorStack) ?: 0)) {
+                    PetAnimations.Wolf.Crackiness.LOW -> CRACK_LOW
+                    PetAnimations.Wolf.Crackiness.MEDIUM -> CRACK_MEDIUM
+                    PetAnimations.Wolf.Crackiness.HIGH -> CRACK_HIGH
+                    PetAnimations.Wolf.Crackiness.NONE -> null
+                }
+                if (crack != null) submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), tint = ChatColors.WHITE.rgb())
             }
         }
         if (entity.isTamed && !state.invisible) {
@@ -133,30 +142,27 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
 /** Behaviors 91 and 137: cat renderer with lie-down/relax animation and collar. */
 class CatRenderer(renderer: EntitiesRenderer, entity: Cat) : QuadrupedRenderer<Cat>(renderer, entity) {
     private val poses = PoseCache()
-    private val catState = PetAnimations.Feline.CatState()
-    private var lastAge = -1
+
+    private fun lieDown(partial: Float) = EntityAngles.lerp(partial, entity.oldLieDown, entity.lieDown)
+    private fun tailLieDown(partial: Float) = EntityAngles.lerp(partial, entity.oldLieDownTail, entity.lieDownTail)
+    private fun relax(partial: Float) = EntityAngles.lerp(partial, entity.oldRelaxStateOne, entity.relaxStateOne)
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement)
-        val l = catState.lieDown(state.partial)
+        val l = lieDown(state.partial)
         if (l > 0.0f) {
-            val t = PetAnimations.Feline.catLieTransform(l, false)
+            val t = PetAnimations.Feline.catLieTransform(l, entity.lyingOnSleepingPlayer)
             matrix.translateAssign(Vec3f(t[0], t[1], t[2]))
             matrix.rotateZAssign(t[3] * DEG)
         }
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            catState.tick(entity.isLying, entity.isRelaxed)
-        }
         val model = SKINS[entity.variant]?.get(state.baby) ?: return
         val pose = poses[model]
-        val l = catState.lieDown(state.partial)
         PetAnimations.Feline.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale,
-            entity.isSneaking, entity.isSprinting, entity.isSitting, l, catState.tailLieDown(state.partial), catState.relax(state.partial),
+            entity.isSneaking, entity.isSprinting, entity.isSitting, lieDown(state.partial), tailLieDown(state.partial), relax(state.partial),
         )
         submitBase(model.name, model.mesh, pose, base)
         if (entity.isTamed && !state.invisible) {
@@ -199,19 +205,13 @@ class OcelotRenderer(renderer: EntitiesRenderer, entity: Ocelot) : QuadrupedRend
 /** Behaviors 92 and 136: fox renderer. */
 class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<Fox>(renderer, entity) {
     private val poses = PoseCache()
-    private val foxState = PetAnimations.Fox.FoxState()
-    private var lastAge = -1
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement)
-        if (entity.isPouncing) matrix.rotateXAssign(-state.headPitch * DEG)
+        if (entity.isPouncing || entity.isFaceplanted) matrix.rotateXAssign(-state.headPitch * DEG)
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            foxState.tick(entity.isInterested, entity.isSneaking)
-        }
         val skin = when {
             entity.variant == Fox.FoxVariants.SNOW && entity.isSleeping -> SNOW_SLEEP
             entity.variant == Fox.FoxVariants.SNOW -> SNOW
@@ -222,7 +222,8 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
         val pose = poses[model]
         PetAnimations.Fox.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, state.ageScale,
-            foxState.headRoll(state.partial), foxState.crouch(state.partial), entity.isSneaking, entity.isSleeping, entity.isSitting, entity.isPouncing, faceplanted = false, FACEPLANT,
+            entity.headRoll(state.partial), EntityAngles.lerp(state.partial, entity.oldCrouch, entity.crouch), entity.isSneaking, entity.isSleeping, entity.isSitting, entity.isPouncing,
+            faceplanted = entity.isFaceplanted, faceplant = faceplant(model.mesh),
         )
         submitBase(model.name, model.mesh, pose, base)
     }
@@ -231,7 +232,11 @@ class FoxRenderer(renderer: EntitiesRenderer, entity: Fox) : QuadrupedRenderer<F
         private const val DEG = (PI / 180.0).toFloat()
         private val ADULT = PetMeshes.fox()
         private val BABY = PetMeshes.babyFox()
-        private val FACEPLANT = PetAnimations.Fox.FaceplantCounter()
+        private val FACEPLANTS = IdentityHashMap<BlockEntityModel, PetAnimations.Fox.FaceplantCounter>()
+
+        /** One faceplant counter per fox model, shared by every fox drawn with that model. */
+        private fun faceplant(model: BlockEntityModel) = FACEPLANTS.getOrPut(model) { PetAnimations.Fox.FaceplantCounter() }
+
         private fun skin(name: String) = AgedSkin(Textured("fox", ADULT, "fox/$name"), Textured("baby_fox", BABY, "fox/${name}_baby"))
         val RED = skin("fox")
         val RED_SLEEP = skin("fox_sleep")
@@ -340,31 +345,11 @@ class StriderRenderer(renderer: EntitiesRenderer, entity: Strider) : QuadrupedRe
 /** Behaviors 97, 146 and 147: armadillo renderer. */
 class ArmadilloRenderer(renderer: EntitiesRenderer, entity: Armadillo) : QuadrupedRenderer<Armadillo>(renderer, entity) {
     private val poses = PoseCache()
-    private val rollOut = AnimationState()
-    private val rollUp = AnimationState()
-    private val peek = AnimationState()
-    private var lastState = Armadillo.States.IDLE
-    private var ticksInState = 0
-    private var lastAge = -1
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val cur = entity.state
-        if (cur != lastState) {
-            lastState = cur
-            ticksInState = 0
-            rollOut.stop(); rollUp.stop(); peek.stop()
-            when (cur) {
-                Armadillo.States.ROLLING -> rollUp.start(entity.age.toFloat())
-                Armadillo.States.UNROLLING -> rollOut.start(entity.age.toFloat())
-                else -> Unit
-            }
-        } else if (entity.age != lastAge) {
-            ticksInState += (entity.age - lastAge).coerceAtLeast(1)
-        }
-        lastAge = entity.age
         val model = SKIN[state.baby]
         val pose = poses[model]
-        PetAnimations.ArmadilloAnim.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, PetAnimations.ArmadilloAnim.inShell(cur, ticksInState), rollOut, rollUp, peek)
+        PetAnimations.ArmadilloAnim.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, entity.isInShell, entity.rollOut, entity.rollUp, entity.peek)
         submitBase(model.name, model.mesh, pose, base)
     }
 
@@ -377,17 +362,11 @@ class ArmadilloRenderer(renderer: EntitiesRenderer, entity: Armadillo) : Quadrup
 /** Behavior 97: goat renderer. */
 class GoatRenderer(renderer: EntitiesRenderer, entity: Goat) : QuadrupedRenderer<Goat>(renderer, entity) {
     private val poses = PoseCache()
-    val ram = PetAnimations.Goat.RamState()
-    private var lastAge = -1
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            ram.tick()
-        }
         val model = SKIN[state.baby]
         val pose = poses[model]
-        PetAnimations.Goat.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, entity.hasLeftHorn, entity.hasRightHorn, ram.ramPitch(state.baby))
+        PetAnimations.Goat.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, entity.hasLeftHorn, entity.hasRightHorn, entity.rammingHeadPitch)
         submitBase(model.name, model.mesh, pose, base)
     }
 
@@ -400,28 +379,31 @@ class GoatRenderer(renderer: EntitiesRenderer, entity: Goat) : QuadrupedRenderer
 /** Behavior 97: panda renderer with roll, sit and lie-on-back transforms. */
 class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRenderer<Panda>(renderer, entity) {
     private val poses = PoseCache()
-    private val pandaState = PetAnimations.Panda.PandaState()
-    private var lastAge = -1
+
+    private fun sit(partial: Float) = EntityAngles.lerp(partial, entity.oldSitAmount, entity.sitAmount)
+    private fun onBack(partial: Float) = EntityAngles.lerp(partial, entity.oldOnBackAmount, entity.onBackAmount)
+    private fun roll(partial: Float, baby: Boolean) = if (baby) 0.0f else EntityAngles.lerp(partial, entity.oldRollAmount, entity.rollAmount)
 
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         super.rotations(matrix, placement)
-        val roll = PetAnimations.Panda.rollTransform(pandaState.rollTime(state.partial), state.baby)
+        val rollTime = if (entity.rollCounter > 0) entity.rollCounter + state.partial else 0.0f
+        val roll = PetAnimations.Panda.rollTransform(rollTime, state.baby)
         if (roll != null) {
             matrix.translateAssign(Vec3f(0.0f, roll[0], 0.0f))
             matrix.rotateXAssign(-roll[1] * DEG)
         }
-        val sit = pandaState.sit(state.partial)
+        val sit = sit(state.partial)
         if (sit > 0.0f) {
             matrix.translateAssign(Vec3f(0.0f, 0.8f * sit, 0.0f))
             val pitch = PetAnimations.Panda.lerp(sit, state.headPitch, state.headPitch + 90.0f)
             matrix.rotateXAssign(pitch * DEG)
             matrix.translateAssign(Vec3f(0.0f, -sit, 0.0f))
-            if (isScared()) {
+            if (entity.isScared) {
                 matrix.rotateYAssign(cos(1.25f * state.age) * PI.toFloat() * 0.05f * DEG)
                 if (state.baby) matrix.translateAssign(Vec3f(0.0f, 0.8f, 0.55f))
             }
         }
-        val back = pandaState.onBack(state.partial)
+        val back = onBack(state.partial)
         if (back > 0.0f) {
             matrix.translateAssign(Vec3f(0.0f, (if (state.baby) 0.5f else 1.3f) * back, 0.0f))
             val pitch = PetAnimations.Panda.lerp(back, state.headPitch, state.headPitch + 180.0f)
@@ -435,26 +417,13 @@ class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRender
         else -> entity.mainGene
     }
 
-    private fun isScared(): Boolean = variant() == Panda.Genes.WORRIED && entity.session.world.weather.thunder > 0.0f
-
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            pandaState.sitting = entity.isSitting
-            pandaState.onBack = entity.isOnBack
-            pandaState.rolling = entity.isRolling
-            pandaState.sneezing = entity.isSneezing
-            pandaState.unhappyCounter = entity.askForBambooTimer
-            pandaState.sneezeCounter = entity.sneezeTimer
-            pandaState.eatCounter = entity.eatTimer
-            pandaState.tick(variant() == Panda.Genes.WORRIED, entity.session.world.weather.thunder > 0.0f, false, entity.equipment[EquipmentSlots.MAIN_HAND] != null)
-        }
         val model = (SKINS[variant()] ?: NORMAL)[state.baby]
         val pose = poses[model]
         PetAnimations.Panda.animate(
             pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age,
-            pandaState.unhappyCounter > 0, pandaState.sneezing, pandaState.sneezeCounter, pandaState.sit(state.partial),
-            pandaState.eatCounter > 0, isScared(), pandaState.onBack(state.partial), pandaState.roll(state.baby, state.partial),
+            entity.askForBambooTimer > 0, entity.isSneezing, entity.sneezeTimer, sit(state.partial),
+            entity.isEating, entity.isScared, onBack(state.partial), roll(state.partial, state.baby),
         )
         submitBase(model.name, model.mesh, pose, base)
     }
@@ -480,17 +449,11 @@ class PandaRenderer(renderer: EntitiesRenderer, entity: Panda) : QuadrupedRender
 /** Behavior 97: polar bear renderer. */
 class PolarBearRenderer(renderer: EntitiesRenderer, entity: PolarBear) : QuadrupedRenderer<PolarBear>(renderer, entity) {
     private val poses = PoseCache()
-    private val stand = PetAnimations.PolarBear.StandState()
-    private var lastAge = -1
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            stand.tick(entity.isStanding)
-        }
         val model = SKIN[state.baby]
         val pose = poses[model]
-        PetAnimations.PolarBear.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, stand.amount(state.partial))
+        PetAnimations.PolarBear.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.ageScale, entity.stand(state.partial))
         submitBase(model.name, model.mesh, pose, base)
     }
 

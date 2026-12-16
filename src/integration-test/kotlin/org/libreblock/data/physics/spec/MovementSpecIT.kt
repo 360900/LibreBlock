@@ -68,7 +68,10 @@ import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionRotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.RotationC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.VehicleInputC2SP
+import org.libreblock.protocol.packets.s2c.play.entity.move.PlayerRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
+import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -600,6 +603,41 @@ class MovementSpecIT {
     fun `57 rotation correction`() {
         val rotation = PositionRotationS2CP.relativeRotation(EntityRotation(90.0f, 0.0f), 10.0f, true, 100.0f, false)
         assertEquals(rotation, EntityRotation(100.0f, 90.0f))
+    }
+
+    private fun PlaySession.rotationCorrection(yaw: Float, relativeYaw: Boolean, pitch: Float, relativePitch: Boolean) = PlayerRotationS2CP(PlayInByteBuffer(PlayOutByteBuffer(this).apply {
+        writeFloat(yaw)
+        writeBoolean(relativeYaw)
+        writeFloat(pitch)
+        writeBoolean(relativePitch)
+    }.toArray(), this))
+
+    fun `137a rotation correction resets old rotation and answers`() {
+        val session = world()
+        val player = session.spawn(yaw = 30.0f, pitch = 10.0f)
+        player.physics.velocity.put(Vec3d(0.1, 0.2, 0.3))
+        player.physics.onGround = true
+        player.physics.setOld(Vec3d(1.0, 2.0, 3.0), EntityRotation(20.0f, 5.0f))
+        session.packets()
+
+        session.rotationCorrection(10.0f, true, 5.0f, true).handle(session)
+
+        assertEquals(player.physics.rotation, EntityRotation(40.0f, 15.0f))
+        assertEquals(player.physics.oldRotation, EntityRotation(40.0f, 15.0f))
+        assertEquals(player.physics.position, Vec3d(0.5, FLOOR, 0.5))
+        assertEquals(player.physics.velocity.unsafe, Vec3d(0.1, 0.2, 0.3))
+        val reply = session.packets().filterIsInstance<RotationC2SP>().single()
+        assertEquals(reply.rotation, EntityRotation(40.0f, 15.0f))
+        assertFalse(reply.onGround)
+        assertFalse(reply.horizontalCollision)
+    }
+
+    fun `137a rotation correction clamps pitch`() {
+        val session = world()
+        val player = session.spawn(yaw = 10.0f, pitch = 80.0f)
+        session.rotationCorrection(0.0f, false, 100.0f, true).handle(session)
+        assertEquals(player.physics.rotation, EntityRotation(0.0f, 90.0f))
+        assertEquals(player.physics.oldRotation, EntityRotation(0.0f, 90.0f))
     }
 
     fun `59 collision axis order`() {

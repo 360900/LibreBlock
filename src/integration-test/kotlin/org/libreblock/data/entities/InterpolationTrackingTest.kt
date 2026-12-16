@@ -56,6 +56,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.move.EntityPositionSyncS2
 import org.libreblock.protocol.packets.s2c.play.entity.move.HeadRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.MoveMinecartAlongTrackS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.MoveVehicleS2CP
+import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.RelativeMoveS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.TeleportS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.passenger.EntityAttachS2CP
@@ -611,6 +612,34 @@ class InterpolationTrackingTest {
             writeInt(0)
             writeBoolean(false)
         }).handle(session)
+        player.assertPosition(20.0, 70.0, 5.0)
+    }
+
+    fun `former vehicle teleport uses movement rotation arithmetic for relative velocity`() {
+        val session = createSession()
+        val player = session.player
+        val boat = spawn<Entity>(session, BOAT, Vec3d(10.0, 64.0, 0.0), id = 1)
+        assertTrue(player.attachment.mount(boat))
+        session.world.entities.formerVehicle = 1
+        session.world.entities.remove(boat)
+        assertNull(player.attachment.vehicle)
+        player.forceTeleport(Vec3d(1.0, 64.0, 2.0))
+        player.forceRotate(EntityRotation(0.0f, 0.0f))
+        player.physics.resetOldRotation()
+        player.physics.velocity.put(Vec3d(0.0, 0.0, 1.0E12))
+        val flags = PositionRotationS2CP.RELATIVE_YAW or PositionRotationS2CP.RELATIVE_VELOCITY_X or PositionRotationS2CP.ROTATE_VELOCITY
+        TeleportS2CP(session.packet {
+            writeVarInt(1)
+            writeVec3d(Vec3d(20.0, 70.0, 5.0))
+            writeVec3d(Vec3d(2.0, 0.0, 0.0))
+            writeFloat(180.0f)
+            writeFloat(0.0f)
+            writeInt(flags)
+            writeBoolean(false)
+        }).handle(session)
+        val rotated = PositionRotationS2CP.rotate(Vec3d(0.0, 0.0, 1.0E12), EntityRotation(0.0f, 0.0f), EntityRotation(180.0f, 0.0f))
+        assertEquals(player.physics.rotation, EntityRotation(180.0f, 0.0f))
+        assertEquals(player.physics.velocity.unsafe, Vec3d(rotated.x + 2.0, 0.0, 0.0))
         player.assertPosition(20.0, 70.0, 5.0)
     }
 

@@ -16,7 +16,7 @@ package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.colors.DyeColors
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
@@ -148,7 +148,7 @@ class QuadrupedVectorsTest {
 
     @Test
     fun rabbitHopKeepsTheRenderHeadAngles() {
-        val hop = AnimationState().apply { start(0.0f) }
+        val hop = AnimationState().apply { start(0) }
         val idle = AnimationState()
         val pose = ModelPose(PetMeshes.rabbit())
         PetAnimations.rabbit(pose, false, 30.0f, 20.0f, 5.0f, hop, idle)
@@ -160,7 +160,7 @@ class QuadrupedVectorsTest {
     @Test
     fun rabbitIdleTiltDrivesTheHead() {
         val hop = AnimationState()
-        val idle = AnimationState().apply { start(0.0f) }
+        val idle = AnimationState().apply { start(0) }
         val pose = ModelPose(PetMeshes.rabbit())
         PetAnimations.rabbit(pose, false, 30.0f, 20.0f, 0.0f, hop, idle)
         assertEquals(pose["head"].rest.rotation.x, pose["head"].pitch, 1e-6f)
@@ -194,7 +194,7 @@ class QuadrupedVectorsTest {
         assertEquals(pose["right_front_leg"].rest.rotation.x, pose["right_front_leg"].pitch, 1e-6f)
 
         val peeking = ModelPose(mesh)
-        PetAnimations.ArmadilloAnim.animate(peeking, true, 30.0f, 20.0f, 1.0f, 1.0f, 0.0f, true, none, none, AnimationState().apply { start(0.0f) })
+        PetAnimations.ArmadilloAnim.animate(peeking, true, 30.0f, 20.0f, 1.0f, 1.0f, 0.0f, true, none, none, AnimationState().apply { start(0) })
         assertEquals(peeking["head"].rest.rotation.x - 70.0f * deg, peeking["head"].pitch, 1e-5f)
     }
 
@@ -246,15 +246,7 @@ class QuadrupedVectorsTest {
     }
 
     @Test
-    fun foxCrouchStepsAndBabyLegScales() {
-        val fox = PetAnimations.Fox.FoxState()
-        for (expected in listOf(0.2f, 0.4f, 0.6f)) {
-            fox.tick(interested = false, crouching = true)
-            assertEquals(expected, fox.crouch(1.0f), 1e-5f)
-        }
-        fox.tick(interested = false, crouching = false)
-        assertEquals(0.0f, fox.crouch(1.0f))
-
+    fun foxBabyLegScales() {
         val baby = ModelPose(PetMeshes.babyFox())
         PetKeyframes.BABY_FOX_WALK.apply(baby, 0.25f, 1.0f)
         for (leg in legs) assertEquals(Vec3f(1.0f, 1.15f, 1.0f), Vec3f(baby[leg].sx, baby[leg].sy, baby[leg].sz), leg)

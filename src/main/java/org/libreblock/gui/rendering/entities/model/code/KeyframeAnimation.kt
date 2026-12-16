@@ -71,12 +71,6 @@ class KeyframeAnimation(val length: Float, val looping: Boolean, val channels: L
         }
     }
 
-    /** A state-driven play: nothing unless [state] is started. */
-    fun apply(pose: ModelPose, state: AnimationState, age: Float) {
-        if (!state.started) return
-        apply(pose, elapsed(age, state.start))
-    }
-
     /** A play driven by an entity's keyframe state tracker (entity/mob-client-ticks, Notation). */
     fun apply(pose: ModelPose, state: TrackerState, age: Float) {
         if (!state.started) return
@@ -93,9 +87,6 @@ class KeyframeAnimation(val length: Float, val looping: Boolean, val channels: L
 
         fun catmullRom(f: Float, p0: Float, p1: Float, p2: Float, p3: Float) =
             0.5f * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (3 * p1 - p0 - 3 * p2 + p3) * f * f * f)
-
-        /** Elapsed seconds of a state started at tick [start]: (age − start) × 50 truncated to whole milliseconds. */
-        fun elapsed(age: Float, start: Float) = ((age - start) * 50.0f).toLong() / 1000.0f
 
         fun parse(length: Float, looping: Boolean, table: String): KeyframeAnimation {
             val channels = LinkedHashMap<Pair<String, Target>, MutableList<Keyframe>>()
@@ -115,25 +106,5 @@ class KeyframeAnimation(val length: Float, val looping: Boolean, val channels: L
             }
             return KeyframeAnimation(length, looping, channels.map { (key, frames) -> Channel(key.first, key.second, frames) })
         }
-    }
-}
-
-/** The start tick of a state-driven animation, or NaN while stopped. */
-class AnimationState {
-    var start = Float.NaN
-        private set
-    val started get() = !start.isNaN()
-
-    fun start(age: Float) {
-        start = age
-    }
-
-    fun stop() {
-        start = Float.NaN
-    }
-
-    /** Starts at [age] when [running] and not yet started; stops when not [running]. */
-    fun animateWhen(running: Boolean, age: Float) {
-        if (!running) stop() else if (!started) start(age)
     }
 }

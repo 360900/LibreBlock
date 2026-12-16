@@ -21,7 +21,6 @@ import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.item.TNTRenderLogic
-import org.libreblock.physics.VanillaMath
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -115,8 +114,9 @@ class VehicleTest {
         val expected = turnY(Vec3f(-turned.x, -turned.y, turned.z), 150.0)
         assertVec(Vec3f(expected.x, expected.y + 0.375f, expected.z), matrix * p, TRIG)
         assertEquals(0.0f, Boat.bubbleAngle(0, 1.0f))
-        assertEquals(10.0f * VanillaMath.sin(1.0f), Boat.bubbleAngle(2, 1.0f))
-        assertEquals((10 * sin(1.0)).toFloat(), Boat.bubbleAngle(2, 1.0f), 5e-4f)
+        // Double-precision sine cast to single precision, not the 65536-entry table sine.
+        assertEquals(10.0f * sin(1.0).toFloat(), Boat.bubbleAngle(2, 1.0f), 1e-6f)
+        assertEquals(0.5f * 10.0f * sin(0.5 * 3).toFloat(), Boat.bubbleAngle(3, 0.5f), 1e-6f)
     }
 
     @Test

@@ -161,6 +161,8 @@ class SheepRenderer(renderer: EntitiesRenderer, entity: Sheep) : QuadrupedRender
         val model = SHEEP[state.baby]
         val pose = poses[model]
         QuadrupedAnimation.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
+        pose["head"].y += entity.headEatPosition(state.partial) * 9.0f * state.ageScale
+        pose["head"].pitch = entity.headEatAngle(state.partial)
         submitBase(model.name, model.mesh, pose, base)
         val jeb = entity.customName?.message == SheepWool.JEB
         val tint = if (jeb) SheepWool.jebTint(state.age) else SheepWool.woolTint(entity.woolDye)
@@ -216,7 +218,7 @@ class ChickenRenderer(renderer: EntitiesRenderer, entity: Chicken) : QuadrupedRe
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = FarmSkins.chicken(entity)?.get(state.baby) ?: return
         val pose = poses[model]
-        ChickenAnimation.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, 0.0f, 0.0f)
+        ChickenAnimation.animate(pose, state.baby, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, entity.flap.flapAt(state.partial), entity.flap.speedAt(state.partial))
         submitBase(model.name, model.mesh, pose, base)
     }
 }

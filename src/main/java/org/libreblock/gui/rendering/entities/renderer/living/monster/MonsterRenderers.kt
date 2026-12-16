@@ -48,7 +48,6 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.beam.BeamFeature
 import org.libreblock.gui.rendering.entities.feature.beam.BeamRegister
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.scaled
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
@@ -76,11 +75,8 @@ import kotlin.time.Duration
 /** Behavior 66: creeper renderer with swell scale and charged energy swirl layer. */
 class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModelRenderer<Creeper>(renderer, entity) {
     private val pose = ModelPose(BASE.mesh)
-    private var prevSwell = 0
-    private var swell = 0
-    private var lastAge = -1
 
-    private fun swelling(): Float = (prevSwell + state.partial * (swell - prevSwell)) / 28.0f
+    private fun swelling(): Float = entity.swelling(state.partial)
 
     override val whiteOverlayProgress get() = MonsterAnimation.creeperWhite(swelling())
 
@@ -90,12 +86,6 @@ class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModel
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        if (entity.age != lastAge) {
-            lastAge = entity.age
-            prevSwell = swell
-            val dir = if (entity.isIgnited) 1 else entity.fuseState
-            swell = (swell + dir).coerceIn(0, 30)
-        }
         pose.reset()
         MonsterAnimation.creeper(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
         submitBase(BASE.name, BASE.mesh, pose, base)
@@ -434,26 +424,20 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
     }
 }
 
-/** Behaviors 73 and 106: breeze renderer with base, eyes and wind models and 6 keyframe animations. */
+/** Breeze renderer with base, eyes and wind models and 6 keyframe animations driven by the entity's trackers. */
 class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRenderer<Breeze>(renderer, entity) {
     private val basePose = ModelPose(BASE.mesh)
     private val eyesPose = ModelPose(EYES.mesh)
     private val windPose = ModelPose(WIND.mesh)
-    private val idle = AnimationState().apply { start(0.0f) }
-    private val shoot = AnimationState()
-    private val slide = AnimationState()
-    private val slideBack = AnimationState()
-    private val inhale = AnimationState()
-    private val longJump = AnimationState()
 
     private fun animate(pose: ModelPose) {
         pose.reset()
-        MonsterKeyframes.BREEZE_IDLE.apply(pose, idle, age)
-        MonsterKeyframes.BREEZE_SHOOT.apply(pose, shoot, age)
-        MonsterKeyframes.BREEZE_SLIDE.apply(pose, slide, age)
-        MonsterKeyframes.BREEZE_SLIDE_BACK.apply(pose, slideBack, age)
-        MonsterKeyframes.BREEZE_INHALE.apply(pose, inhale, age)
-        MonsterKeyframes.BREEZE_LONG_JUMP.apply(pose, longJump, age)
+        MonsterKeyframes.BREEZE_IDLE.apply(pose, entity.idle, age)
+        MonsterKeyframes.BREEZE_SHOOT.apply(pose, entity.shoot, age)
+        MonsterKeyframes.BREEZE_SLIDE.apply(pose, entity.slide, age)
+        MonsterKeyframes.BREEZE_SLIDE_BACK.apply(pose, entity.slideBack, age)
+        MonsterKeyframes.BREEZE_INHALE.apply(pose, entity.inhale, age)
+        MonsterKeyframes.BREEZE_LONG_JUMP.apply(pose, entity.longJump, age)
     }
 
     override fun submit(base: MMat4f) {
@@ -476,20 +460,17 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
     }
 }
 
-/** Behaviors 73 and 107: creaking renderer with always-visible emissive eyes and 4 keyframe animations. */
+/** Creaking renderer with always-visible emissive eyes and 4 keyframe animations driven by the entity's trackers. */
 class CreakingRenderer(renderer: EntitiesRenderer, entity: Creaking) : LivingModelRenderer<Creaking>(renderer, entity) {
     private val pose = ModelPose(BASE.mesh)
-    private val attack = AnimationState()
-    private val invulnerable = AnimationState()
-    private val death = AnimationState()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         pose.reset()
         MonsterAnimation.head(pose, state.headYaw, state.headPitch)
         if (entity.canMove) MonsterKeyframes.CREAKING_WALK.walk(pose, state.walkPosition, state.walkSpeed, 1.0f, 1.0f)
-        MonsterKeyframes.CREAKING_ATTACK.apply(pose, attack, state.age)
-        MonsterKeyframes.CREAKING_INVULNERABLE.apply(pose, invulnerable, state.age)
-        MonsterKeyframes.CREAKING_DEATH.apply(pose, death, state.age)
+        MonsterKeyframes.CREAKING_ATTACK.apply(pose, entity.attack, state.age)
+        MonsterKeyframes.CREAKING_INVULNERABLE.apply(pose, entity.invulnerable, state.age)
+        MonsterKeyframes.CREAKING_DEATH.apply(pose, entity.death, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (eyesGlow(entity.isActive, entity.isTearingDown, entity.isActive)) {
             submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
@@ -580,8 +561,11 @@ class RavagerRenderer(renderer: EntitiesRenderer, entity: Ravager) : LivingModel
     private val pose = ModelPose(MODEL.mesh)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
+        val attack = if (entity.attackTicks > 0) entity.attackTicks - state.partial else 0.0f
+        val stunned = if (entity.stunned > 0) entity.stunned - state.partial else 0.0f
+        val roar = if (entity.roarTicks > 0) (20 - entity.roarTicks + state.partial) / 20.0f else 0.0f
         pose.reset()
-        MonsterAnimation.ravager(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, 0.0f, 0.0f, 0.0f)
+        MonsterAnimation.ravager(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, attack, stunned, roar)
         submitBase(MODEL.name, MODEL.mesh, pose, base)
     }
 

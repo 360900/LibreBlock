@@ -15,8 +15,8 @@ package org.libreblock.gui.rendering.entities.renderer.living.animal
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import org.libreblock.data.entities.entities.animal.Sniffer
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
@@ -93,23 +93,14 @@ object SnifferAnimation {
     val BABY_FALL = KeyframeAnimation.parse(4.0f, false, SnifferKeyframes.BABY_FALL)
     val HAPPY = KeyframeAnimation.parse(2.0f, true, SnifferKeyframes.HAPPY)
 
-    /** The state-driven animations of one sniffer. */
-    class States {
-        val dig = AnimationState()
-        val longSniff = AnimationState()
-        val standUp = AnimationState()
-        val happy = AnimationState()
-        val sniffSniff = AnimationState()
-
-        /** Each state animation runs while the sniffer state metadata selects it. */
-        fun update(state: Sniffer.States, age: Float) {
-            dig.animateWhen(state == Sniffer.States.DIGGING, age)
-            longSniff.animateWhen(state == Sniffer.States.SNIFFING, age)
-            standUp.animateWhen(state == Sniffer.States.RISING, age)
-            happy.animateWhen(state == Sniffer.States.HAPPY, age)
-            sniffSniff.animateWhen(state == Sniffer.States.SCENTING, age)
-        }
-    }
+    /** The state-driven animations of one sniffer, referencing the entity's trackers. */
+    class States(
+        val dig: TrackerState,
+        val longSniff: TrackerState,
+        val standUp: TrackerState,
+        val happy: TrackerState,
+        val sniffSniff: TrackerState,
+    )
 
     /** Head render angles, the baby transform, the walk or sniff search (maximum speed 9, scale factor 100), then the state animations. */
     fun animate(pose: ModelPose, baby: Boolean, searching: Boolean, headYaw: Float, headPitch: Float, position: Float, speed: Float, age: Float, states: States) {
@@ -127,13 +118,12 @@ object SnifferAnimation {
 /** Behavior 108: sniffer and snifflet. The baby fall table has no trigger in the spec and is not played. */
 class SnifferRenderer(renderer: EntitiesRenderer, entity: Sniffer) : LivingModelRenderer<Sniffer>(renderer, entity) {
     private val poses = PoseCache()
-    private val states = SnifferAnimation.States()
+    private val states = SnifferAnimation.States(entity.digging, entity.sniffing, entity.rising, entity.feelingHappy, entity.scenting)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[state.baby]
         val pose = poses[model]
         val current = entity.state
-        states.update(current, state.age)
         SnifferAnimation.animate(pose, state.baby, current == Sniffer.States.SEARCHING, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, states)
         submitBase(model.name, model.mesh, pose, base)
     }

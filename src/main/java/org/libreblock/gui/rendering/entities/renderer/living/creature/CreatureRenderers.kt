@@ -29,7 +29,6 @@ import org.libreblock.data.entities.entities.animal.water.Squid
 import org.libreblock.data.entities.entities.animal.water.Tadpole
 import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -43,21 +42,17 @@ import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.AgedSkin
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PoseCache
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.VariantSkins
+import kotlin.math.sin
 
 private const val MOVING = 1.0E-5f
 
 /** Behaviors 75, 98 and 109: bat renderer with the state-driven flying and resting tables. */
 class BatRenderer(renderer: EntitiesRenderer, entity: Bat) : LivingModelRenderer<Bat>(renderer, entity) {
     private val pose = ModelPose(MODEL.mesh)
-    private val flying = AnimationState()
-    private val resting = AnimationState()
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val hanging = entity.isHanging
-        resting.animateWhen(hanging, state.age)
-        flying.animateWhen(!hanging, state.age)
         pose.reset()
-        CreatureAnimation.bat(pose, state.headYaw, state.age, flying, resting)
+        CreatureAnimation.bat(pose, state.headYaw, state.age, entity.flying, entity.resting)
         submitBase(MODEL.name, MODEL.mesh, pose, base)
     }
 
@@ -118,7 +113,7 @@ class AllayRenderer(renderer: EntitiesRenderer, entity: Allay) : LivingModelRend
     }
 }
 
-/** Behaviors 98 and 114: parrot renderer; the flap angle is not tracked and stays 0. */
+/** Parrot renderer with the interpolated flap angle. */
 class ParrotRenderer(renderer: EntitiesRenderer, entity: Parrot) : LivingModelRenderer<Parrot>(renderer, entity) {
     private val pose = ModelPose(MESH)
 
@@ -129,8 +124,9 @@ class ParrotRenderer(renderer: EntitiesRenderer, entity: Parrot) : LivingModelRe
             !entity.physics.onGround -> ParrotPose.FLYING
             else -> ParrotPose.STANDING
         }
+        val flapAngle = (sin(entity.flap.flapAt(state.partial)) + 1.0f) * entity.flap.speedAt(state.partial)
         pose.reset()
-        CreatureAnimation.parrot(pose, parrotPose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, 0.0f)
+        CreatureAnimation.parrot(pose, parrotPose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed, state.age, flapAngle)
         val model = VARIANTS[entity.variant] ?: VARIANTS.getValue(Parrot.ParrotVariants.RED_BLUE)
         submitBase(model.name, model.mesh, pose, base)
     }
@@ -234,18 +230,13 @@ class TadpoleRenderer(renderer: EntitiesRenderer, entity: Tadpole) : LivingModel
     }
 }
 
-/** Behaviors 78 and 121: frog renderer; jump, croak and tongue follow the pose, idle water runs while in water and not moving. */
+/** Frog renderer; jump, croak and tongue follow the entity pose trackers, idle water runs while in water and not moving. */
 class FrogRenderer(renderer: EntitiesRenderer, entity: Frog) : LivingModelRenderer<Frog>(renderer, entity) {
     private val pose = ModelPose(MESH)
-    private val states = CreatureAnimation.FrogStates()
+    private val states = CreatureAnimation.FrogStates(entity.jump, entity.croak, entity.tongue, entity.swimIdle)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
-        val current = entity.pose
         val inWater = entity.physics.inWater
-        states.jump.animateWhen(current == Poses.LONG_JUMPING, state.age)
-        states.croak.animateWhen(current == Poses.CROAKING, state.age)
-        states.tongue.animateWhen(current == Poses.USING_TONGUE, state.age)
-        states.idleWater.animateWhen(inWater && state.walkSpeed <= MOVING, state.age)
         pose.reset()
         CreatureAnimation.frog(pose, states, state.age, state.walkPosition, state.walkSpeed, inWater)
         val model = SKINS[entity.variant] ?: return
@@ -263,25 +254,26 @@ class FrogRenderer(renderer: EntitiesRenderer, entity: Frog) : LivingModelRender
 /** Behaviors 78, 120 and 152: axolotl renderer with the baby keyframe animations. */
 class AxolotlRenderer(renderer: EntitiesRenderer, entity: Axolotl) : LivingModelRenderer<Axolotl>(renderer, entity) {
     private val poses = PoseCache()
-    private val states = CreatureAnimation.AxolotlStates()
+    private val states = CreatureAnimation.AxolotlStates(
+        walk = entity.walkAnimation,
+        swim = entity.swimAnimation,
+        idleFloor = entity.idleOnGroundAnimation,
+        idleWater = entity.idleUnderwaterAnimation,
+        idleFloorWater = entity.idleUnderwaterOnGroundAnimation,
+        playDead = entity.playDeadAnimation,
+        walkUnderwater = entity.walkUnderwaterAnimation,
+    )
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKINS.getValue(entity.variant)[state.baby]
         val pose = poses[model]
         val inWater = entity.physics.inWater
-        val onGround = entity.physics.onGround
-        val moving = state.walkSpeed > MOVING
-        val dead = entity.isPlayingDead
         if (state.baby) {
-            val age = state.age
-            states.playDead.animateWhen(dead, age)
-            states.walk.animateWhen(!dead && moving && onGround, age)
-            states.swim.animateWhen(!dead && moving && inWater && !onGround, age)
-            states.idleFloor.animateWhen(!dead && !moving && onGround && !inWater, age)
-            states.idleWater.animateWhen(!dead && !moving && inWater && !onGround, age)
-            states.idleFloorWater.animateWhen(!dead && !moving && inWater && onGround, age)
-            CreatureAnimation.babyAxolotl(pose, states, age, state.walkPosition, state.walkSpeed, inWater)
+            CreatureAnimation.babyAxolotl(pose, states, state.age, state.walkPosition, state.walkSpeed, inWater)
         } else {
+            val onGround = entity.physics.onGround
+            val moving = state.walkSpeed > MOVING
+            val dead = entity.isPlayingDead
             val mode = when {
                 dead -> AxolotlMode.PLAY_DEAD
                 inWater && moving -> AxolotlMode.SWIM

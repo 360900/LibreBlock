@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.animal
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
@@ -82,7 +83,7 @@ class SnifferAndCopperGolemTest {
     @Test
     fun babySnifferTransform() {
         val pose = ModelPose(SnifferRenderer.SKIN.baby.mesh)
-        SnifferAnimation.animate(pose, true, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, SnifferAnimation.States())
+        SnifferAnimation.animate(pose, true, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, SnifferAnimation.States(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState()))
         assertEquals(1.2f, pose["head"].sx, 1e-6f)
         assertEquals(-4.75f - 1.0f, pose["head"].y, 1e-6f)
         assertEquals(1.0f, pose["head"].z, 1e-6f)

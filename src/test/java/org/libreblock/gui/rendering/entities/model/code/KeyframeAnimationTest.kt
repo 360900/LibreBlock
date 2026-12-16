@@ -38,12 +38,6 @@ class KeyframeAnimationTest {
     }
 
     @Test
-    fun `elapsed time truncates to whole milliseconds`() {
-        assertEquals(0.0f, KeyframeAnimation.elapsed(100.019f, 100.0f))
-        assertEquals(0.575f, KeyframeAnimation.elapsed(111.5f, 100.0f), 1.0E-6f)
-    }
-
-    @Test
     fun `scale sample at half amplitude`() {
         val animation = KeyframeAnimation.parse(1.0f, false, "`body` scale 0:(1,1,1.2)L")
         val pose = ModelPose(EntityMesh.mesh(16, 16) { part("body") })

@@ -15,7 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer.living.quadruped
 
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.entities.animal.Armadillo
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
@@ -83,7 +83,6 @@ class QuadrupedAndPetTest {
 
     @Test
     fun wolfTailShakeAndArmorCrackiness() {
-        assertEquals(1.0995574f, PetAnimations.Wolf.tailAngle(angry = false, tame = true, health = 10.0f, maxHealth = 20.0f), 1e-4f)
         assertEquals(-0.4712389f, PetAnimations.Wolf.shakeRoll(0.9f, 0.0f), 1e-4f)
         val pose = ModelPose(PetMeshes.wolf())
         PetAnimations.Wolf.animate(pose, false, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, false, false, 1.0995574f, 0.0f, 0.9f)
@@ -96,47 +95,28 @@ class QuadrupedAndPetTest {
     }
 
     @Test
-    fun catTicksAndLieTransform() {
+    fun catLieTransform() {
         val full = PetAnimations.Feline.catLieTransform(1.0f, false)
         assertEquals(0.4f, full[0], 1e-5f)
         assertEquals(0.15f, full[1], 1e-5f)
         assertEquals(0.1f, full[2], 1e-5f)
         assertEquals(90.0f, full[3], 1e-4f)
 
-        val state = PetAnimations.Feline.CatState()
-        state.tick(lying = true, relaxed = false)
-        state.tick(lying = true, relaxed = false)
-        assertEquals(0.225f, state.lieDown(0.5f), 1e-5f)
-        assertEquals(0.12f, state.tailLieDown(0.5f), 1e-5f)
-        val mid = PetAnimations.Feline.catLieTransform(state.lieDown(0.5f), false)
+        val mid = PetAnimations.Feline.catLieTransform(0.225f, false)
         assertEquals(0.09f, mid[0], 1e-5f)
         assertEquals(0.03375f, mid[1], 1e-5f)
         assertEquals(0.0225f, mid[2], 1e-5f)
         assertEquals(20.25f, mid[3], 1e-4f)
-
-        repeat(5) { state.tick(lying = true, relaxed = false) }
-        assertEquals(1.0f, state.lieDown(1.0f), 1e-5f)
-        assertEquals(0.56f, state.tailLieDown(1.0f), 1e-5f)
     }
 
     @Test
-    fun foxFaceplantInterestCrouchAndBabyWalk() {
+    fun foxFaceplantAndBabyWalk() {
         val counter = PetAnimations.Fox.FaceplantCounter()
         val pose = ModelPose(PetMeshes.fox())
         PetAnimations.Fox.animate(pose, false, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, false, false, false, false, true, counter)
         assertEquals(0.67f, counter.value, 1e-5f)
         assertEquals(0.0951615f, pose["right_hind_leg"].pitch, 1e-4f)
         assertEquals(0.0951615f, pose["left_front_leg"].pitch, 1e-4f)
-
-        val foxState = PetAnimations.Fox.FoxState()
-        foxState.tick(interested = true, crouching = true)
-        foxState.tick(interested = true, crouching = true)
-        assertEquals(0.64f, foxState.interest(1.0f), 1e-5f)
-        assertEquals(0.221168f, foxState.headRoll(1.0f), 1e-4f)
-        foxState.tick(interested = false, crouching = true)
-        assertEquals(0.6f, foxState.crouch(1.0f), 1e-5f)
-        foxState.tick(interested = false, crouching = false)
-        assertEquals(0.0f, foxState.crouch(1.0f), 1e-5f)
 
         val babyPose = ModelPose(PetMeshes.babyFox())
         PetKeyframes.BABY_FOX_WALK.apply(babyPose, 0.25f, 1.0f)
@@ -212,7 +192,7 @@ class QuadrupedAndPetTest {
         assertFalse(pose["cube"].visible)
 
         pose.reset()
-        val rollOut = AnimationState().apply { start(0.0f) }
+        val rollOut = AnimationState().apply { start(0) }
         PetAnimations.ArmadilloAnim.animate(pose, false, 0.0f, 0.0f, 0.0f, 0.0f, 11.5f, true, rollOut, none, none)
         assertEquals(-68.90625f * deg, pose["right_front_leg"].pitch, 1e-4f)
 
@@ -223,7 +203,7 @@ class QuadrupedAndPetTest {
         assertEquals(-5.0f, pose["right_front_leg"].z, 1e-4f)
 
         val babyPose = ModelPose(PetMeshes.babyArmadillo())
-        val rollUp = AnimationState().apply { start(0.0f) }
+        val rollUp = AnimationState().apply { start(0) }
         PetAnimations.ArmadilloAnim.animate(babyPose, true, 0.0f, 0.0f, 0.0f, 0.0f, 3.0f, false, none, rollUp, none)
         assertEquals(15.0f, babyPose["body"].y, 1e-4f)
         assertEquals(17.5f * deg, babyPose["head"].pitch, 1e-4f)
@@ -242,18 +222,7 @@ class QuadrupedAndPetTest {
     }
 
     @Test
-    fun goatRammingAndBabyRest() {
-        val ram = PetAnimations.Goat.RamState()
-        ram.onEvent(58)
-        repeat(10) { ram.tick() }
-        assertEquals(0.2617994f, ram.ramPitch(false), 1e-4f)
-        repeat(10) { ram.tick() }
-        assertEquals(0.9162979f, ram.ramPitch(true), 1e-4f)
-        ram.onEvent(59)
-        ram.tick()
-        assertEquals(18, ram.counter)
-        assertEquals((27.0 * PI / 180.0).toFloat(), ram.ramPitch(false), 1e-4f)
-
+    fun goatBabyRest() {
         val babyPose = ModelPose(PetMeshes.babyGoat())
         PetAnimations.Goat.animate(babyPose, true, 0.0f, 0.0f, 0.0f, 0.0f, true, true, 0.0f)
         assertEquals((PI / 8.0).toFloat(), babyPose["head"].pitch, 1e-4f)
@@ -276,35 +245,13 @@ class QuadrupedAndPetTest {
         assertNotNull(roll)
         assertEquals(19.285714f, roll[1], 1e-4f)
         assertEquals(0.214286f, roll[0], 1e-4f)
-
-        val st = PetAnimations.Panda.PandaState()
-        st.sneezing = true
-        repeat(20) { st.tick(false, false, false, false) }
-        assertTrue(st.sneezing)
-        assertEquals(20, st.sneezeCounter)
-        st.tick(false, false, false, false)
-        assertFalse(st.sneezing)
-        assertEquals(0, st.sneezeCounter)
-
-        st.sitting = true
-        repeat(7) { st.tick(false, false, false, false) }
-        assertEquals(1.0f, st.sit(1.0f), 1e-5f)
-        st.sitting = false
-        val expected = floatArrayOf(0.81f, 0.62f, 0.43f, 0.24f, 0.05f, 0.0f)
-        for (v in expected) {
-            st.tick(false, false, false, false)
-            assertEquals(v, st.sit(1.0f), 1e-4f)
-        }
     }
 
     @Test
-    fun polarBearStandingAndBaby() {
+    fun polarBearRearingAndBaby() {
         val adult = PetMeshes.polarBear()
         assertEquals(-4.8032f, adult.find("root")!!.pivot.y, 1e-3f)
-        val stand = PetAnimations.PolarBear.StandState()
-        repeat(4) { stand.tick(true) }
-        val s = stand.amount(0.5f)
-        assertEquals(0.583333f, s, 1e-4f)
+        val s = 3.5f / 6.0f
         val pose = ModelPose(adult)
         PetAnimations.PolarBear.animate(pose, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, s)
         assertEquals(7.194444f, pose["right_front_leg"].y, 1e-4f)

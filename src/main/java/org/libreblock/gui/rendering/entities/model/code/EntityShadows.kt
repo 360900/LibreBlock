@@ -19,6 +19,7 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.animal.water.PufferFish
 import org.libreblock.data.entities.entities.display.DisplayEntity
 import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -86,7 +87,7 @@ object EntityShadows {
             is PufferFish -> EntityRenderLogic.pufferfishShadowRadius(entity.puffState)
             is Slime -> EntityRenderLogic.cubeShadowRadius(entity.size)
             is DisplayEntity -> 0.0f
-            is LivingEntity -> if (type.path == "ender_dragon") FINAL[type]!! else living(type, entity.attributes[MinecraftAttributes.SCALE].toFloat(), if (entity.isBabyForSize) 0.5f else 1.0f, entity.isBabyForSize, entity is Mob)
+            is LivingEntity -> if (type.path == "ender_dragon") FINAL[type]!! else living(type, entity.attributes[MinecraftAttributes.SCALE].toFloat(), if (entity.isBabyForSize) EntityAttachments.ageScale(entity.type) else 1.0f, entity.isBabyForSize, entity is Mob)
             else -> FINAL[type] ?: 0.0f
         }
     }

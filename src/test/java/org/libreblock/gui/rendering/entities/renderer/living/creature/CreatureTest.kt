@@ -13,7 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.creature
 
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
+import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
@@ -29,7 +29,7 @@ class CreatureTest {
     private val pi = PI.toFloat()
     private val deg = (PI / 180.0).toFloat()
 
-    private fun started(age: Float = 0.0f) = AnimationState().apply { start(age) }
+    private fun started(age: Int = 0) = AnimationState().apply { start(age) }
 
     private fun KeyframeAnimation.channel(part: String, target: KeyframeAnimation.Target = KeyframeAnimation.Target.ROTATION) = channels.first { it.part == part && it.target == target }
 
@@ -276,12 +276,12 @@ class CreatureTest {
         assertEquals(-0.1f, mesh.find("croaking_body")!!.cubes[0].inflate)
         assertNotNull(mesh.find("head")!!.children["eyes"]!!.children["left_eye"])
         val pose = ModelPose(mesh)
-        val states = CreatureAnimation.FrogStates()
+        val states = CreatureAnimation.FrogStates(AnimationState(), AnimationState(), AnimationState(), AnimationState())
         CreatureAnimation.frog(pose, states, 0.0f, 0.0f, 0.0f, false)
         assertFalse(pose["croaking_body"].visible)
 
         pose.reset()
-        states.croak.start(0.0f)
+        states.croak.start(0)
         CreatureAnimation.frog(pose, states, 12.0f, 0.0f, 0.0f, false)
         assertTrue(pose["croaking_body"].visible)
         assertEquals(1.3f, pose["croaking_body"].sx, 1e-5f)
@@ -316,8 +316,8 @@ class CreatureTest {
         // Catmull-Rom between the equal 1.28 s and 1.64 s keyframes overshoots slightly (≈45.87 degrees).
         assertEquals(45.5f * deg, pose["left_gills"].yaw, 0.5f * deg)
 
-        val states = CreatureAnimation.AxolotlStates()
-        states.idleFloor.start(0.0f)
+        val states = CreatureAnimation.AxolotlStates(AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState(), AnimationState())
+        states.idleFloor.start(0)
         val driven = ModelPose(CreatureMeshes.babyAxolotl())
         CreatureAnimation.babyAxolotl(driven, states, 28.0f, 0.0f, 0.0f, false)
         assertEquals(-25.0f * deg, driven["tail"].yaw, 1e-5f)

@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.WindCharge
 import org.libreblock.data.entities.entities.animal.Cat
 import org.libreblock.data.entities.entities.animal.Chicken
+import org.libreblock.data.entities.entities.animal.Fox
 import org.libreblock.data.entities.entities.animal.Goat
 import org.libreblock.data.entities.entities.animal.Panda
 import org.libreblock.data.entities.entities.animal.Parrot
@@ -34,6 +35,7 @@ import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
+import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.animation.ElytraAnimation
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.boss.wither.WitherBoss
@@ -261,6 +263,9 @@ class MobClientTicksTest {
         wolf.attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = 40.0
         wolf.set("LIVING_ENTITY_HEALTH", 20.0f)
         assertEquals(wolf.tailAngle, 1.0995574f, 1.0E-6f)
+        wolf.set("WOLF_ANGER_TIME", session.world.time.age + 100L)
+        assertTrue(wolf.isAngry)
+        assertEquals(wolf.tailAngle, 1.5393804f, 1.0E-6f)
         assertEquals(wolf.wetShade(0.5f), 1.0f)
         wolf.force("wet", true)
         wolf.force("oldShake", 1.0f)
@@ -355,18 +360,27 @@ class MobClientTicksTest {
     fun `goat ramming head pitch`() {
         val (session, _) = session()
         val goat = spawn<Goat>(session, "goat")
-        goat.force("lowerTick", 10)
-        assertEquals(goat.rammingHeadPitch, 0.2617994f, 1.0E-6f)
-        goat.data[AgeableMob.BABY] = true
-        goat.force("lowerTick", 20)
-        assertEquals(goat.rammingHeadPitch, 0.91629785f, 1.0E-6f)
-        goat.force("lowerTick", 0)
         goat.handleEvent(58)
-        repeat(3) { goat.tick() }
-        assertEquals(goat.lowerTick, 3)
+        repeat(10) { goat.tick() }
+        assertEquals(goat.lowerTick, 10)
+        assertEquals(goat.rammingHeadPitch, 0.2617994f, 1.0E-4f)
+        goat.data[AgeableMob.BABY] = true
+        repeat(10) { goat.tick() }
+        assertEquals(goat.lowerTick, 20)
+        assertEquals(goat.rammingHeadPitch, 0.9162979f, 1.0E-4f)
+        goat.data[AgeableMob.BABY] = false
         goat.handleEvent(59)
         goat.tick()
-        assertEquals(goat.lowerTick, 1)
+        assertEquals(goat.lowerTick, 18)
+        assertEquals(goat.rammingHeadPitch, (27.0 * Math.PI / 180.0).toFloat(), 1.0E-4f)
+
+        val quick = spawn<Goat>(session, "goat")
+        quick.handleEvent(58)
+        repeat(3) { quick.tick() }
+        assertEquals(quick.lowerTick, 3)
+        quick.handleEvent(59)
+        quick.tick()
+        assertEquals(quick.lowerTick, 1)
     }
 
     fun `creeper swelling`() {
@@ -434,6 +448,28 @@ class MobClientTicksTest {
         assertEquals(recorder.spawns.count { it.type == minecraft("sneeze") }, 1)
     }
 
+    fun `panda sit and sneeze trackers`() {
+        val (session, _) = session()
+        val panda = spawn<Panda>(session, "panda")
+        panda.set("PANDA_FLAGS", 0x02.toByte())
+        panda.set("PANDA_SNEEZE_TIMER", 0)
+        repeat(20) { panda.tick() }
+        assertTrue(panda.isSneezing)
+        assertEquals(panda.sneezeTimer, 20)
+        panda.tick()
+        assertFalse(panda.isSneezing)
+        assertEquals(panda.sneezeTimer, 0)
+
+        panda.set("PANDA_FLAGS", 0x08.toByte())
+        repeat(7) { panda.tick() }
+        assertEquals(panda.sitAmount, 1.0f, 1.0E-5f)
+        panda.set("PANDA_FLAGS", 0x00.toByte())
+        for (expected in floatArrayOf(0.81f, 0.62f, 0.43f, 0.24f, 0.05f, 0.0f)) {
+            panda.tick()
+            assertEquals(panda.sitAmount, expected, 1.0E-4f)
+        }
+    }
+
     fun `elytra default target`() {
         val (session, _) = session()
         val pig = spawn<LivingEntity>(session, "pig")
@@ -474,7 +510,11 @@ class MobClientTicksTest {
         assertEquals(bear.stand, 3)
         assertEquals(bear.oldStand, 2)
         assertEquals(bear.dimensions.y, height * (1.0f + 2.0f / 6.0f), 1.0E-5f)
-        repeat(9) { bear.tick() }
+        bear.tick()
+        assertEquals(bear.stand, 4)
+        assertEquals(bear.oldStand, 3)
+        assertEquals(bear.stand(0.5f), 0.583333f, 1.0E-4f)
+        repeat(8) { bear.tick() }
         assertEquals(bear.stand, 6)
         assertEquals(bear.stand(1.0f), 1.0f)
         bear.set("POLAR_BEAR_STANDING", false)
@@ -496,6 +536,58 @@ class MobClientTicksTest {
         cat.tick()
         assertEquals(cat.lieDown, 0.0f)
         assertEquals(cat.oldLieDown, 0.15f)
+
+        val lying = spawn<Cat>(session, "cat")
+        lying.set("CAT_IS_LYING", true)
+        lying.tick()
+        lying.tick()
+        assertEquals(lying.lieDown, 0.30f, 1.0E-5f)
+        assertEquals(lying.oldLieDown + 0.5f * (lying.lieDown - lying.oldLieDown), 0.225f, 1.0E-5f)
+        assertEquals(lying.oldLieDownTail + 0.5f * (lying.lieDownTail - lying.oldLieDownTail), 0.12f, 1.0E-5f)
+        repeat(5) { lying.tick() }
+        assertEquals(lying.lieDown, 1.0f, 1.0E-5f)
+        assertEquals(lying.lieDownTail, 0.56f, 1.0E-5f)
+    }
+
+    fun `fox interest and crouch trackers`() {
+        val (session, _) = session()
+        val fox = spawn<Fox>(session, "fox")
+        fox.set("FOX_FLAGS", (0x08 or 0x04).toByte())
+        fox.tick()
+        fox.tick()
+        assertEquals(fox.oldInterested, 0.4f, 1.0E-5f)
+        assertEquals(fox.interested, 0.64f, 1.0E-5f)
+        assertEquals(fox.headRoll(1.0f), 0.221168f, 1.0E-4f)
+        assertEquals(fox.crouch, 0.4f, 1.0E-5f)
+        fox.set("FOX_FLAGS", 0x04.toByte())
+        fox.tick()
+        assertEquals(fox.crouch, 0.6f, 1.0E-5f)
+        fox.set("FOX_FLAGS", 0x00.toByte())
+        fox.tick()
+        assertEquals(fox.crouch, 0.0f, 1.0E-5f)
+
+        fox.set("FOX_FLAGS", 0x04.toByte())
+        for (expected in listOf(0.2f, 0.4f, 0.6f)) {
+            fox.tick()
+            assertEquals(fox.crouch, expected, 1.0E-5f)
+        }
+        fox.set("FOX_FLAGS", 0x00.toByte())
+        fox.tick()
+        assertEquals(fox.crouch, 0.0f, 1.0E-5f)
+    }
+
+    fun `camel pose time and transition`() {
+        val (session, _) = session()
+        val camel = spawn<Camel>(session, "camel")
+        session.world.updateTime(1000L)
+        camel.lastPoseTick = -1000L
+        assertEquals(camel.poseTime, 0L)
+        assertTrue(camel.isCamelSitting)
+        assertTrue(camel.inPoseTransition)
+        camel.lastPoseTick = 947L
+        assertEquals(camel.poseTime, 53L)
+        assertFalse(camel.isCamelSitting)
+        assertFalse(camel.inPoseTransition)
     }
 
     fun `chicken flap in the air`() {

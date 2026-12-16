@@ -13,7 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living.creature
 
-import org.libreblock.gui.rendering.entities.model.code.AnimationState
+import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
@@ -51,7 +51,7 @@ object CreatureAnimation {
     val BABY_AXOLOTL_PLAY_DEAD = KeyframeAnimation.parse(0.04f, false, CreatureAnimations.BABY_AXOLOTL_PLAY_DEAD)
 
     /** Behavior 109: head yaw only while resting, then the flying and resting tables. */
-    fun bat(pose: ModelPose, headYaw: Float, age: Float, flying: AnimationState, resting: AnimationState) {
+    fun bat(pose: ModelPose, headYaw: Float, age: Float, flying: TrackerState, resting: TrackerState) {
         if (resting.started) {
             pose["head"].yaw = rad(headYaw)
         }
@@ -243,13 +243,13 @@ object CreatureAnimation {
         pose["tail"].yaw = -amplitude * 0.25f * sin(0.3f * age)
     }
 
-    /** The state-driven animations of a frog (behavior 121). */
-    class FrogStates {
-        val jump = AnimationState()
-        val croak = AnimationState()
-        val tongue = AnimationState()
-        val idleWater = AnimationState()
-    }
+    /** The state-driven animations of a frog, referencing the entity's trackers. */
+    class FrogStates(
+        val jump: TrackerState,
+        val croak: TrackerState,
+        val tongue: TrackerState,
+        val idleWater: TrackerState,
+    )
 
     /** Behavior 121: jump, croak and tongue by state; swim (in water, maximum 1) or walk (maximum 1.5), scale factor 2.5; idle water by state. */
     fun frog(pose: ModelPose, states: FrogStates, age: Float, p: Float, v: Float, inWater: Boolean) {
@@ -261,21 +261,22 @@ object CreatureAnimation {
         pose["croaking_body"].visible = states.croak.started
     }
 
-    /** The state-driven animations of a baby axolotl (behavior 120). */
-    class AxolotlStates {
-        val walk = AnimationState()
-        val swim = AnimationState()
-        val idleFloor = AnimationState()
-        val idleWater = AnimationState()
-        val idleFloorWater = AnimationState()
-        val playDead = AnimationState()
-    }
+    /** The state-driven animations of a baby axolotl, referencing the entity's trackers. */
+    class AxolotlStates(
+        val walk: TrackerState,
+        val swim: TrackerState,
+        val idleFloor: TrackerState,
+        val idleWater: TrackerState,
+        val idleFloorWater: TrackerState,
+        val playDead: TrackerState,
+        val walkUnderwater: TrackerState,
+    )
 
-    /** Behavior 120 and 152: the baby axolotl; the walk state drives the floor walk on land and the underwater walk in water. */
+    /** The baby axolotl; the walk state drives the floor walk on land and the underwater walk state drives underwater. */
     fun babyAxolotl(pose: ModelPose, states: AxolotlStates, age: Float, p: Float, v: Float, inWater: Boolean) {
         if (states.walk.started && !inWater) BABY_AXOLOTL_WALK_FLOOR.walk(pose, p, v, 15.0f, 30.0f)
         BABY_AXOLOTL_SWIM.apply(pose, states.swim, age)
-        if (inWater) BABY_AXOLOTL_WALK_WATER.apply(pose, states.walk, age)
+        BABY_AXOLOTL_WALK_WATER.apply(pose, states.walkUnderwater, age)
         BABY_AXOLOTL_IDLE_FLOOR.apply(pose, states.idleFloor, age)
         BABY_AXOLOTL_IDLE_WATER.apply(pose, states.idleWater, age)
         BABY_AXOLOTL_IDLE_FLOOR_WATER.apply(pose, states.idleFloorWater, age)

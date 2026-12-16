@@ -86,7 +86,7 @@ class Fox(session: PlaySession, entityType: EntityType, data: EntityData, positi
         get() = getFoxFlag(0x20)
 
     @get:SynchronizedEntityData
-    val isWalking: Boolean
+    val isFaceplanted: Boolean
         get() = getFoxFlag(0x40)
 
     @get:SynchronizedEntityData

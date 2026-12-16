@@ -30,6 +30,9 @@ class PlayerRotationS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val rotation = PositionRotationS2CP.relativeRotation(session.player.physics.rotation, yaw, relativeYaw, pitch, relativePitch)
         session.player.forceRotate(rotation)
+        session.player.physics.resetOldRotation()
+        @Suppress("SENSELESS_COMPARISON")
+        if (session.player.renderInfo != null) session.player.renderInfo.sync()
         session.connection.send(RotationC2SP(rotation, false, false))
     }
 

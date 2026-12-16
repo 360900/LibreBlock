@@ -92,6 +92,8 @@ class MobClientTicksUnitTest {
         assertEquals(100, state.start)
         state.startIfStopped(120)
         assertEquals(100, state.start)
+        assertEquals(0L, state.elapsed(100.019f))
+        assertEquals(575L, state.elapsed(111.5f))
         assertEquals(525L, state.elapsed(110.5f))
         state.fastForward(7, 0.5f)
         assertEquals(97, state.start)

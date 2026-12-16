@@ -40,6 +40,7 @@ import org.libreblock.physics.entities.vehicle.boat.BoatPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.PI
+import kotlin.math.sin
 
 open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), InputSteerable {
     override val leashOffset: Vec3d get() = leashOffset(0.88f * dimensions.y, 0.64f * dimensions.x)
@@ -218,8 +219,8 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
         const val MAX_TURN = 105.0f
         private val CAN_TURN = minecraft("can_turn_in_boats")
 
-        /** entity/client-entities behavior 47: 10 × sin(0.5 × tick count) × multiplier degrees, with the table sine. */
-        fun bubbleAngle(ticks: Int, multiplier: Float) = 10.0f * VanillaMath.sin(0.5f * ticks) * multiplier
+        /** 10 × sin(0.5 × tick count) × multiplier degrees, with the double-precision sine cast to single precision. */
+        fun bubbleAngle(ticks: Int, multiplier: Float) = 10.0f * sin(0.5 * ticks).toFloat() * multiplier
         private val TIME_SINCE_LAST_HIT_DATA = EntityDataField("BOAT_HURT")
         private val HIT_DIRECTION_DATA = EntityDataField("BOAT_HURT_DIRECTION")
         private val DAMAGE_TAKEN_DATA = EntityDataField("BOAT_DAMAGE_TAKEN")
