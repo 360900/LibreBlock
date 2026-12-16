@@ -31,10 +31,8 @@ import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertSame
-import org.testng.Assert.assertThrows
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -115,7 +113,8 @@ class AtlasTextureManagerTest {
     }
 
     fun `missing texture is generated when no pack has it`() {
-        val part = create().add(MissingTexture.TEXTURE, MemoryAssetsManager(), Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
+        val manager = create()
+        val part = manager.add(manager.sprite(MissingTexture.TEXTURE, MemoryAssetsManager()), Vec2i(0, 0), Vec2i(16, 16), Vec2i(16, 16))
         assertEquals(part.size, Vec2i(16, 16))
         assertMissing(part.texture)
     }
@@ -125,9 +124,7 @@ class AtlasTextureManagerTest {
             push(MissingTexture.TEXTURE.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
         }
         val manager = create()
-        val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
-        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
-        val missing = raw.load(manager)
+        val missing = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16))).load(manager)
         assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
         assertMissing(missing.texture)
     }
@@ -139,9 +136,7 @@ class AtlasTextureManagerTest {
             push(MissingTexture.TEXTURE.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
         }
         val manager = create()
-        val raw = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16)))
-        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
-        val missing = raw.load(manager)
+        val missing = RawAtlasElement.deserialize(MissingTexture.TEXTURE, assets, mapOf("resolution" to listOf(16, 16))).load(manager)
         assertEquals(missing.scaling, GuiSpriteScaling.Stretch)
     }
 
@@ -164,13 +159,11 @@ class AtlasTextureManagerTest {
             push(file.suffix(".mcmeta"), """{"gui":{"scaling":{"type":"nine_slice","width":200,"height":20,"border":3}}}""".toByteArray())
         }
         val manager = create()
-        val raw = RawAtlasElement.deserialize(file, assets, mapOf("resolution" to listOf(200, 20)))
-        assertEquals(raw.scaling, GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3))
-        val button = raw.load(manager)
+        val button = RawAtlasElement.deserialize(file, assets, mapOf("resolution" to listOf(200, 20))).load(manager)
         assertEquals(button.size, Vec2i(200, 20))
         assertEquals(button.scaling, GuiSpriteScaling.Stretch)
         assertMissing(button.texture)
-        val region = manager.add(file, assets, Vec2i(5, 0), Vec2i(15, 10), Vec2i(20, 10))
+        val region = manager.add(manager.sprite(file, assets), Vec2i(5, 0), Vec2i(15, 10), Vec2i(20, 10))
         assertSame(region.texture, button.texture)
         assertEquals(region.uvStart, button.uvStart)
         assertEquals(region.uvEnd, button.uvEnd)
@@ -186,7 +179,7 @@ class AtlasTextureManagerTest {
             push(MissingTexture.TEXTURE, bytes)
         }
         val manager = create()
-        fun add(path: ResourceLocation) = manager.add(path, assets, Vec2i.EMPTY, Vec2i(16, 16), Vec2i(16, 16))
+        fun add(path: ResourceLocation) = manager.add(manager.sprite(path, assets), Vec2i.EMPTY, Vec2i(16, 16), Vec2i(16, 16))
         assertMissing(add(file).texture)
         for (path in listOf(highlighted, MissingTexture.TEXTURE)) {
             val buffer = add(path).texture.loader.unsafeCast<MemoryLoader>().loader()
@@ -194,15 +187,17 @@ class AtlasTextureManagerTest {
         }
     }
 
-    fun `missing files and failures reading the resource still propagate`() {
+    fun `a missing file is the missing sprite and read failures propagate`() {
         val file = minecraft("textures/gui/sprites/widget/button.png")
-        fun add(assets: AssetsManager) = create().add(file, assets, Vec2i.EMPTY, Vec2i(200, 20), Vec2i(200, 20))
-        assertThrows(FileNotFoundException::class.java) { add(MemoryAssetsManager()) }
+        fun add(assets: AssetsManager) = create().let { it.add(it.sprite(file, assets), Vec2i.EMPTY, Vec2i(200, 20), Vec2i(200, 20)) }
+        assertMissing(add(MemoryAssetsManager()).texture)
         for (failure in listOf(IOException(), InterruptedIOException(), InterruptedException(), AssertionError())) {
             val assets = object : AssetsManager by MemoryAssetsManager() {
-                override fun get(path: ResourceLocation) = object : InputStream() {
+                override fun getOrNull(path: ResourceLocation) = object : InputStream() {
                     override fun read(): Int = throw failure
                 }
+
+                override fun <T> useLayers(action: (List<AssetsManager>) -> T) = action(listOf(this))
             }
             assertSame(expectThrows(failure.javaClass) { add(assets) }, failure)
         }

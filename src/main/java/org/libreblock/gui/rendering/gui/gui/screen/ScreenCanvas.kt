@@ -69,10 +69,10 @@ class ScreenCanvas(
         }
     }
 
-    /** The cell of an animated sprite at animation step [step]: square cells from top to bottom, each shown for the sprite's frame time (rendering/textures rules 16 and 35). */
+    /** The cell of an animated sprite at animation step [step]: square cells from top to bottom, each shown for the sprite's frame time. */
     fun animated(path: String, x: Int, y: Int, width: Int, height: Int, color: Int, step: Long) {
         val sprite = ScreenSprites[gui, path] ?: return
-        val frametime = ScreenSprites.frametime(path)
+        val frametime = sprite.frameTime
         val cells = if (frametime == null) 1 else sprite.texture.size.let { maxOf(1, it.y / maxOf(1, it.x)) }
         val cell = if (frametime == null) 0 else (step / frametime % cells).toInt()
         region(sprite, 1.0f, cells.toFloat(), 0.0f, cell.toFloat(), 1.0f, cell + 1.0f, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), color)

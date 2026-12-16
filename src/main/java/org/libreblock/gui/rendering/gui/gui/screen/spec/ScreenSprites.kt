@@ -14,9 +14,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
-import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
@@ -79,26 +77,15 @@ object ScreenSprites {
         for (name in listOf("join", "warning", "error", "marked_join")) for (suffix in listOf("", "_highlighted")) add("world_list/$name$suffix")
     }
 
-    private val frametimes: MutableMap<String, Int> = HashMap()
-
     private fun element(texture: String, resolution: Pair<Int, Int>, end: Pair<Int, Int> = resolution) = mapOf("0" to mapOf("texture" to texture, "resolution" to listOf(resolution.first, resolution.second), "end" to listOf(end.first, end.second)))
 
     fun register(gui: GUIRenderer) {
-        frametimes.clear()
         val data: MutableMap<String, Any> = HashMap()
-        val assets = gui.context.environment.assets
-        for (path in SPRITES) {
-            data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
-            val meta = assets.getOrNull(ResourceLocation.of("minecraft:textures/gui/sprites/$path.png.mcmeta"))?.let { stream -> runCatching { stream.readJsonObject() }.getOrNull() } ?: continue
-            (meta["animation"] as? Map<*, *>)?.let { frametimes[path] = ((it["frametime"] as? Number)?.toInt() ?: 1).coerceAtLeast(1) }
-        }
+        for (path in SPRITES) data[path] = element("minecraft:gui/sprites/$path", WHOLE.first)
         for ((path, size) in TEXTURES) data[path] = element("minecraft:${path.removePrefix("textures/")}", size.first, size.second)
         for (icon in listOf(LIBREBLOCK_ICON, LIBREBLOCK_PIXEL_ICON)) data[icon] = element(icon, WHOLE.first)
         gui.atlas.load(ATLAS, data)
     }
 
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
-
-    /** Steps per cell of an animated sprite, null for a static one (rendering/textures, Animation metadata). */
-    fun frametime(path: String) = frametimes[path]
 }

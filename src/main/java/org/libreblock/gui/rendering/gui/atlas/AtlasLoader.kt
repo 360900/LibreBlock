@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.atlas.textures.AtlasTextureManager
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.util.KUtil.toResourceLocation
 
 class AtlasLoader(val context: RenderContext) {
@@ -32,7 +33,8 @@ class AtlasLoader(val context: RenderContext) {
     fun loadElement(data: JsonObject): RawAtlasElement? {
         val textureName = data["texture"]?.toResourceLocation()?.texture() ?: throw IllegalArgumentException("Missing texture!")
 
-        val assets = context.environment.assets.getAssetsManager(textureName) ?: if (textureName == MissingTexture.TEXTURE) context.environment.assets else return null
+        val assets = context.environment.assets
+        if (textureName != MissingTexture.TEXTURE && !TextureAssetAccess.existsTop(assets, textureName)) return null
 
         return RawAtlasElement.deserialize(textureName, assets, data)
     }

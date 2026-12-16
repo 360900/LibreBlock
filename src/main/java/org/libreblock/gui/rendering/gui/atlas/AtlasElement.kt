@@ -28,4 +28,6 @@ class AtlasElement(
     val slots: Int2ObjectMap<AtlasArea>?,
     val areas: Map<String, AtlasArea>?,
     val scaling: GuiSpriteScaling = GuiSpriteScaling.Stretch,
+    /** Ticks per cell of an animated sprite, null when static */
+    val frameTime: Int? = null,
 ) : TexturePart

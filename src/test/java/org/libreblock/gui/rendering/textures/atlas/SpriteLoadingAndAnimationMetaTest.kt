@@ -85,7 +85,7 @@ class SpriteLoadingAndAnimationMetaTest {
             assertThrows(IllegalArgumentException::class.java, { TextureMetadataParser.parseForSprite(meta(case.scaling), true) }, case.name)
         }
         for (case in GuiNineSliceTestCases.valid) {
-            assertEquals(GuiScaling.NineSlice(case.width, case.height, case.left, case.top, case.right, case.bottom, case.stretchInner), TextureMetadataParser.parseGuiScaling(meta(case.scaling)), case.name)
+            assertEquals(GuiScaling.NineSlice(case.width, case.height, case.left, case.top, case.right, case.bottom, case.stretchInner), TextureMetadataParser.parseForSprite(meta(case.scaling), true).gui.scaling, case.name)
         }
         assertThrows(IllegalArgumentException::class.java) { GuiScaling.NineSlice(Int.MAX_VALUE, Int.MAX_VALUE, 1073741824, 1, 1073741824, 1) }
         assertThrows(IllegalArgumentException::class.java) { GuiScaling.NineSlice(Int.MAX_VALUE, Int.MAX_VALUE, 1, 1073741824, 1, 1073741824) }

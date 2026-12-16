@@ -18,30 +18,22 @@ import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
+import org.libreblock.gui.rendering.textures.atlas.LoadedSprite
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.PendingSprite
+import org.libreblock.gui.rendering.textures.atlas.SpriteLoader
+import org.libreblock.gui.rendering.textures.atlas.SpriteMetadata
+import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
+import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class AtlasTextureManager(private val context: RenderContext) {
-    // null: failed decode
-    private val cache: MutableMap<ResourceLocation, TextureBuffer?> = HashMap()
+    // null: no sprite, drawn as the missing sprite
+    private val cache: MutableMap<ResourceLocation, LoadedSprite?> = HashMap()
     private val textures: MutableList<AtlasTexture> = mutableListOf()
-    internal var missing: CodeTexturePart? = null
-        private set
-
-    private fun readTexture(texture: ResourceLocation, assets: AssetsManager): TextureBuffer? {
-        if (texture == MissingTexture.TEXTURE && texture !in assets) return null
-
-        val bytes = assets[texture].use { it.readBytes() }
-        return try {
-            bytes.inputStream().readTexture()
-        } catch (error: Exception) {
-            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to decode GUI texture $texture, using the missing sprite: $error" }
-            null
-        }
-    }
+    private var missing: CodeTexturePart? = null
 
     private fun missingSprite(): CodeTexturePart {
         missing?.let { return it }
@@ -49,9 +41,30 @@ class AtlasTextureManager(private val context: RenderContext) {
         return request(image.size).put(image, Vec2i.EMPTY, image.size).also { missing = it }
     }
 
-    fun add(texture: ResourceLocation, assets: AssetsManager, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
-        if (texture !in cache) cache[texture] = readTexture(texture, assets)
-        val buffer = cache[texture] ?: return missingSprite()
+    /** The image of [texture] with its metadata from its own or a higher layer, or null when it yields no sprite */
+    fun sprite(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
+        if (texture !in cache) cache[texture] = if (texture.isGuiSprite()) SpriteLoader.loadSprite(PendingSprite.File(texture, texture), assets, readsGuiMeta = true) else standalone(texture, assets)
+        return cache[texture]
+    }
+
+    /** GUI atlas sprite files; everything else is a standalone texture */
+    private fun ResourceLocation.isGuiSprite() = path.startsWith("textures/gui/sprites/") || path.startsWith("textures/mob_effect/")
+
+    /** A standalone texture reads only its metadata's texture section */
+    private fun standalone(texture: ResourceLocation, assets: AssetsManager): LoadedSprite? {
+        val resource = TextureAssetAccess.getTopWithMeta(assets, texture) ?: return null.also { Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing GUI texture $texture, using the missing sprite" } }
+        return try {
+            val metadata = SpriteMetadata(texture = TextureMetadataParser.parseTextureOnly(resource.meta))
+            val sheet = TextureAssetAccess.decodePngRgba(resource.data)
+            LoadedSprite(texture, texture, sheet, sheet.size.x, sheet.size.y, metadata, null)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Failed to load GUI texture $texture, using the missing sprite: $error" }
+            null
+        }
+    }
+
+    fun add(sprite: LoadedSprite?, start: Vec2i, end: Vec2i, resolution: Vec2i): CodeTexturePart {
+        val buffer = sprite?.sheet ?: return missingSprite()
         val (realStart, size) = region(buffer.size, start, end, resolution)
 
         val target = request(size)

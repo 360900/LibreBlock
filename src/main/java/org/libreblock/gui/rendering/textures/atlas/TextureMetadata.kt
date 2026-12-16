@@ -120,8 +120,6 @@ object TextureMetadataParser {
         return SpriteMetadata(texture = texture, animation = animation, gui = gui)
     }
 
-    fun parseGuiScaling(bytes: ByteArray?): GuiScaling = bytes?.let { parseGuiSection(TextureAssetAccess.parseStrictObject(it)).scaling } ?: GuiScaling.Stretch
-
     fun parseTextureOnly(bytes: ByteArray?): TextureSectionMeta {
         if (bytes == null) return TextureSectionMeta.DEFAULT
         val root = TextureAssetAccess.parseStrictObject(bytes)

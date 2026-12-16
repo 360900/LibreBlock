@@ -41,7 +41,7 @@ class WidgetControlsTest {
         assertEquals(listOf(Pair(0, 0), Pair(2, 0), Pair(0, 2), Pair(2, 2)), pieces.map { Pair(it.x, it.y) })
     }
 
-    private fun scaling(json: String?) = GuiSpriteScaling.of(TextureMetadataParser.parseGuiScaling(json?.toByteArray()))
+    private fun scaling(json: String?) = GuiSpriteScaling.of(TextureMetadataParser.parseForSprite(json?.toByteArray(), true).gui.scaling)
 
     @Test
     fun `sprite scaling metadata`() {
