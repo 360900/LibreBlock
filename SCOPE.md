@@ -120,6 +120,7 @@ Answers to questions asked during the session:
 - Orchestrator prompts: "DON'T INJECT PROMPTS AS THE USER"
 - Cloud agent (2026-12-11): "I have access to another claude agent on the claude with $500 weekly credits for a while. Give me instructions to hand over to it so it can accelerate our work. It has a separate cloud machine that it works in." Asked how the specs reach it: "Private GitHub repo". Asked whether to push port/26.4 after each tested merge: "Yes, push after merges".
 - Pushing on thinx (2026-12-11, asked whether to push port/26.4 after each tested merge): "You can do that, yes. [...] You can push and merge on your own."
+- Built-in mod features (2026-12-17): "It will be as if these mods were installed in Minecraft: AppleSkin, Better Snow Coverage, Capes, Chat Heads, Clumps, Controlify (gamepad support), Detail Armor Bar Reconstructed, EnchantmentDescriptions, EMF/ETF, Held Item Info, Iris, Sodium (Iris part for shader support and sodium part for extreme optimization for the highest FPS possible), LambDynamicLights, Mouse Tweaks, Music Notification (opt-out), Resourcify (obviously. like in-game mod installer), Zoomify". When (asked: after parity or alongside it): "after vanilla parity"
 
 ## Order of work
 
