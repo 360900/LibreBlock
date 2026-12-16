@@ -28,6 +28,7 @@ class OptionKeysTest {
         for (id in OptionKeys.BINDINGS.keys) assertTrue(id in ids, id)
         assertEquals("key.forward", OptionKeys.id(libreblock("move_forward")))
         assertEquals("key.hotbar.9", OptionKeys.id(libreblock("hotbar_slot_9")))
+        assertEquals("key.debug.modifier", OptionKeys.id(libreblock("debug_modifier")))
     }
 
     @Test

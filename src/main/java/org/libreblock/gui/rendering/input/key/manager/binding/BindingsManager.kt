@@ -38,19 +38,65 @@ class BindingsManager(
     private val bindings: SynchronizedMap<ResourceLocation, KeyBindingState> = synchronizedMapOf()
     private val pressed: MutableSet<ResourceLocation> = mutableSetOf()
     private var releasedByScreen: MutableSet<ResourceLocation>? = null
+    private val debugChords: MutableSet<ResourceLocation> = mutableSetOf()
+    private var debugModifier: KeyCodes? = KeyCodes.KEY_F3
 
 
     init {
         profile::bindings.observeMap(this) {
             for ((key, _) in it.removes) {
                 val binding = bindings[key] ?: continue
-                binding.binding = binding.default
+                binding.binding = runtimeBinding(key, binding.default)
             }
             for ((key, value) in it.adds) { // a replaced entry is reported as removed and added
                 val binding = bindings[key] ?: continue
-                binding.binding = value
+                binding.binding = runtimeBinding(key, value)
             }
+            if (it.removes.any { (key, _) -> key == DEBUG_MODIFIER } || it.adds.any { (key, _) -> key == DEBUG_MODIFIER }) updateDebugModifier()
         }
+    }
+
+    /** A runtime copy of a profile binding; changes to debug chords never rewrite the saved controls profile. */
+    private fun runtimeBinding(name: ResourceLocation, binding: KeyBinding): KeyBinding {
+        val runtime = KeyBinding(binding)
+        applyDebugModifier(name, runtime)
+        return runtime
+    }
+
+    private fun applyDebugModifier(name: ResourceLocation, binding: KeyBinding) {
+        if (name !in debugChords) return
+        binding.action[KeyActions.MODIFIER] = linkedSetOf(debugModifier ?: KeyCodes.UNKNOWN)
+    }
+
+    private fun keyOf(binding: KeyBinding?): KeyCodes? {
+        val action = binding?.action?.entries?.firstOrNull { it.key != KeyActions.MODIFIER } ?: return null
+        return action.value.firstOrNull()
+    }
+
+    fun debugModifierKey(): KeyCodes? = if (DEBUG_MODIFIER in profile.bindings) keyOf(profile.bindings[DEBUG_MODIFIER]) else KeyCodes.KEY_F3
+
+    fun debugOverlayKey(): KeyCodes? = keyOf(profile.bindings[DEBUG_OVERLAY])
+
+    fun isDebugModifierDown(): Boolean {
+        if (isDown(DEBUG_MODIFIER)) return true
+        val key = debugModifierKey() ?: return false
+        return input.isKeyDown(key)
+    }
+
+    fun isDebugModifierKey(code: KeyCodes) = debugModifierKey() == code
+
+    private fun updateDebugModifier() {
+        debugModifier = keyOf(profile.bindings[DEBUG_MODIFIER])
+        for (name in debugChords) {
+            val state = bindings[name] ?: continue
+            applyDebugModifier(name, state.binding)
+        }
+    }
+
+    private fun trackDebugChord(name: ResourceLocation, default: KeyBinding) {
+        if (name == DEBUG_MODIFIER || default.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) != true) return
+        debugChords += name
+        bindings[name]?.let { applyDebugModifier(name, it.binding) }
     }
 
     fun isToggle(name: ResourceLocation) = when (name) {
@@ -158,7 +204,7 @@ class BindingsManager(
             return
         }
 
-        if (pressed && binding.action[KeyActions.MODIFIER]?.contains(KeyCodes.KEY_F3) == true) input.debugModifierUsed = true
+        if (pressed && debugModifier != null && binding.action[KeyActions.MODIFIER]?.contains(debugModifier) == true) input.markDebugUsed()
         for (callback in state.callback) {
             callback(filterState.result)
         }
@@ -188,7 +234,7 @@ class BindingsManager(
         if (pressed) {
             // Check which bindings are satisfied
             for ((name, state) in bindings) {
-                if (if (repeat) state.binding.ignoreConsumer else handler != null && !state.binding.ignoreConsumer) continue
+                if (if (repeat) state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null else handler != null && !state.binding.ignoreConsumer) continue
                 
                 val binding = state.binding
                 val modifierKeys = binding.action[KeyActions.MODIFIER] ?: emptySet()
@@ -227,7 +273,7 @@ class BindingsManager(
         }
         
         for ((name, state) in bindings) {
-            if (if (repeat) state.binding.ignoreConsumer else handler != null && !state.binding.ignoreConsumer) {
+            if (if (repeat) state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null else handler != null && !state.binding.ignoreConsumer) {
                 continue
             }
             
@@ -291,7 +337,8 @@ class BindingsManager(
     fun register(name: ResourceLocation, default: KeyBinding, pressed: Boolean = false, callback: KeyBindingCallback) {
         val keyBinding = profile.bindings.getOrPut(name) { default }
         if (GameOptionsManager.syncKey(name, keyBinding)) profile.storage?.invalidate()
-        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(keyBinding, default, pressed) }
+        if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, default)
+        val callbackPair = bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), default, pressed) }
         callbackPair.callback += callback
 
         if (keyBinding.action.containsKey(KeyActions.STICKY) && pressed) {
@@ -301,7 +348,9 @@ class BindingsManager(
 
     fun registerCheck(vararg checks: Pair<ResourceLocation, KeyBinding>) {
         for ((name, binding) in checks) {
-            bindings.synchronizedGetOrPut(name) { KeyBindingState(profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }, binding) }
+            val keyBinding = profile.bindings.getOrPut(name) { binding }.also { if (GameOptionsManager.syncKey(name, it)) profile.storage?.invalidate() }
+            if (name == DEBUG_MODIFIER) updateDebugModifier() else trackDebugChord(name, binding)
+            bindings.synchronizedGetOrPut(name) { KeyBindingState(runtimeBinding(name, keyBinding), binding) }
         }
     }
 
@@ -347,5 +396,6 @@ class BindingsManager(
         val SPRINT = libreblock("move_sprint")
         private val TOGGLE_CAPABLE = arrayOf(ATTACK, USE, SNEAK, SPRINT)
         val DEBUG_OVERLAY = libreblock("toggle_debug_hud")
+        val DEBUG_MODIFIER = libreblock("debug_modifier")
     }
 }

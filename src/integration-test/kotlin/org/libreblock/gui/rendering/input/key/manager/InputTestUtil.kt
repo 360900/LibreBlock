@@ -14,18 +14,25 @@
 package org.libreblock.gui.rendering.input.key.manager
 
 import de.bixilon.kutil.collections.map.SynchronizedMap
+import de.bixilon.kmath.vec.vec2.f.UnsafeVec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.controls.ControlsProfile
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.input.key.manager.binding.actions.bindingsPressed
 import org.libreblock.gui.rendering.input.key.manager.binding.actions.keysPressed
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.reload.LoadingOverlayState
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.test.ITUtil.allocate
@@ -35,8 +42,15 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 object InputTestUtil {
     private val profile = BindingsManager::class.java.getFieldOrNull("profile")!!
     private val bindings = BindingsManager::class.java.getFieldOrNull("bindings")!!
+    private val debugChords = BindingsManager::class.java.getFieldOrNull("debugChords")!!
+    private val debugModifier = BindingsManager::class.java.getFieldOrNull("debugModifier")!!
+    private val debugOverlay = InputManager::class.java.getFieldOrNull("debugOverlay")!!
+    private val rendererMap = RendererManager::class.java.getFieldOrNull("renderers")!!
+    private val reloadOverlay = ResourceReloadManager::class.java.getFieldOrNull("overlay")!!
     private val onKey = InputManager::class.java.getDeclaredMethod("onKey", KeyCodes::class.java, KeyChangeTypes::class.java).apply { setUnsafeAccessible() }
     private val onChar = InputManager::class.java.getDeclaredMethod("onChar", Int::class.java).apply { setUnsafeAccessible() }
+    private val updateDebugModifier = BindingsManager::class.java.getDeclaredMethod("updateDebugModifier").apply { setUnsafeAccessible() }
+    private val onScroll = InputManager::class.java.declaredMethods.single { it.name.startsWith("scroll") }.apply { setUnsafeAccessible() }
     private val times = InputManager::class.java.getFieldOrNull("times")!!
 
 
@@ -44,6 +58,10 @@ object InputTestUtil {
         val manager = InputManager::class.java.allocate()
         val context = RenderContext::class.java.allocate()
         context::window.forceSet(DummyWindow())
+        context::reloadManager.forceSet(ResourceReloadManager())
+        val renderers = RendererManager::class.java.allocate()
+        rendererMap[renderers] = linkedMapOf<Any, Any>()
+        context::renderer.forceSet(renderers)
         manager::context.forceSet(context)
 
         val bindings = BindingsManager::class.java.allocate()
@@ -51,6 +69,9 @@ object InputTestUtil {
         bindingsPressed[bindings] = mutableSetOf<ResourceLocation>()
         profile[bindings] = ControlsProfile()
         this.bindings[bindings] = SynchronizedMap<Any, Any>()
+        debugChords[bindings] = mutableSetOf<ResourceLocation>()
+        debugModifier[bindings] = KeyCodes.KEY_F3
+        debugOverlay[manager] = DebugOverlayToggle()
 
         val handler = InputHandlerManager(manager)
 
@@ -71,6 +92,21 @@ object InputTestUtil {
 
     fun InputManager.simulate(char: Int) {
         onChar.invoke(this, char)
+    }
+
+    fun InputManager.simulateScroll(delta: UnsafeVec2f) {
+        onScroll.invoke(this, delta)
+    }
+
+    fun InputManager.stubOverlay(active: Boolean) {
+        reloadOverlay[context.reloadManager] = if (active) LoadingOverlayState(false) else null
+    }
+
+    fun InputManager.controlsProfile(): ControlsProfile = profile[this.bindings] as ControlsProfile
+
+    fun InputManager.rebindDebugModifier(code: KeyCodes) {
+        controlsProfile().bindings[BindingsManager.DEBUG_MODIFIER] = KeyBinding(KeyActions.CHANGE to setOf(code))
+        updateDebugModifier.invoke(this.bindings)
     }
 
     object Handler : InputHandler

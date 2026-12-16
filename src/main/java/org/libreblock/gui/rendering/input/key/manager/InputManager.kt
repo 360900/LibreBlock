@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.frame.LostFocusPause
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.input.CameraInput
 import org.libreblock.gui.rendering.input.interaction.InteractionManagerKeys
@@ -68,8 +69,21 @@ class InputManager(
     /** A debug action ran while the debug modifier (F3) was held since it was pressed */
     var debugModifierUsed = false
 
+    private val debugOverlay = DebugOverlayToggle()
+    var onDebugOverlayToggle: (() -> Unit)? = null
+
     val activity = InputActivity()
 
+    fun markDebugUsed() {
+        debugModifierUsed = true
+        debugOverlay.markChord()
+    }
+
+    fun isDebugModifierDown() = bindings.isDebugModifierDown()
+
+    fun isDebugModifierKey(code: KeyCodes) = bindings.isDebugModifierKey(code)
+
+    private val overlayShown get() = context.overlayActive
 
     fun init() {
         context.events.listen<CharInputEvent> { onChar(it.char) }
@@ -102,6 +116,10 @@ class InputManager(
 
     private fun onMouse(delta: Vec2f, position: Vec2f) {
         this.mousePosition = position
+        if (overlayShown) {
+            if (context.session != null) cameraInput.move(delta)
+            return
+        }
         if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
         if (handler.onMouse(position)) return
         if (context.session == null) return
@@ -109,11 +127,12 @@ class InputManager(
     }
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
+        if (overlayShown && change == KeyChangeTypes.PRESS && MouseButtons[code] != null) return
         lastKeyCode = code
         input()
         val handler = this.handler.handler
         if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
-        this.handler.onKey(code, change)
+        val consumed = this.handler.onKey(code, change)
 
         val pressed = when (change) {
             KeyChangeTypes.PRESS -> true
@@ -125,8 +144,7 @@ class InputManager(
         }
 
         val time = now()
-        if (pressed && code == KeyCodes.KEY_F3) debugModifierUsed = false
-
+        if (pressed && code == bindings.debugModifierKey()) debugModifierUsed = false
 
         if (pressed) {
             this.pressed += code
@@ -135,6 +153,10 @@ class InputManager(
         }
 
         bindings.onKey(code, pressed, handler, time)
+
+        debugOverlay.modifierKey = bindings.debugModifierKey()
+        debugOverlay.toggleKey = bindings.debugOverlayKey()
+        if (!consumed && debugOverlay.onKey(code, pressed)) onDebugOverlayToggle?.invoke()
 
         if (pressed) {
             times[code] = time
@@ -145,6 +167,7 @@ class InputManager(
     }
 
     private fun onChar(char: Int) {
+        if (overlayShown) return
         input()
         handler.onChar(char)
     }
@@ -158,6 +181,7 @@ class InputManager(
     }
 
     private fun scroll(scrollOffset: Vec2f) {
+        if (overlayShown) return
         input()
         val mouse = context.environment.profiles.controls.mouse
         if (handler.handler == null) widgetInput()?.onMouseWheel()

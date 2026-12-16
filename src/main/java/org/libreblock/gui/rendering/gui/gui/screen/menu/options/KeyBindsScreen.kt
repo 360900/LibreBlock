@@ -210,7 +210,7 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     private fun global(code: KeyCodes, mouse: Boolean): Boolean {
         val name = InputKey.of(code).name
         if (DefaultKeyBindings.GLOBAL.none { key(it) == name }) return false
-        if (context.input.isKeyDown(KeyCodes.KEY_F3)) return false
+        if (context.input.isDebugModifierDown()) return false
         return mouse || MonotonicClock.millis - lastCapture >= GlobalHotkeyGuard.KEYBIND_GRACE_MS
     }
 

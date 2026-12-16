@@ -53,14 +53,14 @@ class InputHandlerManager(
         return true
     }
 
-    fun onKey(code: KeyCodes, change: KeyChangeTypes) {
+    fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean {
         skipChar = false // the character of a key press arrives right after it: another key event means it had none
         if (skipKey) {
             skipKey = false
-            return
+            return false
         }
-        val handler = this.handler ?: return
-        handler.onKey(code, change)
+        val handler = this.handler ?: return false
+        return handler.onKey(code, change)
     }
 
     fun onChar(char: Int) {

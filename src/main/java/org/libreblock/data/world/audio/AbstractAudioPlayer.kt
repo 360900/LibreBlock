@@ -80,7 +80,7 @@ interface AbstractAudioPlayer {
     fun reload() = Unit
 
     /** One engine tick, after the level's entities (sound/engine 5.1). */
-    fun tick() = Unit
+    fun tick(paused: Boolean = false) = Unit
 
     fun stopAll()
 

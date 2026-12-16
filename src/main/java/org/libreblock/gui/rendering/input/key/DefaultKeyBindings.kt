@@ -37,12 +37,12 @@ object DefaultKeyBindings {
         val controlsOpen = (top as? LayoutedGUIElement<*>)?.layout is KeyBindsScreen
         val isMouse = GlobalHotkeyGuard.isMouseKey(context.input.lastKeyCode)
         return GlobalHotkeyGuard.canTrigger(
-            f3Down = context.input.isKeyDown(KeyCodes.KEY_F3),
+            f3Down = context.input.isDebugModifierDown(),
             controlsScreenOpen = controlsOpen,
             lastSelectionMs = context.input.lastKeybindSelectionMs,
             nowMs = MonotonicClock.millis,
             isMouse = isMouse,
-            overlayOpen = context.loadingOverlay != null,
+            overlayOpen = context.overlayActive,
         )
     }
 

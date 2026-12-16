@@ -663,7 +663,7 @@ abstract class ContainerScreen<C : Container>(
         onKeyEvent()
         val mods = modifiers()
         // F3 + H toggles advanced item tooltips (tooltip rule 3)
-        if (key == KeyCodes.KEY_H && type == KeyChangeTypes.PRESS && context.input.isKeyDown(KeyCodes.KEY_F3)) {
+        if (key == KeyCodes.KEY_H && type == KeyChangeTypes.PRESS && context.input.isDebugModifierDown()) {
             ContainerGUIManager.advancedTooltips = !ContainerGUIManager.advancedTooltips
             cacheUpToDate = false
             return true

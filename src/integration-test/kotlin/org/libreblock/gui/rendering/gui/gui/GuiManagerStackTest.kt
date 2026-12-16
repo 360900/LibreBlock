@@ -20,10 +20,12 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.client.Client
 import org.libreblock.client.ClientStates
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
@@ -33,17 +35,25 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 @Test(groups = ["rendering"])
 class GuiManagerStackTest {
@@ -333,6 +343,68 @@ class GuiManagerStackTest {
         }
     }
 
+    @Test(timeOut = 30_000)
+    fun `escape pauses an unpublished singleplayer world and focus loss shows the full menu`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        val session = createPlaySession()
+        val manager = SingleplayerManager::class.java.allocate()
+        SingleplayerSessions.attach(session, manager)
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(session)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            TickTimer.GAME.paused = false
+
+            runOnRenderThread(context) { gui.pause() }
+            awaitFrames(context)
+            assertTrue(TickTimer.GAME.paused)
+            assertTrue(context.paused)
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout.let { it is PauseMenu && it.showMenu })
+            runOnRenderThread(context) { gui.pop() }
+            awaitFrames(context)
+            assertFalse(TickTimer.GAME.paused)
+            assertFalse(context.paused)
+
+            runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS))
+            }
+            awaitFrames(context)
+            val paused = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as PauseMenu
+            assertFalse(paused.showMenu)
+            assertTrue(TickTimer.GAME.paused)
+            runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_ESCAPE, KeyChangeTypes.RELEASE))
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+                gui.pop()
+            }
+            awaitFrames(context)
+            assertFalse(TickTimer.GAME.paused)
+
+            runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.PRESS))
+                gui.pauseRequest()
+            }
+            awaitFrames(context)
+            val full = (gui.elementOrder.single() as LayoutedGUIElement<*>).layout as PauseMenu
+            assertTrue(full.showMenu)
+            assertTrue(TickTimer.GAME.paused)
+            runOnRenderThread(context) {
+                context.events.fire(KeyInputEvent(context, KeyCodes.KEY_F3, KeyChangeTypes.RELEASE))
+                gui.pop()
+            }
+            awaitFrames(context)
+            assertFalse(TickTimer.GAME.paused)
+        } finally {
+            SingleplayerSessions.detach(session)
+            TickTimer.GAME.paused = false
+            client.stop()
+        }
+    }
+
     private class TestScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         var handlerOnOpen: Any? = null
 
@@ -364,5 +436,14 @@ class GuiManagerStackTest {
             }
         }
         latch.await()
+    }
+
+    private fun awaitFrames(context: RenderContext, frames: Int = 1) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
     }
 }

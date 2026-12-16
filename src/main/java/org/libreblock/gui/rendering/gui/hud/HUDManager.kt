@@ -138,7 +138,8 @@ class HUDManager(
         this.values = hud.map { it.value }
         this.overlay = overlay.map { it.value }
         hudElements.lock.release()
-        tickElements(sorted.map { it.value })
+        val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
+        tickElements(tick.map { it.value })
         prepareElements(values)
     }
 
@@ -178,6 +179,7 @@ class HUDManager(
 
         /** The debug overlay follows the toasts, unless the Debug Options screen draws it behind its blur. */
         fun inHudBlock(key: ResourceLocation, debugOptions: Boolean) = debugOptions || key !in DEBUG_OVERLAY
+        private val PAUSED_TICK = setOf(SavingIndicatorElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier, ChatElement.identifier)
         val ATLASES = listOf(
             minecraft("hud/hud"),
             minecraft("hud/bossbar"),

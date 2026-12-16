@@ -13,7 +13,9 @@
 
 package org.libreblock.data.container.creative
 
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
@@ -30,6 +32,7 @@ class CreativeInventorySync(val player: LocalPlayerEntity) {
     /** Rule 48. */
     fun send(slot: Int, stack: ItemStack?): Boolean {
         if (!player.abilities.infiniteMaterials) return false
+        if (stack != null && !ItemRules.enabled(player.session, stack)) return false
         player.session.connection.send(ItemStackCreateC2SP(slot, stack))
         return true
     }
@@ -37,13 +40,16 @@ class CreativeInventorySync(val player: LocalPlayerEntity) {
     /** Rule 49: a refused drop does nothing. */
     fun drop(stack: ItemStack?): Boolean {
         if (stack == null || throttle >= DROP_LIMIT) return false
+        val opened = player.items.opened
+        if (opened != null && (opened is PlayerInventory || opened.id != PlayerInventory.CONTAINER_ID)) return false
         if (!send(DROP_SLOT, stack)) return false
         throttle += DROP_STEP
-        player.swingHand(Hands.MAIN)
+        player.startSwing(Hands.MAIN)
         return true
     }
 
     fun tick() {
+        if (!player.session.world.loaded) return
         if (throttle > 0) throttle--
     }
 

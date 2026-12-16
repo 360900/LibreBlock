@@ -62,7 +62,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         context.events.listen<KeyInputEvent> { event ->
             if (event.change != KeyChangeTypes.PRESS) return@listen
             if (!overlayShown || !toggles.profiler) return@listen
-            if (context.input.isKeyDown(KeyCodes.KEY_F3)) return@listen
+            if (context.input.isDebugModifierDown()) return@listen
             val digit = digit(event.code) ?: return@listen
             profilerPath = HudSpec.profilerNavigate(profilerPath, digit, lastChildren)
             cacheUpToDate = false

@@ -33,12 +33,14 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Runs the client ticks at the timer's target interval, at most 10 per run (world/time-weather-sync, rules 18 to 20). */
 class SessionTicker(private val session: PlaySession) {
     private val tasks: MutableList<Runnable> = CopyOnWriteArrayList()
+    private val skipPaused: MutableSet<Runnable> = CopyOnWriteArraySet()
     private val level: MutableSet<Runnable> = HashSet()
     private val lock = Lock.lock()
     private val running = AtomicBoolean(false)
@@ -63,20 +65,24 @@ class SessionTicker(private val session: PlaySession) {
 
     private val entities = Runnable {
         session.world.entities.tick()
+    }
+
+    private val audio = Runnable {
         session.world.music.tick()
-        session.world.audio?.tick()
+        session.world.audio?.tick(timer.paused)
     }
 
     private fun addDefault() {
         tasks += Runnable { session.secureChat.tick() }
-        tasks += level(entities)
-        tasks += Runnable { TutorialHost.tick(session) }
-        tasks += level(Runnable {
+        tasks += skipPaused(level(entities))
+        tasks += level(audio)
+        tasks += skipPaused(Runnable { TutorialHost.tick(session) })
+        tasks += skipPaused(level(Runnable {
             session.world.tick()
             AmbientDisplay.tick(session)
-        })
+        }))
+        tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
         tasks += Runnable {
-            session.debugSamples.connectionTick()
             session.debugSubscriber.tick()
             session.deferred.tick()
         }
@@ -96,18 +102,21 @@ class SessionTicker(private val session: PlaySession) {
         }
 
         if (DebugOptions.LIGHT_DEBUG_MODE || DebugOptions.INFINITE_TORCHES) {
-            tasks += Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) }
+            tasks += skipPaused(Runnable { session.player.items.inventory.items[44] = ItemStack(session.registries.item["minecraft:torch"]!!, Int.MAX_VALUE) })
         }
-        tasks += level(Runnable { session.world.environment.tick() })
+        tasks += skipPaused(level(Runnable { session.world.environment.tick() }))
     }
 
     private fun level(runnable: Runnable) = runnable.also { level += it }
+
+    private fun skipPaused(runnable: Runnable) = runnable.also { skipPaused += it }
 
     private fun run() {
         if (!running.compareAndSet(false, true)) return
         try {
             val world = session.world
-            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
+            val paused = timer.paused
+            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded && !paused, world.runsNormally, world.ticks.millisPerTick))
             for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
             timer.frozen = world.loaded && !world.runsNormally
         } finally {
@@ -117,8 +126,10 @@ class SessionTicker(private val session: PlaySession) {
 
     private fun tick() {
         ClientCrashes.ticks++
-        if (session.world.loaded) session.world.ticks.tick()
+        val paused = timer.paused
+        if (!paused && session.world.loaded) session.world.ticks.tick()
         for (task in tasks) {
+            if (paused && task in skipPaused) continue
             try {
                 task.run()
             } catch (error: Throwable) {
@@ -126,7 +137,7 @@ class SessionTicker(private val session: PlaySession) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { error }
             }
         }
-        if (session.world.loaded) session.connection.send(ClientTickEndC2SP())
+        if (!paused && session.world.loaded) session.connection.send(ClientTickEndC2SP())
     }
 
     /** The level tick wrapper of spec other/gaps-9 statement 1.7.2, thrown on the main thread at its next frame. */
@@ -164,11 +175,12 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     fun register(runnable: Runnable) {
-        tasks += runnable
+        tasks += skipPaused(runnable)
     }
 
     /** The renderer tick, which runs before the entity ticks of the same client tick (other/gaps-12 statement 5). */
     fun registerRenderer(runnable: Runnable) {
+        skipPaused += runnable
         val index = tasks.indexOf(entities)
         if (index < 0) tasks += runnable else tasks.add(index, runnable)
     }
@@ -177,6 +189,7 @@ class SessionTicker(private val session: PlaySession) {
 
     operator fun minusAssign(runnable: Runnable) {
         tasks -= runnable
+        skipPaused -= runnable
     }
 
     private companion object {

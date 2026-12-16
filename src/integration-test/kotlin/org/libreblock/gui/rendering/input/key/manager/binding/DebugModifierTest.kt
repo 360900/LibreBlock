@@ -18,7 +18,9 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.controlsProfile
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.rebindDebugModifier
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.testng.Assert.*
@@ -77,5 +79,69 @@ class DebugModifierTest {
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
         input.tap(KeyCodes.KEY_F3)
         assertEquals(overlay, 1)
+    }
+
+    fun `chords use the bound debug modifier`() {
+        val input = create()
+        var hitboxes = 0
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F4))) {}
+        input.bindings.register(libreblock("toggle_hitboxes"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B))) { hitboxes++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        assertEquals(hitboxes, 0)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        assertEquals(hitboxes, 1)
+    }
+
+    fun `a split overlay key toggles on press and not on repeat`() {
+        val input = create()
+        var toggles = 0
+        input.onDebugOverlayToggle = { toggles++ }
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F4))) {}
+        input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F5))) {}
+        input.simulate(KeyCodes.KEY_F5, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F5, KeyChangeTypes.REPEAT)
+        input.simulate(KeyCodes.KEY_F5, KeyChangeTypes.RELEASE)
+        assertEquals(toggles, 1)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(toggles, 1)
+    }
+
+    fun `a shared rebindable key toggles on release unless a chord ran`() {
+        val input = create()
+        var toggles = 0
+        var hitboxes = 0
+        input.onDebugOverlayToggle = { toggles++ }
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F4))) {}
+        input.bindings.register(BindingsManager.DEBUG_OVERLAY, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F4))) {}
+        input.bindings.register(libreblock("toggle_hitboxes"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B))) { hitboxes++ }
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.RELEASE)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(toggles, 0)
+        assertEquals(hitboxes, 1)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.RELEASE)
+        assertEquals(toggles, 1)
+    }
+
+    fun `rebinding the debug modifier does not rewrite the saved chords`() {
+        val input = create()
+        val chord = libreblock("toggle_hitboxes")
+        var hitboxes = 0
+        input.bindings.register(BindingsManager.DEBUG_MODIFIER, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.KEY_F3))) {}
+        input.bindings.register(chord, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_B))) { hitboxes++ }
+        val profile = input.controlsProfile()
+        assertEquals(profile.bindings[chord]?.action?.get(KeyActions.MODIFIER), setOf(KeyCodes.KEY_F3))
+        input.rebindDebugModifier(KeyCodes.KEY_F4)
+        assertEquals(profile.bindings[chord]?.action?.get(KeyActions.MODIFIER), setOf(KeyCodes.KEY_F3))
+        input.simulate(KeyCodes.KEY_F4, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        assertEquals(hitboxes, 1)
     }
 }

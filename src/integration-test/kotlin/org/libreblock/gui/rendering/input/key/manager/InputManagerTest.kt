@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.input.key.manager
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
@@ -20,6 +21,8 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.input.InputHandler
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.create
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulateScroll
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.stubOverlay
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.testng.Assert.*
@@ -187,5 +190,38 @@ class InputManagerTest {
         assertEquals(input.context.window.cursorMode, CursorModes.NORMAL)
         input.handler.handler = null
         assertEquals(input.context.window.cursorMode, CursorModes.DISABLED)
+    }
+
+    fun `loading overlay blocks mouse buttons and text but not keys`() {
+        val input = create()
+        input.stubOverlay(true)
+        var keys = 0
+        var chars = 0
+        var scrolls = 0
+        input.handler.handler = object : InputHandler {
+            override fun onKey(code: KeyCodes, change: KeyChangeTypes): Boolean = true.also { keys++ }
+            override fun onCharPress(char: Int): Boolean = true.also { chars++ }
+            override fun onScroll(scrollOffset: Vec2f): Boolean = true.also { scrolls++ }
+        }
+        input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        input.simulate('a'.code)
+        input.simulateScroll(de.bixilon.kmath.vec.vec2.f.UnsafeVec2f(0f, 1f))
+        assertEquals(chars, 0)
+        assertEquals(keys, 0)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        assertEquals(keys, 1)
+        assertEquals(scrolls, 0)
+    }
+
+    fun `a held mouse button releases while the loading overlay is up`() {
+        val input = create()
+        var down = false
+        input.bindings.register(InputTestUtil.dummy, KeyBinding(KeyActions.CHANGE to setOf(KeyCodes.MOUSE_BUTTON_LEFT))) { down = it }
+        input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.PRESS)
+        assertTrue(down)
+        input.stubOverlay(true)
+        input.simulate(KeyCodes.MOUSE_BUTTON_LEFT, KeyChangeTypes.RELEASE)
+        assertFalse(down)
+        assertFalse(input.isKeyDown(KeyCodes.MOUSE_BUTTON_LEFT))
     }
 }

@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
@@ -251,7 +252,7 @@ class DebugShortcuts(private val context: RenderContext) {
         if (context.renderer[ChunkRenderer] != null) capture.register("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING)
         for (cpu in 0 until Runtime.getRuntime().availableProcessors()) capture.register("cpu#$cpu", ProfilingCapture.CPU)
         this.capture = capture
-        feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_L))
+        feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, KeyCodes.KEY_L))
     }
 
     /** Statements 31 and 33: a new frame, or a cancel once the level is gone. */
@@ -342,12 +343,12 @@ class DebugShortcuts(private val context: RenderContext) {
 
     fun tick() {
         val input = context.input
-        if (!input.isKeyDown(KeyCodes.KEY_F3) || !input.isKeyDown(KeyCodes.KEY_C)) {
+        if (!input.isDebugModifierDown() || !input.isKeyDown(KeyCodes.KEY_C)) {
             crash.release()
             return
         }
         when (val action = crash.tick(now())) {
-            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, KeyCodes.KEY_F3), KeyDisplayNames.of(context, KeyCodes.KEY_C))
+            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, KeyCodes.KEY_C))
             is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
             DebugCrashHold.Action.Crash -> {
                 if (input.isKeyDown(ModifierKeys.CONTROL)) UnsafeUtil.hardCrash()

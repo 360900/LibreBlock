@@ -112,7 +112,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
             state.next()
             return true
         }
-        if (key == KeyCodes.KEY_F3 && type == KeyChangeTypes.RELEASE) {
+        if (context.input.isDebugModifierKey(key) && type == KeyChangeTypes.RELEASE) {
             switch()
             return true
         }

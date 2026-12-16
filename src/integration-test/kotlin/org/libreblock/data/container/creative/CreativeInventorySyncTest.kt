@@ -17,6 +17,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -29,7 +30,10 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.nio.file.Files
@@ -117,8 +121,39 @@ class CreativeInventorySyncTest {
 
         session.sync.throttle = 1
         session.sync.tick()
+        assertEquals(session.sync.throttle, 1)
+        session.world.loaded = true
+        session.sync.tick()
         session.sync.tick()
         assertEquals(session.sync.throttle, 0)
+    }
+
+    fun `drop is refused while another container screen is open`() {
+        val session = session()
+        val menu = CreativeMenu(session, session.inventory)
+        session.sync.attach()
+        session.sent()
+        session.player.items.opened = session.inventory
+        val carried = session.registries.stack("stone")
+        menu.floating = carried
+        menu.creativeClick(null, 0, Container.PICKUP, outside = true)
+        assertEquals(session.sent(), emptyList<String>())
+        assertSame(menu.floating, carried)
+
+        session.player.items.opened = menu
+        menu.creativeClick(null, 0, Container.PICKUP, outside = true)
+        assertEquals(session.sent(), listOf("39 FF FF 01 01 00 00"))
+        assertNull(menu.floating)
+    }
+
+    fun `slot sends need the item features enabled`() {
+        val session = session()
+        session.features = emptySet()
+        assertFalse(session.sync.send(36, session.registries.stack("stone")))
+        assertEquals(session.sent(), emptyList<String>())
+        session.features = setOf(minecraft("vanilla"))
+        assertTrue(session.sync.send(36, session.registries.stack("stone")))
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
     }
 
     fun `no infinite materials sends nothing`() {

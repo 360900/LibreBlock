@@ -168,15 +168,19 @@ class AudioPlayer(
         backend.preload(definitions.preload())
     }
 
-    override fun tick() = engine.clientTick(credits, false)
+    override fun tick(paused: Boolean) = engine.clientTick(credits, paused)
 
     /** A client tick without a ticking session: the music player, then the engine (sound/engine 5.1). */
-    fun clientTick() {
+    fun clientTick(paused: Boolean = false) {
         if (!initialized || rendering.context.assetsProgress?.finished == false) return
         refresh()
         music.tick()
-        tick()
+        tick(paused)
     }
+
+    fun pause() = engine.pause()
+
+    fun resume() = engine.resume()
 
     override fun play(sound: SoundInstance) {
         engine.play(sound)

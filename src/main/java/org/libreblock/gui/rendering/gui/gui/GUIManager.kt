@@ -150,7 +150,7 @@ class GUIManager(
                 escapeTaken = false
                 return@register
             }
-            if (context.input.isKeyDown(KeyCodes.KEY_F3)) context.input.debugModifierUsed = true
+            if (context.input.isDebugModifierDown()) context.input.markDebugUsed()
             popOrPause()
         }
         context.input.bindings.register(libreblock("debug_options"), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_F6), ignoreConsumer = true)) { debugOptions() }
@@ -289,14 +289,14 @@ class GUIManager(
         session.camera.interactions.use.cancel()
         if (elementOrder.firstOrNull()?.pausesOnEscape() == false) return
         clear()
-        push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isKeyDown(KeyCodes.KEY_F3))))
+        push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isDebugModifierDown())))
     }
 
     /** A pause request of focus loss (other/gaps-6 statement 3): cancels item use and opens the pause screen only when no screen is open. */
     fun pauseRequest() {
         val session = context.session ?: return
         session.camera.interactions.use.cancel()
-        if (elementOrder.isEmpty()) push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isKeyDown(KeyCodes.KEY_F3))))
+        if (elementOrder.isEmpty()) push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), false)))
     }
 
     private val GUIElement.screen: Any get() = (this as? LayoutedGUIElement<*>)?.layout ?: this

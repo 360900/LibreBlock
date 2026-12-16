@@ -238,4 +238,14 @@ class BindingManagerTest {
         input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
         assertEquals(toggled, 1)
     }
+
+    fun `key repeat reaches debug combinations that ignore the screen`() {
+        val input = create()
+        var actions = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(KeyCodes.KEY_1)), ignoreConsumer = true)) { actions++ }
+        input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_1, KeyChangeTypes.REPEAT)
+        assertEquals(actions, 2)
+    }
 }

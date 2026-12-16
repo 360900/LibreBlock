@@ -124,6 +124,7 @@ class InteractionManagerKeys(
 
     fun register() {
         interactions.screen = { input.handler.handler != null }
+        interactions.overlay = { input.context.overlayActive }
         interactions.mouseGrabbed = { input.context.window.cursorMode == CursorModes.DISABLED }
         interactions.control = { input.isKeyDown(ModifierKeys.CONTROL) }
         interactions.takePress = { key -> BINDINGS[key]?.let { input.bindings.consumePress(it) } ?: false }
