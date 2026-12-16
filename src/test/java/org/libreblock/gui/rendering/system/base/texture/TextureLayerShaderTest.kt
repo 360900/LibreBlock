@@ -56,7 +56,9 @@ class TextureLayerShaderTest {
         assertTrue("#define TEXTURE_SINGLE_LEVEL ${ShaderTextureIds.SINGLE_LEVEL}u" in texture)
         assertTrue("animation & ${ShaderTextureIds.HANDLE_MASK}u" in source("includes/animation.glsl"))
         val implicit = texture.substring(texture.indexOf("lowp vec4 getTexture(uint handle, vec3 uv) {")).substringBefore("\n}\n")
-        assertTrue("if ((handle & TEXTURE_SINGLE_LEVEL) != 0u) return getTexture(handle, uv, 0u);" in implicit, implicit)
+        assertTrue("(handle & TEXTURE_SINGLE_LEVEL) != 0u ? texture_lod(array, clamped, 0.0f) : texture_sample(array, clamped)" in implicit, implicit)
+        // a nested getTexture inlines every sampler switch again, doubling llvmpipe's shader compile time
+        assertFalse("getTexture(" in implicit.substringAfter("#else"), implicit)
         val terrain = texture.substring(texture.indexOf("lowp vec4 texture_terrain(")).substringBefore("\n}\n")
         assertTrue("single ? texture_lod(array, snapped, 0.0f) : texture_grad(array, snapped, du, dv)" in terrain, terrain)
         assertTrue("float lod = single ? 0.0f : max(" in terrain, terrain)

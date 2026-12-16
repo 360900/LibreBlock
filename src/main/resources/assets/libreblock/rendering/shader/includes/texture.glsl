@@ -137,10 +137,12 @@ lowp vec4 getTexture(uint handle, vec3 uv) {
     #ifdef FIXED_MIPMAP_LEVEL
     return getTexture(handle, uv, FIXED_MIPMAP_LEVEL);
     #else
-    if ((handle & TEXTURE_SINGLE_LEVEL) != 0u) return getTexture(handle, uv, 0u);
     if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
     if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
-    return texture_sample(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv));
+    // the fetch paths above read level 0 anyway; every extra texture call inlines a sampler switch, slow to compile on llvmpipe
+    uint array = handle & TEXTURE_ARRAY_MASK;
+    vec3 clamped = texture_clamp(handle, uv);
+    return (handle & TEXTURE_SINGLE_LEVEL) != 0u ? texture_lod(array, clamped, 0.0f) : texture_sample(array, clamped);
     #endif
 }
 
