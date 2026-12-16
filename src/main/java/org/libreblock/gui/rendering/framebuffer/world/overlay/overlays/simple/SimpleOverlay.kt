@@ -61,6 +61,10 @@ abstract class SimpleOverlay(
     }
 
     override fun draw() {
+        if (!texture.uploaded) {
+            invalid = true
+            return
+        }
         if (invalid || revision != context.textures.static.revision) {
             updateMesh()
         }

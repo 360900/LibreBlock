@@ -38,7 +38,7 @@ class ShadowRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     private lateinit var texture: Texture
 
     override fun init() {
-        texture = renderer.context.textures.static.create(TEXTURE)
+        texture = renderer.context.textures.static.standalone(TEXTURE)
     }
 
     override fun postInit() {

@@ -62,7 +62,8 @@ class OpenGlTextureData(
             val size = slot.texture.size
             val resolution = slot.array.resolution
             val uvEnd = if (size.x == resolution && size.y == resolution) null else Vec2f(size) / resolution
-            return OpenGlTextureData(slot.array.unit, slot.layer, uvEnd, slot.texture.sampler.flags(size.x, size.y, resolution))
+            val single = if (slot.texture.data.collect().size == 1) ShaderTextureIds.SINGLE_LEVEL else 0
+            return OpenGlTextureData(slot.array.unit, slot.layer, uvEnd, slot.texture.sampler.flags(size.x, size.y, resolution) or single)
         }
     }
 }

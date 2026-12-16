@@ -17,12 +17,13 @@
 #define FIXED_MIPMAP_LEVEL 0
 #endif
 
-// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6) and own edge wrapping (bit 10) of a shader texture id (animation.glsl), see ShaderTextureIds
+// texture handle: array (bits 0 to 4), sampler flags (bits 5 and 6), own edge wrapping (bit 10) and single mip level (bit 11) of a shader texture id (animation.glsl), see ShaderTextureIds
 #define TEXTURE_ARRAY_MASK 31u
 #define TEXTURE_LINEAR 32u
 #define TEXTURE_CLAMP 64u
 #define TEXTURE_SAMPLER_MASK 96u
 #define TEXTURE_WRAP 1024u
+#define TEXTURE_SINGLE_LEVEL 2048u
 
 #ifndef DECLARED_TEXTURES
 #define DECLARED_TEXTURES
@@ -136,6 +137,7 @@ lowp vec4 getTexture(uint handle, vec3 uv) {
     #ifdef FIXED_MIPMAP_LEVEL
     return getTexture(handle, uv, FIXED_MIPMAP_LEVEL);
     #else
+    if ((handle & TEXTURE_SINGLE_LEVEL) != 0u) return getTexture(handle, uv, 0u);
     if ((handle & TEXTURE_LINEAR) != 0u) return texture_linear(handle, uv);
     if ((handle & TEXTURE_WRAP) != 0u) return texture_wrapped(handle, uv);
     return texture_sample(handle & TEXTURE_ARRAY_MASK, texture_clamp(handle, uv));
@@ -155,16 +157,18 @@ lowp vec4 texture_grad(uint array, vec3 uv, vec2 du, vec2 dv) {
 // rendering/terrain rule 28, rendering/shaders-core rule 25: texel-snapped nearest sampling through the linear terrain sampler, blended into a rotated grid supersample with RGSS
 lowp vec4 texture_terrain(uint handle, vec3 uv, vec2 du, vec2 dv) {
     uint array = handle & TEXTURE_ARRAY_MASK;
+    bool single = (handle & TEXTURE_SINGLE_LEVEL) != 0u;
     vec2 s = 1.0f / vec2(texture_size(array));
     vec2 t = max(sqrt(du * du + dv * dv), vec2(1.0e-9f));
     vec2 c = round(uv.xy / s) - 0.5f;
     vec2 o = clamp((uv.xy / s - c - 0.5f) * s / t + 0.5f, 0.0f, 1.0f);
-    vec4 nearest = texture_grad(array, vec3((c + o) * s, uv.z), du, dv);
+    vec3 snapped = vec3((c + o) * s, uv.z);
+    vec4 nearest = single ? texture_lod(array, snapped, 0.0f) : texture_grad(array, snapped, du, dv);
     if (!uUseRGSS) return nearest;
     float texel = min(s.x, s.y);
     float blend = smoothstep(1.0f, 2.0f, max(t.x, t.y) / texel);
     if (blend <= 0.0f) return nearest;
-    float lod = max(0.0f, log2(sqrt(length(du) * length(dv)) / texel));
+    float lod = single ? 0.0f : max(0.0f, log2(sqrt(length(du) * length(dv)) / texel));
     vec4 rgss = texture_lod(array, vec3(uv.xy + vec2(0.125f, 0.375f) * s, uv.z), lod)
         + texture_lod(array, vec3(uv.xy + vec2(-0.125f, -0.375f) * s, uv.z), lod)
         + texture_lod(array, vec3(uv.xy + vec2(0.375f, -0.125f) * s, uv.z), lod)

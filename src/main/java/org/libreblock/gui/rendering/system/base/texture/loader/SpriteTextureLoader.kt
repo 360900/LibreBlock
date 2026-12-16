@@ -13,12 +13,22 @@
 
 package org.libreblock.gui.rendering.system.base.texture.loader
 
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
-class SpriteTextureLoader(val sprite: AtlasSprite) : TextureLoader {
+/** Sprite [id] of [atlas] in the current atlases; a null [atlas] looks up a model texture. */
+data class SpriteTextureLoader(val atlas: TextureAtlasType?, val id: ResourceLocation) : TextureLoader {
 
-    override fun load(context: RenderContext) = TextureLoaderResult(sprite.mipChain[0], sprite.metadata.texture)
+    fun sprite(context: RenderContext): AtlasSprite {
+        val atlases = context.textures.atlases
+        val sprite = if (atlas == null) atlases?.model(id) ?: atlases?.missing else atlases?.get(atlas)?.get(id)
+        return sprite ?: MissingTexture.sprite(context.textures.static.mipmaps)
+    }
 
-    override fun toString() = sprite.id.toString()
+    override fun load(context: RenderContext) = sprite(context).let { TextureLoaderResult(it.mipChain[0], it.metadata.texture) }
+
+    override fun toString() = if (atlas == null) id.toString() else "${atlas.atlasId}:$id"
 }

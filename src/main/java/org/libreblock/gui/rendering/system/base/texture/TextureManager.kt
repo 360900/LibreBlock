@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 abstract class TextureManager {
     abstract val static: StaticTextureArray
@@ -52,7 +53,7 @@ abstract class TextureManager {
         if (this::debugTexture.isInitialized) {
             throw IllegalStateException("Already initialized!")
         }
-        debugTexture = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION, loader = SpriteTextureLoader(MissingTexture.sprite(static.mipmaps)))
+        debugTexture = static.create(RenderConstants.DEBUG_TEXTURE_RESOURCE_LOCATION, loader = SpriteTextureLoader(TextureAtlasType.BLOCKS, MissingTexture.ID))
         whiteTexture = CodeTexturePart(texture = static.create(libreblock("white").texture(), mipmaps = false), uvStart = Vec2f(0.0f, 0.0f), uvEnd = Vec2f(0.001f, 0.001f), size = Vec2i(16, 16))
     }
 
@@ -60,8 +61,8 @@ abstract class TextureManager {
     fun model(file: ResourceLocation): Texture {
         val atlases = atlases ?: return static.create(file)
         val id = ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))
-        val sprite = atlases.model(id) ?: return debugTexture
-        return static.create(sprite.file)
+        if (atlases.model(id) == null) return debugTexture
+        return static.model(id)
     }
 
     fun initializeSkins(environment: RenderEnvironment) {

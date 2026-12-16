@@ -14,6 +14,7 @@
 
 package org.libreblock.gui.rendering.system.base.texture
 
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,5 +47,18 @@ class TextureLayerShaderTest {
             assertTrue("int layer = texture_layer_index(uv.z);" in body, function)
         }
         assertTrue("return int(floor(layer + 0.5f));" in texture.substring(texture.indexOf("int texture_layer_index(")).substringBefore("\n}\n"))
+    }
+
+    /** rendering/textures rule 52: a single-level texture samples level 0 everywhere, its flag kept in the vertex handle. */
+    @Test
+    fun `single-level textures sample level zero`() {
+        val texture = source("includes/texture.glsl")
+        assertTrue("#define TEXTURE_SINGLE_LEVEL ${ShaderTextureIds.SINGLE_LEVEL}u" in texture)
+        assertTrue("animation & ${ShaderTextureIds.HANDLE_MASK}u" in source("includes/animation.glsl"))
+        val implicit = texture.substring(texture.indexOf("lowp vec4 getTexture(uint handle, vec3 uv) {")).substringBefore("\n}\n")
+        assertTrue("if ((handle & TEXTURE_SINGLE_LEVEL) != 0u) return getTexture(handle, uv, 0u);" in implicit, implicit)
+        val terrain = texture.substring(texture.indexOf("lowp vec4 texture_terrain(")).substringBefore("\n}\n")
+        assertTrue("single ? texture_lod(array, snapped, 0.0f) : texture_grad(array, snapped, du, dv)" in terrain, terrain)
+        assertTrue("float lod = single ? 0.0f : max(" in terrain, terrain)
     }
 }

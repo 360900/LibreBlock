@@ -68,6 +68,10 @@ class FireOverlay(
     }
 
     override fun draw() {
+        if (!texture.uploaded) {
+            this.projection = null
+            return
+        }
         val projection = context.camera.matrix.projectionMatrix
         val revision = context.textures.static.revision
         if (projection != this.projection || revision != this.revision || mesh == null) {

@@ -124,18 +124,7 @@ class OpenGlTextureArray(
         if (state != TextureArrayStates.LOADED && state != TextureArrayStates.UPLOADED) throw IllegalStateException("Not loaded!")
 
         for (texture in textures) {
-            if (texture.size.x > MAX_RESOLUTION || texture.size.y > MAX_RESOLUTION) {
-                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Texture $texture exceeds max resolution ($MAX_RESOLUTION): ${texture.size}" }
-                continue
-            }
-
-            val index = RESOLUTIONS.indexOf(TextureArrayLayout.resolution(texture.size))
-            if (index == -1) {
-                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find texture array for $texture" }
-                continue
-            }
-
-            this.resolution[index] += texture
+            this.resolution[RESOLUTIONS.indexOf(TextureArrayLayout.resolution(texture.size))] += texture
         }
     }
 

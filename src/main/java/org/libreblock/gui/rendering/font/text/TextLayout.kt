@@ -69,7 +69,10 @@ object TextLayout {
     fun obfuscated(text: ChatComponent) = pieces(text).any { FormattingCodes.OBFUSCATED in it.formatting }
 
     /** Whether an object piece still waits for its texture, so the text has to be drawn again until it is there */
-    fun pending(text: ChatComponent, fonts: FontManager) = pieces(text).any { it is ObjectComponent && (fonts.getObject(it.sprite) as? ObjectCodePointRenderer)?.pending == true }
+    fun pending(text: ChatComponent, fonts: FontManager) = waiting(text, fonts).isNotEmpty()
+
+    /** The object glyphs that still wait for their texture */
+    fun waiting(text: ChatComponent, fonts: FontManager) = pieces(text).mapNotNull { if (it is ObjectComponent) (fonts.getObject(it.sprite) as? ObjectCodePointRenderer)?.takeIf { glyph -> glyph.pending } else null }
 
     /** The code points a piece draws: an object draws only its placeholder (spec statement 47). */
     fun glyphs(text: TextComponent): String = if (text is ObjectComponent) ObjectComponent.PLACEHOLDER.toString() else text.message

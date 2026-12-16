@@ -85,13 +85,17 @@ class Texture(
     fun prepare(context: RenderContext) {
         state = TextureStates.DECLARED
         animation = null
-        val sprite = when (val loader = loader) {
-            is SpriteTextureLoader -> loader.sprite
-            is FileTextureLoader -> context.textures.atlases?.get(loader.file)
-            else -> null
+        val (sprite, atlas) = when (val loader = loader) {
+            is SpriteTextureLoader -> loader.sprite(context) to loader.atlas
+            is FileTextureLoader -> {
+                val registry = if (loader.standalone) null else context.textures.atlases
+                registry?.get(loader.file) to registry?.type(loader.file)
+            }
+            else -> null to null
         }
+        this.sprite = sprite
         if (sprite != null) {
-            sampler = if (loader is FileTextureLoader && context.textures.atlases?.type(loader.file) == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
+            sampler = if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
             load(context, sprite)
         } else {
             val result = tryRead(context)
@@ -102,8 +106,16 @@ class Texture(
         state = TextureStates.LOADED
     }
 
+    /** Leaves the texture without layer, data or animation until it is prepared again; its animation has to be removed from the animator first. */
+    @Synchronized
+    fun drop() {
+        state = TextureStates.UNLOADED
+        animation = null
+        renderData = unsafeNull()
+        data = TextureData.NULL
+    }
+
     private fun load(context: RenderContext, sprite: AtlasSprite) {
-        this.sprite = sprite
         this._size = Vec2i(sprite.width, sprite.height)
         this.transparency = sprite.transparency.toLegacy()
         val levels = context.textures.static.mipmaps
@@ -125,8 +137,8 @@ class Texture(
             return
         }
         val image = buffer as RGBA8Buffer
-        val chain = if (loader.file == WORLD_BORDER) MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO) else arrayOf(image)
-        this.data = LevelTextureData(SpriteLevels.fit(chain, context.textures.static.mipmaps))
+        val chain = if (loader.file == WORLD_BORDER) SpriteLevels.fit(MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO), context.textures.static.mipmaps) else arrayOf<TextureBuffer>(image)
+        this.data = LevelTextureData(chain)
     }
 
     private fun tryRead(context: RenderContext): TextureLoaderResult? {

@@ -52,6 +52,7 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
 
     override fun draw() {
         val size = context.renderer[GUIRenderer]?.scaledSize ?: return
+        if (!texture.uploaded) return
         val width = size.x.toInt()
         val height = size.y.toInt()
         val square = HudSpec.spyglassSquare(width, height, scale)

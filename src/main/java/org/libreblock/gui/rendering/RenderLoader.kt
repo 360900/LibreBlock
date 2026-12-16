@@ -117,6 +117,8 @@ object RenderLoader {
         if (textures.atlases != null) textures.atlases = buildAtlases()
         textures.static.rebuild(profile.textures.mipmaps)
         textures.reload()
+        // object glyphs and the text meshes holding them come from the old atlases
+        fontRevision++
     }
 
     /** The render thread part of a pack or video reload; models and terrain belong to an attached session. */

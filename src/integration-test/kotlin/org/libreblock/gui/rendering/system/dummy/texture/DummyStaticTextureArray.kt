@@ -28,6 +28,8 @@ class DummyStaticTextureArray(context: RenderContext, override val maxLayers: In
 
     val textureIndices: Set<Int> get() = layout.indices.toSet()
 
+    fun slot(texture: Texture) = layout[texture]
+
     override fun upload(textures: Collection<Texture>) {
         if (state != TextureArrayStates.LOADED && state != TextureArrayStates.UPLOADED) throw IllegalStateException("Not loaded!")
         for ((resolution, group) in textures.groupBy { if (it.state == TextureStates.LOADED) TextureArrayLayout.resolution(it.size) else TextureArrayLayout.RESOLUTIONS.first() }) {

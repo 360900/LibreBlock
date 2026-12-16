@@ -119,6 +119,7 @@ class WeatherRenderer(
         }
         fun add(columns: List<Column>, snowing: Boolean) {
             val texture = if (snowing) snow else rain
+            if (!texture.uploaded) return
             val max = texture.transformUV(Vec2f(1.0f, 1.0f))
             for ((dx, dz, bottom, top, block, sky) in columns) {
                 val x = cameraX + dx

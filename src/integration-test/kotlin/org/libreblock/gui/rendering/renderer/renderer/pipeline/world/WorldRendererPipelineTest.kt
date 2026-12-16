@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.renderer.display.TextDisplayRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -356,7 +357,7 @@ class WorldRendererPipelineTest {
         val zombie = entities.create(Zombie)
         val name = zombie.name
         name.text = TextComponent("A")
-        name.update(Duration.ZERO)
+        name.submit(EntityDrawer(entities))
         name.solid.prepare()
         val text = entities.create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().text
         text.set(TextComponent("A"), 200, 0, 0, 255)

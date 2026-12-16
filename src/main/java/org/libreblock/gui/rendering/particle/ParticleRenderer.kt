@@ -50,7 +50,7 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
@@ -119,7 +119,7 @@ class ParticleRenderer(
     override fun init(latch: AbstractLatch) {
         profile::enabled.observe(this, true) { enabled = it }
         for (set in ParticleSprites.ALL) {
-            for (name in set.names) sprites.getOrPut(name) { context.textures.static.create(name.prefix("particle/").texture()) }
+            for (name in set.names) sprites.getOrPut(name) { context.textures.static.sprite(TextureAtlasType.PARTICLES, name) }
         }
         DefaultParticleBehavior.register(session, this)
     }

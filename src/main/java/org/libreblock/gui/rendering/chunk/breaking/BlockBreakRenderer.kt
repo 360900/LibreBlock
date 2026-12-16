@@ -175,7 +175,7 @@ class BlockBreakRenderer(
         val oit = context.transparency.active
         for (instance in instances.values) {
             if (instance.translucent != translucent || instance.mesh.state != MeshStates.LOADED) continue
-            val texture = animation[instance.stage, oit, translucent] ?: continue
+            val texture = animation[instance.stage, oit, translucent]?.takeIf { it.uploaded } ?: continue
             shader.texture = texture.shaderId
             shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
             instance.mesh.draw()

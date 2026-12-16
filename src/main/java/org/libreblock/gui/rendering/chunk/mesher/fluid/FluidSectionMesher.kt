@@ -55,6 +55,7 @@ class FluidSectionMesher(
         private val brightness = IntArray(4)
 
         fun quad(offset: Vec3f, positions: FloatArray, uv: FloatArray, texture: Texture, transparency: TextureTransparencies, light: Int, tint: Int, brightness: Int, back: Boolean) {
+            if (!texture.uploaded) return
             val packed = PackedUVArray()
             for (index in 0 until 4) {
                 val corner = BakedFace.corner(index)

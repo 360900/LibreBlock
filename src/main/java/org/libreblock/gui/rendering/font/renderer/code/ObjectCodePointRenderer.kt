@@ -23,7 +23,6 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
-import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
@@ -98,7 +97,7 @@ class ObjectCodePointRenderer(
 
         private fun create(sprite: ObjectComponent.ObjectSprite, atlases: TextureAtlasRegistry?): CodePointRenderer = when (sprite) {
             is ObjectComponent.AtlasSprite -> when (val resolved = TextureLookups.resolveTextSprite(atlases!!.atlases, sprite.atlas, sprite.sprite)) {
-                is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(atlases, resolved.atlas, resolved.sprite), START, END)))
+                is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(resolved.atlas, resolved.sprite), START, END)))
                 TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
             }
 
@@ -109,10 +108,10 @@ class ObjectCodePointRenderer(
         }
 
         /** The static texture of an atlas sprite, uploaded with the next frame when it is new. */
-        private fun texture(atlases: TextureAtlasRegistry, atlas: TextureAtlasType, sprite: AtlasSprite): Texture {
+        private fun texture(atlas: TextureAtlasType, sprite: AtlasSprite): Texture {
             val textures = context.textures
             if (sprite.id == MissingTexture.ID) return textures.debugTexture
-            val texture = if (atlases[sprite.file] === sprite) textures.static.create(sprite.file) else textures.static.create(ResourceLocation(sprite.id.namespace, "text_object/${atlas.atlasId.path}/${sprite.id.path}"), loader = SpriteTextureLoader(sprite))
+            val texture = textures.static.sprite(atlas, sprite.id)
             if (!texture.uploaded) context.queue += { textures.static.load(null); textures.static.upload(null) }
             return texture
         }

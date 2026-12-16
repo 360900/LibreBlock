@@ -77,7 +77,7 @@ foutColor *= texel;
 
 // texture handle and layer of a shader texture id, see texture.glsl
 uint animation_extractArray(uint animation) {
-    return (animation >> 27u) | (animation & 1120u);
+    return (animation >> 27u) | (animation & 3168u);
 }
 uint animation_extractLayer(uint animation) {
     return (animation >> 12u) & 0x7FFFu;

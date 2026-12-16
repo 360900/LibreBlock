@@ -27,9 +27,15 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.animator.SpriteAnimator
+import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 
 abstract class StaticTextureArray(
     val context: RenderContext,
@@ -40,7 +46,10 @@ abstract class StaticTextureArray(
         private set
     protected val layout = TextureArrayLayout(context.system.textureUnits)
     protected abstract val maxLayers: Int
-    protected val named: MutableMap<ResourceLocation, Texture> = mutableMapOf()
+    /** Keyed by name, [Standalone] file or [SpriteTextureLoader]: one file can be an atlas sprite and a standalone image at once. */
+    protected val named: MutableMap<Any, Texture> = mutableMapOf()
+    /** The [model] textures by id and by file, so [get] finds them without allocating. */
+    private val models: MutableMap<ResourceLocation, Texture> = mutableMapOf()
     protected val other: MutableSet<Texture> = mutableSetOf()
     protected val pending: MutableList<Texture> = mutableListOf()
     private val session: MutableSet<Texture> = mutableSetOf()
@@ -102,7 +111,7 @@ abstract class StaticTextureArray(
         if (state != TextureArrayStates.UPLOADED) {
             lock.acquire()
         }
-        val texture = this.named[name]
+        val texture = named[name] ?: models[name]
         if (state != TextureArrayStates.UPLOADED) {
             lock.release()
         }
@@ -137,11 +146,23 @@ abstract class StaticTextureArray(
         }
     }
 
-    open fun create(name: ResourceLocation, mipmaps: Boolean = true, loader: TextureLoader = PNGTextureLoader(name)): Texture {
+    open fun create(name: ResourceLocation, mipmaps: Boolean = true, loader: TextureLoader = PNGTextureLoader(name)) = register(name, mipmaps, loader)
+
+    /** The image at [file] itself, never an atlas sprite loaded from it. */
+    fun standalone(file: ResourceLocation) = register(Standalone(file), true, PNGTextureLoader(file, standalone = true))
+
+    /** Sprite [id] of [atlas], following the atlases of every resource load. */
+    fun sprite(atlas: TextureAtlasType, id: ResourceLocation) = SpriteTextureLoader(atlas, id).let { register(it, true, it) }
+
+    /** Model texture [id], from the items atlas, else the blocks atlas, of every resource load. */
+    fun model(id: ResourceLocation) = SpriteTextureLoader(null, id).let { register(it, true, it, id, ResourceLocation(id.namespace, "textures/${id.path}.png")) }
+
+    private fun register(key: Any, mipmaps: Boolean, loader: TextureLoader, vararg files: ResourceLocation): Texture {
         lock.lock()
-        named[name]?.let { lock.unlock(); return it }
+        named[key]?.let { lock.unlock(); return it }
         val texture = Texture(loader, if (mipmaps) this.mipmaps else 0)
-        named[name] = texture
+        named[key] = texture
+        for (file in files) models[file] = texture
 
         if (state != TextureArrayStates.PREPARING) {
             pending += texture
@@ -191,9 +212,9 @@ abstract class StaticTextureArray(
     override fun upload(latch: AbstractLatch?) {
         when (state) {
             TextureArrayStates.LOADED -> {
-                upload(named.values)
-                upload(other)
+                upload(fitting(named.values + other))
                 named.clear()
+                models.clear()
                 other.clear()
                 state = TextureArrayStates.UPLOADED
             }
@@ -201,12 +222,26 @@ abstract class StaticTextureArray(
             TextureArrayStates.UPLOADED -> {
                 val textures = lock.locked { pending.filter { it.state == TextureStates.LOADED } }
                 if (textures.isEmpty()) return
-                upload(textures)
-                lock.locked { pending.removeAll(textures.toSet()) }
+                upload(fitting(textures))
             }
 
             else -> throw IllegalStateException("Not loaded!")
         }
+    }
+
+    /** Takes [textures] out of [pending]; those too large for any array are dropped and stay pending for a later reload. */
+    private fun fitting(textures: Collection<Texture>): List<Texture> {
+        val (oversized, fitting) = textures.partition { it.state == TextureStates.LOADED && TextureArrayLayout.resolution(it.size) < 0 }
+        animator.remove(oversized.toSet())
+        for (texture in oversized) {
+            Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Texture $texture exceeds max resolution ($MAX_RESOLUTION): ${texture.size}" }
+            texture.drop()
+        }
+        lock.locked {
+            pending.removeAll(fitting.toSet())
+            for (texture in oversized) if (texture !in pending) pending += texture
+        }
+        return fitting
     }
 
     /** [upload], but the pixels of the pending textures are left to [uploads]: they only get their layers, which is enough for their uv transforms */
@@ -226,6 +261,7 @@ abstract class StaticTextureArray(
             pending.remove(texture)
             other.remove(texture)
             named.entries.removeAll { it.value === texture }
+            models.entries.removeAll { it.value === texture }
         }
         session.clear()
         refreshShaders()
@@ -239,6 +275,7 @@ abstract class StaticTextureArray(
             pending.remove(texture)
             other.remove(texture)
             named.entries.removeAll { it.value === texture }
+            models.entries.removeAll { it.value === texture }
             session.remove(texture)
         }
         atlasTextures.clear()
@@ -254,11 +291,12 @@ abstract class StaticTextureArray(
     /** Uploads [slots] again, the arrays rebuilt with the current [mipmaps] */
     protected abstract fun reupload(slots: List<TextureArrayLayout.Slot>)
 
-    /** A resource reload: every uploaded texture is loaded again, from the current atlases and with [mipmaps] levels, and uploaded into a layer of the resolution it now needs (rendering/textures rules 2 and 21). */
+    /** A resource reload: every uploaded or waiting texture is loaded again, from the current atlases and with [mipmaps] levels, and placed into a layer of the resolution it now needs; one too large for any array is dropped. */
     fun rebuild(mipmaps: Int) {
         if (state != TextureArrayStates.UPLOADED) return
         this.mipmaps = mipmaps
-        val textures = uploaded().toSet()
+        val uploaded = uploaded().toSet()
+        val textures = uploaded + lock.locked { pending.filter { it.state != TextureStates.DECLARED } }
         // Until the new layers are uploaded, a step would write frames that do not match the layer.
         animator.remove(textures)
         val latch = SimpleLatch(0)
@@ -267,10 +305,14 @@ abstract class StaticTextureArray(
             DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { try { texture.prepare(context) } finally { latch.dec() } }
         }
         latch.await()
-        val loaded = textures.filter { it.state == TextureStates.LOADED }
-        layout.refit(loaded.associateWith { it.size }, maxLayers)
-        reupload(loaded.map { layout[it]!! })
-        refreshShaders()
-        for (texture in loaded) texture.animation?.let(animator::add)
+        val (fits, oversized) = uploaded.filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size) > 0 }
+        unload(oversized)
+        lock.locked { pending += oversized }
+        layout.refit(fits.associateWith { it.size }, maxLayers)
+        reupload(fits.map { layout[it]!! })
+        upload(null)
+        for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
     }
+
+    private data class Standalone(val file: ResourceLocation)
 }

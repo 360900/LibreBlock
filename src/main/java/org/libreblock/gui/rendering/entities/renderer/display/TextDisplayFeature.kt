@@ -27,11 +27,13 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuild
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
@@ -51,6 +53,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         private set
 
     private var fonts = -1
+    private var waiting = emptyList<ObjectCodePointRenderer>()
 
     /** The camera-relative text pose; nothing is drawn while null. */
     var transform: MMat4f? = null
@@ -82,7 +85,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     override fun update(delta: Duration) {
         super.update(delta)
         val key = this.key ?: return
-        if (unload || this.mesh == null || fonts != renderer.renderer.context.fontRevision) createMesh(key)
+        if (unload || this.mesh == null || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) createMesh(key)
         val transform = this.transform ?: return
         val offset = DisplayRenderLogic.blockOffset(width, height)
         matrix = MMat4f(transform).apply { translateAssign(Vec3f(offset.x, offset.y, 0.0f)) }
@@ -97,6 +100,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         info.rewind()
         width = info.size.x
         height = DisplayRenderLogic.height(info.lines.size)
+        waiting = TextLayout.waiting(key.text, context.font)
 
         val mesh = BillboardTextMeshBuilder(context, 1.0f)
         mesh.ensureSize(ChatComponentRenderer.calculatePrimitiveCount(key.text) + 1)
