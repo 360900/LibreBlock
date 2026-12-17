@@ -29,6 +29,7 @@ import org.libreblock.test.IT
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.math.SineTable
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -533,6 +534,17 @@ class LevelEventsTest {
         assertEquals(audio.played.last().category, SoundCategories.HOSTILE)
     }
 
+    fun `2006 angle is a single-precision product`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        util.setRandom(session, Scripted(0.25f, 0.00873565673828125f))
+        sound(session, 2006)
+        val angle = 0.05488775297999382
+        assertEquals(particles.spawns.first().velocity.x, SineTable.cos(angle).toDouble())
+        assertEquals(particles.spawns.first().velocity.z, SineTable.sin(angle).toDouble())
+    }
+
     fun `2008 and 2009`() {
         val session = util.session()
         val (particles, _) = util.setup(session)
@@ -606,6 +618,21 @@ class LevelEventsTest {
         particles.counts.clear()
         sound(session, 2013, data = 16777225)
         assertEquals(particles.counts[minecraft("dust_pillar")], 5592408 + 11184816)
+    }
+
+    fun `2013 draws five normals with widened single-precision factors`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        session.block(BlockPosition(0, 64, 0), "stone")
+        util.setRandom(session, Scripted(0.1, 0.2, 0.3, 0.4, 0.5, 0.1, 0.2, 0.3, 0.4, 0.5))
+        sound(session, 2013, data = 1)
+        assertEquals(particles.spawns.size, 2)
+        assertEquals(particles.spawns[0].position, Vec3d(0.55, 65.0, 0.6))
+        assertEquals(particles.spawns[0].velocity, Vec3d(0.06000000089406967, 0.0800000011920929, 0.10000000149011612))
+        util.assertNear(4.05, particles.spawns[1].position.x)
+        util.assertNear(0.6, particles.spawns[1].position.z)
+        assertEquals(particles.spawns[1].velocity.x, 0.05000000074505806 * 0.3)
     }
 
     fun `2014 destroy particles and shapes`() {
@@ -806,6 +833,17 @@ class LevelEventsTest {
         assertEquals(particles.spawns[0].position, Vec3d(0.5, 63.85, 0.5))
     }
 
+    fun `3006 fallback spread is a single-precision product`() {
+        val session = util.session()
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        session.block(BlockPosition(0, 64, 0), "stone")
+        util.setRandom(session, Scripted(7L, 0.75f, 0.75f, 0.75f))
+        sound(session, 3006, data = 0)
+        assertEquals(particles.spawns.first().position.x, 0.7249999940395355)
+        assertEquals(particles.spawns.first().velocity.x, 0.03500000014901161)
+    }
+
     fun `3007 shriek`() {
         val session = util.session()
         val (particles, audio) = util.setup(session)
@@ -874,9 +912,14 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("smoke")], 20)
         assertEquals(particles.counts[minecraft("flame")], 20)
         assertEquals(audio.played.last().sound, minecraft("block.trial_spawner.spawn_item"))
+        particles.counts.clear(); audio.played.clear()
         assertThrows(IllegalStateException::class.java) { sound(session, 3011, data = 2) }
+        assertEquals(audio.played.size, 0)
         assertThrows(IllegalStateException::class.java) { sound(session, 3012, data = 2) }
+        assertEquals(audio.played.single().sound, minecraft("block.trial_spawner.spawn_mob"))
         assertThrows(IllegalStateException::class.java) { sound(session, 3021, data = 2) }
+        assertEquals(audio.played.last().sound, minecraft("block.trial_spawner.spawn_item"))
+        assertEquals(particles.counts.size, 0)
     }
 
     fun `3013 and 3019 trial detection`() {
@@ -948,6 +991,22 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("vault_connection")], null)
         assertEquals(particles.counts[minecraft("smoke")], 20)
         assertEquals(audio.played.last().sound, minecraft("block.vault.activate"))
+        particles.counts.clear(); particles.spawns.clear(); audio.played.clear()
+        player.forceTeleport(Vec3d(3.5, 63.1, 0.5))
+        vault.shared = org.libreblock.data.entities.block.vault.VaultBlockEntity.Shared(null, linkedSetOf(player.uuid), 4.5)
+        sound(session, 3015)
+        assertEquals(particles.spawns.first().velocity.y, -1.7500000238418565)
+        particles.counts.clear(); audio.played.clear()
+        player.forceTeleport(Vec3d(65536.5, 64.0, 0.5))
+        sound(session, 3015)
+        assertEquals(particles.counts[minecraft("vault_connection")], null)
+        particles.counts.clear(); audio.played.clear()
+        player.forceTeleport(Vec3d(0.5, 64.5, 0.5))
+        val parrot = util.parrot(session, Vec3d(1.5, 64.0, 0.5))
+        vault.shared = org.libreblock.data.entities.block.vault.VaultBlockEntity.Shared(null, linkedSetOf(parrot.uuid!!), 4.5)
+        sound(session, 3015)
+        assertEquals(particles.counts[minecraft("vault_connection")], null)
+        assertEquals(particles.counts[minecraft("smoke")], 20)
         particles.counts.clear(); audio.played.clear()
         session.world[BlockPosition(0, 64, 0)] = null
         sound(session, 3015)

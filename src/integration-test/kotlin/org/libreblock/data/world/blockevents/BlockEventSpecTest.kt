@@ -1171,6 +1171,24 @@ class BlockEventSpecTest {
         assertEquals(random.draws, listOf("int:48", "float"))
     }
 
+    fun `piston sound seeds come from the sound-seed source`() {
+        val session = session()
+        val position = BlockPosition(0, 64, 0)
+        session.block(position, piston(Directions.EAST))
+        val random = RandomCounter()
+        val seeds = RandomCounter()
+        session.world::random.forceSet(random)
+        session.world::soundSeeds.forceSet(seeds)
+
+        event(session, position, 0, 5)
+        assertEquals(random.draws, listOf("float"))
+        assertEquals(seeds.draws, listOf("long"))
+
+        event(session, position, 1, 5)
+        assertEquals(random.draws, listOf("float", "float"))
+        assertEquals(seeds.draws, listOf("long", "long"))
+    }
+
     fun `59 pending deletions treeify a bucket at 64 buckets`() {
         val type = Class.forName("org.libreblock.data.world.blockevents.BlockEvents\$PendingDeletions")
         val pending = type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()

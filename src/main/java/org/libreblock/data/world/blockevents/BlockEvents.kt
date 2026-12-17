@@ -110,7 +110,7 @@ object BlockEvents {
         if (!plan.resolve()) return null
         plan.apply(type)
         if (state.getOrNull(BlockProperties.PISTON_EXTENDED) != true) session.world.write(position, state.withProperties(BlockProperties.PISTON_EXTENDED to true))
-        return SoundRequest(EXTEND, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.25f * session.world.random.nextFloat())
+        return SoundRequest(EXTEND, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.25f * session.world.random.nextFloat()).also { session.world.soundSeeds.nextLong() }
     }
 
     private fun retract(session: PlaySession, position: BlockPosition, state: BlockState, action: Int, parameter: Int): SoundRequest {
@@ -136,7 +136,7 @@ object BlockEvents {
             }
             else -> world.write(front, world[front]?.fluidBlock(session))
         }
-        return SoundRequest(CONTRACT, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.15f * world.random.nextFloat())
+        return SoundRequest(CONTRACT, position.center, SoundCategories.BLOCK, 0.5f, 0.6f + 0.15f * world.random.nextFloat()).also { world.soundSeeds.nextLong() }
     }
 
     private fun canPull(session: PlaySession, piston: BlockPosition, position: BlockPosition, facing: Directions): Boolean {

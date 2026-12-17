@@ -590,7 +590,7 @@ object LevelEventHandler {
         val random = session.world.random
         repeat(200) {
             val d = 4.0f * random.nextFloat()
-            val angle = (2.0 * PI * random.nextFloat()).toFloat()
+            val angle = 2.0f * PI.toFloat() * random.nextFloat()
             val cos = SineTable.cos(angle.toDouble())
             val sin = SineTable.sin(angle.toDouble())
             val vx = cos * d
@@ -623,31 +623,25 @@ object LevelEventHandler {
         var index = 0.0f
         val first = count / 3.0f
         while (index < first) {
-            val gx = random.nextGaussian()
-            val gy = random.nextGaussian()
-            val gz = random.nextGaussian()
-            val x = position.x + 0.5 + 0.5 * gx
+            val x = position.x + 0.5 + 0.5 * random.nextGaussian()
             val y = position.y + 0.5 + 0.5
-            val z = position.z + 0.5 + 0.5 * gz
-            val vx = (0.2f * gx.toFloat()).toDouble()
-            val vy = (0.2f * gy.toFloat()).toDouble()
-            val vz = (0.2f * gz.toFloat()).toDouble()
+            val z = position.z + 0.5 + 0.5 * random.nextGaussian()
+            val vx = 0.2f.toDouble() * random.nextGaussian()
+            val vy = 0.2f.toDouble() * random.nextGaussian()
+            val vz = 0.2f.toDouble() * random.nextGaussian()
             insert(session, type, Vec3d(x, y, z), MVec3d(vx, vy, vz), if (state == null) type.default() else BlockParticleData(state, type), create = create)
             index += 1.0f
         }
         val second = count / 1.5f
         var secondIndex = 0.0f
         while (secondIndex < second) {
-            val gx = random.nextGaussian()
-            val gy = random.nextGaussian()
-            val gz = random.nextGaussian()
             val angle = secondIndex.toDouble()
-            val x = position.x + 0.5 + 3.5 * cos(angle) + 0.5 * gx
+            val x = position.x + 0.5 + 3.5 * cos(angle) + 0.5 * random.nextGaussian()
             val y = position.y + 0.5 + 0.5
-            val z = position.z + 0.5 + 3.5 * sin(angle) + 0.5 * gz
-            val vx = (0.05f * gx.toFloat()).toDouble()
-            val vy = (0.05f * gy.toFloat()).toDouble()
-            val vz = (0.05f * gz.toFloat()).toDouble()
+            val z = position.z + 0.5 + 3.5 * sin(angle) + 0.5 * random.nextGaussian()
+            val vx = 0.05f.toDouble() * random.nextGaussian()
+            val vy = 0.05f.toDouble() * random.nextGaussian()
+            val vz = 0.05f.toDouble() * random.nextGaussian()
             insert(session, type, Vec3d(x, y, z), MVec3d(vx, vy, vz), if (state == null) type.default() else BlockParticleData(state, type), create = create)
             secondIndex += 1.0f
         }
@@ -866,7 +860,7 @@ object LevelEventHandler {
         val type = type(session, SCULK_CHARGE_POP) ?: return
         val state = session.world[position]
         val full = state != null && BlockStateFlags.FULL_COLLISION in state.flags
-        val spread = if (full) 0.45 else 0.25
+        val spread = if (full) 0.45f else 0.25f
         repeat(if (full) 40 else 20) {
             val rx = 2.0f * random.nextFloat() - 1.0f
             val ry = 2.0f * random.nextFloat() - 1.0f
@@ -907,8 +901,8 @@ object LevelEventHandler {
     }
 
     private fun trialSpawnParticles(session: PlaySession, position: BlockPosition, data: Int, sound: ResourceLocation?) {
-        val flame = flame(data)
         if (sound != null) playSound(session, sound, SoundCategories.BLOCK, position.center, 1.0f, 1.0f + 0.2f * session.world.random.triangle(), true)
+        val flame = flame(data)
         val smoke = type(session, SMOKE) ?: return
         val flameType = type(session, flame) ?: return
         val random = session.world.random
@@ -968,16 +962,16 @@ object LevelEventHandler {
         val type = type(session, VAULT_CONNECTION)
         if (type != null) {
             for (uuid in vault.shared.connectedPlayers) {
-                val player = session.world.entities[uuid] ?: continue
+                val player = session.world.entities[uuid] as? PlayerEntity ?: continue
                 val playerPosition = player.physics.position
                 val blockPosition = player.physics.positionInfo.position
-                val dx = blockPosition.x - position.x
-                val dy = blockPosition.y - position.y
-                val dz = blockPosition.z - position.z
+                val dx = (blockPosition.x - position.x).toDouble()
+                val dy = (blockPosition.y - position.y).toDouble()
+                val dz = (blockPosition.z - position.z).toDouble()
                 val range = vault.shared.range
                 if (dx * dx + dy * dy + dz * dz > range * range) continue
                 val aabb = player.physics.aabb ?: continue
-                val halfHeight = ((aabb.max.y - aabb.min.y) / 2.0f).toDouble()
+                val halfHeight = ((aabb.max.y - aabb.min.y).toFloat() / 2.0f).toDouble()
                 val target = Vec3d(playerPosition.x, playerPosition.y + halfHeight, playerPosition.z)
                 repeat(2 + random.nextInt(4)) {
                     val jx = random.nextFloat()
