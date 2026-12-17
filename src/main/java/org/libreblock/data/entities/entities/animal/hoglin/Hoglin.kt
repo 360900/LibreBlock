@@ -18,6 +18,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animal.Animal
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -49,6 +50,10 @@ class Hoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     override val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, super.isBaby)
+
+    override fun onBabyChange(baby: Boolean) {
+        attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = if (baby) 0.5 else 6.0
+    }
 
     /** Attack timer (entity/mob-client-ticks 39). */
     override fun movementStep() {

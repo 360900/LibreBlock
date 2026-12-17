@@ -14,6 +14,7 @@ package org.libreblock.protocol.packets.s2c.play.entity.player
 
 import de.bixilon.kutil.bit.BitByte.isBit
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -46,6 +47,7 @@ class PlayerAbilitiesS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         session.player.abilities = Abilities(invulnerable = invulnerable, flying = flying, allowFly = allowFly, infiniteMaterials = creative, mayBuild = session.player.abilities.mayBuild, flyingSpeed = flyingSpeed, walkingSpeed = fovModifier)
+        session.player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = fovModifier.toDouble()
         session.player.physics().sender.flying = flying
     }
 }

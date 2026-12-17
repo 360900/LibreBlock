@@ -182,7 +182,7 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
     override val defaultAABB: AABB
         get() {
             val size = sizeScale.toDouble()
-            val q = 0.5 - 0.5 * tableSine(((0.5f + peekAmount) * Math.PI.toFloat()).toDouble())
+            val q = (0.5f - 0.5f * tableSine(((0.5f + peekAmount) * Math.PI.toFloat()).toDouble())).toDouble()
             val face = attachmentFace
             val half = size / 2.0
             return when (face.axis) {

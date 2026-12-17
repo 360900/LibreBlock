@@ -57,7 +57,7 @@ class EntityType(
     val category: SpawnCategory = SpawnCategory.MISC,
     val fireImmunity: FireImmunity = FireImmunity.VULNERABLE,
     val trackingRange: Int = 5,
-    val updateInterval: Int? = 3,
+    val updateInterval: Int = 3,
     val peaceful: Boolean = true,
     val summonable: Boolean = true,
     val babySize: EntityTypeSize? = null,
@@ -79,7 +79,7 @@ class EntityType(
         category: SpawnCategory = this.category,
         fireImmunity: FireImmunity = this.fireImmunity,
         trackingRange: Int = this.trackingRange,
-        updateInterval: Int? = this.updateInterval,
+        updateInterval: Int = this.updateInterval,
         peaceful: Boolean = this.peaceful,
         summonable: Boolean = this.summonable,
         babySize: EntityTypeSize? = this.babySize,
@@ -179,7 +179,7 @@ class EntityType(
                     else -> FireImmunity.VULNERABLE
                 },
                 trackingRange = data["tracking_range"]?.toInt() ?: 5,
-                updateInterval = data["update_interval"]?.toInt(),
+                updateInterval = data["update_interval"]?.toInt() ?: 3,
                 peaceful = data["peaceful"]?.toBoolean() ?: true,
                 summonable = data["summonable"]?.toBoolean() ?: true,
                 babySize = data["baby"]?.toJsonObject()?.let {

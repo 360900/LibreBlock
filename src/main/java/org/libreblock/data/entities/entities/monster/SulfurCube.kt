@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Ageable
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -60,6 +61,11 @@ class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData,
 
     init {
         data.observe<Any>(MAX_FUSE_DATA) { fuse = maxFuse }
+    }
+
+    override fun applySize(size: Int) {
+        attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = (4 * size).toDouble()
+        attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = (0.2f + 0.1f * size).toDouble()
     }
 
     /** Sulfur cube fuse (entity/mob-client-ticks 38). */

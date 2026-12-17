@@ -39,6 +39,9 @@ class PufferFish(session: PlaySession, entityType: EntityType, data: EntityData,
     override val dimensions: Vec2f
         get() = Vec2f(type.width, type.height) * sizeFactor * sizeScale
 
+    override val eyeHeight: Float
+        get() = type.eyeHeight * sizeFactor * sizeScale
+
 
     init {
         data.observe<Any>(PUFF_STATE_DATA) { refreshDimensions() }

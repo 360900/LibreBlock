@@ -131,7 +131,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
             val baby = type.babySize
             if (isBabyForSize && baby != null) return baby.eyeHeight * sizeScale
             if (isBabyForSize) return type.eyeHeight * 0.5f * sizeScale
-            return super.eyeHeight
+            return type.eyeHeight * sizeScale
         }
 
     /** The standing-pose eye height, which places a sleeping entity in its bed (rendering/entity-models 9). */
@@ -283,7 +283,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     protected open val walkScale: Float get() = if (isBabyForSize) 3.0f else 1.0f
     protected open fun walkTarget(distance: Float) = min(distance * 4.0f, 1.0f)
 
-    override fun createInterpolator(): EntityInterpolator? = (type.updateInterval ?: 3).let { SteppedInterpolator(this, it, it) }
+    override fun createInterpolator(): EntityInterpolator? = type.updateInterval.let { SteppedInterpolator(this, it, it) }
 
     override fun lerpHeadTo(headYaw: Float) {
         headTarget = headYaw

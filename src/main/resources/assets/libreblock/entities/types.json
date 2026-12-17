@@ -73,7 +73,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:armadillo": {
     "width": 0.7,
@@ -999,7 +999,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:dark_oak_boat": {
     "width": 1.375,
@@ -1374,7 +1374,7 @@
     "tracking_range": 16,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:evoker": {
     "width": 0.6,
@@ -1785,7 +1785,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:glow_squid": {
     "width": 0.8,
@@ -2212,7 +2212,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:jungle_boat": {
     "width": 1.375,
@@ -2245,7 +2245,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:lightning_bolt": {
     "width": 0.0,
@@ -2256,7 +2256,7 @@
     "tracking_range": 16,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:llama": {
     "width": 0.9,
@@ -2673,7 +2673,7 @@
     "tracking_range": 10,
     "peaceful": true,
     "summonable": true,
-    "update_interval": null
+    "update_interval": 2147483647
   },
   "minecraft:pale_oak_boat": {
     "width": 1.375,

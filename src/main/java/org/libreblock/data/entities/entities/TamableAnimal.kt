@@ -38,6 +38,18 @@ abstract class TamableAnimal(session: PlaySession, entityType: EntityType, data:
     }
 
 
+    private var tamed = false
+
+    init {
+        data.observe<Any>(FLAGS_DATA) {
+            if (isTamed == tamed) return@observe
+            tamed = isTamed
+            onTamedChange(tamed)
+        }
+    }
+
+    protected open fun onTamedChange(tamed: Boolean) = Unit
+
     private fun getTameableFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)
     }

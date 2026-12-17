@@ -49,6 +49,10 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     var oldInterested = 0.0f
         private set
 
+    override fun onTamedChange(tamed: Boolean) {
+        attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = if (tamed) 40.0 else 8.0
+    }
+
     private fun resetShake(shaking: Boolean) {
         this.shaking = shaking
         shake = 0.0f

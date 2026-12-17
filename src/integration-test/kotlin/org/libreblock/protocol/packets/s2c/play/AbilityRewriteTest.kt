@@ -17,6 +17,8 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.effects.attributes.integrated.IntegratedAttributeModifiers
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.scoreboard.ScoreboardObjective
 import org.libreblock.data.world.World
@@ -143,10 +145,17 @@ class AbilityRewriteTest {
         assertTrue(player.abilities.allowFly)
         assertTrue(player.abilities.flying)
         assertEquals(player.abilities.flyingSpeed, 0.1f)
-        @Suppress("DEPRECATION")
         assertEquals(player.abilities.walkingSpeed, 0.2f)
         assertFalse(player.abilities.mayBuild)
         assertEquals(player.localGamemode, Gamemodes.ADVENTURE)
+    }
+
+    fun `movement speed follows the walking speed ability`() = session().run {
+        local(Gamemodes.SURVIVAL, false)
+        player.attributes += IntegratedAttributeModifiers.SPRINT_SPEED_BOOST
+        read(this, "00 3D 4C CC CD 3E 4C CC CD", ::PlayerAbilitiesS2CP).handle(this)
+        assertEquals(player.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base, 0.2f.toDouble())
+        assertEquals(player.attributes[MinecraftAttributes.MOVEMENT_SPEED], 0.26, 1.0E-6)
     }
 
     fun `a play phase starts with an empty store and player list`() = session().run {

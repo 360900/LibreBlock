@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.monster
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -26,6 +27,11 @@ class MagmaCube(session: PlaySession, entityType: EntityType, data: EntityData, 
     override val squishDecay: Float get() = 0.9f
     override val landParticle: ResourceLocation get() = FLAME
     override val showsFire: Boolean get() = false
+
+    override fun applySize(size: Int) {
+        super.applySize(size)
+        attributes.getOrCreate(MinecraftAttributes.ARMOR).base = (3 * size).toDouble()
+    }
 
     companion object : EntityFactory<MagmaCube> {
         private val FLAME = minecraft("flame")

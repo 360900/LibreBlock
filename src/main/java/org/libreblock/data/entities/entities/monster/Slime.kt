@@ -21,6 +21,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -36,6 +37,9 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
 
     override val dimensions: Vec2f
         get() = Vec2f(type.width, type.height) * size * sizeScale
+
+    override val eyeHeight: Float
+        get() = type.eyeHeight * size * sizeScale
 
     /** entity/interpolation-tracking 38f. */
     override fun passengerPoint(index: Int) = Vec3d(0.0, (dimensions.y - 0.015625f * size * attachmentScale).toDouble(), 0.0)
@@ -60,6 +64,7 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
 
     init {
         data.observe<Any>(SIZE_DATA) {
+            applySize(size)
             if (physics == null) return@observe
             refreshDimensions()
             physics.setRotation(physics.headYaw, physics.rotation.pitch)
@@ -67,6 +72,12 @@ open class Slime(session: PlaySession, entityType: EntityType, data: EntityData,
             val surface = physics.submersion.waterSurface
             if (surface != null && random.nextInt(20) == 0) waterSplash(physics.velocity.let { Vec3d(it.x, it.y, it.z) }, surface)
         }
+    }
+
+    protected open fun applySize(size: Int) {
+        attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = (size * size).toDouble()
+        attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = (0.2f + 0.1f * size).toDouble()
+        attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = size.toDouble()
     }
 
     /** Cube mob client tick (entity/mob-client-ticks 38). */

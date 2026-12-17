@@ -39,6 +39,7 @@ import org.libreblock.data.entities.entities.monster.Slime
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zombie
 import org.libreblock.data.registries.Motif
+import org.libreblock.data.registries.effects.attributes.AttributeType
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
@@ -138,13 +139,14 @@ class EntityTypeTest {
         assertEquals(type("evoker_fangs").trackingRange, 6)
         assertEquals(type("evoker_fangs").updateInterval, 2)
         assertEquals(type("cushion").trackingRange, 10)
-        assertNull(type("cushion").updateInterval)
+        assertEquals(type("cushion").updateInterval, 2147483647)
+        assertEquals(listOf("area_effect_cloud", "cushion", "end_crystal", "glow_item_frame", "item_frame", "leash_knot", "lightning_bolt", "painting").map { type(it).updateInterval }, List(8) { 2147483647 })
     }
 
     fun `column aggregates`() {
         val types = types()
         assertEquals(types.map { it.trackingRange }.groupingBy { it }.eachCount(), mapOf(0 to 1, 4 to 24, 5 to 2, 6 to 3, 8 to 49, 10 to 79, 16 to 3, 32 to 2))
-        assertEquals(types.map { it.updateInterval }.groupingBy { it }.eachCount(), mapOf(1 to 3, 2 to 4, 3 to 124, 4 to 1, 5 to 1, 10 to 16, 20 to 6, null to 8))
+        assertEquals(types.map { it.updateInterval }.groupingBy { it }.eachCount(), mapOf(1 to 3, 2 to 4, 3 to 124, 4 to 1, 5 to 1, 10 to 16, 20 to 6, 2147483647 to 8))
         assertEquals(types.map { it.category }.groupingBy { it }.eachCount(), mapOf(
             SpawnCategory.MONSTER to 46, SpawnCategory.CREATURE to 31, SpawnCategory.AMBIENT to 1, SpawnCategory.AXOLOTLS to 1,
             SpawnCategory.UNDERGROUND_WATER_CREATURE to 1, SpawnCategory.WATER_CREATURE to 3, SpawnCategory.WATER_AMBIENT to 4, SpawnCategory.MISC to 76,
@@ -155,7 +157,7 @@ class EntityTypeTest {
         assertEquals(types.count { it.spawnEgg != null }, 89)
         assertEquals(types.filter { !it.summonable }.map { it.identifier.path }, listOf("player", "fishing_bobber"))
         assertEquals(types.sumOf { (it.trackingRange * (registries.entityType.getId(it) + 1)).toDouble() }, 117612.0)
-        assertEquals(types.sumOf { ((it.updateInterval ?: 0) * (registries.entityType.getId(it) + 1)).toDouble() }, 55653.0)
+        assertEquals(types.sumOf { ((if (it.updateInterval == Int.MAX_VALUE) 0 else it.updateInterval) * (registries.entityType.getId(it) + 1)).toDouble() }, 55653.0)
         assertEquals(types.sumOf { (registries.entityType.getId(it) + 1) * it.width.toString().toDouble() }, 11685.3155644, 1.0E-6)
         assertEquals(types.sumOf { (registries.entityType.getId(it) + 1) * it.height.toString().toDouble() }, 15559.9925, 1.0E-6)
     }
@@ -694,11 +696,11 @@ class EntityTypeTest {
         shulker.data[17] = 0
         shulker.forceTick()
         assertSize(shulker, 1.0f, 1.0f, 0.5f)
-        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.0, 0.9218017086386681)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.0, 0.9218017160892487)
 
         shulker.data[16] = Directions.DOWN
         assertSize(shulker, 1.0f, 1.0f, 0.5f)
-        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.4218017086386681, 0.5)
+        assertBox(shulker, -0.5, 0.0, -0.5, 0.5, 1.4218017160892487, 0.5)
 
         shulker.data[17] = 100
         shulker.forceTick()
@@ -716,6 +718,82 @@ class EntityTypeTest {
         val phantom = build("phantom", Phantom::class.java)
         phantom.data[16] = 100
         assertSize(phantom, 14.4f, 8.0f, 2.8f)
+    }
+
+    fun `scaled eye height is the record eye times the scale`() {
+        assertEquals(build("cod", LivingEntity::class.java).eyeHeight, 0.195f)
+        val axolotl = build("axolotl", LivingEntity::class.java)
+        scale(axolotl, 1.5)
+        assertEquals(axolotl.eyeHeight, 0.41264999f)
+    }
+
+    private fun base(entity: LivingEntity, attribute: AttributeType) = entity.attributes.getOrCreate(attribute).base
+
+    fun `cube mob attributes follow the size`() {
+        val slime = build("slime", Slime::class.java)
+        slime.data[18] = 4
+        assertEquals(base(slime, MinecraftAttributes.MAX_HEALTH), 16.0)
+        assertEquals(base(slime, MinecraftAttributes.MOVEMENT_SPEED), 0.6000000238418579)
+        assertEquals(base(slime, MinecraftAttributes.ATTACK_DAMAGE), 4.0)
+
+        val magma = build("magma_cube", LivingEntity::class.java)
+        magma.data[18] = 1
+        assertEquals(base(magma, MinecraftAttributes.MAX_HEALTH), 1.0)
+        assertEquals(base(magma, MinecraftAttributes.MOVEMENT_SPEED), 0.30000001192092896)
+        assertEquals(base(magma, MinecraftAttributes.ATTACK_DAMAGE), 1.0)
+        assertEquals(base(magma, MinecraftAttributes.ARMOR), 3.0)
+        magma.data[18] = Int.MIN_VALUE
+        assertEquals(base(magma, MinecraftAttributes.ARMOR), -2147483648.0)
+        assertEquals(magma.attributes[MinecraftAttributes.ARMOR], 0.0)
+
+        val sulfur = build("sulfur_cube", LivingEntity::class.java)
+        sulfur.data[18] = 2
+        assertEquals(base(sulfur, MinecraftAttributes.MAX_HEALTH), 8.0)
+        assertEquals(base(sulfur, MinecraftAttributes.MOVEMENT_SPEED), 0.4000000059604645)
+        assertFalse(MinecraftAttributes.ATTACK_DAMAGE in sulfur.attributes)
+    }
+
+    fun `phantom attack damage follows size changes only`() {
+        val phantom = build("phantom", Phantom::class.java)
+        phantom.data[16] = 0
+        assertEquals(base(phantom, MinecraftAttributes.ATTACK_DAMAGE), 2.0)
+        phantom.data[16] = 3
+        assertEquals(base(phantom, MinecraftAttributes.ATTACK_DAMAGE), 9.0)
+        phantom.data[16] = 0
+        assertEquals(base(phantom, MinecraftAttributes.ATTACK_DAMAGE), 6.0)
+    }
+
+    fun `state attribute replacements`() {
+        val wolf = build("wolf", LivingEntity::class.java)
+        wolf.data[18] = 0x04.toByte()
+        assertEquals(base(wolf, MinecraftAttributes.MAX_HEALTH), 40.0)
+        wolf.data[18] = 0x00.toByte()
+        assertEquals(base(wolf, MinecraftAttributes.MAX_HEALTH), 8.0)
+
+        val goat = build("goat", LivingEntity::class.java)
+        goat.data[16] = true
+        assertEquals(base(goat, MinecraftAttributes.ATTACK_DAMAGE), 1.0)
+        goat.data[16] = false
+        assertEquals(base(goat, MinecraftAttributes.ATTACK_DAMAGE), 2.0)
+
+        val hoglin = build("hoglin", LivingEntity::class.java)
+        hoglin.data[16] = true
+        assertEquals(base(hoglin, MinecraftAttributes.ATTACK_DAMAGE), 0.5)
+        hoglin.data[16] = false
+        assertEquals(base(hoglin, MinecraftAttributes.ATTACK_DAMAGE), 6.0)
+
+        val panda = build("panda", LivingEntity::class.java)
+        panda.data[21] = 5.toByte()
+        assertEquals(base(panda, MinecraftAttributes.MAX_HEALTH), 20.0)
+        panda.data[22] = 5.toByte()
+        assertEquals(base(panda, MinecraftAttributes.MAX_HEALTH), 10.0)
+        val lazy = build("panda", LivingEntity::class.java)
+        lazy.data[21] = 1.toByte()
+        assertEquals(base(lazy, MinecraftAttributes.MOVEMENT_SPEED), 0.07000000029802322)
+
+        val rabbit = build("rabbit", LivingEntity::class.java)
+        rabbit.data[18] = 99
+        assertEquals(base(rabbit, MinecraftAttributes.ARMOR), 8.0)
     }
 
     fun `polar bear standing`() {

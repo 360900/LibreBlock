@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -31,6 +32,10 @@ class Goat(session: PlaySession, entityType: EntityType, data: EntityData, posit
     override fun setHeadYaw(headYaw: Float) = setHeadRotation(bodyYaw + EntityAngles.wrap(headYaw - bodyYaw).coerceIn(-MAX_HEAD_TURN, MAX_HEAD_TURN))
 
     override fun passengerPoint(index: Int) = super.passengerPoint(index).let { if (pose == Poses.LONG_JUMPING) it * 0.7f.toDouble() else it }
+
+    override fun onBabyChange(baby: Boolean) {
+        attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = if (baby) 1.0 else 2.0
+    }
 
     var loweringHead = false
         private set

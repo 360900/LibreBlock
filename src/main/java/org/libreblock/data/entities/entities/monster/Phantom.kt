@@ -43,10 +43,17 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
     override val dimensions: Vec2f
         get() = Vec2f(type.width, type.height) * (1.0f + 0.15f * size) * sizeScale
 
+    override val eyeHeight: Float
+        get() = type.eyeHeight * (1.0f + 0.15f * size) * sizeScale
+
+
+    private var appliedSize = 0
 
     init {
         data.observe<Any>(SIZE_DATA) {
             refreshDimensions()
+            if (size == appliedSize) return@observe
+            appliedSize = size
             attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = 6.0 + size
         }
     }

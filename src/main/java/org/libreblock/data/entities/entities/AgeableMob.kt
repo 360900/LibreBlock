@@ -41,9 +41,18 @@ abstract class AgeableMob(session: PlaySession, entityType: EntityType, data: En
     }
 
 
+    private var baby = false
+
     init {
-        data.observe<Any>(BABY) { refreshDimensions() }
+        data.observe<Any>(BABY) {
+            refreshDimensions()
+            if (isBaby == baby) return@observe
+            baby = isBaby
+            onBabyChange(baby)
+        }
     }
+
+    protected open fun onBabyChange(baby: Boolean) = Unit
 
     companion object {
         val BABY = EntityDataField("AGEABLE_IS_BABY")

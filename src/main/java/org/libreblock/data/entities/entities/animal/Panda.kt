@@ -26,6 +26,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.entities.interpolation.EntityAngles
+import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -56,6 +57,17 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
     @get:SynchronizedEntityData
     val hiddenGene: Genes
         get() = Genes.VALUES.getOrNull(data.get(HIDDEN_GENE_DATA, Genes.NORMAL.ordinal)) ?: Genes.NORMAL
+
+    init {
+        data.observe<Any>(MAIN_GENE_DATA) { applyGenes() }
+        data.observe<Any>(HIDDEN_GENE_DATA) { applyGenes() }
+    }
+
+    private fun applyGenes() {
+        val main = mainGene
+        if (main == Genes.WEAK && hiddenGene == Genes.WEAK) attributes.getOrCreate(MinecraftAttributes.MAX_HEALTH).base = 10.0
+        if (main == Genes.LAZY) attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).base = 0.07f.toDouble()
+    }
 
     private fun getPandaFlag(bitMask: Int): Boolean {
         return data.getBitMask(FLAGS_DATA, bitMask, 0x00)
