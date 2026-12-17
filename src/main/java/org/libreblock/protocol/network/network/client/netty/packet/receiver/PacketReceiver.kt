@@ -73,7 +73,7 @@ class PacketReceiver(
     /** Statements 1.8.2 and 1.8.3 of spec other/gaps-9: an out-of-memory report or a fatal error crashes the client instead of disconnecting. */
     private fun crash(type: PacketType, error: Throwable): Boolean {
         if (error is ReportedException && error.report.error is OutOfMemoryError) {
-            ClientCrashes.packet(error.report, type.name, network.connection.state)
+            ClientCrashes.packet(error.report, type.name, network.connection.state, session as? PlaySession)
             ClientCrashes.store(error.report)
             return true
         }

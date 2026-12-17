@@ -21,6 +21,7 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.accounts.Account
 import org.libreblock.data.container.equipment.EntityEquipment
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
@@ -258,6 +259,10 @@ class LocalPlayerEntity(
         val health = healthCondition.hp
         session.util.prepareSpawn()
         limitedCrafting = false
+        using = null
+        handsBusy = false
+        autoSpinAttackTicks = 0
+        autoSpinAttackDamage = 0.0f
         physics.sender.respawn(entityData && isSprinting, entityData)
         if (entityData) {
             physics.velocity.x = velocity.x; physics.velocity.y = velocity.y; physics.velocity.z = velocity.z
@@ -301,6 +306,10 @@ class LocalPlayerEntity(
 
     override val usingHand: Hands?
         get() = using?.hand
+
+    override val usingItem: ItemStack? get() = using?.stack
+
+    protected override val tracksRemoteUse: Boolean get() = false
 
     override fun createPhysics() = LocalPlayerPhysics(this)
     override fun physics(): LocalPlayerPhysics = super.physics().unsafeCast()

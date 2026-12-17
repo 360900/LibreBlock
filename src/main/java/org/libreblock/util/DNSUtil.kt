@@ -14,6 +14,7 @@ package org.libreblock.util
 
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
 import org.libreblock.protocol.address.AddressBuilder
+import org.libreblock.protocol.address.ParsedAddress
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.xbill.DNS.Lookup
@@ -22,6 +23,25 @@ import org.xbill.DNS.Type
 import java.net.InetAddress
 
 object DNSUtil {
+    const val INVALID_HOST = "server.invalid"
+    const val INVALID_PORT = 25565
+    private val INVALID = ParsedAddress(INVALID_HOST, INVALID_PORT, null, emptyList())
+
+    /** Quick play parses the raw value and falls back to the sentinel without LibreBlock's address cleanup. */
+    fun parseQuickPlay(hostname: String): ParsedAddress {
+        val parsed = try {
+            AddressBuilder.parse(hostname)
+        } catch (_: IllegalArgumentException) {
+            return INVALID
+        }
+        return if (parsed.port in 0..65535) parsed else INVALID
+    }
+
+    fun resolveQuickPlay(hostname: String): List<ServerAddress> {
+        val parsed = parseQuickPlay(hostname)
+        return resolveHost(parsed.host, parsed.port)
+    }
+
     fun resolve(hostname: String): List<ServerAddress> {
         val parsed = AddressBuilder.parse(fixAddress(hostname))
         return resolveHost(parsed.host, parsed.port)

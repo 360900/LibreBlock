@@ -14,12 +14,21 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -28,10 +37,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
@@ -73,6 +86,80 @@ class AccessibilityOnboardingFlowTest {
         }
     }
 
+    /** Selecting the focusable text panel by mouse or by key runs the click event in its text, and only that. */
+    fun `the text panel runs its click event on a left click, Enter, Space and keypad Enter`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val translators = IntegratedLanguage.LANGUAGE.translators
+        val language = translators[Namespaces.LIBREBLOCK]!!
+        var title: ChatComponent = TextComponent("")
+        translators[Namespaces.LIBREBLOCK] = object : Translator {
+            override fun template(key: ResourceLocation?) = language.template(key)
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
+                if (key == libreblock("accessibility.onboarding.screen.title")) return title
+                return language.translate(key, parent, restricted, *data)
+            }
+        }
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val gui = client.context.renderer[GUIRenderer]!!
+            var clicks = 0
+            val event = object : ClickEvent {
+                override fun onClick(guiRenderer: GUIRenderer, position: Vec2f, button: MouseButtons, action: MouseActions) {
+                    clicks++
+                }
+            }
+            title = BaseComponent(mutableListOf<ChatComponent>(TextComponent("Read "), TextComponent("this", clickEvent = event)))
+            GameOptionsManager.options.onboardAccessibility.set(true)
+            client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) {} }
+            val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            client.context.rendering.runOnRenderThread {
+                val layout = AccessibilityOnboardingScreen.layout(screen.width, screen.height, 1)
+                val inside = Vec2f(layout.panel.x + 5, layout.panel.y + 5)
+                val panel = screen.getAt(inside)!!.first
+                assertTrue(panel.canFocus)
+
+                screen.onMouseAction(inside, MouseButtons.RIGHT, MouseActions.PRESS, 1)
+                screen.onMouseAction(inside, MouseButtons.LEFT, MouseActions.RELEASE, 1)
+                assertEquals(clicks, 0)
+                screen.onMouseAction(inside, MouseButtons.LEFT, MouseActions.PRESS, 1)
+                assertEquals(clicks, 1)
+                assertSame(screen.focusedElement, panel)
+
+                screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+                assertEquals(clicks, 2)
+                screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.RELEASE)
+                assertEquals(clicks, 2)
+                screen.onKey(KeyCodes.KEY_SPACE, KeyChangeTypes.PRESS)
+                assertEquals(clicks, 3)
+                screen.onKey(KeyCodes.KEY_KP_ENTER, KeyChangeTypes.REPEAT)
+                assertEquals(clicks, 4)
+                screen.onKey(KeyCodes.KEY_A, KeyChangeTypes.PRESS)
+                assertEquals(clicks, 4)
+                assertSame(screen.focusedElement, panel)
+            }
+
+            title = TextComponent("No click event")
+            client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) {} }
+            val plain = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            client.context.rendering.runOnRenderThread {
+                val layout = AccessibilityOnboardingScreen.layout(plain.width, plain.height, 1)
+                val inside = Vec2f(layout.panel.x + 5, layout.panel.y + 5)
+                val panel = plain.getAt(inside)!!.first
+                plain.onMouseAction(inside, MouseButtons.LEFT, MouseActions.PRESS, 1)
+                assertSame(plain.focusedElement, panel)
+                plain.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+            }
+            assertEquals(clicks, 4)
+            assertSame(gui.gui.screens.single(), plain)
+        } finally {
+            translators[Namespaces.LIBREBLOCK] = language
+            client.stop()
+        }
+    }
+
     /** other/gaps-6 statement 28 and ui/screens statement 50: after the language screen reloads the resources, the onboarding buttons read their labels again. */
     fun `buttons read their labels again after a reload`() {
         LibreBlockSIT.setup()
@@ -85,6 +172,9 @@ class AccessibilityOnboardingFlowTest {
             GameOptionsManager.options.onboardAccessibility.set(true)
             client.context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
             val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            assertEquals(screen.sounds.labelRight, 130)
+            assertEquals(screen.language.labelRight, 131)
+            assertEquals(screen.proceed.labelRight, 148)
             val buttons = mapOf(screen.sounds to "options.sounds", screen.accessibility to "accessibility.onboarding.accessibility.button", screen.language to "options.language", screen.proceed to "gui.continue")
             client.context.rendering.runOnRenderThread { for (button in buttons.keys) button.textElement.text = "stale" }
             ScreenText.invalidate()

@@ -30,7 +30,7 @@ import java.net.UnknownHostException
 
 object ServerConnector {
 
-    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it) }) {
+    fun connect(guiRenderer: GUIRenderer, server: ServerData, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, create: (ServerData) -> PlaySession = { createSession(guiRenderer.environment.profiles, it, quickPlay) }) {
         val client = guiRenderer.context.rendering.client ?: run {
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not join ${server.ip}: the client is not running" }
             return
@@ -38,10 +38,11 @@ object ServerConnector {
         client.connect({ create(server).also { it.server = server } }, starter, quickPlay, serverList = quickPlay)
     }
 
-    private fun createSession(profiles: SelectedProfiles, server: ServerData): PlaySession {
+    private fun createSession(profiles: SelectedProfiles, server: ServerData, quickPlay: Boolean): PlaySession {
         val account = requireNotNull(profiles.account.selected) { "No account selected" }
         val version = Versions[VersionLoader.VANILLA] ?: throw IllegalStateException("Version ${VersionLoader.VANILLA} is not loaded")
-        val address = DNSUtil.resolve(server.ip).firstOrNull() ?: throw UnknownHostException(server.ip)
+        val addresses = if (quickPlay) DNSUtil.resolveQuickPlay(server.ip) else DNSUtil.resolve(server.ip)
+        val address = addresses.firstOrNull() ?: throw UnknownHostException(server.ip)
         return PlaySession(
             connection = NetworkConnection(address, profiles.other.nativeNetwork, server.ip, serverProtocol = server.protocol),
             account = account,

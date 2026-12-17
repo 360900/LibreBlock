@@ -237,6 +237,34 @@ class CrashReportTest {
     }
 
     @Test
+    fun `level data unobtainable`() {
+        val section = CrashReportSection("Affected level")
+        ClientCrashes.spawn(section) { throw IllegalStateException("gone") }
+        assertEquals(listOf("Level Data Unobtainable" to "~~ERROR~~ IllegalStateException: gone"), section.entries)
+        val readable = CrashReportSection("Affected level")
+        ClientCrashes.spawn(readable) { "World: (0,0,0)" }
+        assertEquals(listOf("Level spawn location" to "World: (0,0,0)"), readable.entries)
+    }
+
+    @Test
+    fun `unrecoverable reload failure is titled with its message`() {
+        val error = IllegalStateException("broken pack")
+        val report = runCatching { ClientCrashes.reloadFailed(error) }.exceptionOrNull().let { (it as ReportedException).report }
+        assertEquals("broken pack", report.title)
+        assertSame(error, report.error)
+        assertEquals("null", (runCatching { ClientCrashes.reloadFailed(IllegalStateException()) }.exceptionOrNull() as ReportedException).report.title)
+    }
+
+    @Test
+    fun `game shutdown report`() {
+        val report = ClientCrashes.shutdownReport(IllegalStateException())
+        assertEquals("Game shutdown", report.title)
+        assertEquals(emptyList(), report.titles())
+        val reported = reported("X")
+        assertSame(reported.report, ClientCrashes.shutdownReport(CompletionException(reported)))
+    }
+
+    @Test
     fun `entry values`() {
         val section = CrashReportSection("S")
         section["A"] = null
@@ -272,6 +300,13 @@ class CrashReportTest {
         repeat(12) { messages.add(0x8246, 0x824C, it, 0x9146, "m$it") }
         assertEquals(10, messages.text().lines().size)
         assertTrue(messages.text().startsWith("id=2,"))
+    }
+
+    @Test
+    fun `gl debug output follows the verbosity option`() {
+        assertTrue(GlDebugMessages.enabled(1, extension = true))
+        assertFalse(GlDebugMessages.enabled(0, extension = true))
+        assertFalse(GlDebugMessages.enabled(1, extension = false))
     }
 
     @Test

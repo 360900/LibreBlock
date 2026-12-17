@@ -27,10 +27,14 @@ import org.libreblock.data.container.types.LecternMenu
 import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
@@ -40,7 +44,15 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.DataPackFailureScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.OptimizeScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.UpgradeWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldErrorScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldWaitingScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
@@ -51,10 +63,12 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.C2SPacket
+import org.libreblock.test.ITUtil.allocate
 import org.libreblock.protocol.packets.c2s.play.container.CloseContainerC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
@@ -200,9 +214,64 @@ class ScreenInterruptionTest {
         awaitFrames(context)
         f3f6()
         assertTrue(screens.single() is DebugOptionsScreen)
+
+        val held: List<(GUIRenderer) -> Screen> = listOf(
+            { WorldWaitingScreen(it, TextComponent("t"), TextComponent("m")) },
+            { WorldMessageScreen(it, TextComponent("m")) },
+            { WorldErrorScreen(it, TextComponent("t"), TextComponent("m")) {} },
+            { DataPackFailureScreen(it, {}, {}) },
+            { UpgradeWorldScreen(it, { null }, { false }) {} },
+        )
+        for (create in held) {
+            var screen: Screen? = null
+            run { it.gui.clear(); screen = create(it); it.gui.push(screen!!) }
+            awaitFrames(context)
+            f3f6()
+            assertSame(screens.single(), screen, screens.toString())
+            assertFalse(debug.overlayVisible)
+        }
+
+        run { it.gui.clear(); it.gui.push(AccessibilityOnboardingScreen(it) {}) }
+        f3f6()
+        assertTrue(screens.single() is DebugOptionsScreen, screens.toString())
+        run { it.gui.clear() }
+    }
+
+    fun `a release build does not handle f3 with 5`() = play {
+        val debug = context.debug
+        val bindings = context.input.bindings
+        await { libreblock("debug_oit") in bindings.names() }
+        assertFalse(libreblock("debug_environment_attributes") in bindings.names())
+        fun chord(code: KeyCodes) = run {
+            key(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            key(code, KeyChangeTypes.PRESS)
+            key(code, KeyChangeTypes.RELEASE)
+            key(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+        }
+        assertFalse(debug.overlayVisible)
+        chord(KeyCodes.KEY_5)
+        assertTrue(debug.overlayVisible)
+        assertTrue(screens.isEmpty(), screens.toString())
+        chord(KeyCodes.KEY_2)
+        assertTrue(debug.overlayVisible)
+        chord(KeyCodes.KEY_2)
+        chord(KeyCodes.KEY_5)
+        assertFalse(debug.overlayVisible)
+    }
+
+    fun `world screens that ignore escape do not close on escape`() {
+        val screens = listOf(OptimizeScreen::class.java, StartingWorldScreen::class.java, UpgradeWorldScreen::class.java, WorldMessageScreen::class.java, DataPackFailureScreen::class.java, WorldErrorScreen::class.java, WorldWaitingScreen::class.java)
+        for (type in screens) assertFalse((type.allocate() as EscapeHandler).closesOnEscape, type.simpleName)
+        assertTrue(object : EscapeHandler {
+            override fun onEscape() = Unit
+        }.closesOnEscape)
     }
 
     fun `the first remote server shows the other players toast once`() = play({ GameOptionsManager.options.joinedFirstServer.set(false) }) {
+        play.world.loaded = false
+        TutorialHost.tick(play)
+        assertFalse(GameOptionsManager.options.joinedFirstServer.value)
+        play.world.loaded = true
         TutorialHost.tick(play)
         assertTrue(GameOptionsManager.options.joinedFirstServer.value)
         val toasts = guiRenderer.hud!![ToastsElement]!!.layout

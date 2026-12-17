@@ -53,7 +53,7 @@ class TutorialHost(val session: PlaySession, private val toasts: ToastsElement) 
         fun tick(session: PlaySession) {
             val tutorial = Tutorial.instance
             val host = tutorial.host as? TutorialHost ?: return
-            if (host.session !== session) return
+            if (host.session !== session || !session.world.loaded) return
             host.toasts.firstServer(session)
             val input = session.player.input
             tutorial.input(input.forward || input.backward || input.left || input.right || input.jump)

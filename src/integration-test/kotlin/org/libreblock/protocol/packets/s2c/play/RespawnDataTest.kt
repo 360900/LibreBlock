@@ -14,21 +14,37 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.bossbar.Bossbar
+import org.libreblock.data.bossbar.BossbarFlags
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
+import org.libreblock.data.world.audio.MusicFrequencies
+import org.libreblock.data.world.audio.MusicManager
+import org.libreblock.data.world.environment.AttributeModifier.Override as EnvironmentOverride
+import org.libreblock.data.world.environment.BackgroundMusic
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
+import org.libreblock.data.world.environment.MusicTrack
+import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
+import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityDestroyS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -116,6 +132,79 @@ class RespawnDataTest {
         player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(registries.item[minecraft("dirt")]!!, 12)
         respawn(3)
         assertNull(player.items.inventory[EquipmentSlots.MAIN_HAND])
+    }
+
+    fun `death keeps the local player in the level under its id`() = session().run {
+        player.id = 7
+        world.entities.add(7, UUID(1, 2), player)
+        player.discard()
+        assertTrue(player.removed)
+        assertTrue(player in world.entities)
+        assertSame(world.entities[7], player)
+        respawn(0)
+        assertFalse(player.removed)
+        assertSame(world.entities[7], player)
+        assertSame(world.entities[UUID(1, 2)], player)
+    }
+
+    fun `a local player removed from the level joins it again under its old id`() = session().run {
+        player.id = 7
+        world.entities.add(7, UUID(1, 2), player)
+        read(this, "01 07", ::EntityDestroyS2CP).handle(this)
+        assertTrue(player.removed)
+        assertFalse(player in world.entities)
+        assertNull(world.entities[7])
+        respawn(0)
+        assertFalse(player.removed)
+        assertTrue(player in world.entities)
+        assertSame(world.entities[7], player)
+        assertSame(world.entities[UUID(1, 2)], player)
+        assertEquals(player.id, 7)
+    }
+
+    fun `item use and riptide spin start fresh`() = session().run {
+        player.using = ItemUsing(Hands.MAIN, ItemStack(registries.item[minecraft("bow")]!!), 20)
+        player.handsBusy = true
+        player.autoSpinAttackTicks = 20
+        player.autoSpinAttackDamage = 8.0f
+        respawn(3)
+        assertNull(player.using)
+        assertFalse(player.handsBusy)
+        assertEquals(player.autoSpinAttackTicks, 0)
+        assertEquals(player.autoSpinAttackDamage, 0.0f)
+    }
+
+    /** The stop on a dimension change runs in the new level, so the end's dragon music sets the wait. */
+    fun `a dimension change stops music after the level is replaced`() = session().run {
+        bossbarManager.bossbars[UUID.randomUUID()] = Bossbar(flags = BossbarFlags(darkSky = false, dragonBar = true, fog = false))
+        read(this, "00 11 6D 69 6E 65 63 72 61 66 74 3A 74 68 65 5F 65 6E 64 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(this)
+        assertEquals(world.music.delay, 100)
+    }
+
+    /** Without dragon music the stop still reads the previous level's background music cached by the camera probe. */
+    fun `a dimension change waits for the previous level's cached music`() = session().run {
+        val music = BackgroundMusic(default = MusicTrack(minecraft("music.game"), 12000, 24000, false))
+        world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.BACKGROUND_MUSIC to EnvironmentOverride(music))))
+        world.music.changeFrequency(MusicFrequencies.CONSTANT)
+        assertEquals(world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], music)
+        respawn(0)
+        assertEquals(world.name, minecraft("overworld"))
+        assertEquals(world.music.delay, 200)
+        assertNull(MusicManager.situational(this, world.environment.evaluate(EnvironmentAttributes.BACKGROUND_MUSIC)))
+    }
+
+    /** The stop reads the abilities of the player before the respawn's survival mode applies: creative-only music still counts. */
+    fun `a dimension change stops music with the old abilities`() = session().run {
+        val creative = BackgroundMusic(creative = MusicTrack(minecraft("music.creative"), 12000, 24000, false))
+        world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.BACKGROUND_MUSIC to EnvironmentOverride(creative))))
+        player.additional.gamemode = Gamemodes.CREATIVE
+        player.abilities = Gamemodes.CREATIVE.rewrite(Abilities())
+        world.music.changeFrequency(MusicFrequencies.CONSTANT)
+        assertEquals(world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], creative)
+        respawn(0)
+        assertEquals(world.music.delay, 200)
+        assertFalse(MusicManager.creative(player.abilities))
+        assertNull(MusicManager.situational(this, creative))
     }
 
     fun `limited crafting, last death location and portal cooldown`() = session().run {

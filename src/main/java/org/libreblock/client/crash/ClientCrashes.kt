@@ -22,6 +22,7 @@ import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
 import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.shutdown.ShutdownReason
 import org.libreblock.client.Client
+import org.libreblock.client.DisconnectReport
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
@@ -261,7 +262,7 @@ object ClientCrashes {
     private val TERMINAL = setOf("finish_configuration", "start_configuration")
 
     /** The `Incoming Packet` and `Connection` sections of statement 1.8.2. */
-    fun packet(report: CrashReport, name: String, state: ProtocolStates?) {
+    fun packet(report: CrashReport, name: String, state: ProtocolStates?, session: PlaySession? = null) {
         val packet = report.section("Incoming Packet", 1)
         packet["Type"] = "clientbound/${if (':' in name) name else "minecraft:$name"}"
         packet["Is Terminal"] = name.substringAfter(':') in TERMINAL
@@ -269,6 +270,12 @@ object ClientCrashes {
         val connection = report.section("Connection", 1)
         connection["Protocol"] = state?.name?.lowercase()
         connection["Flow"] = "CLIENTBOUND"
+        if (session == null) return
+        for ((key, value) in DisconnectReport.connection(session)) connection[key] = value
+        if (session.reportDetails.isNotEmpty()) {
+            val details = report.section("Custom Server Details", 1)
+            for ((key, value) in session.reportDetails) details[key] = value
+        }
     }
 
     /** A scheduled main-thread task (statement 1.2): ordinary exceptions are logged and dropped, fatal errors and reported out-of-memory or stack overflow pass. */
@@ -357,15 +364,19 @@ object ClientCrashes {
         section.detail("Chunk stats") { "${world.chunks.capacity}, ${world.chunks.chunks.size}" }
         section.detail("Level dimension") { world.name ?: world.dimension.effects }
         section.detail("Level time") { "${world.time.age} game time, ${world.time.clock} day time" }
-        try {
-            section.detail("Level spawn location") { session.player.compass?.position?.let { location(it.x, it.y, it.z, world.dimension.minY, world.dimension.maxY) } }
-        } catch (error: Throwable) {
-            section["Level Data Unobtainable"] = CrashReportSection.error(error)
-        }
+        spawn(section) { session.player.compass?.position?.let { location(it.x, it.y, it.z, world.dimension.minY, world.dimension.maxY) } }
         section.detail("Server brand") { session.serverInfo.brand }
         section["Server type"] = if (SingleplayerSessions.manager(session) != null) "Integrated singleplayer server" else "Non-integrated multiplayer server"
         section.detail("Tracked entity count") { world.entities.size }
         section.detail("Client weather") { "Raining: ${world.raining}, thundering: ${world.thundering}" }
+    }
+
+    fun spawn(section: CrashReportSection, location: () -> String?) {
+        try {
+            section["Level spawn location"] = location()
+        } catch (error: Throwable) {
+            section["Level Data Unobtainable"] = CrashReportSection.error(error)
+        }
     }
 
     fun affectedLevel(report: CrashReport, session: PlaySession?) {
@@ -529,23 +540,38 @@ object ClientCrashes {
     }
 
     /** The startup failures of statement 8.4 and 8.5. */
-    fun startup(stage: String, error: Throwable): Nothing {
+    fun startup(stage: String, error: Throwable): Nothing = closing(-1) { startupReport(stage, error) }
+
+    /** Closing down after the main loop failed: with crash handling on, the client ends with the game shutdown report. */
+    fun shutdown(error: Throwable) {
+        if (enabled) closing(-6) { shutdownReport(error) }
+    }
+
+    fun shutdownReport(error: Throwable) = CrashReport.of(error, "Game shutdown")
+
+    private fun closing(code: Int, make: () -> CrashReport): Nothing {
         release()
         arm()
-        val report = catchAll { startupReport(stage, error) }
+        val report = catchAll { make() }
         if (report != null) catchAll {
             CrashSystemDetails.fill(report.system)
             clientDetails(report.system, null)
         }
         val file = report?.let { catchAll { print(it, Log.SYSTEM_OUT_STREAM) } }
-        code = if (file != null) -1 else -2
-        exit(code)
+        exit(if (file != null) code else -2)
     }
 
     fun startupReport(stage: String, error: Throwable): CrashReport {
         val report = CrashReport.of(error, stage)
         report.section("Initialization", 1)["Modules"] = ""
         return report
+    }
+
+    /** A pack reload failed and no pack can be dropped to recover: the client crashes with the failure's message as title. */
+    fun reloadFailed(error: Throwable) {
+        val report = CrashReport(error.message.toString(), error)
+        if (!enabled) throw ReportedException(report)
+        crash(report)
     }
 
     fun exit(code: Int): Nothing {

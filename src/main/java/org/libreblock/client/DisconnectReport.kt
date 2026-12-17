@@ -18,6 +18,7 @@ import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.ServerLink.Companion.find
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.crash.CrashReportBuilder
 import org.libreblock.util.crash.CrashReportUtil
@@ -39,14 +40,24 @@ object DisconnectReport {
         val builder = CrashReportBuilder("LibreBlock Disconnect Report", comments)
         builder += GeneralSection("Disconnected with an error")
         builder += ThrowableSection(error)
-        val local = session.connection !is NetworkConnection
-        builder += CrashSection("Connection", arrayOf(
-            "Is Local" to local,
-            "Server type" to if (local) "<none>" else "OTHER",
-            "Server brand" to session.serverInfo.brand,
-        ))
+        builder += CrashSection("Connection", connection(session))
         builder += CrashSection("Custom Server Details", session.reportDetails.toList().toTypedArray())
         return builder.build()
+    }
+
+    fun connection(session: PlaySession): Array<Pair<String, Any?>> {
+        val local = session.connection !is NetworkConnection || SingleplayerSessions.manager(session) != null
+        val server = session.server
+        return arrayOf(
+            "Is Local" to local,
+            "Server type" to when {
+                server == null -> "<none>"
+                server.isLan -> "LAN"
+                server.isRealm -> "REALM"
+                else -> "OTHER"
+            },
+            "Server brand" to session.serverInfo.brand,
+        )
     }
 
     fun save(session: PlaySession, error: Throwable): File? {

@@ -19,7 +19,9 @@ import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.difficulty.WorldDifficulty
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
@@ -64,28 +66,35 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.player.portalCooldown = portalCooldown
         session.player.healthReceived = false
         session.player.permissionLevel = 0
-        session.player.abilities = session.player.gamemode.rewrite(Abilities())
-        session.player.additional.gamemode = gamemode
-        session.player.previousGamemode = previousGamemode
-        session.player.abilities = gamemode.rewrite(session.player.abilities)
 
         val changed = this.dimension != session.world.dimension || this.world != session.world.name
-        if (changed) {
-            if (this.world != session.world.name) session.world.music.stopTrack()
-            session.util.resetWorld()
-        }
-        if (this.world != session.world.name) session.world.difficulty?.let { session.world.difficulty = WorldDifficulty(it.difficulty, false) }
+        val renamed = this.world != session.world.name
+        if (changed) session.util.resetWorld()
+        if (renamed) session.world.difficulty?.let { session.world.difficulty = WorldDifficulty(it.difficulty, false) }
 
         session.world.dimension = dimension
         session.world.name = world
         session.world.flat = isFlat
         session.world.seaLevel = seaLevel
         if (changed) session.world.create()
+        if (renamed) stopMusic(session)
+        if (session.player !in session.world.entities) session.world.entities.add(session.player.id, session.player.uuid, session.player)
+        session.player.abilities = session.player.gamemode.rewrite(Abilities())
+        session.player.additional.gamemode = gamemode
+        session.player.previousGamemode = previousGamemode
+        session.player.abilities = gamemode.rewrite(session.player.abilities)
         if (!keepEntityData) {
             session.player.physics().moveToFreeStandingY()
         }
 
         session.state = PlaySessionStates.SPAWNING
+    }
+
+    /** A new dimension id stops the music in the new level, but with the camera probe's cached music of the previous one and the old abilities. */
+    private fun stopMusic(session: PlaySession) {
+        val environment = session.world.environment
+        val background = environment.sampler.cached(EnvironmentAttributes.BACKGROUND_MUSIC) ?: environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f]
+        session.world.music.stopTrack(MusicManager.situational(session, background))
     }
 
     override fun log(reducedLog: Boolean) {

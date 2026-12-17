@@ -118,7 +118,7 @@ class ProfilingCaptureTest {
     fun `deviations`() {
         assertTrue(ProfilingCapture.deviates(10000000, 30000000))
         assertFalse(ProfilingCapture.deviates(10000000, 29999999))
-        assertFalse(ProfilingCapture.deviates(0, 30000000))
+        assertTrue(ProfilingCapture.deviates(0, 30000000))
         val now = LocalDateTime.of(2026, 12, 12, 9, 5, 7, 123_000_000)
         val capture = ProfilingCapture(0, clock = { now })
         var t = 0L
@@ -128,6 +128,22 @@ class ProfilingCaptureTest {
             capture.endFrame(t, null)
         }
         assertEquals(listOf("client/deviations/ticktime/57@2026-12-12_09.05.07.123.txt"), capture.deviations.map { it.first })
+    }
+
+    @Test
+    fun `the first frame never deviates, a later one after an empty frame does`() {
+        val now = LocalDateTime.of(2026, 12, 12, 9, 5, 7, 123_000_000)
+        val first = ProfilingCapture(0, clock = { now })
+        first.startFrame(0)
+        first.endFrame(30_000_000, null)
+        assertEquals(emptyList(), first.deviations)
+
+        val second = ProfilingCapture(0, clock = { now })
+        second.startFrame(0)
+        second.endFrame(0, null)
+        second.startFrame(0)
+        second.endFrame(30_000_000, null)
+        assertEquals(listOf("client/deviations/ticktime/2@2026-12-12_09.05.07.123.txt"), second.deviations.map { it.first })
     }
 
     @Test

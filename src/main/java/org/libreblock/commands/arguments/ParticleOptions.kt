@@ -130,7 +130,30 @@ object ParticleOptions {
         if (id == AIR) throw Invalid("Item must not be minecraft:air")
         val count = map?.get("count")?.let { number(it).toInt() } ?: 1
         if (count < 1 || count > 99) throw Invalid("Value must be within range [1;99]: $count")
-        return ItemValue(id, count, map?.get("components") as? Map<*, *> ?: emptyMap<String, Any>())
+        return ItemValue(id, count, patch(map?.get("components") ?: emptyMap<String, Any>(), registries))
+    }
+
+    /** The patch map: added "namespace:path" keys with the component's data form, removed "!namespace:path" keys with an empty map; components without a data form are unknown. */
+    private fun patch(value: Any, registries: CommandRegistryView): Map<*, *> {
+        val map = value as? Map<*, *> ?: throw Invalid("Not a map: $value")
+        for ((key, entry) in map) {
+            val name = key as? String ?: throw Invalid("Not a string: $key")
+            val removed = name.startsWith("!")
+            val component = id(name.removePrefix("!"))
+            if (!hasDataForm(registries, component)) throw Invalid("Unknown component type: $component")
+            if (entry == null) throw Invalid("Missing value for component $component")
+            if (removed) {
+                if ((entry as? Map<*, *>)?.isEmpty() != true) throw Invalid("Removed component $component must be an empty map: $entry")
+                continue
+            }
+            (ItemComponentSnbtValidator.validate(component, entry) ?: ComponentReferences.component(registries, component, entry))?.let { throw Invalid(it) }
+        }
+        return map
+    }
+
+    private fun hasDataForm(registries: CommandRegistryView, component: ResourceLocation): Boolean {
+        if (registries.hasLookupRegistry(CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY)) return component in registries.nonTransientComponentTypes()
+        return component.toString() !in CommandRegistryView.TRANSIENT_COMPONENTS
     }
 
     private fun positionSource(value: Any): BlockPositionSource {

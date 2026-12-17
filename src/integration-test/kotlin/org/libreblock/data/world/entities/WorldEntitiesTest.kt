@@ -23,12 +23,14 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.effects.attributes.AttributeOperations
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.attributes.container.AttributeContainerUpdate
 import org.libreblock.data.registries.effects.attributes.container.AttributeModifier
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
+import org.libreblock.physics.parts.EntityPushPhysics.pushBy
+import org.libreblock.physics.parts.EntityPushPhysics.pushEntities
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
@@ -86,14 +88,20 @@ class WorldEntitiesTest {
         assertEquals(entities.getUUID(entity), null)
     }
 
-    fun `forbid removing local player`() {
+    fun `removing the local player takes it out of the level and keeps its id`() {
         val entities = create()
         val player = player()
         entities.add(2, UUID(1, 2), player)
-        entities.remove(player)
+        entities.remove(2)
+        assertNull(entities[2])
+        assertNull(entities[UUID(1, 2)])
         assertNull(entities.getId(player))
         assertNull(entities.getUUID(player))
-        assertTrue(player in entities.entities)
+        assertFalse(player in entities.entities)
+        assertFalse(player in entities)
+        assertTrue(player.removed)
+        assertEquals(player._id, 2)
+        assertEquals(player._uuid, UUID(1, 2))
     }
 
     fun `clear with local player`() {
@@ -215,13 +223,14 @@ class WorldEntitiesTest {
         assertEquals(player.age, age + 3)
     }
 
-    fun `entity tick and pushByEntities with concurrent spawns does not throw or deadlock`() {
+    fun `entity tick and push scan with concurrent spawns does not throw or deadlock`() {
         val session = SessionTestUtil.createSession(worldSize = 1)
         val entities = session.world.entities
         val player = session.player
         player.forceTeleport(Vec3d(0.5, 1.0, 0.5))
         entities.add(1, player.uuid, player)
         val pigType = session.registries.entityType[Pig]!!
+        val boat = Boat(session, (session.registries.entityType[minecraft("oak_boat")] ?: session.registries.entityType[Boat])!!, EntityData(session), Vec3d(0.4, 1.0, 0.5), EntityRotation.EMPTY).apply { init() }
 
         val running = AtomicBoolean(true)
         val failure = AtomicReference<Throwable?>()
@@ -248,7 +257,7 @@ class WorldEntitiesTest {
             repeat(200) {
                 player.lastTickTime = TimeUtil.NULL
                 entities.tick()
-                player.physics().pushByEntities()
+                boat.pushEntities()
             }
         } finally {
             running.set(false)
@@ -281,7 +290,7 @@ class WorldEntitiesTest {
         assertNull(failure.get())
     }
 
-    fun `pushByEntities while a pusher's attributes update does not throw`() {
+    fun `push while a pusher's attributes update does not throw`() {
         val session = SessionTestUtil.createSession(worldSize = 1)
         val player = session.player
         player.forceTeleport(Vec3d(0.5, 1.0, 0.5))
@@ -294,7 +303,7 @@ class WorldEntitiesTest {
         race({
             pig.attributes.update(mapOf(MinecraftAttributes.MAX_HEALTH to update, MinecraftAttributes.SCALE to update))
             for (modifier in modifiers) pig.attributes.remove(MinecraftAttributes.MAX_HEALTH, modifier)
-        }) { player.physics().pushByEntities() }
+        }) { player.physics().pushBy(pig) }
         assertEquals(pig.attributes[MinecraftAttributes.MAX_HEALTH], 10.0)
     }
 

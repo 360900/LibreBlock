@@ -88,6 +88,7 @@ class OptimizeScreen(guiRenderer: GUIRenderer, private val list: SelectWorldScre
     }
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 
     private companion object {
         const val PLAYER = "Player"

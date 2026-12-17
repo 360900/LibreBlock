@@ -36,6 +36,13 @@ data class LevelData(
 
         fun file(world: Path): Path = world.resolve(FILE)
 
+        /** The level name of the save in [world], or null when its level data cannot be read. */
+        fun name(world: Path): String? = try {
+            read(file(world)).name
+        } catch (_: Exception) {
+            null
+        }
+
         fun read(file: Path): LevelData {
             val bytes = try {
                 GZIPInputStream(Files.newInputStream(file)).use { it.readAllBytes() }

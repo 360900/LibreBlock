@@ -68,7 +68,7 @@ class WorldStore(
 
     fun markPlayed(world: SingleplayerWorld, time: Instant = Clock.System.now()): SingleplayerWorld {
         world.lastPlayed = time
-        save(world)
+        if (profile.worlds.contains(world)) save(world)
         return world
     }
 

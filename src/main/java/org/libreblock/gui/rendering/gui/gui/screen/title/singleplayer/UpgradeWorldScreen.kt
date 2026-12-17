@@ -71,6 +71,7 @@ class UpgradeWorldScreen(guiRenderer: GUIRenderer, private val upgrade: () -> Wo
     }
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 
     private companion object {
         const val BLACK = 0xFF000000.toInt()

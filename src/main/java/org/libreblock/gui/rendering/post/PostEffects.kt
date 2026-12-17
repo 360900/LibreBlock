@@ -27,13 +27,15 @@ import java.nio.ByteBuffer
 class PostEffects(
     private val backend: PostBackend,
     private val source: (ResourceLocation) -> String?,
-    private val recovery: () -> Unit = {},
+    private val recovery: (Throwable) -> Unit = {},
 ) {
     private val definitions = HashMap<ResourceLocation, PostEffectDefinition?>()
     private val chains = HashMap<ResourceLocation, PostChain?>()
     private val special = HashMap<ResourceLocation, PostChain?>()
     val failed = HashSet<ResourceLocation>()
     var applied: List<PostChain> = emptyList()
+        private set
+    var requested: List<ResourceLocation> = emptyList()
         private set
     var recovered = false
         private set
@@ -52,13 +54,14 @@ class PostEffects(
         Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Post effect $id is unusable: ${error.message}" }
         if (recovered) return
         recovered = true
-        recovery()
+        recovery(error)
     }
 
     /**
      * Requested list of [requested] ids: applies rules for missing, failing and unusable effects and returns the effects that will run.
      */
     fun apply(requested: List<ResourceLocation>, main: Vec2i): List<PostChain> {
+        this.requested = requested
         val next = ArrayList<PostChain>()
         for (id in requested) {
             if (id in failed) continue

@@ -32,6 +32,7 @@ import de.bixilon.kutil.shutdown.ShutdownManager
 import de.bixilon.kutil.time.TimeUtil.now
 import de.bixilon.kutil.unit.UnitFormatter.format
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.assets.minecraft.index.IndexPacks
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
@@ -77,8 +78,14 @@ object LibreBlock {
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { IntegratedAssets.DEFAULT.load(); assets.dec() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { Jackson.init(); LibreBlockPropertiesLoader.init() }
         DefaultThreadPool += ThreadPoolRunnable(forcePool = true) { KUtil.initBootClasses() }
+        val arguments = try {
+            CommandLineArguments
+        } catch (error: Throwable) {
+            error.printStackTrace()
+            exitProcess(-4)
+        }
         try {
-            CommandLineArguments.parse(args)
+            arguments.parse(args)
         } catch (error: Throwable) {
             error.printStackTrace()
             exitProcess(-5)
@@ -187,6 +194,7 @@ object LibreBlock {
         }
         preBoot(args)
         PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
+        PackService.store = IndexPacks::files
 
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Booting..." }
         boot()

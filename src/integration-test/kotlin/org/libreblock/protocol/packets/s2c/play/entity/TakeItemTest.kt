@@ -29,6 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.varInt
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
@@ -204,6 +205,8 @@ class TakeItemTest {
     fun `the local player as item leaves the level`() = setup().run {
         take(1, 1, 1)
         assertNull(session.world.entities[1])
+        assertFalse(session.player in session.world.entities)
+        assertTrue(session.player.removed)
         assertSame(session.world.entities[5], item)
     }
 }

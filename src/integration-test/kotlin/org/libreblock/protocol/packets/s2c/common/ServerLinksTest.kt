@@ -15,6 +15,9 @@ package org.libreblock.protocol.packets.s2c.common
 
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import org.libreblock.client.DisconnectReport
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReport
+import org.libreblock.client.server.ServerData
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -117,6 +120,17 @@ class ServerLinksTest {
         assertEquals(destination.serverLinks, emptyList<ServerLink>())
     }
 
+    fun `incoming packet crash sections`() {
+        val session = createSession()
+        details(session, "a" to "1")
+        val report = CrashReport("X", OutOfMemoryError())
+        ClientCrashes.packet(report, "set_time", ProtocolStates.PLAY, session)
+        assertEquals(report.sections.map { it.title }, listOf("Incoming Packet", "Connection", "Custom Server Details"))
+        assertEquals(report.sections[1].entries.map { it.first }, listOf("Protocol", "Flow", "Is Local", "Server type", "Server brand"))
+        assertEquals(report.sections[1]["Is Local"], "true")
+        assertEquals(report.sections[2]["a"], "1")
+    }
+
     fun `disconnect report`() {
         val session = createSession()
         val empty = DisconnectReport.build(session, IllegalStateException("test"))
@@ -132,5 +146,13 @@ class ServerLinksTest {
         assertTrue(report.contains("Is Local: true"))
         assertTrue(report.contains("Server type: <none>"))
         assertTrue(report.contains("-- Custom Server Details --\n    a: 1"))
+    }
+
+    fun `disconnect report server type follows the server entry`() {
+        val session = createSession()
+        for ((kind, type) in listOf(ServerData.Kinds.LAN to "LAN", ServerData.Kinds.REALM to "REALM", ServerData.Kinds.OTHER to "OTHER")) {
+            session.server = ServerData("A", "a", kind)
+            assertTrue(DisconnectReport.build(session, IllegalStateException("test")).contains("Server type: $type"))
+        }
     }
 }

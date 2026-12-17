@@ -14,6 +14,7 @@
 package org.libreblock.util
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.net.InetAddress
 
@@ -67,6 +68,18 @@ internal class DNSUtilTest {
     @Test
     fun fixInvalid10() {
         assertEquals("bixilon.de", DNSUtil.fixAddress("https://bixilon,de/"))
+    }
+
+    @Test
+    fun `connections keep the address cleanup`() {
+        val resolved = DNSUtil.resolve(" https://Example.COM:25570/ ").single()
+        assertEquals("example.com", resolved.hostname)
+        assertEquals(25570, resolved.port)
+        val parsed = DNSUtil.getServerAddress(" HTTPS://Bixilon,DE/ ")
+        assertEquals("bixilon.de", parsed.hostname)
+        assertEquals(25565, parsed.port)
+        assertThrows(IllegalArgumentException::class.java) { DNSUtil.resolve("a:") }
+        assertThrows(IllegalArgumentException::class.java) { DNSUtil.getServerAddress("a:") }
     }
 
     @Test

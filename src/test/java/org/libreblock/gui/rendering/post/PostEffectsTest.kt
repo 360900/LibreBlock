@@ -31,7 +31,7 @@ class PostEffectsTest {
     private val backend = CpuPostBackend()
     private val files = HashMap<ResourceLocation, String>()
     private var recoveries = 0
-    private val effects = PostEffects(backend, { files[it] ?: PostEffectsTest::class.java.getResourceAsStream("/assets/${it.namespace}/${it.path}")?.reader()?.readText() }) { recoveries++ }
+    private val effects = PostEffects(backend, { files[it] ?: PostEffectsTest::class.java.getResourceAsStream("/assets/${it.namespace}/${it.path}")?.reader()?.readText() }) { _ -> recoveries++ }
     private val size = Vec2i(4, 4)
     private val globals = PostGlobals.pack(Vec3d.EMPTY, 0.75f, 0.0f, size, 5, false)
     private val creeper = minecraft("creeper")
@@ -56,6 +56,13 @@ class PostEffectsTest {
     fun `requested list order`() {
         val spectated = SpectatedEffect().apply { choose(minecraft("cave_spider")) }
         assertEquals(listOf(PostEffects.END_OF_FRAME, creeper, creeper, minecraft("spider")), PostEffects.requested(listOf(creeper, creeper), spectated.requested))
+    }
+
+    @Test
+    fun `requested effects are kept apart from the applied ones`() {
+        val requested = listOf(minecraft("missing"), creeper)
+        assertEquals(1, effects.apply(requested, size).size)
+        assertEquals(requested, effects.requested)
     }
 
     @Test

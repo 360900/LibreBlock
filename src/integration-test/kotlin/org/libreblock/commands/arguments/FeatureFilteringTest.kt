@@ -67,6 +67,13 @@ class FeatureFilteringTest {
         assertTrue(FeatureFlags.visible(registry, minecraft("keep_inventory"), emptySet()))
         assertFalse(FeatureFlags.visible(minecraft("potion"), minecraft("swiftness"), emptySet()))
         assertTrue(FeatureFlags.visible(minecraft("enchantment"), minecraft("sharpness"), emptySet()))
+
+        val vanilla = SessionCommandContexts.create(session("vanilla")).registries
+        assertFalse(rule in vanilla.elementIds(registry))
+        assertTrue(minecraft("keep_inventory") in vanilla.elementIds(registry))
+        assertFalse(vanilla.hasElementInParseGetters(registry, rule))
+        assertFalse(vanilla.hasElementInParseGetters(registry, minecraft("no_such_rule")))
+        assertTrue(SessionCommandContexts.create(session("vanilla", "minecart_improvements")).registries.hasElementInParseGetters(registry, rule))
     }
 
     fun `unknown flags are skipped`() {

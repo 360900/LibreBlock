@@ -47,6 +47,7 @@ import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldStore
+import org.libreblock.singleplayer.server.LevelData
 import org.libreblock.terminal.cli.CLI
 import java.util.concurrent.CountDownLatch
 
@@ -58,7 +59,7 @@ import java.util.concurrent.CountDownLatch
 class StartingWorldScreen(
     guiRenderer: GUIRenderer,
     private val world: SingleplayerWorld,
-    store: WorldStore,
+    private val store: WorldStore,
     private val manager: SingleplayerManager = SingleplayerManager(store),
     private val launch: ((Account) -> SingleplayerEndpoint)? = null,
     title: Any? = null,
@@ -66,6 +67,7 @@ class StartingWorldScreen(
     private val flows: WorldFlows? = null,
     private val open: Boolean = false,
     private val safeMode: Boolean = false,
+    private val onFailure: (() -> Unit)? = null,
     private val joined: (PlaySession) -> Unit = {},
 ) : Menu(guiRenderer), EscapeHandler {
     private val status = TextElement(guiRenderer, "singleplayer.starting".i18n(), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
@@ -97,6 +99,7 @@ class StartingWorldScreen(
 
     /** A generic message screen: Escape does nothing. */
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 
     override fun tick() {
         super.tick()
@@ -182,7 +185,8 @@ class StartingWorldScreen(
                         manager.attach(session)
                         SingleplayerSessions.attach(session, manager)
                         session.load.nextCloseDelay = if (manager.created) NEW_WORLD_CLOSE_DELAY else 0L
-                        QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, world.name)
+                        val levelName = LevelData.name(store.saveFolder(world)) ?: world.name
+                        QuickPlayLog.world = QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, world.directoryName, levelName)
                         joined(session)
                         context.rendering.client?.connect(session)
                     } catch (failure: Throwable) {
@@ -227,6 +231,10 @@ class StartingWorldScreen(
     }
 
     private fun showError(failure: Throwable) {
+        onFailure?.let {
+            it()
+            return
+        }
         val error = manager.error
         val message = when (failure) {
             is SingleplayerJavaException -> translated("singleplayer.error.java", failure.required, failure.current)
@@ -257,8 +265,8 @@ class StartingWorldScreen(
         const val READING = "selectWorld.data_read"
         const val NEW_WORLD_CLOSE_DELAY = 500L
 
-        fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore()) {
-            guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store))
+        fun open(guiRenderer: GUIRenderer, world: SingleplayerWorld, store: WorldStore = WorldStore(), onFailure: (() -> Unit)? = null) {
+            guiRenderer.gui.push(StartingWorldScreen(guiRenderer, world, store, onFailure = onFailure))
         }
     }
 }

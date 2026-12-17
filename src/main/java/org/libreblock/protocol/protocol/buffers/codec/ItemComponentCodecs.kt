@@ -356,7 +356,10 @@ object ItemComponentCodecs {
         it.forEach { property -> PROFILE_PROPERTY.write(this, property) }
     })
 
-    private val PROFILE_NAME = Codecs.of({ readString().also { require(it.length <= 16) { "Profile name too long" } } }, { writeString(it) })
+    private val PROFILE_NAME = Codecs.of<String>({ readString().also { require(it.length <= 16) { "Profile name too long" } } }, {
+        require(it.length <= 16) { "Profile name too long" }
+        writeString(it)
+    })
 
     private val COMPLETE_PROFILE = Codecs.record(
         "uuid" to Codecs.UUID,

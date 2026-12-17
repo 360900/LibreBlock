@@ -16,4 +16,7 @@ package org.libreblock.gui.rendering.gui.gui
 /** A screen that handles Escape itself instead of being popped. */
 interface EscapeHandler {
     fun onEscape()
+
+    /** False when Escape leaves the screen open. */
+    val closesOnEscape: Boolean get() = true
 }

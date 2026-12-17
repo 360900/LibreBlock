@@ -47,6 +47,9 @@ class GlDebugMessages {
         const val LIMIT = 10
         @Volatile var active: GlDebugMessages? = null
 
+        /** Whether to ask the driver for debug messages: only with a nonzero verbosity setting, and only when the driver supports it. */
+        fun enabled(verbosity: Int, extension: Boolean) = verbosity > 0 && extension
+
         private fun unknown(value: Int) = "Unknown (0x${String.format(Locale.ROOT, "%08X", value)})"
 
         fun source(value: Int) = when (value) {

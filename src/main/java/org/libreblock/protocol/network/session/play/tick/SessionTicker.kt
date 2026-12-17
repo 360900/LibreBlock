@@ -68,8 +68,7 @@ class SessionTicker(private val session: PlaySession) {
     }
 
     private val audio = Runnable {
-        session.world.music.tick()
-        session.world.audio?.tick(timer.paused)
+        session.world.music.clientTick(timer.paused) { session.world.audio?.tick(it) }
     }
 
     private fun addDefault() {
@@ -84,7 +83,7 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(Runnable { session.debugSamples.connectionTick() })
         tasks += Runnable {
             session.debugSubscriber.tick()
-            session.deferred.tick()
+            if (!timer.paused) session.deferred.tick()
         }
         tasks += Runnable { session.player.items.creative.sync.tick() }
         tasks += Runnable {

@@ -70,7 +70,9 @@ import org.libreblock.modding.event.master.GlobalEventMaster
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -1604,6 +1606,89 @@ class ConnectFlowTest {
         awaitState(client, ClientStates.DISCONNECTED)
         awaitFrames(context, 2)
         assertEquals(menuButtons(screen<DisconnectedScreen>(guiRenderer)!!), listOf("Reconnect", ScreenText.tr(context, "gui.toMenu").message))
+    }
+
+    /** A decode error in the network pipeline also saves a report and offers the bug link. */
+    fun `a packet read error while playing saves a report and offers the bug link`() = withClient { client, guiRenderer ->
+        val session = createPlaySession().networked(ServerData("Linked", "127.0.0.1:25565"))
+        session.network::client.forceSet(NettyClient(session.network, session))
+        session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")))
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        session.error = PacketReadException(IllegalStateException("bad bytes"))
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(client.context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertNotNull(disconnected.report)
+        assertNotNull(disconnected.openReports)
+    }
+
+    /** A Realm's packet error goes back and still offers the report buttons. */
+    fun `a realm packet error uses back and keeps the report buttons`() = withClient { client, guiRenderer ->
+        val session = createPlaySession().apply { server = ServerData("Realm", "127.0.0.1:25565", ServerData.Kinds.REALM) }
+        session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")))
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        session.error = PacketHandleException(IllegalStateException("bad packet"))
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(client.context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertEquals(menuButtons(disconnected), listOf("Reconnect", ScreenText.tr(client.context, "gui.report_to_server").message, ScreenText.tr(client.context, "gui.open_report_dir").message, ScreenText.tr(client.context, "gui.back").message))
+    }
+
+    /** A Realm's network pipeline error also keeps the report buttons. */
+    fun `a realm packet read error keeps the report buttons`() = withClient { client, guiRenderer ->
+        val session = createPlaySession().networked(ServerData("Realm", "127.0.0.1:25565", ServerData.Kinds.REALM))
+        session.network::client.forceSet(NettyClient(session.network, session))
+        session.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")))
+        client.connect({ session }, starter = {})
+        session.state = PlaySessionStates.PLAYING
+        awaitState(client, ClientStates.PLAYING)
+        session.error = PacketReadException(IllegalStateException("bad bytes"))
+        session.state = PlaySessionStates.ERROR
+        awaitState(client, ClientStates.DISCONNECTED)
+        awaitFrames(client.context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertNotNull(disconnected.report)
+        assertNotNull(disconnected.openReports)
+        assertEquals(menuButtons(disconnected).last(), ScreenText.tr(client.context, "gui.back").message)
+    }
+
+    /** A Realm transfer whose new connection disconnects during login goes back without report buttons. */
+    fun `a realm transfer failing during login goes back without report buttons`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("Realm", "127.0.0.1", ServerData.Kinds.REALM))
+        first.serverLinks = listOfNotNull(ServerLink.of(ServerLinksS2CP.Link(ServerLinksS2CP.Label.BuiltIn(0), "https://bugs.example")))
+        val created = CompletableFuture<PlaySession>()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            next.serverLinks = first.serverLinks
+            // Fail the starter during login with a packet handling error.
+            next.established = true
+            next.error = PacketHandleException(IllegalStateException("bad login packet"))
+            created.complete(next)
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            transfer(first, port = 25566)
+            created.get(30, SECONDS)
+            awaitScreen<DisconnectedScreen>(gui)
+            awaitFrames(client.context, 2)
+            val disconnected = screen<DisconnectedScreen>(gui)!!
+            assertEquals(disconnected.titleText.message, ScreenText.tr(client.context, "connect.failed.transfer").message)
+            assertNull(disconnected.report)
+            assertNull(disconnected.openReports)
+            assertEquals(menuButtons(disconnected).last(), ScreenText.tr(client.context, "gui.back").message)
+        } finally {
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+        }
     }
 
     fun `a disconnect screen picks up the atlas after the assets load`() {

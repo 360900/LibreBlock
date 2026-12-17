@@ -153,6 +153,19 @@ class ItemComponentsSpecTest {
     }
 
     @Test
+    fun `profile names longer than 16 units are not written`() {
+        val codec = ItemComponentCodecs["minecraft:profile"]
+        val zeros = " 00".repeat(16)
+        for (hex in listOf("01$zeros 10${" 61".repeat(16)} 00 00 00 00 00", "00 01 10${" 61".repeat(16)} 00 00 00 00 00 00")) {
+            roundTrip("minecraft:profile", hex)
+            @Suppress("UNCHECKED_CAST")
+            val profile = (codec.read(InByteBuffer(bytes(hex))) as Map<String, Any?>).toMutableMap()
+            profile["name"] = "a".repeat(17)
+            assertThrows(IllegalArgumentException::class.java) { codec.write(OutByteBuffer(), profile) }
+        }
+    }
+
+    @Test
     fun `custom model data float list`() = roundTrip("minecraft:custom_model_data", "01 7F C0 00 00 00 00 00")
 
     @Test

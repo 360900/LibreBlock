@@ -15,12 +15,14 @@ package org.libreblock.client.quickplay
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.client.quickplay.QuickPlay.Variant
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.util.DNSUtil
 import java.nio.file.Files
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -62,6 +64,19 @@ class QuickPlayTest {
         assertEquals("\u0007!", QuickPlay.unescape("\\7!"))
         assertEquals("S", QuickPlay.unescape("\\123"))
         assertEquals("\\q", QuickPlay.unescape("\\q"))
+    }
+
+    @Test
+    fun `unparsable quick play address becomes the invalid server sentinel`() {
+        for (address in listOf("a:", "a:x", "a:99999", "[::1", "a?x=%zz")) {
+            val parsed = DNSUtil.parseQuickPlay(address)
+            assertEquals("server.invalid", parsed.host, address)
+            assertEquals(25565, parsed.port, address)
+        }
+        val literal = DNSUtil.parseQuickPlay("server.invalid")
+        assertEquals("server.invalid", literal.host)
+        assertEquals(25565, literal.port)
+        assertNotSame(DNSUtil.parseQuickPlay("a:"), literal)
     }
 
     @Test

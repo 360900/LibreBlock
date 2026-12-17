@@ -72,7 +72,7 @@ class ProfilingCapture(
             val ticktime = now - frameStart
             sample(TICKTIME, TICKING, ticktime.toDouble())
             segment?.let { profile.add(it) }
-            if (deviates(previousTicktime, ticktime)) {
+            if (frame > 1 && deviates(previousTicktime, ticktime)) {
                 val single = segment?.let { ProfileNode.of(it) } ?: ProfileNode(ProfileNode.ROOT)
                 deviations += "client/deviations/${sanitize(TICKTIME)}/$frame@${DEVIATION_TIME.format(clock())}.txt" to runCatching { ProfileDump(single, 1, ticktime, VERSION).text() }.getOrDefault("")
             }
@@ -122,7 +122,7 @@ class ProfilingCapture(
         fun level(integrated: String?, server: String?) = integrated ?: server ?: "unknown"
 
         /** Statement 35.1. */
-        fun deviates(previous: Long, value: Long) = previous > 0 && value > previous && (value - previous).toDouble() / previous >= 2.0
+        fun deviates(previous: Long, value: Long) = value > previous && (value - previous).toDouble() / previous >= 2.0
 
         fun sanitize(name: String) = buildString { for (char in name) append(if (char in 'a'..'z' || char in '0'..'9' || char in "_-/.") char else '_') }
 
@@ -205,4 +205,5 @@ class ProfilingCapture(
     }
 
     class ArchiveFailure(cause: Throwable) : IOException(cause)
+
 }

@@ -87,9 +87,9 @@ object CrashSystemDetails {
         section.detail("Memory (heap)") { usage(memory.heapMemoryUsage) }
         section.detail("Memory (non-heap)") { usage(memory.nonHeapMemoryUsage) }
         section["CPUs"] = runtime.availableProcessors()
-        val system = SystemInfo()
+        val system = runCatching { SystemInfo() }
         group(section, "hardware") {
-            val hardware = system.hardware
+            val hardware = system.getOrThrow().hardware
             group(section, "processor") {
                 val processor = hardware.processor
                 val id = processor.processorIdentifier
@@ -134,7 +134,7 @@ object CrashSystemDetails {
             }
         }
         group(section, "software") {
-            val os = system.operatingSystem
+            val os = system.getOrThrow().operatingSystem
             section["Operating System Version"] = os.toString()
             section["Process Elevated"] = os.isElevated
             group(section, "process") {

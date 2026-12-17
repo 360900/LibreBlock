@@ -61,7 +61,6 @@ import oshi.SystemInfo
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
-import java.util.concurrent.CompletableFuture
 import kotlin.math.ceil
 
 /** Hold-to-crash timer of spec ui/debug-overlay, Behavior 6.3, timed per other/gaps-9 statement 10. */
@@ -141,6 +140,7 @@ class DebugShortcuts(private val context: RenderContext) {
 
     fun crashSuppressing() = crash.suppressing(now())
 
+    /** Registers the debug chords. The environment attribute options chord belongs to development builds only, so F3 + 5 is not handled at all. */
     fun register() {
         chord("debug_copy_location", KeyCodes.KEY_C) {
             crash.press(now())
@@ -170,7 +170,7 @@ class DebugShortcuts(private val context: RenderContext) {
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
             feedback("debug.reload_resourcepacks.message")
-            PackService.run { PackService.reloads.reload() }
+            PackService.run { PackService.reloads.reload(manual = true) }
         }
         chord("debug_version", KeyCodes.KEY_V) {
             with(DebugKeyBindings) { session.debugVersion(listOf("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")) }
@@ -186,10 +186,6 @@ class DebugShortcuts(private val context: RenderContext) {
             if (renderer.gui.elementOrder.isNotEmpty()) return@chord
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.gamemodes.error")
             renderer.gui.push(GameModeSwitcherScreen(renderer))
-        }
-        chord("debug_environment_attributes", KeyCodes.KEY_5) {
-            if (!context.debug.restricted || blocked()) return@chord
-            message("Environment attributes debug screen unavailable")
         }
     }
 
@@ -241,13 +237,11 @@ class DebugShortcuts(private val context: RenderContext) {
     /** Spec other/gaps-9 statement 30: a press while a capture runs asks it to stop at the end of the frame. */
     private fun toggleProfiling() {
         capture?.let { it.stopRequested = true; return }
-        val system = CompletableFuture.supplyAsync {
-            val report = CrashReport("Profiling", Throwable())
-            CrashSystemDetails.fill(report.system)
-            ClientCrashes.clientDetails(report.system, Client.active)
-            report.system.entries.toList()
-        }
-        val capture = ProfilingCapture(System.nanoTime(), { system.get() }, if (GameOptionsManager.enabled) GameOptionsManager.options.profilingDump() else emptyList())
+        val report = CrashReport("Profiling", Throwable())
+        CrashSystemDetails.fill(report.system)
+        ClientCrashes.clientDetails(report.system, Client.active)
+        val system = report.system.entries.toList()
+        val capture = ProfilingCapture(System.nanoTime(), { system }, if (GameOptionsManager.enabled) GameOptionsManager.options.profilingDump() else emptyList())
         for (sampler in listOf(ProfilingCapture.TICKTIME to ProfilingCapture.TICKING, HEAP to ProfilingCapture.JVM, PENDING_TASKS to ProfilingCapture.EVENT_LOOPS, "totalChunks" to ProfilingCapture.CHUNK_RENDERING, "renderedChunks" to ProfilingCapture.CHUNK_RENDERING, "lastViewDistance" to ProfilingCapture.CHUNK_RENDERING, "gpuUtilization" to ProfilingCapture.GPU)) capture.register(sampler.first, sampler.second)
         if (context.renderer[ChunkRenderer] != null) capture.register("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING)
         for (cpu in 0 until Runtime.getRuntime().availableProcessors()) capture.register("cpu#$cpu", ProfilingCapture.CPU)

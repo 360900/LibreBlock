@@ -146,32 +146,26 @@ class Rendering(
             }
             context.session?.error = exception
         } finally {
-            tasks.stop()
-            Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
-            context.state = RenderingStates.STOPPED
-            context.window.forceClose()
+            close(loop != null, ClientCrashes::shutdown) {
+                step { tasks.stop() }
+                Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
+                context.state = RenderingStates.STOPPED
+                step { context.window.forceClose() }
+                step { context.unload() }
+                step { context.system.destroy() }
+                step { context.window.destroy() }
+                Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
 
-            try {
-                context.unload()
-            } catch (error: Throwable) {
-                error.printStackTrace()
+                // The loop can stop with a session still attached, after it stopped accepting detach tasks.
+                val session = context.session
+                step { session?.terminate() }
+                step { session?.onDetached() }
+
+                loop = null
+                contexts.remove()
+                current = null
+                step { ShutdownWatchdog.closed() }
             }
-
-            context.system.destroy()
-            context.window.destroy()
-            Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
-
-            // The loop can stop with a session still attached, after it stopped accepting detach tasks.
-            val cleanup = Cleanup()
-            val session = context.session
-            cleanup.step { session?.terminate() }
-            cleanup.step { session?.onDetached() }
-
-            loop = null
-            contexts.remove()
-            current = null
-            ShutdownWatchdog.closed()
-            cleanup.finish()
         }
     }
 
@@ -391,6 +385,18 @@ class Rendering(
             private set
 
         val currentContext: RenderContext? get() = contexts.get()
+
+        /** Runs every step of closing down after the render loop, also after one failed; the first failure goes to [shutdown] once the loop [ran], then is thrown. */
+        fun close(ran: Boolean, shutdown: (Throwable) -> Unit, steps: Cleanup.() -> Unit) {
+            val cleanup = Cleanup()
+            cleanup.steps()
+            try {
+                cleanup.finish()
+            } catch (error: Throwable) {
+                if (ran) shutdown(error)
+                throw error
+            }
+        }
 
         fun <T> runInContext(context: RenderContext, action: () -> T): T {
             val previous = contexts.get()

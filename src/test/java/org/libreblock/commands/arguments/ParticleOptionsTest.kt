@@ -37,12 +37,23 @@ class ParticleOptionsTest {
         override fun blockDefaultProperties(blockId: ResourceLocation) = if (blockId == minecraft("oak_log")) mapOf("axis" to "y") else emptyMap()
     }
 
+    private val withComponents = object : CommandRegistryView {
+        override fun hasLookupRegistry(registry: ResourceLocation) = registry == CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY || registries.hasLookupRegistry(registry)
+
+        override fun elementIds(registry: ResourceLocation): Collection<ResourceLocation> = when (registry) {
+            CommandRegistryView.DATA_COMPONENT_TYPE_REGISTRY -> listOf("max_stack_size", "damage", "creative_slot_lock").map { minecraft(it) }
+            else -> registries.elementIds(registry)
+        }
+    }
+
     private val context = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = registries)
 
-    private fun parse(text: String) = ParticleArgumentType.parse(BrigadierReader(text), context).options
+    private fun parse(text: String, context: CommandParseContext = this.context) = ParticleArgumentType.parse(BrigadierReader(text), context).options
 
-    private fun invalid(text: String): String {
-        val error = assertThrows<CommandSyntaxError> { parse(text) }
+    private fun components(components: String, context: CommandParseContext = this.context) = (parse("minecraft:item{item:{id:\"minecraft:apple\",components:$components}}", context)["item"] as ParticleOptions.ItemValue).components
+
+    private fun invalid(text: String, context: CommandParseContext = this.context): String {
+        val error = assertThrows<CommandSyntaxError> { parse(text, context) }
         assertEquals("particle.invalidOptions", error.key)
         assertEquals(-1, error.position)
         return error.args.single() as String
@@ -79,9 +90,38 @@ class ParticleOptionsTest {
     fun `items, position sources and vectors`() {
         assertEquals(ParticleOptions.ItemValue(minecraft("apple"), 3, emptyMap<String, Any>()), parse("minecraft:item{item:{id:\"minecraft:apple\",count:3}}")["item"])
         assertEquals("Item must not be minecraft:air", invalid("minecraft:item{item:\"minecraft:air\"}"))
+        assertEquals(mapOf("minecraft:max_stack_size" to 5), (parse("minecraft:item{item:{id:\"minecraft:apple\",components:{\"minecraft:max_stack_size\":5}}}")["item"] as ParticleOptions.ItemValue).components)
+        assertEquals("Not a map: 3", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:3}}"))
+        assertEquals("Value must be within range [1;99]: 100", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"minecraft:max_stack_size\":100}}}"))
         assertEquals(mapOf("destination" to ParticleOptions.BlockPositionSource(1, 2, 3), "arrival_in_ticks" to 20), parse("minecraft:vibration{destination:{type:\"minecraft:block\",pos:[1,2,3]},arrival_in_ticks:20}"))
         assertEquals("Entity position sources are not allowed", invalid("minecraft:vibration{destination:{type:\"minecraft:entity\"},arrival_in_ticks:20}"))
         assertEquals("Value must be positive: 0", invalid("minecraft:trail{target:[0.0,64.0,0.0],color:16711680,duration:0}"))
+    }
+
+    @Test
+    fun `component keys without a component registry`() {
+        assertEquals(mapOf("minecraft:no_such_component" to 1), components("{\"minecraft:no_such_component\":1}"))
+        assertEquals("Unknown component type: minecraft:creative_slot_lock", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"minecraft:creative_slot_lock\":{}}}}"))
+        assertEquals("Unknown component type: minecraft:map_post_processing", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:map_post_processing\":{}}}}"))
+    }
+
+    @Test
+    fun `component keys with a component registry`() {
+        val context = CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = withComponents)
+        assertEquals(mapOf("minecraft:max_stack_size" to 5), components("{\"minecraft:max_stack_size\":5}", context))
+        assertEquals("Unknown component type: minecraft:no_such_component", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"minecraft:no_such_component\":1}}}", context))
+        assertEquals("Unknown component type: minecraft:no_such_component", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:no_such_component\":{}}}}", context))
+        assertEquals("Unknown component type: minecraft:creative_slot_lock", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"minecraft:creative_slot_lock\":{}}}}", context))
+        assertEquals("Unknown component type: minecraft:creative_slot_lock", invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:creative_slot_lock\":{}}}}", context))
+    }
+
+    @Test
+    fun `removed components take an empty map`() {
+        assertEquals(mapOf("!minecraft:damage" to emptyMap<String, Any>()), components("{\"!minecraft:damage\":{}}"))
+        assertEquals(mapOf("!minecraft:damage" to emptyMap<String, Any>()), components("{\"!minecraft:damage\":{}}", CommandParseContext.normal(playerPermissionLevel = { 2 }, registries = withComponents)))
+        assertTrue("minecraft:damage" in invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:damage\":{x:1}}}}"))
+        assertTrue("minecraft:damage" in invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:damage\":5}}}"))
+        assertTrue("minecraft:damage" in invalid("minecraft:item{item:{id:\"minecraft:apple\",components:{\"!minecraft:damage\":[]}}}"))
     }
 
     @Test

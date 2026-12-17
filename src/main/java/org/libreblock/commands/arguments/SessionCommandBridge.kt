@@ -27,6 +27,7 @@ import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.world.gamerule.GameRules
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 
@@ -47,7 +48,7 @@ class SessionRegistryView(
     }
 
     override fun hasLookupRegistry(registry: ResourceLocation): Boolean {
-        if (registry in session.registries.synced) return true
+        if (registry in session.registries.synced || registry == GAME_RULE) return true
         val reg = lookupRegistry(registry) ?: return false
         return reg.size > 0
     }
@@ -61,6 +62,7 @@ class SessionRegistryView(
 
     override fun fullElementIds(registry: ResourceLocation): Collection<ResourceLocation> {
         session.registries.synced[registry]?.let { if (it.isNotEmpty()) return it.map { entry -> entry.first } }
+        if (registry == GAME_RULE) return GameRules.RULES.map { it.identifier }
         val reg = lookupRegistry(registry) ?: return emptyList()
         val out = mutableListOf<ResourceLocation>()
         for (entry in reg) {
@@ -122,6 +124,10 @@ class SessionRegistryView(
             out += entityType.identifier to entityTypeName(entityType.identifier)
         }
         return out
+    }
+
+    private companion object {
+        val GAME_RULE = minecraft("game_rule")
     }
 }
 

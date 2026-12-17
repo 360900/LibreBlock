@@ -60,6 +60,9 @@ class Narrator(
         backend.clear()
     }
 
+    /** Clears pending speech whatever the mode. */
+    fun clearPending() = backend.clear()
+
     /** Ctrl+B: cycles the mode when the hotkey is enabled, the backend is active, the key is pressed or repeated and no text box takes input. */
     fun hotkey(enabled: Boolean, release: Boolean, typing: Boolean): Boolean {
         if (!enabled || !backend.active || release || typing) return false
