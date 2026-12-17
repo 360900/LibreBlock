@@ -119,6 +119,13 @@ class BreakingOverlayLogicTest {
         assertEquals(minecraft("textures/block/destroy_stage_9.png"), BreakingOverlayLogic.texture(9, false, false))
     }
 
+    @Test
+    fun `classic crumbling sorts quads farthest from origin first and OIT keeps emission order`() {
+        val centres = floatArrayOf(1.0f, 0.0f, 0.0f, 4.0f, 0.0f, 0.0f, 2.0f, 0.0f, 0.0f)
+        assertTrue(BreakingOverlayLogic.order(centres, true).contentEquals(intArrayOf(1, 2, 0)))
+        assertTrue(BreakingOverlayLogic.order(centres, false).contentEquals(intArrayOf(0, 1, 2)))
+    }
+
     /** rendering/terrain rules 107 and 110: only translucent blocks take the OIT stage textures, and only with improved transparency */
     @Test
     fun `break animation picks the OIT stage textures for translucent blocks`() {

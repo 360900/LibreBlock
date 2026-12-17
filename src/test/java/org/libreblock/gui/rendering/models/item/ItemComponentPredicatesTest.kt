@@ -116,7 +116,7 @@ class ItemComponentPredicatesTest {
     private fun chest(path: String, fallback: String, month: Int, day: Int): Any? {
         val definition = json("""{"type":"minecraft:select","property":"minecraft:local_time","pattern":"MM-dd","cases":[{"when":["12-24","12-25","12-26"],"model":{"type":"minecraft:special","model":{"type":"minecraft:chest","texture":"minecraft:christmas"}}}],"fallback":{"type":"minecraft:special","model":{"type":"minecraft:chest","texture":"minecraft:$fallback"}}}""")
         val wall = ZonedDateTime.of(2026, month, day, 12, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return ItemDefinitionNode.parse(definition) { wall }.resolve(stack(path)).single().data["texture"]
+        return ItemDefinitionNode.parse(definition, { wall }, { 1L }).resolve(stack(path)).single().data["texture"]
     }
 
     @Test
@@ -126,7 +126,7 @@ class ItemComponentPredicatesTest {
         assertEquals("minecraft:christmas", chest("chest", "normal", 12, 26))
         assertEquals("minecraft:christmas", chest("trapped_chest", "trapped", 12, 26))
         assertEquals("minecraft:normal", chest("chest", "normal", 12, 27))
-        assertEquals("03-01", ItemSelectProperty.LocalTime("MM-dd").getAt(0, ZonedDateTime.of(2026, 3, 1, 12, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()))
+        assertEquals("03-01", ItemSelectProperty.LocalTime("MM-dd").getAt(1, ZonedDateTime.of(2026, 3, 1, 12, 0, 0, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()))
     }
 
     @Test

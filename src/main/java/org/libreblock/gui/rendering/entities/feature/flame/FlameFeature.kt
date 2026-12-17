@@ -13,23 +13,17 @@
 
 package org.libreblock.gui.rendering.entities.feature.flame
 
-import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.mat.mat4.f.MMat4f
-import org.libreblock.data.text.formatting.color.ChatColors
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
-import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityFlames
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.light.CardinalLights
-import org.libreblock.gui.rendering.util.mesh.Mesh
 
 /** rendering/entity-flames: the flame of a burning entity, submitted after the entity's own features and before its shadow. */
-class FlameFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) {
-    private var quads = 0
-    private var matrix = Mat4f()
-    private var tint = ChatColors.WHITE.rgb()
+class FlameFeature(renderer: EntityRenderer<*>) : EntityRenderFeature(renderer) {
 
     /** When set, the fire flag extracted once instead of every frame, such as for an item-pickup animation (statement 4.2). */
     @Volatile
@@ -43,15 +37,11 @@ class FlameFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         val height = EntityFlames.height(box.x, box.y)
         val count = register.batch.reserve(EntityFlames.count(height))
         if (count == 0) return
-        if (count != quads || mesh == null) {
-            mesh = register.mesh(count) ?: return
-            quads = count
-        }
         val context = renderer.renderer.context
-        matrix = EntityFlames.matrix(pose(), EntityFlames.theta(context.camera.view.view.rotation.yaw), EntityFlames.scale(box.x), EntityFlames.depth(height))
+        val matrix = EntityFlames.matrix(pose(), EntityFlames.theta(context.camera.view.view.rotation.yaw), EntityFlames.scale(box.x), EntityFlames.depth(height))
         val light = context.light.map.buffer[EntityLight.flameLight(renderer.display?.light ?: renderer.light).index]
-        tint = light * EntityFlames.shade(matrix, CardinalLights.of(entity.session.world.dimension))
-        super.collect(drawer)
+        val tint = light * EntityFlames.shade(matrix, CardinalLights.of(entity.session.world.dimension))
+        register.submit(matrix, tint, count)
     }
 
     /** Statement 11: the render origin relative to the camera, under a block entity's display transform, plus the render offset. */
@@ -65,17 +55,4 @@ class FlameFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         }.unsafe
     }
 
-    override fun draw(mesh: Mesh) {
-        renderer.renderer.context.system.set(SETTINGS)
-        val shader = renderer.renderer.features.flame.shader
-        shader.use()
-        shader.matrix = matrix
-        shader.tint = tint
-        super.draw(mesh)
-    }
-
-    private companion object {
-        /** Statement 15: opaque entity cutout with back faces culled. */
-        val SETTINGS = EntityLayer.Opaque.settings.copy(faceCulling = true)
-    }
 }

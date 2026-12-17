@@ -16,21 +16,21 @@
 layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in float vinUV;
 layout (location = 2) in float vinTexture;
+layout (location = 3) in float vinTint;
 
 uniform mat4 uViewProjectionMatrix;
-uniform mat4 uMatrix;
-uniform vec4 uTintColor;
 
 out vec3 finFragmentPosition;
 
 #include "libreblock:vsh"
 #include "libreblock:tint"
+#include "libreblock:color"
 #include "libreblock:animation"
 
 void main() {
-    vec4 position = uMatrix * vec4(vinPosition, 1.0f);
+    vec4 position = vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
-    finTintColor = uTintColor;
+    finTintColor = getRGBColor(floatBitsToUint(vinTint));
     finFragmentPosition = position.xyz;
     setTexture(uv_unpack(floatBitsToUint(vinUV)), vinTexture);
 }

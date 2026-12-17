@@ -57,6 +57,12 @@ class EntityRenderFeatures(renderer: EntitiesRenderer) : Initializable {
         }
     }
 
+    fun unload() {
+        for (feature in features) {
+            feature.unload()
+        }
+    }
+
     operator fun plusAssign(register: FeatureRegister) {
         this.features += register
     }

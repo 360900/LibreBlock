@@ -97,6 +97,17 @@ object BreakingOverlayLogic {
         positions[3], positions[4], positions[5],
     )
 
+    /** Bakes quad order: farthest from the origin first when [enabled], else emission order. Equal distances keep emission order. */
+    fun order(centres: FloatArray, enabled: Boolean): IntArray {
+        val count = centres.size / 3
+        if (!enabled) return IntArray(count) { it }
+        val keys = FloatArray(count) {
+            val x = centres[it * 3]; val y = centres[it * 3 + 1]; val z = centres[it * 3 + 2]
+            x * x + y * y + z * z
+        }
+        return (0 until count).sortedByDescending { keys[it] }.toIntArray()
+    }
+
     /** Decal coordinates of a quad given as four block-space corners; the outward normal follows the block model winding. */
     fun quad(positions: FloatArray): FloatArray {
         val ax = positions[3] - positions[0]; val ay = positions[4] - positions[1]; val az = positions[5] - positions[2]

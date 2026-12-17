@@ -21,24 +21,47 @@ import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
 /** Breaking overlay quads: model texture coordinates are replaced by the sheeted decal projection of the block-space positions. */
-class BreakingMeshBuilder(context: RenderContext) : QuadMeshBuilder(context, Struct), BlockVertexConsumer {
+class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = false) : QuadMeshBuilder(context, Struct), BlockVertexConsumer {
     var translucent = false
+    private class Quad(val positions: FloatArray, val uv: FloatArray)
+    private val quads = ArrayList<Quad>()
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        ensureSize(1)
         val decal = BreakingOverlayLogic.quad(positions)
-
-        iterate {
-            val vertex = it * Vec3f.LENGTH
-            data.add(offset.x + positions[vertex], offset.y + positions[vertex + 1], offset.z + positions[vertex + 2], decal[it * 2], decal[it * 2 + 1])
+        val world = FloatArray(12)
+        for (vertex in 0 until 4) {
+            val index = vertex * 3
+            world[index] = offset.x + positions[index]
+            world[index + 1] = offset.y + positions[index + 1]
+            world[index + 2] = offset.z + positions[index + 2]
         }
-        addIndexQuad()
+        quads += Quad(world, decal)
+    }
+
+    override fun bake(): Mesh {
+        ensureSize(quads.size)
+        val centres = FloatArray(quads.size * 3)
+        for ((index, quad) in quads.withIndex()) {
+            for (axis in 0 until 3) {
+                centres[index * 3 + axis] = (quad.positions[axis] + quad.positions[3 + axis] + quad.positions[6 + axis] + quad.positions[9 + axis]) * 0.25f
+            }
+        }
+        val order = BreakingOverlayLogic.order(centres, sorted)
+        for (index in order) {
+            val quad = quads[index]
+            for (vertex in 0 until 4) {
+                val offset = vertex * 3
+                data.add(quad.positions[offset], quad.positions[offset + 1], quad.positions[offset + 2], quad.uv[vertex * 2], quad.uv[vertex * 2 + 1])
+            }
+            addIndexQuad()
+        }
+        return super.bake()
     }
 
     data class Struct(

@@ -22,18 +22,23 @@ import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
+import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -143,7 +148,7 @@ class LivingModelRendererTest {
         val copy = animations.sync(listOf(pickup), 0.0f).single()
         assertEquals(copy.entity, item)
         assertEquals(copy.positionOverride, Vec3d(0.0, 64.0, 0.0))
-        assertFalse(copy.shadow.enabled)
+        assertTrue(copy.shadow.enabled)
         pickup.tick()
         val time = (1.0 / 3.0) * (1.0 / 3.0)
         val moved = animations.sync(listOf(pickup), 0.0f).single()
@@ -154,6 +159,41 @@ class LivingModelRendererTest {
         pickup.tick()
         assertTrue(pickup.removed)
         assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+    }
+
+    fun `pickup copies the invisible flag so the shadow stays hidden`() {
+        val renderer = EntityRendererTestUtil.create()
+        val session = renderer.session
+        val source = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
+        source.isInvisible = true
+        val item = source.copy()
+        assertFalse(item.isInvisible)
+        val pickup = ItemPickupParticle(session, item, renderer.createEntity(Pig), source = source)
+        val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
+        assertTrue(copy.entity.isInvisible)
+        assertTrue(copy.shadow.enabled)
+        val drawer = org.libreblock.gui.rendering.entities.draw.EntityDrawer(renderer)
+        copy.shadow.collect(drawer)
+        drawer.prepare()
+        assertEquals(0, drawer.size)
+    }
+
+    fun `pickup shadow is computed at the animation position`() {
+        val session = createSession(2, light = true)
+        session.world.fill(BlockPosition(-32, 63, -32), BlockPosition(47, 63, 47), session.registries.block[minecraft("stone")]!!.states.default)
+        val renderer = EntityRendererTestUtil.create(session)
+        (renderer.context.camera.view.view as FirstPersonView).eyePosition = Vec3d(0.5, 64.3, 2.5)
+        val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        val entityRenderer = ItemEntityRenderer(renderer, item).apply { positionOverride = Vec3d(0.5, 64.3, 0.5) }
+        val drawer = org.libreblock.gui.rendering.entities.draw.EntityDrawer(renderer)
+        entityRenderer.shadow.collect(drawer)
+        drawer.prepare()
+        val mesh = org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(entityRenderer.shadow) as org.libreblock.gui.rendering.util.mesh.Mesh
+        val data = (mesh.buffer as DummyVertexBuffer).data
+        val stride = org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature.ShadowMeshStruct.floats
+        assertEquals(data.size, 4 * stride)
+        assertEquals(data[1], 64.0f, 1.0E-4f)
+        assertEquals(data[5], 75.0f / 255.0f, 1.0E-5f)
     }
 
     fun `picked up item keeps the light of the animation start`() {

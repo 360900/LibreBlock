@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.startInit
@@ -54,8 +55,9 @@ import java.util.*
 object EntityRendererTestUtil {
     val PIG = EntityType(Pig.identifier, libreblock("key"), 1.0f, 1.0f, mapOf(), Pig, null)
 
-    fun createContext(): RenderContext {
-        val session = SessionTestUtil.createSession()
+    fun createContext() = createContext(SessionTestUtil.createSession())
+
+    fun createContext(session: PlaySession): RenderContext {
         session::scoreboard.forceSet(ScoreboardManager(session))
         session::tabList.forceSet(TabList())
         val context = RenderContext::class.java.allocate()
@@ -75,8 +77,10 @@ object EntityRendererTestUtil {
         return context
     }
 
-    fun create(): EntitiesRenderer {
-        val context = createContext()
+    fun create(): EntitiesRenderer = create(SessionTestUtil.createSession())
+
+    fun create(session: PlaySession): EntitiesRenderer {
+        val context = createContext(session)
         val renderer = EntitiesRenderer::class.java.allocate()
         renderer::context.forceSet(context)
         renderer::queue.forceSet(Queue())

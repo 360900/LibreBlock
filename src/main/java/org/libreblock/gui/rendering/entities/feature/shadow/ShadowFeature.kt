@@ -39,10 +39,11 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
             return
         }
         val info = renderer.entity.renderInfo
-        val position = info.position - info.passengerOffset
+        val animated = renderer.positionOverride
+        val position = animated ?: (info.position - info.passengerOffset)
         val offset = renderer.renderer.context.camera.offset.offset
         var pose = Vec3f((position.x - offset.x).toFloat(), (position.y - offset.y).toFloat(), (position.z - offset.z).toFloat()) + renderer.shadowOffset
-        if (renderer !is AvatarRenderer<*>) pose += info.passengerOffset.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }
+        if (animated == null && renderer !is AvatarRenderer<*>) pose += info.passengerOffset.let { Vec3f(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()) }
         val vertices = FloatArray(pieces.size * 4 * VERTEX_FLOATS)
         var index = 0
         for (piece in pieces) {
@@ -74,8 +75,8 @@ class ShadowFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val entity = renderer.entity
         if (!GameOptionsManager.options.entityShadows.value || entity.isInvisible || renderer.display != null) return emptyList()
         val world = entity.session.world
-        val position = entity.renderInfo.position - entity.renderInfo.passengerOffset
-        val distance2 = Vec3dUtil.distance2(renderer.renderer.context.camera.view.view.eyePosition, entity.physics.position)
+        val position = renderer.positionOverride ?: (entity.renderInfo.position - entity.renderInfo.passengerOffset)
+        val distance2 = Vec3dUtil.distance2(renderer.renderer.context.camera.view.view.eyePosition, renderer.positionOverride ?: entity.physics.position)
         return EntityShadowPieces.pieces(position.x, position.y, position.z, distance2, renderer.shadowRadius, renderer.shadowStrength, world.dimension.ambientLight.base, { EntityShadowPieces.floor(world, it) }, { EntityShadowPieces.light(world, it) })
     }
 

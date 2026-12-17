@@ -156,6 +156,8 @@ class ItemPropertiesTest {
     @Test
     fun `local time refreshes once per second`() {
         val property = ItemSelectProperty.LocalTime("HH:mm", "", "UTC")
+        assertEquals("", property.getAt(0, 60_000))
+        assertEquals("", property.getAt(-1, 60_000))
         assertEquals("00:01", property.getAt(1, 60_000))
         assertEquals("00:01", property.getAt(1001, 120_000))
         assertEquals("00:02", property.getAt(1002, 120_000))

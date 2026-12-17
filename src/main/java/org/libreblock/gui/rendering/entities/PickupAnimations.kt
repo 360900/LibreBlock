@@ -23,7 +23,7 @@ import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /**
  * rendering/particles rules 144 and 145: each item-pickup animation draws its item entity with its own renderer at the animation's position,
- * without frustum or distance culling, shadow or outline, with the name tag captured at the start (other/gaps-14 Edge case 9); it outlives the item entity, which the server removes right after the pickup.
+ * without frustum or distance culling or outline, with the name tag captured at the start; it outlives the item entity, which the server removes right after the pickup.
  */
 class PickupAnimations(private val renderer: EntitiesRenderer) {
     private val items = HashMap<ItemPickupParticle, ItemEntityRenderer>()
@@ -58,11 +58,14 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
         items.clear()
     }
 
-    private fun create(particle: ItemPickupParticle) = ItemEntityRenderer(renderer, particle.item as ItemEntity).apply {
-        flame.frozen = particle.burning
-        lightOverride = particle.light
-        shadow.enabled = false
-        name.capture(particle.name, particle.discrete, particle.score)
-        hitbox.enabled = false
+    private fun create(particle: ItemPickupParticle): ItemEntityRenderer {
+        val entity = particle.item as ItemEntity
+        if (particle.invisible) entity.isInvisible = true
+        return ItemEntityRenderer(renderer, entity).apply {
+            flame.frozen = particle.burning
+            lightOverride = particle.light
+            name.capture(particle.name, particle.discrete, particle.score)
+            hitbox.enabled = false
+        }
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.model.code
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -23,13 +24,19 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.entities.FireImmunity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.flame.FlameRegister
 import org.libreblock.gui.rendering.entities.renderer.DummyEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.AvatarRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
@@ -130,6 +137,24 @@ class EntityFlamesWorldTest {
         item.data[Entity.FLAGS_DATA] = 0.toByte()
         assertTrue(burning.burning)
         assertFalse(ItemPickupParticle(session, item, session.player).burning)
+    }
+
+    fun `flames of one frame are batched in submission order with their own tint`() {
+        val renderer = EntityRendererTestUtil.create()
+        val register = renderer.features.flame
+        FlameRegister::class.java.getDeclaredField("sprites").apply { isAccessible = true }.set(register, listOf(DummyTexture(), DummyTexture()))
+        register.update()
+        register.submit(MMat4f().apply { translateAssign(1.0f, 0.0f, 0.0f) }.unsafe, RGBColor(0x112233), 1)
+        register.submit(MMat4f().apply { translateAssign(5.0f, 0.0f, 0.0f) }.unsafe, RGBColor(0x445566), 2)
+        register.commit(EntityDrawer(renderer))
+        val mesh = FlameRegister::class.java.getDeclaredField("mesh").apply { isAccessible = true }.get(register) as Mesh
+        val data = (mesh.buffer as DummyVertexBuffer).data
+        val stride = FlameRegister.FlameMeshStruct.floats
+        assertEquals(12 * stride, data.size)
+        assertEquals(0.5f, data[0], 1.0E-5f)
+        assertEquals(4.5f, data[4 * stride], 1.0E-5f)
+        assertEquals(0x112233, data[5].toRawBits())
+        assertEquals(0x445566, data[4 * stride + 5].toRawBits())
     }
 
     fun `crouching player flame origin is lowered by the crouch offset`() {

@@ -18,4 +18,5 @@ import org.libreblock.util.Initializable
 interface FeatureRegister : Initializable {
 
     fun update() = Unit
+    fun unload() = Unit
 }

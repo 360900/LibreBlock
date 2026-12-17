@@ -591,6 +591,16 @@ class ItemUseGapsIT {
         return useOn(position, face)
     }
 
+    fun `air use without swing resets the hand height`() {
+        val player = modern()
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("ender_eye")
+        player.hands.height[0] = 1.0f
+        player.session.packets()
+        player.session.camera.interactions.use.start()
+        assertEquals(player.hands.height[0], 0.0f)
+        assertNull(player.swing.active)
+    }
+
     fun `legacy solid supports frames`() {
         val player = modern()
         val session = player.session

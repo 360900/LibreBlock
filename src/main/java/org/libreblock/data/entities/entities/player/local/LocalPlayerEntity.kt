@@ -205,7 +205,8 @@ class LocalPlayerEntity(
         if (session.camera.entity === this) hands.tickSway(physics.rotation.pitch, physics.rotation.yaw)
         val vehicle = attachment.vehicle
         val busy = vehicle is Boat && (input.forward || input.backward || input.left || input.right)
-        hands.tick(items.inventory[Hands.MAIN], items.inventory[Hands.OFF], busy, attributes[MinecraftAttributes.ATTACK_SPEED].toFloat())
+        val models = Rendering.current?.models?.item?.models
+        hands.tick(items.inventory[Hands.MAIN], items.inventory[Hands.OFF], busy, attributes[MinecraftAttributes.ATTACK_SPEED].toFloat()) { models?.handAnimationOnSwap(it) ?: true }
     }
 
     private fun tickDistortion() {

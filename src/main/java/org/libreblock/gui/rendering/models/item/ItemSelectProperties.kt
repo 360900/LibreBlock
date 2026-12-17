@@ -160,7 +160,7 @@ sealed interface ItemSelectProperty {
         }
 
         private var cachedText: String = ""
-        private var nextUpdateTime: Long = Long.MIN_VALUE
+        private var nextUpdateTime: Long = 0L
 
         override fun get(ctx: ItemResolveContext) = getAt(ctx.environment.millis(), System.currentTimeMillis())
 

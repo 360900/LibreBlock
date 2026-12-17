@@ -64,6 +64,17 @@ class HandStateTest {
     }
 
     @Test
+    fun `hand animation on swap false replaces the shown item at once`() {
+        val state = HandState()
+        val first = ItemStack(sword)
+        repeat(40) { state.tick(first, null, false, 1.6f) }
+        val second = ItemStack(pickaxe)
+        state.tick(second, null, false, 1.6f) { false }
+        assertSame(second, state.shown[0])
+        assertEquals(0.6f, state.height[0])
+    }
+
+    @Test
     fun `off hand`() {
         val state = HandState()
         val stack = ItemStack(sword)

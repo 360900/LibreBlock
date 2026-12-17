@@ -104,6 +104,7 @@ class EntitiesRenderer(
         this.invalid = false
         this.rendered = rendered.get()
         pickups.collect(time, drawer)
+        this.features.flame.commit(drawer)
     }
 
     override fun postPrepareDraw() {
@@ -116,6 +117,7 @@ class EntitiesRenderer(
         queue.work()
         renderers.unloadAll()
         pickups.unload()
+        features.unload()
         queue.work()
     }
 

@@ -89,8 +89,9 @@ class BlockBreakRenderer(
             val model = BreakingOverlayLogic.extracted(position, camera) && BreakingOverlayLogic.model(state.block.identifier)
             val crumbling = chunks?.drawnBlockEntity(position)?.crumbling().orEmpty()
             if (!model && crumbling.isEmpty()) continue
-            val key = listOf(state, offset, model, crumbling)
-            val instance = previous[position]?.takeIf { it.key == key } ?: build(position, state, key, model, crumbling, offset) ?: continue
+            val sorted = !context.transparency.active
+            val key = listOf(state, offset, model, crumbling, sorted)
+            val instance = previous[position]?.takeIf { it.key == key } ?: build(position, state, key, model, crumbling, offset, sorted) ?: continue
             instance.stage = stage
             next[position] = instance
         }
@@ -100,8 +101,8 @@ class BlockBreakRenderer(
         }
     }
 
-    private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, crumbling: List<BlockEntityRenderer.Crumbling>, offset: BlockPosition): Instance? {
-        val builder = BreakingMeshBuilder(context)
+    private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, crumbling: List<BlockEntityRenderer.Crumbling>, offset: BlockPosition, sorted: Boolean): Instance? {
+        val builder = BreakingMeshBuilder(context, sorted)
         val origin = Vec3f(position - offset)
         if (model) {
             var randomOffset = Vec3f.EMPTY

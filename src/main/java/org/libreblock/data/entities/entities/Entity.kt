@@ -377,8 +377,9 @@ abstract class Entity(
         set(value) = setEntityFlag(0x10, value)
 
     @get:SynchronizedEntityData
-    val isInvisible: Boolean
+    var isInvisible: Boolean
         get() = getEntityFlag(0x20)
+        set(value) = setEntityFlag(0x20, value)
 
     @get:SynchronizedEntityData
     val hasGlowingEffect: Boolean

@@ -61,7 +61,7 @@ sealed interface ItemDefinitionNode {
     companion object {
 
         /** Parses a definition; [wallClock] is the system wall clock of `minecraft:local_time` (spec other/gaps-8 statement 30). */
-        fun parse(data: Any?, wallClock: () -> Long = System::currentTimeMillis): ItemDefinitionNode {
+        fun parse(data: Any?, wallClock: () -> Long = System::currentTimeMillis, monotonicClock: () -> Long = { MonotonicClock.millis }): ItemDefinitionNode {
             if (data !is Map<*, *>) return Empty
             @Suppress("UNCHECKED_CAST")
             data as JsonObject
@@ -72,16 +72,16 @@ sealed interface ItemDefinitionNode {
                     Special(model["type"].toString().substringAfter(':'), model as JsonObject, data["base"]?.let { ResourceLocation.of(it.toString()) }, transformation(data["transformation"]))
                 }
 
-                "composite" -> Composite((data["models"] as? List<*>)?.map { parse(it, wallClock) } ?: emptyList())
-                "condition" -> parse(data["on_false"], wallClock)
-                "select" -> select(data, wallClock)
-                "range_dispatch" -> parse(data["fallback"], wallClock)
+                "composite" -> Composite((data["models"] as? List<*>)?.map { parse(it, wallClock, monotonicClock) } ?: emptyList())
+                "condition" -> parse(data["on_false"], wallClock, monotonicClock)
+                "select" -> select(data, wallClock, monotonicClock)
+                "range_dispatch" -> parse(data["fallback"], wallClock, monotonicClock)
                 else -> Empty
             }
         }
 
-        private fun select(data: JsonObject, wallClock: () -> Long): ItemDefinitionNode {
-            val fallback = parse(data["fallback"], wallClock)
+        private fun select(data: JsonObject, wallClock: () -> Long, monotonicClock: () -> Long): ItemDefinitionNode {
+            val fallback = parse(data["fallback"], wallClock, monotonicClock)
             val cases = (data["cases"] as? List<*>)?.mapNotNull { case ->
                 val case = case as? Map<*, *> ?: return@mapNotNull null
                 val values = when (val values = case["when"]) {
@@ -89,17 +89,17 @@ sealed interface ItemDefinitionNode {
                     null -> return@mapNotNull null
                     else -> setOf(values.toString())
                 }
-                Pair(values, parse(case["model"], wallClock))
+                Pair(values, parse(case["model"], wallClock, monotonicClock))
             } ?: emptyList()
             val value: (ItemStack) -> String? = when (data["property"]?.toString()?.substringAfter(':')) {
-                "local_time" -> localTime(ItemSelectProperty.LocalTime(data["pattern"]?.toString() ?: throw ItemDefinitionParseException("Missing local_time.pattern"), data["locale"]?.toString() ?: "", data["time_zone"]?.toString()), wallClock)
+                "local_time" -> localTime(ItemSelectProperty.LocalTime(data["pattern"]?.toString() ?: throw ItemDefinitionParseException("Missing local_time.pattern"), data["locale"]?.toString() ?: "", data["time_zone"]?.toString()), wallClock, monotonicClock)
                 "block_state" -> blockState(data["block_state_property"]?.toString() ?: return fallback)
                 else -> return fallback
             }
             return Select(value, cases, fallback)
         }
 
-        private fun localTime(property: ItemSelectProperty.LocalTime, wallClock: () -> Long): (ItemStack) -> String? = { property.getAt(MonotonicClock.millis, wallClock()) }
+        private fun localTime(property: ItemSelectProperty.LocalTime, wallClock: () -> Long, monotonicClock: () -> Long): (ItemStack) -> String? = { property.getAt(monotonicClock(), wallClock()) }
 
         private fun blockState(property: String): (ItemStack) -> String? = { stack ->
             (stack.components[BLOCK_STATE] as? List<*>)?.firstNotNullOfOrNull { entry ->

@@ -142,6 +142,12 @@ class ItemModelResolutionTest {
     }
 
     @Test
+    fun `hand animation on swap false is kept`() {
+        env.define("instant", """{"model":${model("minecraft:item/instant")},"hand_animation_on_swap":false}""")
+        assertFalse(env.resolve(stack("instant")).handAnimationOnSwap)
+    }
+
+    @Test
     fun `vector 6 no item model`() {
         env.define("stick", """{"model":${model("minecraft:item/stick")}}""")
         val state = env.resolve(stack("stick", removed = setOf(ItemStackComponents.ITEM_MODEL)))

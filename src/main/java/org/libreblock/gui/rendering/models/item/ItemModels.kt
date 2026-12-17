@@ -176,6 +176,12 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
 
     override fun definition(id: ResourceLocation) = definitions[id]
 
+    /** Whether [stack]'s client model animates when swapped into a hand. */
+    fun handAnimationOnSwap(stack: ItemStack?): Boolean = stack?.let { ItemStackComponents.itemModel(it) }?.let { definitions[it]?.handAnimationOnSwap } ?: true
+
+    /** [stack]'s swap animation scale from its client model, defaulting to 1. */
+    fun swapAnimationScale(stack: ItemStack?): Float = stack?.let { ItemStackComponents.itemModel(it) }?.let { definitions[it]?.swapAnimationScale } ?: 1.0f
+
     override fun keyDown(name: String) = KEYS[name]?.let { context.input.bindings.isDown(it) } ?: false
 
     override fun grass(temperature: Float, downfall: Float): Int {

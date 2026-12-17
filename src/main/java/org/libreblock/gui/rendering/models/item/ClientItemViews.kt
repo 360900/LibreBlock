@@ -123,7 +123,7 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
             is Mob -> if (entity.isLeftHanded) Arms.LEFT else Arms.RIGHT
             else -> null
         }
-    override val teamColor get() = (entity as? PlayerEntity)?.additional?.team?.formatting?.color?.rgb
+    override val teamColor get() = livingEntity?.team?.formatting?.color?.rgb
     override val lastDeathDimension get() = (entity as? PlayerEntity)?.lastDeathPosition?.dimension?.identifier
     override val lastDeathPosition get() = (entity as? PlayerEntity)?.lastDeathPosition?.position
     override val mainHand get() = livingEntity?.equipment?.get(EquipmentSlots.MAIN_HAND)
