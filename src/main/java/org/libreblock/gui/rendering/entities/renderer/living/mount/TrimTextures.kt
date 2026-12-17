@@ -21,14 +21,14 @@ import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.SpriteSourceRunner
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
-import java.io.FileNotFoundException
 
 /**
- * Armor trim textures (rendering/entity-models behavior 155 step 6, rendering/textures rule 61): each pair of base texture and palette is
- * prepared once and kept as its own texture layer until the session's textures are dropped.
+ * Recoloured armor trim layers. A base image and a palette together make one texture, built the first time they are asked for and reused
+ * afterwards; all of them go away with the session's textures.
  */
 class TrimTextures(private val context: RenderContext) {
     private val textures = HashMap<Pair<ResourceLocation, ResourceLocation?>, Texture>()
@@ -55,10 +55,10 @@ class TrimTextures(private val context: RenderContext) {
 
         /**
          * The image of [base], recoloured from its base palette to [palette]. It stays as it is without a palette, without a `palette`
-         * metadata section, with a palette file missing or with palettes of different sizes; a missing base image fails.
+         * metadata section, with a palette file missing or with palettes of different sizes; a missing base image gives the missing texture.
          */
         fun image(assets: AssetsManager, base: ResourceLocation, palette: ResourceLocation?): RGBA8Buffer {
-            val resource = TextureAssetAccess.getTopWithMeta(assets, base) ?: throw FileNotFoundException(base.toString())
+            val resource = TextureAssetAccess.getTopWithMeta(assets, base) ?: return MissingTexture.createImage()
             val image = TextureAssetAccess.decodePngRgba(resource.data)
             if (palette == null) return image
             val key = TextureMetadataParser.parsePaletteSection(resource.meta)?.basePalette ?: return image

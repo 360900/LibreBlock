@@ -34,7 +34,10 @@ class ClientSettingsManager(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val profile = session.profiles.session
-    private var language = profile.language ?: session.profiles.eros.general.language
+    /** The code of the language the session was told to use. */
+    @Volatile
+    var language = profile.language ?: session.profiles.eros.general.language
+        private set
 
     @Volatile
     private var sent: Information? = null

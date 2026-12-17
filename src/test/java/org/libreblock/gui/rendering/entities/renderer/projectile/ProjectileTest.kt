@@ -108,6 +108,12 @@ class ProjectileTest {
     }
 
     @Test
+    fun `wind charge scrolls its texture along U`() {
+        assertEquals(0.3f, WindChargeRenderer.scroll(10.0f), 1e-6f)
+        assertEquals(0.2f, WindChargeRenderer.scroll(40.0f), 1e-5f)
+    }
+
+    @Test
     fun llamaSpit() {
         val cubes = LlamaSpitRenderer.MESH.find("main")!!.cubes
         assertEquals(7, cubes.size)

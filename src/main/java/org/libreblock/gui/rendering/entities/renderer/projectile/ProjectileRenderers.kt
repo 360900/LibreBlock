@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
@@ -142,14 +143,14 @@ class ShulkerBulletRenderer(renderer: EntitiesRenderer, entity: ShulkerBullet) :
     }
 }
 
-/** Behavior 83: wind charge and breeze wind charge, drawn translucent like the breeze wind; the U texture scroll is not available. */
+/** Wind charge and breeze wind charge, drawn translucent like the breeze wind with a U texture scroll. */
 class WindChargeRenderer(renderer: EntitiesRenderer, entity: WindCharge) : ModelEntityRenderer<WindCharge>(renderer, entity) {
     private val pose = ModelPose(MESH)
 
     override fun submit(base: MMat4f) {
         pose.reset()
         animate(pose, age)
-        submit(MODEL.name, MODEL.mesh, pose, MMat4f(base), translucent = true)
+        submit(MODEL.name, MODEL.mesh, pose, MMat4f(base), translucent = true, scroll = ModelDrawFeature.offset(renderer.context, MODEL, scroll(age), 0.0f))
     }
 
     companion object {
@@ -171,6 +172,8 @@ class WindChargeRenderer(renderer: EntitiesRenderer, entity: WindCharge) : Model
             pose["core"].yaw = rad(-age * 16.0f)
             pose["wind"].yaw = rad(age * 16.0f)
         }
+
+        fun scroll(age: Float) = (age * 0.03f) % 1.0f
     }
 }
 

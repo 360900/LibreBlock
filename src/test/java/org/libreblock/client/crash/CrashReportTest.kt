@@ -17,6 +17,7 @@ package org.libreblock.client.crash
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrashHold
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
 import java.io.File
@@ -289,6 +290,30 @@ class CrashReportTest {
         assertEquals("404", section["Universe"])
         assertEquals("<no surface>", section["Surface Info"])
         assertEquals("Client", section["Type"])
+    }
+
+    @Test
+    fun `options entries need only the loaded options`() {
+        val enabled = GameOptionsManager.enabled
+        try {
+            GameOptionsManager.enabled = true
+            val section = CrashReportSection("System Details")
+            ClientCrashes.clientDetails(section, null)
+            val keys = section.entries.map { it.first }
+            assertEquals(listOf("Transparency", "Render Distance", "Narrator config"), keys.filter { it in listOf("Transparency", "Render Distance", "Narrator config", "Narrator status", "Resource Packs", "Sound Cache", "Current Language") })
+            assertEquals("OFF", section["Narrator config"])
+        } finally {
+            GameOptionsManager.enabled = enabled
+        }
+    }
+
+    @Test
+    fun `current language needs a loaded language`() {
+        val section = CrashReportSection("System Details")
+        ClientCrashes.clientDetails(section, null, language = "de_de")
+        val keys = section.entries.map { it.first }
+        assertEquals("de_de", section["Current Language"])
+        assertEquals(keys.indexOf("Current Language") + 1, keys.indexOf("Locale"))
     }
 
     @Test

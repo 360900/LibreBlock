@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.math.floor
 
@@ -47,8 +48,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     override fun update() {
         val session = context.requireSession()
-        val border = session.world.border
-        val strength = HudSpec.borderStrength(border.getDistanceTo(context.camera.view.view.eyePosition), border.warningDistance())
+        val strength = borderStrength(session)
         val tint = HudSpec.borderTint(value.coerceIn(0.0f, 1.0f), strength)
         val color = RGBAColor(tint ushr 16 and 0xFF, tint ushr 8 and 0xFF, tint and 0xFF, 255)
         if (this.color == color) return
@@ -69,6 +69,12 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     companion object : OverlayFactory<VignetteOverlay> {
         private val OVERLAY_TEXTURE = "misc/vignette".toResourceLocation().texture()
+
+        fun borderStrength(session: PlaySession): Float {
+            val border = session.world.border
+            val position = session.camera.entity.physics.position
+            return HudSpec.borderStrength(border.getDistanceTo(position.x, position.z), border.warningDistance())
+        }
 
         override fun build(context: RenderContext): VignetteOverlay {
             return VignetteOverlay(context)

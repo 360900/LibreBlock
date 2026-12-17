@@ -26,6 +26,7 @@ import org.libreblock.client.DisconnectReport
 import org.libreblock.client.ShutdownWatchdog
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
@@ -421,8 +422,11 @@ object ClientCrashes {
         return builder.toString()
     }
 
-    /** The client entries of statement 6.3; without [client] the conditional ones are left out. */
-    fun clientDetails(section: CrashReportSection, client: Client?) {
+    /**
+     * The client entries of the system details; without [client] the conditional ones are left out. [language] is the selected language
+     * code, null while no language is loaded.
+     */
+    fun clientDetails(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client)) {
         section.detail("Launched Version") { LibreBlockProperties.general.name }
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
@@ -442,26 +446,34 @@ object ClientCrashes {
         section.detail("Is Modded") { ModLoader.mods.mods.size.let { if (it > 0) "Definitely; $it mods loaded" else "Probably not. No mods loaded" } }
         section["Universe"] = if (client != null) "400921fb54442d18" else "404"
         section["Type"] = "Client"
-        if (client != null && GameOptionsManager.enabled) {
-            val options = GameOptionsManager.options
+        val options = GameOptionsManager.options
+        if (GameOptionsManager.enabled) {
             section["Transparency"] = if (options.improvedTransparency.value) "shader" else "regular"
             section.detail("Render Distance") {
                 val option = options.renderDistance.value
-                renderDistance(OptionsSpec.effectiveRenderDistance(option, client.session?.world?.view?.serverViewDistance ?: 0), option)
+                renderDistance(OptionsSpec.effectiveRenderDistance(option, client?.session?.world?.view?.serverViewDistance ?: 0), option)
             }
-            section.detail("Narrator config") { context?.narrator?.mode?.name }
+            section.detail("Narrator config") { NarratorModes.byId(options.narrator.value).name }
+        }
+        if (client != null) {
             section.detail("Narrator status") { context?.narrator?.active }
             section.detail("Resource Packs") {
                 val incompatible = options.incompatibleResourcePacks.value.toSet()
                 options.resourcePacks.value.joinToString(", ") { if (it in incompatible) "$it (incompatible)" else it }
             }
             section.detail("Sound Cache") { ((client.session?.world?.audio as? AudioPlayer)?.cacheStats() ?: (0 to 0L)).let { "${it.second} bytes in ${it.first} buffers" } }
-            section.detail("Current Language") { options.lang.value }
         }
+        if (language != null) section["Current Language"] = language
         section["Locale"] = Locale.getDefault()
         section["System encoding"] = System.getProperty("sun.jnu.encoding") ?: "<not set>"
         section["File encoding"] = System.getProperty("file.encoding") ?: "<not set>"
         section["CPU"] = CPU
+    }
+
+    private fun selectedLanguage(client: Client?): String? {
+        val session = client?.session ?: return null
+        if (session.languageOrNull == null) return null
+        return session.settingsManager.language
     }
 
     private val CPU: String by lazy {
