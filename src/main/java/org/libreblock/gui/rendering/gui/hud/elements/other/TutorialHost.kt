@@ -57,8 +57,14 @@ class TutorialHost(val session: PlaySession, private val toasts: ToastsElement) 
             host.toasts.firstServer(session)
             val input = session.player.input
             tutorial.input(input.forward || input.backward || input.left || input.right || input.jump)
-            tutorial.look((session.camera.target.target as? BlockTarget)?.state?.block)
             tutorial.tick()
+        }
+
+        /** The look event of every client tick with a level, paused or not, after picking. */
+        fun look(session: PlaySession) {
+            val tutorial = Tutorial.instance
+            if ((tutorial.host as? TutorialHost)?.session !== session || !session.world.loaded) return
+            tutorial.look((session.camera.target.target as? BlockTarget)?.state?.block)
         }
     }
 }

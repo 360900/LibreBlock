@@ -73,6 +73,7 @@ class SessionTicker(private val session: PlaySession) {
 
     private fun addDefault() {
         tasks += Runnable { if (session.load.tracker == null) session.camera.interactions.tick(timer.paused) }
+        tasks += Runnable { TutorialHost.look(session) }
         tasks += Runnable { session.secureChat.tick() }
         tasks += skipPaused(level(entities))
         tasks += level(audio)

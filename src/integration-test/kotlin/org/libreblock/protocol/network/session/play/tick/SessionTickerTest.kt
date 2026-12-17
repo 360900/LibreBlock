@@ -14,7 +14,13 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.hud.elements.other.TutorialHost
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.input.interaction.InteractionManager.Keys
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.packets
@@ -23,6 +29,10 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
 import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -75,6 +85,29 @@ class SessionTickerTest {
         } finally {
             TickTimer.GAME.paused = previous
             interactions.screen = { false }
+        }
+    }
+
+    /** The look event runs in every client tick, paused or not, after picking. */
+    fun `paused ticks still pass the target to the tutorial`() {
+        val player = create(floor = true)
+        val session = player.session
+        val stone = stone(session)
+        session.world[BlockPosition(0, 65, 2)] = stone
+        session.tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(minecraft("completes_find_tree_tutorial") to Tag<RegistryItem>(setOf(stone.block))))))
+        val tutorial = Tutorial.instance
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            tutorial.host = TutorialHost(session, ToastsElement(GuiRenderTestUtil.create()))
+            tutorial.set(Tutorial.Steps.FIND_TREE, false)
+            TickTimer.GAME.paused = true
+            tick(ticker)
+            assertTrue(tutorial.step is Tutorial.PunchTree)
+        } finally {
+            TickTimer.GAME.paused = previous
+            tutorial.host = null
+            tutorial.set(Tutorial.Steps.NONE, false)
         }
     }
 
