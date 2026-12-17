@@ -48,7 +48,7 @@ class CameraShaking(
     fun draw() {
         val session = camera.context.requireSession()
         val entity = session.camera.entity
-        val partial = ((TimeSource.Monotonic.markNow() - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = TickTimer.GAME.since(TimeSource.Monotonic.markNow() - entity.lastTickTime)
         val matrix = MMat4f()
         var shaking = false
         if (entity is LivingEntity) {

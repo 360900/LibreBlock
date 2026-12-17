@@ -63,7 +63,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
         val session = renderer.context.requireSession()
         state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(), session.player.gamemode == Gamemodes.SPECTATOR, renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES))
         extract(state)

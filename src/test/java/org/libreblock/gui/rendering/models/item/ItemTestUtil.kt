@@ -79,9 +79,10 @@ class TestLevel(
     override var gameTime: Long = 100,
     override var runsNormally: Boolean = true,
     override var spawnPosition: BlockPosition? = null,
-    override var moonPhase: Int = 0,
+    var moon: Int = 0,
     var sun: Float = 0.0f,
 ) : ItemLevelView {
+    override fun moonPhase(position: Vec3d) = moon
     override fun sunAngle(position: Vec3d) = sun
 }
 

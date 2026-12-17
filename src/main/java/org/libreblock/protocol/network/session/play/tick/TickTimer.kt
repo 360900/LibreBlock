@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.util.MonotonicClock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** The client tick timer: target interval, residual ticks and partial tick selection (world/time-weather-sync, rules 19 to 21). */
@@ -71,14 +72,17 @@ class TickTimer {
         else -> residual
     }
 
-    /** The residual as it would be at [now], below 1 as the next advance runs the due tick. */
-    fun unfrozen(now: Long = millis()) = minOf(residual + (now - last).toFloat() / target, 1.0f)
+    /** The residual as it would be at [now], below 1 as the next advance runs the due tick, or the paused residual. */
+    fun unfrozen(now: Long = millis()) = if (paused) pausedResidual else minOf(residual + (now - last).toFloat() / target, 1.0f)
 
     fun world(now: Long = millis()) = if (frozen) 1.0f else unfrozen(now)
 
     fun entity(frozen: Boolean, now: Long = millis()) = if (frozen) world(now) else unfrozen(now)
 
     fun camera(frozen: Boolean, now: Long = millis()) = if (frozen) 1.0f else unfrozen(now)
+
+    /** The partial tick [elapsed] after the last tick of a ticked object; frozen objects and paused frames take the entity partial tick at [now]. */
+    fun since(elapsed: Duration, frozen: Boolean = false, now: Long = millis()) = if (frozen || paused) entity(frozen, now) else (elapsed / interval).toFloat().coerceIn(0.0f, 1.0f)
 
     companion object {
         const val BASE = 50.0f

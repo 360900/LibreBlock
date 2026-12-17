@@ -99,7 +99,12 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     var partial = 0.0f
         private set
 
-    private fun delta(time: ValueTimeMark) = if (entity.isFrozen) 1.0f else ((time - entity.lastTickTime) / entity.session.ticker.timer.target.toDouble().milliseconds).toFloat()
+    private fun delta(time: ValueTimeMark): Float {
+        val timer = entity.session.ticker.timer
+        val frozen = entity.isFrozen
+        if (frozen || timer.paused) return timer.entity(frozen)
+        return ((time - entity.lastTickTime) / timer.target.toDouble().milliseconds).toFloat()
+    }
 
     /** The partial tick of entity/interpolation-tracking 30e at [time], without drawing. */
     fun partial(time: ValueTimeMark) = delta(time).coerceIn(0.0f, 1.0f)

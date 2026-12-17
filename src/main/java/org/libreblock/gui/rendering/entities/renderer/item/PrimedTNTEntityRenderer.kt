@@ -30,7 +30,7 @@ class PrimedTNTEntityRenderer(renderer: EntitiesRenderer, entity: PrimedTNT) : E
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        val partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
         val fuse = fuseRemaining(entity.fuseTime, partial)
         block.state = entity.blockState
         block.transform = MMat4f(matrix).apply { TNTRenderLogic.transform(this, fuse) }

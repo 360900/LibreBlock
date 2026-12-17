@@ -56,7 +56,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         }
         val mesh = mesh ?: return
         val world = session.world
-        val live = ((TimeSource.Monotonic.markNow() - session.player.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        val live = TickTimer.GAME.since(TimeSource.Monotonic.markNow() - session.player.lastTickTime)
         val size = Vec2f(context.window.size)
         val transform = totem.transform(TotemActivation.worldPartialTick(world.ticks.frozen, world.ticks.steps, false, live, live), size.x, size.y) ?: return
 

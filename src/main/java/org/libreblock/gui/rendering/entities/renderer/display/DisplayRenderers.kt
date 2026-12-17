@@ -67,7 +67,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
     override val shadowStrength get() = state?.shadowStrength ?: 0.0f
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
         super.update(time, delta)
     }
 

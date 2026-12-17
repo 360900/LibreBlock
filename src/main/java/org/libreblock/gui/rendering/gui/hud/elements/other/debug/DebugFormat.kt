@@ -15,6 +15,10 @@
 package org.libreblock.gui.rendering.gui.hud.elements.other.debug
 
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.environment.Timeline
+import org.libreblock.data.world.environment.Timelines
+import org.libreblock.data.world.time.ClockManager
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -105,8 +109,14 @@ object DebugFormat {
     /** Arrow tip wing length of Behavior 8. */
     fun arrowTip(length: Float) = (length * 0.1f).coerceIn(0.1f, 1.0f)
 
-    /** Elapsed periods of the overworld day timeline. */
-    fun day(clock: Long) = (clock / 24000L).toInt()
+    /** The day timeline of the [synced] timeline registry, or the shipped one when no timeline registry was synced. */
+    fun dayTimeline(synced: Map<ResourceLocation, Timeline>?) = if (synced == null) Timelines.DAY else synced[Timelines.DAY.identifier]
+
+    /** Elapsed periods of the day [timeline] on its clock, 0 without a period. */
+    fun day(timeline: Timeline?, clocks: ClockManager): Int {
+        val period = timeline?.period ?: return 0
+        return (clocks[timeline.clock].total / period).toInt()
+    }
 
     fun postEffects(ids: List<Any>) = ids.takeIf { it.isNotEmpty() }?.joinToString(", ")
 

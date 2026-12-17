@@ -30,7 +30,7 @@ class CameraTicker {
         private set
     private var last = now()
 
-    val partial: Float get() = ((now() - last) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+    val partial: Float get() = TickTimer.GAME.since(now() - last)
 
     fun tick(eyeHeight: Float, fovTarget: Float) {
         eye0 = eye

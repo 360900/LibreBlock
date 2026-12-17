@@ -114,7 +114,7 @@ sealed interface ItemRangeProperty {
             val level = ctx.level ?: owner.level ?: return 0.0f
             val target = when (source) {
                 "daytime" -> level.sunAngle(owner.position) / 360.0f
-                "moon_phase" -> level.moonPhase / 8.0f
+                "moon_phase" -> level.moonPhase(owner.position) / 8.0f
                 else -> random()
             }
             if (wobbler.due(level.gameTime)) wobbler.update(level.gameTime, target)

@@ -32,8 +32,28 @@ import org.testng.annotations.Test
 class SessionTickerTest {
     private val tickMethod = SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
 
+    private val runMethod = SessionTicker::class.java.getDeclaredMethod("run").apply { isAccessible = true }
+
     private fun tick(ticker: SessionTicker) {
         tickMethod.invoke(ticker)
+    }
+
+    fun `a paused game keeps the level tick interval`() {
+        val session = createSession()
+        session.world.loaded = true
+        session.world.ticks.state(10.0f, false)
+        session.world.ticks.tick()
+        val ticker = SessionTicker(session)
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = true
+            runMethod.invoke(ticker)
+            assertEquals(TickTimer.GAME.target, 100.0f)
+        } finally {
+            TickTimer.GAME.paused = previous
+            session.world.ticks.state(20.0f, false)
+            runMethod.invoke(ticker)
+        }
     }
 
     fun `paused ticks still tick interactions`() {

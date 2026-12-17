@@ -28,11 +28,10 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
-import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.world.World
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
-import kotlin.math.abs
 
 /** The visual yaw of rendering/items rule 22b for an entity owner, in degrees. */
 fun visualYaw(entity: Entity, local: Boolean): Float = when {
@@ -68,38 +67,9 @@ class ClientItemLevel(private val world: World) : ItemLevelView {
     override val runsNormally get() = world.runsNormally
     override val spawnDimension get() = world.session.player.compass.dimension
     override val spawnPosition get() = world.session.player.compass.position
-    override val moonPhase get() = world.time.moonPhase.ordinal
+    override fun moonPhase(position: Vec3d) = world.environment.evaluate(EnvironmentAttributes.MOON_PHASE, position).ordinal
 
-    override fun sunAngle(position: Vec3d) = if (world.name == OVERWORLD) sunAngle(world.time.time.toLong()) else 0.0f
-
-    companion object {
-        private val OVERWORLD = minecraft("overworld")
-
-        /** The overworld day timeline's sun angle in degrees (rendering/sky). */
-        fun sunAngle(ticks: Long) = 360.0f * ease(Math.floorMod(ticks - 6000L, 24000L) / 24000.0f)
-
-        /** The cubic Bezier easing with controls (0.362, 0.241) and (0.638, 0.759). */
-        fun ease(x: Float): Float {
-            fun bezier(t: Float, a: Float, b: Float) = 3.0f * (1.0f - t) * (1.0f - t) * t * a + 3.0f * (1.0f - t) * t * t * b + t * t * t
-            fun slope(t: Float, a: Float, b: Float) = 3.0f * (1.0f - t) * (1.0f - t) * a + 6.0f * (1.0f - t) * t * (b - a) + 3.0f * t * t * (1.0f - b)
-            var t = x
-            for (step in 0 until 4) {
-                val error = bezier(t, 0.362f, 0.638f) - x
-                if (abs(error) < 1.0E-5f) return bezier(t, 0.241f, 0.759f)
-                val slope = slope(t, 0.362f, 0.638f)
-                if (slope == 0.0f) break
-                t -= (error / slope).coerceIn(-0.25f, 0.25f)
-            }
-            var low = 0.0f
-            var high = 1.0f
-            t = x
-            while (high - low > 1.0E-5f) {
-                if (bezier(t, 0.362f, 0.638f) < x) low = t else high = t
-                t = (low + high) / 2.0f
-            }
-            return bezier(t, 0.241f, 0.759f)
-        }
-    }
+    override fun sunAngle(position: Vec3d) = world.environment.evaluate(EnvironmentAttributes.SUN_ANGLE, position)
 }
 
 /** An entity owning a drawn item stack. */

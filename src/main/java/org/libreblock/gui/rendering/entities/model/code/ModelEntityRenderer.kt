@@ -50,7 +50,7 @@ abstract class ModelEntityRenderer<E : Entity>(renderer: EntitiesRenderer, entit
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+        partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
         age = entity.age + partial
         packedLight = light
         if (!hidesInvisible || !entity.isInvisible) submit(MMat4f(matrix))

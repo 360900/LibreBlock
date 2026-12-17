@@ -293,7 +293,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
                 builder.fact(DebugGroups.POSITION, "Biome", physics.positionInfo.biome?.identifier?.toString() ?: return)
             }
 
-            DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", DebugFormat.day(session.clocks[DAY_CLOCK].total).toString())
+            DebugEntries.DAY_COUNT -> builder.fact(DebugGroups.MISCELLANEOUS, "Day", DebugFormat.day(DebugFormat.dayTimeline(session.registries.let { registries -> registries.timelines.takeIf { TIMELINE in registries.syncedData } }), session.clocks).toString())
             DebugEntries.SOUND_MOOD -> {
                 val audio = context.rendering.audioPlayer ?: return
                 val backend = audio.backend
@@ -401,7 +401,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
         private val TOGGLE = BindingsManager.DEBUG_OVERLAY
         val MODIFIER = libreblock("debug_modifier")
         private const val RAYCAST = 20.0
-        private val DAY_CLOCK = minecraft("overworld")
+        private val TIMELINE = minecraft("timeline")
 
         fun chunkRenderStats(builder: DebugGroupBuilder, rendered: Int, total: Int, smartCulling: Boolean, viewDistance: Int, queued: Int) {
             builder.fact(DebugGroups.CHUNK_RENDERING, "Chunk Sections", "$rendered / $total")

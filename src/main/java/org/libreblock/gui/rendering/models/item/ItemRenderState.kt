@@ -71,7 +71,7 @@ interface ItemLevelView {
     val runsNormally: Boolean
     val spawnDimension: ResourceLocation? get() = dimension
     val spawnPosition: BlockPosition?
-    val moonPhase: Int
+    fun moonPhase(position: Vec3d): Int
     fun sunAngle(position: Vec3d): Float
 }
 

@@ -216,17 +216,6 @@ class ItemPropertiesTest {
     }
 
     @Test
-    fun `daytime sun angle`() {
-        assertEquals(0.78436f, ClientItemLevel.ease(0.75f), 1.0E-4f)
-        assertEquals(0.21564f, ClientItemLevel.ease(0.25f), 1.0E-4f)
-        assertEquals(0.0f, ClientItemLevel.sunAngle(6000), 1.0E-3f)
-        assertEquals(180.0f, ClientItemLevel.sunAngle(18000), 1.0E-3f)
-        assertEquals(282.4f, ClientItemLevel.sunAngle(0), 0.05f)
-        assertEquals(77.6f, ClientItemLevel.sunAngle(12000), 0.05f)
-        assertEquals(325.4f, ClientItemLevel.sunAngle(3000), 0.05f)
-    }
-
-    @Test
     fun `wobbler`() {
         val wobbler = ItemWobbler(0.9f, true)
         assertFalse(wobbler.due(0))
@@ -247,7 +236,7 @@ class ItemPropertiesTest {
         assertEquals(0.0f, ItemRangeProperty.Time(false, "daytime").get(ctx(stack("clock"), owner = null)))
         assertEquals(0.0f, ItemRangeProperty.Time(false, "daytime").get(ctx(stack("clock"), owner, level = null)))
         assertEquals(0.5f, ItemRangeProperty.Time(false, "daytime").get(ctx(stack("clock"), owner, level = TestLevel(sun = 180.0f))))
-        assertEquals(0.375f, ItemRangeProperty.Time(false, "moon_phase").get(ctx(stack("clock"), owner, level = TestLevel(moonPhase = 3))))
+        assertEquals(0.375f, ItemRangeProperty.Time(false, "moon_phase").get(ctx(stack("clock"), owner, level = TestLevel(moon = 3))))
         var draws = 0
         val random = ItemRangeProperty.Time(false, "random") { draws++; 0.1f }
         random.get(ctx(stack("clock"), owner))

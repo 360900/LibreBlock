@@ -51,6 +51,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.s2c.play.entity.EntityCollectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.AddEntityMotionS2CP
@@ -68,6 +69,7 @@ import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
+import org.libreblock.util.MonotonicClock
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
@@ -471,24 +473,88 @@ class InterpolationTrackingTest {
         assertEquals(zombie.renderInfo.position, Vec3d(5.0, 64.0, 5.0))
     }
 
+    /** Runs [block] with the client clock stopped and the game timer unpaused, unfrozen and at [residual] for the stopped millisecond. */
+    private fun withTimer(timer: TickTimer, residual: Float, block: () -> Unit) {
+        val paused = timer.paused
+        val frozen = timer.frozen
+        MonotonicClock.freeze()
+        try {
+            timer.paused = false
+            timer.frozen = false
+            val millis = TickTimer.millis()
+            timer.advance(millis - 1L, TickTimer.BASE)
+            timer.advance(millis, 1.0f / (1.0f + residual - timer.residual))
+            timer.advance(millis, TickTimer.BASE)
+            assertEquals(timer.residual, residual, 1.0E-5f)
+            block()
+        } finally {
+            MonotonicClock.unfreeze()
+            timer.frozen = frozen
+            timer.paused = paused
+        }
+    }
+
+    private fun frozenFrame(session: PlaySession, entity: Entity, elapsed: Double): Double {
+        val time = now()
+        entity.age = 1
+        entity.forceTeleport(Vec3d(1.0, 64.0, 0.0))
+        entity.renderInfo.sync()
+        entity.lastTickTime = time
+        entity.renderInfo.draw(time + (session.ticker.timer.target.toDouble() * elapsed).milliseconds)
+        return entity.renderInfo.position.x
+    }
+
     fun `frame of a frozen entity`() {
         val session = createSession()
         session.world.ticks.state(20.0f, true)
         session.world.ticks.tick()
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
         val player = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
-        val time = now()
-        for (entity in listOf(zombie, player)) {
-            entity.age = 1
-            entity.forceTeleport(Vec3d(1.0, 64.0, 0.0))
-            entity.renderInfo.sync()
-            entity.lastTickTime = time
-            entity.renderInfo.draw(time + (session.ticker.timer.target.toDouble() * 0.25).milliseconds)
+        val timer = session.ticker.timer
+        withTimer(timer, 0.4f) {
+            timer.frozen = true
+            assertTrue(zombie.isFrozen)
+            assertFalse(player.isFrozen)
+            assertEquals(frozenFrame(session, zombie, 0.25), 1.0)
+            assertEquals(frozenFrame(session, player, 0.25), 0.25, 1.0E-6)
         }
-        assertTrue(zombie.isFrozen)
-        assertFalse(player.isFrozen)
-        assertEquals(zombie.renderInfo.position.x, 1.0)
-        assertEquals(player.renderInfo.position.x, 0.25, 1.0E-6)
+    }
+
+    fun `freeze-entry frame of a frozen entity`() {
+        val session = createSession()
+        val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
+        val player = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
+        val timer = session.ticker.timer
+        withTimer(timer, 0.25f) {
+            session.world.ticks.state(20.0f, true)
+            session.world.ticks.tick()
+            assertTrue(zombie.isFrozen)
+            assertFalse(timer.frozen)
+            assertEquals(frozenFrame(session, zombie, 3.0), 0.25, 1.0E-5)
+            assertEquals(frozenFrame(session, player, 0.6), 0.6, 1.0E-6)
+
+            timer.frozen = true
+            assertEquals(frozenFrame(session, zombie, 3.0), 1.0)
+            assertEquals(frozenFrame(session, player, 0.6), 0.6, 1.0E-6)
+        }
+    }
+
+    fun `paused frames keep the paused residual`() {
+        val session = createSession()
+        val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
+        zombie.age = 1
+        zombie.forceTeleport(Vec3d(1.0, 64.0, 0.0))
+        zombie.renderInfo.sync()
+        val timer = session.ticker.timer
+        val previous = timer.paused
+        try {
+            timer.paused = true
+            zombie.lastTickTime = now()
+            zombie.renderInfo.draw(zombie.lastTickTime + (timer.target.toDouble() * 3.0).milliseconds)
+            assertEquals(zombie.renderInfo.position.x, timer.pausedResidual.toDouble(), 1.0E-6)
+        } finally {
+            timer.paused = previous
+        }
     }
 
     fun `the rotate with minecart option reaches the local player`() {

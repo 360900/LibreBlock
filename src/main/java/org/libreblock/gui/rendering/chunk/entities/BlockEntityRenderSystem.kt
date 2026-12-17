@@ -52,7 +52,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         session?.ticker?.plusAssign(ticker)
     }
 
-    val partial: Float get() = ((now() - tick) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+    val partial: Float get() = TickTimer.GAME.since(now() - tick, true)
 
     val gameTime: Long get() = context.session?.world?.time?.age ?: 0L
 

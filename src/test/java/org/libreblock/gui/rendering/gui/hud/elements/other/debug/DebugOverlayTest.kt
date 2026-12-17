@@ -18,6 +18,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.environment.Timeline
+import org.libreblock.data.world.environment.Timelines
+import org.libreblock.data.world.time.ClockManager
 import org.libreblock.gui.rendering.gui.hud.HUDManager
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -44,8 +47,23 @@ class DebugOverlayTest {
 
     @Test
     fun `day count, post effects and filtering`() {
-        assertEquals(3, DebugFormat.day(72000L + 23999L))
-        assertEquals(-1, DebugFormat.day(-24000L))
+        val clocks = ClockManager().apply { this[minecraft("overworld")].set(72000L + 23999L, 0.0f, 1.0f) }
+        assertEquals(3, DebugFormat.day(Timelines.DAY, clocks))
+        clocks[minecraft("overworld")].set(-1L, 0.0f, 1.0f)
+        assertEquals(0, DebugFormat.day(Timelines.DAY, clocks))
+        clocks[minecraft("overworld")].set(-24000L, 0.0f, 1.0f)
+        assertEquals(-1, DebugFormat.day(Timelines.DAY, clocks))
+        clocks[minecraft("the_end")].set(48000L, 0.0f, 1.0f)
+        assertEquals(4, DebugFormat.day(Timeline(minecraft("day"), 12000, emptyList(), minecraft("the_end")), clocks))
+        assertEquals(0, DebugFormat.day(Timeline(minecraft("day"), null, emptyList()), clocks))
+        assertEquals(0, DebugFormat.day(null, clocks))
+        clocks[minecraft("overworld")].set(72000L, 0.0f, 1.0f)
+        assertEquals(Timelines.DAY, DebugFormat.dayTimeline(null))
+        assertEquals(3, DebugFormat.day(DebugFormat.dayTimeline(null), clocks))
+        val custom = Timeline(minecraft("day"), 12000, emptyList())
+        assertEquals(6, DebugFormat.day(DebugFormat.dayTimeline(mapOf(minecraft("day") to custom)), clocks))
+        assertNull(DebugFormat.dayTimeline(emptyMap()))
+        assertEquals(0, DebugFormat.day(DebugFormat.dayTimeline(emptyMap()), clocks))
         assertNull(DebugFormat.postEffects(emptyList()))
         assertEquals("minecraft:creeper, minecraft:invert", DebugFormat.postEffects(listOf(minecraft("creeper"), minecraft("invert"))))
         assertEquals("None", DebugFormat.filtering(TextureFiltering.NONE, 2))

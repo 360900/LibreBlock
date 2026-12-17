@@ -115,8 +115,7 @@ class SessionTicker(private val session: PlaySession) {
         if (!running.compareAndSet(false, true)) return
         try {
             val world = session.world
-            val paused = timer.paused
-            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded && !paused, world.runsNormally, world.ticks.millisPerTick))
+            val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
             for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
             timer.frozen = world.loaded && !world.runsNormally
         } finally {
