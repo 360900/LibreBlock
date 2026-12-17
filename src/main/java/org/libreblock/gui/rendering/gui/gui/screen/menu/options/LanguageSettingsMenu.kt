@@ -89,7 +89,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
         cacheUpToDate = false
         if (!changed) return
         GameOptionsManager.save()
-        PackService.run { PackService.reloads.reload() }
+        PackService.reload()
     }
 
     override fun layout(width: Int, height: Int) {

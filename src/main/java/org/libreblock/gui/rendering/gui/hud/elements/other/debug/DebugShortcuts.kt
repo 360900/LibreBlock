@@ -185,7 +185,7 @@ class DebugShortcuts(
         chord("debug_dump_textures", KeyCodes.KEY_S) { dumpTextures() }
         chord("debug_reload_resources", KeyCodes.KEY_T) {
             feedback("debug.reload_resourcepacks.message")
-            PackService.run { PackService.reloads.reload(manual = true) }
+            PackService.reload(manual = true)
         }
         chord("debug_version", KeyCodes.KEY_V) {
             with(DebugKeyBindings) { session.debugVersion(listOf("${RunConfiguration.APPLICATION_NAME} ${session.version.name} (protocol ${session.version.protocolId})")) }

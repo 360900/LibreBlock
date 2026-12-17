@@ -21,6 +21,9 @@ import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.TestPacks
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.div
 
 class PackServiceTest {
@@ -54,5 +57,30 @@ class PackServiceTest {
         assertEquals("First.zip", PackService.repository["file/First.zip"]!!.title)
         assertEquals(PackSource.FOLDER, PackService.repository["file/Second"]!!.source)
         assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
+    }
+
+    @Test
+    fun `reload requests made before the queued reload starts join it`() {
+        val reloads = AtomicInteger()
+        val listener = { reloads.incrementAndGet(); Unit }
+        PackService.reloadListeners += listener
+        try {
+            val gate = CountDownLatch(1)
+            PackService.run { gate.await() }
+            repeat(3) { PackService.reload() }
+            gate.countDown()
+            val done = CountDownLatch(1)
+            PackService.run { done.countDown() }
+            done.await(10, TimeUnit.SECONDS)
+            assertEquals(1, reloads.get())
+
+            PackService.reload()
+            val again = CountDownLatch(1)
+            PackService.run { again.countDown() }
+            again.await(10, TimeUnit.SECONDS)
+            assertEquals(2, reloads.get())
+        } finally {
+            PackService.reloadListeners -= listener
+        }
     }
 }

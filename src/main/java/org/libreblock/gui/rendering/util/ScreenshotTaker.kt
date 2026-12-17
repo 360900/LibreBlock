@@ -25,7 +25,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
-import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -97,9 +96,8 @@ class ScreenshotTaker(
             return
         }
         val chunks = context.renderer[ChunkRenderer] ?: return
-        if (chunks.meshes.meshes[ChunkMeshTypes.OPAQUE.ordinal].size <= THUMBNAIL_MIN_SECTIONS) return
+        if (chunks.meshes.sections <= THUMBNAIL_MIN_SECTIONS) return
         if (chunks.sections.queue.size > 0 || chunks.sections.activeWorkers > 0 || chunks.loadingQueue.size > 0) return
-        thumbnailDone = true
         val framebuffer = context.framebuffer.world.framebuffer
         val previous = context.system.framebuffer
         context.system.framebuffer = framebuffer

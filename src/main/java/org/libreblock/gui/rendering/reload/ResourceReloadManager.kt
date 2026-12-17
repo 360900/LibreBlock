@@ -266,7 +266,7 @@ class ResourceReloadManager(
             if (code !in available) return false
             profile.language = code
             GameOptionsManager.save()
-            PackService.run { PackService.reloads.reload() }
+            PackService.reload()
             return true
         }
     }

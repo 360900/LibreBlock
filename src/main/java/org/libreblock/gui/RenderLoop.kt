@@ -147,7 +147,7 @@ class RenderLoop(
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
 
         ClientCrashes.phase = ClientCrashes.RENDER
-        context.profiler("input") { if (context.session != null) context.input.draw() }
+        context.profiler("input") { context.input.draw() }
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
         context.profiler("glint") { context.glint.draw() }
 

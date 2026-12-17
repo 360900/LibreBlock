@@ -48,4 +48,14 @@ class VisibleMeshesTest {
         }
         assertEquals(visible.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal], list.reversed().map { it.meshes[ChunkMeshTypes.TRANSLUCENT] })
     }
+
+    fun `rendered sections count every added section whatever layers it has`() {
+        val water = ChunkMeshTypeMap().apply { data[ChunkMeshTypes.TRANSLUCENT.ordinal] = ChunkMesh(DummyTexelBuffer(IntArray(0)), SectionPosition(0, 4, 0), 0) }
+        val visible = VisibleMeshes()
+        visible.add(section(1))
+        visible.add(ChunkMeshes(ChunkSection::class.java.allocate(), SectionPosition(0, 4, 0), InSectionPosition(0, 0, 0), InSectionPosition(15, 15, 15), IntInlineSet(), water, null))
+        visible.finish()
+        assertEquals(visible.sections, 2)
+        assertEquals(visible.meshes[ChunkMeshTypes.OPAQUE.ordinal].size, 1)
+    }
 }

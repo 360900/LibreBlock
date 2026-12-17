@@ -26,6 +26,8 @@ class VisibleMeshes(
 ) {
     val meshes: Array<ArrayList<ChunkMesh>> = Array(ChunkMeshTypes.VALUES.size) { ArrayList(previous?.meshes?.get(it)?.size ?: 16) }
     val entities: ArrayList<BlockEntityRenderer> = ArrayList(previous?.entities?.size ?: 128)
+    var sections = 0
+        private set
 
     val sizeString: String
         get() = "${meshes.joinToString("|") { it.size.format().legacy }}|${entities.size.format()}"
@@ -35,6 +37,7 @@ class VisibleMeshes(
 
     /** Appends the meshes of the next section of the visible list. */
     fun add(mesh: ChunkMeshes) {
+        sections++
         mesh.meshes.forEach { type, mesh -> this.meshes[type.ordinal] += mesh }
 
         mesh.entities?.let { entities += it }

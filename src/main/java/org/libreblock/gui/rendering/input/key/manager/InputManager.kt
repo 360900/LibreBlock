@@ -25,6 +25,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.CharInputEvent
+import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
@@ -96,6 +97,7 @@ class InputManager(
         context.events.listen<KeyInputEvent> { onKey(it.code, it.change) }
         context.events.listen<MouseScrollEvent>(priority = EventPriorities.LOW) { scroll(it.offset) }
         context.events.listen<MouseMoveEvent> { onMouse(it.delta, it.position) }
+        context.events.listen<FileDropEvent> { input() }
     }
 
     fun initPlay() {
@@ -122,11 +124,11 @@ class InputManager(
 
     private fun onMouse(delta: Vec2f, position: Vec2f) {
         this.mousePosition = position
+        if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
         if (overlayShown) {
             if (context.session != null) cameraInput.move(delta)
             return
         }
-        if (context.window.focused && (delta.x != 0.0f || delta.y != 0.0f)) input()
         if (handler.onMouse(position)) return
         if (context.session == null) return
         cameraInput.move(delta)
@@ -144,9 +146,9 @@ class InputManager(
 
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
         val code = mouseButton(code, change)
+        input()
         if (overlayShown && change == KeyChangeTypes.PRESS && MouseButtons[code] != null) return
         lastKeyCode = code
-        input()
         val handler = this.handler.handler
         if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
         // The global hotkeys run before the screen sees the key, so a focused text field can not swallow them.
@@ -200,8 +202,8 @@ class InputManager(
     }
 
     private fun scroll(scrollOffset: Vec2f) {
-        if (overlayShown) return
         input()
+        if (overlayShown) return
         val mouse = context.environment.profiles.controls.mouse
         if (handler.handler == null) widgetInput()?.onMouseWheel()
         handler.onScroll(Vec2f(ScrollInput.scale(scrollOffset.x.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat(), ScrollInput.scale(scrollOffset.y.toDouble(), mouse.scrollSensitivity, mouse.discreteScroll).toFloat()))
@@ -239,10 +241,11 @@ class InputManager(
     }
 
     fun draw() {
+        pauseOnLostFocus()
+        if (context.session == null) return
         val now = now()
         val delta = now - this.time
         this.time = now
-        pauseOnLostFocus()
         cameraInput.updateInput(delta)
         cameraInput.updateMouse(delta.toDouble(DurationUnit.SECONDS), handler.handler == null)
         interaction.draw()

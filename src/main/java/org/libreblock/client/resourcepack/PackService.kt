@@ -51,6 +51,7 @@ import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.div
 
 /** The client's pack repository, options, reloads and server packs */
@@ -119,13 +120,14 @@ object PackService {
     private val downloader = ServerPackDownloader(downloads, { headers() }, { progress() })
 
     val reloadProgress = ReloadProgress()
+    private val pendingReload = AtomicReference<Any>()
 
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
         // A reload a pack task was queued for by a client that is gone does nothing (data/resource-packs 40-42).
         override fun active() = Thread.currentThread() !== thread || owner === ui
         override fun started(recovery: Boolean): () -> Unit {
             reloadProgress.reset()
-            return overlay(recovery)
+            return overlay(recovery).also { if (!recovery) pendingReload.set(null) }
         }
 
         override fun listeners() = managers.count { it.loaded } + reloadListeners.size
@@ -167,6 +169,13 @@ object PackService {
         override fun saveStatus(status: ServerPackStatus?) = ui.saveStatus(status)
         override fun dismissProgress() = ui.dismissProgress()
     })
+
+    /** Queues a pack reload; requests made before it starts join it */
+    fun reload(manual: Boolean = false) {
+        val request = Any()
+        if (!pendingReload.compareAndSet(null, request)) return
+        run { try { reloads.reload(manual = manual) } finally { pendingReload.compareAndSet(request, null) } }
+    }
 
     /** Runs [task] on the pack thread for the client installed now */
     fun run(task: () -> Unit) {
@@ -336,7 +345,7 @@ object PackService {
             GameOptionsManager.save()
             changed
         }
-        if (changed) run { reloads.reload() }
+        if (changed) reload()
         return changed
     }
 
@@ -353,7 +362,7 @@ object PackService {
                 current.assets.highContrast = value
                 changed
             }
-            if (changed) run { reloads.reload() }
+            if (changed) reload()
         }
 
     fun openFolder() {

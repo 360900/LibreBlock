@@ -249,7 +249,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     override fun onClose() {
         super.onClose()
         if (options.fullscreenResolution.value != resolution) window.refreshFullscreen()
-        if (textureState() != textures) PackService.run { PackService.reloads.reload() }
+        if (textureState() != textures) PackService.reload()
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
