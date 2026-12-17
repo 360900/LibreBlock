@@ -54,9 +54,9 @@ object Vec3dUtil {
     private fun Double.clamp(min: Int, max: Int) = clamp(min.toDouble(), max.toDouble())
 
     fun Vec3d.clampBlockPosition(): Vec3d { // TODO: remove +1/-1. AABBIterator otherwise crashes when subtracting one
-        val x = x.clamp(-BlockPosition.MAX_X + 1, BlockPosition.MAX_X - 1)
+        val x = x.clamp(BlockPosition.MIN_X + 1, BlockPosition.MAX_X - 1)
         val y = y.clamp(+BlockPosition.MIN_Y + 1, BlockPosition.MAX_Y - 1)
-        val z = z.clamp(-BlockPosition.MAX_Z + 1, BlockPosition.MAX_Z - 1)
+        val z = z.clamp(BlockPosition.MIN_Z + 1, BlockPosition.MAX_Z - 1)
 
         if (x != this.x || y != this.y || this.z != z) {
             return Vec3d(x, y, z)

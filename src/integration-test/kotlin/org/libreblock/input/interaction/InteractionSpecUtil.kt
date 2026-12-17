@@ -75,6 +75,7 @@ object InteractionSpecUtil {
 
     fun create(pitch: Float = 0.0f, yaw: Float = 0.0f, floor: Boolean = false): LocalPlayerEntity {
         val session = createSession(1)
+        session.world.loaded = true
         val player = createPlayer(session)
         if (floor) for (x in -8..8) for (z in -8..8) session.world[BlockPosition(x, 63, z)] = stone(session)
         player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
@@ -135,6 +136,7 @@ object InteractionSpecUtil {
 
     /** One client tick: key processing, then the player tick. */
     fun LocalPlayerEntity.clientTick(): List<C2SPacket> {
+        session.camera.interactions.tick()
         forceTick()
         return session.packets()
     }

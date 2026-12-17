@@ -69,13 +69,14 @@ class InteractionManager(val camera: SessionCamera) {
     /** A hotbar key press, handled one per key per tick in key order (ui/controls statement 47). */
     fun pressHotbar(slot: Int) = synchronized(hotbarPresses) { hotbarPresses[slot]++ }
 
-    fun tick() = synchronized(this) {
+    fun tick(paused: Boolean = false) = synchronized(this) {
         use.tickDelay()
-        hotbar.sync()
-        camera.target.update()
+        val loaded = session.world.loaded
+        if (loaded && !paused) hotbar.sync()
+        if (loaded) camera.target.update()
         val screen = screen()
         if (screen) missTime = 10000
-        if (screen || overlay()) return@synchronized
+        if (!loaded || paused || screen || overlay()) return@synchronized
         handleKeys()
         if (missTime > 0) missTime--
     }

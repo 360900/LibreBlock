@@ -693,7 +693,7 @@ object LevelEventHandler {
     private fun blockBreakFaces(session: PlaySession, position: BlockPosition, data: Int, event: Int) {
         val state = session.world[position] ?: return
         val direction = Directions.VALUES[data.coerceIn(0, 5)]
-        if (event == 2020) BlockSoundSet.of(session.registries, state).hit()?.let { playSound(session, it.sound, SoundCategories.BLOCK, position.center, it.volume, it.pitch) }
+        if (event == 2020) BlockSoundSet.of(session.registries, state).hit()?.let { session.world.audio?.playLevel(it.sound, position.center, SoundCategories.BLOCK, it.volume, it.pitch) }
         terrainFace(session, position, state, direction, true)
     }
 

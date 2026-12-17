@@ -25,9 +25,9 @@ value class SectionPosition(
     constructor() : this(0, 0, 0)
 
     constructor(x: Int, y: SectionHeight, z: Int) : this(((y and MASK_Y).toLong() shl SHIFT_Y) or ((z and MASK_Z).toLong() shl SHIFT_Z) or ((x and MASK_X).toLong() shl SHIFT_X)) {
-        assertPosition(x, -MAX_X, MAX_X)
+        assertPosition(x, MIN_X, MAX_X)
         assertPosition(y, MIN_Y, MAX_Y)
-        assertPosition(z, -MAX_Z, MAX_Z)
+        assertPosition(z, MIN_Z, MAX_Z)
     }
 
     override inline val x: Int get() = (((raw ushr SHIFT_X).toInt() and MASK_X) shl (Int.SIZE_BITS - BITS_X)) shr (Int.SIZE_BITS - BITS_X)
@@ -59,12 +59,12 @@ value class SectionPosition(
     }
 
     inline fun plusX(x: Int): SectionPosition {
-        assertPosition(this.x + x, -MAX_X, MAX_X)
+        assertPosition(this.x + x, MIN_X, MAX_X)
         return modifyX(X * x)
     }
 
     inline fun minusX(): SectionPosition {
-        assert(this.x > -MAX_X)
+        assert(this.x > MIN_X)
         return modifyX(-X * 1)
     }
 
@@ -89,12 +89,12 @@ value class SectionPosition(
     }
 
     inline fun plusZ(z: Int): SectionPosition {
-        assertPosition(this.z + z, -MAX_Z, MAX_Z)
+        assertPosition(this.z + z, MIN_Z, MAX_Z)
         return modifyZ(Z * z)
     }
 
     inline fun minusZ(): SectionPosition {
-        assert(this.z > -MAX_Z)
+        assert(this.z > MIN_Z)
         return modifyZ(-Z * 1)
     }
 
@@ -152,10 +152,12 @@ value class SectionPosition(
         const val Y = 1L shl SHIFT_Y
 
 
-        const val MAX_X = BlockPosition.MAX_X shr 4
+        const val MIN_X = -(1 shl 21)
+        const val MAX_X = (1 shl 21) - 1
         const val MIN_Y = BlockPosition.MIN_Y shr 4
         const val MAX_Y = BlockPosition.MAX_Y shr 4
-        const val MAX_Z = BlockPosition.MAX_Z shr 4
+        const val MIN_Z = MIN_X
+        const val MAX_Z = MAX_X
 
 
         fun of(section: ChunkSection) = of(section.chunk.position, section.height)

@@ -14,24 +14,31 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.observer.DataObserver
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.camera.target.targets.MissTarget
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.monster.SulfurCube
 import org.libreblock.data.entities.entities.projectile.ShulkerBullet
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.input.interaction.InteractionManager.Keys
 import org.libreblock.input.interaction.InteractionSpecUtil.clientTick
 import org.libreblock.input.interaction.InteractionSpecUtil.create
@@ -43,6 +50,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -157,7 +165,8 @@ class HitResultIT {
         val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
         pig.forceTeleport(Vec3d(2.5, 64.0, 0.5))
         pig.physics.setOld(Vec3d(0.5, 64.0, 0.5), pig.physics.rotation)
-        session.camera::entity.forceSet(DataObserver(pig))
+        player.additional.gamemode = Gamemodes.SPECTATOR
+        session.camera.set(pig)
         for (x in 0..2) session.world[BlockPosition(x, 64, 4)] = stone(session)
         session.camera.target.update()
         drawHalfway(pig)
@@ -175,7 +184,8 @@ class HitResultIT {
         val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
         pig.physics.forceSetRotation(EntityRotation(0.0f, 90.0f))
         pig.physics.setOld(pig.physics.position, EntityRotation(0.0f, 0.0f))
-        session.camera::entity.forceSet(DataObserver(pig))
+        player.additional.gamemode = Gamemodes.SPECTATOR
+        session.camera.set(pig)
         session.world[BlockPosition(0, 63, 0)] = stone(session)
         session.world[BlockPosition(0, 63, 1)] = stone(session)
         session.camera.target.update()
@@ -215,6 +225,35 @@ class HitResultIT {
         assertNull(session.camera.target.attackRange(boat, eye, 4.5))
         player.physics.velocity.z = 2.0
         assertSame((session.camera.target.attackRange(boat, eye, 4.5)!!.result as EntityTarget).entity, entity)
+    }
+
+    fun `full valid block coordinate range`() {
+        val session = create().session
+        val maximum = BlockPosition(33552991, 64, 0)
+        val minimum = BlockPosition(-33552976, 64, 0)
+        assertEquals(maximum.x, 33552991)
+        assertEquals(minimum.x, -33552976)
+        session.world.chunks.update(ChunkPosition(2097061, 0), ChunkData(), false)
+        session.world[maximum] = stone(session)
+        val hit = session.camera.target.blockRay(Vec3d(33552988.5, 64.5, 0.5), Vec3d(33552994.5, 64.5, 0.5)).target as BlockTarget
+        assertEquals(hit.blockPosition, maximum)
+        assertEquals(TargetHandler.block(Vec3d(-40_000_000.0, 64.0, 40_000_000.0)), BlockPosition(BlockPosition.MIN_X, 64, BlockPosition.MAX_Z))
+    }
+
+    fun `sulfur cube holding a body item cannot be picked from inside`() {
+        val player = create()
+        val session = player.session
+        val identifier = minecraft("sulfur_cube")
+        val type = session.registries.entityType[identifier] ?: EntityType(identifier, null, 0.49f, 0.49f, factory = SulfurCube)
+        val cube = SulfurCube(session, type, EntityData(session), Vec3d(0.5, 65.5, 0.5), EntityRotation.EMPTY)
+        cube.startInit()
+        session.world.entities.add(10, java.util.UUID.randomUUID(), cube)
+        cube.equipment[EquipmentSlots.BODY] = ItemStack(session.registries.item[minecraft("stone")]!!)
+        session.camera.target.update()
+        assertNull(session.camera.target.target)
+        cube.equipment[EquipmentSlots.BODY] = null
+        session.camera.target.update()
+        assertSame((session.camera.target.target as EntityTarget).entity, cube)
     }
 
     fun `inside hit`() {

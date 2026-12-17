@@ -51,6 +51,13 @@ import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import java.util.Random
 
+internal val InteractionResults.result: UseHandler.Results
+    get() = when (this) {
+        InteractionResults.SUCCESS -> UseHandler.Results.SUCCESS
+        InteractionResults.IGNORED -> UseHandler.Results.PASS
+        else -> UseHandler.Results.FAIL
+    }
+
 /** The use key, item use over time and cooldowns (combat/interaction, Use key and Using an item over time). */
 class UseHandler(
     val interactions: InteractionManager,
@@ -66,13 +73,6 @@ class UseHandler(
         private set
 
     enum class Results { SUCCESS, SUCCESS_NO_SWING, PASS, FAIL }
-
-    private val InteractionResults.result
-        get() = when (this) {
-            InteractionResults.SUCCESS -> Results.SUCCESS
-            InteractionResults.IGNORED -> Results.PASS
-            else -> Results.FAIL
-        }
 
     private val Results.success get() = this == Results.SUCCESS || this == Results.SUCCESS_NO_SWING
 

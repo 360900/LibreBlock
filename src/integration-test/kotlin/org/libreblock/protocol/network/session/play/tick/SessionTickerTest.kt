@@ -13,36 +13,109 @@
 
 package org.libreblock.protocol.network.session.play.tick
 
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.input.interaction.InteractionManager.Keys
+import org.libreblock.input.interaction.InteractionSpecUtil.create
+import org.libreblock.input.interaction.InteractionSpecUtil.packets
+import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.setDeferred
+import org.libreblock.protocol.network.session.play.load.WorldLoadReasons
 import org.libreblock.protocol.packets.c2s.common.PongC2SP
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["network"], singleThreaded = true)
 class SessionTickerTest {
+    private val tickMethod = SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
+
+    private fun tick(ticker: SessionTicker) {
+        tickMethod.invoke(ticker)
+    }
+
+    fun `paused ticks still tick interactions`() {
+        val player = create(floor = true)
+        val session = player.session
+        val interactions = session.camera.interactions
+        session.world[BlockPosition(0, 65, 2)] = stone(session)
+        interactions.use.start()
+        interactions.missTime = 0
+        interactions.screen = { true }
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            TickTimer.GAME.paused = true
+            tick(ticker)
+            assertEquals(interactions.use.delay, 3)
+            assertEquals(interactions.missTime, 10000)
+            assertEquals((session.camera.target.target as? BlockTarget)?.blockPosition, BlockPosition(0, 65, 2))
+        } finally {
+            TickTimer.GAME.paused = previous
+            interactions.screen = { false }
+        }
+    }
+
+    fun `loading screen skips interactions`() {
+        val player = create(floor = true)
+        val session = player.session
+        val interactions = session.camera.interactions
+        session.world[BlockPosition(0, 65, 2)] = stone(session)
+        interactions.use.start()
+        interactions.press(Keys.DROP)
+        player.items.hotbar = 1
+        session.packets()
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
+        try {
+            session.load.start(WorldLoadReasons.OTHER)
+            TickTimer.GAME.paused = false
+            tick(ticker)
+            assertEquals(interactions.use.delay, 4)
+            assertNull(session.camera.target.target)
+            assertTrue(session.packets().isEmpty())
+        } finally {
+            session.load.stop()
+            TickTimer.GAME.paused = previous
+        }
+    }
+
+    fun `unloaded level skips level interactions`() {
+        val player = create(floor = true)
+        val session = player.session
+        val interactions = session.camera.interactions
+        session.world[BlockPosition(0, 65, 2)] = stone(session)
+        session.world.loaded = false
+        interactions.press(Keys.DROP)
+        player.items.hotbar = 1
+        interactions.screen = { false }
+        session.packets()
+        interactions.tick()
+        assertNull(session.camera.target.target)
+        assertTrue(session.packets().isEmpty())
+    }
 
     /** A paused singleplayer game does not tick the connection, so deferred packets wait. */
     fun `a paused game does not flush deferred packets`() {
         val session = createSession()
         var stalled = true
         val deferred = DeferredPackets({ stalled }) {}
-        session::deferred.forceSet(deferred)
+        setDeferred(session, deferred)
         deferred.send(PongC2SP(1), now = 0L)
         stalled = false
-        val ticker = SessionTicker(session)
-        val tick = SessionTicker::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
-        val init = SessionTicker::class.java.getDeclaredMethod("addDefault").apply { isAccessible = true }
-        init.invoke(ticker)
+        val ticker = SessionTicker(session).apply { init() }
+        val previous = TickTimer.GAME.paused
         try {
             TickTimer.GAME.paused = true
-            tick.invoke(ticker)
+            tick(ticker)
             assertEquals(deferred.size, 1)
             TickTimer.GAME.paused = false
-            tick.invoke(ticker)
+            tick(ticker)
             assertEquals(deferred.size, 0)
         } finally {
-            TickTimer.GAME.paused = false
+            TickTimer.GAME.paused = previous
         }
     }
 }

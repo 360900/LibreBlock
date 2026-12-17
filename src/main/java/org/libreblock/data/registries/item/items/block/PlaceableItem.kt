@@ -76,7 +76,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
             if (!entries.isNullOrEmpty()) {
                 val combined = AdventurePredicates.applyStateOverrides(placed, entries)
                 if (combined != placed) {
-                    session.world.setBlock(position, combined, updateNeighbors = false)
+                    session.world.setBlock(position, combined, updateNeighbors = true)
                     placed = combined
                 }
             }

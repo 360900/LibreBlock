@@ -63,6 +63,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
@@ -168,6 +169,66 @@ class ItemUseGapsIT {
         session.world[position + Directions.UP] = stone(session)
         assertEquals(player.useOn(position, Directions.DOWN), UseHandler.Results.SUCCESS)
         assertEquals(sounds.played.size, 2)
+    }
+
+    fun `block placement runs before block transformer`() {
+        val player = transformerPlayer()
+        val session = player.session
+        val sounds = session.sounds()
+        val position = BlockPosition(3, 63, 3)
+        session.world[position] = session.state("grass_block")
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("stone", components = mapOf("block_transformer" to "minecraft:shovel"))
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertEquals(session.world[position + Directions.UP], stone(session))
+        assertTrue(sounds.played.isEmpty())
+    }
+
+    fun `failed placement falls back to block transformer and fails`() {
+        val player = transformerPlayer()
+        val session = player.session
+        val sounds = session.sounds()
+        val position = BlockPosition(3, 63, 3)
+        session.world[position] = session.state("grass_block")
+        session.world[position + Directions.UP] = stone(session)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("stone", components = mapOf("block_transformer" to "minecraft:shovel"))
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.FAIL)
+        assertTrue(sounds.played.isEmpty())
+    }
+
+    fun `failed placement runs block transformer`() {
+        val player = transformerPlayer()
+        val session = player.session
+        val sounds = session.sounds()
+        val position = BlockPosition(3, 63, 3)
+        session.world[position] = session.state("grass_block")
+        session.entity(AABB(3.1, 64.0, 3.1, 3.9, 66.0, 3.9))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("stone", components = mapOf("block_transformer" to "minecraft:shovel"))
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertNull(session.world[position + Directions.UP])
+        assertEquals(sounds.played.single().sound, minecraft("item.shovel.flatten"))
+    }
+
+    fun `failed placement falls back to consumable air use`() {
+        val player = transformerPlayer()
+        val session = player.session
+        val position = BlockPosition(3, 63, 3)
+        session.world[position] = session.state("grass_block")
+        session.world[position + Directions.UP] = stone(session)
+        session.entity(AABB(3.8, 62.0, 3.8, 3.9, 62.1, 3.9))
+        val consumable = linkedMapOf(
+            "consume_seconds" to 1.6f, "animation" to 1,
+            "sound" to Codecs.IdOr(-1, mapOf("sound_name" to "minecraft:entity.generic.eat")),
+            "has_consume_particles" to true, "effects" to emptyList<Any>(),
+        )
+        val stack = player.stack("stone", 3, mapOf("block_transformer" to "minecraft:shovel", "consumable" to consumable))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
+        player.forceTeleport(Vec3d(3.5, 61.0, 3.5))
+        player.physics.forceSetRotation(EntityRotation(0.0f, -90.0f))
+        session.camera.target.update()
+        session.packets()
+        session.camera.interactions.use.start()
+        assertEquals(player.using?.stack?.item, stack.item)
+        assertEquals(session.packets().filterIsInstance<BlockInteractC2SP>().size, 1)
     }
 
     fun `predicate combinators`() {

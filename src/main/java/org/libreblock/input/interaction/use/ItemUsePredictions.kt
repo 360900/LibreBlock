@@ -262,12 +262,13 @@ class ItemUsePredictions(private val use: UseHandler) {
             }
             return UseHandler.Results.SUCCESS
         }
-        BlockTransformerBehavior.records(stack, session.registries)?.let { return transform(target, hand, stack, it) }
+        val records = BlockTransformerBehavior.records(stack, session.registries)
+        if (item !is PlaceableItem && records != null) return transform(target, hand, stack, records)
         if (item !is ItemInteractBlockHandler) return UseHandler.Results.PASS
-        val result = when (item.interactBlock(player, target, hand, stack)) {
-            InteractionResults.SUCCESS -> UseHandler.Results.SUCCESS
-            InteractionResults.IGNORED -> UseHandler.Results.PASS
-            else -> UseHandler.Results.FAIL
+        val result = item.interactBlock(player, target, hand, stack).result
+        if (result == UseHandler.Results.FAIL && records != null) {
+            val transformed = transform(target, hand, stack, records)
+            if (transformed == UseHandler.Results.SUCCESS) return transformed
         }
         if (path == "powder_snow_bucket" && result == UseHandler.Results.SUCCESS && !player.abilities.infiniteMaterials) {
             player.items.inventory[hand] = session.registries.item[BUCKET]?.let { ItemStack(it, 1) }

@@ -58,33 +58,37 @@ object AdventurePredicates {
         fun isMarked(value: Any?): Boolean = marked.any { it === value }
 
         /** Marks identity-bearing occurrences inside partial predicate NBT. */
-        fun markNested(value: Any?) {
-            when (value) {
-                is Map<*, *> -> {
-                    val predicates = value["predicates"]
-                    if (predicates is Map<*, *>) {
-                        for ((rawKey, child) in predicates) {
-                            val key = normalizeIdentifier(rawKey?.toString())
-                            if (key == null || key !in PREDICATE_TYPES) {
-                                mark(child)
-                            } else if (key in ENCHANTMENT_PREDICATES) {
-                                mark(child)
-                            }
-                            markNested(child)
-                        }
-                    }
-                    val contains = value["contains"]
-                    if (contains is List<*> && contains.isEmpty()) mark(contains)
-                    val count = value["count"]
-                    if (count is List<*> && count.isEmpty()) mark(count)
-                    for ((key, child) in value) {
-                        if (key == "predicates") continue
-                        markNested(child)
-                    }
-                }
+        fun markNested(type: String?, value: Any?) {
+            val map = value as? Map<*, *> ?: return
+            when (type) {
+                "minecraft:container", "minecraft:bundle_contents" -> map["items"]?.let { markCollection(it, true) }
+                "minecraft:potion_contents" -> map["effects"]?.let { markCollection(it, false) }
+                "minecraft:fireworks" -> map["explosions"]?.let { markCollection(it, false) }
+                "minecraft:writable_book_content", "minecraft:written_book_content" -> map["pages"]?.let { markCollection(it, false) }
+                "minecraft:attribute_modifiers" -> map["modifiers"]?.let { markCollection(it, false) }
+            }
+        }
 
-                is List<*> -> for (child in value) markNested(child)
-                is Array<*> -> for (child in value) markNested(child)
+        private fun markCollection(value: Any?, predicates: Boolean) {
+            val map = value as? Map<*, *> ?: return
+            val contains = map["contains"] as? List<*>
+            if (contains != null) {
+                if (contains.isEmpty()) mark(contains)
+                else if (predicates) for (entry in contains) markItemPredicate(entry)
+            }
+            val count = map["count"] as? List<*>
+            if (count != null) {
+                if (count.isEmpty()) mark(count)
+                else if (predicates) for (entry in count) markItemPredicate((entry as? Map<*, *>)?.get("test"))
+            }
+        }
+
+        private fun markItemPredicate(value: Any?) {
+            val predicates = (value as? Map<*, *>)?.get("predicates") as? Map<*, *> ?: return
+            for ((rawKey, child) in predicates) {
+                val key = normalizeIdentifier(rawKey?.toString()) ?: continue
+                if (key !in PREDICATE_TYPES || key in ENCHANTMENT_PREDICATES) mark(child)
+                else markNested(key, child)
             }
         }
 
@@ -106,7 +110,7 @@ object AdventurePredicates {
                 val type = (predicate["type"] as? Number)?.toInt() ?: continue
                 val name = BuiltinRegistries["data_component_predicate_type"].get(type)?.toString()
                 if (!direct || name in ENCHANTMENT_PREDICATES) decoded.mark(predicate)
-                decoded.markNested(predicate["value"])
+                if (direct) decoded.markNested(name, predicate["value"])
             }
         }
         return decoded as List<Map<String, Any?>>

@@ -28,9 +28,9 @@ value class BlockPosition(
 
     constructor() : this(0, 0, 0)
     constructor(x: Int, y: Int, z: Int) : this(((y and MASK_Y).toLong() shl SHIFT_Y) or ((z and MASK_Z).toLong() shl SHIFT_Z) or ((x and MASK_X).toLong() shl SHIFT_X)) {
-        assertPosition(x, -MAX_X, MAX_X)
+        assertPosition(x, MIN_X, MAX_X)
         assertPosition(y, MIN_Y, MAX_Y)
-        assertPosition(z, -MAX_Z, MAX_Z)
+        assertPosition(z, MIN_Z, MAX_Z)
     }
 
     constructor(position: InChunkPosition) : this(position.x, position.y, position.z)
@@ -63,12 +63,12 @@ value class BlockPosition(
     }
 
     inline fun plusX(x: Int): BlockPosition {
-        assertPosition(this.x + x, -MAX_X, MAX_X)
+        assertPosition(this.x + x, MIN_X, MAX_X)
         return modifyX(X * x)
     }
 
     inline fun minusX(): BlockPosition {
-        assertPosition(this.x > -MAX_X, "min x: $x")
+        assertPosition(this.x > MIN_X, "min x: $x")
         return modifyX(-X * 1)
     }
 
@@ -93,12 +93,12 @@ value class BlockPosition(
     }
 
     inline fun plusZ(z: Int): BlockPosition {
-        assertPosition(this.z + z, -MAX_Z, MAX_Z)
+        assertPosition(this.z + z, MIN_Z, MAX_Z)
         return modifyZ(Z * z)
     }
 
     inline fun minusZ(): BlockPosition {
-        assertPosition(this.z > -MAX_Z, "min z: $z")
+        assertPosition(this.z > MIN_Z, "min z: $z")
         return modifyZ(-Z * 1)
     }
 
@@ -163,10 +163,14 @@ value class BlockPosition(
         const val Z = 1L shl SHIFT_Z
         const val Y = 1L shl SHIFT_Y
 
-        const val MAX_X = 30_000_000
+        const val MIN_X = -33_552_976
+        const val MAX_X = 33_552_991
+        const val MIN_Z = MIN_X
+        const val MAX_Z = MAX_X
         const val MIN_Y = -2048
         const val MAX_Y = 2047
-        const val MAX_Z = 30_000_000
+        private const val COLUMN_MIN = -30_000_000
+        private const val COLUMN_MAX = 30_000_000
 
 
         val EMPTY = BlockPosition(0, 0, 0)
@@ -182,10 +186,10 @@ value class BlockPosition(
 
 
         /** Whether a column at [x], [z] is inside the heightmap coordinate range. */
-        fun isValidColumn(x: Int, z: Int) = x in -MAX_X until MAX_X && z in -MAX_Z until MAX_Z
+        fun isValidColumn(x: Int, z: Int) = x in COLUMN_MIN until COLUMN_MAX && z in COLUMN_MIN until COLUMN_MAX
 
-        fun Int.clampX() = this.clamp(-MAX_X + 1, MAX_X - 1)
+        fun Int.clampX() = this.clamp(MIN_X + 1, MAX_X - 1)
         fun Int.clampY() = this.clamp(+MIN_Y + 1, MAX_Y - 1)
-        fun Int.clampZ() = this.clamp(-MAX_Z + 1, MAX_Z - 1)
+        fun Int.clampZ() = this.clamp(MIN_Z + 1, MAX_Z - 1)
     }
 }

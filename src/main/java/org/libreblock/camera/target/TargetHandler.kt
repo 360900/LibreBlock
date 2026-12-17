@@ -206,7 +206,7 @@ class TargetHandler(
 
     private fun test(start: Vec3d, end: Vec3d, x: Int, y: Int, z: Int, mode: FluidModes): BlockTarget? {
         val dimension = session.world.dimension
-        if (y < dimension.minY || y > dimension.maxY || x !in -BlockPosition.MAX_X..BlockPosition.MAX_X || z !in -BlockPosition.MAX_Z..BlockPosition.MAX_Z) return null
+        if (y < dimension.minY || y > dimension.maxY || x !in BlockPosition.MIN_X..BlockPosition.MAX_X || z !in BlockPosition.MIN_Z..BlockPosition.MAX_Z) return null
         val position = BlockPosition(x, y, z)
         val state = session.world[position] ?: return null
         var hit = outline(state, position)?.let { clip(it, start, end) }
@@ -259,10 +259,12 @@ class TargetHandler(
         for (entity in candidates(camera, region)) {
             val box = entity.physics.aabb!!.grow(pickRadius(entity))
             val entry = entry(box, eye, end)
-            if (contains(box, eye) && canPickFromInside(entity)) {
-                result = entity
-                point = entry ?: eye
-                best = 0.0
+            if (contains(box, eye)) {
+                if (canPickFromInside(entity)) {
+                    result = entity
+                    point = entry ?: eye
+                    best = 0.0
+                }
             } else if (entry != null) {
                 val distance = distance2(eye, entry)
                 if (distance < best || best == 0.0) {
@@ -387,9 +389,9 @@ class TargetHandler(
 
         /** The block position of a point (statement 5), clamped into the representable range. */
         fun block(point: Vec3d) = BlockPosition(
-            floor(point.x).toInt().coerceIn(-BlockPosition.MAX_X, BlockPosition.MAX_X),
+            floor(point.x).toInt().coerceIn(BlockPosition.MIN_X, BlockPosition.MAX_X),
             floor(point.y).toInt().coerceIn(BlockPosition.MIN_Y, BlockPosition.MAX_Y),
-            floor(point.z).toInt().coerceIn(-BlockPosition.MAX_Z, BlockPosition.MAX_Z),
+            floor(point.z).toInt().coerceIn(BlockPosition.MIN_Z, BlockPosition.MAX_Z),
         )
 
         fun distance2(a: Vec3d, b: Vec3d): Double {

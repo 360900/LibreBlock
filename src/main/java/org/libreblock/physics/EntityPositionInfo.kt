@@ -44,7 +44,7 @@ class EntityPositionInfo(
             val position = physics.position
             val world = physics.entity.session.world
 
-            if (!position.x.isFinite() || !position.z.isFinite() || position.x < -BlockPosition.MAX_X || position.x > BlockPosition.MAX_X || position.z < -BlockPosition.MAX_Z || position.z > BlockPosition.MAX_Z) {
+            if (!position.x.isFinite() || !position.z.isFinite() || position.x < BlockPosition.MIN_X || position.x > BlockPosition.MAX_X || position.z < BlockPosition.MIN_Z || position.z > BlockPosition.MAX_Z) {
                 // chunk position invalid; this should really not happen because the physics position is clamped at that
                 throw IllegalStateException("Invalid physics position: $position")
             }

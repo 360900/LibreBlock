@@ -80,6 +80,7 @@ class SpectatorMenuIT {
     }
 
     private fun LocalPlayerEntity.step(): List<EntitySpectateC2SP> {
+        session.camera.interactions.tick()
         forceTick()
         return session.sent()
     }

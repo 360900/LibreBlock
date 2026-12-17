@@ -689,6 +689,17 @@ class LevelEventsTest {
         assertEquals(particles.counts.size, 0)
     }
 
+    fun `2020 hit sound draws no seed`() {
+        val session = util.session()
+        val (_, audio) = util.setup(session)
+        util.soundSets(session, "stone" to mapOf("hit_sound" to "minecraft:block.stone.hit"))
+        session.block(BlockPosition(0, 64, 0), "stone")
+        util.setRandom(session, Scripted(0.5, 0.5, 0.5))
+        sound(session, 2020, data = 1)
+        assertEquals(audio.played.single().sound, minecraft("block.stone.hit"))
+        assertNull(audio.played.single().seed)
+    }
+
     fun `3000 end gateway`() {
         val session = util.session()
         val (particles, audio) = util.setup(session)

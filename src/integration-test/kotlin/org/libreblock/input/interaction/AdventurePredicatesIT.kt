@@ -699,6 +699,92 @@ class AdventurePredicatesIT {
         assertNotNull(seventh["spawn_data"])
     }
 
+    fun `unrelated nested predicate-shaped component data is structural`() {
+        val player = modern()
+        val session = player.session
+        val data = mapOf(
+            "predicates" to mapOf("minecraft:custom_name" to emptyMap<String, Any>()),
+            "contains" to emptyList<Any>(),
+            "count" to emptyList<Any>(),
+        )
+        val direct = linkedMapOf<String, Any?>(
+            "direct" to true,
+            "type" to BuiltinRegistries["data_component_predicate_type"].id(minecraft("custom_data")),
+            "value" to data,
+        )
+        fun fresh() = stack(session, canBreak = predicates(session, predicate(predicates = listOf(direct))))
+        val first = fresh()
+        val second = fresh()
+        assertTrue(AdventurePredicates.sameComponents(first.components, second.components))
+        val copy = ItemStack(first.item, first.count, components = first.components)
+        assertTrue(AdventurePredicates.sameComponents(first.components, copy.components))
+    }
+
+    fun `nested predicate identity rules`() {
+        val player = modern()
+        val session = player.session
+        val itemTest = mapOf("predicates" to mapOf(
+            "minecraft:enchantments" to emptyList<Any>(),
+            "minecraft:container" to mapOf("items" to mapOf("contains" to emptyList<Any>())),
+        ))
+        val direct = linkedMapOf<String, Any?>(
+            "direct" to true,
+            "type" to BuiltinRegistries["data_component_predicate_type"].id(minecraft("container")),
+            "value" to mapOf("items" to mapOf("contains" to listOf(itemTest))),
+        )
+        fun fresh() = stack(session, canBreak = predicates(session, predicate(predicates = listOf(direct))))
+        val first = fresh()
+        val second = fresh()
+        assertFalse(AdventurePredicates.sameComponents(first.components, second.components))
+        val copy = ItemStack(first.item, first.count, components = first.components)
+        assertTrue(AdventurePredicates.sameComponents(first.components, copy.components))
+    }
+
+    fun `spawn data ignores top-level id without entity`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 3)
+        session.world[position] = state(session, "spawner")
+        val entity = session.world.getBlockEntity(position) as MobSpawnerBlockEntity
+        entity.load(mapOf("SpawnData" to mapOf("id" to "pig")))
+        val saved = entity.toNbt()["SpawnData"] as Map<*, *>
+        assertEquals(saved["entity"], emptyMap<String, Any>())
+
+        val trialPosition = BlockPosition(3, 64, 3)
+        session.world[trialPosition] = state(session, "trial_spawner")
+        val trial = session.world.getBlockEntity(trialPosition) as TrialSpawnerBlockEntity
+        trial.load(mapOf("spawn_data" to mapOf("id" to "pig")))
+        val trialSaved = trial.toNbt()["spawn_data"] as Map<*, *>
+        assertEquals(trialSaved["entity"], emptyMap<String, Any>())
+    }
+
+    fun `spawner integer conversions keep low bits`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 3)
+        session.world[position] = state(session, "spawner")
+        val entity = session.world.getBlockEntity(position) as MobSpawnerBlockEntity
+        entity.load(mapOf("SpawnPotentials" to listOf(
+            mapOf("weight" to 4_294_967_297L, "data" to mapOf("entity" to emptyMap<String, Any>())),
+        )))
+        val saved = entity.toNbt()["SpawnPotentials"] as List<*>
+        assertEquals((saved.single() as Map<*, *>)["weight"], 1)
+
+        val trialPosition = BlockPosition(3, 64, 3)
+        session.world[trialPosition] = state(session, "trial_spawner")
+        val trial = session.world.getBlockEntity(trialPosition) as TrialSpawnerBlockEntity
+        trial.load(mapOf(
+            "normal_config" to mapOf("spawn_range" to 4_294_967_300L, "ticks_between_spawn" to 4_294_967_316L),
+            "target_cooldown_length" to 4_294_967_300L,
+            "required_player_range" to 4_294_967_308L,
+        ))
+        val trialSaved = trial.toNbt()
+        assertEquals((trialSaved["normal_config"] as Map<*, *>)["ticks_between_spawn"], 20)
+        assertNull((trialSaved["normal_config"] as Map<*, *>)["spawn_range"])
+        assertEquals(trialSaved["target_cooldown_length"], 4)
+        assertEquals(trialSaved["required_player_range"], 12)
+    }
+
     fun `spawner weighted list overflow`() {
         val player = modern()
         val session = player.session

@@ -174,7 +174,6 @@ class LocalPlayerEntity(
 
     override fun tick() {
         if (session.load.tracker != null) return
-        session.camera.interactions.tick()
         if (session.world.chunks[physics.positionInfo.chunkPosition] == null) { // TODO: Optimize
             // chunk not loaded, so we don't tick?
             return

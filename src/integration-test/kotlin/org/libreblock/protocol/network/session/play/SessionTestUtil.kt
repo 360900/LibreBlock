@@ -112,6 +112,10 @@ object SessionTestUtil {
     private val language = LanguageManager()
 
 
+    fun setDeferred(session: PlaySession, deferred: DeferredPackets) {
+        DEFERRED.set(session, deferred)
+    }
+
     fun createSession(worldSize: Int = 0, light: Boolean = false, version: String? = null, dimension: DimensionProperties? = null): PlaySession {
         // TODO: Init with local world
         val session = PlaySession::class.java.allocate()

@@ -27,8 +27,8 @@ value class ChunkPosition(
     constructor() : this(0, 0)
 
     constructor(x: Int, z: Int) : this(((z.toLong() and Integer.toUnsignedLong(MASK_Z)) shl SHIFT_Z) or ((x.toLong() and Integer.toUnsignedLong(MASK_X)) shl SHIFT_X)) {
-        assertPosition(x, -MAX_X, MAX_X)
-        assertPosition(z, -MAX_Z, MAX_Z)
+        assertPosition(x, MIN_X, MAX_X)
+        assertPosition(z, MIN_Z, MAX_Z)
     }
 
     inline val x: Int get() = (raw ushr SHIFT_X).toInt() and MASK_X
@@ -55,12 +55,12 @@ value class ChunkPosition(
     }
 
     inline fun plusX(x: Int): ChunkPosition {
-        assertPosition(this.x + x, -MAX_X, MAX_X)
+        assertPosition(this.x + x, MIN_X, MAX_X)
         return modifyX(X * x)
     }
 
     inline fun minusX(): ChunkPosition {
-        assert(this.x > -MAX_X)
+        assert(this.x > MIN_X)
         return modifyX(-X * 1)
     }
 
@@ -70,12 +70,12 @@ value class ChunkPosition(
     }
 
     inline fun plusZ(z: Int): ChunkPosition {
-        assertPosition(this.z + z, -MAX_Z, MAX_Z)
+        assertPosition(this.z + z, MIN_Z, MAX_Z)
         return modifyZ(Z * z)
     }
 
     inline fun minusZ(): ChunkPosition {
-        assert(this.z > -MAX_Z)
+        assert(this.z > MIN_Z)
         return modifyZ(-Z * 1)
     }
 
@@ -119,8 +119,10 @@ value class ChunkPosition(
         const val Z = 1L shl SHIFT_Z
 
 
-        const val MAX_X = BlockPosition.MAX_X shr 4
-        const val MAX_Z = BlockPosition.MAX_Z shr 4
+        const val MIN_X = -(1 shl 21)
+        const val MAX_X = (1 shl 21) - 1
+        const val MIN_Z = MIN_X
+        const val MAX_Z = MAX_X
 
 
         val EMPTY = ChunkPosition(0, 0)

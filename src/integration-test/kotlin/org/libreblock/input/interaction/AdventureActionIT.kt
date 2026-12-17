@@ -37,6 +37,7 @@ import org.libreblock.data.predicates.BlockEntitySave
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -799,6 +800,19 @@ class AdventureActionIT {
         compare.session.camera.interactions.use.start()
         assertEquals(property(compare.session.world[comparePos]!!, "mode"), "start")
         assertEquals(cUpdates(), 1)
+    }
+
+    fun `block state override runs neighbor shape updates`() {
+        val (player, _, placed) = placementPlayer("oak_stairs", mapOf(InteractionComponents.BLOCK_STATE to listOf(
+            mapOf("name" to "facing", "value" to "east"),
+        )))
+        val session = player.session
+        val neighbor = placed + Directions.NORTH
+        session.world[neighbor] = state(session, "oak_stairs", "facing" to "south", "half" to "bottom", "shape" to "straight")
+        session.world.neighborShapeUpdater = ShapeUpdates.UPDATER
+        session.camera.interactions.use.start()
+        assertEquals(property(session.world[placed]!!, "facing"), "east")
+        assertEquals(property(session.world[neighbor]!!, "shape"), "outer_left")
     }
 
     private fun slabsOrUpdate(state: BlockState?): String = if (state?.block?.identifier == minecraft("stone_slab")) "slab" else "other"
