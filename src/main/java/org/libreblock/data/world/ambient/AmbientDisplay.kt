@@ -29,6 +29,7 @@ import org.libreblock.data.world.environment.Environment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.particle.ParticleRandom
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.*
 
@@ -44,7 +45,7 @@ object AmbientDisplay {
         val world = session.world
         if (!world.runsNormally) return
         val origin = session.player.physics.positionInfo.position
-        val random = Random()
+        val random = ParticleRandom()
         val input = world.environment.input()
         val marker = marker(session)
         for (i in 0 until ITERATIONS) {

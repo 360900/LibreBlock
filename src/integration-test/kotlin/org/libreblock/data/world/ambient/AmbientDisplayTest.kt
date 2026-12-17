@@ -18,6 +18,7 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.properties.Attachments
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Halves
@@ -30,14 +31,19 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.DustParticleData
 import org.libreblock.data.world.environment.AttributeMap
 import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -69,8 +75,8 @@ class AmbientDisplayTest {
         override fun nextLong(): Long = take(0L) as Long
     }
 
-    private fun session(): Pair<PlaySession, LevelEventTestUtil.Recorder> {
-        val session = util.session()
+    private fun session(light: Boolean = false): Pair<PlaySession, LevelEventTestUtil.Recorder> {
+        val session = SessionTestUtil.createSession(1, light = light)
         val (particles, _) = util.setup(session)
         for (id in PARTICLES) session.registries.particleType.add(null, ParticleType(minecraft(id)))
         session.player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
@@ -123,6 +129,20 @@ class AmbientDisplayTest {
         assertEquals(bounds.subList(0, 12), List(6) { 16 } + List(6) { 32 })
     }
 
+    fun `display tick uses a particle random source`() {
+        val (session, particles) = session()
+        session.world[origin] = util.customState("end_portal")
+        util.setRandom(session, object : Random() {
+            override fun nextInt(bound: Int) = 0
+        })
+        AmbientDisplay.tick(session)
+        assertTrue(particles.spawns.isNotEmpty())
+        for (spawn in particles.spawns) {
+            assertEquals(spawn.position.x, spawn.position.x.toFloat().toDouble())
+            assertEquals(spawn.position.z, spawn.position.z.toFloat().toDouble())
+        }
+    }
+
     fun `torches`() {
         val (session, particles) = session()
         emit(session, util.customState("torch"), NoDraws)
@@ -161,6 +181,65 @@ class AmbientDisplayTest {
 
         emit(session, util.customState("redstone_wire", BlockProperties.REDSTONE_POWER to 15), Scripted(0.0f, 0.5f))
         assertEquals((particles.spawns.first().data as DustParticleData).color.rgb, 0xFF3200)
+    }
+
+    fun `redstone wire line reuses one float draw`() {
+        val (session, particles) = session()
+        val random = Scripted(0.05f, 0.75f)
+        emit(session, util.customState("redstone_wire", BlockProperties.REDSTONE_POWER to 15), random)
+        val spawn = particles.spawns.single()
+        assertEquals(spawn.type, minecraft("dust"))
+        assertNear(spawn.position, 0.5, 64.0625, 0.485)
+        assertEquals(random.draws, 4)
+    }
+
+    fun `end gateway does not create a block entity`() {
+        val (session, particles) = session()
+        val gateway = util.customState("end_gateway")
+        session.world[origin] = gateway
+        val section = session.world.chunks[origin.chunkPosition]!![origin.sectionHeight]!!
+        section.entities[origin.inSectionPosition] = null
+        BlockEmitters.emit(AmbientEmit(session, origin, gateway, Scripted()))
+        assertEquals(particles.spawns.size, 6)
+        assertTrue(particles.spawns.all { it.type == minecraft("portal") })
+        assertNull(session.world.getBlockEntityOrNull(origin))
+    }
+
+    fun `leaves drip at single precision 0_2 rain`() {
+        val (session, _) = session(light = true)
+        val rainy = Biome(minecraft("rainy"), temperature = 0.8f, downfall = 0.4f, precipitation = BiomePrecipitation.RAIN)
+        session.world.initialize(2) { DummyBiomeSource(rainy) }
+        val leaves = util.customState("spruce_leaves")
+        session.world[origin] = leaves
+        session.world.weather = WorldWeather.SUNNY.withRain(0.2f)
+        val raining = Scripted(0)
+        BlockEmitters.emit(AmbientEmit(session, origin, leaves, raining))
+        assertEquals(raining.draws, 1)
+
+        session.world.weather = WorldWeather.SUNNY.withRain(Math.nextDown(0.2f))
+        val dry = Scripted(0)
+        BlockEmitters.emit(AmbientEmit(session, origin, leaves, dry))
+        assertEquals(dry.draws, 0)
+    }
+
+    fun `sand idle requires exact air above`() {
+        val (session, _) = session()
+        val sand = util.customState("sand")
+        fun draws(position: BlockPosition = origin) = Scripted(1, 1).also {
+            BlockEmitters.emit(AmbientEmit(session, position, sand, it))
+        }.draws
+
+        assertEquals(draws(), 2)
+        session.world[origin.plusY(1)] = util.customState("air")
+        assertEquals(draws(), 2)
+        session.world[origin.plusY(1)] = util.customState("cave_air")
+        assertEquals(draws(), 1)
+        session.world[origin.plusY(1)] = util.customState("void_air")
+        assertEquals(draws(), 1)
+        session.world[origin.plusY(1)] = null
+        assertEquals(draws(), 2)
+        assertEquals(draws(BlockPosition(48, 64, 0)), 1, "unloaded chunk")
+        assertEquals(draws(BlockPosition(0, session.world.dimension.maxY, 0)), 1, "out of world")
     }
 
     fun `three lit candles without smoke`() {

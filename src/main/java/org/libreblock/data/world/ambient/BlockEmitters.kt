@@ -192,7 +192,7 @@ object BlockEmitters {
 
     private fun rainsAt(emit: AmbientEmit, position: BlockPosition): Boolean {
         val world = emit.session.world
-        if (!world.environment.input().weather || world.weather.rain <= 0.2f) return false
+        if (!world.raining) return false
         if (world.getLight(position).sky < 15) return false
         if (Precipitation.height(world, position.x, position.z) > position.y) return false
         return Precipitation.at(world, position.x, position.y, position.z) == BiomePrecipitation.RAIN
@@ -289,7 +289,6 @@ object BlockEmitters {
 
     // rule 26
     private fun endGateway(emit: AmbientEmit) = with(emit) {
-        session.world.getBlockEntity(position)
         val state = state ?: return
         for (direction in Directions.VALUES) {
             if (!canCull(state, neighbour(direction), direction)) gatewayPortal(emit)
@@ -405,10 +404,14 @@ object BlockEmitters {
     private val TRIGGERS_GHAST = minecraft("triggers_ambient_dried_ghast_block_sounds")
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
 
-    private fun exactlyAir(state: BlockState?) = state == null || state.block.identifier == minecraft("air")
+    private fun AmbientEmit.exactlyAir(position: BlockPosition): Boolean {
+        val state = AmbientEmit.state(session, position)
+        if (state != null) return state.block.identifier == minecraft("air")
+        return session.world.isValidPosition(position) && session.world.chunks[position.chunkPosition] != null
+    }
 
     private fun sandIdle(emit: AmbientEmit) = with(emit) {
-        if (!exactlyAir(neighbour(0, 1, 0))) return
+        if (!exactlyAir(position.plusY(1))) return
         if (random.nextInt(2100) != 0) return
         var columns = 0
         for (direction in HORIZONTAL) {
@@ -578,8 +581,9 @@ object BlockEmitters {
 
     private fun wireLine(emit: AmbientEmit, color: Int, normal: Directions, along: Directions, a: Float, b: Float) = with(emit) {
         val s = b - a
-        if (random.nextFloat() >= 0.2f * s) return
-        val t = (a + s * random.nextFloat()).toDouble()
+        val uf = random.nextFloat()
+        if (uf >= 0.2f * s) return
+        val t = (a + s * uf).toDouble()
         dust(color, 1.0f, x + 0.5 + 0.4375 * normal.x + t * along.x, y + 0.5 + 0.4375 * normal.y + t * along.y, z + 0.5 + 0.4375 * normal.z + t * along.z)
     }
 
