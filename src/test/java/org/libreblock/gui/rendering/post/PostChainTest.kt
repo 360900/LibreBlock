@@ -60,6 +60,15 @@ class PostChainTest {
     }
 
     @Test
+    fun `an internal target is not the external target of the same id`() {
+        val definition = PostEffectParser.parse("""{"targets": {"minecraft:main": {"persistent": true}}, "passes": [${blit("source", "minecraft:main")}]}""")
+        val screen = image(2) { _, _ -> grey(0.0f) }
+        chain(definition).run(mapOf(main to screen, minecraft("source") to image(2) { _, _ -> grey(1.0f) }), screen.size, globals())
+        assertEquals(0, screen.bytes(0, 0)[0])
+        assertEquals(255, backend.created.single().bytes(0, 0)[0])
+    }
+
+    @Test
     fun `last pass is culled`() {
         val definition = PostEffectParser.parse("""{"targets": {"swap": {}}, "passes": [${blit("minecraft:main", "swap")}, ${blit("swap", "minecraft:main")}, ${blit("minecraft:main", "swap")}]}""")
         assertContentEquals(booleanArrayOf(true, true, false), PostChain.live(definition))

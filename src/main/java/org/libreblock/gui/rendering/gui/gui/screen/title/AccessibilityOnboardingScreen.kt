@@ -15,12 +15,15 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
@@ -39,10 +42,13 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.TextWrap
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.protocol.network.session.play.tick.TickUtil
 
@@ -59,6 +65,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private val panel = add(TextPanel(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title"))))
     private val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
         disabled = !speaks
+        previousStep = { narrator.change(narrator.mode.previous()); syncNarrator() }
         cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
     }
     val sounds = add(IconTextButton("options.sounds", "icon/music_notes", 16, 16, null) { open(MusicSettingsMenu(guiRenderer)) })
@@ -87,7 +94,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, speaks) { tr(it).message }
 
     private fun open(screen: SpecScreen) {
-        narrator.clear()
+        narrator.clearPending()
         guiRenderer.gui.push(screen)
     }
 
@@ -126,7 +133,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     private fun finish() {
         GameOptionsManager.options.onboardAccessibility.set(false)
         GameOptionsManager.save()
-        narrator.clear()
+        narrator.clearPending()
         next()
     }
 
@@ -150,6 +157,26 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
             cacheUpToDate = false
         }
 
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (button == MouseButtons.LEFT && action == MouseActions.PRESS) select()
+            return true
+        }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (type == KeyChangeTypes.RELEASE || (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER)) return false
+            select()
+            return true
+        }
+
+        private fun select() = clickEvent(text)?.onClick(guiRenderer, Vec2f.EMPTY, MouseButtons.LEFT, MouseActions.PRESS)
+
+        /** The first click event of [text]. */
+        private fun clickEvent(text: ChatComponent): ClickEvent? = when (text) {
+            is TextComponent -> text.clickEvent
+            is BaseComponent -> text.parts.firstNotNullOfOrNull { clickEvent(it) }
+            else -> null
+        }
+
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val canvas = HudCanvas(guiRenderer, offset, consumer, options)
             val height = size.y.toInt()
@@ -169,6 +196,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
     /** A button with its text and an icon at its right edge (the offset-icon layout of ui/widgets 36), labelled again after a language change (statement 28). */
     inner class IconTextButton(text: String, private val sprite: String, private val iconWidth: Int, private val iconHeight: Int, private val tooltip: String?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, tr(text), false, onSubmit) {
         private var popper: TextPopper? = null
+        override val labelRight get() = size.x.toInt() - iconWidth - 4
 
         init {
             size = Vec2f(ScreenSpec.BUTTON_WIDTH, ScreenSpec.BUTTON_HEIGHT)

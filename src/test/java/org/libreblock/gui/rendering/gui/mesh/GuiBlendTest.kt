@@ -84,6 +84,8 @@ class GuiBlendTest {
         assertEquals(GuiBlend.INVERT, GuiBlend.of(inverted.shaderId))
         assertEquals(id, inverted.shaderId and ShaderTextureIds.BLEND_MASK.inv())
         assertEquals(GuiBlend.ADD, GuiBlend.of(GuiBlend.ADD.texture(inverted).shaderId))
+        assertEquals(GuiBlend.OPAQUE, GuiBlend.of(GuiBlend.OPAQUE.texture(inverted).shaderId))
+        assertEquals(1.0f, GuiBlend.OPAQUE.color(1.0f, 0.5f, 0.2f), 1.0e-6f)
         assertEquals(GuiBlend.INVERT, GuiBlend.of(inverted.glint(1).shaderId))
         assertEquals(GuiBlend.NORMAL, GuiBlend.of(id))
         assertTrue(GuiBlend.NORMAL.texture(texture) === texture)

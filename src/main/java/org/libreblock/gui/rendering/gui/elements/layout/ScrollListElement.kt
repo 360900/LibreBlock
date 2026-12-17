@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.NarratableRow
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
@@ -77,6 +78,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
     private val itemWidth get() = rowWidth?.toFloat() ?: maxOf(0.0f, size.x - SCROLLBAR_WIDTH - SCROLLBAR_MARGIN)
 
     override val isCapturingMouse get() = grab != null
+    override val canFocus get() = items.isNotEmpty() && items.all { it is NarratableRow }
 
     fun fit(height: Float) {
         this.height = maxOf(height.toInt(), rowHeight.toInt() + 2 * PADDING)

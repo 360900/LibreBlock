@@ -22,6 +22,7 @@ import org.libreblock.assets.pack.PackSourceProvider
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.pack.ReloadHooks
+import org.libreblock.assets.pack.ReloadProgress
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.assets.pack.server.DownloadProgress
 import org.libreblock.assets.pack.server.PackPrompt
@@ -33,6 +34,7 @@ import org.libreblock.assets.pack.server.ServerPackReloads
 import org.libreblock.assets.pack.server.ServerPackSource
 import org.libreblock.assets.pack.server.ServerPackStatus
 import org.libreblock.assets.pack.server.ServerPackUi
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -54,6 +56,12 @@ import kotlin.io.path.div
 object PackService {
     var folder: Path = RunConfiguration.home / "resourcepacks"
     var builtInRoots: List<Path> = emptyList()
+
+    /** Finds the packs shipped in the asset store for a resources profile, by file name */
+    var store: (ResourcesProfile) -> Map<String, Path> = { emptyMap() }
+
+    @Volatile
+    private var storeProfile: ResourcesProfile? = null
     val downloads: Path get() = RunConfiguration.home / "downloads"
     val detector by lazy { PackDetector(SymlinkAllowList.read(RunConfiguration.home / SymlinkAllowList.FILE)) }
 
@@ -70,7 +78,7 @@ object PackService {
     private val VANILLA = PackSources.vanilla { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
     val server = ServerPackSource()
     val repository = PackRepository(listOf(
-        PackSourceProvider { consumer -> PackSources.builtIn(VANILLA, builtInRoots, detector).discover(consumer) },
+        PackSourceProvider { consumer -> PackSources.builtIn(VANILLA, builtInRoots, detector, storeProfile?.let(store) ?: emptyMap()).discover(consumer) },
         server,
         PackSourceProvider { consumer -> PackSources.folder(folder, detector).discover(consumer) },
     ))
@@ -106,17 +114,35 @@ object PackService {
 
     private val downloader = ServerPackDownloader(downloads, { headers() }, { progress() })
 
+    val reloadProgress = ReloadProgress()
+
     val reloads: PackReloads = PackReloads(repository, object : ReloadHooks {
         // A reload a pack task was queued for by a client that is gone does nothing (data/resource-packs 40-42).
         override fun active() = Thread.currentThread() !== thread || owner === ui
-        override fun started(recovery: Boolean) = overlay(recovery)
-
-        override fun apply(packs: List<Pack>) = fence {
-            for (manager in managers.toList()) if (manager.loaded) manager.reload(packs)
-            for (listener in reloadListeners.toList()) listener()
+        override fun started(recovery: Boolean): () -> Unit {
+            reloadProgress.reset()
+            return overlay(recovery)
         }
 
-        override fun succeeded() = manager.reloadSucceeded()
+        override fun listeners() = managers.count { it.loaded } + reloadListeners.size
+
+        override fun apply(packs: List<Pack>) = fence {
+            val managers = managers.toList().filter { it.loaded }
+            val listeners = reloadListeners.toList()
+            reloadProgress.run(
+                managers.map { manager -> { manager.reload(packs); reloads.listenerFinished() } },
+                listeners.map { listener -> { listener(); reloads.listenerFinished() } },
+            )
+        }
+
+        override fun reloading(manual: Boolean, packs: List<Pack>, recovery: Throwable?) = ClientCrashes.reloadStarted(if (manual) "manual" else "unknown", packs.map(Pack::id), recovery)
+
+        override fun succeeded() {
+            ClientCrashes.reloadFinished()
+            manager.reloadSucceeded()
+        }
+
+        override fun crash(error: Throwable) = ClientCrashes.reloadFailed(error)
         override fun recoverServerPacks() = manager.recover()
         override fun serverRecoveryFailed() = manager.recoveryFailed()
 
@@ -211,6 +237,7 @@ object PackService {
     @Synchronized
     fun init(profile: ResourcesProfile) {
         if (this.profile != null) return
+        storeProfile = profile
         try {
             ServerPackDownload.vacuum(downloads)
         } catch (error: Exception) {
@@ -260,7 +287,9 @@ object PackService {
                 ids = resources.assets.selectedPacks.snapshot()
                 incompatible = resources.assets.incompatiblePacks.snapshot()
             }
-            return if (current()) packs else null
+            if (!current()) return null
+            ClientCrashes.reloadStarted("initial", packs.map(Pack::id))
+            return packs
         }
 
         /** A selected pack could not be opened: the required packs of a fresh discovery, kept off the repository until [commit]. */
@@ -284,6 +313,7 @@ object PackService {
         }
 
         fun finish(success: Boolean) {
+            if (success) ClientCrashes.reloadFinished()
             if (!recovering) return
             if (success) {
                 manager.reloadSucceeded()

@@ -276,7 +276,7 @@ open class EditTextInput(
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type == KeyChangeTypes.RELEASE) return super.onKey(key, type)
-        val ctrl = guiRenderer.isKeyDown(ModifierKeys.CONTROL)
+        val ctrl = guiRenderer.isKeyDown(ModifierKeys.shortcut())
         val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
         val prev = _pointer
         when (key) {

@@ -72,6 +72,26 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `every reload is recorded with its reason, packs and recovery failure`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val records = mutableListOf<String>()
+        val broken = IllegalStateException("broken")
+        val reloads = PackReloads(repository, object : ReloadHooks {
+            override fun reloading(manual: Boolean, packs: List<Pack>, recovery: Throwable?) {
+                records += "$manual ${packs.joinToString(",") { it.id }} ${recovery?.message}"
+            }
+
+            override fun apply(packs: List<Pack>) {
+                if (packs.size > 1) throw broken
+            }
+        })
+        reloads.reload(manual = true)
+        reloads.reload()
+        assertEquals(listOf("true vanilla,file/a.zip null", "false vanilla broken", "false vanilla null"), records)
+    }
+
+    @Test
     fun `an interrupted apply is no pack failure`() {
         val repository = repository(vanilla, a)
         repository.select(listOf("vanilla", "file/a.zip"))
@@ -211,9 +231,66 @@ class PackReloadsTest {
     }
 
     @Test
+    fun `reload progress follows finished listeners`() {
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        lateinit var reloads: PackReloads
+        val seen = mutableListOf<Double>()
+        reloads = PackReloads(repository, object : ReloadHooks {
+            override fun listeners() = 2
+            override fun apply(packs: List<Pack>) {
+                seen += reloads.progress
+                reloads.listenerFinished()
+                seen += reloads.progress
+                reloads.listenerFinished()
+            }
+        })
+        reloads.reload()
+        assertEquals(1.0, reloads.progress, 1.0e-9)
+        assertTrue(seen.first() < seen.last())
+    }
+
+    @Test
     fun progress() {
         assertEquals(0.15, PackReloads.progress(0.0, 1.0, 1.0), 1.0E-9)
         assertEquals(1.0, PackReloads.progress(0.9, 2.0, 100.0), 1.0E-9)
         assertEquals(0.5, PackReloads.actualProgress(1, 0, 1, 2, 0, 2), 1.0E-9)
+    }
+
+    @Test
+    fun `a shader runtime failure recovers, aborts or crashes`() {
+        val server = Pack(PackSources.serverId(0, java.util.UUID(0, 1)), "s", PackSource.SERVER, true, PackPosition.TOP, true, null, metadata) { throw UnsupportedOperationException() }
+
+        val repository = repository(vanilla, a)
+        repository.select(listOf("vanilla", "file/a.zip"))
+        val recovering = Hooks(0)
+        PackReloads(repository, recovering).runtimeFailure(IllegalStateException("shader"))
+        assertEquals(listOf("recover", "clear", "apply vanilla", "succeeded", "toast resourcePack.load_fail resourcePack.runtime_failure"), recovering.events)
+
+        val aborting = Hooks(0)
+        val served = repository(vanilla, server)
+        PackReloads(served, aborting).runtimeFailure(IllegalStateException("shader"))
+        assertEquals(listOf("recovery failed", "abort", "toast resourcePack.load_fail null"), aborting.events)
+        assertEquals(2, served.selected.size)
+
+        val crashing = Hooks(0)
+        PackReloads(repository(vanilla), crashing).runtimeFailure(IllegalStateException("shader"))
+        assertEquals(listOf("crash"), crashing.events)
+    }
+
+    @Test
+    fun `reload progress counts prepared listeners and main-thread steps`() {
+        val progress = ReloadProgress()
+        val seen = mutableListOf<Double>()
+        progress.run(List(2) { { seen += progress.actual } }, List(4) { { seen += progress.actual } })
+        // Preparing: nothing prepared of 4 listeners. Then step i of 4 runs: (2 i + 4) / (2 (i + 1) + 4).
+        val expected = listOf(0.0, 0.0, 4.0 / 6.0, 6.0 / 8.0, 8.0 / 10.0, 10.0 / 12.0)
+        assertEquals(expected.size, seen.size)
+        for ((index, value) in expected.withIndex()) assertEquals(value, seen[index], 1.0E-9)
+        assertEquals(1.0, progress.actual, 1.0E-9)
+        progress.reset()
+        assertEquals(0.0, progress.actual)
+        progress.run(List(1) { {} }, emptyList())
+        assertEquals(0.0, progress.actual)
     }
 }

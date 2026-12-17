@@ -109,7 +109,8 @@ abstract class ContainerScreen<C : Container>(
     /** The click count of the current press, 2 or more for a double click. */
     protected var pressCount = 1
 
-    private val bundleScrolls = HashMap<Int, ContainerFormulas.BundleScroll>()
+    private val bundleScrolls = HashMap<MenuSlot, ContainerFormulas.BundleScroll>()
+    private var bundleScrollsRebuild = 0
     private var lastHoveredBundle = -1
     private val effectIcons = HashMap<ResourceLocation, DynamicTexture>()
     private var carriedX = Double.NaN
@@ -396,7 +397,7 @@ abstract class ContainerScreen<C : Container>(
     }
 
     protected open fun drawSlot(canvas: ContainerSprites.Canvas, slot: MenuSlot, highlight: Boolean) {
-        drawPlan(canvas, slotPlan(slot, left, top, highlight, input.preview(slot), container.floating))
+        drawPlan(canvas, slotPlan(slot, left, top, highlight, input.preview(slot), container.floating, imageWidth))
     }
 
     /** Draws a plan in order; steps after an item wait until every slot item is drawn (see [overlay]). */
@@ -404,7 +405,7 @@ abstract class ContainerScreen<C : Container>(
         var afterItem = false
         for (op in plan) when {
             op is Draw.Item -> {
-                drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless)
+                drawItem(canvas, op.stack, op.x, op.y, op.count, op.countColor, op.decorations, op.holderless, seed = op.seed)
                 afterItem = true
             }
             op is Draw.Effect -> {
@@ -431,13 +432,14 @@ abstract class ContainerScreen<C : Container>(
         decorations: Boolean = true,
         holderless: Boolean = false,
         scale: Float = 1.0f,
+        seed: Int = 0,
     ) {
         val hud = canvas.hud
         val size = Vec2f(16.0f * scale, 16.0f * scale)
         val pos = hud.offset + Vec2f(x.toFloat(), y.toFloat())
         val models = context.models.item.models
         if (models.loaded) {
-            ItemStackDrawer.gui(context, models.resolve(stack, DisplayContext.GUI, session.player, 0), stack, pos, size, hud.consumer, hud.options)
+            ItemStackDrawer.gui(context, models.resolve(stack, DisplayContext.GUI, session.player.takeUnless { holderless }, seed), stack, pos, size, hud.consumer, hud.options)
         } else {
             stack.item.getModel(session)?.render(guiRenderer, pos, hud.consumer, hud.options, size, stack, context.tints.getItemTint(stack))
         }
@@ -553,7 +555,7 @@ abstract class ContainerScreen<C : Container>(
 
     private fun updateCursor() {
         val shape = requestedCursor()
-        if (shape != null) context.window.cursorShape = shape else context.window.resetCursor()
+        guiRenderer.requestCursor(shape ?: CursorShapes.ARROW)
     }
 
     protected fun slotAt(x: Double, y: Double): MenuSlot? = slotUnder(container.slots, left, top, x, y)
@@ -598,7 +600,8 @@ abstract class ContainerScreen<C : Container>(
         ContainerGUIManager.lastInputKeyboard = false
         val btn = mapMouseButton(button)
         val mods = modifiers()
-        val pick = btn == 2
+        val code = KeyCodes.entries.first { MouseButtons[it] == button }
+        val pick = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.PICK_ITEM, code)
         var narrowBook = recipeBook?.let { it.visible && screenWidth() < ContainerFormulas.WIDE_SCREEN } == true
         hoveredSlot = if (narrowBook) null else slotAt(mouseX, mouseY)
 
@@ -623,7 +626,7 @@ abstract class ContainerScreen<C : Container>(
             if (narrowBook) return true
             val slot = hoveredSlot
             if (slot != null) recipeBook?.slotClicked(slot.index)
-            onSlotPress(btn, slot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick)
+            onSlotPress(btn, slot, isOutside(mouseX, mouseY), mods, System.currentTimeMillis(), pick, ContainerGUIManager.swapButton(guiRenderer, code))
             cacheUpToDate = false
             return true
         }
@@ -641,8 +644,8 @@ abstract class ContainerScreen<C : Container>(
     /** Where [input] sends its clicks: the local click and the click packet. */
     protected open fun sendClick(slot: Int, button: Int, mode: Int) = ContainerClicks.click(container, slot, button, mode)
 
-    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean) {
-        input.press(button, slot, outside, mods, time, pickItem)
+    protected open fun onSlotPress(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, time: Long, pickItem: Boolean, swap: Int? = null) {
+        input.press(button, slot, outside, mods, time, pickItem, swap)
     }
 
     protected open fun onSlotRelease(button: Int, slot: MenuSlot?, outside: Boolean, mods: ContainerInput.Modifiers, pickItem: Boolean) {
@@ -674,7 +677,16 @@ abstract class ContainerScreen<C : Container>(
 
     protected open fun onScreenScroll(x: Double, y: Double, dx: Double, dy: Double): Boolean = false
 
-    private fun handleBundleScroll(slot: MenuSlot, dx: Double, dy: Double) = BundleSlotScroll.scroll(container, slot, bundleScrolls.getOrPut(slot.index) { ContainerFormulas.BundleScroll() }, dx, dy)
+    private fun handleBundleScroll(slot: MenuSlot, dx: Double, dy: Double) = BundleSlotScroll.scroll(container, slot, bundleScroll(slot), dx, dy)
+
+    /** The scroll tracker of [slot]; a slot rebuild (a creative tab change) drops the trackers of the old slots. */
+    private fun bundleScroll(slot: MenuSlot): ContainerFormulas.BundleScroll {
+        if (bundleScrollsRebuild != container.slotRebuilds) {
+            bundleScrolls.clear()
+            bundleScrollsRebuild = container.slotRebuilds
+        }
+        return bundleScrolls.getOrPut(slot) { ContainerFormulas.BundleScroll() }
+    }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         recipeBook?.onKeyEvent()
@@ -715,8 +727,8 @@ abstract class ContainerScreen<C : Container>(
                 cacheUpToDate = false
                 return true
             }
-            // Inventory key E closes the screen (unless a text field captured it above)
-            if (key == KeyCodes.KEY_E && type == KeyChangeTypes.PRESS) {
+            // The inventory key closes the screen (unless a text field captured it above)
+            if (type == KeyChangeTypes.PRESS && ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.INVENTORY, key)) {
                 closeFromClient()
                 return true
             }
@@ -751,9 +763,9 @@ abstract class ContainerScreen<C : Container>(
                     return true
                 }
             }
-            val swap = mapSwapKey(key)
-            val drop = key == KeyCodes.KEY_Q
-            val pick = false
+            val swap = ContainerGUIManager.swapButton(guiRenderer, key)
+            val drop = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.DROP, key)
+            val pick = ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.PICK_ITEM, key)
             onSlotKeyPress(key, type == KeyChangeTypes.REPEAT, focusedSlot, hoveredSlot, mods, System.currentTimeMillis(), selection, swap, drop, pick)
             cacheUpToDate = false
             return true
@@ -866,22 +878,23 @@ abstract class ContainerScreen<C : Container>(
         fun slotHighlight(slot: MenuSlot, hovered: Boolean, focused: Boolean) = focused || (hovered && slot.hoverHighlight)
 
         /** The draw plan of one slot; [preview] is the quick-drag preview count or −1. */
-        fun slotPlan(slot: MenuSlot, left: Int, top: Int, highlight: Boolean, preview: Int, carried: ItemStack?): List<Draw> {
+        fun slotPlan(slot: MenuSlot, left: Int, top: Int, highlight: Boolean, preview: Int, carried: ItemStack?, imageWidth: Int = 176): List<Draw> {
             if (!slot.active) return emptyList()
             val sx = left + slot.x
             val sy = top + slot.y
+            val seed = slot.x + slot.y * imageWidth
             val plan = ArrayList<Draw>()
             if (highlight) plan += Draw.Sprite("container/slot_highlight_back", sx - 4, sy - 4, 24, 24)
             val stack = slot.stack
             val icon = slot.icon
-            if (stack == null && preview < 0 && icon != null) {
+            if (stack == null && icon != null) {
                 plan += Draw.Sprite(icon, sx, sy, 16, 16)
             } else if (preview >= 0 && carried != null) {
                 plan += Draw.Fill(sx, sy, sx + 16, sy + 16, PREVIEW_FILL)
                 val cap = minOf(ItemRules.maxStackSize(carried), slot.maxStackSize(carried))
-                plan += Draw.Item(carried, sx, sy, count = preview, countColor = if (preview >= cap) CAPPED_COUNT else HudCanvas.WHITE)
+                plan += Draw.Item(carried, sx, sy, count = preview, countColor = if (preview >= cap) CAPPED_COUNT else HudCanvas.WHITE, holderless = slot.holderless, seed = seed)
             } else if (stack != null) {
-                plan += Draw.Item(stack, sx, sy, holderless = slot.holderless)
+                plan += Draw.Item(stack, sx, sy, holderless = slot.holderless, seed = seed)
             }
             if (highlight) plan += Draw.Sprite("container/slot_highlight_front", sx - 4, sy - 4, 24, 24)
             return plan
@@ -951,20 +964,6 @@ abstract class ContainerScreen<C : Container>(
             MouseButtons.BUTTON_7 -> 6
             MouseButtons.BUTTON_8 -> 7
             MouseButtons.LAST -> 7
-        }
-
-        fun mapSwapKey(key: KeyCodes): Int? = when (key) {
-            KeyCodes.KEY_1 -> 0
-            KeyCodes.KEY_2 -> 1
-            KeyCodes.KEY_3 -> 2
-            KeyCodes.KEY_4 -> 3
-            KeyCodes.KEY_5 -> 4
-            KeyCodes.KEY_6 -> 5
-            KeyCodes.KEY_7 -> 6
-            KeyCodes.KEY_8 -> 7
-            KeyCodes.KEY_9 -> 8
-            KeyCodes.KEY_F -> Container.OFFHAND_BUTTON
-            else -> null
         }
     }
 }

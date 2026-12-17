@@ -25,9 +25,13 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
@@ -55,7 +59,9 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.copy
 import org.libreblock.gui.rendering.gui.mesh.consumer.CachedGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.WidgetSound
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.Panorama
 import org.libreblock.gui.rendering.title.TitleSpec
 import org.libreblock.protocol.versions.Versions
@@ -84,6 +90,7 @@ class TitleScreen(
     val quit = add(TitleButtonElement(guiRenderer, tr("menu.quit")) { ShutdownManager.shutdown() }.apply { size = Vec2f(98, 20) })
     val buttons = listOf(singleplayer, multiplayer, modsPacks, options, quit)
     private val icons: List<Element> = listOf(friends, language, accessibility)
+    val copyright = add(Copyright())
 
     val accountLabel = TextElement(guiRenderer, account, background = null)
     val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null, properties = TEXT)
@@ -91,13 +98,13 @@ class TitleScreen(
     private val wordmark = Wordmark(guiRenderer)
     val titleLabel get() = wordmark.label
     private var accountHovered = false
-    private var creditsHovered = false
 
     var splash: String? = null
         private set
     private var splashChosen = false
     private var fadeStart = -1L
-    private var fading = fadeNext.also { fadeNext = false }
+    private var fading = false
+    private var logoOpaque = false
 
     init {
         canPop = false
@@ -111,6 +118,16 @@ class TitleScreen(
     override val animated get() = true
 
     override fun onOpen() {
+        if (fadeNext) {
+            fadeNext = false
+            fading = true
+            logoOpaque = logoOpaqueNext
+            logoOpaqueNext = false
+            fadeStart = -1L
+        } else {
+            fading = false
+            logoOpaque = false
+        }
         Panorama.stopped = false
         relabel()
         super.onOpen()
@@ -162,6 +179,9 @@ class TitleScreen(
         for ((index, icon) in icons.withIndex()) move(icon, layout.icons[index], layout.iconsY)
         move(options, layout.options.x, layout.options.y)
         move(quit, layout.quit.x, layout.quit.y)
+        copyright.forceSilentApply()
+        val corner = Title.copyright(width, height, copyright.size.x.toInt())
+        move(copyright, corner.x, corner.y)
         if (!splashChosen) {
             splashChosen = true
             splash = Title.splash(LocalDate.now(), loadSplashes(), context.environmentOrNull?.profiles?.account?.selected?.username, SPLASH_RANDOM)
@@ -178,7 +198,7 @@ class TitleScreen(
     private fun alpha(): Float {
         if (!fading) return 1.0f
         if (guiRenderer.overlay?.hidesScreen == true) return 0.0f
-        val now = System.currentTimeMillis()
+        val now = TitleSpec.millis()
         if (fadeStart < 0) fadeStart = now
         val elapsed = now - fadeStart
         if (elapsed > Title.FADE_MS) fading = false
@@ -212,25 +232,19 @@ class TitleScreen(
     }
 
     override fun onMouseMove(position: Vec2f, absolute: Vec2f): Boolean {
-        val hovered = inside(position, accountOffset, accountLabel.size) || overCredits(position)
-        if (hovered != accountHovered || overCredits(position) != creditsHovered) {
+        val result = super.onMouseMove(position, absolute)
+        val hovered = inside(position, accountOffset, accountLabel.size)
+        if (hovered != accountHovered) {
             accountHovered = hovered
-            creditsHovered = overCredits(position)
-            if (hovered) context.window.cursorShape = CursorShapes.HAND else context.window.resetCursor()
+            if (hovered) guiRenderer.requestCursor(CursorShapes.HAND) else if (activeElement == null) guiRenderer.requestCursor(CursorShapes.ARROW)
         }
-        return super.onMouseMove(position, absolute)
+        return result
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
-        if (button == MouseButtons.LEFT && action == MouseActions.PRESS) {
-            if (inside(position, accountOffset, accountLabel.size)) {
-                AccountsScreen.open(guiRenderer)
-                return true
-            }
-            if (overCredits(position)) {
-                guiRenderer.gui.push(CreditsAndAttributionScreen)
-                return true
-            }
+        if (button == MouseButtons.LEFT && action == MouseActions.PRESS && inside(position, accountOffset, accountLabel.size)) {
+            AccountsScreen.open(guiRenderer)
+            return true
         }
         return super.onMouseAction(position, button, action, count)
     }
@@ -238,10 +252,66 @@ class TitleScreen(
     /** LibreBlock's own credits label: the game's translations of `title.credits` carry the publisher's copyright line. */
     val credits get() = IntegratedLanguage.LANGUAGE.forceTranslate(minecraft("title.credits"))
 
-    private fun overCredits(position: Vec2f): Boolean {
-        val width = HudCanvas.width(guiRenderer, credits)
-        val corner = Title.copyright(this.width, height, width)
-        return inside(position, Vec2f(corner.x, corner.y), Vec2f(width, 10))
+    inner class Copyright : Element(guiRenderer), NarratableWidget {
+        private var hovered = false
+        private var focused = false
+        override val canFocus get() = true
+
+        init {
+            forceSilentApply()
+        }
+
+        override fun forceSilentApply() {
+            _size = Vec2f(HudCanvas.width(guiRenderer, credits).toFloat(), 10.0f)
+            cacheUpToDate = false
+        }
+
+        override fun onFocusChange(focused: Boolean) {
+            this.focused = focused
+            cacheUpToDate = false
+        }
+
+        override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+            hovered = true
+            guiRenderer.requestCursor(CursorShapes.HAND)
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseLeave(): Boolean {
+            hovered = false
+            if (activeElement == null || activeElement === this) guiRenderer.requestCursor(CursorShapes.ARROW)
+            cacheUpToDate = false
+            return true
+        }
+
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (button == MouseButtons.LEFT && action == MouseActions.PRESS) activate()
+            return true
+        }
+
+        override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+            if (type == KeyChangeTypes.RELEASE) return false
+            if (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_SPACE && key != KeyCodes.KEY_KP_ENTER) return false
+            activate()
+            return true
+        }
+
+        private fun activate() {
+            WidgetSound.playClick(guiRenderer)
+            guiRenderer.gui.push(CreditsAndAttributionScreen)
+        }
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) =
+            WidgetNarration.button(output, WidgetNarration.buttonTitle(output, credits.plain), true, focused)
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+            val text = credits
+            val width = canvas.width(text)
+            canvas.text(text, 0.0f, 0.0f)
+            if (hovered || focused) canvas.fill(0.0f, 9.0f, width.toFloat(), 10.0f, HudCanvas.WHITE)
+        }
     }
 
     private fun inside(position: Vec2f, offset: Vec2f, size: Vec2f) = position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + size.x && position.y <= offset.y + size.y
@@ -249,24 +319,19 @@ class TitleScreen(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val opacity = alpha()
         val alpha = TitleSpec.alphaFloor(opacity) / 255.0f
-        for (entry in placed) entry.alpha = alpha
+        val copyrightAlpha = TitleSpec.alphaCeil(opacity) / 255.0f
+        for (entry in placed) entry.alpha = if (entry.element === copyright) copyrightAlpha else alpha
         super.forceRender(offset, consumer, options)
-        val canvas = HudCanvas(guiRenderer, offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options)
+        val base = HudCanvas(guiRenderer, offset, consumer, options)
+        val fadedOptions = if (alpha < 1.0f) options.copy(alpha = alpha) else options
+        val canvas = HudCanvas(guiRenderer, offset, consumer, fadedOptions)
         val width = width
         val height = height
         if (alpha > 0.0f) {
-            val brand = wordmark.draw(canvas, width, height)
-            drawSplash(offset, consumer, if (alpha < 1.0f) options.copy(alpha = alpha) else options, brand)
+            val brand = wordmark.draw(if (logoOpaque) base else canvas, width, height)
+            drawSplash(offset, consumer, fadedOptions, brand)
             val version = Title.version(height)
-            canvas.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
-        }
-        val copyright = TitleSpec.alphaCeil(opacity) / 255.0f
-        if (copyright > 0.0f) {
-            val canvas = HudCanvas(guiRenderer, offset, consumer, if (copyright < 1.0f) options.copy(alpha = copyright) else options)
-            val credits = credits
-            val corner = Title.copyright(width, height, canvas.width(credits))
-            canvas.text(credits, corner.x, corner.y)
-            if (creditsHovered) canvas.fill(corner.x, corner.y + 9, corner.x + canvas.width(credits), corner.y + 10, HudCanvas.WHITE)
+            base.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
         }
         accountLabel.render(offset + accountOffset, consumer, options)
         if (!loading) return
@@ -285,7 +350,7 @@ class TitleScreen(
         val text = TextElement(guiRenderer, ChatComponent.of(splash), background = null, properties = SPLASH)
         text.cacheEnabled = false
         val width = text.size.x.toInt()
-        val scale = Title.splashScale(System.currentTimeMillis(), width)
+        val scale = Title.splashScale(TitleSpec.millis(), width)
         val (x, y) = Title.splashAnchor(this.width, height, brand, width)
         val transformed = TransformedGuiConsumer(consumer, offset.x + x, offset.y + y, Title.SPLASH_ANGLE, scale)
         text.render(Vec2f(-width / 2, -8), transformed, options)
@@ -317,6 +382,10 @@ class TitleScreen(
         /** Fades the next title screen in; set once the startup resource loading finished (statement 5). */
         @Volatile
         var fadeNext = false
+
+        /** Keeps the next title screen's logo opaque during its fade. */
+        @Volatile
+        var logoOpaqueNext = false
         private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
         private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_SCALE.toFloat(), shadow = false)
         private val TITLE_OUTLINE = TITLE.copy(forcedColor = HudCanvas.argb(Title.LOGO_OUTLINE))

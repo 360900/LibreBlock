@@ -16,7 +16,9 @@ package org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -71,7 +73,8 @@ class TipButton(guiRenderer: GUIRenderer, width: Int, tooltip: () -> ChatCompone
 
     init {
         size = Vec2f(width, ScreenSpec.BUTTON_HEIGHT)
-        onSubmit = { press(guiRenderer.isKeyDown(org.libreblock.gui.rendering.gui.input.ModifierKeys.SHIFT)) }
+        onSubmit = { press(false) }
+        previousStep = { press(true) }
         tooltipNarration = { tooltip()?.plain }
     }
 
@@ -102,6 +105,7 @@ class TipTextBox(guiRenderer: GUIRenderer, value: String, maxLength: Int, width:
     init {
         size = Vec2f(width, ScreenSpec.BUTTON_HEIGHT)
         onChangeCallback = { onChange(this.value) }
+        tooltipNarration = { tooltip()?.plain }
     }
 
     fun refresh() = tip.refresh()
@@ -123,7 +127,7 @@ class TipTextBox(guiRenderer: GUIRenderer, value: String, maxLength: Int, width:
  * A list of selectable rows (ui/widgets statements 73 to 76) [rowWidth] wide, centred in its rectangle. [draw] gets the canvas, the row index and
  * its content corner and width; [height] gives a row's height.
  */
-class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: () -> Int, private val height: (Int) -> Int, private val draw: (HudCanvas, Int, Int, Int, Int) -> Unit) : Element(guiRenderer) {
+class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: () -> Int, private val height: (Int) -> Int, private val draw: (HudCanvas, Int, Int, Int, Int) -> Unit, private val rowTitle: ((NarrationOutput, Int) -> String?)? = null) : Element(guiRenderer), NarratableWidget {
     var scroll = 0
         set(value) {
             field = value.coerceIn(0, maxScroll)
@@ -138,6 +142,13 @@ class RowList(guiRenderer: GUIRenderer, var rowWidth: Int, private val count: ()
     private var focused = false
     private var hovered: Int? = null
     override val canFocus get() = true
+
+    override fun narrate(output: NarrationOutput, focused: Boolean) {
+        val hover = hovered?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
+        val index = WidgetNarration.narratedRow(output.trigger, hover, selected) ?: return
+        val title = rowTitle?.invoke(output, index) ?: return
+        WidgetNarration.selectionList(output, title, index, count(), focused)
+    }
 
     val rowLeft get() = size.x.toInt() / 2 - rowWidth / 2
     fun top(index: Int) = 2 - scroll + (0 until index).sumOf(height)

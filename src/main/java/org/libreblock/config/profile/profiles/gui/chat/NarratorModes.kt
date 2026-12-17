@@ -30,6 +30,7 @@ enum class NarratorModes {
     val key get() = "options.narrator.${name.lowercase()}"
 
     fun next() = byId(ordinal + 1)
+    fun previous() = byId(ordinal - 1)
 
     companion object : ValuesEnum<NarratorModes> {
         override val VALUES: Array<NarratorModes> = values()

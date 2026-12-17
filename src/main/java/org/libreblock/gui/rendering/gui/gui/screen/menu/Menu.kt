@@ -149,7 +149,7 @@ abstract class Menu(
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        super<AbstractLayout>.onMouseEnter(position, absolute)
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseEnter(position, absolute)
         return true
     }
 
@@ -163,8 +163,8 @@ abstract class Menu(
         if (capturing != null && !capturing.isCapturingMouse) {
             capturingElement = null
         }
-        
-        super<AbstractLayout>.onMouseMove(position, absolute)
+
+        if (!guiRenderer.widgetInput.inputType.isKeyboard) super<AbstractLayout>.onMouseMove(position, absolute)
         return true
     }
 
@@ -238,7 +238,8 @@ abstract class Menu(
         when {
             element is ScrollListElement && element.items.isNotEmpty() && element.items.all { it is NarratableRow } -> {
                 val rows = element.items.map { it as NarratableRow }
-                listOf(NarratableRow.list(element, rows, rows.firstOrNull { it === focused }, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
+                val focusedRow = if (element === focused) rows.firstOrNull { it.rowSelected } else null
+                listOf(NarratableRow.list(element, rows, focusedRow, rows.firstOrNull { it.rowHovered && !guiRenderer.widgetInput.inputType.isKeyboard }))
             }
             element is ScrollListElement -> element.items.filterIsInstance<Narratable>().map { it.narratable() }
             element.canFocus -> listOf(NarratableEntry.widget(element, element === focused, element === activeElement && !guiRenderer.widgetInput.inputType.isKeyboard))

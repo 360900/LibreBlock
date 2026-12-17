@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldRecreation
@@ -286,7 +287,7 @@ class CreateWorldScreen(
 
     /** Statement 81: Control with a digit selects that tab, Control with Tab the next or, with Shift, the previous one. */
     private fun tabKey(key: KeyCodes): Boolean {
-        if (!guiRenderer.isKeyDown(ModifierKeys.CONTROL)) return false
+        if (!guiRenderer.isKeyDown(ModifierKeys.shortcut())) return false
         if (key == KeyCodes.KEY_TAB) {
             val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
             selectTab(Tab.entries[Math.floorMod(tab.ordinal + delta, Tab.entries.size)], true)
@@ -421,12 +422,14 @@ class CreateWorldScreen(
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             hovered = true
+            guiRenderer.requestCursor(CursorShapes.HAND)
             cacheUpToDate = false
             return true
         }
 
         override fun onMouseLeave(): Boolean {
             hovered = false
+            guiRenderer.requestCursor(CursorShapes.ARROW)
             cacheUpToDate = false
             return true
         }

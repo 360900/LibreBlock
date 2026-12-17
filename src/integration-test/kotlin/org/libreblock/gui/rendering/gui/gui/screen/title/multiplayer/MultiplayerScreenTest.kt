@@ -36,6 +36,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.narrator.Narrator
 import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.ClientAssets
@@ -366,6 +368,31 @@ class MultiplayerScreenTest {
         assertEquals(spoken.map { it.first }, listOf("Alice - World", "Bob").map { ScreenText.tr(context, "multiplayer.lan.server_found", it).plain })
     }
 
+    /** A LAN world found again after a refresh is announced again, since the refresh clears the list. */
+    fun `a lan world found again after refresh is narrated`() = withRendering(environment()) { guiRenderer, context ->
+        val spoken = ArrayList<Pair<String, Boolean>>()
+        val backend = object : NarratorBackend {
+            override val active get() = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) { spoken += text to interrupt }
+            override fun clear() = Unit
+        }
+        RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, Narrator(backend, { NarratorModes.ALL }))
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val field = MultiplayerScreen::class.java.getDeclaredField("lan").apply { isAccessible = true }
+        val lan = field.get(screen) as LANServerListener
+        lan.add("192.168.1.5", "[MOTD]Alice - World[/MOTD][AD]25565[/AD]")
+        screen.tick()
+        val before = spoken.size
+        screen.refresh()
+        val refreshed = field.get(screen) as LANServerListener
+        assertTrue(refreshed !== lan)
+        refreshed.add("192.168.1.5", "[MOTD]Alice - World[/MOTD][AD]25565[/AD]")
+        screen.tick()
+        assertEquals(spoken.size, before + 1)
+        assertEquals(spoken.last().first, ScreenText.tr(context, "multiplayer.lan.server_found", "Alice - World").plain)
+    }
+
     fun `a default skin head pushed while the texture array grows is drawn once loaded`() = withRendering(environment()) { guiRenderer, context ->
         val held = fill(context)
         val head = SkinHeadElement(guiRenderer, OfflineAccount("Test", null), Vec2f(16.0f, 16.0f))
@@ -654,6 +681,22 @@ class MultiplayerScreenTest {
 
         assertFalse(joined)
         assertNull(top<MultiplayerScreen>(guiRenderer))
+    }
+
+
+    fun `server list narrates the selected row and focused usage`() = withRendering(environment()) { guiRenderer, context ->
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val row = screen.entries.first()
+        row.onMouseAction(Vec2f(100.0f, 10.0f), MouseButtons.LEFT, MouseActions.PRESS, 1)
+        val list = screen.narratables().first { it.element is ScrollListElement }.element as ScrollListElement
+        screen.focus(list)
+        val entry = screen.narratables().first { it.element === list }
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.SYSTEM, { key, data -> ScreenText.tr(context, key, *data).message }) { entry.narrate(it) }
+        val text = collector.collect(true)
+        assertTrue(text.contains(ScreenText.tr(context, "narration.selection.usage").message))
+        assertTrue(text.contains(ScreenText.tr(context, "narrator.position.list", 1, screen.entries.size).message))
     }
 
     private companion object {

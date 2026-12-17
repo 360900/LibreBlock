@@ -18,6 +18,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
@@ -42,7 +43,7 @@ class SingleBiomeScreen(guiRenderer: GUIRenderer, current: ResourceLocation, pri
     var remembered: ResourceLocation? = entries.find { it.biome == current }?.biome ?: entries.find { it.biome == FlatSettings.PLAINS }?.biome ?: entries.firstOrNull()?.biome
         private set
     val search = add(TextBoxElement(guiRenderer, maxLength = 32, onChangeCallback = { searched() }, hint = TextComponent(tr("createWorld.customize.buffet.search").message, color = ChatColors.GRAY).italic()).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
-    val list = add(RowList(guiRenderer, ROW_WIDTH, { shown.size }, { ROW }, ::drawRow).apply { onSelect = { index -> index?.let { remembered = shown[it].biome }; updateDone() } })
+    val list = add(RowList(guiRenderer, ROW_WIDTH, { shown.size }, { ROW }, ::drawRow) { output, index -> WorldNarration.biome(output, shown[index].name.plain, shown[index].biome.toString()) }.apply { onSelect = { index -> index?.let { remembered = shown[it].biome }; updateDone() } })
     val doneButton = button(tr("gui.done")) { remembered?.let { done(it) }; close() }
     val cancel = button(tr("gui.cancel")) { close() }
 

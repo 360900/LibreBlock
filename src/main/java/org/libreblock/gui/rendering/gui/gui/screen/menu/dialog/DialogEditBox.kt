@@ -169,7 +169,7 @@ class DialogEditBox(
         hovered = true
         mouse = absolute
         cacheUpToDate = false
-        context.window.cursorShape = CursorShapes.IBEAM
+        if (!multiline || focused || input.value.isNotEmpty()) guiRenderer.requestCursor(CursorShapes.IBEAM)
         hover = position
         if (pii) tooltip.show(warning, this, position, absolute)
         return true

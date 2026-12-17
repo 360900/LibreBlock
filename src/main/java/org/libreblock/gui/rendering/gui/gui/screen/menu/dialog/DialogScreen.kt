@@ -41,6 +41,7 @@ import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
+import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.ColorElement
@@ -93,8 +94,10 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
     /** The grid and footer buttons in order. */
     val buttons get() = (body + footer).filterIsInstance<DialogButtonElement>()
 
-    override fun narratables(): List<NarratableEntry> = focusables.filter { it === warning || it in footer || visible(it) }.map {
-        NarratableEntry.widget(it, it === focused, it === hovered, if (it === warning) -10 else 0)
+    override fun narratables(): List<NarratableEntry> = focusables.filter {
+        (it === warning || it in footer || visible(it)) && (it === warning || it.canFocus) && !(it is AbstractButtonElement && it.disabled)
+    }.map {
+        NarratableEntry.widget(it, it === focused, it === hovered && !guiRenderer.widgetInput.inputType.isKeyboard, if (it === warning) -10 else 0)
     }
 
     init {

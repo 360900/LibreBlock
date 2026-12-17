@@ -16,6 +16,8 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.client.quickplay.QuickPlayJoin
+import org.libreblock.client.quickplay.QuickPlayLog
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileOptions
@@ -25,6 +27,8 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -886,6 +890,77 @@ class WorldListScreenTest {
         assertTrue(screen<SelectWorldScreen>(gui) === list)
     }
 
+    fun `quick play singleplayer opens a save folder without a profile entry`() = run { context, gui, store ->
+        val folder = SingleplayerWorld(directory = "World")
+        level(Files.createDirectories(store.saveFolder(folder)), "World", 100)
+        var opened = false
+        fire(context) {
+            QuickPlayJoin.singleplayer(gui, folder.directoryName, store)
+            opened = screen<StartingWorldScreen>(gui) != null || QuickPlayLog.world != null
+        }
+        assertTrue(opened)
+        await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        assertNull(screen<DisconnectedScreen>(gui))
+        assertNotNull(screen<TitleScreen>(gui))
+        assertTrue(store.worlds.isEmpty())
+    }
+
+    fun `quick play singleplayer chooses the most recently played save`() = run { context, gui, store ->
+        world(store, "A", 100)
+        world(store, "B", 200)
+        var chosen: String? = null
+        fire(context) {
+            QuickPlayJoin.singleplayer(gui, "", store)
+            val starting = screen<StartingWorldScreen>(gui)
+            if (starting != null) {
+                val field = StartingWorldScreen::class.java.getDeclaredField("world").apply { isAccessible = true }
+                chosen = (field.get(starting) as SingleplayerWorld).directoryName
+            }
+        }
+        assertEquals("B", chosen)
+        await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+        assertNull(screen<DisconnectedScreen>(gui))
+        assertNotNull(screen<TitleScreen>(gui))
+    }
+
+    fun `quick play singleplayer opening failure opens the title screen`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val previousAccount = gui.environment.profiles.account.selected
+        val previousEula = OtherProfileManager.selected.singleplayer.eula
+        try {
+            gui.environment.profiles.account.selected = OfflineAccount("Player", null)
+            OtherProfileManager.selected.singleplayer.eula = true
+            store.lock(alpha).use {
+                fire(context) { QuickPlayJoin.singleplayer(gui, alpha.directoryName, store) }
+                await { screen<TitleScreen>(gui) != null || screen<DisconnectedScreen>(gui) != null }
+                assertNotNull(screen<TitleScreen>(gui))
+                assertNull(screen<DisconnectedScreen>(gui))
+            }
+        } finally {
+            gui.environment.profiles.account.selected = previousAccount
+            OtherProfileManager.selected.singleplayer.eula = previousEula
+        }
+    }
+
+    fun `quick play log records the world level name`() = run { context, gui, store ->
+        val alpha = world(store, "Profile Name", 100)
+        level(store.saveFolder(alpha), "Level Name", 100)
+        val previous = QuickPlayLog.world
+        var data: QuickPlayLog.WorldData? = null
+        try {
+            fire(context) {
+                gui.gui.push(StartingWorldScreen(gui, alpha, store, account = OfflineAccount("Player", null), launch = { SingleplayerEndpoint("127.0.0.1", 1) }) {
+                    data = QuickPlayLog.world
+                    error("stop")
+                })
+            }
+            await { data != null && screen<StartingWorldScreen>(gui) == null }
+            assertEquals(data, QuickPlayLog.WorldData(QuickPlayLog.Type.SINGLEPLAYER, alpha.directoryName, "Level Name"))
+        } finally {
+            QuickPlayLog.world = previous
+        }
+    }
+
     private fun fire(context: RenderContext, action: () -> Unit) = context.rendering.runOnRenderThread(action)
 
     private inline fun <reified T> screen(guiRenderer: GUIRenderer): T? {
@@ -906,4 +981,18 @@ class WorldListScreenTest {
     }
 
     private fun text(context: RenderContext, key: String) = ScreenText.tr(context, key).message
+
+    fun `world list narrates the selected row with position and focused usage`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        world(store, "Beta", 200)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading && screen.model.entries.size == 2 }
+        fire(context) { screen.model.select(screen.model.entries[0]); screen.focus(screen.list) }
+        val entry = screen.narratables().first { it.element === screen.list }
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.SYSTEM, { key, data -> ScreenText.tr(context, key, *data).message }) { entry.narrate(it) }
+        val text = collector.collect(true)
+        assertTrue(text.contains(ScreenText.tr(context, "narrator.position.list", 1, 2).message))
+        assertTrue(text.contains(ScreenText.tr(context, "narration.selection.usage").message))
+    }
 }

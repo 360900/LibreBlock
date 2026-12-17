@@ -70,6 +70,10 @@ class GUIRenderer(
     val environment get() = context.environment
     private val profile = environment.profiles.gui
     var scaledSize: Vec2f by observed(Vec2f(context.window.size))
+    var windowSize: Vec2f = Vec2f(context.window.size)
+        private set
+    var systemScale: Vec2f = context.window.systemScale
+        private set
     val gui = GUIManager(this)
     var hud: HUDManager? = null
         private set
@@ -98,11 +102,12 @@ class GUIRenderer(
     /** The resource reload overlay drawn above every screen while it is active. */
     @Volatile
     var overlay: ReloadOverlay? = null
+    private var overlayHiding = false
 
     /** Shows the resource reload overlay until [complete] holds and it has faded out; reload work that blocks frames goes in [work], which runs once the overlay covers the screen. The open screen is laid out again when the fade-out starts (spec ui/title-loading statements 14 and 19). */
-    fun showReload(fadeIn: Boolean, complete: () -> Boolean, work: (() -> Unit)? = null) {
+    fun showReload(fadeIn: Boolean, complete: () -> Boolean, work: (() -> Unit)? = null, progress: () -> Float = { if (complete()) 1.0f else 0.0f }) {
         hideReload()
-        overlay = ReloadOverlay(this, fadeIn, { if (complete()) 1.0f else 0.0f }, complete) { context.queue += { gui.onScreenChange() } }.apply { covered = work?.let { { context.queue += it } } }
+        overlay = ReloadOverlay(this, fadeIn, progress, complete) { context.queue += { gui.onScreenChange() } }.apply { covered = work?.let { { context.queue += it } } }
     }
 
     /** Removes the reload overlay at once (failed recovery, data/resource-packs rule 41); work it still held back runs now. */
@@ -203,6 +208,8 @@ class GUIRenderer(
     }
 
     private fun updateResolution(windowSize: Vec2f = Vec2f(context.window.size), scale: Float = profile.scale, systemScale: Vec2f = context.window.systemScale) {
+        this.windowSize = windowSize
+        this.systemScale = systemScale
         val framebuffer = windowSize / systemScale
         val options = GameOptionsManager.options
         options.maxGuiScale = { HudSpec.scale(framebuffer.x.toInt(), framebuffer.y.toInt()).scale }
@@ -304,29 +311,36 @@ class GUIRenderer(
             it.drawAsync()
             it.prepareAsync()
         }
-        val overlay = overlay ?: return
-        if (!overlay.update()) {
-            this.overlay = null
-            context.queue += { overlay.element.unload() }
-            return
+        val overlay = overlay
+        if (overlay != null) {
+            if (!overlay.update()) {
+                this.overlay = null
+                context.queue += { overlay.element.unload() }
+            } else {
+                overlay.element.prepareAsync()
+            }
         }
-        overlay.element.prepareAsync()
+        val hiding = this.overlay?.hidesScreen == true
+        if (hiding && !overlayHiding) gui.clearHover()
+        overlayHiding = hiding
     }
 
     override fun draw() {
-        hud?.draw()
-        context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
-        gui.draw()
-        preedit.draw()
-        popper.draw()
-        dragged.draw()
-        hud?.drawSaving()
-        hud?.drawToasts()
-        hud?.drawDebug()
-        menuToasts?.takeIf { hud == null }?.let {
-            it.postPrepare()
-            setup()
-            it.mesh?.draw()
+        if (!overlayHiding) {
+            hud?.draw()
+            context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
+            gui.draw()
+            preedit.draw()
+            popper.draw()
+            dragged.draw()
+            hud?.drawSaving()
+            hud?.drawToasts()
+            hud?.drawDebug()
+            menuToasts?.takeIf { hud == null }?.let {
+                it.postPrepare()
+                setup()
+                it.mesh?.draw()
+            }
         }
         overlay?.element?.let {
             it.postPrepare()
@@ -344,9 +358,10 @@ class GUIRenderer(
         menuToasts?.unload()
     }
 
-    fun Vec2f.scale(systemScale: Vec2f = context.window.systemScale, scale: Int = guiScale): Vec2f {
-        val totalScale = systemScale * scale.toFloat()
-        return this / totalScale
+    fun Vec2f.scale(): Vec2f {
+        val window = context.window.size
+        val (x, y) = WidgetInputTracker.scaleMouse(this.x.toDouble(), this.y.toDouble(), window.x, window.y, scaledSize.x.toInt(), scaledSize.y.toInt())
+        return Vec2f(x.toFloat(), y.toFloat())
     }
 
     fun requestCursor(shape: CursorShapes) {

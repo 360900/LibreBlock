@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.EditText
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
@@ -49,7 +50,7 @@ import kotlin.math.floor
 open class TextInputElement(
     guiRenderer: GUIRenderer,
     value: String = "",
-    val maxLength: Int = Int.MAX_VALUE,
+    val maxLength: Int = EditBoxModel.DEFAULT_MAX_LENGTH,
     val cursorStyles: TextCursorStyles = TextCursorStyles.CLICKED,
     var editable: Boolean = true,
     var onChangeCallback: () -> Unit = {},
@@ -94,7 +95,12 @@ open class TextInputElement(
             forceApply()
         }
     var _pointer = 0
-    private var cursorTick = 0
+
+    /** The millisecond clock the cursor blink is timed on. */
+    var clock: () -> Long = System::currentTimeMillis
+    private var focusTime = clock()
+    private var cursorHidden = false
+    private var blink = true
     private var dragging = false
     override val isCapturingMouse get() = dragging
     val preedit = CompositionHolder(System::currentTimeMillis)
@@ -116,7 +122,7 @@ open class TextInputElement(
             view.selection?.let { SelectionHighlight.render(context.textures.whiteTexture, offset + Vec2f(it.first, -1), Vec2f(it.last - it.first, 11), consumer, options) }
         }
 
-        if (cursorTick < 20 && view?.cursorOnScreen != false) {
+        if (!cursorHidden && blink && view?.cursorOnScreen != false) {
             cursor.render(offset + cursorOffset, consumer, options)
         }
         if (preedit.composition != null) guiRenderer.preedit.register(preedit, offset.x + cursorOffset.x, offset.y + cursorOffset.y)
@@ -137,12 +143,14 @@ open class TextInputElement(
     override fun onFocusChange(focused: Boolean) = textInput(focused)
 
     fun hideCursor() {
-        cursorTick = 20
+        cursorHidden = true
         cacheUpToDate = false
     }
 
     fun showCursor() {
-        cursorTick = 19
+        cursorHidden = false
+        focusTime = clock()
+        tick()
         cacheUpToDate = false
     }
 
@@ -253,12 +261,10 @@ open class TextInputElement(
     }
 
     override fun tick() {
-        if (cursorTick-- <= 0) {
-            cursorTick = 40
-            cacheUpToDate = false
-        } else if (cursorTick == 20 - 1) {
-            cacheUpToDate = false
-        }
+        val blink = EditText.blink(clock() - focusTime)
+        if (blink == this.blink) return
+        this.blink = blink
+        cacheUpToDate = false
     }
 
     open fun insert(string: String) {
@@ -285,7 +291,6 @@ open class TextInputElement(
         if (!editable || !EditText.allowed(char)) {
             return true
         }
-        cursorTick = CURSOR_TICK_ON_ACTION
         insert(String(Character.toChars(char)))
         forceApply()
         return true
@@ -314,17 +319,17 @@ open class TextInputElement(
         if (type == KeyChangeTypes.RELEASE) {
             return false
         }
-        val controlDown = guiRenderer.isKeyDown(ModifierKeys.CONTROL)
+        val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut())
         val shiftDown = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
-        cursorTick = CURSOR_TICK_ON_ACTION
+        val shortcut = controlDown && !shiftDown && !guiRenderer.isKeyDown(ModifierKeys.ALT)
         when (key) {
             KeyCodes.KEY_V -> {
-                if (controlDown) {
-                    SystemUtil.api?.getClipboard()?.let { insert(it) }
+                if (shortcut) {
+                    SystemUtil.api?.getClipboard()?.let { insert(EditText.stripUnpairedSurrogates(it)) }
                 }
             }
             KeyCodes.KEY_X -> {
-                if (controlDown) {
+                if (shortcut) {
                     textElement.copy()
                     insert("")
                 }
@@ -338,7 +343,7 @@ open class TextInputElement(
             KeyCodes.KEY_HOME -> moveTo(0, shiftDown)
             KeyCodes.KEY_END -> moveTo(_value.length, shiftDown)
             KeyCodes.KEY_A -> {
-                if (!controlDown || shiftDown || guiRenderer.isKeyDown(ModifierKeys.ALT)) return true
+                if (!shortcut) return true
                 textElement.mark(0, _value.length)
                 _pointer = _value.length
                 follow()
@@ -352,7 +357,7 @@ open class TextInputElement(
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        context.window.cursorShape = CursorShapes.IBEAM
+        guiRenderer.requestCursor(if (editable) CursorShapes.IBEAM else CursorShapes.NOT_ALLOWED)
         return true
     }
 
@@ -396,7 +401,6 @@ open class TextInputElement(
         val index = indexAt(position)
         if (count >= 2) selectWord(index) else moveTo(index, guiRenderer.isKeyDown(ModifierKeys.SHIFT))
         dragging = true
-        cursorTick = CURSOR_TICK_ON_ACTION
         forceApply()
         return true
     }
@@ -435,15 +439,9 @@ open class TextInputElement(
         }
     }
 
-    override fun onOpen() {
-        cursorTick = 19 // make cursor visible
-    }
+    override fun onOpen() = showCursor()
 
     open fun onChange() {
         onChangeCallback()
-    }
-
-    companion object {
-        private const val CURSOR_TICK_ON_ACTION = 10
     }
 }

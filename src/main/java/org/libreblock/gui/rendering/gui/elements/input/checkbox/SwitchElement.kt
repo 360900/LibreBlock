@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.elements.input.checkbox
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
@@ -23,6 +24,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogSprites
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -41,10 +44,12 @@ open class SwitchElement(
     state: Boolean = false,
     disabled: Boolean = false,
     parent: Element?,
+    private val tooltip: ChatComponent? = null,
     var onChange: (state: Boolean) -> Unit,
 ) : AbstractCheckboxElement(guiRenderer), NarratableWidget {
     protected val textElement = TextElement(guiRenderer, text, background = null).apply { this.parent = this@SwitchElement }
     private val lines get() = maxOf(1, textElement.info.lines.size)
+    private var popper: TextPopper? = null
 
     var state: Boolean = state
         set(value) {
@@ -73,7 +78,7 @@ open class SwitchElement(
             forceApply()
         }
 
-    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, textElement.chatComponent.plain, state, !disabled, focused)
+    override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.checkbox(output, textElement.chatComponent.plain, state, !disabled, focused, WidgetNarration.checkboxTooltip(tooltip?.plain, lines))
 
     override val canFocus: Boolean
         get() = !disabled
@@ -119,16 +124,22 @@ open class SwitchElement(
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
+        if (lines > 2 && tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
         guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
-
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
+        popper?.let { guiRenderer.popper -= it }
+        popper = null
         guiRenderer.requestCursor(CursorShapes.ARROW)
-
         return true
+    }
+
+    override fun onClose() {
+        popper?.let { guiRenderer.popper -= it }
+        popper = null
     }
 
     open fun switchState() {

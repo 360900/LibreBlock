@@ -125,6 +125,7 @@ object RenderLoader {
     fun RenderContext.reloadResources(fonts: RenderContext.PreparedFonts? = null) {
         reloadTextures()
         system.shader.reload()
+        framebuffer.post.reload()
         fonts?.let { reloadFonts(it) } ?: reloadFonts()
         if (session == null) return
         tints.loadColorMaps(environment.assets)

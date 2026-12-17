@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Terrain
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -72,7 +73,7 @@ class TerrainScreen(guiRenderer: GUIRenderer, val session: PlaySession) : SpecSc
             WorldLoadReasons.NETHER_PORTAL -> {
                 canvas.fill(0, 0, canvas.width, canvas.height, 0xFF000000.toInt())
                 val texture = session.registries.block[NETHER_PORTAL]?.states?.default?.model?.getParticleTexture(null, BlockPosition(0, 0, 0)) ?: return
-                canvas.consumer.addQuad(canvas.offset, canvas.offset + Vec2f(canvas.width, canvas.height), texture, Vec2f.EMPTY, Vec2f(1.0f, 1.0f), HudCanvas.argb(HudCanvas.WHITE), canvas.options)
+                canvas.consumer.addQuad(canvas.offset, canvas.offset + Vec2f(canvas.width, canvas.height), GuiBlend.OPAQUE.texture(texture), Vec2f.EMPTY, Vec2f(1.0f, 1.0f), HudCanvas.argb(HudCanvas.WHITE), canvas.options)
             }
             WorldLoadReasons.END_PORTAL -> Unit
         }

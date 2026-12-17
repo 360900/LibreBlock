@@ -87,7 +87,7 @@ class ProfileEntryElement(
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        context.window.cursorShape = CursorShapes.HAND
+        guiRenderer.requestCursor(CursorShapes.HAND)
         return true
     }
 

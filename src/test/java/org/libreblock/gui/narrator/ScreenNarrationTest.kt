@@ -136,6 +136,25 @@ class ScreenNarrationTest {
     }
 
     @Test
+    fun `screen usage override replaces both default usage hints`() {
+        val setup = Setup()
+        val screen = object : NarratableScreen {
+            override val narrationTitle = "S"
+            override fun narrationUsage(output: NarrationOutput) = "Custom"
+            override fun narratables() = listOf(entry("A", focused = true), entry("B"))
+        }
+        setup.screens.open(screen)
+        assertEquals("S. A. Screen element 1 out of 2. Custom", setup.last())
+        setup.screens.open(Screen("S"))
+        setup.screens.open(object : NarratableScreen {
+            override val narrationTitle = "S"
+            override fun narrationUsage(output: NarrationOutput) = "Custom"
+            override fun narratables() = emptyList<NarratableEntry>()
+        })
+        assertEquals("S. Custom", setup.last())
+    }
+
+    @Test
     fun `screen position and component usage need more than one candidate`() {
         val setup = Setup()
         setup.screens.open(Screen("S", listOf(entry("A", focused = true))))

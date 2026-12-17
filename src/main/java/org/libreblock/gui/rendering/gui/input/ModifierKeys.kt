@@ -13,6 +13,8 @@
 
 package org.libreblock.gui.rendering.gui.input
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.config.key.KeyCodes
 
 enum class ModifierKeys(vararg val codes: KeyCodes) {
@@ -21,4 +23,9 @@ enum class ModifierKeys(vararg val codes: KeyCodes) {
     SHIFT(KeyCodes.KEY_LEFT_SHIFT, KeyCodes.KEY_RIGHT_SHIFT),
     SUPER(KeyCodes.KEY_LEFT_SUPER, KeyCodes.KEY_RIGHT_SUPER),
     ;
+
+    companion object {
+        /** The modifier of edit shortcuts, word moves and tab-bar shortcuts: Command on Mac, Control elsewhere. */
+        fun shortcut(os: OSTypes = PlatformInfo.OS) = if (os == OSTypes.MAC) SUPER else CONTROL
+    }
 }

@@ -22,6 +22,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerEditBox
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerInput
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -55,6 +56,9 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         model.compositions = gui.preedit
     }
     private var ignoringText = false
+    var focusedGrid = false
+    var gridHighlighted: Int? = null
+        private set
 
     private val type get() = widget.type
     private val shift get() = gui.isKeyDown(ModifierKeys.SHIFT)
@@ -83,14 +87,15 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     private fun inside(x: Int, y: Int, left: Int, top: Int, width: Int, height: Int) = x >= left && y >= top && x < left + width && y < top + height
 
-    private fun tabAt(x: Int, y: Int): Int {
-        for ((shown, category) in widget.tabs.withIndex()) {
-            if (inside(x, y, RecipeBookLayout.tabX(panelX), RecipeBookLayout.tabY(panelY, shown), 35, 27)) return type.tabs.indexOf(category)
+    fun tabAt(x: Int, y: Int): Int {
+        for (shown in widget.tabs.indices) {
+            if (inside(x, y, RecipeBookLayout.tabX(panelX), RecipeBookLayout.tabY(panelY, shown), 35, 27)) return shown
         }
         return -1
     }
 
-    private fun buttonAt(x: Int, y: Int) = widget.buttonAt(x, y)
+    fun buttonAt(x: Int, y: Int) = widget.buttonAt(x, y)
+
     private fun buttonX(position: Int) = widget.buttonX(position)
     private fun buttonY(position: Int) = widget.buttonY(position)
 
@@ -106,6 +111,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
 
     fun draw(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, mouseX: Int, mouseY: Int) {
         val canvas = RecipeBookCanvas(gui, offset, consumer, options)
+        gridHighlighted = null
         val overlay = widget.overlay
         val hoverX = if (overlay != null) Int.MIN_VALUE else mouseX
         val hoverY = if (overlay != null) Int.MIN_VALUE else mouseY
@@ -171,7 +177,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     }
 
     /** The displayed stack of a button (inventory/containers Recipe book rule 7). */
-    private fun displayed(collection: RecipeCollection): ItemStack? = widget.displayed(collection) { results(it) }
+    fun displayed(collection: RecipeCollection): ItemStack? = widget.displayed(collection) { results(it) }
 
     private fun drawButton(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, position: Int, collection: RecipeCollection, hovered: Boolean) {
         val x = buttonX(position)
@@ -189,6 +195,8 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             else -> "recipe_book/slot_uncraftable"
         }
         canvas.sprite(sprite, x, y, 25, 25)
+        val mouse = !gui.widgetInput.inputType.isKeyboard
+        if ((hovered && mouse) || (!mouse && focusedGrid && position == 0)) gridHighlighted = position
         if (hovered) canvas.sprite("recipe_book/slot_highlight_back", x, y, 25, 25)
         val stack = displayed(collection)
         val all = shown.flatMap { results(it) }
@@ -249,7 +257,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val language = session.language
         if (widget.overlay != null) return null
         val tab = tabAt(mouseX, mouseY)
-        if (tab >= 0) return listOf(language.forceTranslate(type.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
+        if (tab >= 0) return listOf(language.forceTranslate(widget.tabs[tab]?.let { minecraft(it.translationKey) } ?: TAB_ALL))
         if (filterHovered(mouseX, mouseY)) return listOf(language.forceTranslate(minecraft(RecipeBookWidget.filterTooltip(type, widget.filterButton))))
         if (previousShown && inside(mouseX, mouseY, panelX + 38, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.previous_page")))
         if (nextShown && inside(mouseX, mouseY, panelX + 93, panelY + 137, 12, 17)) return listOf(language.forceTranslate(minecraft("gui.recipebook.next_page")))
@@ -294,7 +302,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             }
             val tab = tabAt(x, y)
             if (tab >= 0) {
-                widget.selectTab(tab)
+                widget.selectTab(type.tabs.indexOf(widget.tabs[tab]))
                 return true
             }
             if (previousShown && inside(x, y, panelX + 38, panelY + 137, 12, 17)) {
@@ -333,7 +341,7 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
             return true
         }
         if (type != KeyChangeTypes.PRESS) return false
-        if (key == KeyCodes.KEY_T && widget.overlay == null) {
+        if (ContainerGUIManager.bound(gui, ContainerGUIManager.CHAT, key) && widget.overlay == null) {
             widget.searchFocused = true
             swallowChar = true
             ignoringText = true

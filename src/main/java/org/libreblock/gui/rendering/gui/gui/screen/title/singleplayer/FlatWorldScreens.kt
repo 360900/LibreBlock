@@ -19,6 +19,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.RowNarration
+import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
@@ -51,7 +53,7 @@ abstract class CreateSubScreen(guiRenderer: GUIRenderer) : WorldScreen(guiRender
         const val ROW_WIDTH = 220
         private val AIR = minecraft("air")
 
-        fun layerItem(block: ResourceLocation) = ItemDefaultsTable[block] ?: when (block) {
+        fun layerItem(block: ResourceLocation) = if (block == AIR) null else ItemDefaultsTable[block] ?: when (block) {
             minecraft("water") -> ItemDefaultsTable[minecraft("water_bucket")]
             minecraft("lava") -> ItemDefaultsTable[minecraft("lava_bucket")]
             else -> null
@@ -64,7 +66,12 @@ class FlatWorldScreen(guiRenderer: GUIRenderer, settings: FlatSettings, private 
     override val narrationTitle get() = tr("createWorld.customize.flat.title").plain
     var settings = settings
         private set
-    val list = add(RowList(guiRenderer, ROW_WIDTH, { 1 + this.settings.layers.size }, { if (it == 0) HEADER_ROW else LAYER_ROW }, ::drawRow).apply { onSelect = { updateRemove() } })
+    val list = add(RowList(guiRenderer, ROW_WIDTH, { 1 + this.settings.layers.size }, { if (it == 0) HEADER_ROW else LAYER_ROW }, ::drawRow) { output, row ->
+        if (row == 0) WorldNarration.flatHeader(output) else {
+            val layer = settings.layers[layer(row)]
+            WorldNarration.flatLayer(output, CreateSubScreen.layerItem(layer.block)?.let { output.tr(it.translationKey) }, layer.height)
+        }
+    }.apply { onSelect = { updateRemove() } })
     val removeLayer = button(tr("createWorld.customize.flat.removeLayer")) { removeLayer() }
     val presets = button(tr("createWorld.customize.presets")) { guiRenderer.gui.push(FlatPresetsScreen(guiRenderer, this)) }
     val doneButton = button(tr("gui.done")) { done(this.settings); close() }
@@ -149,7 +156,7 @@ class FlatPresetsScreen(guiRenderer: GUIRenderer, private val flat: FlatWorldScr
     val presets = FlatSettings.PRESETS.filter { preset -> preset.settings.layers.all { FlatSettings.block(it.block) } }
     private var base = flat.settings
     val box = add(TextBoxElement(guiRenderer, flat.settings.write(), maxLength = MAX_LENGTH))
-    val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow).apply { onSelect = { picked(it) } })
+    val list = add(RowList(guiRenderer, ROW_WIDTH, { presets.size }, { ROW }, ::drawRow) { output, index -> RowNarration.select(output, output.tr(presets[index].key)) }.apply { onSelect = { picked(it) } })
     val use = button(tr("createWorld.customize.presets.select")) { use() }
     val cancel = button(tr("gui.cancel")) { close() }
 

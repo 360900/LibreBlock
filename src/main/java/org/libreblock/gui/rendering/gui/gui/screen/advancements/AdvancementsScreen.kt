@@ -281,13 +281,13 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     private fun updateCursor(hoveredTab: AdvancementTab?) {
         val scrolling = synchronized(advancements) { active?.cursor() }
-        context.window.cursorShape = when {
+        guiRenderer.requestCursor(when {
             scrolling == AdvancementTab.Cursor.RESIZE_ALL -> CursorShapes.RESIZE_ALL
             scrolling == AdvancementTab.Cursor.RESIZE_HORIZONTAL -> CursorShapes.HORIZONTAL_RESIZE
             scrolling == AdvancementTab.Cursor.RESIZE_VERTICAL -> CursorShapes.VERTICAL_RESIZE
             hoveredTab != null && hoveredTab !== active -> CursorShapes.HAND
             else -> CursorShapes.ARROW
-        }
+        })
     }
 
     private fun hideTooltip() {

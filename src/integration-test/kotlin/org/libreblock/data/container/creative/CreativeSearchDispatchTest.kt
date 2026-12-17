@@ -16,26 +16,40 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionKeys
+import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.CraftingMenu
 import org.libreblock.data.language.lang.GameLanguage
 import org.libreblock.data.language.manager.Language
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.KeybindContents
+import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.narrator.NarratableScreen
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.CraftingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.gui.gui.screen.edit.EditTextInput
+import org.libreblock.gui.rendering.gui.gui.screen.edit.PageButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipTextBox
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
@@ -43,6 +57,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.common.TagsS2CP
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.recipes.book.RecipeBookTestUtil
+import org.libreblock.recipes.book.RecipeBookTypes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
@@ -291,6 +307,59 @@ class CreativeSearchDispatchTest {
             repeat(12) { tick() }
             assertSame(menu.entries, refreshed)
             assertFalse(menu.entries.isEmpty())
+        }
+    }
+
+    fun `narration wiring of edit boxes buttons checkboxes waiting and social tabs`() {
+        val session = CreativeTestUtil.session()
+        session.withGui {
+            fun narrate(trigger: NarrationTriggers = NarrationTriggers.SYSTEM, block: (NarrationOutput) -> Unit): String {
+                val collector = NarrationCollector()
+                collector.update(trigger, { key, data -> session.language.forceTranslate(minecraft(key), *data).plain }, block)
+                return collector.collect(true)
+            }
+            val edit = EditTextInput(this, "oak", 32, TextRenderProperties(), narration = "gui.recipebook.search_box")
+            assertEquals(narrate { edit.narrate(it, false) }, session.language.forceTranslate(minecraft("gui.narrate.editBox"), session.language.forceTranslate(minecraft("gui.recipebook.search_box")).plain, "oak").plain)
+            val page = PageButtonElement(this, true, false) {}
+            assertEquals(narrate { page.narrate(it, false) }, session.language.forceTranslate(minecraft("gui.narrate.button"), session.language.forceTranslate(minecraft("book.page_button.next"))).plain + ". " + session.language.forceTranslate(minecraft("narration.button.usage.hovered")).plain)
+            val box = TipTextBox(this, "a", 32, 100, { TextComponent("D") }) {}.apply { narrationName = { "Seed" } }
+            assertEquals(narrate { box.narrate(it, false) }, session.language.forceTranslate(minecraft("gui.narrate.editBox"), "Seed", "a").plain + ". D")
+            val button = DialogButtonElement(this, "OK", 100, TextComponent("D")) {}
+            assertEquals(narrate { button.narrate(it, false) }, session.language.forceTranslate(minecraft("gui.narrate.button"), "OK").plain + ". D. " + session.language.forceTranslate(minecraft("narration.button.usage.hovered")).plain)
+            val one = SwitchElement(this, "L", parent = null, tooltip = TextComponent("T")) {}
+            assertFalse(narrate { one.narrate(it, false) }.contains(". T"))
+            val three = SwitchElement(this, "L\nL\nL", parent = null, tooltip = TextComponent("T")) {}
+            assertTrue(narrate { three.narrate(it, false) }.contains(". T"))
+            val waiting = WaitingScreen(this)
+            assertTrue(waiting is NarratableScreen)
+            assertEquals(waiting.narrationTitle, session.language.forceTranslate(minecraft("gui.waitingForResponse.title")).plain)
+            repeat(101) { waiting.tick() }
+            assertEquals(waiting.narratables().size, 1)
+            val social = SocialInteractionsScreen(this)
+            val entries = social.narratables()
+            assertTrue(entries.none { it.element is SocialInteractionsScreen.TabButton })
+            assertTrue(narrate { entries.first().narrate(it) }.isNotEmpty())
+        }
+    }
+
+    fun `recipe book panel narrates category tabs and recipe grid`() {
+        val session = CreativeTestUtil.session()
+        session.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        session.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1), 0)), false)
+        session.withGui {
+            val screen = CraftingScreen(this, CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1))
+            screen.onOpen()
+            fun narrate(text: (NarrationOutput) -> Unit): String {
+                val collector = NarrationCollector()
+                collector.update(NarrationTriggers.SYSTEM, { key, data -> session.language.forceTranslate(minecraft(key), *data).plain }, text)
+                return collector.collect(true)
+            }
+            val texts = screen.narratables().map { narrate(it.narrate) }.filter { it.isNotEmpty() }
+            assertTrue(texts.any { it.contains(session.language.forceTranslate(minecraft("gui.narrate.tab"), "").plain) })
+            val grid = screen.tabOrder.available()[3].first
+            screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+            screen.tabOrder.focus(grid)
+            assertTrue(screen.narratables().filter { it.focused }.any { narrate(it.narrate).contains(session.language.forceTranslate(minecraft("narration.recipe"), "").plain) })
         }
     }
 }

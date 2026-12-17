@@ -26,20 +26,23 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.PopupLayout
 
-/** A popup over the screen behind it (ui/widgets statement 100); closing returns to that screen. */
+/** A popup over the screen behind it, which is drawn below the popup with its own blur; closing returns to that screen. */
 class PopupScreen(
     guiRenderer: GUIRenderer,
     private val behind: SpecScreen?,
     val title: ChatComponent,
     message: ChatComponent,
     buttons: List<Pair<ChatComponent, () -> Unit>>,
-) : SpecScreen(guiRenderer, Backgrounds.NONE) {
+) : SpecScreen(guiRenderer, if (behind == null) Backgrounds.MENU else Backgrounds.NONE) {
     private val titleText = add(TextElement(guiRenderer, TextComponent(title.message).bold(), background = null, properties = ConfirmScreen.WRAPPED))
     val message = add(TextElement(guiRenderer, message, background = null, properties = ConfirmScreen.WRAPPED))
     val buttons: List<ButtonElement> = buttons.map { (text, action) -> button(text, PopupLayout.buttonWidth(buttons.size)) { action() } }
     private var frame = ScreenSpec.Rect(0, 0, 0, 0)
 
     override val narrationTitle get() = title.message
+    override val menuBlur get() = behind?.menuBlur ?: super.menuBlur
+    override val backgroundScreen get() = behind
+    override val keepsBackgroundBlur get() = true
 
     override fun layout(width: Int, height: Int) {
         val content = PopupLayout.contentWidth()
@@ -61,8 +64,7 @@ class PopupScreen(
     }
 
     override fun drawBackground(canvas: HudCanvas) {
-        behind?.forceRender(canvas.offset, canvas.consumer, canvas.options)
-        canvas.fill(0, 0, width, height, DIM)
+        if (behind == null) super.drawBackground(canvas) else canvas.fill(0, 0, width, height, DIM)
         ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).sprite(PopupLayout.BACKGROUND.path, frame.x, frame.y, frame.width, frame.height)
     }
 

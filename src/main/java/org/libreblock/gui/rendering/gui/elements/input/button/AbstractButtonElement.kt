@@ -110,8 +110,11 @@ abstract class AbstractButtonElement(
 
     /** Set on cycle buttons. */
     var cycle: (() -> CycleNarration)? = null
-    /** Cycle buttons press backward while Shift is held; null means the same action as forward. */
-    var shiftSubmit: (() -> Unit)? = null
+    /**
+     * A cycle button's step to its previous value, taken by a press with Shift held and by a positive wheel amount.
+     * Null means the previous value is the next one, which holds only for two-value cycles; set it on every longer cycle.
+     */
+    var previousStep: (() -> Unit)? = null
     var iconCycle = false
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {
@@ -134,6 +137,9 @@ abstract class AbstractButtonElement(
         textElement.properties = textElement.properties.copy(fallbackColor = if (disabled) SliderElement.INACTIVE_LABEL else TextRenderProperties.DEFAULT.fallbackColor)
     }
 
+    /** The right edge of the label box. */
+    open val labelRight: Int get() = size.x.toInt() - ScrollingLabel.MARGIN
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val texture = when {
             disabled -> disabledAtlas
@@ -146,7 +152,7 @@ abstract class AbstractButtonElement(
         background.size = size
 
         background.render(offset, consumer, options)
-        textElement.renderLabel(offset, ScrollingLabel.MARGIN, size.x.toInt() - ScrollingLabel.MARGIN, 0, size.y.toInt(), consumer, options)
+        textElement.renderLabel(offset, ScrollingLabel.MARGIN, labelRight, 0, size.y.toInt(), consumer, options, size.x.toInt() / 2)
     }
 
     override fun forceSilentApply() {
@@ -176,6 +182,13 @@ abstract class AbstractButtonElement(
         return true
     }
 
+    /** A cycle button moves back on a positive vertical wheel amount and forward on a negative one, without the click sound. */
+    override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
+        if (cycle == null || disabled) return false
+        if (scrollOffset.y > 0.0f) previous() else if (scrollOffset.y < 0.0f) submit()
+        return true
+    }
+
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
@@ -192,14 +205,12 @@ abstract class AbstractButtonElement(
 
     abstract fun submit()
 
+    /** Moves a cycle button to its previous value: [previousStep], or the forward step when none is set. */
+    fun previous() = (previousStep ?: ::submit)()
+
     private fun _submit() {
         WidgetSound.playClick(guiRenderer)
-        val backward = shiftSubmit
-        if (backward != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)) {
-            backward()
-            return
-        }
-        submit()
+        if (previousStep != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)) previous() else submit()
     }
 
     override fun onChildChange(child: Element) {

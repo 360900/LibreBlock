@@ -36,6 +36,34 @@ abstract class Screen(
      */
     open val menuBlur: Boolean get() = true
 
+    /** The screen drawn below this one, in an own stratum. */
+    open val backgroundScreen: Screen? get() = null
+
+    /** Whether the [backgroundScreen] keeps the blur it requests below its own drawing, instead of being blurred as a whole below this screen. */
+    open val keepsBackgroundBlur: Boolean get() = false
+
+    /**
+     * Runs what lies between the world and this screen, as the top screen, in order: the [backgroundScreen] with [draw], the [panorama] and the menu blur with [blurMenu].
+     * [blur] tells whether the menu background blur option asks for a blur at all.
+     */
+    fun drawBelow(blur: Boolean, panorama: () -> Unit, draw: (Screen) -> Unit, blurMenu: () -> Unit) {
+        val behind = backgroundScreen
+        when {
+            behind == null -> if (blur && menuBlur) {
+                if (this.panorama) panorama()
+                blurMenu()
+            }
+            keepsBackgroundBlur -> {
+                behind.drawBelow(blur, panorama, draw, blurMenu)
+                draw(behind)
+            }
+            else -> {
+                draw(behind)
+                if (blur && menuBlur) blurMenu()
+            }
+        }
+    }
+
     /** Whether the screen uses the panorama even while a world is loaded (the terrain loading screen's Other background). */
     open val panorama: Boolean get() = context.session == null
 

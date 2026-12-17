@@ -26,10 +26,10 @@ import kotlin.math.roundToInt
 /** Screen backgrounds (spec ui/screens statement 4); the panorama itself is drawn behind the GUI when no world is loaded. */
 object ScreenBackground {
 
-    fun draw(canvas: HudCanvas, type: Backgrounds, blurred: Boolean = false) {
+    fun draw(canvas: HudCanvas, type: Backgrounds, blurred: Boolean = false, panorama: Boolean = canvas.gui.context.session == null) {
         when (type) {
             Backgrounds.MENU -> {
-                if (canvas.gui.context.session == null && !blurred) panorama(canvas)
+                if (panorama && !blurred) panorama(canvas)
                 menu(canvas)
             }
             Backgrounds.IN_GAME -> gradient(canvas, ScreenSpec.IN_GAME_TOP, ScreenSpec.IN_GAME_BOTTOM)
@@ -45,14 +45,18 @@ object ScreenBackground {
         Panorama.update(System.nanoTime(), canvas.gui.context.environmentOrNull?.profiles?.gui?.accessibility?.panoramaSpeed ?: 1.0f)
         val width = canvas.width
         val height = canvas.height
-        val faces = Array(6) { ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + it] }
+        val faces = Array(6) { ScreenSprites[canvas.gui, ScreenSprites.PANORAMA + Panorama.suffix(it)] }
         if (faces.all { it != null } && faces.all { pixels(it!!) == pixels(faces[0]!!) }) {
+            val aspect = if (canvas.gui.context.environmentOrNull != null) {
+                val framebuffer = canvas.gui.windowSize / canvas.gui.systemScale
+                framebuffer.x / framebuffer.y
+            } else width.toFloat() / height
             for (face in 0 until 6) {
                 val sprite = faces[face]!!
                 val texture = sprite.texture
                 val start = sprite.uvStart
                 val size = sprite.uvEnd - start
-                for (quad in Panorama.face(face, width.toFloat() / height)) {
+                for (quad in Panorama.face(face, aspect)) {
                     val positions = FloatArray(8)
                     val uv = PackedUVArray()
                     for (corner in 0 until 4) {

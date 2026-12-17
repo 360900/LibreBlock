@@ -14,15 +14,30 @@
 package org.libreblock.gui.rendering.gui.gui.screen
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.GUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.ITUtil.allocate
+import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -45,6 +60,26 @@ class TerrainScreenTest {
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
 
+    private class Speech : NarratorBackend {
+        override val active = true
+        val said = ArrayList<String>()
+        override fun say(text: String, interrupt: Boolean, volume: Float) { said += text }
+        override fun clear() = Unit
+    }
+
+    fun `disconnected terrain loading does not narrate ready to play`() {
+        val session = createSession()
+        val renderer = GuiRenderTestUtil.create()
+        GUIRenderer::class.java.getDeclaredField("gui").apply { isAccessible = true }.set(renderer, GUIManager(renderer))
+        renderer.context.session = session
+        val speech = Speech()
+        RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(renderer.context, Narrator(speech, { NarratorModes.ALL }))
+        val screen = TerrainScreen(renderer, session)
+        session.state = PlaySessionStates.DISCONNECTED
+        screen.tick()
+        assertTrue(speech.said.isEmpty())
+    }
+
     /** The Other loading screen draws the panorama and menu background, not a black fill (ui/title-loading, ui/screens). */
     fun `other terrain loading background draws the panorama and menu background`() {
         val session = createSession()
@@ -57,5 +92,68 @@ class TerrainScreenTest {
         screen.forceRender(Vec2f.EMPTY, consumer, null)
         assertTrue(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in consumer.tints)
         assertFalse(HudCanvas.argb(0xFF000000.toInt()) in consumer.tints)
+    }
+
+    private fun tints(screen: Screen) = TintRecorder().also { screen.forceRender(Vec2f.EMPTY, it, null) }.tints
+
+    /** Records what [Screen.drawBelow] runs below [screen] as the top screen, in order. */
+    private fun below(screen: Screen, blur: Boolean = true) = mutableListOf<Any>().also { steps ->
+        screen.drawBelow(blur, { steps += "panorama" }, { steps += it }, { steps += "blur" })
+    }
+
+    private class Over(guiRenderer: GUIRenderer, override val backgroundScreen: Screen) : Menu(guiRenderer)
+
+    private fun popup(renderer: GUIRenderer, behind: PopupScreen?) = PopupScreen(renderer, behind, TextComponent("Title"), TextComponent("Message"), listOf(TextComponent("Done") to {}))
+
+    /** The generic message screen keeps the panorama inside a world. */
+    fun `generic message screen draws the panorama in a world`() {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.session = createSession()
+        val screen = WorldMessageScreen(renderer, TextComponent("Saving"))
+        assertTrue(screen.panorama)
+        assertEquals(below(screen), listOf("panorama", "blur"))
+        assertTrue(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(screen))
+    }
+
+    /** A popup without a screen behind uses the default background: the panorama, then the blur, then its own menu background. */
+    fun `a popup alone uses the default background`() {
+        val renderer = GuiRenderTestUtil.create()
+        val alone = popup(renderer, null)
+        assertTrue(alone.menuBlur)
+        assertEquals(below(alone), listOf("panorama", "blur"))
+        assertEquals(below(alone, blur = false), emptyList<Any>())
+        assertTrue(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(alone))
+    }
+
+    /** A popup over a screen draws that screen above the blur it requests, then only the dim and its panel, without a blur of its own. */
+    fun `a popup keeps the blur of the screen behind`() {
+        val renderer = GuiRenderTestUtil.create()
+        val behind = popup(renderer, null)
+        val over = popup(renderer, behind)
+        assertTrue(over.menuBlur)
+        assertEquals(below(over), listOf("panorama", "blur", behind))
+        assertEquals(below(over, blur = false), listOf<Any>(behind))
+        val tints = tints(over)
+        assertTrue(HudCanvas.argb(0x80000000.toInt()) in tints)
+        assertFalse(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints)
+        assertEquals(below(popup(renderer, over)), listOf("panorama", "blur", behind, over))
+    }
+
+    /** A screen opened over another one, like the social interactions screen, draws that screen first and blurs it as a whole. */
+    fun `a background screen is blurred below the screen on top`() {
+        val renderer = GuiRenderTestUtil.create()
+        val behind = popup(renderer, null)
+        val over = Over(renderer, behind)
+        assertEquals(below(over), listOf(behind, "blur"))
+        assertEquals(below(over, blur = false), listOf<Any>(behind))
+    }
+
+    /** Credits without the poem blur between the panorama and the tiles, the poem never blurs. */
+    fun `credits blur only without the poem`() {
+        val credits = CreditsRollScreen::class.java.allocate()
+        assertFalse(credits.menuBlur)
+        assertTrue(credits.backgroundBlur)
+        credits::poem.forceSet(true)
+        assertFalse(credits.backgroundBlur)
     }
 }

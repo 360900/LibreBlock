@@ -46,6 +46,7 @@ class ServerEditScreen(
     init {
         name.narrationName = { tr("manageServer.enterName").plain }
         address.narrationName = { tr("manageServer.enterIp").plain }
+        resourcePack.previousStep = { policy = ServerData.ResourcePackPolicy.entries.let { it[Math.floorMod(policy.ordinal - 1, it.size)] }; updatePolicy() }
         resourcePack.cycle = { CycleNarration(tr("manageServer.resourcePack").plain, tr(policy.key).plain, tr(policy.next().key).plain) }
         this += TextElement(guiRenderer, tr(if (server == null) "manageServer.add.title" else "manageServer.edit.title"), background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
         this += label("manageServer.enterName")

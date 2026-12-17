@@ -21,6 +21,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -194,18 +195,28 @@ class SelectWorldScreen(
 
     override fun onEscape() = leave()
 
-    /** The search box by its label and the list by its selected entry (spec ui/world-list, Data and identifiers). */
+    /** The search box by its label and the list by its hovered or selected entry. */
     override fun narratables() = super.narratables().map { entry ->
         when (entry.element) {
             search -> NarratableEntry(search, entry.focused, entry.hovered) { it.add(NarrationElements.TITLE, tr("gui.narrate.editBox", tr("selectWorld.search").plain, search.value).plain) }
-            list -> NarratableEntry(list, entry.focused, entry.hovered) { output -> narration()?.let { output.add(NarrationElements.TITLE, it) } }
+            list -> {
+                val hovered = list.hoveredRow?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
+                NarratableEntry(list, entry.focused, hovered != null) { output ->
+                    val selected = if (model.loading) 0 else model.selectedIndex
+                    val index = WidgetNarration.narratedRow(output.trigger, hovered, selected) ?: return@NarratableEntry
+                    val title = if (model.loading) tr("selectWorld.loading_list").plain else narration(index) ?: return@NarratableEntry
+                    WidgetNarration.selectionList(output, title, index, model.rows, entry.focused)
+                }
+            }
             else -> entry
         }
     }
 
-    fun narration(): String? {
+    fun narration(): String? = narration(model.selectedIndex)
+
+    fun narration(index: Int?): String? {
         if (model.loading) return tr("selectWorld.loading_list").plain
-        val summary = model.selected ?: return null
+        val summary = index?.let { model.entries.getOrNull(it) } ?: return null
         return WorldListSpec.narration(tr("narrator.select", tr("narrator.select.world_info", summary.displayName, Date(summary.lastPlayed).toString(), info(summary).plain).plain).plain, summary.state == WorldSummary.State.LOCKED, summary.experimental, tr("selectWorld.locked").plain, tr("selectWorld.experimental").plain)
     }
 
@@ -252,6 +263,8 @@ class SelectWorldScreen(
         private var hand = false
         private var focused = false
         private var mouse: Vec2f? = null
+        val hoveredRow: Int?
+            get() = if (model.loading) null else mouse?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
         override val canFocus get() = true
 
         private val rowLeft get() = size.x.toInt() / 2 - WorldListSpec.ROW_WIDTH / 2
@@ -441,6 +454,7 @@ class WorldButton(guiRenderer: GUIRenderer, text: Any, width: Int, onSubmit: () 
 
     init {
         size = Vec2f(width, ScreenSpec.BUTTON_HEIGHT)
+        tooltipNarration = { tooltip?.plain }
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {

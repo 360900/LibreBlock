@@ -24,6 +24,8 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
@@ -235,5 +237,18 @@ class ControlsScreensTest {
             check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
             Thread.sleep(20)
         }
+    }
+
+    fun `key bind category rows are focusable text candidates`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val category = binds.rows.filterIsInstance<KeyBindsScreen.Row.Category>().first()
+        fire(context) { binds.focus(category.element) }
+        val entry = binds.narratables().first()
+        val collector = NarrationCollector()
+        collector.update(NarrationTriggers.KEYBOARD, { key, data -> ScreenText.tr(context, key, *data).message }) { entry.narrate(it) }
+        assertTrue(category.element.canFocus)
+        assertTrue(collector.collect(true).contains(ScreenText.tr(context, category.category.translationKey).message))
     }
 }

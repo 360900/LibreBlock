@@ -72,6 +72,9 @@ interface NarratableScreen {
     fun narratables(): List<NarratableEntry>
 
     fun narrateTitle(output: NarrationOutput) = output.add(NarrationElements.TITLE, narrationTitle)
+
+    /** Replaces the screen usage hint while it is open, or null for the default. */
+    fun narrationUsage(output: NarrationOutput): String? = null
 }
 
 /** Narration of the open screen (ui/social-accessibility 2.4 and 2.5, ui/narration 2 and 3). */
@@ -137,12 +140,12 @@ class ScreenNarrator(private val narrator: Narrator, private val clock: () -> Lo
         val entries = screen.narratables().sortedBy { it.rank }
         val selected = selector.select(entries.map { it.element }, trigger) { element -> entries.first { it.element === element }.let { NarrationPriorities.of(it.focused, it.hovered, trigger) } }
         if (selected == null) {
-            if (screen.narrateNavigation) output.add(NarrationElements.USAGE, output.tr("narrator.screen.usage"))
+            if (screen.narrateNavigation) output.add(NarrationElements.USAGE, screen.narrationUsage(output) ?: output.tr("narrator.screen.usage"))
             return
         }
         if (entries.size > 1) {
             output.add(NarrationElements.POSITION, output.tr("narrator.position.screen", selected.index + 1, entries.size))
-            if (selected.priority == NarrationPriorities.FOCUSED) output.add(NarrationElements.USAGE, output.tr("narration.component_list.usage"))
+            if (selected.priority == NarrationPriorities.FOCUSED) output.add(NarrationElements.USAGE, screen.narrationUsage(output) ?: output.tr("narration.component_list.usage"))
         }
         entries[selected.index].narrate(output.nest())
     }

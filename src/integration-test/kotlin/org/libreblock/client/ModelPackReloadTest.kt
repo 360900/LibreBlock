@@ -19,6 +19,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.session.packRevision
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.container.stack.ItemStack
@@ -45,6 +46,7 @@ import org.libreblock.gui.rendering.models.item.FlatItemRender
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
+import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -57,6 +59,7 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -75,6 +78,7 @@ import kotlin.io.path.div
 @Test(groups = ["rendering"], singleThreaded = true)
 class ModelPackReloadTest {
     private val position = BlockPosition(1, 2, 3)
+    private val postAssets = PostEffectManager::class.java.getDeclaredField("assets").apply { isAccessible = true }
     private val base = listOf("file/base")
     private val changed = base + "file/change"
 
@@ -345,5 +349,25 @@ class ModelPackReloadTest {
             PackService.reloads.reload()
             assertEquals(scene.sample(), tinted)
         }
+    }
+
+    /** A pack reload drops the cached post effects. */
+    fun `a pack reload resets the post effects`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val post = scene.context.framebuffer.post
+            postAssets[post] = null
+            PackService.reloads.reload()
+            assertSame(postAssets[post], scene.context.environment.assets.packRevision)
+        }
+    }
+
+    /** A pack reload without a world, as on the title screen, drops the cached post effects too. */
+    fun `a pack reload without a world resets the post effects`() = run { client, _, _ ->
+        val context = client.context
+        assertNull(context.session)
+        val post = context.framebuffer.post
+        postAssets[post] = null
+        PackService.reloads.reload()
+        assertSame(postAssets[post], context.environment.assets.packRevision)
     }
 }

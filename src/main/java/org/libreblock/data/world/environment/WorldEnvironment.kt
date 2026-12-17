@@ -38,6 +38,7 @@ class BossDarkening {
 class WorldEnvironment(private val world: World) {
     /** Camera position recorded at each client tick; the renderer replaces it with the main camera. */
     var camera: () -> Vec3d? = { world.session.camera.entity?.renderInfo?.eyePosition }
+    var winScreen: () -> Boolean = { false }
     private var position: Vec3d? = null
     private var sampledSources: List<Pair<AttributeMap, Double>>? = null
     private var supplied: Set<EnvironmentAttribute<*>> = emptySet()
@@ -47,13 +48,18 @@ class WorldEnvironment(private val world: World) {
     /** Sky flash counter set by lightning bolts (rule 56). */
     @Volatile
     var flash = 0
-    var hideFlash = false
+    val hideFlash get() = world.session.profiles.rendering.sky.hideLightningFlash
+    @Volatile
+    var suppressEndFlashAudio = false
     var skyDarkening = 0
         private set
-    val endFlash = EndFlash()
-    val splashes = RainSplashes(world)
+    var endFlash = EndFlash()
+        private set
+    var splashes = RainSplashes(world)
+        private set
 
-    val boss = BossDarkening()
+    var boss = BossDarkening()
+        private set
     val bossDarkening get() = boss.amount
 
     val partial: Float get() = world.session.ticker.timer.world()
@@ -95,10 +101,14 @@ class WorldEnvironment(private val world: World) {
 
     fun bossDarkening(partial: Float) = boss.at(partial)
 
+    /** Level replacement: the camera's [sampler] keeps the previous level's samples until the next camera tick. */
     fun reset() {
-        sampler.reset()
         sampledSources = null
         flash = 0
+        skyDarkening = 0
+        endFlash = EndFlash()
+        splashes = RainSplashes(world)
+        boss = BossDarkening()
     }
 
     private fun tickBoss() {
@@ -108,7 +118,7 @@ class WorldEnvironment(private val world: World) {
     private fun tickEndFlash() {
         if (world.dimension.environment.skybox != SkyBox.END) return
         if (!endFlash.tick(world.time.clock)) return
-        if (position == null) return
+        if (suppressEndFlashAudio || position == null || winScreen()) return
         world.audio?.playDelayed(EndFlashSound(endFlash.direction(), world.random) { camera() }, 30)
     }
 

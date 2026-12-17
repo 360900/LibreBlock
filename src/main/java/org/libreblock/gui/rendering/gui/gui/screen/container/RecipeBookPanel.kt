@@ -19,7 +19,9 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.narrator.RecipeBookNarration
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
@@ -106,6 +108,7 @@ class RecipeBookPanel(
     /** The narration candidate of one of the panel's stops, or null when [id] is not one. */
     fun narratable(id: Any, rank: Int, focused: Boolean, keyboard: Boolean, mouseX: Int, mouseY: Int): NarratableEntry? {
         val language = session.language
+        fun tabName(shown: Int): String = widget.tabs.getOrNull(shown)?.let { language.tr(it.translationKey) }?.plain ?: language.tr("gui.recipebook.tab.all").plain
         return when (id) {
             STOP_TOGGLE -> NarratableEntry(id, focused, !keyboard && toggleHovered(mouseX, mouseY), rank) { RecipeBookNarration.toggle(it, visible, true, focused, language.tr(TOGGLE_TOOLTIP).plain) }
             STOP_PREV, STOP_NEXT -> NarratableEntry(id, focused, false, rank) { RecipeBookNarration.page(it, id === STOP_NEXT, widget.page, widget.pages, focused) }
@@ -113,7 +116,42 @@ class RecipeBookPanel(
             STOP_FILTER -> NarratableEntry(id, focused, false, rank) {
                 RecipeBookNarration.filter(it, it.tr(RecipeBookWidget.filterTooltip(widget.type, widget.filterButton)), it.tr(RecipeBookWidget.filterTooltip(widget.type, !widget.filterButton)), focused)
             }
-            STOP_TABS, STOP_OVERLAY, STOP_GRID -> NarratableEntry(id, focused, false, rank) {}
+            STOP_TABS -> {
+                val hovered = if (keyboard) null else element.tabAt(mouseX, mouseY).takeIf { it >= 0 }
+                val selected = if (widget.selected in widget.type.tabs.indices) widget.tabs.indexOf(widget.type.tabs[widget.selected]).takeIf { it >= 0 } else null
+                if (hovered == null && selected == null) return null
+                NarratableEntry(id, focused, hovered != null, rank) { output ->
+                    val shown = WidgetNarration.narratedRow(output.trigger, hovered, selected) ?: return@NarratableEntry
+                    WidgetNarration.tab(output, tabName(shown), "", null, shown, widget.tabs.size, null, focused, false)
+                }
+            }
+            STOP_GRID -> {
+                val hovered = if (keyboard) null else element.buttonAt(mouseX, mouseY).takeIf { it in widget.buttons.indices }
+                NarratableEntry(id, focused, hovered != null, rank) { output ->
+                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && widget.buttons.isNotEmpty()) 0 else null) ?: return@NarratableEntry
+                    val collection = widget.buttons[child]
+                    val stack = element.displayed(collection)
+                    val name = stack?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""
+                    val hint = stack?.let { RecipeBookNarration.hint(element.gridHighlighted == child, RecipeBookCanvas.lines(it, session).map { line -> line.plain }) }
+                    val childFocused = focused && output.trigger != NarrationTriggers.MOUSE
+                    WidgetNarration.group(output, { RecipeBookNarration.recipe(it, name, widget.shown(collection).size, true, childFocused, hint) }, WidgetNarration.gridPosition(output, 5, widget.buttons.size, child), WidgetNarration.groupUsage(output, "narration.group_navigation.usage.recipe", WidgetNarration.Directions.ANY, widget.buttons.size), focused)
+                }
+            }
+            STOP_OVERLAY -> {
+                val overlay = widget.overlay
+                val hovered = if (keyboard || overlay == null) null else overlay.at(mouseX, mouseY).takeIf { it >= 0 }
+                NarratableEntry(id, focused, hovered != null, rank) { output ->
+                    val current = widget.overlay ?: return@NarratableEntry
+                    val child = WidgetNarration.narratedRow(output.trigger, hovered, if (focused && current.entries.isNotEmpty()) 0 else null) ?: return@NarratableEntry
+                    val entry = current.entries[child]
+                    val stack = element.resolve(entry.display.result).firstOrNull { it != null }
+                    val name = stack?.let { ContainerTooltips.hoverName(session, it).plain } ?: ""
+                    val childFocused = focused && output.trigger != NarrationTriggers.MOUSE
+                    RecipeBookNarration.recipe(output.nest(), name, 1, true, childFocused, null)
+                    WidgetNarration.gridPosition(output, current.columns, current.entries.size, child)?.let { output.add(NarrationElements.POSITION, it) }
+                    if (focused) RecipeBookNarration.overlayUsage(output, current.entries.size)
+                }
+            }
             else -> null
         }
     }
@@ -124,6 +162,7 @@ class RecipeBookPanel(
     }
 
     fun draw(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        element.focusedGrid = screen.tabOrder.focused === STOP_GRID
         element.frame()
         element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, mouseX, mouseY)
     }

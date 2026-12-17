@@ -60,9 +60,8 @@ class PostChain(
         val cleared = HashSet<ResourceLocation>()
 
         fun target(id: ResourceLocation): PostRenderTarget {
-            externals[id]?.let { return it }
+            val definition = definition.targets[id] ?: return externals[id] ?: throw IllegalStateException("Missing external target $id")
             persistent[id]?.let { return it }
-            val definition = definition.targets[id] ?: throw IllegalStateException("Missing external target $id")
             val size = definition.size(main)
             var target = transient[id]
             if (target == null || target.size != size) {

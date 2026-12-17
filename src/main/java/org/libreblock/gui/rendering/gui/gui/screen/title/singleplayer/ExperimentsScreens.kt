@@ -159,7 +159,11 @@ class ExperimentalConfirmScreen(guiRenderer: GUIRenderer, enabled: List<String>,
 /** The details of the experimental features confirmation (statement 65). */
 class ExperimentalDetailsScreen(guiRenderer: GUIRenderer, private val experimental: List<Pack>, private val packs: CreationPacks) : CreateSubScreen(guiRenderer) {
     override val narrationTitle get() = tr("selectWorld.experimental.details.title").plain
-    val list = add(RowList(guiRenderer, 0, { experimental.size }, { ROW }, ::drawRow))
+    val list = add(RowList(guiRenderer, 0, { experimental.size }, { ROW }, ::drawRow) { output, index ->
+        val pack = experimental[index]
+        val features = packs.features(pack.id).filter { it != FeatureFlags.VANILLA }.joinToString(", ")
+        output.tr("narrator.select", WidgetNarration.join(pack.title.toString(), output.tr("selectWorld.experimental.details.entry", features)))
+    })
     val back = button(tr("gui.back")) { close() }
 
     private fun rowWidth() = 3 * width / 4

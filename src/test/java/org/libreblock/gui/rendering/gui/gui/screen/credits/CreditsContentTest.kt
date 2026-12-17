@@ -76,6 +76,12 @@ class CreditsContentTest {
     }
 
     @Test
+    fun `scroll advances by game delta ticks`() {
+        assertEquals(11.0f, CreditsContent.scroll(10.0f, 2.0f, 0.5f), 1.0e-6f)
+        assertEquals(0.0f, CreditsContent.scroll(1.0f, -2.0f, 0.5f), 1.0e-6f)
+    }
+
+    @Test
     fun `scroll speed`() {
         assertEquals(-17.5f, CreditsContent.speed(0.5f, -1, speedup = true, controls = 2))
         assertEquals(0.75f, CreditsContent.speed(0.75f, 1, speedup = false, controls = 1))

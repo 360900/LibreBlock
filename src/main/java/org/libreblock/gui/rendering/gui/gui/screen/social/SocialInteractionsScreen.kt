@@ -35,6 +35,8 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
+import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
@@ -49,6 +51,7 @@ import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -56,7 +59,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
 
 /** The All, Muted and Blocked player lists in their 220 wide frame (ui/social-accessibility 1.1 to 1.7). */
-class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val backgroundScreen: Screen? = null) : SpecScreen(guiRenderer) {
     private val session = context.requireSession()
     private val social = session.social
     private val manager = social.manager
@@ -181,7 +184,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
     }
 
     override fun drawBackground(canvas: HudCanvas) {
-        super.drawBackground(canvas)
+        if (backgroundScreen == null) super.drawBackground(canvas)
         val layout = rects()
         val screen = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options)
         val frame = layout.frame
@@ -243,9 +246,17 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
     /** The current tab's button stands for the bar (ui/widgets 81), then the sort button, the search box and the rows. */
     override fun focusOrder(): List<Placed> = placed.filter { it.element === tabs[tab.ordinal] } + placed.filter { it.element !is TabButton && it.visible }
 
-    override fun narratables(): List<NarratableEntry> = placed.filter { it.visible && it.element.canFocus && (it.element !is TabButton || it.element === tabs[tab.ordinal] || hovered(it.element)) }.map {
-        val element = it.element
-        if (element is SocialEntryElement) element.narratable() else NarratableEntry.widget(element, element === focusedElement, hovered(element))
+    override fun narratables(): List<NarratableEntry> {
+        val hoveredTab = placed.filter { it.visible }.mapNotNull { it.element as? TabButton }.firstOrNull { hovered(it) }
+        val focusedTab = focusedElement as? TabButton
+        val bar = NarratableEntry(tabs, focusedTab != null, hoveredTab != null) { output ->
+            val button = WidgetNarration.narratedRow(output.trigger, hoveredTab, tabs[tab.ordinal]) ?: return@NarratableEntry
+            WidgetNarration.tab(output, button.label().plain, "", null, button.tab.ordinal, tabs.size, null, focusedTab != null, false)
+        }
+        return listOf(bar) + placed.filter { it.visible && it.element.canFocus && it.element !is TabButton }.map {
+            val element = it.element
+            if (element is SocialEntryElement) element.narratable() else NarratableEntry.widget(element, element === focusedElement, hovered(element))
+        }
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -266,7 +277,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
 
     /** Control with a digit selects that tab, Control with Tab the next or, with Shift, the previous one (ui/widgets 81). */
     private fun tabKey(key: KeyCodes): Boolean {
-        if (!guiRenderer.isKeyDown(ModifierKeys.CONTROL)) return false
+        if (!guiRenderer.isKeyDown(ModifierKeys.shortcut())) return false
         if (key == KeyCodes.KEY_TAB) {
             select(Tabs.entries[Math.floorMod(tab.ordinal + if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1, Tabs.entries.size)], true)
             return true
@@ -325,7 +336,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
             _size = Vec2f(tab.width, TAB_HEIGHT)
         }
 
-        private fun label(): ChatComponent = if (tab == Tabs.ALL) tr(tab.key, SocialList.entries(Tabs.ALL, sources(), emptySet()) { false }.size) else tr(tab.key)
+        fun label(): ChatComponent = if (tab == Tabs.ALL) tr(tab.key, SocialList.entries(Tabs.ALL, sources(), emptySet()) { false }.size) else tr(tab.key)
 
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             val canvas = ScreenCanvas(guiRenderer, offset, consumer, options)
@@ -358,12 +369,14 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             hovered = true
+            guiRenderer.requestCursor(CursorShapes.HAND)
             cacheUpToDate = false
             return true
         }
 
         override fun onMouseLeave(): Boolean {
             hovered = false
+            guiRenderer.requestCursor(CursorShapes.ARROW)
             cacheUpToDate = false
             return true
         }
@@ -452,7 +465,7 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRendere
                 return
             }
             if (keybind) guiRenderer.hud?.get(ToastsElement)?.layout?.dismiss(ToastsElement.Kinds.OTHER_PLAYERS)
-            guiRenderer.gui.push(SocialInteractionsScreen(guiRenderer))
+            guiRenderer.gui.push(SocialInteractionsScreen(guiRenderer, (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout as? Screen))
         }
 
         fun register(guiRenderer: GUIRenderer) {

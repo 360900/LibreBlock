@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -29,18 +30,24 @@ import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.elements.input.TextInputElement
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.TerrainScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
+import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsRollScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.test.ITUtil.allocate
@@ -244,6 +251,31 @@ class GuiManagerStackTest {
         }
     }
 
+    fun `poem credits clear the stack, suppress end flash audio and respawn`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            runOnRenderThread(client.context) {
+                gui.pause()
+                CreditsRollScreen.open(renderer, poem = true)
+            }
+            assertTrue(session.world.environment.suppressEndFlashAudio)
+            runOnRenderThread(client.context) { gui.popOrPause() }
+            assertTrue(gui.elementOrder.isEmpty())
+            assertFalse(session.world.environment.suppressEndFlashAudio)
+            val sent = generateSequence { (session.connection as TestNetwork).take() }.filterIsInstance<ClientActionC2SP>().map { it.action }
+            assertEquals(sent.toList(), listOf(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
+        } finally {
+            client.stop()
+        }
+    }
+
     /** An open chat screen survives the terrain screen with its input (ui/title-loading, ui/screens). */
     @Test(timeOut = 30_000)
     fun `open chat is preserved across the terrain loading screen`() {
@@ -405,8 +437,41 @@ class GuiManagerStackTest {
         }
     }
 
+    /** A screen opened over another draws that screen below its own stratum. */
+    @Test(timeOut = 30_000)
+    fun `a background screen is drawn below the screen on top`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            client.enterPlay(createPlaySession())
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            val behind = TestScreen(renderer)
+            runOnRenderThread(context) {
+                renderer.gui.push(behind)
+                renderer.gui.push(OverScreen(renderer, behind))
+            }
+            awaitFrames(context)
+            val renders = behind.renders
+            awaitFrames(context, 2)
+            assertTrue(behind.renders > renders)
+        } finally {
+            client.stop()
+        }
+    }
+
+    private class OverScreen(guiRenderer: GUIRenderer, override val backgroundScreen: Screen) : Menu(guiRenderer)
+
     private class TestScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer) {
         var handlerOnOpen: Any? = null
+        var renders = 0
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            renders++
+            super.forceRender(offset, consumer, options)
+        }
 
         init {
             this += ButtonElement(guiRenderer, "Test") {}

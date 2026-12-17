@@ -54,6 +54,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -105,6 +106,30 @@ class TitleScreenInputTest {
             }
             awaitFrames(context, 2)
             assertNotNull(screen<TitleScreen>(guiRenderer))
+        } finally {
+            client.stop()
+        }
+    }
+
+    fun `loading overlay clears title hover`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(1920, 1080)
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            awaitFrames(context, 2)
+            val title = screen<TitleScreen>(guiRenderer)!!
+            val multiplayer = title.buttons[1]
+            fire(context) { context.events.fire(MouseMoveEvent(context, position = windowPosition(guiRenderer, buttonPosition(title, multiplayer)), delta = Vec2f.EMPTY)) }
+            awaitFrames(context, 1)
+            assertTrue(multiplayer.hovered)
+            fire(context) { guiRenderer.showReload(false, { false }) }
+            awaitFrames(context, 2)
+            assertFalse(multiplayer.hovered)
         } finally {
             client.stop()
         }

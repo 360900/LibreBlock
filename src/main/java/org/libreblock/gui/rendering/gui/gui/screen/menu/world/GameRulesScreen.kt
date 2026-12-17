@@ -20,6 +20,8 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.WorldNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -111,6 +113,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
     /** Statement 17 step 5. */
     private fun control(row: Row.Rule): Element {
         val rule = row.rule
+        fun narration(output: NarrationOutput) = WorldNarration.ruleNarration(output, ScreenText.trOrNull(context, rule.description)?.plain, GameRules.format(rule.default))
         if (rule.default is Boolean) {
             lateinit var button: ButtonElement
             fun label() = tr(if (edits.working[rule] == true) "options.on" else "options.off")
@@ -118,6 +121,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
                 edits.working[rule] = edits.working[rule] != true
                 button.textElement.text = label()
             }
+            button.narrationTitle = { output -> WorldNarration.booleanRule(output, tr(rule.key).plain, label().plain, narration(output)) }
             button.size = Vec2f(CONTROL_WIDTH, ScreenSpec.BUTTON_HEIGHT)
             return button
         }
@@ -129,6 +133,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
             box.textColor = if (value == null) INVALID else VALID
             done.disabled = !edits.done
         })
+        box.narrationTitle = { output -> WorldNarration.integerRule(output, tr(rule.key).plain, box.value, narration(output)) }
         box.size = Vec2f(CONTROL_WIDTH, ScreenSpec.BUTTON_HEIGHT)
         return box
     }

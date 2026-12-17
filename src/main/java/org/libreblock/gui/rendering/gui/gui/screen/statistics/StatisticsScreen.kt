@@ -46,6 +46,8 @@ import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -313,13 +315,22 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private inner class ItemsList : StatisticsList(22, false) {
         private val sort = StatisticsLists.Sort()
         private var rows = StatisticsLists.items(registries.item.ordered(), registries.block.ordered(), counter::get, blockItems::get, registries.item[minecraft("air")])
+        private val shownTooltips = HashSet<Item>()
         override val size get() = if (rows.isEmpty()) 0 else rows.size + 1
+
+        private fun tooltipHint(item: Item): String? {
+            val stack = ItemStackUtil.of(item, 1, session) ?: return null
+            return ContainerTooltips.buildLines(session, stack, ContainerGUIManager.advancedTooltips).drop(1).joinToString("\n") { it.plain }.takeIf { it.isNotEmpty() }
+        }
 
         /** A widget-row list: the hovered column button of the header, or the item of a row. */
         override fun narrate(output: NarrationOutput, index: Int) {
             val column = mouse?.takeIf { index == 0 && !guiRenderer.widgetInput.inputType.isKeyboard }?.let { buttonAt(it.x, it.y) }
             val widget: ((NarrationOutput) -> Unit)? = when {
-                index > 0 -> { it -> WidgetNarration.item(it, session.language.forceTranslate(rows[index - 1].translationKey).plain, null) }
+                index > 0 -> { it ->
+                    val item = rows[index - 1]
+                    WidgetNarration.item(it, session.language.forceTranslate(item.translationKey).plain, if (item in shownTooltips) tooltipHint(item) else null)
+                }
                 column != null -> { it -> RowNarration.statColumn(it, columnName(column).plain) }
                 else -> null
             }
@@ -345,6 +356,8 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         override fun drawEntry(canvas: ScreenCanvas, index: Int, cx: Int, cy: Int, cr: Int, cm: Int) {
             if (index == 0) return header(canvas, cx, cy)
             val item = rows[index - 1]
+            val hovered = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }?.let { indexAt(it.x, it.y) }
+            if (hovered == index || (focused && selected == index)) shownTooltips += item
             canvas.sprite("container/slot", cx, cy, 18, 18)
             canvas.item(item(item), cx + 1, cy + 1)
             val color = StatisticsLists.rowColor(index)
@@ -438,11 +451,11 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         mouse = position
         this.absolute = absolute
         val tab = tabAt(position.x, position.y)
-        context.window.cursorShape = when {
+        guiRenderer.requestCursor(when {
             tab == null || tab == this.tab -> CursorShapes.ARROW
             active(tab) -> CursorShapes.HAND
             else -> CursorShapes.ARROW
-        }
+        })
     }
 
     override fun onMouseLeave(): Boolean {

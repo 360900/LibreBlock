@@ -115,7 +115,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         }
         fun next() = OptionsSpec.cycleValue(values, value(), 1)
         button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(value()), optionLabels)) { move(1) }
-        button.shiftSubmit = { move(-1) }
+        button.previousStep = { move(-1) }
         button.cycle = { CycleNarration(caption, label(value()), label(next())) }
         return button
     }

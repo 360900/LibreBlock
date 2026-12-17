@@ -88,7 +88,7 @@ class MarkTextElement(
     private fun width(text: String) = if (text.isEmpty()) 0.0f else TextElement(guiRenderer, text, background = null, parent = _parent, properties = properties.copy(wordWrap = false)).info.lines.firstOrNull()?.width ?: 0.0f
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        val controlDown = guiRenderer.isKeyDown(ModifierKeys.CONTROL)
+        val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut()) && !guiRenderer.isKeyDown(ModifierKeys.SHIFT) && !guiRenderer.isKeyDown(ModifierKeys.ALT)
 
         when (key) {
             KeyCodes.KEY_A -> {

@@ -59,7 +59,6 @@ import org.libreblock.modding.event.listener.CallbackEventListener
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.address.AddressBuilder
 import org.libreblock.protocol.network.NetworkConnection
-import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -465,7 +464,7 @@ class Client(
         try {
             AddressBuilder.validateTransfer(host, port)
         } catch (error: Throwable) {
-            return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report(conn, session, error))
+            return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report(conn, session, error), session.server?.isRealm == true)
         }
         try {
             val previous = session.connection as? NetworkConnection
@@ -477,7 +476,7 @@ class Client(
             replacement.social.seen += session.social.seen
             connect(next, replacement) { it.connect() }
         } catch (error: Throwable) {
-            fail(next, error, transfer = true, server = session.server != null)
+            fail(next, error, transfer = true, server = session.server != null, realm = session.server?.isRealm == true)
         }
     }
 
@@ -486,20 +485,24 @@ class Client(
         val reason = error?.let { errorReason(conn, session, it) } ?: conn.reason ?: DisconnectMessages.reason(null, context)
         val report = error?.let { report(conn, session, it) }
         teardown(conn, session)
-        val title = DisconnectMessages.title((session.connection as? NetworkConnection)?.transfer == true, conn.configured, conn.quickPlay && !conn.connected, context)
-        showDisconnected(conn, title, reason, session.server != null, report)
+        val transfer = (session.connection as? NetworkConnection)?.transfer == true
+        val title = DisconnectMessages.title(transfer, conn.configured, conn.quickPlay && !conn.connected, context)
+        val realm = session.server?.isRealm == true
+        // A Realm's disconnect screen offers Back instead of the server list button. The report buttons appear only with a report, and report() writes none before configuration, so a failed Realm transfer during login gets none.
+        showDisconnected(conn, title, reason, session.server != null, report, realm)
     }
 
-    private fun showDisconnected(conn: Connection, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null) {
+    private fun showDisconnected(conn: Connection, title: ChatComponent, reason: ChatComponent, server: Boolean, report: Report? = null, realm: Boolean = false) {
         synchronized(lock) {
             if (current !== conn || state == ClientStates.QUITTING) return
             state = ClientStates.DISCONNECTED
         }
         val toList = server && !conn.toTitle && AccountAccess.of(profiles.account.selected).tooltip() == null
+        val label = if (!toList) "gui.toTitle" else if (realm) "gui.back" else "gui.toMenu"
         context.queue += screen@{
             val gui = gui() ?: return@screen
             if (current !== conn || state != ClientStates.DISCONNECTED || (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen) return@screen
-            DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, if (toList) "gui.toMenu" else "gui.toTitle"), conn.retry?.let { { retry(conn) } }, report?.link, report?.file?.parentFile?.toPath()) {
+            DisconnectedScreen.open(gui, title, reason, ScreenText.tr(context, label), conn.retry?.let { { retry(conn) } }, report?.link, report?.file?.parentFile?.toPath()) {
                 if (returnToMenu(conn)) {
                     if (toList) openMultiplayer() else openTitle()
                 }
@@ -507,13 +510,13 @@ class Client(
         }
     }
 
-    private fun fail(conn: Connection, error: Throwable, transfer: Boolean = false, server: Boolean = true) {
-        showDisconnected(conn, DisconnectMessages.title(transfer, false, conn.quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server)
+    private fun fail(conn: Connection, error: Throwable, transfer: Boolean = false, server: Boolean = true, realm: Boolean = false) {
+        showDisconnected(conn, DisconnectMessages.title(transfer, false, conn.quickPlay, context), DisconnectMessages.connectFailed(error, context = context), server, realm = realm)
     }
 
     /** Writes a disconnection report for packet handling errors and internal exceptions once configuration or play was reached. */
     private fun report(conn: Connection, session: PlaySession, error: Throwable): Report? {
-        val pipeline = (session.connection as? NetworkConnection)?.client != null && error !is NetworkException && generateSequence(error) { it.cause }.none { it is ReadTimeoutException || it is ConnectException || it is UnknownHostException || it is NoRouteToHostException }
+        val pipeline = (session.connection as? NetworkConnection)?.client != null && generateSequence(error) { it.cause }.none { it is ReadTimeoutException || it is ConnectException || it is UnknownHostException || it is NoRouteToHostException }
         if (error !is PacketHandleException && !pipeline) return null
         if (!conn.configured || !DisconnectMessages.reportable(error)) return null
         return Report(DisconnectReport.save(session, error), session.serverLinks.find(ServerLink.REPORT_BUG)?.uri)
@@ -594,7 +597,13 @@ class Client(
                 if (state != ClientStates.TITLE || startup !== assets || context.assetsProgress !== assets) return@queue
                 if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return@queue
                 if (GameOptionsManager.options.onboardAccessibility.value) {
-                    AccessibilityOnboardingScreen.openOrNext(gui) { if (!QuickPlayJoin.run(gui, QuickPlay.requested)) gui.gui.open(TitleScreen) }
+                    AccessibilityOnboardingScreen.openOrNext(gui) {
+                        if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
+                            TitleScreen.fadeNext = true
+                            TitleScreen.logoOpaqueNext = true
+                            gui.gui.open(TitleScreen)
+                        }
+                    }
                     return@queue
                 }
                 if (QuickPlayJoin.run(gui, QuickPlay.requested)) return@queue

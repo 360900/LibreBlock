@@ -35,6 +35,9 @@ enum class GuiBlend(
 
     /** The source colour is added to the destination and clamped */
     ADD(BlendingFunctions.SOURCE_ALPHA, BlendingFunctions.ONE, BlendingFunctions.ZERO, BlendingFunctions.ONE),
+
+    /** Opaque rendering: the source replaces the destination (no blending). */
+    OPAQUE(BlendingFunctions.ONE, BlendingFunctions.ZERO, BlendingFunctions.ONE, BlendingFunctions.ZERO),
     ;
 
     fun apply(system: RenderSystem) = system.setBlendFunction(sourceRGB, destinationRGB, sourceAlpha, destinationAlpha)

@@ -114,6 +114,14 @@ class GUIManager(
         AdvancementsScreen.register(guiRenderer)
     }
 
+    fun clearHover() {
+        orderLock.acquire()
+        val top = elementOrder.firstOrNull()
+        orderLock.release()
+        val element = (top as? LayoutedGUIElement<*>)?.layout as? Element ?: top as? Element
+        element?.onMouseLeave()
+    }
+
     fun unloadPlay() {
         dropPreservedChat()
         context.narrator.clear()
@@ -229,10 +237,16 @@ class GUIManager(
             if (index != order.size - 1 && !element.activeWhenHidden) {
                 continue
             }
-            if (index == order.size - 1) ((element as? LayoutedGUIElement<*>)?.layout as? Screen)?.drawBehindBlur()
-            if (index == order.size - 1 && element.menuBlur()) {
-                if (element.panorama()) drawPanorama()
-                context.framebuffer.blurMenu()
+            if (index == order.size - 1) {
+                element.screen()?.let { screen ->
+                    screen.drawBehindBlur()
+                    screen.drawBelow(
+                        context.environment.profiles.gui.menuBackgroundBlur >= 1,
+                        ::drawPanorama,
+                        { below -> drawMesh { below.forceRender(Vec2f.EMPTY, it, null) } },
+                        context.framebuffer::blurMenu,
+                    )
+                }
             }
             if (element is Drawable && !element.skip) {
                 element.draw()
@@ -249,9 +263,11 @@ class GUIManager(
         }
     }
 
-    private fun drawPanorama() {
+    private fun drawPanorama() = drawMesh { ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, it, null)) }
+
+    private fun drawMesh(draw: (GuiMeshBuilder) -> Unit) {
         val builder = GuiMeshBuilder(context, guiRenderer.halfSize, panoramaData.value, panoramaIndex.value)
-        ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, builder, null))
+        draw(builder)
         builder.fixIndex()
         val data = builder._data
         if (data == null || data.isEmpty) return
@@ -262,13 +278,7 @@ class GUIManager(
         mesh.dispose()
     }
 
-    private fun GUIElement.menuBlur(): Boolean {
-        if (context.environment.profiles.gui.menuBackgroundBlur < 1) return false
-        val screen = (this as? LayoutedGUIElement<*>)?.element as? Screen ?: return false
-        return screen.menuBlur
-    }
-
-    private fun GUIElement.panorama(): Boolean = ((this as? LayoutedGUIElement<*>)?.element as? Screen)?.panorama == true
+    private fun GUIElement.screen() = (this as? LayoutedGUIElement<*>)?.element as? Screen
 
     val capturesTextInput: Boolean
         get() = (elementOrder.firstOrNull() as? GUIMeshElement<*>)?.element?.capturesTextInput == true
@@ -278,6 +288,7 @@ class GUIManager(
 
     /** The pause screen is the current screen. */
     val pauseMenu get() = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is PauseMenu
+    val winScreen get() = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is CreditsRollScreen
 
     /** Escape on these screens pauses the game instead of closing them (ui/controls statement 17 step 3). */
     private fun GUIElement.pausesOnEscape(): Boolean {
@@ -314,7 +325,8 @@ class GUIManager(
     /** The interruption check of other/gaps-6 statement 5. */
     fun interruptible(): Boolean {
         val top = elementOrder.firstOrNull()
-        return ScreenInterruption.interruptible(top?.screen, top?.canPop == true, context.rendering.client?.state == ClientStates.QUITTING)
+        val closes = top?.canPop == true && (top.screen as? EscapeHandler)?.closesOnEscape != false
+        return ScreenInterruption.interruptible(top?.screen, closes, context.rendering.client?.state == ClientStates.QUITTING)
     }
 
     /** F3 + F6 (other/gaps-6 statement 6.1). */

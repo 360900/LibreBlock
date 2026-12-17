@@ -23,6 +23,7 @@ import org.libreblock.data.registries.misc.event.world.handler.win.WinGameEvent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -33,18 +34,18 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.title.TitleBackgroundRenderer
 import org.libreblock.gui.rendering.title.TitleSpec
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
-import kotlin.math.max
 
 /** The scrolling End poem and credits (spec ui/title-loading, statements 26 to 29), listing LibreBlock's own credits below its logo. */
 class CreditsRollScreen(
     guiRenderer: GUIRenderer,
     val poem: Boolean,
-) : Screen(guiRenderer), AsyncDrawable, TitleBackgroundRenderer.BackgroundScreen {
+) : Screen(guiRenderer), AsyncDrawable, TitleBackgroundRenderer.BackgroundScreen, EscapeHandler {
     private val base = if (poem) 0.5f else 0.75f
     var lines: List<CreditsContent.Line> = emptyList()
         private set
@@ -63,17 +64,21 @@ class CreditsRollScreen(
     override val endPortal get() = poem
     override val vignette get() = true
     override val tileScroll get() = if (poem) null else scroll * 0.5f
+    override val backgroundBlur get() = !poem
 
     init {
         background.tint = RGBAColor(0, 0, 0, 0)
         music(true)
     }
 
+    override fun onOpen() {
+        super.onOpen()
+        context.session?.world?.environment?.suppressEndFlashAudio = true
+    }
+
     /** Requests the credits music, with an extra music and sound tick per client tick while open (statement 26). */
     private fun music(credits: Boolean) {
-        val audio = context.rendering.audioPlayer
-        audio?.credits = credits
-        (context.session?.world?.music ?: audio?.music)?.credits = credits
+        (context.session?.world?.music ?: context.rendering.audioPlayer?.music)?.credits = credits
     }
 
     val speed get() = CreditsContent.speed(base, direction, speedup, controls.size)
@@ -100,7 +105,7 @@ class CreditsRollScreen(
 
     override fun drawAsync() {
         val now = TitleSpec.millis()
-        if (previous >= 0) scroll = max(0.0f, scroll + (now - previous) / 50.0f * speed)
+        if (previous >= 0) scroll = CreditsContent.scroll(scroll, (now - previous).toFloat() / TickTimer.GAME.target, speed)
         previous = now
         cacheUpToDate = false
     }
@@ -109,7 +114,13 @@ class CreditsRollScreen(
         super.tick()
         if (finished || !loaded || !CreditsContent.finished(scroll, lines.size, size.y.toInt())) return
         finished = true
-        guiRenderer.gui.pop()
+        finish()
+    }
+
+    override fun onEscape() = finish()
+
+    private fun finish() {
+        if (poem) guiRenderer.gui.clear() else guiRenderer.gui.pop()
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -125,6 +136,7 @@ class CreditsRollScreen(
 
     override fun onClose() {
         super.onClose()
+        context.session?.world?.environment?.suppressEndFlashAudio = false
         music(false)
         if (poem) context.session?.connection?.send(ClientActionC2SP(ClientActionC2SP.ClientActions.PERFORM_RESPAWN))
     }

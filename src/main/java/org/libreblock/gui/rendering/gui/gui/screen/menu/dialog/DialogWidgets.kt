@@ -205,6 +205,7 @@ open class DialogButtonElement(guiRenderer: GUIRenderer, text: Any, width: Int, 
 
     init {
         size = Vec2f(width, DialogLogic.BUTTON_HEIGHT)
+        tooltipNarration = { tooltip?.plain }
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
@@ -249,7 +250,7 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         popper.show(tooltip, this, position, absolute)
-        context.window.cursorShape = CursorShapes.HAND
+        guiRenderer.requestCursor(CursorShapes.HAND)
         return true
     }
 

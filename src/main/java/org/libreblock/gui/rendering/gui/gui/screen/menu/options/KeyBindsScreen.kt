@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
@@ -81,31 +82,35 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     override val narrationTitle get() = tr("controls.keybinds.title").plain
 
     sealed interface Row {
-        class Category(val category: KeyBindTable.Category) : Row
+        class Category(val category: KeyBindTable.Category) : Row { lateinit var element: Element }
         class Key(val entry: KeyBindTable.Entry, val change: ButtonElement, val reset: ButtonElement) : Row
     }
 
     private val rowSelector = NarrationSelector<Element>()
 
     init {
-        for (row in keys) {
-            add(row.change)
-            add(row.reset)
-            val action = { output: NarrationOutput -> output.tr(row.entry.id) }
-            row.change.narrationTitle = { RowNarration.keyBind(it, action(it), row.change.textElement.chatComponent.plain.takeUnless { InputKey.parse(key(row.entry.id)) == InputKey.UNKNOWN }, false, false) }
-            row.change.tooltipNarration = { tooltip(row)?.plain }
-            row.reset.narrationTitle = { it.tr("narrator.controls.reset", action(it)) }
+        for (row in rows) when (row) {
+            is Row.Category -> row.element = add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(row.category.translationKey).message).bold().underline()))
+            is Row.Key -> {
+                add(row.change)
+                add(row.reset)
+                val action = { output: NarrationOutput -> output.tr(row.entry.id) }
+                row.change.narrationTitle = { RowNarration.keyBind(it, action(it), row.change.textElement.chatComponent.plain.takeUnless { InputKey.parse(key(row.entry.id)) == InputKey.UNKNOWN }, false, false) }
+                row.change.tooltipNarration = { tooltip(row)?.plain }
+                row.reset.narrationTitle = { it.tr("narrator.controls.reset", action(it)) }
+            }
         }
         refresh()
     }
 
-    /** The key list is one widget-row list candidate; category rows hold no widget (ui/narration 22, 43). */
+    /** The key list is one widget-row list candidate; category rows are focusable text widgets. */
     override fun narratables(): List<NarratableEntry> {
         val pointer = guiRenderer.currentMousePosition
         val rects = rows.indices.map { intArrayOf(OptionsSpec.keyRowLeft(width), rowTop(it), OptionsSpec.KEY_ROW_WIDTH, OptionsSpec.KEY_ROW_HEIGHT) }
         val hovered = WidgetNarration.hoveredRow(intArrayOf(0, listTop(), width, listBottom(height) - listTop()), rects, pointer.x.toDouble(), pointer.y.toDouble(), true, !guiRenderer.widgetInput.inputType.isKeyboard)
-        val list = widgetRowList(rows, rows.map { if (it is Row.Key) listOf(it.change, it.reset) else emptyList() }, hovered, rowSelector)
-        return listOf(list) + super.narratables().filter { entry -> keys.none { it.change === entry.element || it.reset === entry.element } }
+        val list = widgetRowList(rows, rows.map { if (it is Row.Key) listOf(it.change, it.reset) else listOf((it as Row.Category).element) }, hovered, rowSelector)
+        val listed = rows.flatMap { row -> when (row) { is Row.Category -> listOf(row.element); is Row.Key -> listOf(row.change, row.reset) } }.toSet()
+        return listOf(list) + super.narratables().filter { entry -> entry.element !in listed }
     }
 
     private inner class KeyButton : ButtonElement(guiRenderer, "", onSubmit = {}) {
@@ -268,11 +273,18 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         val bottom = listBottom(height)
         val clip = Rect(0, top, width, bottom - top)
         for ((index, row) in rows.withIndex()) {
-            if (row !is Row.Key) continue
             val y = rowTop(index)
             val visible = OptionsSpec.entryDrawn(y, ScreenSpec.BUTTON_HEIGHT, top, bottom)
-            move(row.change, OptionsSpec.keyButtonX(width), y, visible, clip)
-            move(row.reset, OptionsSpec.resetButtonX(width), y, visible, clip)
+            when (row) {
+                is Row.Category -> {
+                    val textTop = y + OptionsSpec.KEY_ROW_HEIGHT - 2 - ScreenSpec.FONT_HEIGHT
+                    move(row.element, ScreenSpec.centeredLeft(width / 2, row.element.size.x.toInt()), textTop - OptionsListScreen.HeaderElement.PADDING, visible, clip)
+                }
+                is Row.Key -> {
+                    move(row.change, OptionsSpec.keyButtonX(width), y, visible, clip)
+                    move(row.reset, OptionsSpec.resetButtonX(width), y, visible, clip)
+                }
+            }
         }
         val footer = ScreenSpec.HeaderFooter(width, height).footerY(ScreenSpec.BUTTON_HEIGHT)
         move(resetAll, width / 2 - ScreenSpec.BUTTON_WIDTH - FOOTER_GAP / 2, footer)
@@ -293,20 +305,11 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         val bottom = listBottom(height)
         val list = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(0, top, width, bottom - top)
         for ((index, row) in rows.withIndex()) {
+            if (row !is Row.Key) continue
             val y = rowTop(index)
             if (!OptionsSpec.entryDrawn(y, ScreenSpec.BUTTON_HEIGHT, top, bottom)) continue
-            when (row) {
-                is Row.Category -> {
-                    val text = TextComponent(tr(row.category.translationKey).message).bold().underline()
-                    val textTop = y + OptionsSpec.KEY_ROW_HEIGHT - 2 - ScreenSpec.FONT_HEIGHT
-                    list.text(text, ScreenSpec.centeredLeft(width / 2, list.width(text)), textTop)
-                }
-
-                is Row.Key -> {
-                    list.text(tr(row.entry.id), OptionsSpec.keyNameX(width), OptionsSpec.keyNameY(y))
-                    if ((row.change as KeyButton).tooltip != null) list.fill(OptionsSpec.keyConflictStripeX(width), y + 1, OptionsSpec.keyConflictStripeX(width) + 3, y + OptionsSpec.KEY_ROW_HEIGHT - 2, CONFLICT)
-                }
-            }
+            list.text(tr(row.entry.id), OptionsSpec.keyNameX(width), OptionsSpec.keyNameY(y))
+            if ((row.change as KeyButton).tooltip != null) list.fill(OptionsSpec.keyConflictStripeX(width), y + 1, OptionsSpec.keyConflictStripeX(width) + 3, y + OptionsSpec.KEY_ROW_HEIGHT - 2, CONFLICT)
         }
         val inWorld = context.session != null
         ScreenBackground.tile(canvas, if (inWorld) LanguageSettingsMenu.HEADER_IN_WORLD else ScreenSprites.HEADER_SEPARATOR, 0, top - 2, width, 2, ScreenSpec.MENU_TILE)
@@ -329,10 +332,13 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         forceSilentApply()
     }
 
-    private fun rowOf(element: Element?) = element?.let { focused -> rows.indexOfFirst { it is Row.Key && (it.change === focused || it.reset === focused) }.takeIf { it >= 0 } }
+    private fun rowOf(element: Element?) = element?.let { focused -> rows.indexOfFirst { row -> when (row) { is Row.Category -> row.element === focused; is Row.Key -> row.change === focused || row.reset === focused } }.takeIf { it >= 0 } }
 
     /** List rows, scrolled out or not, come before the footer. */
-    override fun focusOrder(): List<Placed> = placed.filter { entry -> keys.any { it.change === entry.element || it.reset === entry.element } } + placed.filter { it.element === resetAll || it.element === done }
+    override fun focusOrder(): List<Placed> {
+        val listed = rows.flatMap { row -> when (row) { is Row.Category -> listOf(row.element); is Row.Key -> listOf(row.change, row.reset) } }.toSet()
+        return placed.filter { it.element in listed } + placed.filter { it.element === resetAll || it.element === done }
+    }
 
     override fun onNavigated(element: Element) {
         val index = rowOf(element) ?: return

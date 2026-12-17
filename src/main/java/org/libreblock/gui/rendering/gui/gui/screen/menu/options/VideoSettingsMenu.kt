@@ -14,8 +14,7 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
-import de.bixilon.kutil.os.OSTypes
-import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
 import org.libreblock.config.options.GameOptions
@@ -34,7 +33,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.title.profile.ProfilesScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
-import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import kotlin.math.sign
 
 /**
@@ -246,12 +244,11 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     override fun onClose() {
         super.onClose()
         if (options.fullscreenResolution.value != resolution) window.refreshFullscreen()
-        if (textureState() != textures) context.reloadManager.requestReload(ResourceReloadManager.ReloadReason.VIDEO)
+        if (textureState() != textures) PackService.run { PackService.reloads.reload() }
     }
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        val control = if (PlatformInfo.OS == OSTypes.MAC) ModifierKeys.SUPER else ModifierKeys.CONTROL
-        if (scrollOffset.y != 0.0f && guiRenderer.context.input.isKeyDown(control)) {
+        if (scrollOffset.y != 0.0f && guiRenderer.context.input.isKeyDown(ModifierKeys.shortcut())) {
             VideoOptionsSpec.guiScaleStep(options.guiScale.value, options.maxGuiScale(), sign(scrollOffset.y).toInt())?.let { changed(null) { options.guiScale.set(it) }; scrollTo(0.0); return true }
         }
         return super.onScroll(position, scrollOffset)

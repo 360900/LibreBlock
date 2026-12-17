@@ -38,6 +38,7 @@ open class TooltipButtonElement(guiRenderer: GUIRenderer, text: Any, width: Int,
 
     init {
         size = Vec2f(width, height)
+        tooltipNarration = { tooltip?.plain }
     }
 
     private fun show() {

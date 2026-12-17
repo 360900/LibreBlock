@@ -67,6 +67,24 @@ class ClientLoadTest {
         return chunkRenderer
     }
 
+    fun `client load does not treat a loaded chunk as ready without a renderer`() {
+        val session = createSession(worldSize = 1)
+        session.player.renderInfo::eyePosition.forceSet(Vec3d(8.5, 65.0, 8.5)._0)
+        val context = RenderContext::class.java.allocate()
+        context.session = session
+        val manager = RendererManager::class.java.allocate()
+        manager.setField("renderers", linkedMapOf<Any, Any>())
+        context.setField("renderer", manager)
+        val escape = ClientLoad::class.java.getDeclaredMethod("escape").apply { isAccessible = true }
+        val previous = Rendering.current
+        try {
+            setRenderingCurrent(context)
+            assertFalse(escape.invoke(session.load) as Boolean)
+        } finally {
+            setRenderingCurrent(previous)
+        }
+    }
+
     fun `client load waits for the camera block section to compile and fade in`() {
         val session = createSession(worldSize = 1)
         session.player.renderInfo::eyePosition.forceSet(Vec3d(8.5, 65.0, 8.5)._0)

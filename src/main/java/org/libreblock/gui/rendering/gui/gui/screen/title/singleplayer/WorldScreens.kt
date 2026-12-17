@@ -54,6 +54,7 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 /** The generic message screen (spec ui/screens statement 11); Escape does nothing. */
 class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
     override val narrationTitle get() = text.plain
+    override val panorama get() = true
     override val narrateNavigation get() = false
 
     override fun layout(width: Int, height: Int) = Unit
@@ -68,6 +69,7 @@ class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : Wo
     }
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 
     private companion object {
         const val OUTLINE = 0xFFA0A0A0.toInt()
@@ -106,6 +108,7 @@ class DataPackFailureScreen(guiRenderer: GUIRenderer, onSafeMode: () -> Unit, on
     override fun drawForeground(canvas: HudCanvas) = centredLines(canvas, lines(message, width - 50), MESSAGE)
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 
     private companion object {
         const val BUTTON = 150
@@ -128,6 +131,7 @@ class WorldErrorScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val m
     }
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 }
 
 /** The waiting screen (statement 52): loading dots, no button, Escape does nothing. */
@@ -144,6 +148,7 @@ class WorldWaitingScreen(guiRenderer: GUIRenderer, val title: ChatComponent, val
     }
 
     override fun onEscape() = Unit
+    override val closesOnEscape get() = false
 }
 
 /** The backup confirmation screen (statement 56); the proceed action gets whether to back up first and the checkbox state. */

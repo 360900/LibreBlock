@@ -64,6 +64,12 @@ class NarratorTest {
     }
 
     @Test
+    fun `modes step forward and back, wrapping around`() {
+        assertEquals(listOf(NarratorModes.ALL, NarratorModes.CHAT, NarratorModes.SYSTEM, NarratorModes.OFF), NarratorModes.entries.map { it.next() })
+        assertEquals(listOf(NarratorModes.SYSTEM, NarratorModes.OFF, NarratorModes.ALL, NarratorModes.CHAT), NarratorModes.entries.map { it.previous() })
+    }
+
+    @Test
     fun `empty text is never spoken`() {
         val (narrator, backend) = narrator(NarratorModes.ALL)
         narrator.say(NarratorChannels.CHAT, "")
@@ -110,6 +116,15 @@ class NarratorTest {
         val (inactive, _) = narrator(NarratorModes.OFF, Recorder(active = false))
         assertFalse(inactive.hotkey(enabled = true, release = false, typing = false))
         assertEquals(NarratorModes.OFF, inactive.mode)
+    }
+
+    @Test
+    fun `pending speech is cleared whatever the mode`() {
+        val (narrator, backend) = narrator(NarratorModes.OFF)
+        narrator.sayDirect("prompt")
+        narrator.clear()
+        narrator.clearPending()
+        assertEquals(listOf("!prompt", "clear"), backend.log)
     }
 
     @Test

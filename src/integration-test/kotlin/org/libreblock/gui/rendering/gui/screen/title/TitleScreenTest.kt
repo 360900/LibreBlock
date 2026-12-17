@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.gui.screen.title
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsManager
@@ -21,13 +22,16 @@ import org.libreblock.assets.AssetsProgress
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.client.Client
 import org.libreblock.client.ClientOptions
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.properties.FontProperties
 import org.libreblock.gui.rendering.gui.gui.screen.CreditsScreen
@@ -35,6 +39,12 @@ import org.libreblock.gui.rendering.gui.gui.screen.credits.CreditsAndAttribution
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.title.TitleSpec
+import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -48,7 +58,10 @@ import org.testng.annotations.Test
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.util.Locale
+import kotlin.math.abs
 
 @Test(groups = ["gui"])
 class TitleScreenTest {
@@ -57,6 +70,97 @@ class TitleScreenTest {
         LibreBlockSIT.setup()
         IntegratedLanguage.load("en_us")
         return TitleScreen(GuiRenderTestUtil.create(), account, version, progress)
+    }
+
+    private class Glyphs : GuiVertexConsumer {
+        data class Glyph(val x: Float, val y: Float, val options: GUIVertexOptions?, val texture: ShaderTexture, val uvStart: Vec2f, val uvEnd: Vec2f) {
+            fun sameChar(other: Glyph) = texture === other.texture && uvStart.x == other.uvStart.x && uvStart.y == other.uvStart.y && uvEnd.x == other.uvEnd.x && uvEnd.y == other.uvEnd.y
+        }
+
+        val glyphs = mutableListOf<Glyph>()
+        val quads = mutableListOf<Pair<Vec2f, Vec2f>>()
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads += Vec2f(startX, startY) to Vec2f(endX, endY)
+        }
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) { quads += Vec2f(start.x, start.y) to Vec2f(end.x, end.y) }
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            glyphs += Glyph(start.x, start.y, options, texture, uvStart, uvEnd)
+        }
+
+        fun indexOf(pattern: Glyphs): Int {
+            val target = pattern.glyphs
+            if (target.isEmpty() || target.size > glyphs.size) return -1
+            for (start in 0..glyphs.size - target.size) {
+                if (target.indices.all { glyphs[start + it].sameChar(target[it]) }) return start
+            }
+            return -1
+        }
+    }
+
+    private fun field(screen: TitleScreen, name: String) = TitleScreen::class.java.getDeclaredField(name).apply { isAccessible = true }.get(screen)
+
+    private fun withTitle(test: (TitleScreen) -> Unit) {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        try {
+            client.context.window.size = Vec2i(854, 480)
+            client.start(audio = false, assets = false)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            test(renderer.gui.screens.single() as TitleScreen)
+        } finally {
+            TitleSpec.clock = { System.nanoTime() / 1_000_000L }
+            client.stop()
+        }
+    }
+
+    fun `initial title fades in on open with the onboarding logo exception and monotonic clock`() = withTitle { screen ->
+        TitleScreen.fadeNext = true
+        TitleScreen.logoOpaqueNext = true
+        screen.onOpen()
+        assertTrue(field(screen, "fading") as Boolean)
+        assertTrue(field(screen, "logoOpaque") as Boolean)
+        assertFalse(TitleScreen.fadeNext)
+        assertFalse(TitleScreen.logoOpaqueNext)
+        screen.render(Vec2f.EMPTY, Glyphs(), null)
+        val start = field(screen, "fadeStart") as Long
+        assertTrue(abs(start - TitleSpec.millis()) < 5000)
+    }
+
+    fun `title fade alphas, copyright draw order and keyboard focus`() = withTitle { screen ->
+        TitleScreen.fadeNext = true
+        screen.onOpen()
+        val fading = TitleScreen::class.java.getDeclaredField("fading").apply { isAccessible = true }
+        val fadeStart = TitleScreen::class.java.getDeclaredField("fadeStart").apply { isAccessible = true }
+        fading.setBoolean(screen, false)
+        screen.render(Vec2f.EMPTY, Glyphs(), null)
+        val expectedVersion = Glyphs().also { screen.versionLabel.render(Vec2f.EMPTY, it, null) }
+        val expectedCopyright = Glyphs().also { screen.copyright.forceRender(Vec2f.EMPTY, it, null) }
+        val expectedLogo = Glyphs().also { screen.titleLabel.render(Vec2f.EMPTY, it, null) }
+        fading.setBoolean(screen, true)
+        val now = TitleSpec.millis()
+        TitleSpec.clock = { now }
+        fadeStart.setLong(screen, now - 1500)
+        val rec = Glyphs()
+        screen.render(Vec2f.EMPTY, rec, null)
+        val firstVersion = rec.indexOf(expectedVersion)
+        val firstCopyright = rec.indexOf(expectedCopyright)
+        val firstLogo = rec.indexOf(expectedLogo)
+        assertTrue(firstVersion >= 0 && firstCopyright >= 0)
+        val version = rec.glyphs[firstVersion]
+        val copyright = rec.glyphs[firstCopyright]
+        assertEquals(version.options?.alpha ?: 1.0f, 127.0f / 255.0f, 1.0e-4f)
+        assertEquals(copyright.options?.alpha ?: 1.0f, 128.0f / 255.0f, 1.0e-4f)
+        assertTrue(firstLogo >= 0 && firstCopyright < firstLogo)
+        screen.focus(screen.copyright)
+        val focused = Glyphs()
+        screen.render(Vec2f.EMPTY, focused, null)
+        assertTrue(focused.quads.any { it.first.y >= 239.0f && it.second.y <= 240.0f && it.first.x > 200.0f })
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertTrue(screen.guiRenderer.gui.screens.firstOrNull() is CreditsAndAttributionScreen)
     }
 
     fun `title screen layout`() {

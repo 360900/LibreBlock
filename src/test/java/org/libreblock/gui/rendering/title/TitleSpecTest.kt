@@ -31,6 +31,11 @@ import kotlin.test.assertTrue
 class TitleSpecTest {
 
     @Test
+    fun `panorama faces use the cubemap layer suffixes`() {
+        assertEquals(listOf(2, 1, 0, 3, 5, 4), (0 until 6).map { Panorama.suffix(it) })
+    }
+
+    @Test
     fun `panorama spin wraps into -180 to 180`() {
         assertEquals(-179.95f, Panorama.wrap(179.95f + TitleSpec.realTimeDelta(50) * 1.0f * Panorama.SPEED), 1.0e-3f)
     }

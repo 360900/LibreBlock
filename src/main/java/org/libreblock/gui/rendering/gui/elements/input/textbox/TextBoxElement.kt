@@ -26,6 +26,7 @@ import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
@@ -50,7 +51,7 @@ open class TextBoxElement(
     guiRenderer: GUIRenderer,
     value: String = "",
     placeholder: String = "",
-    maxLength: Int = Int.MAX_VALUE,
+    maxLength: Int = EditBoxModel.DEFAULT_MAX_LENGTH,
     var onChangeCallback: () -> Unit = {},
     parent: Element? = null,
     /** A styled hint drawn in place of [placeholder], as the gray italic one of search boxes (ui/widgets statement 57 step 8) */
@@ -96,9 +97,13 @@ open class TextBoxElement(
     /** Replaces the narrated title, for boxes that append to it (ui/narration 55 (c)). */
     var narrationTitle: ((NarrationOutput) -> String)? = null
 
+    /** The narration of the box's tooltip, its hint. */
+    var tooltipNarration: (() -> String?)? = null
+
     override fun narrate(output: NarrationOutput, focused: Boolean) {
-        narrationTitle?.let { return output.add(NarrationElements.TITLE, it(output)) }
-        WidgetNarration.editBox(output, narrationName(), value)
+        val tooltip = tooltipNarration?.invoke()
+        narrationTitle?.let { output.add(NarrationElements.TITLE, it(output)); WidgetNarration.tooltip(output, tooltip); return }
+        WidgetNarration.editBox(output, narrationName(), value, tooltip)
     }
 
     override val canFocus get() = true
@@ -143,7 +148,8 @@ open class TextBoxElement(
         val layout = model.layout()
         val top = model.textTop
         for ((x, piece) in layout.pieces) text(piece, model.textColor, offset + Vec2f(x, top), consumer, options)
-        if (layout.hint) hint?.let { TextElement(guiRenderer, it, background = null, parent = null).render(offset + Vec2f(layout.d, top), consumer, options) } ?: text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
+        if (layout.hint) hint?.let { TextElement(guiRenderer, it, background = null, parent = null, properties = TextRenderProperties(fallbackColor = RGBColor(hintColor(it)).rgba())).render(offset + Vec2f(layout.d, top), consumer, options) } ?: text(placeholder, EditBoxModel.HINT_COLOR, offset + Vec2f(layout.d, top), consumer, options)
+        layout.selection?.let { SelectionHighlight.render(guiRenderer.context.textures.whiteTexture, offset + Vec2f(it.x, it.y), Vec2f(it.width, it.height), consumer, options, model.invert) }
         if (layout.cursorShown) {
             if (layout.insertMode) {
                 ColorElement(guiRenderer, Vec2f(1, 11), RGBColor(model.textColor and 0xFFFFFF).rgba()).render(offset + Vec2f(layout.cursorX, top - 1), consumer, options)
@@ -151,9 +157,10 @@ open class TextBoxElement(
                 text("_", model.textColor, offset + Vec2f(layout.cursorX, top), consumer, options)
             }
         }
-        layout.selection?.let { SelectionHighlight.render(guiRenderer.context.textures.whiteTexture, offset + Vec2f(it.x, it.y), Vec2f(it.width, it.height), consumer, options, model.invert) }
         if (model.preedit.composition != null) guiRenderer.preedit.register(model.preedit, offset.x + layout.cursorX, offset.y + top)
     }
+
+    private fun hintColor(hint: ChatComponent) = if (hint is TextComponent && hint.color == null && hint.formatting.isEmpty()) EditBoxModel.HINT_COLOR else model.textColor and 0xFFFFFF
 
     /** Statement 9 of spec other/gaps-8: a routed composition replaces the box's own. */
     override fun onComposition(composition: Composition?) {

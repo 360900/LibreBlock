@@ -24,12 +24,16 @@ import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.narrator.NarrationCollector
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ExperimentalConfirmScreen
@@ -41,6 +45,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SingleBiom
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.singleplayer.SingleplayerProfileManager
@@ -118,6 +123,10 @@ class CreateWorldScreenTest {
         assertEquals(pos(screen, screen.createButton), Vec2f(59, 214))
         assertEquals(pos(screen, screen.cancelButton), Vec2f(217, 214))
         assertEquals(pos(screen, screen.name), Vec2f(109, 48))
+        fire { screen.tabs[1].onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY) }
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+        fire { screen.tabs[1].onMouseLeave() }
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
         assertEquals(screen.name.size, Vec2f(208, 20))
         assertEquals(pos(screen, screen.gameMode), Vec2f(108, 76))
         assertEquals(pos(screen, screen.difficulty), Vec2f(108, 104))
@@ -344,5 +353,41 @@ class CreateWorldScreenTest {
     private fun awaitFrames(frames: Int) {
         val start = context.renderStats.totalFrames
         await { context.renderStats.totalFrames >= start + frames }
+    }
+
+    fun `world creation lists and game rules narrate their entries`() = run {
+        fun narrate(trigger: NarrationTriggers = NarrationTriggers.SYSTEM, block: (NarrationOutput) -> Unit): String {
+            val collector = NarrationCollector()
+            collector.update(trigger, { key, data -> ScreenText.tr(context, key, *data).message }, block)
+            return collector.collect(true)
+        }
+        val flat = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings.default()) {})
+        flat.list.select(0)
+        val header = narrate { flat.list.narrate(it, false) }
+        assertTrue(header.contains(ScreenText.tr(context, "createWorld.customize.flat.tile").message))
+        flat.list.select(1)
+        assertTrue(narrate { flat.list.narrate(it, false) }.contains(ScreenText.tr(context, "createWorld.customize.flat.height").message))
+        val air = open(FlatWorldScreen(gui, org.libreblock.singleplayer.creation.FlatSettings(mutableListOf(org.libreblock.singleplayer.creation.FlatLayer(minecraft("air"), 1)))) {})
+        air.list.select(1)
+        val airText = narrate { air.list.narrate(it, false) }
+        assertTrue(airText.startsWith(". "))
+        assertTrue(airText.contains(ScreenText.tr(context, "narrator.position.list", 2, 2).message))
+        val presets = open(FlatPresetsScreen(gui, flat))
+        presets.list.select(0)
+        assertTrue(narrate { presets.list.narrate(it, false) }.contains(ScreenText.tr(context, org.libreblock.singleplayer.creation.FlatSettings.PRESETS.first().key).message))
+        val biome = open(SingleBiomeScreen(gui, minecraft("desert")) {})
+        biome.list.select(0)
+        assertTrue(narrate { biome.list.narrate(it, false) }.contains(biome.shown[0].name.message))
+        val rules = GameRules.enabled(setOf(minecraft("vanilla"))).associateWith { it.default }
+        val game = open(GameRulesScreen(gui, GameRulesScreen.Creation(rules) {}))
+        val boolRow = game.rows.first { it is GameRulesScreen.Row.Rule && it.rule.default is Boolean }
+        val boolRule = (boolRow as GameRulesScreen.Row.Rule).rule
+        val bool = boolRow.element as org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+        val boolText = narrate { bool.narrate(it, false) }
+        assertTrue(boolText.contains("\n"))
+        assertTrue(boolText.contains(ScreenText.tr(context, "editGamerule.default", GameRules.format(boolRule.default)).message))
+        val intRow = game.rows.first { it is GameRulesScreen.Row.Rule && it.rule.default is Int } as GameRulesScreen.Row.Rule
+        val intBox = intRow.element as TextBoxElement
+        assertTrue(narrate { intBox.narrate(it, false) }.contains("\n" + ScreenText.tr(context, "editGamerule.default", GameRules.format(intRow.rule.default)).message))
     }
 }

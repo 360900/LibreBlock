@@ -14,11 +14,10 @@
 package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.commands.arguments.CommandBoxController
 import org.libreblock.commands.arguments.CommandBoxSettings
+import org.libreblock.commands.arguments.SuggestionItem
 import org.libreblock.commands.arguments.SuggestionListState
-import org.libreblock.commands.stack.CommandStack
-import org.libreblock.commands.stack.print.PlayerPrintTarget
-import org.libreblock.commands.util.CommandReader
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEditor
 import org.libreblock.data.entities.block.redstone.command.CommandBlockEntity
@@ -26,6 +25,11 @@ import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.narrator.NarratableEntry
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarratorChannels
+import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -37,13 +41,10 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP
 import org.libreblock.protocol.packets.c2s.play.block.CommandBlockC2SP.CommandBlockTypes
 import org.libreblock.protocol.packets.c2s.play.block.MinecartCommandBlockC2SP
-import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
-import org.libreblock.protocol.packets.s2c.play.chat.CommandSuggestionsS2CP
 
 /** Shared command editor layout, command suggestions, submit and cancel (statements 25, 26 and 29). */
 abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minecart: Boolean) : EditScreen(guiRenderer) {
     override val narratesOnResize get() = true
-    private data class SuggestionItem(val start: Int, val end: Int, val text: String, val tooltip: ChatComponent? = null)
 
     protected val command = EditTextInput(
         guiRenderer, "", EditScreenSpec.COMMAND_LENGTH, PROPERTIES,
@@ -64,7 +65,26 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private var tabCycles = false
     private var cycling = false
     private var swallowEscape = false
-    private var transactionId = 0
+    private var spoken = -1
+
+    override fun narratables(): List<NarratableEntry> = super.narratables().map { entry ->
+        if (entry.element !== command) return@map entry
+        NarratableEntry(entry.element, entry.focused, entry.hovered, entry.rank) { output ->
+            val suggestion = suggestionNarration()
+            if (suggestion == null) return@NarratableEntry entry.narrate(output)
+            entry.narrate(object : NarrationOutput by output {
+                override fun add(type: NarrationElements, vararg text: String) {
+                    if (type == NarrationElements.TITLE && text.size == 1) output.add(type, "${text[0]}\n$suggestion") else output.add(type, *text)
+                }
+            })
+        }
+    }
+
+    private val controller by lazy {
+        CommandBoxController(CommandBoxSettings.COMMAND_BLOCK, { session.commandDispatcher }, { session.createCommandContext() }, session.serverSuggestions, session.languageOrNull).apply {
+            onAsyncUpdate = { guiRenderer.context.queue += { if (list.shown) show(suggestions) } }
+        }
+    }
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         clearWidgets()
@@ -123,49 +143,35 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         return translate(if (tabCycles) "narration.suggestion.usage.cycle.hidable" else "narration.suggestion.usage.fill.hidable").plain
     }
 
+    override fun narrationUsage(output: NarrationOutput): String? = usageNarration()
+
+    private fun speakSuggestion() {
+        if (suggestions.isEmpty() || current == spoken) return
+        val item = suggestions[current]
+        spoken = current
+        val narrator = context.narrator
+        narrator.say(NarratorChannels.SYSTEM_NOW, WidgetNarration.suggestion(narrator.translator, current, suggestions.size, item.text, item.tooltip?.plain))
+    }
+
     /** The list appears on open and on edits while Command Suggestions is on (statement 26, command/arguments rule 31); a cursor move keeps it as it is. */
     private fun suggest(start: Boolean = false, edit: Boolean = true) {
         if (start) list.start() else if (edit) list.edit()
         val input = command.value
-        val cursor = command._pointer.coerceIn(0, input.length)
-        suggestions = emptyList()
-        current = 0
-        offset = 0
-        tabCycles = false
-        if (!list.shown || !EditScreenSpec.computesSuggestions(input, cursor)) {
-            cacheUpToDate = false
-            return
-        }
-        val root = session.commands
-        if (root != null) {
-            val reader = CommandReader(input.substring(0, cursor))
-            reader.pointer = EditScreenSpec.suggestionStart(input)
-            val local = runCatching { root.getSuggestions(reader, CommandStack(session, PlayerPrintTarget(session))).toList() }.getOrDefault(emptyList())
-            if (local.isNotEmpty()) {
-                suggestions = local.map { SuggestionItem(it.offset.coerceIn(0, cursor), cursor, it.text) }
-            } else if (cursor > EditScreenSpec.suggestionStart(input) && ' ' in input.substring(EditScreenSpec.suggestionStart(input), cursor)) {
-                val id = ++transactionId
-                session.connection.send(CommandSuggestionsC2SP(id, input.substring(0, cursor)))
-            }
-        }
-        cacheUpToDate = false
+        if (list.shown) controller.update(input, command._pointer.coerceIn(0, input.length))
+        show(if (list.shown) controller.suggestions else emptyList())
     }
 
-    fun onServerSuggestions(id: Int, start: Int, length: Int, matches: Array<CommandSuggestionsS2CP.Match>) {
-        if (id != transactionId || matches.isEmpty() || !list.shown) return
-        val input = command.value
-        val cursor = command._pointer.coerceIn(0, input.length)
-        if (!EditScreenSpec.computesSuggestions(input, cursor)) return
-        val s = start.coerceIn(0, input.length)
-        val e = (s + length).coerceIn(s, input.length)
-        suggestions = matches.map { SuggestionItem(s, e, it.match, it.tooltip) }
+    private fun show(items: List<SuggestionItem>) {
+        suggestions = items
         current = 0
         offset = 0
         tabCycles = false
+        spoken = -1
         cacheUpToDate = false
     }
 
     private fun applySuggestion(suggestion: SuggestionItem, keepOpen: Boolean) {
+        speakSuggestion()
         val input = command.value
         val start = suggestion.start.coerceIn(0, input.length)
         val end = suggestion.end.coerceIn(start, input.length)
@@ -183,6 +189,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         } else {
             suggestions = emptyList()
             tabCycles = false
+            spoken = -1
         }
         cacheUpToDate = false
     }
@@ -190,6 +197,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
     private fun cycle(delta: Int) {
         current = Math.floorMod(current + delta, suggestions.size)
         offset = EditScreenSpec.suggestionOffset(current, offset, suggestions.size)
+        speakSuggestion()
         cacheUpToDate = false
     }
 
@@ -210,6 +218,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         val index = offset + row
         if (index in suggestions.indices && index != current) {
             current = index
+            speakSuggestion()
             cacheUpToDate = false
         }
     }
@@ -221,6 +230,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
         val index = offset + (y - rect.y) / EditScreenSpec.SUGGESTION_HEIGHT
         if (index in suggestions.indices) {
             current = index
+            speakSuggestion()
             applySuggestion(suggestions[index], keepOpen = false)
             return true
         }
@@ -256,6 +266,7 @@ abstract class AbstractCommandScreen(guiRenderer: GUIRenderer, private val minec
                 list.hide()
                 suggestions = emptyList()
                 tabCycles = false
+                spoken = -1
                 swallowEscape = true
                 canPop = false
                 cacheUpToDate = false

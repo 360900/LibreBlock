@@ -93,12 +93,12 @@ class ClientLoad(private val session: PlaySession) {
         if (player.health <= 0.0) return true
         val x = floor(camera.x).toInt()
         val z = floor(camera.z).toInt()
-        val renderer = context?.renderer[ChunkRenderer]
-        if (renderer != null) {
+        if (context != null) {
+            val renderer = context.renderer[ChunkRenderer] ?: return false
             val block = BlockPosition(x, y, z)
             return VisibilityManager.sectionGate(false, renderer.sections.hasMesh(block.sectionPosition), renderer.getSectionVisibility(block))
         }
-        // No renderer yet on first login; fall back to the loaded chunk check.
+        // No render context, e.g. headless play: fall back to the loaded chunk check.
         return session.world.chunks[ChunkPosition(x shr 4, z shr 4)] != null
     }
 

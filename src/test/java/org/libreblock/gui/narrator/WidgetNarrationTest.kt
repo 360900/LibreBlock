@@ -151,6 +151,7 @@ class WidgetNarrationTest {
     @Test
     fun `selection list rows`() {
         assertEquals("Row. Selected list row 2 out of 3. Press the up and down buttons to move to another entry", pass { WidgetNarration.selectionList(it, "Row", 1, 3, true) })
+        assertEquals("Row. Selected list row 2 out of 3. Hint", pass(force = true) { WidgetNarration.selectionList(it, "Row", 1, 3, false, "Hint") })
         assertEquals("Only", pass(force = true) { WidgetNarration.selectionList(it, "Only", 0, 1, false) })
         assertEquals("hovered", WidgetNarration.narratedRow(NarrationTriggers.MOUSE, "hovered", "selected"))
         assertEquals("selected", WidgetNarration.narratedRow(NarrationTriggers.KEYBOARD, "hovered", "selected"))

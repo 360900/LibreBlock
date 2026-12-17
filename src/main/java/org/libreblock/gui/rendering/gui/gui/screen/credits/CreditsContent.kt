@@ -120,6 +120,8 @@ object CreditsContent {
 
     fun speed(base: Float, direction: Int, speedup: Boolean, controls: Int) = if (speedup) base * (5.0f + 15.0f * controls) * direction else base * direction
 
+    fun scroll(scroll: Float, deltaTicks: Float, speed: Float) = (scroll + deltaTicks * speed).coerceAtLeast(0.0f)
+
     fun finished(scroll: Float, lines: Int, height: Int) = scroll > lines * LINE_HEIGHT + 2 * height + 24
 
     /** Screen y of line [index], null if culled; the last line pins at H / 2 - 6 once scrolled past it (statement 29). */

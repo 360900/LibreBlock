@@ -36,6 +36,7 @@ class TitleButtonElement(
 
     init {
         size = Vec2f(WIDTH, HEIGHT)
+        tooltipNarration = { tooltip?.plain }
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {

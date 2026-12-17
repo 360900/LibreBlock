@@ -122,7 +122,7 @@ class ClientPacks(private val client: Client) : ServerPackUi {
         while (!recovery && gui.overlay != null && active) Thread.sleep(OVERLAY_POLL)
         val done = AtomicBoolean()
         var overlay: ReloadOverlay? = null
-        if (!client.rendering.runOnRenderThread { if (active) { gui.showReload(!recovery, done::get); overlay = gui.overlay } }) return {}
+        if (!client.rendering.runOnRenderThread { if (active) { gui.showReload(!recovery, done::get, progress = { PackService.reloads.progress.toFloat() }); overlay = gui.overlay } }) return {}
         while (gui.overlay === overlay && overlay?.hidesScreen == false && active) Thread.sleep(OVERLAY_POLL)
         return { done.set(true) }
     }

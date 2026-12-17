@@ -100,9 +100,10 @@ object WidgetNarration {
     fun <T> narratedRow(trigger: NarrationTriggers, hovered: T?, selected: T?) = if (trigger != NarrationTriggers.KEYBOARD && hovered != null) hovered else selected
 
     /** Statement 21: the row title, its position among [count] rows one level deeper and the usage while the list has focus. */
-    fun selectionList(output: NarrationOutput, title: String?, index: Int, count: Int, focused: Boolean) {
+    fun selectionList(output: NarrationOutput, title: String?, index: Int, count: Int, focused: Boolean, hint: String? = null) {
         if (title == null) return
         output.add(TITLE, title)
+        if (hint != null) output.add(HINT, hint)
         if (count > 1) output.nest().add(POSITION, output.tr("narrator.position.list", index + 1, count))
         if (focused) output.add(USAGE, output.tr("narration.selection.usage"))
     }
