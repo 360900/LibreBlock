@@ -391,6 +391,7 @@ class BlockReactionsIT {
         level.use(Directions.UP)
         assertEquals(level.session.world[at], level.state("comparator", "mode" to "subtract", "powered" to false))
         level.audio.played.single().assert("block.comparator.click", Vec3d(0.5, 64.5, 0.5), 0.55f, 0.3f)
+        assertEquals(level.log, listOf("seed long false"))
         assertEquals(level.swung, Hands.MAIN)
     }
 
@@ -548,6 +549,15 @@ class BlockReactionsIT {
         assertEquals(pickaxe.use(Directions.UP).uses(), listOf(Hands.MAIN to 1))
         assertEquals(pickaxe.dust.size, 6)
         assertEquals(pickaxe.swung, Hands.MAIN)
+
+        val candle = Level()
+        candle.place("redstone_ore", "lit" to false)
+        candle.place("candle", "candles" to 1, position = above)
+        candle.hold("candle", 5)
+        candle.use(Directions.UP)
+        assertEquals(candle.dust.size, 6)
+        assertEquals(candle.session.world[above]!!.value("candles"), "2")
+        assertEquals(candle.count(), 4)
     }
 
     fun `redstone ore under a candle that the held candle can extend`() {

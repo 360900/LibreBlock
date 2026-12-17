@@ -38,6 +38,7 @@ import org.libreblock.util.KUtil.startInit
 import java.util.UUID
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -184,6 +185,18 @@ class ContainerReactionsIT {
         player.session.place("fletching_table")
         assertEquals(player.session.use(Directions.NORTH).hands(), listOf(Hands.MAIN, Hands.OFF))
         assertNull(player.swing.active)
+    }
+
+    fun `undescribed blocks with a block entity use the defaults`() {
+        val player = player()
+        val session = player.session
+        session.world[position] = TestBlocks.ENTITY2.states.default
+        assertEquals(session.use(Directions.NORTH).hands(), listOf(Hands.MAIN, Hands.OFF))
+        assertNull(player.swing.active)
+        player.hold("stone", 2)
+        session.use()
+        assertEquals(session.world[position + Directions.UP], stone(session))
+        assertEquals(player.main?.count, 1)
     }
 
     fun `empty main hand with an off-hand stone on a chest`() {
@@ -345,6 +358,21 @@ class ContainerReactionsIT {
         session.use(Directions.NORTH)
         assertEquals(player.swing.active?.hand, Hands.MAIN)
         assertEquals(player.main?.item?.identifier, minecraft("lava_bucket"))
+    }
+
+    fun `lava bucket under a fluid the server tags as water`() {
+        val player = player()
+        val session = player.session
+        session.tag(MinecraftTagTypes.FLUID, "water", "lava")
+        session.place("cauldron")
+        session.world[position + Directions.UP] = session.state("lava", "level" to "0")
+        player.hold("lava_bucket")
+        session.use(Directions.NORTH)
+        assertNull(player.swing.active)
+
+        session.world[position + Directions.UP] = session.state("water", "level" to "0")
+        session.use(Directions.NORTH)
+        assertEquals(player.swing.active?.hand, Hands.MAIN)
     }
 
     fun `dye removal and banners`() {

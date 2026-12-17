@@ -84,6 +84,7 @@ class DestroyReactionsIT {
         val session = player.session
         session.registries.parent = CreativeTestUtil.vanilla
         session.world.neighborShapeUpdater = ShapeUpdates.UPDATER
+        session.registries.enchantment.add(0, silkTouch)
         session.registries.syncedData[minecraft("block_sound_set")] = CorePackTable.entries("block_sound_set").mapKeys { minecraft(it.key) }
         session.tags = TagManager(
             mapOf(
@@ -300,8 +301,10 @@ class DestroyReactionsIT {
 
     fun `which items crack the pot`() {
         val session = setup().session
-        val silk = ItemStack(item(session, "iron_pickaxe")).with(silkTouch, 1)
+        val silk = ItemStack(item(session, "iron_pickaxe"), components = ItemComponents(mapOf(minecraft("enchantments") to mapOf(0 to 1))))
         assertEquals(potBreak(silk).sounds(), listOf(Triple("minecraft:block.decorated_pot.break", 1.0f, 0.8f)))
+        val saved = ItemStack(item(session, "iron_pickaxe"), components = ItemComponents(mapOf(minecraft("enchantments") to mapOf("minecraft:silk_touch" to 1)), dataForm = true))
+        assertEquals(potBreak(saved).sounds().map { it.first }, listOf("minecraft:block.decorated_pot.break"))
         val stored = ItemStack(item(session, "iron_pickaxe"), components = ItemComponents(mapOf(minecraft("stored_enchantments") to mapOf(0 to 1))))
         assertEquals(potBreak(stored).sounds().map { it.first }, listOf("minecraft:block.decorated_pot.shatter"))
         assertEquals(potBreak(null).sounds().map { it.first }, listOf("minecraft:block.decorated_pot.break"))

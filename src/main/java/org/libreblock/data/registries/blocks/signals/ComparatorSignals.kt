@@ -126,7 +126,8 @@ object ComparatorSignals {
     fun use(session: PlaySession, position: BlockPosition, state: BlockState, hand: Hands): Boolean {
         if (hand != Hands.MAIN || !session.player.abilities.mayBuild) return false
         val next = cycle(state) ?: return false
-        session.world.audio?.playLevel(CLICK, position.center, SoundCategories.BLOCK, VOLUME, pitch(next))
+        val seed = session.world.soundSeeds.nextLong()
+        session.world.audio?.playLevel(CLICK, position.center, SoundCategories.BLOCK, VOLUME, pitch(next), seed = seed)
         WorldLevel(session.world).apply(position, next)
         return true
     }

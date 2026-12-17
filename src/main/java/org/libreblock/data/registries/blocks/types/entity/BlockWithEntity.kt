@@ -27,5 +27,5 @@ interface BlockWithEntity<T : BlockEntity> : InteractBlockHandler {
 
     fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState): T?
 
-    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?) = InteractionResults.SUCCESS
+    override fun interact(session: PlaySession, target: BlockTarget, hand: Hands, stack: ItemStack?) = InteractionResults.IGNORED
 }

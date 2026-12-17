@@ -21,6 +21,7 @@ import org.libreblock.data.registries.blocks.survival.BlockSurvival.facing
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.value
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -68,7 +69,8 @@ object DestroyReactions {
     /** Statement 11 and Constants: the item breaks pots and no enchantment of its `minecraft:enchantments` prevents shattering. */
     fun cracks(session: PlaySession, stack: ItemStack?): Boolean {
         if (stack == null || !session.tags.isIn(MinecraftTagTypes.ITEM, BREAKS_POTS, stack.item)) return false
-        return stack.enchanting.enchantments.keys.none { session.tags.isIn(ENCHANTMENT, PREVENTS_SHATTERING, it) }
+        val enchantments = ItemData[stack, "minecraft:enchantments"] as? Map<*, *> ?: return true
+        return enchantments.keys.none { session.tags.isIn(ENCHANTMENT, PREVENTS_SHATTERING, session.registries.enchantment[it]) }
     }
 
     /** The legacy block state of the fluid in [state]: null (air) when dry, else a water or lava block with its level. */

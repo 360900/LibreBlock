@@ -26,7 +26,6 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Bee
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces
@@ -294,11 +293,7 @@ class ContainerReactions(private val use: UseHandler) {
 
     private fun waterPotion(stack: ItemStack) = PerItemPredictions.isWaterPotionWithoutCustomEffects(stack, session.registries)
 
-    private fun water(position: BlockPosition): Boolean {
-        val fluid = session.world[position]?.stateFlags?.fluid ?: return false
-        if (fluid.kind != FluidKind.WATER) return false
-        return session.tags.isIn(MinecraftTagTypes.FLUID, WATER, session.registries.fluid[WATER])
-    }
+    private fun water(position: BlockPosition) = session.tags.isIn(MinecraftTagTypes.FLUID, WATER, session.registries.fluid[BlockPredicates.fluid(session.world[position]).first])
 
     private fun inTag(stack: ItemStack?, tag: ResourceLocation) = stack != null && session.tags.isIn(MinecraftTagTypes.ITEM, tag, stack.item)
 

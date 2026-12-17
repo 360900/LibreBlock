@@ -45,6 +45,7 @@ import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import java.util.*
@@ -136,7 +137,7 @@ class ComparatorSignalsTest {
         assertEquals(click.volume, 0.3f)
         assertEquals(click.pitch, 0.55f)
         assertEquals(click.delay, 0)
-        assertNull(click.seed)
+        assertNotNull(click.seed)
 
         assertEquals(setup.use(), UseHandler.Results.SUCCESS)
         assertEquals(session.value("mode"), "compare")
