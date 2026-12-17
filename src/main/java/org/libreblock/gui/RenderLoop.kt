@@ -158,7 +158,6 @@ class RenderLoop(
         context.profiler("draw") { render() }
         ClientCrashes.phase = ClientCrashes.POST_RENDER
         val drawNanos = System.nanoTime() - drawStart
-        if (context.session != null) context.debugShortcuts?.profilingExtract()
 
 
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }

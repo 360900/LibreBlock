@@ -58,6 +58,7 @@ import org.libreblock.terminal.RunConfiguration
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.system.SystemUtil
 import oshi.SystemInfo
+import oshi.hardware.CentralProcessor
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -126,15 +127,24 @@ class DebugOverlayToggle(
     }
 }
 
-/** Debug chords of spec ui/debug-overlay, Behavior 6. */
-class DebugShortcuts(private val context: RenderContext, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
+/**
+ * Debug chords of spec ui/debug-overlay.
+ *
+ * [cpuTicks] reads the per logical CPU tick counters (in the order of [CentralProcessor.TickType]), [wall] the wall clock in ms;
+ * both are parameters so the profiling capture's CPU samplers can be driven by known values.
+ */
+class DebugShortcuts(
+    private val context: RenderContext,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val cpuTicks: () -> Array<LongArray> = { PROCESSOR.processorCpuLoadTicks },
+    private val wall: () -> Long = System::currentTimeMillis,
+) {
     private val session = context.requireSession()
     val crash = DebugCrashHold()
     @Volatile var capture: ProfilingCapture? = null
         private set
     val profiling get() = capture != null
-    private val processor by lazy { SystemInfo().hardware.processor }
-    private var cpuTicks: Array<LongArray>? = null
+    private var cpuBaseline: Array<LongArray>? = null
     private var cpuLoad = DoubleArray(0)
     private var cpuRead = 0L
 
@@ -248,8 +258,12 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
         val system = report.system.entries.toList()
         val capture = ProfilingCapture(System.nanoTime(), { system }, if (GameOptionsManager.enabled) GameOptionsManager.options.profilingDump() else emptyList())
         for (sampler in listOf(ProfilingCapture.TICKTIME to ProfilingCapture.TICKING, HEAP to ProfilingCapture.JVM, PENDING_TASKS to ProfilingCapture.EVENT_LOOPS, "totalChunks" to ProfilingCapture.CHUNK_RENDERING, "renderedChunks" to ProfilingCapture.CHUNK_RENDERING, "lastViewDistance" to ProfilingCapture.CHUNK_RENDERING, "gpuUtilization" to ProfilingCapture.GPU)) capture.register(sampler.first, sampler.second)
-        if (context.renderer[ChunkRenderer] != null) capture.register("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING)
+        if (context.renderer[ChunkRenderer] != null) for (sampler in listOf("freeBufferCount", "compileQueueSize")) capture.register(sampler, ProfilingCapture.CHUNK_DISPATCHING)
         for (cpu in 0 until Runtime.getRuntime().availableProcessors()) capture.register("cpu#$cpu", ProfilingCapture.CPU)
+        // The first CPU sample measures the load since this capture started, not since some older reading.
+        cpuBaseline = cpuTicks()
+        cpuLoad = DoubleArray(0)
+        cpuRead = Long.MIN_VALUE
         this.capture = capture
         feedback("debug.profiling.start", PROFILING_DURATION_MS / 1000, KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, KeyCodes.KEY_L))
     }
@@ -264,7 +278,7 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
         capture.startFrame(now)
     }
 
-    /** The extract samplers of statement 35.5. */
+    /** The samplers read while the frame's render data is extracted. */
     fun profilingExtract() {
         val capture = capture ?: return
         val renderer = context.renderer[ChunkRenderer]
@@ -272,22 +286,36 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
             capture.sample("totalChunks", ProfilingCapture.CHUNK_RENDERING, renderer.loaded.sections.toDouble())
             capture.sample("renderedChunks", ProfilingCapture.CHUNK_RENDERING, renderer.meshes.meshes.maxOf { it.size }.toDouble())
             capture.sample("lastViewDistance", ProfilingCapture.CHUNK_RENDERING, session.world.view.viewDistance.toDouble())
+            capture.sample("freeBufferCount", ProfilingCapture.CHUNK_DISPATCHING, renderer.sections.freeWorkers.toDouble())
             capture.sample("compileQueueSize", ProfilingCapture.CHUNK_DISPATCHING, renderer.sections.queue.size.toDouble())
         }
         capture.sample("gpuUtilization", ProfilingCapture.GPU, context.gpuUtilization.value)
     }
 
-    /** The end samplers of statement 35, then the stop of statement 32. */
+    /**
+     * A CPU whose ticks did not advance since its baseline (two readings within one OS tick) keeps its previous load and its baseline,
+     * so the next read measures the longer interval. Until every CPU has a load the read repeats each frame and no CPU is sampled,
+     * so a capture never shows a 0 % load that only means "too short to measure".
+     */
+    private fun readCpuLoad(wall: Long) {
+        val ticks = cpuTicks()
+        val baseline = Array(ticks.size) { cpuBaseline?.getOrNull(it) ?: ticks[it] }
+        val load = DoubleArray(ticks.size) { cpuLoad.getOrElse(it) { Double.NaN } }
+        for (cpu in ticks.indices) {
+            load[cpu] = cpuLoad(baseline[cpu], ticks[cpu]) ?: continue
+            baseline[cpu] = ticks[cpu]
+        }
+        cpuBaseline = baseline
+        cpuLoad = load
+        if (load.none { it.isNaN() }) cpuRead = wall
+    }
+
+    /** The end samplers, then the stop of a finished capture. */
     fun profilingFrameEnd(now: Long, segment: StackedSegment?) {
         val capture = capture ?: return
-        val wall = System.currentTimeMillis()
-        if (cpuTicks == null || wall - cpuRead > 501) {
-            val ticks = processor.processorCpuLoadTicks
-            cpuLoad = cpuTicks?.let { processor.getProcessorCpuLoadBetweenTicks(it) }?.map { it * 100.0 }?.toDoubleArray() ?: DoubleArray(ticks.size)
-            cpuTicks = ticks
-            cpuRead = wall
-        }
-        for ((index, load) in cpuLoad.withIndex()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
+        val wall = wall()
+        if (capture.frame >= 1 && (cpuRead == Long.MIN_VALUE || wall - cpuRead > CPU_REREAD_MS)) readCpuLoad(wall)
+        if (cpuRead != Long.MIN_VALUE) for ((index, load) in cpuLoad.withIndex()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
         val runtime = Runtime.getRuntime()
         capture.sample(HEAP, ProfilingCapture.JVM, ((runtime.totalMemory() - runtime.freeMemory()) / 1048576.0f).toDouble())
         capture.sample(PENDING_TASKS, ProfilingCapture.EVENT_LOOPS, context.queue.size.toDouble())
@@ -372,5 +400,18 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
         const val MANUAL_CRASH = "Manually triggered debug crash"
         const val HEAP = "heap MiB"
         const val PENDING_TASKS = "Client-pending-tasks"
+        const val CPU_REREAD_MS = 501L
+        val PROCESSOR: CentralProcessor by lazy { SystemInfo().hardware.processor }
+
+        val IDLE_TICKS = CentralProcessor.TickType.IDLE.index
+        val IOWAIT_TICKS = CentralProcessor.TickType.IOWAIT.index
+
+        /** Load of one CPU in percent between two tick readings: the share of non idle ticks (idle and IO wait count as idle); null when its ticks did not advance. */
+        fun cpuLoad(before: LongArray, after: LongArray): Double? {
+            val delta = LongArray(after.size) { after[it] - before.getOrElse(it) { 0L } }
+            val total = delta.sum()
+            val idle = delta[IDLE_TICKS] + delta[IOWAIT_TICKS]
+            return if (total <= 0L || idle < 0L) null else (total - idle) * 100.0 / total
+        }
     }
 }

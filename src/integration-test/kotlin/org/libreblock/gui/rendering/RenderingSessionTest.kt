@@ -14,7 +14,10 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.Client
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.CrashReportSection
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -37,6 +40,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
@@ -315,6 +319,88 @@ class RenderingSessionTest {
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             context.environment.profiles.gui.hud.reducedDebugInfo = reduced
         }
+    }
+
+    fun `client details list the window surface and the graphics device extensions`() {
+        val client = Client::class.java.allocate().apply { this::rendering.forceSet(RenderTestUtil.rendering) }
+        val section = CrashReportSection("System Details")
+        ClientCrashes.clientDetails(section, client)
+        val size = RenderTestUtil.context.window.size
+        assertEquals(section["Surface Info"], "FIFO, ${size.x} x ${size.y}")
+        assertEquals(section["Graphics Device Extensions"], "GL_dummy_a, GL_dummy_b")
+    }
+
+    /** One reading of every CPU's tick counters in OSHI's order: user, nice, system, idle, IO wait, IRQ, soft IRQ, steal. */
+    private fun cpuTicks(user: Long, idle: Long, iowait: Long = 0L) = Array(Runtime.getRuntime().availableProcessors()) { longArrayOf(user, 0L, 0L, idle, iowait, 0L, 0L, 0L) }
+
+    private class Profiled(val startReads: Int, val reads: Int, val metrics: Map<String, String>) {
+        val cpu get() = metrics["client/metrics/cpu.csv"]!!.split("\r\n")
+    }
+
+    private fun cpuRow(frame: Int, load: String) = (listOf("$frame") + List(Runtime.getRuntime().availableProcessors()) { load }).joinToString(",")
+
+    /** Starts a capture with F3 + L, the tick counters reading [readings] one after another, then runs one frame per wall clock time in [walls]. */
+    private fun profile(readings: List<Array<LongArray>>, walls: List<Long>): Profiled {
+        val rendering = RenderTestUtil.rendering
+        val context = RenderTestUtil.context
+        val queue = ArrayDeque(readings)
+        var reads = 0
+        var wall = walls.first()
+        val shortcuts = DebugShortcuts(context, cpuTicks = { reads++; queue.removeFirst() }, wall = { wall })
+        val previous = context.debugShortcuts
+        val world = context.session!!.world
+        val loaded = world.loaded
+        rendering.runOnRenderThread { shortcuts.register() }
+        assertEquals(reads, 0)
+        var result: Profiled? = null
+        rendering.runOnRenderThread {
+            try {
+                world.loaded = true
+                context.debugShortcuts = shortcuts
+                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+                context.input.simulate(KeyCodes.KEY_L, KeyChangeTypes.PRESS)
+                context.input.simulate(KeyCodes.KEY_L, KeyChangeTypes.RELEASE)
+                context.input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+                val capture = shortcuts.capture!!
+                val startReads = reads
+                for (frameWall in walls) {
+                    wall = frameWall
+                    shortcuts.profilingFrameStart(System.nanoTime())
+                    context.renderer.draw()
+                    shortcuts.profilingFrameEnd(System.nanoTime(), null)
+                }
+                result = Profiled(startReads, reads, capture.metrics())
+            } finally {
+                context.debugShortcuts = previous
+                world.loaded = loaded
+            }
+        }
+        return result!!
+    }
+
+    /** The tick readings, per CPU: 10 % busy since boot at the capture start, then 25 % busy from the capture start to frame 1, then 50 % busy (IO wait counting as idle) up to the re-read. */
+    fun `F3 and L reads the cpu load at the first sample and takes the extract samples during extraction`() {
+        val cpus = Runtime.getRuntime().availableProcessors()
+        val profiled = profile(listOf(cpuTicks(100, 900), cpuTicks(125, 975), cpuTicks(175, 1000, 25)), listOf(1_000_000L, 1_000_501L, 1_000_502L))
+        assertEquals(profiled.startReads, 1, "the baseline is read when the capture starts")
+        assertEquals(profiled.reads, 3, "read at frame 1, not at 501 ms, again past 501 ms")
+        assertEquals(profiled.cpu.first().split(',').toSet(), setOf("@tick") + (0 until cpus).map { "cpu#$it" })
+        assertEquals(profiled.cpu.drop(1), listOf(cpuRow(1, "25.0"), cpuRow(2, "25.0"), cpuRow(3, "50.0"), ""))
+        val dispatching = profiled.metrics["client/metrics/chunk_rendering_dispatching.csv"]!!.split("\r\n")
+        assertEquals(dispatching.first().split(',').toSet(), setOf("@tick", "freeBufferCount", "compileQueueSize"))
+        assertEquals(profiled.metrics["client/metrics/gpu.csv"]!!.split("\r\n").map { it.substringBefore(',') }, listOf("@tick", "1", "2", "3", ""))
+    }
+
+    /**
+     * Frame 1 reads the same ticks as the capture start: nothing is sampled and frame 2 reads again (25 % since the start).
+     * The re-read past 501 ms sees no advance either, so frame 3 keeps 25 %; the next re-read measures from the frame 2 reading (75 %).
+     */
+    fun `a cpu read without advanced ticks keeps the previous load or waits for the first one`() {
+        val start = cpuTicks(100, 900)
+        val second = cpuTicks(125, 975)
+        val profiled = profile(listOf(start, start, second, second, cpuTicks(200, 1000)), listOf(1_000_000L, 1_000_001L, 1_000_503L, 1_001_005L))
+        assertEquals(profiled.reads, 5, "the baseline, frame 1, frame 2, then the re-reads at frames 3 and 4")
+        assertEquals(profiled.cpu.drop(1), listOf(cpuRow(2, "25.0"), cpuRow(3, "25.0"), cpuRow(4, "75.0"), ""))
     }
 
     /** A world load failing at any step throws its own error, the undo of the half prepared session raises none (a skeletal manager or camera not created yet), the session, ticking until it is released, no longer reads the camera, and the next attach works. */

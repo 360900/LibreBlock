@@ -159,6 +159,7 @@ class OpenGlRenderSystem(
         textureUnits.limit = gl { glGetInteger(GL_MAX_TEXTURE_IMAGE_UNITS) }
         uniformBufferAlignment = gl { glGetInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT) }.coerceAtLeast(1)
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
+        this.extensions = gl { (0 until glGetInteger(GL_NUM_EXTENSIONS)).mapNotNull { glGetStringi(GL_EXTENSIONS, it) } }
 
         val capabilities = GL.getCapabilities()
         if (capabilities.OpenGL45 || capabilities.GL_ARB_clip_control) {
@@ -278,6 +279,8 @@ class OpenGlRenderSystem(
         private set
     override val maxTextureSize: Int by lazy { gl { glGetInteger(GL_MAX_TEXTURE_SIZE) } }
     override val maxSingleAllocationBytes = Long.MAX_VALUE // OpenGL reports no single allocation limit
+    override var extensions: List<String> = emptyList()
+        private set
     override var maxAnisotropy = 1.0f
         private set
     override val anisotropyQuirk: Boolean get() = maxAnisotropy <= 1.0f || (this::vendor.isInitialized && DriverHacks.ANISOTROPY_QUIRK in vendor.hacks)

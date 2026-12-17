@@ -21,6 +21,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.concurrent.pool.runnable.ThreadPoolRunnable
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.world.chunk.manager.ChunkLoadingRecord
@@ -68,6 +69,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private val running = ConcurrentHashMap<SectionPosition, SectionCompileQueue.Task<Long>>()
     private val workers = AtomicInteger()
     val maxWorkers = maxOf(minOf(Runtime.getRuntime().availableProcessors() - 1, DefaultThreadPool.threadCount - 1), 1)
+    val freeWorkers get() = maxWorkers - workers.get()
     val activeWorkers get() = workers.get()
 
     var graph: SectionGraph? = null
@@ -246,6 +248,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
                 val task = synchronized(queue) { queue.poll(camera)?.also { running.put(it.position, it)?.cancelled = true } } ?: break
                 try {
                     build(task)
+                } catch (error: Throwable) {
+                    if (!ClientCrashes.enabled) throw error
+                    ClientCrashes.record("Batching sections", error)
+                    return
                 } finally {
                     running.remove(task.position, task)
                 }

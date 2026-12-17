@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.chunk
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.ReportedException
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.settings.BlockSettings
@@ -158,6 +160,31 @@ class WorkerCacheOwnershipTest {
         assertEquals(entity.renderer.state, "created")
         assertEquals(stale.renderer.state, "unloaded")
         assertSame(renderer.cache[section], fresh)
+    }
+
+    fun `a failing section build is recorded as a batching sections crash`() {
+        val session = SessionTestUtil.createSession(worldSize = 1, light = true)
+        val renderer = ChunkRenderer(session, context(session))
+        val error = IllegalStateException("broken mesh")
+        session.world[block] = entityState { session, position, state -> TrackedEntity(session, position, state).apply { this.renderer.onUpdate = { throw error } } }
+        val manager = SectionMeshManager(renderer)
+        ClientCrashes.enabled = true
+        try {
+            manager.queue.add(section, true, 0L)
+            manager.work()
+            val end = System.nanoTime() + 30_000_000_000
+            var thrown: Throwable? = null
+            while (thrown == null && System.nanoTime() < end) {
+                Thread.sleep(5)
+                thrown = runCatching { ClientCrashes.check() }.exceptionOrNull()
+            }
+            val report = (thrown as ReportedException).report
+            assertEquals(report.title, "Batching sections")
+            assertSame(report.error, error)
+        } finally {
+            ClientCrashes.enabled = false
+            ClientCrashes.clear()
+        }
     }
 
     fun `a build of a detached world samples its own tint cache`() {

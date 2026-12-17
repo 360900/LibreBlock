@@ -161,10 +161,15 @@ class OutOfMemoryTest {
     }
 
     @Test
-    fun `fatal error on a worker thread is relayed as a crash, an ordinary exception is not`() = enabled {
+    fun `any error on a worker thread is relayed as a crash`() = enabled {
         val thread = Thread("Worker#3")
-        ClientCrashes.poolError(thread, IllegalStateException("ordinary"))
-        assertNull(thrown())
+        val ordinary = IllegalStateException("ordinary")
+        ClientCrashes.poolError(thread, ordinary)
+        val relayed = (thrown() as ReportedException).report
+        assertEquals("Exception on worker thread", relayed.title)
+        assertSame(ordinary, relayed.error)
+        assertEquals("Worker#3", relayed.sections.single { it.title == "ThreadInfo" }["Name"])
+        ClientCrashes.clear()
         val oom = OutOfMemoryError("Java heap space")
         ClientCrashes.poolError(thread, oom)
         val report = (thrown() as ReportedException).report

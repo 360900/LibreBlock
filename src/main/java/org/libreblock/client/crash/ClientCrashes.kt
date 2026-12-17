@@ -173,14 +173,14 @@ object ClientCrashes {
         fatal = null
     }
 
-    /** The error handler of the shared worker and IO pools and of the task scheduler (statement 1.3): fatal error kinds are relayed, ordinary exceptions printed as before. Never throws, so the pool thread survives; a relay that cannot allocate is finished on the main thread. */
+    /** The error handler of the shared worker and IO pools and of the task scheduler: in the real client every error is relayed, elsewhere it is printed. Never throws, so the pool thread survives; a relay that cannot allocate is finished on the main thread. */
     fun poolError(error: Throwable) = poolError(Thread.currentThread(), error)
 
     fun poolError(thread: Thread, error: Throwable) {
         try {
-            if (fatalKind(error)) relayWorker(thread, error) else error.printStackTrace()
+            if (enabled) relayWorker(thread, error) else error.printStackTrace()
         } catch (_: Throwable) {
-            if (fatalKind(error) && unrelayed == null) {
+            if (enabled && unrelayed == null) {
                 unrelayedThread = thread
                 unrelayed = error
             }
@@ -431,7 +431,7 @@ object ClientCrashes {
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
         section.detail("Window size") { context?.window?.size?.let { "${it.x}x${it.y}" } ?: "<not initialized>" }
-        section["Surface Info"] = "<no surface>"
+        section.detail("Surface Info") { context?.window?.let { surface(false, false, false, Triple(if (it.swapInterval == 0) "IMMEDIATE" else "FIFO", it.size.x, it.size.y)) } ?: "<no surface>" }
         section.detail("SDL Platform") { context?.window?.platform ?: "unknown platform" }
         val system = context?.system
         if (system == null || !system.active) {
@@ -441,6 +441,7 @@ object ClientCrashes {
             section["Graphics Backend"] = "OpenGL"
             section["Graphics Vendor"] = system.vendorString
             section["Graphics Drivers"] = system.version
+            section["Graphics Device Extensions"] = system.extensions.joinToString(", ")
         }
         section["GL debug messages"] = if (system == null || !system.active) "<no renderer available>" else GlDebugMessages.active?.text() ?: "<debugging unavailable>"
         section.detail("Is Modded") { ModLoader.mods.mods.size.let { if (it > 0) "Definitely; $it mods loaded" else "Probably not. No mods loaded" } }
