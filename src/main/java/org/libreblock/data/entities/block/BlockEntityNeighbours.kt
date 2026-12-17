@@ -14,7 +14,7 @@
 package org.libreblock.data.entities.block
 
 import org.libreblock.data.direction.Directions
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.world.World
 import org.libreblock.data.world.positions.BlockPosition
 
@@ -23,6 +23,7 @@ object BlockEntityNeighbours {
     private val HORIZONTAL = arrayOf(Directions.NORTH, Directions.EAST, Directions.SOUTH, Directions.WEST)
 
     fun changed(world: World, position: BlockPosition) {
+        val level = BlockSurvival.WorldLevel(world)
         for (direction in HORIZONTAL) {
             val neighbour = position + direction
             if (world.chunks[neighbour.chunkPosition] == null) continue
@@ -31,7 +32,7 @@ object BlockEntityNeighbours {
                 world.reactToNeighbourChange(neighbour, state)
                 continue
             }
-            if (state == null || BlockStateFlags.FULL_COLLISION !in state.flags) continue
+            if (!with(BlockSurvival) { level.conductor(state, neighbour) }) continue
             val further = neighbour + direction
             val comparator = world[further] ?: continue
             if (comparator.block.identifier.path == "comparator") world.reactToNeighbourChange(further, comparator)

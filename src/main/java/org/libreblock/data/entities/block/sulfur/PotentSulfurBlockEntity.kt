@@ -152,7 +152,7 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
             } else if (entity.removed) continue
             if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
             if (entity.physics.velocity.y > -0.5 && entity.physics.fallDistance > 1.0f) entity.physics.fallDistance = 1.0f
-            if (entity is LocalPlayerEntity && entity.abilities.flying) continue
+            if (!entity.isSimulated || entity is LocalPlayerEntity && entity.abilities.flying) continue
             if (entity.attachment.vehicle != null) continue
             if (session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, NOT_AFFECTED, entity.type)) continue
             if (entity.physics.velocity.y >= speedLimit) continue

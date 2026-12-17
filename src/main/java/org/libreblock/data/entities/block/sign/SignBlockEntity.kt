@@ -49,6 +49,8 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     }
 
     private fun updateLegacy(nbt: JsonObject) {
+        this.front.update(null, session, allowOpFeatures)
+        this.back.update(null, session, allowOpFeatures)
         this.front.update(nbt["Color"], nbt["GlowingText"])
         for (i in 1..LINES) {
             val line = nbt["Text$i"]?.toString() ?: continue

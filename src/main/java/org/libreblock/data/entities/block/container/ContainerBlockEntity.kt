@@ -69,7 +69,7 @@ abstract class ContainerBlockEntity(
             val entry = value?.toJsonObject() ?: continue
             val slot = entry.int("Slot", 0)
             if (slot !in 0 until slots) continue
-            items[slot] = itemStack(session, entry)
+            itemStack(session, entry)?.let { items[slot] = it }
         }
     }
 

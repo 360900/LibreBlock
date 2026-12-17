@@ -170,7 +170,7 @@ class ShelfBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
             val entry = value?.toJsonObject() ?: continue
             val slot = entry.int("Slot", 0)
             if (slot !in 0..2) continue
-            items[slot] = itemStack(session, entry)
+            itemStack(session, entry)?.let { items[slot] = it }
         }
         alignToBottom = nbt.boolean("align_items_to_bottom", false)
     }

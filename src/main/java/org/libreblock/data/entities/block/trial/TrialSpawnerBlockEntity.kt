@@ -142,6 +142,7 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     private fun intValue(value: Any?): Int? {
         val number = value as? Number ?: return null
+        if (number !is Float && number !is Double) return number.toInt()
         if (number is Float && number.isNaN() || number is Double && number.isNaN()) return 0
         return number.toDouble().let { if (it.isFinite()) kotlin.math.floor(it).coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt() else if (it > 0) Int.MAX_VALUE else Int.MIN_VALUE }
     }

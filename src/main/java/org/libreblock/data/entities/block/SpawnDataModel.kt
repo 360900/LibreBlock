@@ -87,13 +87,6 @@ data class SpawnDataModel(
                     entityId = normalized
                     entity["id"] = normalized
                 }
-            } else {
-                val rawId = data["id"] as? String
-                val normalized = AdventurePredicates.normalizeIdentifier(rawId)
-                if (normalized != null) {
-                    entityId = normalized
-                    entity["id"] = normalized
-                }
             }
             return SpawnDataModel(entity, entityId, parseCustomRules(data["custom_spawn_rules"]), parseEquipment(data["equipment"]))
         }

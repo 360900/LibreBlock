@@ -49,9 +49,9 @@ class CampfireBlockEntity(session: PlaySession, position: BlockPosition, state: 
         val data = nbt.list("Items") ?: emptyList()
         for (value in data) {
             val entry = value?.toJsonObject() ?: continue
-            val slot = entry.int("Slot", -1)
+            val slot = entry.int("Slot", 0)
             if (slot !in 0..3) continue
-            items[slot] = itemStack(session, entry)
+            itemStack(session, entry)?.let { items[slot] = it }
         }
         readTimes(nbt.intArray("CookingTimes"), cookingTimes)
         readTimes(nbt.intArray("CookingTotalTimes"), cookingTotalTimes)
