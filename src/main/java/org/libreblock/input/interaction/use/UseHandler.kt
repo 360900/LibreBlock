@@ -25,6 +25,7 @@ import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.entities.EntityEffects
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.types.properties.InteractBlockHandler
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -40,6 +41,7 @@ import org.libreblock.input.interaction.InteractionComponents
 import org.libreblock.input.interaction.InteractionManager
 import org.libreblock.input.interaction.InteractionResults
 import org.libreblock.input.interaction.InteractionUtil.canInteract
+import org.libreblock.input.interaction.InteractionUtil.enabled
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.modding.event.events.OpenBlockEditorEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
@@ -95,6 +97,7 @@ class UseHandler(
         val target = interactions.camera.target.result
         for (hand in Hands.VALUES) {
             val stack = inventory[hand]
+            if (!session.enabled(stack)) return
             when (target) {
                 is EntityTarget -> {
                     val position = target.entity.physics.position
@@ -115,7 +118,7 @@ class UseHandler(
                     if (result.success) {
                         if (result == Results.SUCCESS) {
                             val after = inventory[hand]
-                            if (stack != null && after != null && after.item == stack.item && (player.gamemode == Gamemodes.CREATIVE || after.count != stack.count)) player.hands.resetHeight(hand)
+                            if (stack != null && after != null && after.item == stack.item && (player.abilities.infiniteMaterials || after.count != stack.count)) player.hands.resetHeight(hand)
                             interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                         }
                         return
@@ -126,10 +129,8 @@ class UseHandler(
             if (stack != null) {
                 val result = useItem(hand)
                 if (result.success) {
-                    if (result == Results.SUCCESS) {
-                        player.hands.resetHeight(hand)
-                        interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
-                    }
+                    player.hands.resetHeight(hand)
+                    if (result == Results.SUCCESS) interactions.swing(hand, InteractionComponents.INTERACT_ANIMATION, stack)
                     return
                 }
             }
@@ -174,6 +175,7 @@ class UseHandler(
         val block = observed.state.block
         val reactTarget = copy(target, observed.state)
         if (!(player.isSneaking && (inventory[Hands.MAIN] != null || inventory[Hands.OFF] != null))) {
+            if (!BlockPlacement.featureEnabled(block, session.features)) return Results.FAIL
             if (block.identifier in BreakHandler.GAME_MASTER) {
                 if (canUseGameMasterBlocks() && session.world.getBlockEntity(target.blockPosition) != null) {
                     session.events.fire(OpenBlockEditorEvent(session, target.blockPosition))

@@ -27,6 +27,7 @@ import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.input.interaction.InteractionUtil.canInteract
+import org.libreblock.input.interaction.InteractionUtil.enabled
 import org.libreblock.input.interaction.breaking.BreakHandler
 import org.libreblock.protocol.packets.c2s.play.entity.SpectatorActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
@@ -55,6 +56,7 @@ class AttackHandler(
             return true
         }
         val stack = player.items.inventory[EquipmentSlots.MAIN_HAND]
+        if (!session.enabled(stack)) return false
         val charge = InteractionComponents[stack, InteractionComponents.MINIMUM_ATTACK_CHARGE] as Float?
         if (charge != null && charge > 0.0f && player.attackCounter / player.attackDelay < charge) return false
         if (InteractionComponents.has(stack, InteractionComponents.PIERCING_WEAPON)) {
@@ -64,7 +66,7 @@ class AttackHandler(
         var instant = false
         when {
             target is EntityTarget -> if (inRange(target)) attack(target.entity)
-            target is BlockTarget && !BreakHandler.isAir(target.state) -> {
+            target is BlockTarget && !BreakHandler.isAir(session.world[target.blockPosition]) -> {
                 interactions.breaking.start(target.blockPosition, target.direction)
                 instant = BreakHandler.isAir(session.world[target.blockPosition])
             }
@@ -99,7 +101,7 @@ class AttackHandler(
         if (interactions.missTime > 0 || player.using != null || piercing) return
         when (val target = interactions.camera.target.result) {
             is BlockTarget -> {
-                if (BreakHandler.isAir(target.state)) return
+                if (BreakHandler.isAir(session.world[target.blockPosition])) return
                 if (interactions.breaking.continueBreaking(target.blockPosition, target.direction)) {
                     interactions.swing(Hands.MAIN, InteractionComponents.ATTACK_ANIMATION, player.items.inventory[EquipmentSlots.MAIN_HAND])
                     interactions.punch()

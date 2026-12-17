@@ -222,6 +222,91 @@ class AdventureActionIT {
         }
     }
 
+    fun `survival without build ability is not break restricted`() {
+        val player = modern()
+        player.abilities = player.abilities.copy(mayBuild = false)
+        player.session.world[BlockPosition(0, 65, 2)] = state(player.session, "stone")
+        assertFalse(player.session.camera.interactions.breaking.restricted(BlockPosition(0, 65, 2)))
+    }
+
+    fun `attack observes the block now at the hit position`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(0, 65, 2)
+        session.world[position] = state(session, "stone")
+        player.aim(position)
+        session.world[position] = null
+        session.packets()
+        assertFalse(session.camera.interactions.attack.start())
+        assertEquals(session.actions(), listOf("punch"))
+        assertEquals(session.camera.interactions.missTime, 10)
+        session.camera.interactions.missTime = 0
+        session.camera.interactions.attack.continueAttack(true)
+        assertEquals(session.actions(), emptyList<String>())
+    }
+
+    fun `disabled items and clicked blocks`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 3)
+        session.world[position] = state(session, "oak_trapdoor", "open" to "false")
+        player.aim(position)
+        session.features = emptySet()
+        player.give(stack(session, "stone"))
+        session.packets()
+        assertFalse(session.camera.interactions.attack.start())
+        session.camera.interactions.use.start()
+        assertEquals(session.actions(), emptyList<String>())
+
+        player.give(null)
+        session.camera.interactions.use.start()
+        assertEquals(session.actions(), listOf("on 1"))
+        assertEquals(property(session.world[position]!!, "open"), "false")
+        assertNull(player.swing.active)
+    }
+
+    fun `placement draws one sound seed`() {
+        val player = modern()
+        val session = player.session
+        session.registries.syncedData[minecraft("block_sound_set")] = mapOf(minecraft("stone") to mapOf("place_sound" to "minecraft:block.stone.place"))
+        player.give(stack(session, "stone", 2))
+        player.aim(BlockPosition(0, 63, 2), Directions.UP)
+        session.world.soundSeeds.setSeed(7)
+        session.camera.interactions.use.start()
+        assertEquals(session.world[BlockPosition(0, 64, 2)]?.block?.identifier, minecraft("stone"))
+        assertEquals(session.world.soundSeeds.nextLong(), java.util.Random(7).apply { nextLong() }.nextLong())
+    }
+
+    fun `block use equip animation for each ending`() {
+        val player = modern()
+        val session = player.session
+        player.give(stack(session, "stone", 2))
+        player.aim(BlockPosition(0, 63, 2), Directions.UP)
+        player.hands.height[0] = 1.0f
+        session.camera.interactions.use.start()
+        assertEquals(session.world[BlockPosition(0, 64, 2)]?.block?.identifier, minecraft("stone"))
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)
+        assertEquals(player.hands.height[0], 0.0f)
+
+        player.aim(BlockPosition(1, 63, 2), Directions.UP)
+        player.hands.height[0] = 1.0f
+        session.camera.interactions.use.start()
+        assertEquals(session.world[BlockPosition(1, 64, 2)]?.block?.identifier, minecraft("stone"))
+        assertNull(player.items.inventory[EquipmentSlots.MAIN_HAND])
+        assertEquals(player.swing.active?.hand, Hands.MAIN)
+        assertEquals(player.hands.height[0], 1.0f)
+
+        player.additional.gamemode = Gamemodes.CREATIVE
+        player.abilities = player.abilities.copy(infiniteMaterials = true)
+        player.give(stack(session, "stone", 2))
+        player.aim(BlockPosition(2, 63, 2), Directions.UP)
+        player.hands.height[0] = 1.0f
+        session.camera.interactions.use.start()
+        assertEquals(session.world[BlockPosition(2, 64, 2)]?.block?.identifier, minecraft("stone"))
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 2)
+        assertEquals(player.hands.height[0], 0.0f)
+    }
+
     private fun orePlayer(rate: Float): LocalPlayerEntity {
         val player = modern()
         val session = player.session

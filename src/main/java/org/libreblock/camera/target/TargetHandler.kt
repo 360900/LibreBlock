@@ -22,6 +22,7 @@ import org.libreblock.camera.target.targets.GenericTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
@@ -30,6 +31,8 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.projectile.Projectile
+import org.libreblock.data.entities.entities.projectile.ShulkerBullet
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -69,6 +72,20 @@ class TargetHandler(
         target = result.takeUnless { it is MissTarget }
     }
 
+    /** The frame raycast from the camera entity's interpolated [eye] and [rotation]; input keeps the tick hit. */
+    fun update(eye: Vec3d, rotation: EntityRotation) {
+        val entity = camera.entity
+        if ((entity.physics as EntityPhysics<*>?) == null) return
+        target = pick(entity, eye, rotation).takeUnless { it is MissTarget }
+    }
+
+    /** The frame raycast from the camera entity's drawn pose: its interpolated position with the current eye height; the local player turns per frame, so its current rotation. */
+    fun draw() {
+        val entity = camera.entity
+        val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
+        update(entity.renderInfo.position.plus(y = entity.eyeHeight.toDouble()), rotation)
+    }
+
     private val session get() = camera.session
 
     fun eye(entity: Entity): Vec3d {
@@ -76,13 +93,11 @@ class TargetHandler(
         return Vec3d(position.x, position.y + entity.eyeHeight.toDouble(), position.z)
     }
 
-    fun pick(entity: Entity = camera.entity): GenericTarget {
+    fun pick(entity: Entity = camera.entity, eye: Vec3d = eye(entity), rotation: EntityRotation = entity.physics.rotation): GenericTarget {
         val player = session.player
         val blockRange = player.attributes[MinecraftAttributes.BLOCK_INTERACTION_RANGE]
         val entityRange = player.attributes[MinecraftAttributes.ENTITY_INTERACTION_RANGE]
-        val eye = eye(entity)
-        attackRange(entity, eye, blockRange)?.let { return it.result }
-        val rotation = entity.physics.rotation
+        attackRange(entity, eye(entity), blockRange, eye)?.let { return it.result }
         return defaultRay(entity, eye, InteractionMath.view(rotation.pitch, rotation.yaw), blockRange, entityRange)
     }
 
@@ -285,7 +300,7 @@ class TargetHandler(
     class AttackRangeResult(val result: GenericTarget)
 
     /** Statement 19, `null` when the active item has no attack range or the default ray replaces the result. */
-    fun attackRange(entity: Entity, eye: Vec3d, blockRange: Double): AttackRangeResult? {
+    fun attackRange(entity: Entity, eye: Vec3d, blockRange: Double, interpolated: Vec3d = eye): AttackRangeResult? {
         val player = session.player
         val stack = when {
             player.gamemode == Gamemodes.SPECTATOR -> null
@@ -297,7 +312,7 @@ class TargetHandler(
         val margin = (range["hitbox_margin"] as Float).toDouble()
         val yaw = if (entity is LocalPlayerEntity) entity.physics.rotation.yaw else entity.physics.headYaw
         val view = InteractionMath.view(entity.physics.rotation.pitch, yaw)
-        val velocity = entity.physics.velocity
+        val velocity = entity.knownMovement
         val near = eye + view * reach.first
         var far = eye + view * (reach.second + maxOf(0.0, velocity.x * view.x + velocity.y * view.y + velocity.z * view.z))
         val block = blockRay(eye, far, true)
@@ -311,7 +326,7 @@ class TargetHandler(
         val region = AABB(near - margin / 2.0, near + margin / 2.0).extend(far - near).grow(1.0)
         for (candidate in candidates(entity, region)) {
             val hit = rangeHit(candidate.physics.aabb!!, near, far, margin) ?: continue
-            val distance = distance2(eye, hit)
+            val distance = distance2(interpolated, hit)
             if (distance < bestDistance) {
                 best = candidate
                 point = hit
@@ -319,7 +334,7 @@ class TargetHandler(
             }
         }
         if (best != null && point != null) {
-            return AttackRangeResult(EntityTarget(point, sqrt(bestDistance), InteractionMath.approximate(point - eye), best))
+            return AttackRangeResult(EntityTarget(point, sqrt(distance2(eye, point)), InteractionMath.approximate(point - eye), best))
         }
         return filtered(block.target, eye, blockRange)
     }
@@ -407,7 +422,7 @@ class TargetHandler(
             return redirectable(entity)
         }
 
-        fun pickRadius(entity: Entity) = if (entity !is LivingEntity && entity.type.identifier !in PICKABLE && redirectable(entity)) 1.0 else 0.0
+        fun pickRadius(entity: Entity) = if (entity is ShulkerBullet || entity is Projectile && redirectable(entity)) 1.0 else 0.0
 
         fun canPickFromInside(entity: Entity) = entity.type.identifier != minecraft("sulfur_cube") || (entity as? LivingEntity)?.equipment?.get(EquipmentSlots.BODY) == null
 

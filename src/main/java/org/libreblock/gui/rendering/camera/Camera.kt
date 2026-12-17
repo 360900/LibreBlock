@@ -52,6 +52,7 @@ class Camera(
         } else {
             entity.draw(time)
         }
+        context.requireSession().camera.target.draw()
         matrix.updateFov()
         view.draw()
         matrix.draw()

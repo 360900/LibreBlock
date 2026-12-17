@@ -83,7 +83,10 @@ interface PlaceableItem : ItemInteractBlockHandler {
             world.getBlockEntity(position)?.let { entity -> PlacementComponents.absorb(session, entity, stack) }
             for ((at, written) in BlockPlacement.reactions(level, context, placed)) world.setBlock(at, written)
         }
-        BlockSoundSet.of(session.registries, placed).place()?.let { world.audio?.play(it.sound, position, it.volume, it.pitch) }
+        BlockSoundSet.of(session.registries, placed).place()?.let {
+            val seed = world.soundSeeds.nextLong()
+            world.audio?.play(it.sound, position, it.volume, it.pitch, seed = seed)
+        }
         if (!player.abilities.instantBreak) {
             player.items.inventory[hand] = stack.with(count = stack.count - 1)
         }

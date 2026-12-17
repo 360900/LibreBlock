@@ -13,10 +13,18 @@
 
 package org.libreblock.input.interaction
 
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
+import org.libreblock.data.registries.FeatureFlags
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.network.session.play.PlaySession
 
 object InteractionUtil {
+    private val ITEM_REGISTRY = minecraft("item")
+
+    /** An empty hand is always enabled. */
+    fun PlaySession.enabled(stack: ItemStack?) = stack == null || FeatureFlags.visible(ITEM_REGISTRY, stack.item.identifier, features)
 
     /** Steering a boat keeps the hands busy (physics/vehicles 12). */
     fun LocalPlayerEntity.canInteract(): Boolean {

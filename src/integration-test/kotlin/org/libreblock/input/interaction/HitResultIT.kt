@@ -14,12 +14,19 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.projectile.ShulkerBullet
+import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.entities.EntityFactory
@@ -42,6 +49,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.milliseconds
 
 /** combat/interaction, Hit result: test vectors. */
 @Test(groups = ["interaction"])
@@ -121,6 +129,92 @@ class HitResultIT {
         val target = player.session.camera.target.target as EntityTarget
         assertSame(target.entity, entity)
         assertEquals(target.position, Vec3d(0.5, eye, 4.0))
+    }
+
+    fun `frame ray uses the interpolated pose and keeps the tick hit`() {
+        val player = create()
+        val session = player.session
+        session.world[BlockPosition(0, 65, 4)] = stone(session)
+        session.world[BlockPosition(2, 65, 4)] = stone(session)
+        session.camera.target.update()
+        session.camera.target.update(Vec3d(2.5, eye, 0.5), EntityRotation(0.0f, 0.0f))
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(2, 65, 4))
+        assertEquals((session.camera.target.result as BlockTarget).blockPosition, BlockPosition(0, 65, 4))
+    }
+
+    private fun drawHalfway(entity: Entity) {
+        entity.age = 1
+        entity.renderInfo.sync()
+        val time = now()
+        entity.lastTickTime = time
+        entity.renderInfo.draw(time + (entity.session.ticker.timer.target.toDouble() * 0.5).milliseconds)
+    }
+
+    fun `frame ray starts at the camera entity's interpolated eye`() {
+        val player = create()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 64.0, -6.5))
+        val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
+        pig.forceTeleport(Vec3d(2.5, 64.0, 0.5))
+        pig.physics.setOld(Vec3d(0.5, 64.0, 0.5), pig.physics.rotation)
+        session.camera::entity.forceSet(DataObserver(pig))
+        for (x in 0..2) session.world[BlockPosition(x, 64, 4)] = stone(session)
+        session.camera.target.update()
+        drawHalfway(pig)
+        assertEquals(pig.renderInfo.position, Vec3d(1.5, 64.0, 0.5))
+        session.camera.target.draw()
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(1, 64, 4))
+        assertEquals((session.camera.target.target as BlockTarget).position.y, 64.0 + pig.eyeHeight)
+        assertEquals((session.camera.target.result as BlockTarget).blockPosition, BlockPosition(2, 64, 4))
+    }
+
+    fun `frame ray follows the camera entity's interpolated rotation`() {
+        val player = create()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 64.0, -6.5))
+        val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
+        pig.physics.forceSetRotation(EntityRotation(0.0f, 90.0f))
+        pig.physics.setOld(pig.physics.position, EntityRotation(0.0f, 0.0f))
+        session.camera::entity.forceSet(DataObserver(pig))
+        session.world[BlockPosition(0, 63, 0)] = stone(session)
+        session.world[BlockPosition(0, 63, 1)] = stone(session)
+        session.camera.target.update()
+        drawHalfway(pig)
+        assertEquals(pig.renderInfo.rotation, EntityRotation(0.0f, 45.0f))
+        session.camera.target.draw()
+        val frame = session.camera.target.target as BlockTarget
+        assertEquals(frame.blockPosition, BlockPosition(0, 63, 1))
+        assertEquals(frame.direction, Directions.UP)
+        assertEquals((session.camera.target.result as BlockTarget).blockPosition, BlockPosition(0, 63, 0))
+    }
+
+    fun `frame ray of the local player uses its current rotation`() {
+        val player = create()
+        val session = player.session
+        player.physics.setOld(player.physics.position, EntityRotation(0.0f, 90.0f))
+        session.world[BlockPosition(0, 63, 0)] = stone(session)
+        session.world[BlockPosition(0, 65, 4)] = stone(session)
+        drawHalfway(player)
+        session.camera.target.draw()
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(0, 65, 4))
+    }
+
+    fun `shulker bullet has the projectile pick radius`() {
+        val session = create().session
+        assertEquals(TargetHandler.pickRadius(session.spawn(ShulkerBullet, Vec3d(0.5, 65.0, 2.5))), 1.0)
+    }
+
+    fun `attack range reach follows the controlling player's movement`() {
+        val player = create()
+        val session = player.session
+        player.hold("iron_spear")
+        val boat = session.spawn(Boat, Vec3d(0.5, 64.0, 0.5), 11)
+        assertTrue(player.attachment.mount(boat))
+        val eye = session.camera.target.eye(boat)
+        val entity = session.entity(AABB(0.0, eye.y - 0.5, eye.z + 3.2, 1.0, eye.y + 0.5, eye.z + 3.5))
+        assertNull(session.camera.target.attackRange(boat, eye, 4.5))
+        player.physics.velocity.z = 2.0
+        assertSame((session.camera.target.attackRange(boat, eye, 4.5)!!.result as EntityTarget).entity, entity)
     }
 
     fun `inside hit`() {
