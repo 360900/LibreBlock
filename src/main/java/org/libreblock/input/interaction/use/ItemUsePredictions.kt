@@ -35,6 +35,7 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -393,7 +394,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             box,
             outline = { at -> world[at]?.let { targets.outline(it, at) }?.let { shape -> boxes(shape).reduceOrNull { a, b -> a + b } } },
             collisions = { region -> ArrayList<AABB>().apply { WorldIterator(region, world).forEachCollision(null) { at, shape -> addAll(boxes(shape + at)) } } },
-            suffocates = { at -> world[at]?.let { it.stateFlags?.suffocates(session.tags, it.block) ?: (BlockStateFlags.FULL_COLLISION in it.flags) } == true },
+            suffocates = { at -> world[at]?.let { state -> BlockFlags.live(state, world.getBlockEntityOrNull(at))?.suffocates(session.tags, state.block) ?: (BlockStateFlags.FULL_COLLISION in state.flags) } == true },
         )
         return if (fits) UseHandler.Results.SUCCESS else UseHandler.Results.FAIL
     }

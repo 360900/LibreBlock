@@ -262,7 +262,7 @@ internal enum class Rule(val id: String) {
         CHORUS_FLOWER -> listOf(box(1.0, 0.0, 1.0, 15.0, 15.0, 15.0))
         SHULKER -> shulkerSupport(p, context)
         MOVING_PISTON -> movingPistonCollision(ShapeContext(movingPiston = context.movingPiston))
-        SCAFFOLDING -> scaffoldingOutline(p, ShapeContext.EMPTY)
+        SCAFFOLDING -> SCAFFOLDING_STABLE
         FENCE_GATE -> if (p.bool("open")) emptyList() else NORTH_FENCE_GATE_SUPPORT.horizontalAxis(axisOf(p.str("facing")))
         SNOW -> snowOutline(p)
         HANGING_SIGN, WALL_HANGING_SIGN -> outline(shape, p, position, ShapeContext.EMPTY)
@@ -361,7 +361,7 @@ private fun shulkerOutline(p: StateProperties, context: ShapeContext): List<Box>
     )
 }
 
-private fun shulkerSupport(p: StateProperties, context: ShapeContext): List<Box> = if (context.lid <= 0.0) {
+private fun shulkerSupport(p: StateProperties, context: ShapeContext): List<Box> = if (context.closed) {
     FULL_SHAPE
 } else when (p.str("facing")) {
     "down" -> listOf(box(0.0, 15.0, 0.0, 16.0, 16.0, 16.0))

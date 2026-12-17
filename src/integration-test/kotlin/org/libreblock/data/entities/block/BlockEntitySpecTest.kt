@@ -39,10 +39,18 @@ import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.data.entities.block.trial.TrialSpawnerBlockEntity
 import org.libreblock.data.entities.block.vault.VaultBlockEntity
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.RemotePlayerEntity
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.TestBlocks
+import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -50,7 +58,10 @@ import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
 import org.libreblock.data.registries.blocks.properties.TrialSpawnerStates
 import org.libreblock.data.registries.blocks.properties.primitives.NamedProperty
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
@@ -64,6 +75,7 @@ import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.ambient.AmbientEmit
 import org.libreblock.data.world.ambient.BlockEmitters
@@ -80,6 +92,7 @@ import org.libreblock.data.world.particle.AbstractParticleRenderer
 import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.particle.types.Particle
@@ -399,6 +412,80 @@ class BlockEntitySpecTest {
         assertEquals(entity.cookingTotalTimes.toList(), listOf(9, 9, 9, 9))
         entity.load(mapOf("Items" to emptyList<Any>()))
         assertEquals(entity.cookingTimes.toList(), listOf(0, 0, 0, 0))
+    }
+
+    fun `item entries default to slot 0 and a failing entry keeps the earlier one`() {
+        val session = session()
+        val items = listOf(disc("minecraft:cat", 5.0f), mapOf("Slot" to 0, "id" to "minecraft:missing_item"))
+        val campfire = CampfireBlockEntity(session, BlockPosition(10, 64, 20), state("campfire"))
+        campfire.load(mapOf("Items" to items))
+        assertNotNull(campfire.items[0])
+        session.block(BlockPosition(3, 64, 3), state("barrel"))
+        val barrel = session.world.getBlockEntity(BlockPosition(3, 64, 3)) as ContainerBlockEntity
+        barrel.load(mapOf("Items" to items))
+        assertNotNull(barrel.items[0])
+        val shelf = ShelfBlockEntity(session, BlockPosition(2, 3, 4), testState("oak_shelf"))
+        shelf.load(mapOf("Items" to items))
+        assertNotNull(shelf.items[0])
+    }
+
+    fun `sign without sides resets both to empty black lines`() {
+        val session = session()
+        val sign = SignBlockEntity(session, BlockPosition(3, 64, 3), state("oak_sign"))
+        val side = mapOf("messages" to listOf("a", "b", "c", "d"), "color" to "red", "has_glowing_text" to 1)
+        sign.load(mapOf("front_text" to side, "back_text" to side))
+        sign.load(emptyMap())
+        for (properties in listOf(sign.front, sign.back)) {
+            assertTrue(properties.text.all { it === EmptyComponent })
+            assertTrue(properties.filtered.all { it === EmptyComponent })
+            assertEquals(properties.dye, DyeColors.BLACK)
+            assertFalse(properties.glowing)
+        }
+    }
+
+    fun `spawners keep the low 32 bits of wider integers`() {
+        val session = session()
+        val spawner = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
+        spawner.load(
+            mapOf(
+                "SpawnPotentials" to listOf(
+                    mapOf("weight" to (1L shl 32) + 1, "data" to mapOf("entity" to mapOf("id" to "minecraft:a"))),
+                    mapOf("weight" to 3L, "data" to mapOf("entity" to mapOf("id" to "minecraft:b"))),
+                ),
+            ),
+        )
+        assertEquals(spawner.potentials.map { it.weight }, listOf(1, 3))
+        val trial = TrialSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("trial_spawner"))
+        trial.load(mapOf("target_cooldown_length" to (1L shl 32) + 5, "required_player_range" to (1L shl 32) + 20))
+        assertEquals(trial.targetCooldownLength, 5)
+        assertEquals(trial.requiredPlayerRange, 20)
+    }
+
+    fun `spawn data without entity has no mob id`() {
+        val session = session()
+        val spawner = MobSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("spawner"))
+        spawner.load(mapOf("SpawnData" to mapOf("id" to "minecraft:pig")))
+        assertNull(spawner.nextSpawnData?.entityId)
+        assertEquals(spawner.nextSpawnData?.raw?.get("entity"), emptyMap<String, Any>())
+    }
+
+    fun `a moving piston drops a moved block disabled by feature flags`() {
+        val session = session()
+        session.features = emptySet()
+        val entity = session.moving(BlockPosition(3, 64, 3), state("stone"), Directions.EAST, source = false)
+        assertNull(entity.movedState)
+    }
+
+    fun `a piston pushes ender dragon parts`() {
+        val session = createSession(1, light = false)
+        val dragon = EnderDragon(session, session.registries.entityType[minecraft("ender_dragon")]!!, EntityData(session), Vec3d(3.5, 120.0, 3.5), EntityRotation.EMPTY)
+        dragon.init()
+        session.world.entities.add(100, null, dragon)
+        dragon.head.position = Vec3d(3.5, 64.0, 3.5)
+        val entity = PistonBlockEntity(session, BlockPosition(3, 64, 3), state("moving_piston"))
+        entity.setMovement(state("stone"), Directions.EAST, extending = true, source = false, progress = 0.0f)
+        entity.tick()
+        assertEquals(dragon.head.physics.aabb!!.min.x, 3.51, 1.0E-9)
     }
 
     @Test(timeOut = 10000)
@@ -1328,6 +1415,42 @@ class BlockEntitySpecTest {
         assertEquals(entity.progress, 1.0f)
     }
 
+    fun `shulker live flags, collision and support`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val shulker = state("shulker_box").withProperties(BlockProperties.FACING to Directions.UP)
+        session.block(position, shulker)
+        val entity = session.world.getBlockEntity(position) as ShulkerBoxBlockEntity
+        entity.setBlockActionData(1, 1)
+        var flags = BlockFlags.live(shulker, entity)!!
+        assertTrue(flags.conductor)
+        assertTrue(flags.full)
+        assertFalse(flags.suffocates)
+        assertEquals(flags.view, StateFlags.View.NONE)
+        val support = BlockShapes[shulker.block.identifier]!!.support(shulker.shapeProperties(), position, BlockSurvival.context(entity))
+        assertEquals(support, AABB(0.0, 0.0, 0.0, 1.0, 1.0 / 16.0, 1.0))
+        repeat(5) { entity.tick() }
+        flags = BlockFlags.live(shulker, entity)!!
+        assertFalse(flags.conductor)
+        assertFalse(flags.full)
+        assertFalse(flags.suffocates)
+        val collision = WorldIterator(AABB.BLOCK + position, session.world).getCollisionShape(position, shulker, null) as AABB
+        assertEquals(collision.max.y, 1.0 + 0.5 * entity.progress.toDouble(), 1.0E-5)
+    }
+
+    fun `moving piston live full flag`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val state = state("moving_piston")
+        session.block(position, state)
+        val entity = PistonBlockEntity(session, position, state)
+        session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = entity
+        entity.setMovement(state("stone"), Directions.EAST, extending = true, source = false, progress = 1.0f)
+        assertTrue(BlockFlags.live(state, entity)!!.full)
+        entity.setMovement(state("stone"), Directions.EAST, extending = true, source = false, progress = 0.5f)
+        assertFalse(BlockFlags.live(state, entity)!!.full)
+    }
+
     fun `20 structure load clamps and mode`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
@@ -1643,6 +1766,19 @@ class BlockEntitySpecTest {
         BlockEntityNeighbours.changed(session.world, position)
         assertNotNull(session.world[comparator])
         session.world[comparator + Directions.DOWN] = null
+        BlockEntityNeighbours.changed(session.world, position)
+        assertNull(session.world[comparator])
+    }
+
+    fun `changed step hops a comparator only through a redstone conductor`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val comparator = BlockPosition(3, 64, 1)
+        session.block(position + Directions.NORTH, state("ice"))
+        session.block(comparator, state("comparator"))
+        BlockEntityNeighbours.changed(session.world, position)
+        assertNotNull(session.world[comparator])
+        session.block(position + Directions.NORTH, state("stone"))
         BlockEntityNeighbours.changed(session.world, position)
         assertNull(session.world[comparator])
     }
@@ -1977,7 +2113,14 @@ class BlockEntitySpecTest {
         session.world.updateTime(40)
         val sulfurPlayer = createPlayer(session)
         sulfurPlayer.forceTeleport(Vec3d(3.5, 12.3, 3.5))
+        val remote = RemotePlayerEntity(session, IT.REGISTRIES.entityType[PlayerEntity]!!, EntityData(session), Vec3d(3.5, 12.3, 3.5), EntityRotation.EMPTY, PlayerAdditional("Dummy")).apply {
+            init()
+            session.world.entities.add(null, UUID.randomUUID(), this)
+            physics.fallDistance = 3.0f
+        }
         entity.tick()
+        assertEquals(remote.physics.velocity.y, 0.0)
+        assertEquals(remote.physics.fallDistance, 1.0f)
         val geyser = probe.hits.firstOrNull { it.type == minecraft("geyser") }
         assertNotNull(geyser)
         assertEquals((geyser!!.data as CodecParticleData).values["water_blocks"], 1)

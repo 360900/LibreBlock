@@ -53,7 +53,7 @@ open class PowderSnowBlock(identifier: ResourceLocation = PowderSnowBlock.identi
         physics.slowMovement(state, SLOW)
     }
 
-    override fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState): AABB? {
+    override fun getCollisionShape(session: PlaySession, context: CollisionContext?, position: BlockPosition, state: BlockState): AABB? {
         if (context !is EntityCollisionContext) return null
 
         if (context.physics.fallDistance > 2.5f) return FALLING_SHAPE

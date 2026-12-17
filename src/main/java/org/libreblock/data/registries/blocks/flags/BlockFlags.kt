@@ -16,13 +16,18 @@ package org.libreblock.data.registries.blocks.flags
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
+import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.MovingPiston
+import org.libreblock.data.registries.blocks.shapes.Rule
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.StateProperties
 import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.bool
 import org.libreblock.data.registries.blocks.shapes.str
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -136,10 +141,10 @@ object BlockFlags {
         }
     }
 
-    fun state(block: ResourceLocation, properties: StateProperties, lid: Double = 0.0, moving: MovingPiston? = null): StateFlags? {
+    fun state(block: ResourceLocation, properties: StateProperties, lid: Double = 0.0, moving: MovingPiston? = null, closed: Boolean = lid <= 0.0): StateFlags? {
         if (!IntegratedAssets.DEFAULT.loaded || block !in blocks) return null
         val shape = BlockShapes[block] ?: return null
-        val context = ShapeContext(lid = lid, movingPiston = moving)
+        val context = ShapeContext(lid = lid, closed = closed, movingPiston = moving)
         val shared = lid == 0.0 && moving == null // the states' own flags; lids and moving pistons take any value
         fun Shape?.static() = if (shared) ShapeInterner.intern(this) else this
         return StateFlags.of(
@@ -150,7 +155,18 @@ object BlockFlags {
             collision = shape.collision(properties, BlockPosition.EMPTY, context, offset = false).static(),
             lightShape = shape.lightShape(properties),
             lid = lid,
+            closed = closed,
         )
+    }
+
+    /** The state flags at a position, taking the live shulker box or moving piston block entity into account. */
+    fun live(state: BlockState?, entity: BlockEntity?): StateFlags? {
+        if (state == null) return null
+        return when (BlockShapes[state.block.identifier]?.rule) {
+            Rule.SHULKER -> (entity as? ShulkerBoxBlockEntity)?.liveFlags(state) ?: state.stateFlags
+            Rule.MOVING_PISTON -> (entity as? PistonBlockEntity)?.liveFlags(state) ?: state.stateFlags
+            else -> state.stateFlags
+        }
     }
 
     private fun Map<String, Any>.data(): BlockFlagData {

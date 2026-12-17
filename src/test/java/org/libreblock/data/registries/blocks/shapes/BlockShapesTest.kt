@@ -280,6 +280,9 @@ class BlockShapesTest {
         assertShape(listOf(b(0.0, 0.0, 0.0, 16.0, 2.0, 16.0)), collision("scaffolding", props("distance" to 1, "bottom" to true), context = ShapeContext(entityBottom = 1.0, sneaking = true, entityContext = true)))
         assertShape(aabbs(outline("scaffolding", p)), outline("scaffolding", p, context = ShapeContext(placement = true)))
         assertNone(collision("scaffolding", p, context = ShapeContext(placement = true)))
+        val stable = listOf(b(0.0, 14.0, 0.0), b(0.0, 0.0, 0.0, 2.0, 16.0, 2.0), b(14.0, 0.0, 0.0, 16.0, 16.0, 2.0), b(14.0, 0.0, 14.0, 16.0, 16.0, 16.0), b(0.0, 0.0, 14.0, 2.0, 16.0, 16.0))
+        assertShape(stable, shape("scaffolding").support(props("distance" to 0, "bottom" to true)))
+        assertShape(stable, shape("scaffolding").support(props("distance" to 0, "bottom" to false)))
     }
 
     // 26, 27, 28
@@ -473,6 +476,8 @@ class BlockShapesTest {
         assertFull(shape("shulker_box").support(props("facing" to "up")))
         assertShape(listOf(b(0.0, 0.0, 0.0, 24.0, 16.0, 16.0)), outline("shulker_box", props("facing" to "east"), context = ShapeContext(lid = 1.0)))
         assertShape(listOf(b(0.0, 0.0, 0.0, 1.0, 16.0, 16.0)), shape("shulker_box").support(props("facing" to "east"), context = ShapeContext(lid = 1.0)))
+        assertShape(listOf(b(0.0, 0.0, 0.0, 16.0, 1.0, 16.0)), shape("shulker_box").support(props("facing" to "up"), context = ShapeContext(lid = 0.0, closed = false)))
+        assertFull(shape("shulker_box").support(props("facing" to "up"), context = ShapeContext(lid = 0.0, closed = true)))
     }
 
     // 58, 59, 60

@@ -20,6 +20,8 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
@@ -138,10 +140,28 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
         }
     }
 
+    private var liveState: BlockState? = null
+    private var liveProgress = Float.NaN
+    private var liveStatus: Status? = null
+    private var cachedLiveFlags: StateFlags? = null
+
+    /** State flags including this box's lid progress and animation state, cached until either changes. */
+    fun liveFlags(blockState: BlockState = state): StateFlags? {
+        if (liveState == blockState && liveProgress == progress && liveStatus == status) return cachedLiveFlags
+        val flags = BlockFlags.state(blockState.block.identifier, blockState.shapeProperties(), lid = progress.toDouble(), closed = status == Status.CLOSED)
+        liveState = blockState
+        liveProgress = progress
+        liveStatus = status
+        cachedLiveFlags = flags
+        return flags
+    }
+
     private fun shape(context: ShapeContext): Shape? = BlockShapes[state.block.identifier]?.collision(state.shapeProperties(), context = context)
 
-    fun getCollisionShape(): Shape? = shape(ShapeContext(lid = progress.toDouble()))
-    fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = ShapeContext(lid = progress.toDouble()))
+    private val context get() = ShapeContext(lid = progress.toDouble(), closed = status == Status.CLOSED)
+
+    fun getCollisionShape(): Shape? = shape(context)
+    fun getOutlineShape(): Shape? = BlockShapes[state.block.identifier]?.outline(state.shapeProperties(), context = context)
 
     companion object : BlockEntityFactory<ShulkerBoxBlockEntity> {
         override val identifier = minecraft("shulker_box")

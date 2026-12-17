@@ -1080,6 +1080,7 @@ class VehiclesSpecIT {
         session.spawn(x = 3.3, z = 3.5)
         session.world[BlockPosition(4, 64, 3)] = stone
         cart.physics().pistonMove(Vec3d(0.3, 0.0, 0.0), Directions.EAST)
+        assertTrue(cart.physics().horizontalCollision)
         assertFalse(cart.physics().onRails)
         assertTrue(session.player.physics().velocity.x < 0.0)
     }

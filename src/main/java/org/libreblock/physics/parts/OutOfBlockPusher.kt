@@ -18,6 +18,10 @@ import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.Axes
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.iterator.WorldIterator
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 
@@ -25,7 +29,18 @@ object OutOfBlockPusher {
 
 
     private fun LocalPlayerPhysics.wouldCollidePushable(position: BlockPosition): Boolean {
-        return wouldCollideAt(position) { it.stateFlags?.suffocates(entity.session.tags, it.block) == true }
+        val aabb = aabb ?: return false
+        val box = AABB(position.x + 0.0, aabb.min.y, position.z + 0.0, position.x + 1.0, aabb.max.y, position.z + 1.0).shrink(1.0E-7)
+        val world = entity.session.world
+        val iterator = WorldIterator(box, world, positionInfo.chunk)
+        val context = EntityCollisionContext(entity, aabb = box)
+        for ((at, state) in iterator) {
+            val flags = BlockFlags.live(state, world.getBlockEntityOrNull(at)) ?: continue
+            if (!flags.suffocates(entity.session.tags, state.block)) continue
+            val shape = iterator.getCollisionShape(at, state, context) ?: continue
+            if ((shape + at).intersects(box)) return true
+        }
+        return false
     }
 
     private val ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH)

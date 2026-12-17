@@ -179,6 +179,7 @@ class StateFlags(
             collision: Shape?,
             lightShape: Boolean,
             lid: Double = 0.0,
+            closed: Boolean = lid <= 0.0,
         ): StateFlags {
             val rule = BlockFlags.rule(block)
             val wet = properties.wet()
@@ -204,7 +205,7 @@ class StateFlags(
                 Rule.CHORUS_FLOWER -> Data()
                 Rule.ROOTS -> if (wet) Data(cond = true, fluid = FluidContent.WATER_SOURCE, skip = Skip.ROOTS) else Data(cond = true, skip = Skip.ROOTS)
                 Rule.BARRIER -> if (wet) Data(cond = true, suff = true, view = View.YES, fluid = FluidContent.WATER_SOURCE) else Data(sky = true, cond = true, suff = true, view = View.YES)
-                Rule.SHULKER -> if (lid > 0.0) Data() else Data(cond = true, suff = true, view = View.YES)
+                Rule.SHULKER -> if (closed) Data(cond = lid == 0.0, suff = true, view = View.YES) else Data(cond = lid == 0.0)
                 Rule.MOVING -> Data(sky = true)
                 Rule.OUTLINE -> Data(sky = true)
                 Rule.OUTLINE_WL -> if (wet) Data(fluid = FluidContent.WATER_SOURCE) else Data(sky = true)

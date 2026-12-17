@@ -26,6 +26,8 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.physics.spec.MovementSpecUtil.FLOOR
 import org.libreblock.data.physics.spec.MovementSpecUtil.set
@@ -39,11 +41,16 @@ import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.parts.EntityPushPhysics
+import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.EntityPushPhysics.isPushable
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -405,6 +412,14 @@ class PushableSpecIT {
         boat.forceTick()
         sleeper.velocity(impulse(0.5), 0.0, 0.0, 1.0E-12)
         boat.assertVelocity(-impulse(0.5))
+        val cartSession = world()
+        cartSession.features = setOf(minecraft("vanilla"), AbstractMinecart.MINECART_IMPROVEMENTS)
+        val cartSleeper = cartSession.spawn(x = 1.0)
+        cartSleeper.set("LIVING_ENTITY_BED_POSITION", BlockPosition(1, 64, 0))
+        val cart = cartSession.entity("minecart", 0.5, FLOOR, 0.5) as Minecart
+        cartSleeper.physics().pushBy(cart)
+        cartSleeper.velocity(0.0, 0.0, 0.0, 0.0)
+        cart.assertVelocity(0.0)
 
         val climbing = world()
         climbing.ladder(1, 0)
@@ -503,5 +518,18 @@ class PushableSpecIT {
         for (entity in listOf(zombie, remote, pig)) entity.forceTick()
         for (entity in listOf(zombie, remote, pig)) entity.assertVelocity(0.0)
         player.velocity(0.0, 0.0, 0.0, 0.0)
+    }
+
+    fun `suffocation follows the runtime tag`() {
+        val session = world()
+        session[0, 64, 0] = session.state("stone")
+        val player = session.spawn()
+        val tag = minecraft("causes_suffocation")
+        session.tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(tag to Tag(setOf(session.state("granite").block))))))
+        player.physics().tryPushOutOfBlock()
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        session.tags = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(tag to Tag(setOf(session.state("stone").block))))))
+        player.physics().tryPushOutOfBlock()
+        player.velocity(0.1, 0.0, 0.0, 0.0)
     }
 }

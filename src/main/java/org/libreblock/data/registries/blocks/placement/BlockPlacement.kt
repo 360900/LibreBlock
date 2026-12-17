@@ -22,6 +22,7 @@ import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.entities.block.jukebox.JukeboxBlockEntity
 import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.registries.FeatureFlags
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
@@ -767,7 +768,7 @@ object BlockPlacement {
         val facing = context.horizontal
         val left = position + counterClockwise(facing)
         val right = position + clockwise(facing)
-        fun full(at: BlockPosition) = if (level[at]?.stateFlags?.full == true) 1 else 0
+        fun full(at: BlockPosition) = if (BlockFlags.live(level[at], level.blockEntity(at))?.full == true) 1 else 0
         val balance = full(right) + full(right + Directions.UP) - full(left) - full(left + Directions.UP)
         fun door(at: BlockPosition) = level[at].let { it.path().endsWith("_door") && it.value("half") == "lower" }
         val doorLeft = door(left)

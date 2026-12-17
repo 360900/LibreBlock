@@ -22,8 +22,13 @@ import org.libreblock.data.registries.blocks.shapes.MovingPiston
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.materials.PushReactions
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -41,8 +46,8 @@ class BlockFlagsTest {
         private val WATER = FluidContent.WATER_SOURCE
     }
 
-    private fun state(name: String, vararg properties: Pair<String, Any>, lid: Double = 0.0, moving: MovingPiston? = null) =
-        BlockFlags.state(minecraft(name), mapOf(*properties), lid, moving)!!
+    private fun state(name: String, vararg properties: Pair<String, Any>, lid: Double = 0.0, moving: MovingPiston? = null, closed: Boolean = lid <= 0.0) =
+        BlockFlags.state(minecraft(name), mapOf(*properties), lid, moving, closed)!!
 
     private fun rect(x1: Int, y1: Int, x2: Int, y2: Int) = listOf(x1 / 16.0, y1 / 16.0, x2 / 16.0, y2 / 16.0)
 
@@ -236,6 +241,46 @@ class BlockFlagsTest {
     fun `moving piston without entity`() = state("moving_piston").let {
         assertFlags(it, false, 0, true, false, false, StateFlags.View.NONE, false, EMPTY, false)
         assertFaces(it)
+    }
+
+    @Test
+    fun `moving piston full follows live collision`() {
+        fun flags(moved: String, extending: Boolean, source: Boolean, progress: Double) =
+            state("moving_piston", "facing" to "north", moving = MovingPiston(minecraft(moved), emptyMap(), "north", extending, source, progress))
+        assertTrue(flags("stone", true, false, 1.0).full)
+        assertFalse(flags("stone", true, false, 0.5).full)
+        assertFalse(flags("piston", false, true, 0.0).full)
+        assertTrue(flags("piston", false, true, 1.0).full)
+    }
+
+    @Test
+    fun `shulker opening at progress zero`() {
+        val opening = state("shulker_box", closed = false)
+        assertFlags(opening, false, 1, false, true, false, StateFlags.View.NONE, true, EMPTY, false)
+        val closed = state("shulker_box", closed = true)
+        assertFlags(closed, false, 1, false, true, true, StateFlags.View.YES, true, EMPTY, false)
+        val open = state("shulker_box", lid = 0.5, closed = false)
+        assertFlags(open, false, 1, false, false, false, StateFlags.View.NONE, false, EMPTY, false)
+    }
+
+    @Test
+    fun `suffocation tag is evaluated at run time`() {
+        val tag = minecraft("causes_suffocation")
+        val empty = TagManager(mapOf(MinecraftTagTypes.BLOCK to TagList(mapOf(tag to Tag(emptySet())))))
+        fun block(name: String) = object : RegistryItem() {
+            override val identifier = minecraft(name)
+        }
+        val stone = state("stone")
+        val stoneBlock = block("stone")
+        assertTrue(stone.suffocates(null, stoneBlock))
+        assertFalse(stone.suffocates(empty, stoneBlock))
+        assertFalse(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = empty, block = stoneBlock))
+        assertTrue(stone.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), block = stoneBlock))
+        val soulSand = state("soul_sand")
+        assertTrue(soulSand.suffocates(empty, block("soul_sand")))
+        val closedBox = state("shulker_box", closed = true)
+        assertTrue(closedBox.suffocates(empty, block("shulker_box")))
+        assertTrue(closedBox.blocksView(AABB(0.0, 0.0, 0.0, 0.1, 0.1, 0.1), tags = empty, block = block("shulker_box")))
     }
 
     @Test

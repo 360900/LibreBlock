@@ -23,9 +23,13 @@ import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.PistonTypes
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.MovingPiston
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock
@@ -57,10 +61,34 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             Vec3d(facing.x * (1.0 - progress), facing.y * (1.0 - progress), facing.z * (1.0 - progress))
         }
 
+    private var liveState: BlockState? = null
+    private var liveMoved: BlockState? = null
+    private var liveFacing: Directions? = null
+    private var liveExtending = false
+    private var liveSource = false
+    private var liveProgress = Float.NaN
+    private var cachedLiveFlags: StateFlags? = null
+
+    /** State flags including this moving piston's block entity data, cached until any input changes. */
+    fun liveFlags(blockState: BlockState = state): StateFlags? {
+        val moved = movedState
+        if (liveState == blockState && liveMoved == moved && liveFacing == facing && liveExtending == extending && liveSource == source && liveProgress == progress) return cachedLiveFlags
+        val moving = moved?.let { MovingPiston(it.block.identifier, it.shapeProperties(), facing.name.lowercase(), extending, source, progress.toDouble()) }
+        val flags = BlockFlags.state(blockState.block.identifier, blockState.shapeProperties(), moving = moving)
+        liveState = blockState
+        liveMoved = moved
+        liveFacing = facing
+        liveExtending = extending
+        liveSource = source
+        liveProgress = progress
+        cachedLiveFlags = flags
+        return flags
+    }
+
     override fun setBlockActionData(type: Int, data: Int) = Unit
 
     fun setMovement(moved: BlockState?, facing: Directions, extending: Boolean, source: Boolean, progress: Float) {
-        this.movedState = moved
+        this.movedState = moved?.takeIf { BlockPlacement.featureEnabled(it.block, session.features) }
         this.facing = facing
         this.extending = extending
         this.source = source
@@ -238,6 +266,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         } finally {
             session.world.entities.lock.release()
         }
+        session.world.entities.dragonParts.filterTo(list) { it.physics.aabb?.let(box::intersects) == true }
         return list
     }
 

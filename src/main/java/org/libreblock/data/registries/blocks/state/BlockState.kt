@@ -54,7 +54,7 @@ class BlockState(
 
         if (state != null) {
             if (state.solid) flags += BlockStateFlags.FULL_OPAQUE else flags -= BlockStateFlags.FULL_OPAQUE
-            if (state.full) flags += BlockStateFlags.FULL_COLLISION else flags -= BlockStateFlags.FULL_COLLISION
+            if (state.full && state.rule != StateFlags.Rule.SHULKER) flags += BlockStateFlags.FULL_COLLISION else flags -= BlockStateFlags.FULL_COLLISION
             if (!state.fluid.empty) flags += BlockStateFlags.FLUID
         }
 

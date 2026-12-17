@@ -126,6 +126,7 @@ class BlockPredictionTable(private val world: World) {
     }
 
     private fun collisionShape(position: BlockPosition, state: BlockState, context: EntityCollisionContext): Shape? {
+        if (context.isMinecartBlocked(position)) return null
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
         if (BlockStateFlags.COLLISIONS !in state.flags) return state.collisionShape
         val block = state.block

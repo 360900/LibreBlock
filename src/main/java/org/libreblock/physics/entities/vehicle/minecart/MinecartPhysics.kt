@@ -43,16 +43,7 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
 
     private fun isRailAt(x: Int, y: Int, z: Int): Boolean = isRail(entity.session.world[BlockPosition(x, y, z)])
 
-    private fun railShapeOf(state: BlockState): Shapes? {
-        state.properties[BlockProperties.RAILS_SHAPE]?.let { return it as? Shapes }
-        for ((prop, value) in state.properties) {
-            if (prop.name == "shape") {
-                if (value is Shapes) return value
-                return Shapes.NAME_MAP[value.toString().lowercase()]
-            }
-        }
-        return null
-    }
+    private fun railShapeOf(state: BlockState): Shapes? = state.properties[BlockProperties.RAILS_SHAPE] as? Shapes
 
     fun getPos(x: Double, y: Double, z: Double): Vec3d? {
         val xt = x.floor

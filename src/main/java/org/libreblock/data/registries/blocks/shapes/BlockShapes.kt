@@ -15,6 +15,9 @@ package org.libreblock.data.registries.blocks.shapes
 
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJson
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
+import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.base.BlockBases
 import org.libreblock.data.registries.blocks.shapes.collision.context.CollisionContext
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -27,7 +30,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.util.KUtil.toResourceLocation
 
 /** Context of a shape query, see spec `block/shapes` section "Contexts". */
-class ShapeContext(
+data class ShapeContext(
     /** Bottom of the entity box, compared against shape tops. */
     val entityBottom: Double = EMPTY_BOTTOM,
     val sneaking: Boolean = false,
@@ -44,6 +47,7 @@ class ShapeContext(
     val fluidAbove: ResourceLocation? = null,
     /** Shulker box lid progress, 0 closed to 1 open. */
     val lid: Double = 0.0,
+    val closed: Boolean = lid <= 0.0,
     val movingPiston: MovingPiston? = null,
     /** Movement direction of a moving entity for the duration of one move. */
     val movingDirection: String? = null,
@@ -51,6 +55,12 @@ class ShapeContext(
     val minecartNeighbour: BlockPosition? = null,
 ) {
     val empty get() = !placement && !fluidsSolid && !heightOnly && item == null && !sneaking && entityBottom == EMPTY_BOTTOM
+
+    fun with(entity: BlockEntity?, movingDirection: String? = null): ShapeContext = when (entity) {
+        is ShulkerBoxBlockEntity -> copy(lid = entity.progress.toDouble(), closed = entity.status == ShulkerBoxBlockEntity.Status.CLOSED)
+        is PistonBlockEntity -> entity.movedState?.let { copy(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble()), movingDirection = movingDirection) } ?: this
+        else -> this
+    }
 
     internal fun above(shape: List<Box>, position: BlockPosition, default: Boolean): Boolean {
         if (empty) return default

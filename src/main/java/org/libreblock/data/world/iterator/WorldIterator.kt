@@ -109,6 +109,7 @@ class WorldIterator(
 
     fun hasCollisions(aabb: AABB?, context: CollisionContext?, fluids: Boolean = true, predicate: CollisionPredicate? = null): Boolean {
         for ((position, state) in this) {
+            if (context is EntityCollisionContext && context.isMinecartBlocked(position)) continue
             if (fluids && (BlockStateFlags.FLUID in state.flags && state.block is FluidHolder)) {
                 //   val height = state.block.fluid.getHeight(state)
                 //   if (position.y + height > aabb.min.y) {
@@ -133,8 +134,11 @@ class WorldIterator(
         if (context is EntityCollisionContext && context.isMinecartBlocked(position)) return null
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
         val block = state.block
-        val entity = chunk?.getBlockEntity(position.inChunkPosition)
-        return block.collisionShape ?: block.getCollisionShape(state) ?: context?.let { block.getCollisionShape(world.session, context, position, state) ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) } }
+        val entity = chunk?.getBlockEntity(position.inChunkPosition) ?: world.getBlockEntityOrNull(position)
+        return block.collisionShape
+            ?: block.getCollisionShape(state)
+            ?: entity?.let { block.getCollisionShape(world.session, context, position, state, it) }
+            ?: context?.let { block.getCollisionShape(world.session, it, position, state) }
     }
 
     inline fun forEachCollision(context: CollisionContext?, consumer: (BlockPosition, Shape) -> Unit) {

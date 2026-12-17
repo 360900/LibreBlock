@@ -52,7 +52,7 @@ object AnalogOutputs {
     /** What the levels read of the client level besides its block states. */
     interface Level : BlockPlacement.Level {
         /** The client lookup of `block/entities`. */
-        fun blockEntity(position: BlockPosition): BlockEntity? = null
+        override fun blockEntity(position: BlockPosition): BlockEntity? = null
 
         /** Every entity whose box strictly overlaps [box]. */
         fun entities(box: AABB): List<Entity> = emptyList()

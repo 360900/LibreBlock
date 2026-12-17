@@ -15,15 +15,12 @@ package org.libreblock.data.registries.blocks.survival
 
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
-import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
 import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
-import org.libreblock.data.registries.blocks.shapes.MovingPiston
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -91,6 +88,9 @@ object BlockSurvival {
 
         /** The block entity data a dynamic shape at [position] reads (block/shapes R5 and R12). */
         fun shapeContext(position: BlockPosition): ShapeContext = ShapeContext.EMPTY
+
+        /** The block entity at [position], when the level has one. */
+        fun blockEntity(position: BlockPosition): BlockEntity? = null
     }
 
     /** The client level of [world]. */
@@ -100,13 +100,10 @@ object BlockSurvival {
         override fun get(position: BlockPosition) = world[position]
         override fun rawLight(position: BlockPosition) = world.getLight(position).let { max(it.block, it.sky) }
         override fun shapeContext(position: BlockPosition) = context(world.getBlockEntityOrNull(position))
+        override fun blockEntity(position: BlockPosition) = world.getBlockEntityOrNull(position)
     }
 
-    fun context(entity: BlockEntity?, movingDirection: Directions? = null): ShapeContext = when (entity) {
-        is ShulkerBoxBlockEntity -> ShapeContext(lid = entity.progress.toDouble())
-        is PistonBlockEntity -> entity.movedState?.let { ShapeContext(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble()), movingDirection = movingDirection?.name?.lowercase()) } ?: ShapeContext.EMPTY
-        else -> ShapeContext.EMPTY
-    }
+    fun context(entity: BlockEntity?, movingDirection: Directions? = null): ShapeContext = ShapeContext.EMPTY.with(entity, movingDirection?.name?.lowercase())
 
     /** Whether [state] conducts redstone at [position]; a shulker box conducts only while its lid is fully closed. */
     fun Level.conductor(state: BlockState?, position: BlockPosition): Boolean {

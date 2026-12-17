@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -49,7 +50,7 @@ class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
         var found: Pair<BlockPosition, BlockState>? = null
         for (position in HudSpec.nearPlaneBlocks(near)) {
             val state = session.world[position] ?: continue
-            if (state.stateFlags?.blocksView(box, position, session.tags, state.block) != true) continue
+            if (BlockFlags.live(state, session.world.getBlockEntityOrNull(position))?.blocksView(box, position, session.tags, state.block) != true) continue
             found = Pair(position, state)
             break
         }

@@ -54,9 +54,9 @@ open class ScaffoldingBlock(identifier: ResourceLocation = ScaffoldingBlock.iden
         return if (state.isBottom()) BOTTOM_OUTLINE else OUTLINE
     }
 
-    override fun getCollisionShape(session: PlaySession, context: CollisionContext, position: BlockPosition, state: BlockState): Shape? {
+    override fun getCollisionShape(session: PlaySession, context: CollisionContext?, position: BlockPosition, state: BlockState): Shape? {
         if (context is PlacementCollisionContext) return null
-        if (context.isAbove(1.0, position) && (context !is EntityCollisionContext || !context.descending)) {
+        if (context == null || context.isAbove(1.0, position) && (context !is EntityCollisionContext || !context.descending)) {
             return OUTLINE
         }
         val distance = state[BlockProperties.DISTANCE]
