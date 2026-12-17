@@ -51,8 +51,8 @@ object WorldOptionsSpec {
     /** Height of a grid with its header and [rows] rows of buttons. */
     fun gridHeight(rows: Int) = SECTION_HEIGHT + rows * ROW
 
-    /** Spec ui/lan-host formulas: the general grid has 4 button rows on a hosted world (3 without the personal button), the multiplayer grid 2. */
-    fun generalRows(hosted: Boolean, personal: Boolean) = if (!hosted) 2 else if (personal) 4 else 3
+    /** Spec ui/lan-host formulas: the general grid has 4 button rows on a hosted world (3 without the personal button) and 1 otherwise, the multiplayer grid 2. */
+    fun generalRows(hosted: Boolean, personal: Boolean) = if (!hosted) 1 else if (personal) 4 else 3
 
     fun contentHeight(hosted: Boolean, personal: Boolean) = gridHeight(generalRows(hosted, personal)) + 2 * PADDING + if (hosted) PADDING + gridHeight(2) + 2 * PADDING else 0
 

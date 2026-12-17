@@ -257,16 +257,6 @@ class HudSpecVectorsTest {
     }
 
     @Test
-    fun `restricted prompt clipping`() {
-        val text = "x".repeat(100)
-        val width = { it: String -> it.length * 4 }
-        val clipped = HudSpec.clipPrompt(text, 320, 9, width)!!
-        assertEquals(77, clipped.length)
-        assertTrue(width(clipped) <= 311)
-        assertNull(HudSpec.clipPrompt("short", 320, 9, width))
-    }
-
-    @Test
     fun `debug chart placement and scale`() {
         assertEquals(242, HudSpec.chartWidth(960))
         assertEquals(718, 960 - HudSpec.chartWidth(960))

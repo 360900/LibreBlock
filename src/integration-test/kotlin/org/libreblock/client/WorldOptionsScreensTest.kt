@@ -40,9 +40,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
-import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ChatSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
@@ -65,7 +63,6 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -74,7 +71,7 @@ import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** The world options, game rules and chat restrictions screens on a 427 by 240 GUI (spec ui/world-options-remote parts A to C) and the pause menu links (spec ui/screens statement 22). */
+/** The world options and game rules screens on a 427 by 240 GUI (spec ui/world-options-remote parts A and B) and the pause menu links (spec ui/screens statement 22). */
 @Test(groups = ["rendering"], singleThreaded = true)
 class WorldOptionsScreensTest {
     private lateinit var context: RenderContext
@@ -172,15 +169,16 @@ class WorldOptionsScreensTest {
         assertEquals(screen.difficulty.size, Vec2f(130, 20))
         assertEquals(pos(screen, screen.lock), Vec2f(189, 62))
         assertEquals(pos(screen, screen.gameRules), Vec2f(217, 62))
-        assertEquals(pos(screen, screen.restrictions), Vec2f(59, 86))
         assertEquals(pos(screen, screen.apply), Vec2f(59, 214))
         assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
         val header = screen.widgets.first()
         assertEquals(header.size.y, 17.0f)
         assertEquals(pos(screen, header), Vec2f(59 + (300 - (header.size.x.toInt() - 8)) / 2, 41))
 
+        assertEquals(screen.widgets, listOf(header, screen.difficulty, screen.lock, screen.gameRules, screen.apply, screen.cancel))
+
         fire { screen.layout(427, 140) }
-        assertEquals(pos(screen, screen.restrictions), Vec2f(59, 86))
+        assertEquals(pos(screen, screen.gameRules), Vec2f(217, 62))
         assertEquals(pos(screen, screen.apply), Vec2f(59, 114))
         assertEquals(pos(screen, screen.cancel), Vec2f(217, 114))
     }
@@ -417,38 +415,6 @@ class WorldOptionsScreensTest {
         assertEquals(sent(), emptyList<String>())
     }
 
-    fun `restrictions layout and chat settings`() = run {
-        val options = options()
-        var screen = ChatRestrictionsScreen(gui, ChatModes.EVERYTHING)
-        fire { gui.gui.push(screen) }
-        assertTrue(screen.restrictions.isEmpty())
-        assertEquals(screen.permissions.lines.size, 4)
-        assertEquals(pos(screen, screen.permissions), Vec2f(88, 63))
-        assertEquals(screen.permissions.size, Vec2f(250, 44))
-        assertEquals(pos(screen, screen.link), Vec2f(59, 214))
-        assertEquals(pos(screen, screen.done), Vec2f(217, 214))
-        press(screen.done)
-        assertTrue(top() === options)
-
-        screen = ChatRestrictionsScreen(gui, ChatModes.NOTHING)
-        fire { gui.gui.push(screen) }
-        val (text, action) = screen.restrictions.single()
-        assertEquals(text.lines.size, 1)
-        assertEquals(pos(screen, text), Vec2f(88, 63))
-        assertEquals(text.size, Vec2f(250, 17))
-        assertEquals(pos(screen, action), Vec2f(113, 80))
-        assertEquals(action.size, Vec2f(200, 20))
-        assertEquals(pos(screen, screen.permissions), Vec2f(88, 110))
-        press(action)
-        assertTrue(top() is ChatSettingsMenu)
-        assertTrue(gui.gui.screens[1] === options)
-        fire { gui.gui.pop() }
-        assertTrue(top() === options)
-
-        fire { options.restrictions.submit() }
-        assertTrue(top() is ChatRestrictionsScreen)
-    }
-
     fun `pause menu bug and feedback links`() = run {
         fire { gui.gui.push(PauseMenu(gui)) }
         val pause = top() as PauseMenu
@@ -525,8 +491,7 @@ class WorldOptionsScreensTest {
         assertEquals(pos(screen, screen.difficulty), Vec2f(217, 110))
         assertEquals(pos(screen, screen.lock), Vec2f(347, 110))
         assertEquals(pos(screen, screen.gameRules), Vec2f(59, 134))
-        assertEquals(pos(screen, screen.restrictions), Vec2f(217, 134))
-        val header = screen.widgets[8]
+        val header = screen.widgets[7]
         assertEquals(pos(screen, header).y, 178.0f)
         assertEquals(header.size.y, 17.0f)
         assertEquals(pos(screen, screen.lan!!), Vec2f(59, 199))

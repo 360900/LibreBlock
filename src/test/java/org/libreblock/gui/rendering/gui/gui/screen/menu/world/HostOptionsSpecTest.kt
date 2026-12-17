@@ -69,7 +69,8 @@ class HostOptionsSpecTest {
         assertEquals(44, Spec.maxScroll(240, content))
         assertEquals(194, Spec.contentHeight(hosted = true, personal = false))
         assertEquals(20, Spec.maxScroll(240, 194))
-        assertEquals(81, Spec.contentHeight(hosted = false, personal = false))
+        // one row less than the spec: LibreBlock has no chat restrictions button
+        assertEquals(57, Spec.contentHeight(hosted = false, personal = false))
     }
 
     @Test

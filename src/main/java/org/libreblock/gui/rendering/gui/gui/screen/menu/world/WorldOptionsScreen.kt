@@ -21,7 +21,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
@@ -70,7 +69,6 @@ class WorldOptionsScreen(
     val difficulty = add(TooltipButtonElement(guiRenderer, "", Spec.DIFFICULTY_WIDTH) { cycle() })
     val lock = add(LockButtonElement(guiRenderer, { BaseComponent(tr("narrator.button.difficulty_lock"), TextComponent(", "), tr(if (it) "narrator.button.difficulty_lock.locked" else "narrator.button.difficulty_lock.unlocked")) }) { toggleLock() })
     val gameRules = add(TooltipButtonElement(guiRenderer, tr("editGamerule.inGame.button"), ScreenSpec.BUTTON_WIDTH) { GameRulesScreen.open(guiRenderer) })
-    val restrictions = button(tr("restrictions_screen.button")) { ChatRestrictionsScreen.open(guiRenderer) }
     private val multiplayer = host?.let { add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline())) }
     val lan = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.lan) }) { _ -> it.toggleLan(); changed() }) }
     val port = host?.let { add(TipTextBox(guiRenderer, "", MAX_PORT_LENGTH, ScreenSpec.BUTTON_WIDTH, { tr(it.boxError ?: Host.PORT, LanHost.MIN_PORT, LanHost.MAX_PORT) }) { text -> if (!syncing) { it.typed(text); changed() } }) }
@@ -78,7 +76,7 @@ class WorldOptionsScreen(
     val force = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.force) }) { _ -> it.toggleForce(); changed() }) }
     val apply = button(tr("menu.multiplayerOptions.applyChanges")) { applyChanges() }
     val cancel = button(tr("gui.cancel")) { close() }
-    private val content: List<Element> = listOfNotNull(section, defaultMode, personal, allow, difficulty, lock, gameRules, restrictions, multiplayer, lan, port, access, force)
+    private val content: List<Element> = listOfNotNull(section, defaultMode, personal, allow, difficulty, lock, gameRules, multiplayer, lan, port, access, force)
     private val contentHeight = Spec.contentHeight(host != null, personal != null)
     private var syncing = false
     var scroll = 0
@@ -263,7 +261,7 @@ class WorldOptionsScreen(
         move(section, Spec.sectionX(width, section.size.x.toInt()), Spec.rowY(0, scroll), clip = clip)
         defaultMode?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
         personal?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
-        val cells = listOfNotNull(allow, difficulty, gameRules, restrictions)
+        val cells = listOfNotNull(allow, difficulty, gameRules)
         for ((index, cell) in cells.withIndex()) {
             val x = if (index % 2 == 0) left else right
             val y = Spec.rowY(row + index / 2, scroll)

@@ -72,7 +72,6 @@ import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatConfirmScreen
-import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ChatRestrictionsScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.Skippable
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
@@ -113,7 +112,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private var mouse: Vec2f? = null
     private var tooltip: Pair<Any, Popper>? = null
     private var hand = false
-    private var restricted: ChatComponent? = null
     private var draft: String? = null
     private var restored = false
     private var setting = false
@@ -331,16 +329,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
         val visible = page.mapNotNull { (index, line) -> (if (active) 1.0f else ChatLayout.fade(tick - line.entry.tick)).takeIf { it > ChatLayout.VISIBLE }?.let { Triple(index, line, it) } }.reversed()
         val queue = session?.chat?.queue?.size ?: 0
-        val restricted = if (active) restricted else null
-        val showQueue = queue > 0 && (log.lines.isNotEmpty() || restricted != null)
-        val above = bottom - (visible.size + 1) * entry
+        val showQueue = queue > 0 && log.lines.isNotEmpty()
 
         for ((index, _, alpha) in visible) {
             val entryBottom = bottom - index * entry
             canvas.fill(-4, entryBottom - entry, maxWidth + 8, entryBottom, ChatLayout.alpha(alpha, backgroundOpacity) shl 24)
         }
         if (showQueue) canvas.fill(-2, bottom, maxWidth + 4, bottom + 9, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
-        if (restricted != null) canvas.fill(-2, above, maxWidth + 8, above + entry, ChatLayout.alpha(1.0f, backgroundOpacity) shl 24)
 
         var hoveringMessage = false
         for ((index, line, alpha) in visible) {
@@ -367,11 +362,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val text = queueText(queue)
             canvas.text(text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
             hover(visual(ChatWrapper.flatten(text)), bottom + 1)
-        }
-        if (restricted != null) {
-            val textTop = above + entry - textOffset - 1
-            canvas.text(restricted, 0, textTop, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
-            hover(visual(ChatWrapper.flatten(restricted)), textTop)
         }
         val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
         updateCursor(pointed, suggestion != null)
@@ -413,8 +403,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
         for (index in page.indices.reversed()) hits(page[index].content.pieces, x, y - (bottom - index * entry - textOffset), accept)
         val queue = session?.chat?.queue?.size ?: 0
-        if (queue > 0 && (page.isNotEmpty() || restricted != null)) hits(visual(ChatWrapper.flatten(queueText(queue))), x, y - bottom - 1, accept)
-        restricted?.let { hits(visual(ChatWrapper.flatten(it)), x, y - (bottom - (page.size + 1) * entry + entry - textOffset - 1), accept) }
+        if (queue > 0 && page.isNotEmpty()) hits(visual(ChatWrapper.flatten(queueText(queue))), x, y - bottom - 1, accept)
         return style
     }
 
@@ -440,18 +429,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         tooltip = Pair(content, popper.apply { show() })
     }
 
-    /** The restricted prompt (ui/hud statement 64), chosen when the chat screen is laid out. */
-    private fun restrictedPrompt(): ChatComponent? {
-        if (chatProfile.chatMode == ChatModes.EVERYTHING) return null
-        val language = session?.language ?: return null
-        val text = language.forceTranslate(minecraft("chat_screen.restricted")).message
-        val click = CustomClickEvent(RESTRICTIONS, null)
-        val prompt = { it: String -> TextComponent(it).color(ChatColors.RED).underline().clickEvent(click) }
-        val width = { it: String -> HudCanvas.width(guiRenderer, TextComponent(it)) }
-        val clipped = HudSpec.clipPrompt(text, maxWidth, width(ELLIPSIS), width) ?: return prompt(text)
-        return BaseComponent(prompt(clipped).hoverEvent(TextHoverEvent(TextComponent(text))), TextComponent(ELLIPSIS))
-    }
-
     override val narrationTitle get() = translate("chat_screen.title").plain
     override val narrateNavigation get() = false
     override val narratesOnResize get() = true
@@ -461,7 +438,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     /** Screen narration (statement 29, ui/narration 51): the title, the usage and, while the input is not empty, the message one level deeper. */
     override fun narrateTitle(output: NarrationOutput) {
         val usage = translate("chat_screen.usage").plain
-        WidgetNarration.chatScreen(output, narrationTitle, if (restricted != null) WidgetNarration.join(usage, translate("chat_screen.restricted.narration").plain) else usage, input.value.takeIf { it.isNotEmpty() }?.let { translate("chat_screen.message", null, it).plain })
+        WidgetNarration.chatScreen(output, narrationTitle, usage, input.value.takeIf { it.isNotEmpty() }?.let { translate("chat_screen.message", null, it).plain })
     }
 
     override fun forceSilentApply() {
@@ -471,7 +448,6 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (active) {
             input.prefMaxSize = Vec2f(size.x - 4.0f, 12.0f)
             input.forceSilentApply()
-            restricted = restrictedPrompt()
         }
         log.perPage = linesPerPage
         internal.forceSilentApply()
@@ -671,7 +647,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         when (event) {
             is CustomClickEvent -> when (event.id) {
                 EXPAND_QUEUE -> session.chat.queue.expand()
-                RESTRICTIONS -> guiRenderer.gui.push(ChatRestrictionsScreen(guiRenderer, chatProfile.chatMode))
+                in CustomClickEvent.INTERNAL -> Unit
                 else -> session.connection.send(CustomClickActionC2SP(event.id, event.payload))
             }
 
@@ -790,11 +766,9 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     companion object : HUDBuilder<LayoutedGUIElement<ChatElement>>, GUIBuilder<LayoutedGUIElement<ChatElement>> {
         override val identifier = libreblock("chat_hud")
         val EXPAND_QUEUE = minecraft("internal/expand_chat_queue")
-        val RESTRICTIONS = minecraft("internal/go_to_restrictions_screen")
         const val CHAT_INPUT_MARGIN = 2.0f
         private const val TAG_TOOLTIP_WIDTH = 210
         private const val INPUT_LEFT = 4
-        private const val ELLIPSIS = "..."
 
         /** The text a chat screen opens with brings up no list (command/arguments rule 31). */
         private val START = CommandBoxSettings.CHAT_SCREEN.suggestionsShownAtStart

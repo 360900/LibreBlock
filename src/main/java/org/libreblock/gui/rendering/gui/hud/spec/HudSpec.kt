@@ -587,14 +587,6 @@ object HudSpec {
     fun chatInputBackground(chatOnly: Boolean, textBackgroundOpacity: Float): Int =
         if (chatOnly) 0x80000000.toInt() else floor(textBackgroundOpacity * 255.0f).toInt() shl 24
 
-    /** The restricted prompt clipped to [maxWidth] (statement 64): null when it fits, otherwise the longest fitting prefix before `...`. */
-    fun clipPrompt(text: String, maxWidth: Int, ellipsisWidth: Int, width: (String) -> Int): String? {
-        if (width(text) <= maxWidth) return null
-        var length = text.length
-        while (length > 0 && width(text.substring(0, length)) > maxWidth - ellipsisWidth) length--
-        return text.substring(0, length)
-    }
-
     /** Message tags (statement 64a). */
     enum class ChatTag(val indicator: Int, val icon: String?, val tooltip: String) {
         SYSTEM(0xD0D0D0, null, "chat.tag.system"),

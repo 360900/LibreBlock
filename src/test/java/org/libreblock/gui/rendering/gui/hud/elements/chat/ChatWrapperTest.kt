@@ -310,9 +310,8 @@ class ChatWrapperTest {
     }
 
     @Test
-    fun `restricted prompt and queue internal ids`() {
+    fun `queue internal id`() {
         assertEquals("minecraft:internal/expand_chat_queue", ChatElement.EXPAND_QUEUE.toString())
-        assertEquals("minecraft:internal/go_to_restrictions_screen", ChatElement.RESTRICTIONS.toString())
     }
 
     @Test
