@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.gui.elements.text
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.language.translate.Translator
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -34,6 +36,9 @@ import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetPrefSize
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil.assetSize
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.marginOf
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["font", "gui"])
@@ -230,6 +235,79 @@ class TextElementTest {
         )
     }
 
+
+    private fun language(rightToLeft: Boolean) = object : Translator {
+        override val rightToLeft get() = rightToLeft
+        override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+    }
+
+    private fun element(text: Any, rightToLeft: Boolean): TextElement {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.font.language = { language(rightToLeft) }
+        return TextElement(renderer, text, background = null)
+    }
+
+    private fun TextElement.visual() = (TextElement::class.java.getDeclaredField("layoutText").apply { isAccessible = true }.get(this) as ChatComponent).message
+
+    private fun visual(text: Any, rightToLeft: Boolean) = element(text, rightToLeft).visual()
+
+    /** A JSON text component given as a string is a component, not a plain string */
+    fun `json string is not a raw string`() {
+        assertEquals(visual("""{"text":"א("}""", false), ")א")
+        assertEquals(visual("{א(", false), "{א(")
+    }
+
+    /** A component set after a plain string ends the raw string mode, even when it equals the parsed string */
+    fun `component set after a raw string`() {
+        val element = element("א(", false)
+        assertEquals(element.visual(), "א(")
+        element._chatComponent = ChatComponent.of("א(")
+        element.forceSilentApply()
+        assertEquals(element.visual(), ")א")
+        element.text = "א("
+        assertEquals(element.visual(), "א(")
+    }
+
+    /** Plain strings skip shaping and bidi in a left to right language */
+    fun `raw string in left to right language`() {
+        assertEquals(visual("\u05D0(", false), "\u05D0(")
+        assertEquals(visual(TextComponent("\u05D0("), false), ")\u05D0")
+    }
+
+    /** Plain strings are reordered and mirrored in a right to left language */
+    fun `raw string in right to left language`() {
+        assertEquals(visual("\u05D0(", true), ")\u05D0")
+    }
+
+    /** The reordering happens before legacy codes are read, so codes in right to left runs are reversed */
+    fun `raw string reorders before legacy codes`() {
+        assertEquals(visual("\u05D0\u00A7c\u05D1", true), "\u05D1c")
+    }
+
+    private fun TextElement.measured(): Any {
+        val shape = TextElement::class.java.getDeclaredField("shape").apply { isAccessible = true }.get(this)
+        return shape.javaClass.getDeclaredField("info").apply { isAccessible = true }.get(shape)
+    }
+
+    /** A plain string that fits is shaped and rendered once: its unbounded measure is the layout */
+    fun `fitting raw string is laid out once`() {
+        val element = element("א(", true)
+        assertSame(element.info, element.measured())
+        assertEquals(element.visual(), ")א")
+        assertEquals(element.size, element.prefSize)
+    }
+
+    /** A plain string wider than its maximum is wrapped in a second pass and keeps its unbounded preferred size */
+    fun `wrapped raw string is laid out again`() {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.font.language = { language(false) }
+        val element = TextElement(renderer, "a b c d e f", background = null, properties = TextRenderProperties(wordWrap = true))
+        val prefSize = element.prefSize
+        element.prefMaxSize = Vec2f(prefSize.x / 2, -1.0f)
+        assertNotSame(element.info, element.measured())
+        assertEquals(element.prefSize, prefSize)
+        assertTrue(element.info.lines.size > 1)
+    }
 
     // TODO: test on mouse (click/hover events)
 }

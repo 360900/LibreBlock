@@ -172,13 +172,16 @@ class Client(
                 val loaded = ClientAssets.loadVersion(profiles, progress, selection)
                 val fonts = loaded?.let { context.prepareFonts(it.assets) }
                 var installed = false
-                rendering.runOnRenderThread {
-                    if (!selection.commit()) return@runOnRenderThread
-                    if (loaded != null) {
-                        installEnvironment(loaded, fonts)
-                        installed = true
+                // closed unless the install uploaded it: a superseded startup, a stopped render loop or a failed install drop it
+                fonts.use {
+                    rendering.runOnRenderThread {
+                        if (!selection.commit()) return@runOnRenderThread
+                        if (loaded != null) {
+                            installEnvironment(loaded, fonts)
+                            installed = true
+                        }
+                        selection.finish(loaded != null)
                     }
-                    selection.finish(loaded != null)
                 }
                 if (!installed) loaded?.assets?.let(ClientAssets::discard)
                 if (state != ClientStates.QUITTING && context.assetsProgress === progress) {
@@ -194,22 +197,25 @@ class Client(
     fun applyEnvironment(environment: RenderEnvironment) {
         // installed right away without a session: its fonts are built here, the render thread only uploads them
         val fonts = if (context.session == null && context.preparing == null && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
-        val applied = rendering.runOnRenderThread {
-            when {
-                state == ClientStates.QUITTING -> environment.assets.unload()
-                context.session != null || context.preparing != null -> {
-                    pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
-                    pendingEnvironment = environment
-                    val gui = context.renderer[GUIRenderer]
-                    val sessionEnvironment = context.environment
-                    context.environment = environment
-                    try {
-                        gui?.reloadAtlas()
-                    } finally {
-                        context.environment = sessionEnvironment
+        // closed unless the install uploaded it: quitting, a queued environment or a stopped render loop do not use it
+        val applied = fonts.use {
+            rendering.runOnRenderThread {
+                when {
+                    state == ClientStates.QUITTING -> environment.assets.unload()
+                    context.session != null || context.preparing != null -> {
+                        pendingEnvironment?.takeIf { it !== environment }?.assets?.unload()
+                        pendingEnvironment = environment
+                        val gui = context.renderer[GUIRenderer]
+                        val sessionEnvironment = context.environment
+                        context.environment = environment
+                        try {
+                            gui?.reloadAtlas()
+                        } finally {
+                            context.environment = sessionEnvironment
+                        }
                     }
+                    else -> installEnvironment(environment, fonts)
                 }
-                else -> installEnvironment(environment, fonts)
             }
         }
         if (!applied) environment.assets.unload()

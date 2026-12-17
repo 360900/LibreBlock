@@ -45,7 +45,7 @@ class SkullBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
     override fun read(nbt: JsonObject) {
         profile = nbt["profile"]
         noteBlockSound = nbt.stringOrNull("note_block_sound")
-        customName = nbt["custom_name"]?.let { NbtComponents.of(it, session.language, session.registries) }
+        customName = nbt["custom_name"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
     }
 
     override fun tick() {

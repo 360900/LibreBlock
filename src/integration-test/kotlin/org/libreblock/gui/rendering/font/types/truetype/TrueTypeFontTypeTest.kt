@@ -14,10 +14,15 @@
 
 package org.libreblock.gui.rendering.font.types.truetype
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
-import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
-import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
@@ -29,14 +34,18 @@ import java.io.IOException
 class TrueTypeFontTypeTest {
     private val missing = MissingGlyph.create(null)
     private val font = TrueTypeFontTypeTest::class.java.getResourceAsStream("/font/boxes.ttf")!!.readAllBytes()
+    private val array = RenderContext::class.java.allocate().let { context ->
+        context::system.forceSet(DummyRenderSystem(context))
+        DummyFontTextureArray(context)
+    }
 
-    private fun load(vararg data: Pair<String, Any>) = TrueTypeFontType.load(font, TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", *data)), GlyphAtlas(null), missing)
+    private fun load(vararg data: Pair<String, Any>) = TrueTypeFontType.load(font, TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", *data)), DynamicGlyphAtlas(array), missing)
 
     fun `loads mapped glyphs`() {
         val type = load()
         assertEquals(type.codePoints, setOf(' '.code, 'A'.code, 'B'.code))
         assertTrue(type[' '.code] is EmptyCodeRenderer)
-        val glyph = type['A'.code] as TextureGlyph
+        val glyph = type['A'.code] as GlyphRenderer
         assertTrue(glyph.advance in 6.0f..7.0f, "advance ${glyph.advance}")
         assertTrue(glyph.pixelWidth in 4..6 && glyph.pixelHeight in 7..9, "size ${glyph.pixelWidth}x${glyph.pixelHeight}")
         assertEquals(glyph.oversample, 1.0f)
@@ -44,8 +53,8 @@ class TrueTypeFontTypeTest {
     }
 
     fun `oversample and shift`() {
-        val plain = load()['B'.code] as TextureGlyph
-        val glyph = load("oversample" to 2.0, "shift" to listOf(1.0, 2.0))['B'.code] as TextureGlyph
+        val plain = load()['B'.code] as GlyphRenderer
+        val glyph = load("oversample" to 2.0, "shift" to listOf(1.0, 2.0))['B'.code] as GlyphRenderer
         assertEquals(glyph.oversample, 2.0f)
         assertEquals(glyph.advance, plain.advance, 0.5f)
         assertEquals(glyph.left, plain.left + 1.0f, 0.5f)
@@ -57,6 +66,6 @@ class TrueTypeFontTypeTest {
     }
 
     fun `not a true type font`() {
-        assertThrows(IOException::class.java) { TrueTypeFontType.load(ByteArray(64), TrueTypeFontType.parse(mapOf("file" to "test:a.ttf")), GlyphAtlas(null), missing) }
+        assertThrows(IOException::class.java) { TrueTypeFontType.load(ByteArray(64), TrueTypeFontType.parse(mapOf("file" to "test:a.ttf")), DynamicGlyphAtlas(array), missing) }
     }
 }

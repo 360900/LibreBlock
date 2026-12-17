@@ -113,25 +113,25 @@ interface ChatComponent {
         fun of(string: String, translator: Translator? = null, parent: TextComponent? = null, ignoreJson: Boolean = false, restricted: Boolean = false): ChatComponent {
             if (string.isEmpty()) return EMPTY
 
-            if (!ignoreJson) {
-                val stream = string.codePoints().iterator()
-                while (stream.hasNext()) {
-                    val codePoint = stream.nextInt()
-                    if (Character.isWhitespace(codePoint)) {
-                        continue
-                    }
-                    if (codePoint != '{'.code && codePoint != '['.code) break
-
-                    try {
-                        val read: Any = Jackson.MAPPER.readValue(string, Any::class.java)
-                        return of(read, translator, parent, ignoreJson = true, restricted).trim() ?: EmptyComponent
-                    } catch (ignored: JacksonException) {
-                        break
-                    }
-                }
-            }
+            if (!ignoreJson) json(string)?.let { return ofJson(it, translator, parent, restricted) }
 
             return LegacyComponentReader.parse(parent, string.removeSurrounding("\""), restricted).trim() ?: EmptyComponent
+        }
+
+        /** The JSON value of [string] when it is a JSON text component: an object or array after leading whitespace, else null */
+        fun json(string: String): Any? {
+            val first = string.codePoints().filter { !Character.isWhitespace(it) }.findFirst()
+            if (!first.isPresent || (first.asInt != '{'.code && first.asInt != '['.code)) return null
+            return try {
+                Jackson.MAPPER.readValue(string, Any::class.java)
+            } catch (ignored: JacksonException) {
+                null
+            }
+        }
+
+        /** The text component of a value [json] parsed from a string */
+        fun ofJson(json: Any, translator: Translator? = null, parent: TextComponent? = null, restricted: Boolean = false): ChatComponent {
+            return of(json, translator, parent, ignoreJson = true, restricted = restricted).trim() ?: EmptyComponent
         }
 
         /** A plain text piece: legacy codes apply within it, starting from and resetting to [parent]. Empty text emits no piece. */

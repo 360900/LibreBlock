@@ -30,7 +30,7 @@ object PackTexts {
     fun of(value: Any): ChatComponent = if (value is PackText) text(value.key) else ChatComponent.of(value)
 
     fun text(key: String, vararg args: Any?): ChatComponent {
-        val translator = Client.active?.session?.takeIf { runCatching { it.language }.isSuccess }?.language ?: defaults
+        val translator = Client.active?.session?.takeIf { runCatching { it.language }.isSuccess }?.languageView ?: defaults
         return translator?.forceTranslate(minecraft(key), *args) ?: ChatComponent.of(key)
     }
 }

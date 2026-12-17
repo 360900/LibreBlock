@@ -79,10 +79,14 @@ class FontManager(default: FontType? = null) {
 
     /** Whether the last load left no default font, as when it ran out of memory */
     val failed get() = default === missing
+
+    /** The build of the current fonts, closed when they are replaced or by [close] */
+    private var current: FontBuild? = null
     var options: Set<FontOptions> = emptySet()
         set(value) {
             field = value
             for (font in fonts.values) (font as? Font)?.update(value)
+            current?.atlas?.clear()
         }
 
     /** The font of a text; unknown and failed fonts are the missing font */
@@ -90,30 +94,55 @@ class FontManager(default: FontType? = null) {
 
     /** Builds every font of [assets], decodes its glyph pages and assigns them their layers; needs no GL context */
     fun build(context: RenderContext, assets: AssetsManager, latch: AbstractLatch? = null): FontBuild {
-        val build = FontBuild(assets)
-        val resolved = FontLoader.resolve(FontLoader.definitions(assets), latch) { it.factory.build(build, it.data) }
-        if (FontLoader.DEFAULT !in resolved) throw IllegalStateException("The default font is missing or failed to load!")
-        build.fonts = resolved.mapValues { (_, providers) -> Font(providers, build.missingGlyph, options) }
-        context.textures.font.prepare(build.pages)
-        (build.missingGlyph as? TextureGlyph)?.updateArray()
-        val postInit = SimpleLatch(0)
-        for (font in build.fonts.values) (font as? PostInitFontType)?.postInit(postInit)
+        val build = FontBuild(assets, context.textures.font)
+        try {
+            val resolved = FontLoader.resolve(FontLoader.definitions(assets), latch) { it.factory.build(build, it.data) }
+            if (FontLoader.DEFAULT !in resolved) throw IllegalStateException("The default font is missing or failed to load!")
+            build.fonts = resolved.mapValues { (_, providers) -> Font(providers, build.missingGlyph, options) }
+            context.textures.font.prepare(build.pages)
+            (build.missingGlyph as? TextureGlyph)?.updateArray()
+            val postInit = SimpleLatch(0)
+            for (font in build.fonts.values) (font as? PostInitFontType)?.postInit(postInit)
+        } catch (error: Throwable) {
+            build.close()
+            throw error
+        }
         return build
     }
 
-    private fun set(build: FontBuild) {
+    /**
+     * Makes [build] current once [upload] put its pages on the texture array; closes the previous build afterwards.
+     * When anything before that throws, [build] is closed and the previous build stays current.
+     */
+    private fun set(build: FontBuild, upload: () -> Unit) {
+        val previous = current
+        val default: FontType?
+        try {
+            // the options can change while a build runs
+            for (font in build.fonts.values) (font as? Font)?.update(options)
+            default = build.fonts[FontLoader.DEFAULT]
+            upload()
+        } catch (error: Throwable) {
+            if (build !== previous) build.close()
+            throw error
+        }
+        current = build
         missingGlyph = build.missingGlyph
         missing = build.missing
         fonts = build.fonts
-        default = fonts[FontLoader.DEFAULT] ?: missing.also { Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" } }
-        // the options can change while a build runs
-        for (font in fonts.values) (font as? Font)?.update(options)
+        this.default = default ?: build.missing
+        if (default == null) Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "The default font is missing or failed to load!" }
+        if (previous !== build) previous?.close()
     }
 
-    /** Uploads the glyph pages of [build] and makes its fonts the current ones, on the render thread */
+    /** Frees the native resources of the current fonts, when the renderer shuts down; their glyphs draw as the missing glyph afterwards */
+    fun close() {
+        current?.close()
+    }
+
+    /** Uploads the glyph pages of [build] and makes its fonts the current ones, on the render thread; a build that fails to upload is closed and the current fonts stay */
     fun use(context: RenderContext, build: FontBuild) {
-        context.profiler("font upload") { context.textures.font.swap(build.pages) }
-        set(build)
+        set(build) { context.profiler("font upload") { context.textures.font.swap(build.pages) } }
         context.fontRevision++
     }
 
@@ -131,8 +160,7 @@ class FontManager(default: FontType? = null) {
             val profile = context.environment.profiles.gui
             manager.options = options(profile.forceUnicodeFont, profile.japaneseGlyphVariants)
             val build = manager.build(context, context.environment.assets, latch)
-            context.textures.font.replace(build.pages)
-            manager.set(build)
+            manager.set(build) { context.textures.font.replace(build.pages) }
             profile::forceUnicodeFont.observe(manager) { manager.options = options(it, profile.japaneseGlyphVariants); context.fontRevision++ }
             profile::japaneseGlyphVariants.observe(manager) { manager.options = options(profile.forceUnicodeFont, it); context.fontRevision++ }
 

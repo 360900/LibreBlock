@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
@@ -38,6 +39,24 @@ class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 
     }
 
     override fun load(latch: AbstractLatch?) {
+    }
+
+    override val pageSize get() = 256
+
+    override fun assign(page: Texture, layer: Int) {
+        page.renderData = DummyTextureRenderData
+    }
+
+    /** The layers cleared for glyphs and the layers glyphs were written to, in order */
+    val added = mutableListOf<Int>()
+    val written = mutableListOf<Int>()
+
+    override fun add(layer: Int) {
+        added += layer
+    }
+
+    override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) {
+        written += layer
     }
 
 

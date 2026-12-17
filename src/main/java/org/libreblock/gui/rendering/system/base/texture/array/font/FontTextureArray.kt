@@ -13,14 +13,20 @@
 
 package org.libreblock.gui.rendering.system.base.texture.array.font
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
+import org.libreblock.gui.rendering.system.base.texture.data.TextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 
 abstract class FontTextureArray(
     val context: RenderContext,
@@ -50,12 +56,78 @@ abstract class FontTextureArray(
     /** Uploads [pages] in place of the uploaded ones, which stay in use if it throws */
     fun swap(pages: List<Texture>) {
         upload(pages)
-        textures = pages
+        synchronized(this) {
+            textures = pages
+            dynamic.clear()
+            generation++
+        }
         state = TextureArrayStates.UPLOADED
     }
 
     /** Uploads [pages] to a new array, used only once all of them are uploaded */
     protected abstract fun upload(pages: List<Texture>)
+
+    private val pending = ConcurrentLinkedQueue<() -> Unit>()
+    private val dynamic = IdentityHashMap<Texture, Int>()
+
+    /** Changes with every upload: the pages added after an upload only belong to its array */
+    @Volatile
+    var generation = 0
+        private set
+
+    /** The size of the pages added after the upload */
+    abstract val pageSize: Int
+
+    /** An empty page behind the uploaded ones, filled glyph by glyph with [write] */
+    @Synchronized
+    fun page(): Texture {
+        val size = pageSize
+        val page = Texture(MemoryLoader { A8Buffer(Vec2i(size)) }, 0)
+        page.load(context)
+        page.data = TextureData.NULL
+        val layer = textures.size + dynamic.size
+        dynamic[page] = layer
+        assign(page, layer)
+        post { add(layer) }
+        return page
+    }
+
+    /** Clears [page] for new glyphs */
+    fun clear(page: Texture) {
+        val layer = synchronized(this) { dynamic[page] } ?: return
+        post { add(layer) }
+    }
+
+    /** Writes the coverage of [glyph] into [page] at [x], [y] */
+    fun write(page: Texture, x: Int, y: Int, glyph: A8Buffer) {
+        val layer = synchronized(this) { dynamic[page] } ?: return
+        post { write(layer, x, y, glyph) }
+    }
+
+    private fun post(action: () -> Unit) {
+        val generation = generation
+        pending += { if (generation == this.generation) action() }
+        schedule()
+    }
+
+    /** Runs [flush] on the render thread */
+    private fun schedule() {
+        if (Rendering.currentContext === context) flush() else context.queue += ::flush
+    }
+
+    /** Applies the page changes in order; on the render thread */
+    @Synchronized
+    fun flush() {
+        while (true) pending.poll()?.invoke() ?: break
+    }
+
+    /** Gives [page] its [layer], before the layer exists */
+    protected abstract fun assign(page: Texture, layer: Int)
+
+    /** Makes [layer] an empty page */
+    protected abstract fun add(layer: Int)
+
+    protected abstract fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer)
 
     companion object {
 

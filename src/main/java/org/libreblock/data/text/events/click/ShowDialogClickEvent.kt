@@ -31,7 +31,7 @@ class ShowDialogClickEvent(
 ) : ClickEvent {
 
     fun holder(session: PlaySession): DialogHolder? = try {
-        DialogCodec.decodeHolder(dialog, session.registries, session.language, session.dialogs, registryAccess = true)
+        DialogCodec.decodeHolder(dialog, session.registries, session.languageView, session.dialogs, registryAccess = true)
     } catch (error: Throwable) {
         Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Can not decode dialog $dialog: $error" }
         null

@@ -56,9 +56,9 @@ class CommandBlockEntity(session: PlaySession, position: BlockPosition, state: B
         val wasAuto = auto
         command = nbt.string("Command", "")
         successCount = nbt.int("SuccessCount", 0)
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
+        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
         trackOutput = nbt.boolean("TrackOutput", true)
-        lastOutput = if (trackOutput) nbt["LastOutput"]?.let { NbtComponents.of(it, session.language, session.registries) } else null
+        lastOutput = if (trackOutput) nbt["LastOutput"]?.let { NbtComponents.of(it, session.languageView, session.registries) } else null
         updateLastExecution = nbt.boolean("UpdateLastExecution", true)
         val execution = nbt.long("LastExecution", -1)
         lastExecution = if (updateLastExecution && execution != -1L) execution else -1L

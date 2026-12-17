@@ -16,12 +16,14 @@ package org.libreblock.gui.rendering.system.opengl.texture
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray.Companion.rgba
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
@@ -41,8 +43,14 @@ class OpenGlFontTextureArray(
 ) : FontTextureArray(system.context, RESOLUTION, compressed) {
     override val index = system.textureUnits.allocate()
     private var handle = -1
+    private var size = GlyphAtlas.MAX_GLYPH_SIZE
+    private var layers = 0
+    private var used = 0
 
-    private fun resolution(pages: List<Texture>) = Integer.highestOneBit(maxOf(1, pages.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)
+    override val pageSize get() = size
+
+    // pages added later hold glyphs of up to the largest glyph size
+    private fun resolution(pages: List<Texture>) = Integer.highestOneBit(maxOf(GlyphAtlas.MAX_GLYPH_SIZE, pages.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)
 
     /** Assigns every page its layer, so the glyphs can transform their uvs before [upload] */
     override fun prepare(pages: List<Texture>) {
@@ -92,8 +100,56 @@ class OpenGlFontTextureArray(
         }
         if (this.handle >= 0) gl { glDeleteTextures(this.handle) }
         this.handle = handle
+        this.size = resolution
+        this.layers = pages.size
+        this.used = pages.size
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Loaded ${pages.size} font textures" }
+    }
+
+    override fun assign(page: Texture, layer: Int) {
+        page.renderData = OpenGlTextureData(index, layer, null)
+    }
+
+    private fun bind() {
+        system.activeTexture(index)
+        gl { glBindTexture(GL_TEXTURE_2D_ARRAY, handle) }
+        system.boundTexture = handle
+    }
+
+    /** Moves the layers into a new array of [capacity] layers on the GPU */
+    private fun grow(capacity: Int) {
+        val previous = handle
+        val handle = OpenGlTextureUtil.createTextureArray(index, 0)
+        gl { glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, size, size, capacity, 0, GL_RGBA, GL_UNSIGNED_BYTE, null as ByteBuffer?) }
+        val read = gl { glGetInteger(GL_READ_FRAMEBUFFER_BINDING) }
+        val framebuffer = gl { glGenFramebuffers() }
+        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer) }
+        for (layer in 0 until used) {
+            gl { glFramebufferTextureLayer(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, previous, 0, layer) }
+            gl { glCopyTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, 0, 0, size, size) }
+        }
+        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, read) }
+        gl { glDeleteFramebuffers(framebuffer) }
+        gl { glDeleteTextures(previous) }
+        this.handle = handle
+        this.layers = capacity
+    }
+
+    override fun add(layer: Int) {
+        if (handle < 0) return
+        if (layer >= layers) grow(maxOf(layer + 1, layers + maxOf(GROW, layers / 4)))
+        bind()
+        val empty = RGBA8Buffer(Vec2i(size))
+        gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, GL_RGBA, GL_UNSIGNED_BYTE, empty.data) }
+        used = maxOf(used, layer + 1)
+    }
+
+    override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) {
+        if (handle < 0 || layer >= used) return
+        bind()
+        val rgba = rgba(glyph)
+        gl { glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, x, y, layer, rgba.size.x, rgba.size.y, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data) }
     }
 
     override fun use(shader: TextureShader, name: String) {
@@ -112,5 +168,6 @@ class OpenGlFontTextureArray(
     private companion object {
         const val RESOLUTION = 1024
         const val CONVERTING = 4
+        const val GROW = 4
     }
 }

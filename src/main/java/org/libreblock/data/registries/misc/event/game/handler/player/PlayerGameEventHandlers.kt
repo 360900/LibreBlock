@@ -27,7 +27,7 @@ object NoRespawnBlockHandler : GameEventHandler {
     override val identifier = minecraft("no_respawn_block")
 
     override fun handle(data: Float, session: PlaySession) {
-        session.chat.system(ChatComponent.of(mapOf("translate" to "block.minecraft.spawn.not_valid"), session.language))
+        session.chat.system(ChatComponent.of(mapOf("translate" to "block.minecraft.spawn.not_valid"), session.languageView))
     }
 }
 

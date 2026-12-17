@@ -270,4 +270,7 @@ object TextLayout {
     fun requiresReordering(text: String): Boolean = Bidi.requiresBidi(text.toCharArray(), 0, text.length)
 
     fun visualOrder(line: List<TextComponent>, rightToLeft: Boolean = false): List<TextComponent> = BidiUtil.visualPieces(line, rightToLeft)
+
+    /** A plain string in visual order: shaped and reordered only in a right to left language, before its legacy codes are read */
+    fun raw(text: String, rightToLeft: Boolean): ChatComponent = ChatComponent.of(BidiUtil.reorder(text, rightToLeft), ignoreJson = true)
 }

@@ -223,19 +223,30 @@ class RenderContext(
      * Rebuilds the fonts and their glyph textures from the current assets, on the render thread.
      * Font definitions come from every enabled pack (rendering/text statements 1 to 3, data/translations-fonts statements 20 to 23), so this runs whenever the pack stack or the assets change.
      * Skipped when [key], the [FontLoader.key] of the assets, equals the one of the fonts already built: they would be built again from the same files.
-     * Only uploads [prepared] when it was built from the current assets.
+     * Only uploads [prepared] when it was built from the current assets; [prepared] is closed unless its fonts become the current ones.
      */
     fun reloadFonts(key: String? = fontKey(environment.assets), prepared: FontBuild? = null) {
-        if (fontsCurrent(key)) return
-        fontKey = null
-        val assets = environment.assets
-        font.use(this, prepared?.takeIf { it.assets === assets } ?: font.build(this, assets))
-        fontKey = key
+        var unused = prepared
+        try {
+            if (fontsCurrent(key)) return
+            fontKey = null
+            val assets = environment.assets
+            val build = prepared?.takeIf { it.assets === assets } ?: font.build(this, assets)
+            // from here on the build belongs to the font manager, which closes it if the upload fails
+            if (build === prepared) unused = null
+            font.use(this, build)
+            fontKey = key
+        } finally {
+            unused?.close()
+        }
         renderer[GUIRenderer]?.onFontsChanged()
     }
 
-    /** [reloadFonts] with [prepared], whose key is only used while its assets are the current ones */
-    fun reloadFonts(prepared: PreparedFonts) = reloadFonts(if (prepared.assets === environment.assets) prepared.key else fontKey(environment.assets), prepared.build)
+    /** [reloadFonts] with [prepared], whose key is only used while its assets are the current ones; the build is taken from [prepared] only once the key is known */
+    fun reloadFonts(prepared: PreparedFonts) {
+        val key = if (prepared.assets === environment.assets) prepared.key else fontKey(environment.assets)
+        reloadFonts(key, prepared.take())
+    }
 
     /** Builds the fonts of [assets] for [reloadFonts] off the render thread; no build when the current ones are built from [key] or the build fails, which the render thread then retries */
     fun prepareFonts(assets: AssetsManager, key: String? = fontKey(assets)): PreparedFonts {
@@ -249,7 +260,17 @@ class RenderContext(
         return PreparedFonts(assets, key, build)
     }
 
-    class PreparedFonts(val assets: AssetsManager, val key: String?, val build: FontBuild?)
+    /** Fonts built for [reloadFonts]; [close] frees the build when it was not handed to [reloadFonts], so every path that drops it closes it */
+    class PreparedFonts(val assets: AssetsManager, val key: String?, build: FontBuild?) : AutoCloseable {
+        private val build = AtomicReference(build)
+
+        /** The build, once; the caller makes it the current fonts or closes it */
+        fun take(): FontBuild? = build.getAndSet(null)
+
+        override fun close() {
+            take()?.close()
+        }
+    }
 
     private fun fontsCurrent(key: String?) = key != null && key == fontKey && !font.failed
 

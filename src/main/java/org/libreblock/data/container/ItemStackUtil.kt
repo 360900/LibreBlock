@@ -49,7 +49,7 @@ object ItemStackUtil {
 
         if (nbt == null || nbt.isEmpty()) return ItemStack(item, count, durability = durability)
 
-        val display = DisplayProperty.of(session.language, nbt)
+        val display = DisplayProperty.of(session.languageView, nbt)
         val durability = durability ?: DurabilityProperty.of(item, nbt)
         val enchanting = EnchantingProperty.of(session.registries.enchantment, nbt)
         val hide = HideProperty.of(nbt)
@@ -63,8 +63,8 @@ object ItemStackUtil {
         if (count == 0) return null
         if (components == ItemComponents.EMPTY) return ItemStack(item, count)
 
-        val name = components[CUSTOM_NAME]?.let { ChatComponent.ofTree(it, session.language, null, false) }
-        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, session.language, null, false) } ?: emptyList()
+        val name = components[CUSTOM_NAME]?.let { ChatComponent.ofTree(it, session.languageView, null, false) }
+        val lore = components[LORE]?.unsafeCast<List<Any?>>()?.map { ChatComponent.ofTree(it, session.languageView, null, false) } ?: emptyList()
         val color = components[DYED_COLOR]?.let { (it as Int).rgb() }
         val display = DisplayProperty(name, lore, color)
 

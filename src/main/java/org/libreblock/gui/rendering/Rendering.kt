@@ -33,6 +33,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.PendingAudio
 import org.libreblock.data.world.particle.PendingParticles
 import org.libreblock.gui.rendering.events.WindowCloseEvent
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.shader.Shader
@@ -152,6 +153,7 @@ class Rendering(
                 context.state = RenderingStates.STOPPED
                 step { context.window.forceClose() }
                 step { context.unload() }
+                step { (context.font as FontManager?)?.close() }
                 step { context.system.destroy() }
                 step { context.window.destroy() }
                 Log.log(LogMessageType.RENDERING) { "Render window destroyed!" }
@@ -219,13 +221,16 @@ class Rendering(
             cleanup.step {
                 // fonts of the menus, built here unless this is the render thread
                 val fonts = if (registered && Thread.currentThread() !== context.thread) context.prepareFonts(environment.assets) else null
-                val undone = registered && runOnRenderThread {
-                    if (context.preparing === session || context.session === session) undoAttach(session, baseShaders, fonts)
-                }
-                // The loop can stop while preparation is in progress; release the context and the session without GL work.
-                if (!undone) {
-                    if (registered && (context.preparing === session || context.session === session)) abandonAttach(session)
-                    else session.onDetached()
+                // closed unless the undo uploaded it: it may not run, or the session was detached already
+                fonts.use {
+                    val undone = registered && runOnRenderThread {
+                        if (context.preparing === session || context.session === session) undoAttach(session, baseShaders, fonts)
+                    }
+                    // The loop can stop while preparation is in progress; release the context and the session without GL work.
+                    if (!undone) {
+                        if (registered && (context.preparing === session || context.session === session)) abandonAttach(session)
+                        else session.onDetached()
+                    }
                 }
             }
             cleanup.finish()
@@ -333,25 +338,32 @@ class Rendering(
         val current = context.session
         // the fonts of the menus are built here, the render thread only uploads them
         val fonts = if (current != null && (expected == null || current === expected)) context.prepareFonts(environment.assets) else null
-        runOnRenderThread {
-            val session = context.session ?: return@runOnRenderThread
-            if (expected != null && session !== expected) return@runOnRenderThread
-            val cleanup = Cleanup()
-            cleanup.step { session.events.removeParent(context.events) }
-            cleanup.step { context.unloadPlay() }
-            cleanup.step { removePlayListeners() }
-            cleanup.step { context.input.bindings.removeAllExcept(playBindings) }
-            cleanup.step { context.input.unloadPlay() }
-            cleanup.step { unloadShaders(playShaders intersect context.system.shader.toSet()) }
-            playShaders = emptySet()
-            cleanup.step { audioPlayer?.detach(session) }
-            context.session = null
-            context.environment = environment
-            cleanup.step { context.models.updateEnvironment() }
-            cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
-            cleanup.step { session.onDetached() }
-            context.queue += { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } }
-            cleanup.finish()
+        // handed to the queued reload; closed when the detach does not get that far
+        var queued = false
+        try {
+            runOnRenderThread {
+                val session = context.session ?: return@runOnRenderThread
+                if (expected != null && session !== expected) return@runOnRenderThread
+                val cleanup = Cleanup()
+                cleanup.step { session.events.removeParent(context.events) }
+                cleanup.step { context.unloadPlay() }
+                cleanup.step { removePlayListeners() }
+                cleanup.step { context.input.bindings.removeAllExcept(playBindings) }
+                cleanup.step { context.input.unloadPlay() }
+                cleanup.step { unloadShaders(playShaders intersect context.system.shader.toSet()) }
+                playShaders = emptySet()
+                cleanup.step { audioPlayer?.detach(session) }
+                context.session = null
+                context.environment = environment
+                cleanup.step { context.models.updateEnvironment() }
+                cleanup.step { context.renderer[GUIRenderer]?.syncAtlas() }
+                cleanup.step { session.onDetached() }
+                context.queue += { fonts.use { ignoreAll { if (fonts == null) context.reloadFonts() else context.reloadFonts(fonts) } } }
+                queued = true
+                cleanup.finish()
+            }
+        } finally {
+            if (!queued) fonts?.close()
         }
     }
 

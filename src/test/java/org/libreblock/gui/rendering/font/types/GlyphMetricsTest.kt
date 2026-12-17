@@ -81,7 +81,7 @@ class GlyphMetricsTest {
         val buffer = RGBA8Buffer(Vec2i(300, 10))
         val font = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf(intArrayOf('a'.code))), missing)
         assertSame(missing, font['a'.code])
-        assertSame(missing, TrueTypeFontType.glyph(10.0f, 0, 0, 300, 10, 1.0f, GlyphAtlas(null), missing) { _, _ -> 0 })
+        assertSame(missing, TestGlyphAtlas.with { TrueTypeFontType.glyph(10.0f, 0, 0, 300, 10, 1.0f, it, missing) { _, _ -> 0 } })
         assertEquals(6.0f, missing.advance)
         assertArrayEquals(floatArrayOf(0.0f, 5.0f, 0.0f, 8.0f), missing.quad())
     }
@@ -92,7 +92,7 @@ class GlyphMetricsTest {
         assertArrayEquals(intArrayOf(128, 256), TrueTypeFontType.shift(1.0f, -2.0f, 2.0f))
         val advance = TrueTypeFontType.advance(704, 2.0f)
         assertEquals(5.5f, advance)
-        val glyph = TrueTypeFontType.glyph(advance, 1, 15, 10, 16, 2.0f, GlyphAtlas(null), missing) { _, _ -> 0xFF } as TextureGlyph
+        val glyph = TestGlyphAtlas.with { TrueTypeFontType.glyph(advance, 1, 15, 10, 16, 2.0f, it, missing) { _, _ -> 0xFF } } as TextureGlyph
         assertEquals(6.5f, glyph.advance + glyph.boldOffset)
         assertEquals(1.0f, glyph.shadowOffset)
         assertArrayEquals(floatArrayOf(0.5f, 5.5f, -0.5f, 7.5f), glyph.quad())
@@ -100,7 +100,7 @@ class GlyphMetricsTest {
 
     @Test
     fun `empty true type glyph`() {
-        assertEquals(EmptyCodeRenderer(4.0f), TrueTypeFontType.glyph(TrueTypeFontType.advance(512, 2.0f), 0, 0, 0, 16, 2.0f, GlyphAtlas(null), missing) { _, _ -> 0 })
+        assertEquals(EmptyCodeRenderer(4.0f), TestGlyphAtlas.with { TrueTypeFontType.glyph(TrueTypeFontType.advance(512, 2.0f), 0, 0, 0, 16, 2.0f, it, missing) { _, _ -> 0 } })
     }
 
     @Test

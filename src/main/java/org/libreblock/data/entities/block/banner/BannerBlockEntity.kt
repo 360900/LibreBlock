@@ -43,7 +43,7 @@ class BannerBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
 
     override fun read(nbt: JsonObject) {
         patterns.clear()
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
+        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
         val data = nbt.list("patterns") ?: return
         for (value in data) {
             val layer = value?.toJsonObject() ?: continue

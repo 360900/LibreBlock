@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
@@ -57,7 +58,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
-import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -840,6 +841,8 @@ class WorldRendererPipelineTest {
         session::profiles.forceSet(createProfiles())
         context.environment = RenderEnvironment.from(session)
         context::thread.forceSet(Thread.currentThread())
+        // glyphs rendered on their first draw queue their page writes for the render thread
+        context::queue.forceSet(Queue())
         framebuffers(context)
         context.textures::whiteTexture.forceSet(CodeTexturePart(DummyTexture(), size = Vec2i(16, 16)))
         val dummy = context.system as DummyRenderSystem
@@ -866,11 +869,8 @@ class WorldRendererPipelineTest {
     private fun loadFont(context: RenderContext) {
         val bytes = javaClass.getResourceAsStream("/font/boxes.ttf")!!.use { it.readBytes() }
         val definition = TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", "shift" to listOf(0.5, 0.25)))
-        val font = TrueTypeFontType.load(bytes, definition, GlyphAtlas(null, 64), MissingGlyph.create(null))
+        val font = TrueTypeFontType.load(bytes, definition, DynamicGlyphAtlas(context.textures.font), MissingGlyph.create(null))
         context.font = FontManager(font)
-        val glyph = font['A'.code] as TextureGlyph
-        glyph.texture.load(context)
-        glyph.texture.renderData = DummyTextureRenderData
     }
 
     private class RecordingTargets(private val draws: MutableList<String>) : TransparencyTargets {

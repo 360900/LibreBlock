@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
@@ -131,7 +132,8 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
         rows.find { it.entry.uuid == focused }?.let { focus(it) }
     }
 
-    private fun link() = tr("gui.player_interactions.empty_blocked.link").underline().apply { setFallbackColor(ChatColors.GRAY) }
+    // the underline goes in the parent style: the text is built again when the language changes
+    private fun link() = ScreenText.tr(context, "gui.player_interactions.empty_blocked.link", parent = TextComponent("").underline()).apply { setFallbackColor(ChatColors.GRAY) }
 
     private fun status(entry: SocialList.Entry): ChatComponent {
         val (presence, wrapper) = SocialList.status(entry, manager.isMuted(entry.uuid), social.isAccountBlocked(entry.uuid))

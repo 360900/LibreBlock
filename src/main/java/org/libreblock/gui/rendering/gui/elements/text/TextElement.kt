@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.exception.Broken
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.ObjectComponent
@@ -54,16 +55,22 @@ import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.vertical
  * A simple UI element that draws text on the screen
  * A background color is supported, if set
  */
-open class TextElement(
+open class TextElement private constructor(
     guiRenderer: GUIRenderer,
-    text: ChatComponent,
-    background: TextBackground? = TextBackground.DEFAULT,
-    parent: Element? = null,
-    properties: TextRenderProperties = TextRenderProperties.DEFAULT,
-) : Element(guiRenderer, ChatComponentRenderer.calculatePrimitiveCount(text)), Labeled {
+    source: Source,
+    background: TextBackground?,
+    parent: Element?,
+    properties: TextRenderProperties,
+) : Element(guiRenderer, ChatComponentRenderer.calculatePrimitiveCount(source.component)), Labeled {
     private var activeElement: TextComponent? = null
-    lateinit var info: TextRenderInfo
-        private set
+    private lateinit var _info: TextRenderInfo
+
+    /** The lines of the laid out text, laid out again first when the fonts or the language changed */
+    val info: TextRenderInfo
+        get() {
+            refreshFonts()
+            return _info
+        }
 
     var background: TextBackground? = background
         set(value) {
@@ -89,11 +96,20 @@ open class TextElement(
         }
         set(value) {}
 
-    override var text: Any = text
+    override var text: Any = source.component
         set(value) {
-            chatComponent = ChatComponent.of(value, translator = IntegratedLanguage.LANGUAGE /*guiRenderer.context.requireSession().language*/) // Should the server be allowed to send LibreBlock namespaced translation keys?
+            val source = Source.of(value, IntegratedLanguage.LANGUAGE /*guiRenderer.context.requireSession().language*/) // Should the server be allowed to send LibreBlock namespaced translation keys?
+            show(source.component, source.raw)
             field = value
         }
+
+    constructor(
+        guiRenderer: GUIRenderer,
+        text: ChatComponent,
+        background: TextBackground? = TextBackground.DEFAULT,
+        parent: Element? = null,
+        properties: TextRenderProperties = TextRenderProperties.DEFAULT,
+    ) : this(guiRenderer, Source(text, null), background, parent, properties)
 
     constructor(
         guiRenderer: GUIRenderer,
@@ -101,60 +117,83 @@ open class TextElement(
         background: TextBackground? = TextBackground.DEFAULT,
         parent: Element? = null,
         properties: TextRenderProperties = TextRenderProperties.DEFAULT
-    ) : this(guiRenderer, ChatComponent.of(text), background, parent, properties)
+    ) : this(guiRenderer, Source.of(text, null), background, parent, properties)
 
-    private var empty: Boolean = true
+    private var component: ChatComponent = source.component
+
+    /** The plain string the shown text was set from, drawn with raw-string shaping instead of component reordering; null when a component was set */
+    private var raw: String? = source.raw
+
+    private var empty: Boolean = isEmpty(source.component)
+    private var shape: Shape? = null
     private var layoutText: ChatComponent = EmptyComponent
     private var obfuscated = false
     private var objects = false
     private var fonts = -1
     var onInsert: ((String) -> Unit)? = null
 
-    var _chatComponent: ChatComponent = unsafeNull()
+    /** The shown component; setting it measures the new text for [prefSize] and leaves the layout to the next apply */
+    var _chatComponent: ChatComponent
+        get() = component
         set(value) {
-            if (value == field) {
-                return
-            }
-            field = value
-            empty = value is EmptyComponent || value.message.isEmpty()
-            updatePrefSize(value)
+            if (change(value, null)) shape()
         }
 
     override var chatComponent: ChatComponent
-        get() = _chatComponent
-        protected set(value) {
-            _chatComponent = value
-            forceApply()
-        }
+        get() = component
+        protected set(value) = show(value, null)
 
     init {
         this._parent = parent
-        this._chatComponent = ChatComponent.of(text)
         forceSilentApply()
     }
 
-    private fun updatePrefSize(text: ChatComponent) {
-        val prefSize = if (empty) MVec2f.EMPTY else {
-            val info = TextRenderInfo(Vec2f.MAX)
-            ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text)
-            MVec2f(info.size)
-        }
-        _prefSize = prefSize.withBackgroundSize().unsafe
+    /** Shows [component], drawn from the plain string [raw] when it was set from one, and lays it out */
+    protected open fun show(component: ChatComponent, raw: String?) {
+        change(component, raw)
+        forceApply()
     }
 
-    private fun layout(text: ChatComponent, maxSize: MVec2f): ChatComponent {
+    /** Takes [component] and [raw] as the shown text, false when they are shown already */
+    private fun change(component: ChatComponent, raw: String?): Boolean {
+        if (component == this.component && raw == this.raw) return false
+        this.component = component
+        this.raw = raw
+        empty = isEmpty(component)
+        shape = null
+        return true
+    }
+
+    /** The text in drawing order and its unbounded size, made once per text, font or language direction change; measuring it sets [prefSize] */
+    private fun shape(): Shape {
+        val fonts = context.fontRevision
+        val language = context.font.language()?.takeUnless { it.preReload }
+        shape?.takeIf { it.fonts == fonts && it.rightToLeft == language?.rightToLeft && it.properties == properties }?.let { return it }
+        val raw = raw
+        val shaped = if (raw != null && language != null) TextLayout.raw(raw, language.rightToLeft) else null
+        val text = shaped ?: component
+        val reorder = shaped == null && language != null && (language.rightToLeft || TextLayout.requiresReordering(text.message))
+        val info = TextRenderInfo(Vec2f.MAX)
+        if (!empty) {
+            if (reorder) ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, text) else ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, text)
+            info.rewind()
+        }
+        _prefSize = (if (empty) MVec2f.EMPTY else MVec2f(info.size)).withBackgroundSize().unsafe
+        return Shape(text, reorder, info, properties, fonts, language?.rightToLeft).also { shape = it }
+    }
+
+    private fun layout(shape: Shape, maxSize: MVec2f): ChatComponent {
+        val text = shape.text
         val wrap = properties.wordWrap && properties.allowNewLine && maxSize.x < Float.MAX_VALUE
-        val language = context.font.language()
-        val rightToLeft = language?.rightToLeft ?: false
-        val reorder = language != null && !language.preReload && (rightToLeft || TextLayout.requiresReordering(text.message))
-        if (!wrap && !reorder) return text
+        if (!wrap && !shape.reorder) return text
         val width = if (wrap) maxSize.x / properties.scale else Float.MAX_VALUE
         if (wrap) maxSize.x = Float.MAX_VALUE
+        val rightToLeft = context.font.language()?.rightToLeft ?: false
         val result = BaseComponent()
         for ((index, line) in TextLayout.split(text, width, context.font).withIndex()) {
             if (index > 0) result += TextComponent("\n")
             val pieces = line.text.parts.filterIsInstance<TextComponent>()
-            for (piece in if (reorder) TextLayout.visualOrder(pieces, rightToLeft) else pieces) result += piece
+            for (piece in if (shape.reorder) TextLayout.visualOrder(pieces, rightToLeft) else pieces) result += piece
         }
         return result
     }
@@ -162,16 +201,26 @@ open class TextElement(
     /** Lays the text out again when the fonts were rebuilt since the last layout, so no size or line is kept from the old glyphs */
     private fun refreshFonts() {
         if (fonts == context.fontRevision) return
-        updatePrefSize(_chatComponent)
         forceSilentApply()
     }
 
-    private fun updateText(text: ChatComponent) {
-        fonts = context.fontRevision
+    private fun updateText() {
+        val shape = shape()
+        fonts = shape.fonts
         val maxSize = MVec2f(maxSize).withBackgroundSize(-1.0f)
-        val layout = if (empty) text else layout(text, maxSize)
-        val info = TextRenderInfo(maxSize.unsafe)
-        if (!empty) {
+        val size = shape.info.size
+        val layout: ChatComponent
+        val info: TextRenderInfo
+        if (empty) {
+            layout = shape.text
+            info = TextRenderInfo(maxSize.unsafe)
+        } else if (!shape.reorder && shape.properties == properties && size.x <= maxSize.x && size.y <= maxSize.y) {
+            // the unbounded measure fits, so it is the layout: no line breaks and nothing cut off
+            layout = shape.text
+            info = shape.info
+        } else {
+            layout = layout(shape, maxSize)
+            info = TextRenderInfo(maxSize.unsafe)
             ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, layout)
             info.rewind()
         }
@@ -179,11 +228,11 @@ open class TextElement(
         obfuscated = !empty && TextLayout.obfuscated(layout)
         objects = !empty && TextLayout.pieces(layout).any { it is ObjectComponent }
         _size = MVec2f(info.size).withBackgroundSize().unsafe
-        this.info = info
+        this._info = info
     }
 
     override fun forceSilentApply() {
-        updateText(this._chatComponent)
+        updateText()
         this.cacheUpToDate = false
     }
 
@@ -354,5 +403,27 @@ open class TextElement(
             size += background.size.spaceSize * sign
         }
         return size
+    }
+
+    /** The shown text drawn in order, whether its pieces are reordered per line, and its unbounded render made with [properties] under the font revision [fonts] and a loaded language's direction [rightToLeft] (null before the first load) */
+    private class Shape(val text: ChatComponent, val reorder: Boolean, val info: TextRenderInfo, val properties: TextRenderProperties, val fonts: Int, val rightToLeft: Boolean?)
+
+    /** A text to show: its component and, when it was set from a plain string, that string */
+    private class Source(val component: ChatComponent, val raw: String?) {
+
+        companion object {
+
+            /** [value] as a component; a string is probed for JSON once and kept as the raw string when it is plain text */
+            fun of(value: Any, translator: Translator?): Source {
+                if (value !is String) return Source(ChatComponent.of(value, translator), null)
+                val json = ChatComponent.json(value) ?: return Source(ChatComponent.of(value, translator, ignoreJson = true), value)
+                return Source(ChatComponent.ofJson(json, translator), null)
+            }
+        }
+    }
+
+    private companion object {
+
+        fun isEmpty(text: ChatComponent) = text is EmptyComponent || text.message.isEmpty()
     }
 }

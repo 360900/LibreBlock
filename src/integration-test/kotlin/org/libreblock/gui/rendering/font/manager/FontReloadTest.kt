@@ -13,8 +13,12 @@
 
 package org.libreblock.gui.rendering.font.manager
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.latch.SimpleLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import it.unimi.dsi.fastutil.ints.IntSet
+import it.unimi.dsi.fastutil.ints.IntSets
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat.packFormat
 import org.libreblock.assets.pack.AssetsManagerPackResources
@@ -26,18 +30,37 @@ import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.font.loader.FontLoader
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.font.Font
+import org.libreblock.gui.rendering.font.types.font.FontOptions
+import org.libreblock.gui.rendering.font.types.font.FontProvider
+import org.libreblock.gui.rendering.font.types.truetype.TrueTypeFontType
+import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
+import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
+import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -122,6 +145,200 @@ class FontReloadTest {
         val context = context(malformedStack)
         val build = FontManager().build(context, context.environment.assets)
         assertTrue(FontLoader.DEFAULT in build.fonts)
+    }
+
+    /** TrueType metrics are read by the build, bitmaps are rendered when first drawn and again after a font option changed */
+    fun `true type glyphs are rendered when first drawn`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val array = context.textures.font as DummyFontTextureArray
+        val glyph = context.font.default['A'.code]!!
+        assertTrue(glyph.advance > 0.0f)
+        assertEquals(array.written, emptyList<Int>())
+
+        context.draw(glyph)
+        context.draw(glyph)
+        assertEquals(array.added.size, 1)
+        assertEquals(array.written, array.added)
+
+        context.font.options = setOf(FontOptions.UNIFORM)
+        context.draw(glyph)
+        assertEquals(array.added, List(2) { array.added[0] })
+        assertEquals(array.written, array.added)
+    }
+
+    /** The TrueType providers of a build render into one atlas, so they fill one glyph page together and drop their glyphs together */
+    fun `true type providers share the atlas of their build`() {
+        val context = context(trueTypeAssets("""{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf","skip":"A"},{"type":"ttf","file":"minecraft:boxes.ttf","size":9.0}]}"""))
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val array = context.textures.font as DummyFontTextureArray
+        val providers = (context.font.default as Font).providers.map { it.type }.filterIsInstance<TrueTypeFontType>()
+        assertEquals(providers.size, 2)
+        val first = context.font.default['B'.code]!!
+        val second = context.font.default['A'.code]!!
+        assertSame(first, providers[0]['B'.code])
+        assertSame(second, providers[1]['A'.code])
+
+        context.draw(first)
+        context.draw(second)
+        assertEquals(array.added.size, 1)
+        assertEquals(array.written, List(2) { array.added[0] })
+
+        context.font.options = setOf(FontOptions.UNIFORM)
+        context.draw(first)
+        context.draw(second)
+        assertEquals(array.added, List(2) { array.added[0] })
+        assertEquals(array.written, List(4) { array.added[0] })
+    }
+
+    private fun trueTypeAssets(definition: String = """{"providers":[{"type":"ttf","file":"minecraft:boxes.ttf"}]}"""): PackStackAssetsManager {
+        val assets = MemoryAssetsManager().apply {
+            push("font/default.json".toResourceLocation(), definition)
+            push("font/boxes.ttf".toResourceLocation(), javaClass.getResourceAsStream("/font/boxes.ttf")!!.readAllBytes())
+        }
+        return PackStackAssetsManager(assets, listOf(PackSources.vanilla { AssetsManagerPackResources(assets) })).apply { load(null) }
+    }
+
+    private fun trueTypeContext() = context(trueTypeAssets())
+
+    private fun FontType?.trueType() = (this as Font).providers.map { it.type }.filterIsInstance<TrueTypeFontType>().single()
+
+    /** Draws [glyph] on the render thread of this context, so the glyph pages it changes are written at once */
+    private fun RenderContext.draw(glyph: CodePointRenderer) = Rendering.runInContext(this) {
+        glyph.render(Vec2f(), TextRenderProperties.DEFAULT, ChatColors.WHITE, null, false, false, 1.0f, DummyComponentConsumer(), null)
+    }
+
+    /** Whether the Freetype face of [font] is freed: its glyph [codePoint], drawn for the first time, renders nothing into the glyph pages */
+    private fun RenderContext.freed(font: TrueTypeFontType, codePoint: Int = 'A'.code): Boolean {
+        val array = textures.font as DummyFontTextureArray
+        val written = array.written.size
+        draw(font[codePoint]!!)
+        return array.written.size == written
+    }
+
+    /** The Freetype faces of replaced fonts are freed by the reload, not left to the garbage collector */
+    fun `a reload frees the replaced true type faces`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val first = context.font.default.trueType()
+        val missing = context.font.missingGlyph
+        val glyph = context.font.default['B'.code]!!
+        reload(context)
+        val second = context.font.default.trueType()
+        assertNotSame(first, second)
+        // a glyph of the freed font that is drawn after the reload draws as the missing glyph
+        context.draw(glyph)
+        assertSame((glyph as RasterizedCodePointRenderer).texture, (missing as RasterizedCodePointRenderer).texture)
+        assertTrue(context.freed(first))
+        assertFalse(context.freed(second))
+    }
+
+    /** A build that is not used, as when the current fonts were already built from the same files, frees its faces */
+    fun `an unused build frees its true type faces`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        RenderContext::class.java.getDeclaredField("fontKey").apply { isAccessible = true }.set(context, "key")
+        val build = context.font.build(context, context.environment.assets)
+        val font = build.fonts[FontLoader.DEFAULT].trueType()
+        context.reloadFonts("key", build)
+        assertTrue(context.freed(font))
+        assertFalse(context.freed(context.font.default.trueType()))
+    }
+
+    /** A reload whose upload fails frees the faces of the build it was given; the current fonts stay and keep drawing */
+    fun `a failed reload frees the faces of its build`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val current = context.font.default.trueType()
+        val assets = context.environment.assets
+        val build = context.font.build(context, assets)
+        val font = build.fonts[FontLoader.DEFAULT].trueType()
+        val prepared = RenderContext.PreparedFonts(assets, "next", build)
+        val textures = context.textures as DummyTextureManager
+        val array = textures.font
+        textures::font.forceSet(FailingFontTextureArray(context))
+        try {
+            assertThrows(IllegalStateException::class.java) { context.reloadFonts(prepared) }
+        } finally {
+            textures::font.forceSet(array)
+        }
+        prepared.close()
+        assertTrue(context.freed(font))
+        assertSame(context.font.default.trueType(), current)
+        assertFalse(context.freed(current))
+    }
+
+    /** A build that fails while its fonts are made current, after it was uploaded, is closed; the current build stays current and open */
+    fun `a build failing while it is made current is closed`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val current = context.font.default.trueType()
+        val revision = context.fontRevision
+        val build = context.font.build(context, context.environment.assets)
+        val font = build.fonts[FontLoader.DEFAULT].trueType()
+        val failing = FailingFontType()
+        build::fonts.forceSet(build.fonts + ("test:failing".toResourceLocation() to Font(listOf(FontProvider(failing)), build.missingGlyph)))
+        failing.armed = true
+        assertThrows(IllegalStateException::class.java) { context.font.use(context, build) }
+        assertEquals(context.fontRevision, revision)
+        assertTrue(context.freed(font))
+        assertSame(context.font.default.trueType(), current)
+        assertFalse(context.freed(current))
+
+        // the build that is kept is not closed when it is made current again
+        failing.armed = false
+        val next = context.font.build(context, context.environment.assets)
+        context.font.use(context, next)
+        context.font.use(context, next)
+        assertFalse(context.freed(context.font.default.trueType()))
+        assertTrue(context.freed(current))
+    }
+
+    /** A font whose code points can not be read once it is armed */
+    private class FailingFontType : FontType {
+        var armed = false
+        override val codePoints: IntSet get() = if (armed) throw IllegalStateException("The font failed") else IntSets.EMPTY_SET
+        override fun get(codePoint: Int): CodePointRenderer? = null
+    }
+
+    /** Prepared fonts dropped before their reload, as when it is cancelled, its owner is gone or the render loop stopped, free their faces; a taken build is left to the reload */
+    fun `dropped prepared fonts free their faces`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val assets = context.environment.assets
+        val dropped = context.font.build(context, assets)
+        RenderContext.PreparedFonts(assets, "key", dropped).close()
+        assertTrue(context.freed(dropped.fonts[FontLoader.DEFAULT].trueType()))
+
+        val taken = context.font.build(context, assets)
+        val prepared = RenderContext.PreparedFonts(assets, "key", taken)
+        assertSame(prepared.take(), taken)
+        prepared.close()
+        assertFalse(context.freed(taken.fonts[FontLoader.DEFAULT].trueType()))
+        taken.close()
+    }
+
+    /** Closing the font manager at shutdown frees the faces of the current fonts */
+    fun `closing the fonts frees the true type faces`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val font = context.font.default.trueType()
+        context.font.close()
+        assertTrue(context.freed(font))
+        context.font.close()
+    }
+
+    /** A font texture array whose uploads fail */
+    private class FailingFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
+        override val index = context.system.textureUnits.allocate()
+        override val pageSize get() = 256
+
+        override fun upload(pages: List<Texture>) = throw IllegalStateException("The upload failed")
+        override fun load(latch: AbstractLatch?) = Unit
+        override fun use(shader: TextureShader, name: String) = Unit
+        override fun assign(page: Texture, layer: Int) = Unit
+        override fun add(layer: Int) = Unit
+        override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) = Unit
     }
 
     fun `every reload starts a new font revision`() {

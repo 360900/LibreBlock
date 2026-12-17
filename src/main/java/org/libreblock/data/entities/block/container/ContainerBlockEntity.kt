@@ -52,7 +52,7 @@ abstract class ContainerBlockEntity(
         lock = nbt["lock"]
         customName = nbt["CustomName"]?.let {
             try {
-                NbtComponents.of(it, session.language, session.registries)
+                NbtComponents.of(it, session.languageView, session.registries)
             } catch (error: Throwable) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read container custom name: $error" }
                 null

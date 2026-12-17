@@ -53,7 +53,7 @@ class ScreenshotTaker(
     private fun postSystemMessage(factory: (Translator) -> ChatComponent) {
         context.queue += {
             val session = context.session
-            if (session != null) session.util.sendSystem(factory(session.language))
+            if (session != null) session.util.sendSystem(factory(session.languageView))
         }
     }
 

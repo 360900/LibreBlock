@@ -21,10 +21,12 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
+import org.libreblock.protocol.network.session.play.PlaySession
 
 /** Looks up a game translation key: the session's language, else the client's game language (no world loaded), else the client's own copy of the English string. */
 object ScreenText {
@@ -38,18 +40,47 @@ object ScreenText {
     var revision = 0
         private set
 
+    /** [key] translated; with a session the text follows its language view, so it shows the new language once the language is switched */
     fun tr(context: RenderContext?, key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {
-        return trOrNull(context, key, *data, parent = parent) ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), parent, false, key, *data)
+        return translate(context, key, data, parent, true)!!
     }
 
+    /** [key] translated like [tr], or null when no language knows it */
     fun trOrNull(context: RenderContext?, key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent? {
-        val language = try {
-            context?.session?.language
-        } catch (_: UninitializedPropertyAccessException) {
-            null
-        } ?: context?.environmentOrNull?.let { client(it.assets, it.profiles.eros.general.language) }
+        return translate(context, key, data, parent, false)
+    }
+
+    /** [key] translated for [tr] and [trOrNull]: null when no language knows it, unless [fallback] gives the integrated English text then */
+    private fun translate(context: RenderContext?, key: String, data: Array<out Any?>, parent: TextComponent?, fallback: Boolean): ChatComponent? {
+        val session = session(context) ?: return lookup(client(context), key, data, parent) ?: if (fallback) integrated(key, data, parent) else null
+        val view = session.languageView
+        val identity = identity(view, key)
+        // the first build takes this lookup while the languages it read are unchanged
+        var first = lookup(view, key, data, parent)
+        if (first == null && !fallback) return null
+        return BaseComponent.dynamic({ identity(view, key) }) {
+            val seed = first?.takeIf { identity(view, key) == identity }
+            first = null
+            seed ?: lookup(view, key, data, parent) ?: integrated(key, data, parent)
+        }
+    }
+
+    private fun session(context: RenderContext?): PlaySession? = try {
+        context?.session
+    } catch (_: UninitializedPropertyAccessException) {
+        null
+    }
+
+    private fun client(context: RenderContext?): Translator? = context?.environmentOrNull?.let { client(it.assets, it.profiles.eros.general.language) }
+
+    private fun lookup(language: Translator?, key: String, data: Array<out Any?>, parent: TextComponent?): ChatComponent? {
         return language?.translate(minecraft(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), parent, false, *data)
     }
+
+    private fun integrated(key: String, data: Array<out Any?>, parent: TextComponent?) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), parent, false, key, *data)
+
+    /** Changes whenever a language a lookup of [key] reads from is replaced */
+    private fun identity(view: Translator, key: String) = Triple(view.identity(minecraft(key)), IntegratedLanguage.LANGUAGE.identity(libreblock(key)), IntegratedLanguage.LANGUAGE.identity(minecraft(key)))
 
     /** [key] in the client language of the last [client] load, for text made away from a screen (server list status, disconnect reasons). */
     fun current(key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {

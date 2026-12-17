@@ -34,9 +34,13 @@ import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.map.GpuMapTextureBackend
 import org.libreblock.gui.rendering.map.WorldMapDrawer
+import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.textures.atlas.AtlasStitcher
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.modding.event.events.LanguageChangeEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Cleanup
 import org.libreblock.util.Stopwatch
 import org.libreblock.util.collections.MemoryOptions
@@ -94,6 +98,7 @@ object RenderLoader {
         textures.loadDefaultTextures()
 
         initLatch.inc(); runAsync(initLatch) { font = FontManager.create(this, initLatch) }
+        followLanguage()
 
 
         framebuffer.init()
@@ -105,6 +110,11 @@ object RenderLoader {
         // Wait for init stage to complete
         initLatch.dec()
         initLatch.await()
+    }
+
+    /** Texts laid out in the previous language are laid out again once the session language changes: translations, wrapped lines and the text direction change with it */
+    fun RenderContext.followLanguage() {
+        events.listen<LanguageChangeEvent> { fontRevision++ }
     }
 
     private fun RenderContext.buildAtlases(): TextureAtlasRegistry {
@@ -130,6 +140,8 @@ object RenderLoader {
         if (session == null) return
         tints.loadColorMaps(environment.assets)
         models.reload()
+        renderer[ParticleRenderer]?.removeAll()
+        renderer[CloudRenderer]?.reload()
         renderer[ChunkRenderer]?.sections?.requestReset()
     }
 
@@ -142,20 +154,23 @@ object RenderLoader {
         val latch = SimpleLatch(1)
         joinStep(timings, "atlases") { textures.atlases = buildAtlases() }
         val prepared = joinStep(timings, "font build") { prepareFonts(session.assets, fonts) }
-        gl {
-            joinStep(timings, "fonts") { reloadFonts(prepared) }
-            joinStep(timings, "camera, tints, skins, maps") {
-                session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
-                camera = Camera(this)
-                skeletal = SkeletalManager(this)
-                camera.init()
-                tints.init(environment.assets)
-                textures.initializeSkins(environment)
-                mapAtlas.load()
-                mapDrawer = WorldMapDrawer(this, mapAtlas)
-                framebuffer.initWorld()
-                light.init()
-                skeletal.init()
+        // cancelled before the fonts step, or the render loop stopped: the build is not used
+        prepared.use {
+            gl {
+                joinStep(timings, "fonts") { reloadFonts(prepared) }
+                joinStep(timings, "camera, tints, skins, maps") {
+                    session.world.maps.textures.backend = GpuMapTextureBackend(textures.maps)
+                    camera = Camera(this)
+                    skeletal = SkeletalManager(this)
+                    camera.init()
+                    tints.init(environment.assets)
+                    textures.initializeSkins(environment)
+                    mapAtlas.load()
+                    mapDrawer = WorldMapDrawer(this, mapAtlas)
+                    framebuffer.initWorld()
+                    light.init()
+                    skeletal.init()
+                }
             }
         }
         joinStep(timings, "registry models") { models.loadRegistry(latch) }

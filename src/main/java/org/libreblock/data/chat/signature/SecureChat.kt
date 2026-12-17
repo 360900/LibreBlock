@@ -80,9 +80,9 @@ class SecureChat(private val session: PlaySession) {
         if (onlineMode || SingleplayerSessions.manager(session)?.published == true) session.player.keyManagement.startPending()
         if (enforce || toastShown || integrated) return
         toastShown = true
-        val title = session.language.forceTranslate(minecraft("multiplayer.unsecureserver.toast.title"))
+        val title = session.languageView.forceTranslate(minecraft("multiplayer.unsecureserver.toast.title"))
         Log.log(LogMessageType.CHAT_IN, LogLevels.INFO) { title }
-        val toast = SystemToastEvent(session, title, session.language.forceTranslate(minecraft("multiplayer.unsecureserver.toast")), TOAST_TIME)
+        val toast = SystemToastEvent(session, title, session.languageView.forceTranslate(minecraft("multiplayer.unsecureserver.toast")), TOAST_TIME)
         this.toast = toast
         session.events.fire(toast)
     }

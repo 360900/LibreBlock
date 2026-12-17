@@ -111,7 +111,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
             val raw = data["test"] as? String ?: return null
             raw.takeIf { runCatching { it.toResourceLocation() }.isSuccess } ?: return null
         } else null
-        val error = data["error_message"]?.let { runCatching { NbtComponents.of(it, session.language, session.registries) }.getOrNull() }
+        val error = data["error_message"]?.let { runCatching { NbtComponents.of(it, session.languageView, session.registries) }.getOrNull() }
         return Data(test, size, rotation, ignoreEntities, status, error)
     }
 
@@ -138,7 +138,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
         for (value in list) {
             val entry = value?.toJsonObject() ?: continue
             val pos = entry.intArray("pos") ?: continue
-            errors += Error(pos, entry["text"]?.let { NbtComponents.of(it, session.language, session.registries) })
+            errors += Error(pos, entry["text"]?.let { NbtComponents.of(it, session.languageView, session.registries) })
         }
     }
 

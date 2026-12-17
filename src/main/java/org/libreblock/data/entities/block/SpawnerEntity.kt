@@ -80,7 +80,7 @@ class SpawnerEntity(val entity: Entity, val position: Vec3d) {
             entity.data[Entity.CUSTOM_NAME_VISIBLE_DATA] = data.boolean("CustomNameVisible", false)
             when (entity) {
                 is Rabbit -> if (name == null && data.int("RabbitType", 0) == 99) {
-                    entity.data[Entity.CUSTOM_NAME_DATA] = session.language.forceTranslate(minecraft("entity.minecraft.killer_bunny"))
+                    entity.data[Entity.CUSTOM_NAME_DATA] = session.languageView.forceTranslate(minecraft("entity.minecraft.killer_bunny"))
                 }
                 is Villager -> data.map("VillagerData")?.stringOrNull("profession")?.let { runCatching { session.registries.villagerProfession[it] }.getOrNull() }?.let {
                     entity.data[Villager.VILLAGER_DATA_DATA] = VillagerData(minecraft("plains"), it, 1)
@@ -100,6 +100,6 @@ class SpawnerEntity(val entity: Entity, val position: Vec3d) {
             return UUID(half(0), half(2))
         }
 
-        private fun text(raw: Any?) = raw?.let { runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(it), session.language, null, false) }.getOrNull() }
+        private fun text(raw: Any?) = raw?.let { runCatching { ChatComponent.ofTree(TextComponentDecoder.decode(it), session.languageView, null, false) }.getOrNull() }
     }
 }

@@ -52,12 +52,10 @@ class MarkTextElement(
             return chatComponent.message.substring(markStartPosition, markEndPosition)
         }
 
-    override var chatComponent: ChatComponent
-        get() = super.chatComponent
-        set(value) {
-            super.chatComponent = value
-            unmark()
-        }
+    override fun show(component: ChatComponent, raw: String?) {
+        super.show(component, raw)
+        unmark()
+    }
 
     fun mark(start: Int, end: Int) {
         markStartPosition = minOf(start, end)

@@ -1,0 +1,103 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.gui.screen.spec
+
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.gui.rendering.RenderLoader.followLanguage
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** Screen texts and toasts made while a world is loaded show the language that is active when they are drawn */
+@Test(groups = ["gui"])
+class ScreenTextLanguageTest {
+
+    private fun language(name: String, vararg entries: Pair<String, String>) = LanguageFile(name, Namespaces.MINECRAFT, mutableMapOf(*entries))
+
+    private fun renderer(session: PlaySession): GUIRenderer {
+        val renderer = GuiRenderTestUtil.create()
+        val context = renderer.context
+        context.session = session
+        context.font.language = { session.languageOrNull }
+        context::events.forceSet(EventMaster())
+        session.events.addParent(context.events)
+        context.followLanguage()
+        return renderer
+    }
+
+    fun `screen texts follow the session language`() {
+        val session = createSession()
+        session.language = language("first", "menu.test" to "First %s")
+        val context = renderer(session).context
+        val text = ScreenText.tr(context, "menu.test", "a")
+        val known = ScreenText.trOrNull(context, "menu.test", "b")!!
+        assertEquals(text.message, "First a")
+        assertEquals(known.message, "First b")
+
+        session.language = language("second", "menu.test" to "Second %s")
+        assertEquals(text.message, "Second a")
+        assertEquals(known.message, "Second b")
+        assertNull(ScreenText.trOrNull(context, "menu.unknown_test_key"))
+    }
+
+    /** Counts how often a translation formats it */
+    private class Counted {
+        var count = 0
+        override fun toString() = "c".also { count++ }
+    }
+
+    /** A known key is translated once, like with [ScreenText.tr], not once to check it and again to show it */
+    fun `known keys are translated once`() {
+        val session = createSession()
+        session.language = language("first", "menu.test" to "First %s")
+        val context = renderer(session).context
+        val shown = Counted()
+        assertEquals(ScreenText.tr(context, "menu.test", shown).message, "First c")
+        val checked = Counted()
+        assertEquals(ScreenText.trOrNull(context, "menu.test", checked)!!.message, "First c")
+        assertEquals(shown.count, 1)
+        assertEquals(checked.count, shown.count)
+
+        // a language change after the check translates it again
+        val changed = Counted()
+        val text = ScreenText.trOrNull(context, "menu.test", changed)!!
+        session.language = language("second", "menu.test" to "Second %s")
+        assertEquals(text.message, "Second c")
+    }
+
+    fun `toasts follow the session language`() {
+        val session = createSession()
+        session.language = language("first", "toast.test" to "zz")
+        val renderer = renderer(session)
+        val toasts = ToastsElement(renderer)
+        val toast = toasts.SystemToast(null, ScreenText.tr(renderer.context, "toast.test"), null)
+        assertEquals(toast.title.message, "zz")
+        val height = toast.height
+
+        val revision = renderer.context.fontRevision
+        session.language = language("second", "toast.test" to "zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz")
+        assertTrue(renderer.context.fontRevision > revision, "the language change did not start a new layout")
+        assertEquals(toast.title.message, "zzzzz zzzzz zzzzz zzzzz zzzzz zzzzz")
+        assertTrue(toast.height > height, "the toast kept the size of the old title: ${toast.height}")
+    }
+}

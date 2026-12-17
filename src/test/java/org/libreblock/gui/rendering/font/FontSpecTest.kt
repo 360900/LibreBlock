@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
+import org.libreblock.gui.rendering.font.types.TestGlyphAtlas
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException
@@ -185,7 +186,7 @@ class FontSpecTest {
         assertEquals(listOf(128, 256), TrueTypeFontType.shift(1.0f, -2.0f, 2.0f).toList())
         val advance = TrueTypeFontType.advance(704, 2.0f)
         assertEquals(5.5f, advance)
-        val glyph = TrueTypeFontType.glyph(advance, 1, 15, 10, 16, 2.0f, GlyphAtlas(null), missing) { _, _ -> 0xFF }
+        val glyph = TestGlyphAtlas.with { TrueTypeFontType.glyph(advance, 1, 15, 10, 16, 2.0f, it, missing) { _, _ -> 0xFF } }
         assertEquals(0.5f, glyph.leftBearing)
         assertEquals(5.0f, glyph.quadWidth)
         assertEquals(-0.5f, glyph.topOffset)

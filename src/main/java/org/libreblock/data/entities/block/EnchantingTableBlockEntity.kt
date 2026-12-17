@@ -55,7 +55,7 @@ class EnchantingTableBlockEntity(session: PlaySession, position: BlockPosition, 
     var time = 0
 
     override fun read(nbt: JsonObject) {
-        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.language, session.registries) }
+        customName = nbt["CustomName"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer = EnchantingTableBookRenderer(this, context)

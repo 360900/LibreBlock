@@ -13,7 +13,12 @@
 
 package org.libreblock.data.container
 
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.AssertJUnit.assertEquals
 import org.testng.AssertJUnit.assertNotNull
 import org.testng.AssertJUnit.assertNull
 import org.testng.annotations.Test
@@ -31,6 +36,16 @@ class ItemStackUtilTest {
         assertNotNull(item)
 
         assertNull(item!!.durability)
+    }
+
+    /** A translatable custom name follows the active language after it changes */
+    fun `custom name follows language changes`() {
+        val session = createSession()
+        session.language = LanguageFile("first", Namespaces.MINECRAFT, mutableMapOf("item.name" to "First"))
+        val item = ItemStackUtil.of(TestItem1, 1, session, ItemComponents(mapOf(minecraft("custom_name") to mapOf("translate" to "item.name"))))!!
+        assertEquals("First", item.display.displayName!!.message)
+        session.language = LanguageFile("second", Namespaces.MINECRAFT, mutableMapOf("item.name" to "Second"))
+        assertEquals("Second", item.display.displayName!!.message)
     }
 
     // TODO: dye color

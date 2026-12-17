@@ -15,6 +15,7 @@ package org.libreblock.data.entities.block.sign
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -32,6 +33,7 @@ class SignBlockEntityTest {
     private fun create(): SignBlockEntity {
         val session = PlaySession::class.java.allocate()
         session::language.forceSet(LanguageFile("", Namespaces.MINECRAFT, mutableMapOf()))
+        session::languageView.forceSet(DynamicTranslator { session.language })
         return SignBlockEntity(session, BlockPosition.EMPTY, IT.BLOCK_1)
     }
 
@@ -107,5 +109,15 @@ class SignBlockEntityTest {
         entity.updateNBT(nbt)
 
         assertEquals(entity.front.text, arrayOf(ChatComponent.of("This is the front"), ChatComponent.of("text"), ChatComponent.of("of"), ChatComponent.of("this sign.")))
+    }
+
+    /** A translatable line follows the active language after it changes */
+    fun `translatable line follows language changes`() {
+        val entity = create()
+        entity.session::language.forceSet(LanguageFile("first", Namespaces.MINECRAFT, mutableMapOf("sign.line" to "First")))
+        entity.updateNBT(mapOf("front_text" to mapOf("messages" to listOf("""{"translate":"sign.line"}""", "\"\"", "\"\"", "\"\""))))
+        assertEquals(entity.front.text[0].message, "First")
+        entity.session::language.forceSet(LanguageFile("second", Namespaces.MINECRAFT, mutableMapOf("sign.line" to "Second")))
+        assertEquals(entity.front.text[0].message, "Second")
     }
 }

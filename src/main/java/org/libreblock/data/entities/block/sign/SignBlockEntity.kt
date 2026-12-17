@@ -54,7 +54,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         this.front.update(nbt["Color"], nbt["GlowingText"])
         for (i in 1..LINES) {
             val line = nbt["Text$i"]?.toString() ?: continue
-            front.text[i - 1] = ChatComponent.of(line, translator = session.language)
+            front.text[i - 1] = ChatComponent.of(line, translator = session.languageView)
             front.filtered[i - 1] = front.text[i - 1]
         }
     }
@@ -86,7 +86,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             if (line is String && line.startsWith("\"")) {
                 return ChatComponent.of(line.removeSurrounding("\""))
             }
-            return ChatComponent.of(line, translator = session.language)
+            return ChatComponent.of(line, translator = session.languageView)
         }
 
         fun update(data: JsonObject?, session: PlaySession, allowOpFeatures: Boolean) {

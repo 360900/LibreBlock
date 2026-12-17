@@ -216,5 +216,5 @@ object PlacementComponents {
     }
 
     private fun text(session: PlaySession, value: Any?): ChatComponent =
-        if (value == null) EmptyComponent else ChatComponent.ofTree(value, session.language, null, false)
+        if (value == null) EmptyComponent else ChatComponent.ofTree(value, session.languageView, null, false)
 }

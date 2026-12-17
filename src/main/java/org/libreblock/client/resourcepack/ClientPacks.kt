@@ -108,11 +108,14 @@ class ClientPacks(private val client: Client) : ServerPackUi {
             LanguageUtil.reload(session.profiles.session.language ?: session.profiles.eros.general.language, session.assets) { code -> client.openScreen { LanguageErrorMenu.open(it, session.language, code) } }?.let { session.language = it }
         }
         val fonts = client.context.prepareFonts(client.context.environment.assets)
-        client.rendering.runOnRenderThread {
-            if (!active) return@runOnRenderThread
-            val context = client.context
-            context.renderer[GUIRenderer]?.reloadAtlas()
-            context.reloadResources(fonts)
+        // closed unless the reload uploaded it: an inactive owner, a stopped render loop or a reload that throws first drop it
+        fonts.use {
+            client.rendering.runOnRenderThread {
+                if (!active) return@runOnRenderThread
+                val context = client.context
+                context.renderer[GUIRenderer]?.reloadAtlas()
+                context.reloadResources(fonts)
+            }
         }
     }
 

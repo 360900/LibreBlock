@@ -55,7 +55,7 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
         secondaryEffect = effect(nbt["secondary_effect"])
         customName = nbt["CustomName"]?.let {
             try {
-                NbtComponents.of(it, session.language, session.registries)
+                NbtComponents.of(it, session.languageView, session.registries)
             } catch (error: Throwable) {
                 Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Can not read beacon custom name: $error" }
                 null

@@ -163,7 +163,7 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
         chord("debug_profiling", KeyCodes.KEY_L) { toggleProfiling() }
         chord("debug_spectate", KeyCodes.KEY_N) {
             if (session.player.permissionLevel < GameModeSwitcherScreen.GAME_MASTER) return@chord feedback("debug.creative_spectator.error")
-            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(session.player.gamemode, session.player.previousGamemode)))
+            session.connection.send(ChangeGameModeC2SP(DebugActions.spectatorSwitch(session.player.localGamemode, session.player.previousGamemode)))
         }
         chord("debug_focus_pause", KeyCodes.KEY_P) {
             val controls = context.environment.profiles.controls
@@ -364,7 +364,7 @@ class DebugShortcuts(private val context: RenderContext, private val clock: () -
     private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) = with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
 
     private fun message(text: Any, warning: Boolean = false) {
-        session.events.fire(ChatMessageEvent(session, DebugChatMessage(ChatComponent.of(text, translator = session.language), warning)))
+        session.events.fire(ChatMessageEvent(session, DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning)))
     }
 
     private companion object {
