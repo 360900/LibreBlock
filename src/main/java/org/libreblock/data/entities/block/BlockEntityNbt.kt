@@ -29,9 +29,12 @@ object BlockEntityNbt {
     fun JsonObject.int(key: String, default: Int): Int {
         val value = this[key] ?: return default
         if (value !is Number) return default
-        if (value is Float && value.isNaN() || value is Double && value.isNaN()) return 0
-        val floor = floor(value.toDouble())
-        return floor.coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt()
+        if (value is Float || value is Double) {
+            if (value.toDouble().isNaN()) return 0
+            val floor = floor(value.toDouble())
+            return floor.coerceIn(Int.MIN_VALUE.toDouble(), Int.MAX_VALUE.toDouble()).toInt()
+        }
+        return value.toInt()
     }
 
     fun JsonObject.long(key: String, default: Long): Long {
@@ -120,7 +123,7 @@ object BlockEntityNbt {
                 continue
             }
             val type = key.toResourceLocation()
-            added[type] = value
+            if (value == null) removed += type else added[type] = value
         }
         return ItemComponents(added, removed, dataForm = true)
     }

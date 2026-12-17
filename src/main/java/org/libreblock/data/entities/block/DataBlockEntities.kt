@@ -54,7 +54,12 @@ class BeehiveBlockEntity(session: PlaySession, position: BlockPosition, state: B
     fun occupy(entries: List<*>) {
         for (entry in entries) {
             val map = entry as? Map<*, *> ?: continue
-            bees += Bee(null, (map["ticks_in_hive"] as? Number)?.toInt() ?: 0, (map["min_ticks_in_hive"] as? Number)?.toInt() ?: 0)
+            val data = (map["entity_data"] as? Map<*, *>)?.let { raw ->
+                LinkedHashMap<String, Any>().also { out ->
+                    for ((key, value) in raw) BlockEntitySave.normalizeNbt(value)?.let { out[key.toString()] = it }
+                }
+            }
+            bees += Bee(data, (map["ticks_in_hive"] as? Number)?.toInt() ?: 0, (map["min_ticks_in_hive"] as? Number)?.toInt() ?: 0)
         }
     }
 

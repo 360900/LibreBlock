@@ -46,7 +46,6 @@ class SkullBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         profile = nbt["profile"]
         noteBlockSound = nbt.stringOrNull("note_block_sound")
         customName = nbt["custom_name"]?.let { NbtComponents.of(it, session.language, session.registries) }
-        animationTime = 0
     }
 
     override fun tick() {

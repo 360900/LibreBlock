@@ -68,7 +68,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             }
         }
 
-        if (ticks >= 5 && resonation == 0 && nearbyList().any { it is LivingEntity && isRaider(it) && within(it, 32.0) }) {
+        if (ticks >= 5 && resonation == 0 && nearbyList().any { it is LivingEntity && it.isAlive && isRaider(it) && within(it, 32.0) }) {
             resonating = true
         }
 
@@ -88,8 +88,9 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     private fun distance2(entity: Entity): Double {
         val position = entity.physics.position
         val dx = position.x - (this.position.x + 0.5)
+        val dy = position.y - (this.position.y + 0.5)
         val dz = position.z - (this.position.z + 0.5)
-        return dx * dx + dz * dz
+        return dx * dx + dy * dy + dz * dz
     }
 
     private fun within(entity: Entity, distance: Double) = distance2(entity) < distance * distance
@@ -121,7 +122,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         val n = list.count { within(it, 48.0) }
         var color = 0x00fed639
         for (entity in list) {
-            if (entity !is LivingEntity || !isRaider(entity) || !within(entity, 48.0) || entity.health <= 0.0) continue
+            if (entity !is LivingEntity || !isRaider(entity) || !within(entity, 48.0) || !entity.isAlive) continue
             val k = ((n - 21) / -2).coerceIn(3, 15)
             val dx = entity.physics.position.x - position.x
             val dz = entity.physics.position.z - position.z

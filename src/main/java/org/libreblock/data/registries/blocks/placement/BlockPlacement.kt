@@ -99,10 +99,10 @@ object BlockPlacement {
 
     open class WorldLevel(world: World) : BlockSurvival.WorldLevel(world), Level {
         override val maxY get() = world.dimension.maxY
-        override fun hasContainer(position: BlockPosition) = world.getBlockEntityOrNull(position) is ContainerBlockEntity
-        override fun comparatorOutput(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? ComparatorBlockEntity)?.outputSignal ?: 0
-        override fun songSet(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? JukeboxBlockEntity)?.song != null
-        override fun testPowered(position: BlockPosition) = (world.getBlockEntityOrNull(position) as? TestBlockBlockEntity)?.powered == true
+        override fun hasContainer(position: BlockPosition) = world.getBlockEntity(position) is ContainerBlockEntity
+        override fun comparatorOutput(position: BlockPosition) = (world.getBlockEntity(position) as? ComparatorBlockEntity)?.outputSignal ?: 0
+        override fun songSet(position: BlockPosition) = (world.getBlockEntity(position) as? JukeboxBlockEntity)?.song != null
+        override fun testPowered(position: BlockPosition) = (world.getBlockEntity(position) as? TestBlockBlockEntity)?.powered == true
         override fun insideBorder(position: BlockPosition) = world.border.isInside(position)
         override fun creakingActive(position: BlockPosition) = world.environment.evaluateAtBlock(EnvironmentAttributes.CREAKING_ACTIVE, position)
         override fun random(bound: Int) = world.random.nextInt(bound)

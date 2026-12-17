@@ -90,7 +90,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         finish(early = true)
     }
 
-    private fun finish(early: Boolean = false) = synchronized(session.world.chunks) {
+    private fun finish(early: Boolean = false): Boolean = synchronized(session.world.chunks) {
         if (!isPlaced()) return false
         val world = session.world
         val moved = if (early && source) null else movedState
@@ -104,6 +104,11 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
             else -> settled
         }
         world.setBlock(position, placed, playerCaused = false, updateNeighbors = early || settled != null)
+        if (early || settled != null) {
+            if (REDSTONE_EXPERIMENTS in session.features) world.random.nextInt(48)
+            if (placed != null) world.reactToNeighbourChange(position, placed)
+        }
+        true
     }
 
     /** A packet or a later event may have replaced this moving block; replacing it clears the slot. */
@@ -236,8 +241,6 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         return list
     }
 
-    private fun ignoresPistons(entity: Entity) = entity.type.identifier.path in IGNORED || entity is ArmorStand && entity.isMarker
-
     fun drawnOffset(partial: Float): Vec3d {
         val p = previousProgress + (progress - previousProgress) * partial.coerceIn(0.0f, 1.0f)
         return if (extending) {
@@ -250,9 +253,12 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
     companion object : BlockEntityFactory<PistonBlockEntity> {
         override val identifier = minecraft("piston")
         private const val HONEY_TOP = 1.5000010000000001
+        private val REDSTONE_EXPERIMENTS = minecraft("redstone_experiments")
         private val IGNORED = setOf(
             "area_effect_cloud", "marker", "interaction", "block_display", "item_display", "text_display", "ominous_item_spawner",
         )
+
+        fun ignoresPistons(entity: Entity) = entity.type.identifier.path in IGNORED || entity is ArmorStand && entity.isMarker
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = PistonBlockEntity(session, position, state)
     }

@@ -13,13 +13,22 @@
 
 package org.libreblock.data.entities.block.container.storage
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.Axes
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityFactory
+import org.libreblock.data.entities.block.redstone.piston.PistonBlockEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.storage.ShulkerBoxBlock
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
@@ -72,20 +81,60 @@ class ShulkerBoxBlockEntity(session: PlaySession, position: BlockPosition, state
             Status.CLOSED -> progress = 0.0f
             Status.OPENING -> {
                 progress += 0.1f
+                if (previousProgress == 0.0f) neighbourUpdate()
                 if (progress >= 1.0f) {
                     progress = 1.0f
                     status = Status.OPENED
+                    neighbourUpdate()
                 }
+                push()
             }
 
             Status.OPENED -> progress = 1.0f
             Status.CLOSING -> {
                 progress -= 0.1f
+                if (previousProgress == 1.0f) neighbourUpdate()
                 if (progress <= 0.0f) {
                     progress = 0.0f
                     status = Status.CLOSED
+                    neighbourUpdate()
                 }
             }
+        }
+    }
+
+    private fun neighbourUpdate() {
+        val world = session.world
+        ShapeUpdates.direct(world, position, world[position] ?: state, since = world.chunks.revision)
+        for (direction in Directions.VALUES) {
+            val neighbour = position + direction
+            val neighbourState = world[neighbour] ?: continue
+            world.reactToNeighbourChange(neighbour, neighbourState)
+        }
+    }
+
+    private fun push() {
+        val world = session.world
+        val facing = state.getOrNull(BlockProperties.FACING) ?: Directions.UP
+        val a = 1.0 + previousProgress.toDouble()
+        val b = 1.0 + progress.toDouble()
+        val x = position.x.toDouble()
+        val y = position.y.toDouble()
+        val z = position.z.toDouble()
+        val minX = when (facing.x) { 1 -> x + a; -1 -> x + 1.0 - b; else -> x }
+        val maxX = when (facing.x) { 1 -> x + b; -1 -> x + 1.0 - a; else -> x + 1.0 }
+        val minY = when (facing.y) { 1 -> y + a; -1 -> y + 1.0 - b; else -> y }
+        val maxY = when (facing.y) { 1 -> y + b; -1 -> y + 1.0 - a; else -> y + 1.0 }
+        val minZ = when (facing.z) { 1 -> z + a; -1 -> z + 1.0 - b; else -> z }
+        val maxZ = when (facing.z) { 1 -> z + b; -1 -> z + 1.0 - a; else -> z + 1.0 }
+        val box = AABB(Vec3d(minX, minY, minZ), Vec3d(maxX, maxY, maxZ))
+        val extent = when (facing.axis) { Axes.X -> maxX - minX; Axes.Y -> maxY - minY; Axes.Z -> maxZ - minZ }
+        val amount = extent + 0.01
+        val candidates = world.entities.snapshot().filter { it.physics.aabb?.let(box::intersects) == true } +
+            world.entities.dragonParts.filter { it.physics.aabb?.let(box::intersects) == true }
+        for (entity in candidates) {
+            if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR || PistonBlockEntity.ignoresPistons(entity)) continue
+            entity.physics.move(Vec3d(facing.x * amount, facing.y * amount, facing.z * amount), true)
         }
     }
 

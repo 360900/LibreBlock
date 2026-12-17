@@ -13,6 +13,7 @@
 
 package org.libreblock.data.entities.block.sulfur
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.abilities.Gamemodes
@@ -22,17 +23,21 @@ import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
 
-private val SMOKE = minecraft("smoke")
+private val NOXIOUS_GAS_CLOUD = minecraft("noxious_gas_cloud")
+private val GEYSER = minecraft("geyser")
 
 class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     var countdown = -1
@@ -55,13 +60,16 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     private fun passable(state: BlockState?): Boolean {
         if (state == null) return true
+        val id = state.block.identifier
+        if (id.namespace == Namespaces.MINECRAFT && (id.path in AIR || id.path == "water")) return true
         val shape = (state.block as? org.libreblock.data.registries.blocks.types.properties.shape.collision.CollidableBlock)?.getCollisionShape(state) ?: state.collisionShape
         return shape == null
     }
 
     private fun waterSource(state: BlockState?): Boolean {
         if (state == null) return false
-        return state.block.identifier.path == "water" || BlockStateFlags.WATERLOGGED in state.flags
+        val fluid = state.stateFlags?.fluid ?: return false
+        return fluid.kind == FluidKind.WATER && fluid.source
     }
 
     data class Source(val y: Int, val w: Int)
@@ -86,7 +94,7 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         val gameTime = world.time.age
         if (state == "wet" || state == "dormant") {
             if (gameTime % 20L == 0L && source != null && particle != null) {
-                particle.insert(session, SMOKE, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5))
+                particle.insert(session, NOXIOUS_GAS_CLOUD, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5), alwaysVisible = true)
             }
             return
         }
@@ -95,9 +103,13 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         val e = gameTime - start
         if (source != null) {
             if (e % 20L == 0L && particle != null) {
-                particle.insert(session, SMOKE, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5))
+                val type = session.registries.particleType[GEYSER]
+                if (type != null) particle.insert(session, type, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), MVec3d(), CodecParticleData(type, mapOf("water_blocks" to source.w)))
             }
-            if (e % 40L == 0L) world.audio?.play(if (state == "erupting") ERUPTION_ACTIVE else CONTINUOUS_ACTIVE, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), 1.0f, 1.0f)
+            if (e % 40L == 0L) {
+                val sound = if (state == "erupting") ERUPTION_ACTIVE else CONTINUOUS_ACTIVE
+                world.audio?.play(sound, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5), 1.0f, 1.0f)
+            }
         }
         launch(source)
     }
@@ -122,30 +134,38 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
             Vec3d(position.x + 1.0, (position.y + 1 + if (h == 0) 1 else h).toDouble(), position.z + 1.0),
         )
         val speedLimit = speedLimit(source)
+        val candidates = ArrayList<Entity>()
         session.world.entities.lock.acquire()
         try {
             for (entity in session.world.entities) {
-                if (entity !is LivingEntity || entity.health <= 0.0) continue
-                if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
                 val aabb = entity.physics.aabb ?: continue
                 if (!box.intersects(aabb)) continue
-                if (entity.physics.velocity.y > -0.5 && entity.physics.fallDistance > 1.0f) entity.physics.fallDistance = 1.0f
-                if (entity is LocalPlayerEntity && entity.abilities.flying) continue
-                if (entity.primaryPassenger != null) continue
-                if (session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, NOT_AFFECTED, entity.type)) continue
-                if (entity.physics.velocity.y >= speedLimit) continue
-                entity.physics.velocity.y += 0.2
+                candidates += entity
+                if (entity is EnderDragon) candidates += entity.parts
             }
         } finally {
             session.world.entities.lock.release()
+        }
+        for (entity in candidates) {
+            if (entity is LivingEntity) {
+                if (!entity.isAlive) continue
+            } else if (entity.removed) continue
+            if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
+            if (entity.physics.velocity.y > -0.5 && entity.physics.fallDistance > 1.0f) entity.physics.fallDistance = 1.0f
+            if (entity is LocalPlayerEntity && entity.abilities.flying) continue
+            if (entity.attachment.vehicle != null) continue
+            if (session.tags.isIn(MinecraftTagTypes.ENTITY_TYPE, NOT_AFFECTED, entity.type)) continue
+            if (entity.physics.velocity.y >= speedLimit) continue
+            entity.physics.velocity.y += 0.2f.toDouble()
         }
     }
 
     companion object : BlockEntityFactory<PotentSulfurBlockEntity> {
         override val identifier = minecraft("potent_sulfur")
         private val NOT_AFFECTED = minecraft("not_affected_by_geysers")
-        private val ERUPTION_ACTIVE = minecraft("block.potent_sulfur.eruption_active")
-        private val CONTINUOUS_ACTIVE = minecraft("block.potent_sulfur.continuous_active")
+        private val ERUPTION_ACTIVE = minecraft("block.potent_sulfur.geyser_eruption_active")
+        private val CONTINUOUS_ACTIVE = minecraft("block.potent_sulfur.geyser_continuous_eruption_active")
+        private val AIR = setOf("air", "cave_air", "void_air")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = PotentSulfurBlockEntity(session, position, state)
     }

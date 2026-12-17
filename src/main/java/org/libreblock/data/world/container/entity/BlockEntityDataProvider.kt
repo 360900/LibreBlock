@@ -92,5 +92,10 @@ class BlockEntityDataProvider(
         entity.load(nbt)
     }
 
+    override fun clear() {
+        forEach { _, entity -> entity.onRemoved() }
+        super.clear()
+    }
+
     override fun tick() = forEach { _, entity -> section.chunk.world.chunks.ticker.tick(entity) }
 }

@@ -16,8 +16,7 @@ package org.libreblock.data.entities.block
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -34,7 +33,7 @@ import java.util.UUID
 private val NAUTILUS = minecraft("nautilus")
 
 class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
-    var target: String? = null
+    var target: UUID? = null
     var ticks = 0
     var active = false
         private set
@@ -44,16 +43,12 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
     val frames: MutableList<BlockPosition> = mutableListOf()
 
     override fun read(nbt: JsonObject) {
-        target = when (val value = nbt["Target"]) {
-            is String -> value
-            is IntArray -> if (value.size == 4) UUID((value[0].toLong() shl 32) or (value[1].toLong() and 0xFFFFFFFFL), (value[2].toLong() shl 32) or (value[3].toLong() and 0xFFFFFFFFL)).toString() else null
-            is List<*> -> if (value.size == 4 && value.all { it is Number }) {
-                val array = IntArray(4) { (value[it] as Number).toInt() }
-                UUID((array[0].toLong() shl 32) or (array[1].toLong() and 0xFFFFFFFFL), (array[2].toLong() shl 32) or (array[3].toLong() and 0xFFFFFFFFL)).toString()
-            } else null
-
+        val array = when (val value = nbt["Target"]) {
+            is IntArray -> value.takeIf { it.size == 4 }
+            is List<*> -> if (value.size == 4 && value.all { it is Number }) IntArray(4) { (value[it] as Number).toInt() } else null
             else -> null
         }
+        target = array?.let { UUID((it[0].toLong() shl 32) or (it[1].toLong() and 0xFFFFFFFFL), (it[2].toLong() shl 32) or (it[3].toLong() and 0xFFFFFFFFL)) }
     }
 
     override fun tick() {
@@ -70,7 +65,7 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
         var water = true
         for (dx in -1..1) for (dy in -1..1) for (dz in -1..1) {
             val state = world[BlockPosition(position.x + dx, position.y + dy, position.z + dz)]
-            if (state == null || !(state.block.identifier.path == "water" || BlockStateFlags.WATERLOGGED in state.flags)) {
+            if (state?.stateFlags?.fluid?.kind != FluidKind.WATER) {
                 water = false
                 break
             }
@@ -96,7 +91,7 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
         var t = ticks + 35
         val s = SineTable.sin((t * 0.1f).toDouble()) / 2.0f + 0.5f
         val u = s.toDouble()
-        val end = Vec3d(position.x + 0.5, position.y + 1.5 + (u * u + u) * 0.3, position.z + 0.5)
+        val end = Vec3d(position.x + 0.5, position.y + 1.5 + (u * u + u) * 0.3f.toDouble(), position.z + 0.5)
         for (frame in frames) {
             if (random.nextInt(50) != 0) continue
             val ox = frame.x - position.x
@@ -107,6 +102,14 @@ class ConduitBlockEntity(session: PlaySession, position: BlockPosition, state: B
             val z = ((-0.5f + random.nextFloat()) + oz)
             particle.insert(session, NAUTILUS, end, MVec3d(x.toDouble(), y.toDouble(), z.toDouble()))
         }
+        val entity = target?.let { session.world.entities[it] } ?: return
+        val width = 3.0f + entity.dimensions.x
+        val height = entity.dimensions.y
+        val x = ((-0.5f + random.nextFloat()) * width).toDouble()
+        val y = (-1.0f + random.nextFloat() * height).toDouble()
+        val z = ((-0.5f + random.nextFloat()) * width).toDouble()
+        val eye = Vec3d(entity.physics.position.x, entity.physics.eyeY, entity.physics.position.z)
+        particle.insert(session, NAUTILUS, eye, MVec3d(x, y, z))
     }
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer = ConduitBlockEntityRenderer(this, context)

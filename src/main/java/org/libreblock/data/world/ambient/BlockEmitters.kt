@@ -290,16 +290,20 @@ object BlockEmitters {
     // rule 26
     private fun endGateway(emit: AmbientEmit) = with(emit) {
         session.world.getBlockEntity(position)
-        val flags = state!!.stateFlags
+        val state = state ?: return
         for (direction in Directions.VALUES) {
-            val neighbour = neighbour(direction)
-            val neighbourFlags = neighbour?.stateFlags
-            val culled = when {
-                neighbour == null -> false
-                flags != null && neighbourFlags != null -> StateFlags.canCull(flags, neighbourFlags, direction)
-                else -> BlockStateFlags.FULL_OPAQUE in neighbour.flags
-            }
-            if (!culled) gatewayPortal(emit)
+            if (!canCull(state, neighbour(direction), direction)) gatewayPortal(emit)
+        }
+    }
+
+    /** Whether [direction]'s face of [state] is culled by [neighbour]. */
+    fun canCull(state: BlockState, neighbour: BlockState?, direction: Directions): Boolean {
+        neighbour ?: return false
+        val flags = state.stateFlags
+        val neighbourFlags = neighbour.stateFlags
+        return when {
+            flags != null && neighbourFlags != null -> StateFlags.canCull(flags, neighbourFlags, direction)
+            else -> BlockStateFlags.FULL_OPAQUE in neighbour.flags
         }
     }
 

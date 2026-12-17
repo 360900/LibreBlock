@@ -39,6 +39,8 @@ private val SMOKE = minecraft("smoke")
 private val FLAME = minecraft("flame")
 private val SMALL_FLAME = minecraft("small_flame")
 private val SOUL_FIRE_FLAME = minecraft("soul_fire_flame")
+private val AMBIENT = minecraft("block.trial_spawner.ambient")
+private val AMBIENT_OMINOUS = minecraft("block.trial_spawner.ambient_ominous")
 
 class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     data class SpawnData(val entityId: String?, val raw: JsonObject?, val model: SpawnDataModel? = null)
@@ -98,15 +100,11 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         var failed = false
         if (nbt.containsKey("normal_config")) {
             val decoded = decodeConfig(nbt["normal_config"])
-            if (decoded == null) failed = true else {
-                normal = decoded.config
-                cooldown = decoded.targetCooldown
-                range = decoded.requiredPlayerRange
-            }
+            if (decoded == null) failed = true else normal = decoded
         }
         if (!failed && nbt.containsKey("ominous_config")) {
             val decoded = decodeConfig(nbt["ominous_config"])
-            if (decoded == null) failed = true else ominous = decoded.config
+            if (decoded == null) failed = true else ominous = decoded
         }
         if (!failed && nbt.containsKey("target_cooldown_length")) {
             val value = intValue(nbt["target_cooldown_length"])
@@ -163,9 +161,7 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         return out
     }
 
-    private data class DecodedConfig(val config: Config, val targetCooldown: Int? = null, val requiredPlayerRange: Int? = null)
-
-    private fun decodeConfig(value: Any?): DecodedConfig? {
+    private fun decodeConfig(value: Any?): Config? {
         val data = value as? Map<*, *> ?: return null
         fun int(key: String, default: Int): Int? {
             if (!data.containsKey(key)) return default
@@ -199,22 +195,7 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
             AdventurePredicates.normalizeIdentifier(raw) ?: return null
         } else DEFAULT_ITEMS_TO_DROP
 
-        val cooldown = if (data.containsKey("target_cooldown_length")) {
-            val parsed = intValue(data["target_cooldown_length"]) ?: return null
-            if (parsed < 0) return null
-            parsed
-        } else null
-        val range = if (data.containsKey("required_player_range")) {
-            val parsed = intValue(data["required_player_range"]) ?: return null
-            if (parsed !in 1..128) return null
-            parsed
-        } else null
-
-        return DecodedConfig(
-            Config(spawnRange, ticks, totalMobs, simultaneousMobs, totalAdded, simultaneousAdded, potentials, ejections, items),
-            cooldown,
-            range,
-        )
+        return Config(spawnRange, ticks, totalMobs, simultaneousMobs, totalAdded, simultaneousAdded, potentials, ejections, items)
     }
 
     private fun parseSpawnPotentials(value: Any?): List<Potential>? {
@@ -291,6 +272,13 @@ class TrialSpawnerBlockEntity(session: PlaySession, position: BlockPosition, sta
         val delay = maxOf(0L, nextMobSpawnsAt - gameTime)
         previousSpin = spin
         spin = (spin + speed / (delay + 200.0)) % 360.0
+        val random = session.world.random
+        if (random.nextFloat() <= 0.02f) {
+            val sound = if (ominous) AMBIENT_OMINOUS else AMBIENT
+            val volume = 0.75f + random.nextFloat() * 0.25f
+            val pitch = 0.5f + random.nextFloat()
+            session.world.audio?.play(sound, Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5), volume, pitch)
+        }
     }
 
     private fun tickParticles(state: TrialSpawnerStates, particle: org.libreblock.data.world.particle.AbstractParticleRenderer) {

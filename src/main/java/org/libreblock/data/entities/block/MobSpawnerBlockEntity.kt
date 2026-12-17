@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.entities.WorldEntities
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
+import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -131,11 +132,18 @@ class MobSpawnerBlockEntity(session: PlaySession, position: BlockPosition, state
     }
 
     private fun playerInRange(): Boolean {
-        if (requiredPlayerRange < 0) return true
         val lock = session.world.entities.lock
         if (!lock.acquire(10.milliseconds)) return false
         try {
-            return session.world.entities.getInRadius(position.center, requiredPlayerRange.toDouble(), WorldEntities.CHECK_CLOSEST_PLAYER).isNotEmpty()
+            val range = requiredPlayerRange
+            if (range < 0) return session.world.entities.entities.any(WorldEntities.CHECK_CLOSEST_PLAYER)
+            val center = position.center
+            val distance2 = range.toDouble() * range
+            for (entity in session.world.entities.getInRadius(center, range.toDouble(), WorldEntities.CHECK_CLOSEST_PLAYER)) {
+                if (Vec3dUtil.distance2(entity.physics.position, center) >= distance2) continue
+                return true
+            }
+            return false
         } finally {
             lock.release()
         }

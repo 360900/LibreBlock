@@ -135,7 +135,7 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
         (a.red + b.red) / 2, (a.green + b.green) / 2, (a.blue + b.blue) / 2, (a.alpha + b.alpha) / 2,
     )
 
-    private fun isDampened(state: BlockState?): Boolean = (state?.block?.lightProperties?.damp ?: 0) >= 15
+    private fun isDampened(state: BlockState?): Boolean = (state?.stateFlags?.damp ?: 0) >= 15
 
     private fun isBedrock(state: BlockState?) = state?.block?.identifier?.path == "bedrock"
 

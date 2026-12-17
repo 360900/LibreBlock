@@ -29,6 +29,8 @@ import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
@@ -83,6 +85,7 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
     enum class Wobble { POSITIVE, NEGATIVE }
 
     val sherds: MutableMap<String, String> = mutableMapOf()
+    private val patterns: MutableMap<String, String> = mutableMapOf()
     var item: ItemStack? = null
     var lootTable: String? = null
     var lootTableSeed = 0L
@@ -95,14 +98,28 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
         wobble = if (data == 0) Wobble.POSITIVE else Wobble.NEGATIVE
     }
 
+    private fun pattern(stack: ItemStack): String? {
+        val raw = ItemData[stack, PATTERN_COMPONENT] ?: return null
+        val id = SyncedData.entry(session.registries, PATTERN_REGISTRY, raw)?.get("asset_id")?.toString()
+            ?: SyncedData.identifier(session.registries, PATTERN_REGISTRY, raw)?.path
+            ?: return null
+        return id.substringAfter(':').removeSuffix("_pottery_pattern").ifEmpty { null }
+    }
+
+    fun setTemplate(key: String, template: ItemStack) {
+        sherds[key] = template.item.identifier.toString()
+        pattern(template)?.let { patterns[key] = it } ?: patterns.remove(key)
+    }
+
     override fun read(nbt: JsonObject) {
         sherds.clear()
+        patterns.clear()
         val sherds = nbt.map("sherds")
         if (sherds != null) {
             for (key in listOf("back", "left", "right", "front")) {
                 val value = sherds[key] ?: continue
                 val template = itemTemplate(session, value) ?: continue
-                this.sherds[key] = template.item.identifier.toString()
+                setTemplate(key, template)
             }
         }
         val table = nbt.stringOrNull("LootTable")?.let { AdventurePredicates.normalizeIdentifier(it) }
@@ -113,7 +130,7 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     override fun createRenderer(context: RenderContext): BlockEntityRenderer = DecoratedPotBlockEntityRenderer(this, context)
 
-    fun side(key: String): String? = sherds[key]
+    fun side(key: String): String? = patterns[key]
 
     fun wobbleTransform(gameTime: Long, partial: Float): WobbleTransform? {
         val wobble = wobble ?: return null
@@ -135,6 +152,8 @@ class DecoratedPotBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     companion object : BlockEntityFactory<DecoratedPotBlockEntity> {
         override val identifier = minecraft("decorated_pot")
+        private const val PATTERN_COMPONENT = "minecraft:provides_pottery_pattern"
+        private val PATTERN_REGISTRY = minecraft("decorated_pot_pattern")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = DecoratedPotBlockEntity(session, position, state)
     }

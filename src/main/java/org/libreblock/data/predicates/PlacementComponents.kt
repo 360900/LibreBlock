@@ -137,8 +137,8 @@ object PlacementComponents {
                 val decorations = effective(stack, POT_DECORATIONS, session) as? Map<*, *> ?: return
                 for (side in listOf("back", "left", "right", "front")) {
                     val template = decorations[side] as? ItemStackTemplate ?: continue
-                    val item = session.registries.item.getOrNull(template.item) ?: continue
-                    entity.sherds[side] = item.identifier.toString()
+                    val stackTemplate = stackTemplate(session, template) ?: continue
+                    entity.setTemplate(side, stackTemplate)
                 }
             }
 

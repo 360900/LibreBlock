@@ -325,7 +325,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             id == COPPER_GOLEM_STATUE && axe -> if (PerItemPredictions.canSpawn(session.registries.entityType[COPPER_GOLEM], session.world.difficulty?.difficulty == Difficulties.PEACEFUL)) breakStatue(target) else null
             id in HoneycombBehavior.COPPER_GOLEM_STATUES -> if (stack?.item?.identifier == HONEYCOMB || axe) null else cyclePose(target)
             id in HoneycombBehavior.WAXED_COPPER_GOLEM_STATUES -> if (axe) null else cyclePose(target)
-            id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntityOrNull(position) as? SignBlockEntity ?: return null)
+            id.namespace == "minecraft" && id.path.endsWith("_sign") -> sign(target, hand, stack, session.world.getBlockEntity(position) as? SignBlockEntity ?: return null)
             else -> null
         }
     }
@@ -646,7 +646,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override val seaLevel get() = session.world.seaLevel
         override fun get(position: BlockPosition) = session.world[position]
         override fun rawLight(position: BlockPosition) = session.world.getLight(position).let { max(it.block, it.sky) }
-        override fun shapeContext(position: BlockPosition) = BlockSurvival.context(session.world.getBlockEntityOrNull(position))
+        override fun shapeContext(position: BlockPosition) = BlockSurvival.context(session.world.getBlockEntity(position))
         override fun surface(heightmap: Int, x: Int, z: Int): Int? {
             if (heightmap < 0) return null
             val chunk = session.world.chunks[ChunkPosition(x shr 4, z shr 4)] ?: return minY

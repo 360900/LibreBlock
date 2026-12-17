@@ -33,6 +33,7 @@ import org.libreblock.data.registries.misc.event.world.LevelEventHandler
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.util.KUtil.toResourceLocation
 
 class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
@@ -91,6 +92,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
         if (song == null) return
         song = null
         elapsed = 0
+        LevelEventHandler.handle(session, LevelEventHandler.RECORD_STOP, position, 0, false)
         songChanged()
     }
 
@@ -108,23 +110,22 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
 
     private fun containerAbove(): ContainerBlockEntity? {
         val above = position + 1
-        val block = session.world[above]?.block?.identifier ?: return null
-        if (block.path !in JUKEBOX_CONTAINERS) return null
-        return session.world.getBlockEntityOrNull(above) as? ContainerBlockEntity
+        val state = session.world[above] ?: return null
+        if (!state.isIn(session.tags, JUKEBOX_CONTAINERS)) return null
+        if (state.block.identifier == CHEST && state.getOrNull(BlockProperties.CHEST_TYPE)?.name != "SINGLE") return null
+        return session.world.getBlockEntity(above) as? ContainerBlockEntity
     }
 
-    private fun singleChest(): Boolean {
-        val state = state
-        return state.block.identifier.path == "chest" && state.getOrNull(BlockProperties.CHEST_TYPE)?.name == "SINGLE"
-    }
+    private fun playlistCondition(): Boolean = item?.let { ItemData.has(it, PLAYABLE) } == true && containerAbove() != null
 
-    private fun playlistCondition(): Boolean {
-        if (item?.let { ItemData.has(it, PLAYABLE) } != true) return false
-        val above = position + 1
-        val block = session.world[above]?.block ?: return false
-        if (block.identifier.path !in JUKEBOX_CONTAINERS) return false
-        if (block.identifier.path == "chest" && !singleChest()) return false
-        return session.world.getBlockEntityOrNull(above) is ContainerBlockEntity
+    private fun startSong(song: Song?) {
+        this.song = song
+        elapsed = 0
+        val id = song?.let { current ->
+            session.registries.jukeboxSong[current.id]?.let { entry -> session.registries.jukeboxSong.getId(entry) }
+        }
+        if (id != null) LevelEventHandler.handle(session, LevelEventHandler.RECORD_START, position, id, false)
+        songChanged()
     }
 
     private fun advance() {
@@ -140,17 +141,12 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
             container.items[slot] = item
             item = stack
             session.world[position] = state.withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true)
-            song = songFor(stack)
-            elapsed = 0
-            songChanged()
+            BlockEntityNeighbours.changed(session.world, position + 1)
+            startSong(songFor(stack))
             return
         }
         playlistPosition = null
-        if (playlistCondition()) {
-            song = item?.let { songFor(it) }
-            elapsed = 0
-            songChanged()
-        }
+        if (playlistCondition()) startSong(item?.let { songFor(it) })
     }
 
     override fun onRemoved() = LevelEventHandler.handle(session, LevelEventHandler.RECORD_STOP, position, 0, false)
@@ -164,7 +160,8 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     companion object : BlockEntityFactory<JukeboxBlockEntity> {
         override val identifier = minecraft("jukebox")
         private const val PLAYABLE = "minecraft:jukebox_playable"
-        private val JUKEBOX_CONTAINERS = setOf("chest", "trapped_chest", "barrel", "hopper", "dispenser", "dropper", "shulker_box")
+        private val JUKEBOX_CONTAINERS = minecraft("jukebox_containers")
+        private val CHEST = minecraft("chest")
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = JukeboxBlockEntity(session, position, state)
     }

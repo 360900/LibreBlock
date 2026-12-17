@@ -13,10 +13,7 @@
 
 package org.libreblock.data.entities.block
 
-import de.bixilon.kmath.vec.vec3.d.MVec3d
-import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
-import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntityNbt.boolean
 import org.libreblock.data.entities.block.BlockEntityNbt.intArray
 import org.libreblock.data.entities.block.BlockEntityNbt.long
@@ -25,11 +22,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
-import java.util.Random
 import kotlin.math.PI
 import kotlin.math.floor
-
-private val PORTAL = minecraft("portal")
 
 class EndGatewayBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state), BlockActionEntity {
     var age = 0L
@@ -67,41 +61,10 @@ class EndGatewayBlockEntity(session: PlaySession, position: BlockPosition, state
             1.0f - ((cooldown - partial) / 40.0f).coerceIn(0.0f, 1.0f)
         }
         val signal = SineTable.sin((s * PI.toFloat()).toDouble())
-        val height = floor(signal * (if (spawning) session.world.dimension.maxY else 50)).toInt()
+        val height = floor(signal.toDouble() * (if (spawning) session.world.dimension.maxY else 50)).toInt()
         if (height == 0) return null
         return Beam(height, signal, spawning)
     }
-
-    fun displayTick(random: Random) {
-        val particle = session.world.particle ?: return
-        for (direction in Directions.VALUES) {
-            val neighbour = session.world[position + direction]
-            if (neighbour != null && org.libreblock.data.registries.blocks.state.BlockStateFlags.FULL_OPAQUE in neighbour.flags) continue
-            emit(random, particle)
-        }
-    }
-
-    private fun emit(random: Random, particle: org.libreblock.data.world.particle.AbstractParticleRenderer) {
-        var x = position.x + random.nextDouble()
-        var y = position.y + random.nextDouble()
-        var z = position.z + random.nextDouble()
-        val mx = (random.nextDouble() - 0.5) * 0.5
-        val my = (random.nextDouble() - 0.5) * 0.5
-        var mz = (random.nextDouble() - 0.5) * 0.5
-        val flip = random.nextInt(2) * 2 - 1
-        val alongZ = random.nextBoolean()
-        if (alongZ) {
-            z = position.z + 0.5 + 0.25 * flip
-            mz = (random.nextFloat() * 2.0f * flip).toDouble()
-        } else {
-            x = position.x + 0.5 + 0.25 * flip
-            // The x motion replaces the z motion above in the game; keep the fresh draw order.
-            raycastMotionX = random.nextFloat() * 2.0f * flip
-        }
-        particle.insert(session, PORTAL, Vec3d(x, y, z), MVec3d(if (alongZ) mx else raycastMotionX.toDouble(), my, mz))
-    }
-
-    private var raycastMotionX = 0.0f
 
     companion object : BlockEntityFactory<EndGatewayBlockEntity> {
         override val identifier = minecraft("end_gateway")

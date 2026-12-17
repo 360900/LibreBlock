@@ -13,13 +13,18 @@
 
 package org.libreblock.data.entities.block.vault
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.BlockEntityFactory
 import org.libreblock.data.entities.block.BlockEntityNbt.itemStack
 import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
@@ -105,6 +110,7 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         if (next >= 180.0f) next -= 360.0f
         if (next < -180.0f) next += 360.0f
         spin = next
+        tickEffects()
     }
 
     fun drawn(partial: Float): Float {
@@ -128,10 +134,49 @@ class VaultBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
         return id + (item.components.int(minecraft("damage")) ?: 0)
     }
 
+    private fun tickEffects() {
+        val world = session.world
+        val random = world.random
+        val particle = world.particle
+        val display = shared.displayItem
+        val center = Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5)
+        if (world.time.age % 20L == 0L && particle != null) {
+            val facing = state.getOrNull(BlockProperties.FACING) ?: Directions.NORTH
+            val keyhole = Vec3d(position.x + 0.5 + 0.5 * facing.x, position.y + 1.75, position.z + 0.5 + 0.5 * facing.z)
+            for (uuid in shared.connectedPlayers) {
+                val player = world.entities[uuid] as? PlayerEntity ?: continue
+                val blockPosition = player.physics.positionInfo.position
+                val dx = (blockPosition.x - position.x).toDouble(); val dy = (blockPosition.y - position.y).toDouble(); val dz = (blockPosition.z - position.z).toDouble()
+                if (dx * dx + dy * dy + dz * dz > shared.range * shared.range) continue
+                val aabb = player.physics.aabb ?: continue
+                val halfHeight = ((aabb.max.y - aabb.min.y).toFloat() / 2.0f).toDouble()
+                val target = Vec3d(player.physics.position.x, player.physics.position.y + halfHeight, player.physics.position.z)
+                repeat(2 + random.nextInt(4)) {
+                    val jx = ((random.nextFloat() - 0.5f) * 1.0f).toDouble(); val jy = ((random.nextFloat() - 0.5f) * 1.0f).toDouble(); val jz = ((random.nextFloat() - 0.5f) * 1.0f).toDouble()
+                    particle.insert(session, VAULT_CONNECTION, keyhole, MVec3d(target.x - keyhole.x + jx, target.y - keyhole.y + jy, target.z - keyhole.z + jz))
+                }
+            }
+        }
+        if (random.nextFloat() <= 0.5f) {
+            val point = Vec3d(position.x + 0.1 + random.nextDouble() * 0.8, position.y + 0.25 + random.nextDouble() * 0.5, position.z + 0.1 + random.nextDouble() * 0.8)
+            if (particle != null) {
+                val ominous = state.properties.entries.firstOrNull { it.key.name == "ominous" }?.value == true
+                particle.insert(session, SMOKE, point)
+                if (display != null) particle.insert(session, if (ominous) SOUL_FIRE_FLAME else SMALL_FLAME, point)
+            }
+        }
+        if (display != null && random.nextFloat() <= 0.02f) world.audio?.play(AMBIENT, center, 0.75f + random.nextFloat() * 0.25f, 0.5f + random.nextFloat())
+    }
+
     private val defaultConfig get() = Config(keyItem = session.registries.item["minecraft:trial_key"]?.let { ItemStack(it) })
 
     companion object : BlockEntityFactory<VaultBlockEntity> {
         const val DEFAULT_LOOT_TABLE = "minecraft:chests/trial_chambers/reward"
+        private val VAULT_CONNECTION = minecraft("vault_connection")
+        private val SMOKE = minecraft("smoke")
+        private val SMALL_FLAME = minecraft("small_flame")
+        private val SOUL_FIRE_FLAME = minecraft("soul_fire_flame")
+        private val AMBIENT = minecraft("block.vault.ambient")
 
         override val identifier = minecraft("vault")
 

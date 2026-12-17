@@ -329,7 +329,7 @@ object BlockEntityRenderLogic {
     val POT_SIDES = listOf("back", "left", "right", "front")
 
     /** The side models of [pot] from its current decorations, in [POT_SIDES] order. */
-    fun potSides(pot: DecoratedPotBlockEntity) = POT_SIDES.map { BlockEntityModelRegistry.potSide(potPattern(pot.side(it)), it) }
+    fun potSides(pot: DecoratedPotBlockEntity) = POT_SIDES.map { BlockEntityModelRegistry.potSide(pot.side(it), it) }
 
     fun bannerPatternSprite(pattern: String, prefix: String = "entity/banner/"): ResourceLocation {
         val asset = ResourceLocation.of(pattern)
@@ -464,8 +464,8 @@ object BlockEntityRenderLogic {
         val spawning = age < 200
         if (!spawning && cooldown <= 0) return null
         val percent = if (spawning) ((age + partial) / 200.0f).coerceIn(0.0f, 1.0f) else 1.0f - ((cooldown - partial) / 40.0f).coerceIn(0.0f, 1.0f)
-        val amount = sin(PI.toFloat() * percent)
-        val height = floor(amount * (if (spawning) maxY else 50)).toInt()
+        val amount = SineTable.sin((PI.toFloat() * percent).toDouble())
+        val height = floor(amount.toDouble() * (if (spawning) maxY else 50)).toInt()
         if (height <= 0) return null
         return GatewayBeam(percent, amount, height, spawning)
     }

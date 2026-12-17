@@ -71,6 +71,7 @@ class SpawnerDisplayEntityTest {
     }
 
     fun `a built entity is kept across renders until the next load`() = with(Scene()) {
+        session.world.entities.add(null, null, session.player)
         spawner.load(mapOf("RequiredPlayerRange" to -1, "SpawnData" to data("cave_spider")))
         spawner.prepareRender()
         spawner.prepareRender()

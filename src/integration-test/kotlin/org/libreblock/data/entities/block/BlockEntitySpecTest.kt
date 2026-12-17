@@ -13,11 +13,17 @@
 
 package org.libreblock.data.entities.block
 
+import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
+import org.libreblock.data.entities.block.container.ContainerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.entities.block.jukebox.JukeboxBlockEntity
@@ -35,55 +41,75 @@ import org.libreblock.data.entities.block.trial.TrialSpawnerBlockEntity
 import org.libreblock.data.entities.block.vault.VaultBlockEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.TestBlocks
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.BlockProperty
+import org.libreblock.data.registries.blocks.properties.Halves
 import org.libreblock.data.registries.blocks.properties.StructureBlockModes
 import org.libreblock.data.registries.blocks.properties.TrialSpawnerStates
+import org.libreblock.data.registries.blocks.properties.primitives.NamedProperty
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.jukebox.JukeboxSong
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.CodecParticleData
+import org.libreblock.data.registries.particle.data.ParticleData
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.ambient.AmbientEmit
+import org.libreblock.data.world.ambient.BlockEmitters
+import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.data.world.blockevents.BlockEvents
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.update.WorldUpdateEvent
+import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
+import org.libreblock.data.world.container.palette.ArraySectionStorage
+import org.libreblock.data.world.container.palette.SectionStorage
+import org.libreblock.data.world.particle.AbstractParticleRenderer
+import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
-import org.libreblock.test.IT
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.particle.types.Particle
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.parts.CollisionMovementPhysics.collide
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.util.math.SineTable
-import org.testng.Assert.*
-import org.testng.annotations.Test
-import java.util.Random
-import de.bixilon.kutil.concurrent.lock.Lock
-import org.libreblock.data.container.creative.CreativeTestUtil
-import org.libreblock.data.entities.block.container.ContainerBlockEntity
-import org.libreblock.data.registries.biomes.Biome
-import org.libreblock.data.registries.blocks.properties.BlockProperty
-import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
-import org.libreblock.data.registries.blocks.updates.ShapeUpdates
-import org.libreblock.data.world.blockevents.BlockEvents
-import org.libreblock.data.world.chunk.ChunkSize
-import org.libreblock.data.world.container.palette.ArraySectionStorage
-import org.libreblock.data.world.container.palette.SectionStorage
-import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.protocol.packets.s2c.play.block.BlockDataS2CP
 import org.libreblock.protocol.packets.s2c.play.block.BlockS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.UnloadChunkS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
-import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.world.chunk.chunk.ChunkData
-import org.libreblock.data.world.chunk.update.WorldUpdateEvent
-import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
+import org.libreblock.test.IT
+import org.libreblock.util.math.SineTable
+import org.testng.Assert.*
+import org.testng.annotations.Test
 import java.lang.management.ManagementFactory
+import java.util.Random
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.reflect.KProperty0
 
 @Test(groups = ["block_entity"])
@@ -220,18 +246,23 @@ class BlockEntitySpecTest {
     fun `41 end gateway display tick`() {
         val session = session()
         val position = BlockPosition(0, 64, 0)
-        session.player.forceTeleport(de.bixilon.kmath.vec.vec3.d.Vec3d(0.0, 64.0, 0.0))
+        session.player.forceTeleport(Vec3d(0.0, 64.0, 0.0))
         session.block(position, state("end_gateway"))
-        val entity = session.world.getBlockEntity(position) as EndGatewayBlockEntity
-        val particles = object : org.libreblock.data.world.particle.AbstractParticleRenderer {
+        val gateway = state("end_gateway")
+        val particles = object : AbstractParticleRenderer {
             override val random = Random()
-            val list = mutableListOf<org.libreblock.gui.rendering.particle.types.Particle>()
-            override fun add(particle: org.libreblock.gui.rendering.particle.types.Particle) { list += particle }
+            val list = mutableListOf<Particle>()
+            override fun add(particle: Particle) {
+                list += particle
+            }
+
             override fun removeAll() = list.clear()
         }
         session.world.particle = particles
         for (direction in Directions.VALUES) session.block(position + direction, IT.BLOCK_1)
-        entity.displayTick(Random())
+        BlockEmitters.emit(AmbientEmit(session, position, gateway, Random()))
+        val entity = session.world.getBlockEntity(position) as EndGatewayBlockEntity
+        assertEquals(entity.age, 0L)
         assertTrue(particles.list.isEmpty())
         session.world[position + Directions.UP] = null
         val random = object : Random() {
@@ -241,9 +272,9 @@ class BlockEntitySpecTest {
             override fun nextBoolean(): Boolean = true
             override fun nextFloat(): Float = 0.5f
         }
-        entity.displayTick(random)
+        BlockEmitters.emit(AmbientEmit(session, position, gateway, random))
         assertEquals(particles.list.size, 1)
-        assertEquals(particles.list[0].position, de.bixilon.kmath.vec.vec3.d.Vec3d(0.5, 64.5, 0.75))
+        assertEquals(particles.list[0].position, Vec3d(0.5, 64.5, 0.75))
     }
 
     fun `53 chunk entry without data still creates`() {
@@ -534,6 +565,7 @@ class BlockEntitySpecTest {
 
     private fun delayedPlaylistWrite(contender: (PlaySession, BlockPosition) -> Unit): Pair<PlaySession, JukeboxBlockEntity> {
         val session = packetSession()
+        session.bind(org.libreblock.tags.MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
         val world = session.world
         val at = BlockPosition(3, 64, 3)
         val other = Contender { contender(session, at) }
@@ -1240,6 +1272,7 @@ class BlockEntitySpecTest {
         val session = session()
         val position = BlockPosition(3, 64, 3)
         val entity = MobSpawnerBlockEntity(session, position, state("spawner"))
+        session.world.entities.add(null, null, session.player)
         entity.load(
             mapOf(
                 "Delay" to 20.toShort(),
@@ -1711,19 +1744,32 @@ class BlockEntitySpecTest {
     fun `60 trial spawner config decode`() {
         val session = session()
         val entity = TrialSpawnerBlockEntity(session, BlockPosition(3, 64, 3), state("trial_spawner"))
+        val potentials = listOf(mapOf("weight" to 1, "data" to mapOf("entity" to mapOf("id" to "minecraft:a"))))
         entity.load(
             mapOf(
-                "normal_config" to mapOf(
-                    "spawn_potentials" to listOf(mapOf("weight" to 1, "data" to mapOf("entity" to mapOf("id" to "minecraft:a")))),
-                    "target_cooldown_length" to 5,
-                    "required_player_range" to 0,
-                ),
+                "normal_config" to mapOf("spawn_potentials" to potentials),
+                "target_cooldown_length" to 5,
+                "required_player_range" to 0,
                 "total_mobs_spawned" to -1,
             ),
         )
         assertEquals(entity.normalConfig.spawnPotentials.size, 0)
+        assertEquals(entity.ominousConfig.spawnPotentials.size, 0)
         assertEquals(entity.targetCooldownLength, 36000)
         assertEquals(entity.requiredPlayerRange, 14)
+        assertEquals(entity.totalMobsSpawned, 0)
+        entity.load(
+            mapOf(
+                "normal_config" to mapOf("spawn_potentials" to potentials),
+                "target_cooldown_length" to 5,
+                "required_player_range" to 128,
+                "total_mobs_spawned" to -1,
+            ),
+        )
+        assertEquals(entity.normalConfig.spawnPotentials.size, 1)
+        assertEquals(entity.ominousConfig.spawnPotentials.size, 0)
+        assertEquals(entity.targetCooldownLength, 5)
+        assertEquals(entity.requiredPlayerRange, 128)
         assertEquals(entity.totalMobsSpawned, 0)
     }
 
@@ -1806,6 +1852,360 @@ class BlockEntitySpecTest {
         assertEquals(entity.serverData.rewardedPlayers.first(), java.util.UUID((5L shl 32) or 6L, (7L shl 32) or 8L))
         assertEquals(entity.serverData.resumeAt, 500L)
         assertEquals(entity.totalEjectionsNeeded, 1)
+    }
+
+    private data class Hit(val type: ResourceLocation, val position: Vec3d, val velocity: MVec3d, val data: ParticleData)
+
+    private class Probe : AbstractParticleRenderer {
+        override val random = Random()
+        val hits = mutableListOf<Hit>()
+
+        override fun add(particle: Particle) = Unit
+
+        override fun removeAll() {
+            hits.clear()
+        }
+
+        override fun spawn(
+            session: PlaySession,
+            type: ParticleType,
+            position: Vec3d,
+            velocity: MVec3d,
+            data: ParticleData,
+            configure: ((Particle) -> Unit)?,
+        ): Particle? {
+            hits += Hit(type.identifier, position, velocity, data)
+            return null
+        }
+    }
+
+    private class Audio : AbstractAudioPlayer {
+        val played = mutableListOf<Triple<ResourceLocation, Float, Float>>()
+
+        override fun play(
+            sound: ResourceLocation,
+            position: Vec3d?,
+            volume: Float,
+            pitch: Float,
+            category: SoundCategories,
+            seed: Long?,
+        ) {
+            played += Triple(sound, volume, pitch)
+        }
+
+        override fun stopAll() = Unit
+
+        override fun stop(sound: ResourceLocation) = Unit
+    }
+
+    private fun PlaySession.bind(type: ResourceLocation, name: String, vararg values: RegistryItem) {
+        val tag = Tag(values.toSet())
+        val list = TagList(mapOf(minecraft(name) to tag))
+        tags = TagManager(mapOf(type to list))
+    }
+
+    private fun PlaySession.particle(name: String) {
+        registries.particleType.add(null, ParticleType(minecraft(name)))
+    }
+
+    fun `audit vault and gateway effects`() {
+        val session = session()
+        session.particle("vault_connection")
+        val vaultPos = BlockPosition(3, 64, 3)
+        val probe = Probe()
+        session.world.particle = probe
+        val audio = Audio()
+        session.world.audio = audio
+        val uuid = UUID.randomUUID()
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(3.5, 64.0, 3.5))
+        session.world.entities.add(1, uuid, player)
+        val stone = session.registries.item["minecraft:stone"]!!
+        val vault = VaultBlockEntity(session, vaultPos, state("vault"))
+        vault.shared = VaultBlockEntity.Shared(ItemStack(stone), linkedSetOf(uuid), 4.5)
+        session.world.updateTime(20)
+        session.world::random.forceSet(object : Random() {
+            override fun nextFloat() = 0.01f
+        })
+        vault.tick()
+        assertTrue(probe.hits.any { it.type == minecraft("vault_connection") && it.position == Vec3d(3.5, 65.75, 3.0) })
+        assertTrue(audio.played.any { it.first == minecraft("block.vault.ambient") })
+        val gatewayPos = BlockPosition(0, 64, 0)
+        session.block(gatewayPos, state("end_gateway"))
+        probe.hits.clear()
+        BlockEmitters.emit(AmbientEmit(session, gatewayPos, state("end_gateway"), Random()))
+        assertNotNull(session.world.getBlockEntityOrNull(gatewayPos))
+        assertEquals(probe.hits.map { it.type }, List(6) { minecraft("portal") })
+    }
+
+    fun `audit sulfur effects`() {
+        val session = session()
+        val position = BlockPosition(3, 10, 3)
+        session.block(position, state("water").withProperties(FluidBlock.LEVEL to 1))
+        var entity = PotentSulfurBlockEntity(session, position, state("potent_sulfur"))
+        assertEquals(entity.source()?.y, 11)
+        session.block(position.up(1), state("water"))
+        val probe = Probe()
+        session.world.particle = probe
+        val audio = Audio()
+        session.world.audio = audio
+        session.particle("noxious_gas_cloud")
+        session.particle("geyser")
+        val prop = NamedProperty("potent_sulfur_state", listOf("dry", "wet", "dormant", "erupting", "continuous"))
+        val wet = testState("potent_sulfur", prop to "wet")
+        entity = PotentSulfurBlockEntity(session, position, wet)
+        session.world.updateTime(20)
+        entity.tick()
+        assertTrue(probe.hits.any { it.type == minecraft("noxious_gas_cloud") })
+        probe.hits.clear()
+        audio.played.clear()
+        val erupting = testState("potent_sulfur", prop to "erupting")
+        entity = PotentSulfurBlockEntity(session, position, erupting)
+        session.world.updateTime(0)
+        entity.setBlockActionData(1, 0)
+        session.world.updateTime(40)
+        val sulfurPlayer = createPlayer(session)
+        sulfurPlayer.forceTeleport(Vec3d(3.5, 12.3, 3.5))
+        entity.tick()
+        val geyser = probe.hits.firstOrNull { it.type == minecraft("geyser") }
+        assertNotNull(geyser)
+        assertEquals((geyser!!.data as CodecParticleData).values["water_blocks"], 1)
+        assertEquals(audio.played.last().first, minecraft("block.potent_sulfur.geyser_eruption_active"))
+        assertEquals(sulfurPlayer.physics.velocity.y, 0.2f.toDouble())
+    }
+
+    fun `audit jukebox events and condition`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val above = position + 1
+        session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
+        val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
+        session.registries.jukeboxSong.add(7, JukeboxSong(minecraft("cat"), minecraft("music_disc.cat"), ChatComponent.of("cat"), 5.0f, 1))
+        jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 50L))
+        session.world.records[position] = SoundInstance.record(minecraft("music_disc.cat"), position)
+        jukebox.load(mapOf("RecordItem" to disc("minecraft:blocks", 5.0f)))
+        assertTrue(session.world.records.isEmpty())
+        jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f)))
+        session.block(above, state("barrel"))
+        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
+        barrel.load(mapOf("Items" to listOf(disc("minecraft:cat", 5.0f))))
+        jukebox.tick()
+        assertNull(jukebox.song)
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        val comparator = above + Directions.SOUTH
+        session.block(comparator, state("comparator"))
+        jukebox.tick()
+        assertEquals(jukebox.song?.id, minecraft("cat"))
+        assertEquals(session.world.records[position]?.sound, minecraft("music_disc.cat"))
+        assertNull(session.world[comparator])
+    }
+
+    fun `audit conduit frames and target`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.bind(MinecraftTagTypes.BLOCK, "conduit_effect_block", state("stone").block)
+        for (dx in -1..1) {
+            for (dy in -1..1) {
+                for (dz in -1..1) {
+                    if (dx != 0 || dy != 0 || dz != 0) {
+                        session.block(BlockPosition(position.x + dx, position.y + dy, position.z + dz), state("water"))
+                    }
+                }
+            }
+        }
+        session.block(BlockPosition(position.x + 1, position.y + 1, position.z + 1), state("bubble_column"))
+        for (dx in -2..2) {
+            for (dy in -2..2) {
+                for (dz in -2..2) {
+                    val matches = (dx == 0 && (abs(dy) == 2 || abs(dz) == 2)) ||
+                        (dy == 0 && (abs(dx) == 2 || abs(dz) == 2)) ||
+                        (dz == 0 && (abs(dx) == 2 || abs(dy) == 2))
+                    if (matches) {
+                        session.block(BlockPosition(position.x + dx, position.y + dy, position.z + dz), state("stone"))
+                    }
+                }
+            }
+        }
+        session.block(position, state("conduit").withProperties(BlockProperties.WATERLOGGED to true))
+        val entity = session.world.getBlockEntity(position) as ConduitBlockEntity
+        val probe = Probe()
+        session.world.particle = probe
+        val uuid = UUID.randomUUID()
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(10.5, 70.0, 10.5))
+        session.world.entities.add(2, uuid, player)
+        entity.load(mapOf("Target" to intArrayOf(
+            (uuid.mostSignificantBits ushr 32).toInt(),
+            uuid.mostSignificantBits.toInt(),
+            (uuid.leastSignificantBits ushr 32).toInt(),
+            uuid.leastSignificantBits.toInt(),
+        )))
+        assertEquals(entity.target, uuid)
+        session.world.updateTime(0)
+        session.world::random.forceSet(object : Random() {
+            override fun nextInt(bound: Int) = 0
+            override fun nextFloat() = 0.5f
+        })
+        entity.tick()
+        val u = (SineTable.sin((36 * 0.1f).toDouble()) / 2.0f + 0.5f).toDouble()
+        assertEquals(probe.hits.count { it.type == minecraft("nautilus") }, 43)
+        assertEquals(probe.hits.first().position.y, 64.0 + 1.5 + (u * u + u) * 0.3f.toDouble())
+        assertEquals(probe.hits.last().position, Vec3d(player.physics.position.x, player.physics.eyeY, player.physics.position.z))
+    }
+
+    fun `audit shulker bell and trial effects`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("shulker_box"))
+        val shulker = session.world.getBlockEntity(position) as ShulkerBoxBlockEntity
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(3.5, 65.0, 3.5))
+        var updates = 0
+        session.world.neighborShapeUpdater = { _, _, _, _, _, _ -> updates++ }
+        shulker.setBlockActionData(1, 1)
+        shulker.tick()
+        assertEquals(updates, 6)
+        assertEquals(player.physics.position.y, 65.0 + 0.1f.toDouble() + 0.01, 1.0E-9)
+        val bell = BellBlockEntity(session(), BlockPosition(0, 0, 0), state("bell"))
+        val bellSession = bell.session
+        val bellPlayer = createPlayer(bellSession)
+        bellSession.bind(MinecraftTagTypes.ENTITY_TYPE, "raiders", bellPlayer.type)
+        bellPlayer.forceTeleport(Vec3d(31.9, 30.0, 0.5))
+        bell.setBlockActionData(1, Directions.NORTH.ordinal)
+        repeat(5) { bell.tick() }
+        assertFalse(bell.resonating)
+        bellPlayer.forceTeleport(Vec3d(0.5, 30.0, 0.5))
+        bell.tick()
+        assertTrue(bell.resonating)
+        val trialSession = session()
+        val trialAudio = Audio()
+        trialSession.world.audio = trialAudio
+        trialSession.world::random.forceSet(object : Random() {
+            override fun nextFloat() = 0.01f
+        })
+        val trialState = testState("trial_spawner", BlockProperties.TRIAL_SPAWNER_STATE to TrialSpawnerStates.WAITING_FOR_PLAYERS)
+        TrialSpawnerBlockEntity(trialSession, position, trialState).tick()
+        assertTrue(trialAudio.played.any { it.first == minecraft("block.trial_spawner.ambient") })
+    }
+
+    fun `audit spawner range and test instance data`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val spawnData = mapOf("entity" to mapOf("id" to "minecraft:zombie"))
+        val spawner = MobSpawnerBlockEntity(session, position, state("spawner"))
+        spawner.load(mapOf("RequiredPlayerRange" to (-1).toShort(), "SpawnData" to spawnData))
+        spawner.prepareRender()
+        spawner.tick()
+        assertEquals(spawner.delay, 20)
+        val boundary = MobSpawnerBlockEntity(session, position, state("spawner"))
+        boundary.load(mapOf("RequiredPlayerRange" to 16.toShort(), "SpawnData" to spawnData))
+        boundary.prepareRender()
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(position.x + 0.5 + 16.0, position.y + 0.5, position.z + 0.5))
+        boundary.tick()
+        assertEquals(boundary.delay, 20)
+        player.forceTeleport(Vec3d(position.x + 0.5 + 15.9, position.y + 0.5, position.z + 0.5))
+        boundary.tick()
+        assertEquals(boundary.delay, 19)
+        val instancePos = BlockPosition(4, 64, 3)
+        session.block(instancePos, state("test_instance_block"))
+        val instance = session.world.getBlockEntity(instancePos) as TestInstanceBlockBlockEntity
+        instance.load(mapOf("data" to mapOf(
+            "size" to listOf(2, 3, 4),
+            "rotation" to "clockwise_90",
+            "ignore_entities" to 1,
+            "status" to "running",
+        )))
+        val comparator = instancePos + Directions.SOUTH
+        session.block(comparator, state("comparator"))
+        instance.load(mapOf("data" to mapOf(
+            "size" to listOf(9, 9, 9),
+            "rotation" to "none",
+            "ignore_entities" to 0,
+        )))
+        assertEquals(instance.size.toList(), listOf(2, 3, 4))
+        assertEquals(instance.rotation, TestInstanceBlockBlockEntity.Rotation.CLOCKWISE_90)
+        assertTrue(instance.ignoreEntities)
+        assertEquals(instance.status, TestInstanceBlockBlockEntity.Status.RUNNING)
+        assertNotNull(session.world[comparator])
+    }
+
+    fun `audit beams chunks lookups damp pot and nbt`() {
+        val beam = BlockEntityRenderLogic.gatewayBeam(50, 0, 0f, 30_000_000)!!
+        val amount = SineTable.sin((0.25f * Math.PI.toFloat()).toDouble())
+        assertEquals(beam.amount, amount)
+        assertEquals(beam.height, Math.floor(amount.toDouble() * 30_000_000).toInt())
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("jukebox"))
+        session.world.getBlockEntity(position)
+        val hivePos = BlockPosition(4, 64, 3)
+        session.block(hivePos, state("beehive"))
+        assertEquals(ShapeUpdates.WorldLevel(session.world).flowerless(hivePos), 0)
+        assertTrue(session.world.getBlockEntityOrNull(hivePos) is BeehiveBlockEntity)
+        val chestPos = BlockPosition(5, 64, 3)
+        session.block(chestPos, state("chest"))
+        assertTrue(BlockPlacement.WorldLevel(session.world).hasContainer(chestPos))
+        assertTrue(session.world.getBlockEntityOrNull(chestPos) is ContainerBlockEntity)
+        val beaconSession = session()
+        val beaconPos = BlockPosition(1, 0, 1)
+        beaconSession.block(beaconPos, state("beacon"))
+        val slabProp = state("oak_slab").properties.keys.first { it.name == "type" }
+        beaconSession.block(beaconPos.up(1), state("oak_slab").withProperties(slabProp to Halves.DOUBLE))
+        val beacon = beaconSession.world.getBlockEntity(beaconPos) as BeaconBlockEntity
+        beacon.tick()
+        assertTrue(beacon.published.isEmpty())
+        val pot = DecoratedPotBlockEntity(session, BlockPosition.EMPTY, state("decorated_pot"))
+        pot.load(mapOf("sherds" to mapOf(
+            "back" to mapOf(
+                "id" to "minecraft:brick",
+                "components" to mapOf("minecraft:provides_pottery_pattern" to "minecraft:skull"),
+            ),
+            "front" to mapOf(
+                "id" to "minecraft:angler_pottery_sherd",
+                "components" to mapOf("!minecraft:provides_pottery_pattern" to emptyMap<String, Any>()),
+            ),
+        )))
+        assertEquals(pot.side("back"), "skull")
+        assertNull(pot.side("front"))
+        val hive = BeehiveBlockEntity(session, BlockPosition.EMPTY, state("beehive"))
+        hive.occupy(listOf(mapOf(
+            "entity_data" to mapOf("flower_pos" to intArrayOf(1, 2, 3)),
+            "ticks_in_hive" to 5,
+        )))
+        assertTrue(hive.bees[0].entityData!!.containsKey("flower_pos"))
+        assertEquals(BlockEntityNbt.run { mapOf<String, Any>("v" to 0x1_0000_0005L).int("v", 0) }, 5)
+        assertEquals(BlockEntityNbt.run { mapOf<String, Any>("v" to 1.9f).int("v", 0) }, 1)
+        val stack = BlockEntityNbt.itemStack(session, mapOf(
+            "id" to "minecraft:stick",
+            "components" to mapOf<String, Any?>("minecraft:damage" to null),
+        ))
+        assertTrue(minecraft("damage") in stack!!.components.removed)
+        val skull = SkullBlockEntity(session, BlockPosition.EMPTY, state("dragon_head").withProperties(BlockProperties.POWERED to true))
+        skull.tick()
+        skull.tick()
+        skull.load(emptyMap())
+        assertEquals(skull.animationTime, 2)
+        session.world.records[position] = SoundInstance.record(minecraft("music_disc.cat"), position)
+        session.world.chunks.unload(position.chunkPosition)
+        assertTrue(session.world.records.isEmpty())
+    }
+
+    fun `audit piston finish`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.features = setOf(minecraft("vanilla"), minecraft("redstone_experiments"))
+        var draw = -1
+        session.world::random.forceSet(object : Random() {
+            override fun nextInt(bound: Int): Int {
+                draw = bound
+                return 0
+            }
+        })
+        val entity = session.moving(position, state("comparator"), Directions.EAST, source = false)
+        entity.finishNow()
+        assertEquals(draw, 48)
+        assertNull(session.world[position])
     }
 
     private fun disc(song: String, length: Float): Map<String, Any> = mapOf(

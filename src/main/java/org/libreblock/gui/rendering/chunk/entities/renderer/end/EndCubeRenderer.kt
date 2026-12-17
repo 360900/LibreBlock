@@ -19,9 +19,9 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
-import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.data.world.ambient.BlockEmitters
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
@@ -56,7 +56,7 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
 
     private fun visibleFaces(): Set<Directions> {
         val world = context.requireSession().world
-        return Directions.VALUES.filterTo(HashSet()) { direction -> world[entity.position + direction]?.let { BlockStateFlags.FULL_OPAQUE in it.flags } != true }
+        return Directions.VALUES.filterTo(HashSet()) { direction -> !BlockEmitters.canCull(entity.state, world[entity.position + direction], direction) }
     }
 
     companion object {

@@ -46,7 +46,7 @@ object ShapeUpdates {
     open class WorldLevel(world: World) : BlockPlacement.WorldLevel(world), Level {
         override fun float() = world.random.nextFloat()
         override fun flowerless(position: BlockPosition): Int {
-            val hive = world.getBlockEntityOrNull(position) as? BeehiveBlockEntity ?: return 0
+            val hive = world.getBlockEntity(position) as? BeehiveBlockEntity ?: return 0
             return if (hive.flowerPosition == null) 0 else hive.bees.count { it.entityData?.containsKey("flower_pos") != true }
         }
     }

@@ -202,7 +202,7 @@ class WorldEntities : Iterable<Entity> {
             if (it !is PlayerEntity) {
                 return@check false
             }
-            if (it.gamemode == Gamemodes.SPECTATOR) {
+            if (it.gamemode == Gamemodes.SPECTATOR || !it.isAlive) {
                 return@check false
             }
             return@check true

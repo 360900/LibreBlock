@@ -86,20 +86,51 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
         testRequired = (entry["required"] as? Boolean) ?: (entry["required"] as? Number)?.let { it.toDouble() != 0.0 } ?: true
     }
 
+    private data class Data(val test: String?, val size: IntArray, val rotation: Rotation, val ignoreEntities: Boolean, val status: Status, val errorMessage: ChatComponent?)
+
+    private fun rotation(name: String?): Rotation? = when (name?.lowercase()) {
+        "none" -> Rotation.NONE
+        "clockwise_90" -> Rotation.CLOCKWISE_90
+        "180" -> Rotation.CLOCKWISE_180
+        "counterclockwise_90" -> Rotation.COUNTERCLOCKWISE_90
+        else -> null
+    }
+
+    private fun decodeData(data: JsonObject): Data? {
+        val size = data.intArray("size")?.takeIf { it.size == 3 } ?: return null
+        val rotation = rotation(data["rotation"] as? String) ?: return null
+        if (data["ignore_entities"] !is Number) return null
+        val ignoreEntities = data.boolean("ignore_entities", false)
+        val status = when ((data["status"] as? String)?.lowercase()) {
+            "cleared" -> Status.CLEARED
+            "running" -> Status.RUNNING
+            "finished" -> Status.FINISHED
+            else -> return null
+        }
+        val test = if (data.containsKey("test")) {
+            val raw = data["test"] as? String ?: return null
+            raw.takeIf { runCatching { it.toResourceLocation() }.isSuccess } ?: return null
+        } else null
+        val error = data["error_message"]?.let { runCatching { NbtComponents.of(it, session.language, session.registries) }.getOrNull() }
+        return Data(test, size, rotation, ignoreEntities, status, error)
+    }
+
     override fun read(nbt: JsonObject) {
         val data = nbt.map("data")
         if (data != null) {
-            val test = data.stringOrNull("test")
-            this.test = test?.takeIf { runCatching { it.toResourceLocation() }.isSuccess }
-            applyTest(this.test)
-            size = data.intArray("size")?.takeIf { it.size == 3 } ?: intArrayOf(0, 0, 0)
-            rotation = runCatching { Rotation.valueOf(data.string("rotation", "").uppercase().replace("180", "CLOCKWISE_180")) }.getOrDefault(Rotation.NONE)
-            ignoreEntities = data.boolean("ignore_entities", false)
-            status = runCatching { Status.valueOf(data.string("status", "").uppercase()) }.getOrDefault(Status.CLEARED)
-            errorMessage = data["error_message"]?.let { NbtComponents.of(it, session.language, session.registries) }
-            val world = session.world
-            if (world.getBlockEntityOrNull(position) === this) {
-                org.libreblock.data.entities.block.BlockEntityNeighbours.changed(world, position)
+            val decoded = decodeData(data)
+            if (decoded != null) {
+                test = decoded.test
+                applyTest(test)
+                size = decoded.size
+                rotation = decoded.rotation
+                ignoreEntities = decoded.ignoreEntities
+                status = decoded.status
+                errorMessage = decoded.errorMessage
+                val world = session.world
+                if (world.getBlockEntityOrNull(position) === this) {
+                    org.libreblock.data.entities.block.BlockEntityNeighbours.changed(world, position)
+                }
             }
         }
         errors.clear()

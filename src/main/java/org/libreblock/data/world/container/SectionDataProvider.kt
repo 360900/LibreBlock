@@ -181,7 +181,7 @@ abstract class SectionDataProvider<T>(
     }
 
 
-    fun clear() {
+    open fun clear() {
         if (isEmpty) return
         lock?.lock()
         this.data = null
