@@ -61,6 +61,28 @@ data class ResolvableProfile(
 
         fun offline(name: String): UUID = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
 
+        /**
+         * The properties of a profile's data form, regrouped as the game stores them; entries that are not a property are skipped.
+         * A property list keeps names in first-appearance order and each name's values in list order.
+         * A property map (name to value strings, no signatures) gives one property per value, names in the received map's hash-map bucket order.
+         */
+        fun properties(raw: Any?): List<Map<String, Any?>> = when (raw) {
+            is List<*> -> raw.mapNotNull { entry ->
+                val property = entry as? Map<*, *> ?: return@mapNotNull null
+                val name = property["name"] as? String ?: return@mapNotNull null
+                val value = property["value"] as? String ?: return@mapNotNull null
+                linkedMapOf<String, Any?>("name" to name, "value" to value).apply { (property["signature"] as? String)?.let { this["signature"] = it } }
+            }.groupBy { it["name"] }.values.flatten()
+            is Map<*, *> -> {
+                val names = raw.entries.mapNotNull { (name, values) -> if (name is String && values is List<*>) name to values.filterIsInstance<String>() else null }
+                var buckets = 16
+                while (names.size > buckets / 4 * 3) buckets *= 2
+                fun bucket(name: String) = name.hashCode().let { (buckets - 1) and (it xor (it ushr 16)) }
+                names.withIndex().sortedWith(compareBy({ bucket(it.value.first) }, { it.index })).flatMap { (_, entry) -> entry.second.map { linkedMapOf<String, Any?>("name" to entry.first, "value" to it) } }
+            }
+            else -> emptyList()
+        }
+
         /** Reads the mannequin profile metadata map (see ResolvableProfileEntityDataType). */
         fun of(data: Map<String, Any?>): ResolvableProfile {
             val full = data["profile_kind"] == 1

@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.json.JsonUtil.toJsonList
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
@@ -347,11 +348,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 is IntArray -> UUID((raw[0].toLong() shl 32) or (raw[1].toLong() and 0xFFFFFFFFL), (raw[2].toLong() shl 32) or (raw[3].toLong() and 0xFFFFFFFFL))
                 else -> null
             }
-            val properties = when (val raw = map["properties"]) {
-                is List<*> -> raw.mapNotNull { property -> (property as? Map<*, *>)?.let { linkedMapOf<String, Any?>("name" to it["name"], "value" to it["value"], "signature" to it["signature"]) } }
-                is Map<*, *> -> raw.flatMap { (name, values) -> (values as? List<*>)?.map { linkedMapOf<String, Any?>("name" to name, "value" to it) } ?: emptyList() }
-                else -> emptyList()
-            }
+            val properties = ResolvableProfile.properties(map["properties"])
             return ObjectComponent.PlayerSprite(map["name"]?.toString(), id, map["texture"]?.toResourceLocation(), when (val model = map["model"]) { is Boolean -> model; "slim" -> true; "wide" -> false; else -> null }, json["hat"]?.toBoolean() ?: true, map["cape"]?.toResourceLocation(), map["elytra"]?.toResourceLocation(), properties)
         }
 

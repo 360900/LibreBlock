@@ -235,16 +235,21 @@ abstract class Entity(
         if (yaw != null && pitch != null) physics.setRotation(yaw, pitch)
     }
 
-    /** Sets position and rotation together with their old values. */
-    open fun snap(position: Vec3d, yaw: Float, pitch: Float) {
+    /** Sets position and rotation together with their old values; [keepTickOldPosition] leaves the tick-start position alone. */
+    open fun snap(position: Vec3d, yaw: Float, pitch: Float, keepTickOldPosition: Boolean = false) {
         physics.forceTeleport(position)
         physics.setRotation(yaw, pitch)
-        physics.resetOld()
+        if (keepTickOldPosition) {
+            physics.resetOldPosition()
+            physics.resetOldRotation()
+        } else {
+            physics.resetOld()
+        }
         if (renderInfo != null) renderInfo.reset()
     }
 
     /** Snap of an absolute position: x and z clamped, old values overwritten (entity/interpolation-tracking 10c and 15b). */
-    fun clampSnap(position: Vec3d, yaw: Float, pitch: Float) = snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), yaw, pitch.coerceIn(-90.0f, 90.0f))
+    fun clampSnap(position: Vec3d, yaw: Float, pitch: Float, keepTickOldPosition: Boolean = false) = snap(Vec3d(position.x.coerceIn(-MAX_POSITION, MAX_POSITION), position.y, position.z.coerceIn(-MAX_POSITION, MAX_POSITION)), yaw, pitch.coerceIn(-90.0f, 90.0f), keepTickOldPosition)
 
     private val activeInterpolator: EntityInterpolator? get() = interpolator?.takeIf { it.interpolating }
 

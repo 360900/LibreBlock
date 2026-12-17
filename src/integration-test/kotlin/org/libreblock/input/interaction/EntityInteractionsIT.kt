@@ -31,6 +31,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.animal.Mooshroom
 import org.libreblock.data.entities.entities.animal.Panda
+import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.water.Dolphin
 import org.libreblock.data.entities.entities.animal.water.Tadpole
@@ -612,7 +613,7 @@ class EntityInteractionsIT {
         setup.hold("red_dye")
         assertEquals(setup.interact(sheep), Results.SUCCESS)
         assertEquals(setup.hand!!.count, 1)
-        assertEquals((sheep as org.libreblock.data.entities.entities.animal.Sheep).woolDye.ordinal, 0)
+        assertEquals((sheep as Sheep).woolDye.ordinal, 0)
         val sound = setup.followed().single()
         assertEquals(sound.sound, minecraft("item.dye.use"))
         assertEquals(sound.category, SoundCategories.PLAYER)
@@ -923,7 +924,8 @@ class EntityInteractionsIT {
             setup.session.registries.syncedData[minecraft("cat_sound_variant")] = mapOf(
                 minecraft("classic") to mapOf("adult_sounds" to emptyMap<String, Any>(), "baby_sounds" to mapOf("eat_sound" to "minecraft:entity.baby_cat.eat")),
             )
-            val cat: Entity = setup.spawn("cat")
+            val cat: LivingEntity = setup.spawn("cat")
+            cat.health(10.0f, 10.0)
             setup.tame(cat)
             cat.baby()
             val seeds = setup.seeds()

@@ -16,13 +16,16 @@ package org.libreblock.physics.entities.vehicle.minecart
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.math.simple.DoubleMath.floor
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.tags.MinecraftTagTypes
 import kotlin.math.sqrt
 
@@ -112,13 +115,37 @@ class MinecartPhysics(entity: AbstractMinecart) : EntityPhysics<AbstractMinecart
         return getPos(nx, ny, nz)
     }
 
-    override fun tick() {
-        super.tick()
-        if (!entity.experimental) return
+    fun railPosition(): BlockPosition? {
         val x = position.x.floor
         val z = position.z.floor
         val below = (position.y - 0.1 - 0.00001f).floor
-        onRails = isRailAt(x, if (isRailAt(x, below, z)) below else position.y.floor, z)
+        val y = if (isRailAt(x, below, z)) below else position.y.floor
+        return if (isRailAt(x, y, z)) BlockPosition(x, y, z) else null
+    }
+
+    fun ascendingNeighbour(rail: BlockPosition): BlockPosition? {
+        val state = entity.session.world[rail] ?: return null
+        return when (railShapeOf(state)) {
+            Shapes.ASCENDING_EAST -> rail + Directions.EAST
+            Shapes.ASCENDING_WEST -> rail + Directions.WEST
+            Shapes.ASCENDING_NORTH -> rail + Directions.NORTH
+            Shapes.ASCENDING_SOUTH -> rail + Directions.SOUTH
+            else -> null
+        }
+    }
+
+    override fun pistonStep(direction: Directions?, movement: Vec3d) {
+        super.pistonStep(direction, movement)
+        onRails = false
+        if (entity is Minecart && entity.experimental && (horizontalCollision || verticalCollision)) {
+            entity.session.player.physics().pushBy(entity)
+        }
+    }
+
+    override fun tick() {
+        super.tick()
+        if (!entity.experimental) return
+        onRails = railPosition() != null
     }
 
     companion object {

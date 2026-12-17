@@ -34,9 +34,9 @@ class TropicalFish(session: PlaySession, entityType: EntityType, data: EntityDat
     val variant: TropicalFishVariants
         get() {
             val pattern = packed and 0xFFFF
-            val large = pattern and 0x100 != 0
-            val index = pattern and 0xFF
-            return TropicalFishVariants.VALUES.getOrNull(if (large) index + 6 else index) ?: TropicalFishVariants.KOB
+            val index = (pattern ushr 8) and 0xFF
+            if (index !in 0..5) return TropicalFishVariants.KOB
+            return TropicalFishVariants.VALUES[index + if (pattern and 1 != 0) 6 else 0]
         }
 
     @get:SynchronizedEntityData

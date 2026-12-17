@@ -22,10 +22,13 @@ import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.properties.riding.ItemBasedSteering
 import org.libreblock.data.entities.entities.properties.riding.ItemRideable
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
+import org.libreblock.data.registries.registries.resolveSoundVariant
+import org.libreblock.data.registries.registries.resolveVariant
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.fishing.rod.OnAStickItem
 import org.libreblock.physics.entities.living.animal.PigPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -47,13 +50,16 @@ class Pig(session: PlaySession, entityType: EntityType, data: EntityData, positi
     /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
     @get:SynchronizedEntityData
     val variant: MobVariant?
-        get() = session.registries.pigVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
+        get() = session.registries.pigVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+
+    @get:SynchronizedEntityData
+    val soundVariant: ResourceLocation?
+        get() = session.registries.resolveSoundVariant(SOUND_VARIANT, data.get<Any?>(SOUND_VARIANT_DATA, null))
 
     /** Whether the synced sound variant, `minecraft:classic` while it is unknown, has an eat sound for this pig's age (data/core-pack-variants). */
     val hasEatSound: Boolean
         get() {
-            val variants = session.registries.synced[SOUND_VARIANT]
-            val id = (data.get<Any?>(SOUND_VARIANT_DATA, null) as? Number)?.let { variants?.getOrNull(it.toInt())?.first } ?: minecraft("classic")
+            val id = soundVariant ?: return false
             val sounds = (session.registries.syncedData[SOUND_VARIANT]?.get(id) as? Map<*, *>)?.get(if (isBaby) "baby_sounds" else "adult_sounds") as? Map<*, *>
             return sounds?.get("eat_sound") != null
         }

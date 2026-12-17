@@ -26,6 +26,7 @@ uniform uint uSkinParts;
 uniform uint uWingsGlint;
 
 flat out uint finAllowTransparency;
+flat out uint finHurtOverlay;
 
 #include "libreblock:tint"
 #include "libreblock:skeletal/vertex"
@@ -44,6 +45,7 @@ void main() {
         return;
     }
     finAllowTransparency = ((skinPart >= 2u && skinPart <= 7u) || skinPart == 11u) ? 1u : 0u;
+    finHurtOverlay = skinPart == 1u ? 0u : 1u;
     run_skeletal(partTransformNormal, vinPosition);
 
     setTexture(vinUV, (skinPart == 1u || skinPart == 11u) ? uCapeLayer : uIndexLayer); // the cape and the player-textured elytra

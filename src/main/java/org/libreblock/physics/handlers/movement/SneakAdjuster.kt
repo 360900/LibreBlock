@@ -30,7 +30,7 @@ interface SneakAdjuster : StepAdjuster, AbstractEntityPhysics {
     fun hasFloor(x: Double, z: Double, depth: Double): Boolean {
         val aabb = aabb ?: return false
         val probe = AABB(aabb.min.x + 1.0E-7 + x, aabb.min.y - depth - 1.0E-7, aabb.min.z + 1.0E-7 + z, aabb.max.x - 1.0E-7 + x, aabb.min.y, aabb.max.z - 1.0E-7 + z)
-        return !_entity.session.world.isSpaceEmpty(_entity, probe, positionInfo.chunk)
+        return !_entity.session.world.isSpaceEmpty(_entity, probe, positionInfo.chunk, entities = true)
     }
 
     fun adjustMovementForSneaking(movement: MVec3d) {

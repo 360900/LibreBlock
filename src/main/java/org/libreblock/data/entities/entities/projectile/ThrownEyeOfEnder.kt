@@ -15,6 +15,7 @@ package org.libreblock.data.entities.entities.projectile
 import org.libreblock.data.entities.entities.EntityDistanceGates
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -46,7 +47,7 @@ class ThrownEyeOfEnder(session: PlaySession, entityType: EntityType, data: Entit
 
 
     @get:SynchronizedEntityData
-    val item get() = data.get(ITEM_DATA, defaultItem)
+    val item get() = if (data.has(ITEM_DATA)) data.get<ItemStack?>(ITEM_DATA, null) else defaultItem
     val defaultItem get() = session.registries.item[DEFAULT_ITEM]?.let { ItemStackUtil.of(it) }
 
     override fun onAttack(attacker: Entity): Boolean = false

@@ -35,6 +35,7 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
 
     /** protocol/entity-metadata display interpolation; the shown state is rebuilt at the client tick. */
     val interpolation = DisplayInterpolation()
+    @Volatile private var contentChanged = false
 
     init {
         data.observe<Any>(INTERPOLATION_START) { interpolation.startChanged = true }
@@ -110,9 +111,17 @@ abstract class DisplayEntity(session: PlaySession, entityType: EntityType, data:
     override fun tick() {
         super.tick()
         interpolation.tick(age, interpolationStartDelay, interpolationDuration, ::state)
+        if (contentChanged) {
+            contentChanged = false
+            updateContent()
+        }
     }
 
     protected fun observeState(field: EntityDataField) = data.observe<Any>(field) { interpolation.stateChanged = true }
+
+    protected fun observeContent(field: EntityDataField) = data.observe<Any>(field) { contentChanged = true }
+
+    protected open fun updateContent() = Unit
 
     companion object {
         private val QUATERNION = Vec4f(0.0f, 0.0f, 0.0f, 1.0f)

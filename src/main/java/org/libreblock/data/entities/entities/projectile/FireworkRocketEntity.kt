@@ -90,7 +90,7 @@ class FireworkRocketEntity(session: PlaySession, entityType: EntityType, data: E
 
     @get:SynchronizedEntityData
     val fireworkItem: ItemStack?
-        get() = data.get(ITEM_DATA, defaultItem)
+        get() = if (data.has(ITEM_DATA)) data.get<ItemStack?>(ITEM_DATA, null) else defaultItem
 
     private val defaultItem: ItemStack?
         get() = session.registries.item[minecraft("firework_rocket")]?.let { ItemStackUtil.of(it) }

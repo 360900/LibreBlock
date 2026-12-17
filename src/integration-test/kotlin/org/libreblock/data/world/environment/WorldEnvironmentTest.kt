@@ -1,0 +1,108 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.world.environment
+
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+
+/** Sky and environment behaviour of the world environment on a test session (rendering/sky). */
+@Test(groups = ["environment"])
+class WorldEnvironmentTest {
+    private val end = minecraft("the_end")
+
+    private class Audio : AbstractAudioPlayer {
+        val delayed = mutableListOf<Pair<ResourceLocation, Int>>()
+        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) = Unit
+        override fun playDelayed(sound: SoundInstance, delay: Int) {
+            delayed += sound.sound to delay
+        }
+
+        override fun stopAll() = Unit
+        override fun stop(sound: ResourceLocation) = Unit
+    }
+
+    /** An End level whose next environment tick starts an end flash. */
+    private fun flashing(): Pair<PlaySession, Audio> {
+        val session = createSession()
+        session.registries.worldClock.addItem(end, 0)
+        session.world.dimension = DimensionProperties(skyLight = false, defaultClock = end, environment = DimensionEnvironment(skybox = SkyBox.END))
+        session.world.name = end
+        session.world.create()
+        val audio = Audio()
+        session.world.audio = audio
+        session.world.environment.camera = { Vec3d.EMPTY }
+        val probe = EndFlash()
+        val start = (EndFlash.PERIOD.toLong() until 3L * EndFlash.PERIOD).first { probe.tick(it) }
+        session.clocks[end].set(start - 1, 0.0f, 1.0f)
+        session.world.updateTime()
+        return session to audio
+    }
+
+    fun `end flash schedules its sound 30 ticks later`() {
+        val (session, audio) = flashing()
+        session.world.environment.tick()
+        assertEquals(audio.delayed, listOf(minecraft("weather.end_flash") to 30))
+    }
+
+    fun `end flash plays no sound on the win screen`() {
+        val (session, audio) = flashing()
+        session.world.environment.winScreen = { true }
+        session.world.environment.tick()
+        assertTrue(session.world.environment.endFlash.intensity > 0.0f)
+        assertEquals(audio.delayed, emptyList<Any>())
+    }
+
+    fun `a new level starts with fresh end flash, boss darkening, sky darkening and splash state`() {
+        val (session, _) = flashing()
+        val environment = session.world.environment
+        environment.tick()
+        environment.boss.tick(runsNormally = true, darken = true)
+        assertTrue(environment.endFlash.duration > 0)
+        session.world.clear()
+        assertEquals(environment.endFlash.offset, 0)
+        assertEquals(environment.endFlash.duration, 0)
+        assertEquals(environment.endFlash.intensity, 0.0f)
+        assertEquals(environment.boss.amount, 0.0f)
+        assertEquals(environment.boss.previous, 0.0f)
+        assertEquals(environment.skyDarkening, 0)
+        assertEquals(environment.splashes.counter, 0)
+    }
+
+    fun `hide lightning flash applies as soon as the option changes`() {
+        val session = createSession()
+        val sky = session.profiles.rendering.sky
+        val environment = session.world.environment
+        environment.flash = 2
+        try {
+            sky.hideLightningFlash = true
+            assertTrue(environment.hideFlash)
+            assertFalse(environment.input().flash)
+            sky.hideLightningFlash = false
+            assertTrue(environment.input().flash)
+        } finally {
+            sky.hideLightningFlash = false
+        }
+    }
+}

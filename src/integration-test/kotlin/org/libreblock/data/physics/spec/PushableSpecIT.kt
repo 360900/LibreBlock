@@ -21,6 +21,7 @@ import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.monster.Vex
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -40,7 +41,6 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.parts.EntityPushPhysics
 import org.libreblock.physics.parts.EntityPushPhysics.isPushable
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
-import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
 import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -48,6 +48,7 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 import java.util.UUID
 import kotlin.math.sqrt
 
@@ -333,6 +334,18 @@ class PushableSpecIT {
         assertTrue(session.world.hasBoatCollision(cube(1.0E-6)))
     }
 
+    private fun Any.force(name: String, value: Any?) {
+        var type: Class<*>? = this::class.java
+        while (type != null) {
+            try {
+                return type.getDeclaredField(name).apply { isAccessible = true }.set(this, value)
+            } catch (_: NoSuchFieldException) {
+                type = type.superclass
+            }
+        }
+        throw NoSuchFieldException(name)
+    }
+
     private fun impulse(separation: Double) = separation * 0.05f / sqrt(separation)
 
     private fun Entity.assertVelocity(x: Double) {
@@ -389,7 +402,7 @@ class PushableSpecIT {
         sleeper.velocity(0.0, 0.0, 0.0, 0.0)
         zombie.assertVelocity(0.0)
         val boat = sleeping.entity("oak_boat", 0.5, FLOOR, 0.5) as Boat
-        sleeper.physics().pushBy(boat)
+        boat.forceTick()
         sleeper.velocity(impulse(0.5), 0.0, 0.0, 1.0E-12)
         boat.assertVelocity(-impulse(0.5))
 
@@ -408,7 +421,6 @@ class PushableSpecIT {
             val player = session.spawn(x = 1.0)
             val pusher = session.entity(name, 0.5, FLOOR, 0.5) as LivingEntity
             player.physics().pushBy(pusher)
-            player.physics().pushByEntities()
             player.velocity(0.0, 0.0, 0.0, 0.0)
             pusher.assertVelocity(0.0)
         }
@@ -419,10 +431,58 @@ class PushableSpecIT {
         player.velocity(0.0, 0.0, 0.0, 0.0)
         val boat = session.entity("oak_boat", 0.5, FLOOR, 0.5) as Boat
         player rides boat
-        player.physics().pushBy(boat)
+        boat.forceTick()
         player.physics().pushBy(session.entity("zombie", 0.5, FLOOR, 0.5).also { it rides boat } as LivingEntity)
         player.velocity(0.0, 0.0, 0.0, 0.0)
         boat.assertVelocity(0.0)
+    }
+
+    fun `no push when either side has no physics`() {
+        for (pusherSide in listOf(true, false)) {
+            val session = world()
+            val player = session.spawn(x = 1.0)
+            val zombie = session.entity("zombie", 0.5, FLOOR, 0.5) as LivingEntity
+            if (pusherSide) zombie.noPhysics = true else player.noPhysics = true
+            player.physics().pushBy(zombie)
+            player.velocity(0.0, 0.0, 0.0, 0.0)
+            zombie.assertVelocity(0.0)
+        }
+    }
+
+    fun `a vex does not push during its own tick`() {
+        val session = world()
+        val vex = session.entity("vex", 0.5, FLOOR, 0.5) as Vex
+        val player = session.spawn(x = 1.0)
+        var duringTick: Boolean? = null
+        vex.force("random", object : Random() {
+            override fun nextInt(bound: Int): Int {
+                if (duringTick == null) {
+                    duringTick = vex.noPhysics
+                    player.physics().pushBy(vex)
+                }
+                return 0
+            }
+        })
+        vex.tick()
+        assertEquals(duringTick, true)
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        assertFalse(vex.noPhysics)
+        vex.physics.velocity.x = 0.0
+        vex.physics.velocity.z = 0.0
+        val separation = player.physics.position.x - vex.physics.position.x
+        player.physics().pushBy(vex)
+        player.velocity(impulse(separation), 0.0, 0.0, 1.0E-12)
+        vex.assertVelocity(-impulse(separation))
+    }
+
+    fun `an ender dragon never has physics`() {
+        val session = world()
+        val dragon = session.entity("ender_dragon", 0.8, FLOOR, 0.5) as LivingEntity
+        assertTrue(dragon.noPhysics)
+        val player = session.spawn(x = 1.0)
+        player.physics().pushBy(dragon)
+        player.velocity(0.0, 0.0, 0.0, 0.0)
+        dragon.assertVelocity(0.0)
     }
 
     fun `riding pushers push`() {
@@ -430,22 +490,18 @@ class PushableSpecIT {
         val player = session.spawn(x = 1.0)
         val zombie = session.entity("zombie", 0.5, FLOOR, 0.5) as LivingEntity
         zombie rides session.entity("chicken", 0.5, FLOOR, 0.5)
-        player.physics().pushByEntities()
+        zombie.forceTick()
         assertTrue(player.physics.velocity.x > 0.0)
     }
 
-    fun `no entity but the local player is a push target`() {
+    fun `living pushers do not push other entities`() {
         val session = world()
         val player: LocalPlayerEntity = session.spawn(x = 30.5)
         val zombie = session.entity("zombie", 0.5, FLOOR, 0.5)
         val remote = session.remote(Gamemodes.SURVIVAL, 1.0, 0.5)
         val pig = session.entity("pig", 0.2, FLOOR, 0.5)
-        val boat = session.entity("oak_boat", 0.8, FLOOR, 0.5)
-        val pushed = session.entity("oak_boat", 1.2, FLOOR, 0.5)
-        player.physics().pushByEntities()
-        for (entity in listOf(zombie, remote, pig, boat, pushed)) entity.forceTick()
-        player.physics().pushByEntities()
-        for (entity in listOf(zombie, remote, pig, boat, pushed)) entity.assertVelocity(0.0)
+        for (entity in listOf(zombie, remote, pig)) entity.forceTick()
+        for (entity in listOf(zombie, remote, pig)) entity.assertVelocity(0.0)
         player.velocity(0.0, 0.0, 0.0, 0.0)
     }
 }

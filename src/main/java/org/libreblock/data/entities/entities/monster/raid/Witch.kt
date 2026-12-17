@@ -48,14 +48,9 @@ class Witch(session: PlaySession, entityType: EntityType, data: EntityData, posi
     val isDrinkingPotion: Boolean
         get() = data.getBoolean(IS_DRINKING_POTION_DATA, false)
 
-    @get:SynchronizedEntityData
-    override val isAggressive: Boolean
-        get() = data.getBoolean(LEGACY_IS_AGGRESSIVE_DATA, false)
-
     companion object : EntityFactory<Witch> {
         override val identifier = minecraft("witch")
         private val IS_DRINKING_POTION_DATA = EntityDataField("WITCH_IS_DRINKING_POTION")
-        private val LEGACY_IS_AGGRESSIVE_DATA = EntityDataField("LEGACY_WITCH_IS_AGGRESSIVE")
         private val SPREAD = 0.13f.toDouble()
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Witch {

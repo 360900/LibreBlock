@@ -55,6 +55,11 @@ object AutoJumpPhysics {
     private fun LocalPlayerPhysics.findObstacle(scanned: AABB, leftStart: Vec3d, leftEnd: Vec3d, rightStart: Vec3d, rightEnd: Vec3d): AABB? {
         val world = entity.session.world
         val context = EntityCollisionContext(entity, this, scanned)
+        for (other in world.entities) {
+            if (!EntityPushPhysics.isCandidate(entity, other)) continue
+            val box = other.physics.aabb ?: continue
+            if (box.intersects(scanned) && (box.hit(leftStart, leftEnd) || box.hit(rightStart, rightEnd))) return box
+        }
         val min = BlockPosition((scanned.min.x - 1.0E-7).floor - 1, (scanned.min.y - 1.0E-7).floor - 1, (scanned.min.z - 1.0E-7).floor - 1)
         val max = BlockPosition((scanned.max.x + 1.0E-7).floor + 1, (scanned.max.y + 1.0E-7).floor + 1, (scanned.max.z + 1.0E-7).floor + 1)
         for (z in min.z..max.z) for (y in min.y..max.y) for (x in min.x..max.x) {

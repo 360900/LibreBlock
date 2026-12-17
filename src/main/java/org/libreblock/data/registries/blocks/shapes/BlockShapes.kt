@@ -65,7 +65,7 @@ class ShapeContext(
         val EMPTY = ShapeContext()
 
         fun of(context: CollisionContext): ShapeContext = when (context) {
-            is EntityCollisionContext -> ShapeContext(entityBottom = context.aabb.min.y, sneaking = context.descending, entityContext = true)
+            is EntityCollisionContext -> ShapeContext(entityBottom = context.aabb.min.y, sneaking = context.descending, entityContext = true, minecartBelow = context.minecartBelow, minecartNeighbour = context.minecartNeighbour)
             is PlacementCollisionContext -> ShapeContext(entityBottom = context.aabb.min.y, sneaking = context.sneaking, item = context.item, placement = true)
             else -> ShapeContext(entityBottom = context.aabb.min.y)
         }

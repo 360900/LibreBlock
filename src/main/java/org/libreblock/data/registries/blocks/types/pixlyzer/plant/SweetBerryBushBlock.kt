@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.primitive.d
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.Bee
+import org.libreblock.data.entities.entities.animal.Fox
 import org.libreblock.data.registries.blocks.factory.PixLyzerBlockFactory
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.state.BlockState
@@ -31,7 +33,7 @@ open class SweetBerryBushBlock(identifier: ResourceLocation, registries: Registr
     override val flags get() = super.flags + BlockStateFlags.MINOR_VISUAL_IMPACT
 
     override fun onEntityCollision(entity: Entity, physics: EntityPhysics<*>, position: BlockPosition, state: BlockState) {
-        if (entity !is LivingEntity) {
+        if (entity !is LivingEntity || entity is Fox || entity is Bee) {
             return
         }
         physics.slowMovement(state, SLOW)

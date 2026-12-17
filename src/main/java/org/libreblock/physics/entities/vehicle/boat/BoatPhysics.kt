@@ -38,6 +38,7 @@ import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.physics.parts.EntityPushPhysics.pushEntities
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocks
 import org.libreblock.physics.parts.InsideBlocksPhysics.applyInsideBlocksSegment
 import org.libreblock.physics.properties.SwimmingVehicle
@@ -382,6 +383,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             lastYd = velocity.y
         }
         applyInsideBlocksSegment(oldPosition, position)
+        entity.pushEntities()
     }
 
     companion object {

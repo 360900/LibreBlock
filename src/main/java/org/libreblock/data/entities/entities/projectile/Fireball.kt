@@ -14,6 +14,7 @@ package org.libreblock.data.entities.entities.projectile
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
@@ -27,7 +28,7 @@ abstract class Fireball(session: PlaySession, entityType: EntityType, data: Enti
     protected abstract val defaultItemType: ResourceLocation
 
     @get:SynchronizedEntityData
-    val item get() = data.get(ITEM_DATA, defaultItem)
+    val item get() = if (data.has(ITEM_DATA)) data.get<ItemStack?>(ITEM_DATA, null) else defaultItem
     val defaultItem get() = session.registries.item[defaultItemType]?.let { ItemStackUtil.of(it) }
 
 

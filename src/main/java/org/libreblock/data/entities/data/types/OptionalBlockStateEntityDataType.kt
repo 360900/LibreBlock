@@ -23,6 +23,6 @@ object OptionalBlockStateEntityDataType : EntityDataType<BlockState> {
         val id = buffer.readVarInt()
         if (id == 0) return null
         val registry = buffer.session.registries.blockState
-        return registry.getOrNull(id) ?: registry.forceGet(0)
+        return registry.forceGet(id) ?: registry.forceGet(0)
     }
 }

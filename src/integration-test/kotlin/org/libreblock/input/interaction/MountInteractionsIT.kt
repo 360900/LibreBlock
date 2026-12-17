@@ -710,7 +710,7 @@ class MountInteractionsIT {
         assertFalse(saddle("mule", 24) { (it as AbstractHorse).tame(); it.baby() })
         assertTrue(saddle("camel", 25))
         assertFalse(saddle("camel", 26) { it.baby() })
-        assertTrue(saddle("camel_husk", 27) { it.baby() })
+        assertFalse(saddle("camel_husk", 27) { it.baby() })
         assertFalse(saddle("camel_husk", 28) { it.set("LIVING_ENTITY_HEALTH", 0.0f) })
         assertTrue(saddle("pig", 29))
         assertFalse(saddle("strider", 30) { it.baby() })

@@ -56,6 +56,9 @@ class TickTimer {
         return ticks
     }
 
+    /** Game-time ticks in [millis] at the current target interval. */
+    fun ticks(millis: Long) = millis.toFloat() / target
+
     fun advanceReal(now: Long) {
         realDelta = (now - lastReal).toFloat() / BASE
         lastReal = now

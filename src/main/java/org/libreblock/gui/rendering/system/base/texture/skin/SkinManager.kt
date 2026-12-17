@@ -94,12 +94,17 @@ class SkinManager(private val textures: TextureManager) {
         val loaded = this.loaded[type]!!
         synchronized(loaded) {
             return loaded.getOrPut(texture.hashString) {
-                textures.dynamic.push(type.identifier(texture.digest), async) { if (type.legacy) texture.read().readSkin() else ByteArrayInputStream(texture.read()).readTexture() }.loaded()
+                textures.dynamic.push(type.identifier(texture.digest), async) { texture.read().let { if (type.legacy) it.readSkin() else it.readImage() } }.loaded()
             }
         }
     }
 
-    private fun ByteArray.readSkin(): TextureBuffer = SkinImage.process(ByteArrayInputStream(this).readTexture())
+    private fun ByteArray.readImage(): TextureBuffer {
+        require(SkinImage.validPng(this)) { "Invalid PNG header" }
+        return ByteArrayInputStream(this).readTexture()
+    }
+
+    private fun ByteArray.readSkin(): TextureBuffer = SkinImage.process(readImage())
 
     /** The skin of a resolvable profile (mannequins, heads), unsigned textures accepted, with its patch applied; null when a texture fails to load. */
     fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {

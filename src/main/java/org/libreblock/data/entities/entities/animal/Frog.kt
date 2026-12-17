@@ -20,6 +20,7 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animation.AnimationState
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.registries.resolveVariant
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.FrogVariant
@@ -34,7 +35,7 @@ class Frog(session: PlaySession, entityType: EntityType, data: EntityData, posit
 
     @get:SynchronizedEntityData
     val variant: FrogVariant?
-        get() = data.get(VARIANT_DATA, null) ?: session.registries.frogVariants[minecraft("temperate")] ?: session.registries.frogVariants.getOrNull(0)
+        get() = session.registries.frogVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
 
     val target: Int?
         get() = data.get(TARGET_DATA, null)

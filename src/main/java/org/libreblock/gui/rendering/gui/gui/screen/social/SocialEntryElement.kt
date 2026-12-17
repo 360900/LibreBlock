@@ -161,7 +161,7 @@ class SocialEntryElement(
         super.onClose()
     }
 
-    /** The player face widget: the 24 by 24 face inside a 1 pixel black border (ui/social-accessibility 1.7 and 1.8). */
+    /** The player face widget: the 24 by 24 face and hat inside a 1 pixel black border (ui/social-accessibility). */
     class Face(guiRenderer: GUIRenderer, entry: SocialList.Entry) : Element(guiRenderer) {
         private val face = face(guiRenderer, entry)
 
@@ -171,7 +171,7 @@ class SocialEntryElement(
 
         override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
             HudCanvas(guiRenderer, offset, consumer, options).fill(0, 0, FACE.toInt(), FACE.toInt(), BORDER)
-            face.render(offset + Vec2f(1, 1), consumer, options)
+            for (layer in face) layer.render(offset + Vec2f(1, 1), consumer, options)
         }
 
         override fun forceSilentApply() {
@@ -191,13 +191,17 @@ class SocialEntryElement(
         const val HIGHLIGHT_SHADE = 0xA0909090.toInt()
         const val HOVER_OUTLINE = 0xFF808080.toInt()
 
-        fun face(guiRenderer: GUIRenderer, entry: SocialList.Entry): DynamicImageElement {
-            val face = DynamicImageElement(guiRenderer, null, uvStart = Vec2f(8.0f / 64, 8.0f / 64), uvEnd = Vec2f(16.0f / 64, 16.0f / 64), size = Vec2f(24, 24))
+        /** The head and hat regions of the 64 by 64 skin, drawn in this order. */
+        val LAYERS = listOf(Vec2f(8.0f / 64, 8.0f / 64) to Vec2f(16.0f / 64, 16.0f / 64), Vec2f(40.0f / 64, 8.0f / 64) to Vec2f(48.0f / 64, 16.0f / 64))
+
+        fun face(guiRenderer: GUIRenderer, entry: SocialList.Entry): List<DynamicImageElement> {
+            val layers = LAYERS.map { (start, end) -> DynamicImageElement(guiRenderer, null, uvStart = start, uvEnd = end, size = Vec2f(24, 24)) }
             val properties = guiRenderer.context.session?.tabList?.uuid?.get(entry.uuid)?.properties
             val skins = guiRenderer.context.textures.skins
-            face.texture = skins.getSkin(entry.uuid, properties)?.texture
-            skins.lookup(entry.uuid, properties?.textures).thenRun { face.texture = skins.getSkin(entry.uuid, properties)?.texture }
-            return face
+            fun update() = skins.getSkin(entry.uuid, properties)?.texture.let { texture -> for (layer in layers) layer.texture = texture }
+            update()
+            skins.lookup(entry.uuid, properties?.textures).thenRun { update() }
+            return layers
         }
     }
 }

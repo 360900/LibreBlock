@@ -49,7 +49,11 @@ class Rabbit(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     @get:SynchronizedEntityData
     val variant: RabbitVariants
-        get() = RabbitVariants.VALUES.getOrNull(data.get(VARIANT_DATA, RabbitVariants.BROWN.ordinal)) ?: RabbitVariants.BROWN
+        get() = when (val id = data.get(VARIANT_DATA, RabbitVariants.BROWN.ordinal)) {
+            99 -> RabbitVariants.CAERBANNOG
+            in 0..5 -> RabbitVariants.VALUES[id]
+            else -> RabbitVariants.BROWN
+        }
 
     enum class RabbitVariants {
         BROWN,

@@ -27,10 +27,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractPiglin(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
-    override val isImmuneToZombification: Boolean
-        get() = data.getBoolean(IMMUNE_TO_ZOMBIFICATION_DATA, false)
-
-    @get:SynchronizedEntityData
     val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, false)
 
@@ -58,7 +54,6 @@ class Piglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
 
     companion object : EntityFactory<Piglin> {
         override val identifier = minecraft("piglin")
-        private val IMMUNE_TO_ZOMBIFICATION_DATA = EntityDataField("PIGLIN_IMMUNE_TO_ZOMBIFICATION")
         val IS_BABY_DATA = EntityDataField("PIGLIN_IS_BABY")
         private val IS_CHARGING_CROSSBOW_DATA = EntityDataField("PIGLIN_IS_CHARGING_CROSSBOW")
         private val IS_DANCING_DATA = EntityDataField("PIGLIN_IS_DANCING")

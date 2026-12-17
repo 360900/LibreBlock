@@ -93,6 +93,8 @@ object HoglinModel {
 class HoglinRenderer(renderer: EntitiesRenderer, entity: Hoglin) : LivingModelRenderer<Hoglin>(renderer, entity) {
     private val poses = PoseCache()
 
+    override fun isShaking() = super.isShaking() || entity.isShaking
+
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = SKIN[state.baby]
         val pose = poses[model]

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.base.texture.skin
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -23,12 +24,17 @@ import org.libreblock.data.entities.entities.player.properties.textures.PlayerTe
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.gui.rendering.entities.model.human.EquipmentLayers
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.social.SocialEntryElement
 import org.libreblock.gui.rendering.entities.model.human.PlayerModel
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
+import java.nio.ByteBuffer
 import java.util.*
 import java.util.concurrent.CompletableFuture
 import kotlin.io.path.div
@@ -226,5 +232,58 @@ class SkinsCapesTest {
         val full = ResolvableProfile.of(mapOf("profile_kind" to 1, "profile" to mapOf("uuid" to UUID(1L, 2L), "username" to "a", "properties" to emptyList<Any>())))
         assertFalse(full.dynamic)
         assertEquals(UUID(1L, 2L), full.id)
+    }
+
+    private fun png(depth: Int, color: Int, width: Int = 64, height: Int = 64) = ByteBuffer.allocate(33).apply {
+        put(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        putInt(13).putInt(0x49484452).putInt(width).putInt(height).put(depth.toByte()).put(color.toByte())
+    }.array()
+
+    @Test
+    fun `downloaded textures need a valid png header`() {
+        assertTrue(SkinImage.validPng(png(8, 6)))
+        assertTrue(SkinImage.validPng(png(16, 2)))
+        assertFalse(SkinImage.validPng(png(8, 6).copyOf(32)))
+        assertFalse(SkinImage.validPng(png(8, 6).also { it[1] = 0 }))
+        assertFalse(SkinImage.validPng(png(8, 6).also { it[11] = 14 }))
+        assertFalse(SkinImage.validPng(png(3, 6)))
+        assertFalse(SkinImage.validPng(png(8, 5)))
+        assertTrue(SkinImage.validPng(png(8, 6, 20000, 20000)))
+        assertFalse(SkinImage.validPng(png(16, 6, 20000, 20000)))
+    }
+
+    @Test
+    fun `social face draws the head and then the hat`() {
+        assertEquals(listOf(Vec2f(8.0f / 64, 8.0f / 64) to Vec2f(16.0f / 64, 16.0f / 64), Vec2f(40.0f / 64, 8.0f / 64) to Vec2f(48.0f / 64, 16.0f / 64)), SocialEntryElement.LAYERS)
+    }
+
+    @Test
+    fun `player text sprites resolve their profile with the skin patch`() {
+        val named = ObjectComponent.PlayerSprite("Steve", null, null, null, true).profile()
+        assertTrue(named.dynamic)
+        assertEquals(ResolvableProfile.offline("Steve"), named.id)
+        val patched = ObjectComponent.PlayerSprite(null, UUID(1L, 2L), minecraft("entity/test"), true, false, properties = listOf(mapOf("name" to "textures", "value" to "e30="))).profile()
+        assertFalse(patched.dynamic)
+        assertEquals(ResolvableProfile.SkinPatch(minecraft("entity/test"), model = SkinModel.SLIM), patched.patch)
+        assertEquals(UUID(1L, 2L), patched.id)
+        assertEquals(ResolvableProfile.NIL, ObjectComponent.PlayerSprite(null, null, null, null, true).profile().id)
+    }
+
+    @Test
+    fun `player text sprite glyphs stay pending while the lookup or a layer texture loads`() {
+        val loaded = Texture("loaded").apply { state = DynamicTextureState.LOADED }
+        val waiting = Texture("waiting")
+        fun layer(texture: DynamicTexture) = ObjectCodePointRenderer.Layer(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f))
+        assertTrue(ObjectCodePointRenderer(listOf(layer(loaded)), true).pending)
+        assertTrue(ObjectCodePointRenderer(emptyList(), true).pending)
+        assertTrue(ObjectCodePointRenderer(listOf(layer(loaded), layer(waiting)), false).pending)
+        assertFalse(ObjectCodePointRenderer(listOf(layer(loaded), layer(loaded)), false).pending)
+    }
+
+    @Test
+    fun `the cape takes no hurt overlay`() {
+        fun source(name: String) = SkinsCapesTest::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/entities/player/player.$name")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("finHurtOverlay = skinPart == 1u ? 0u : 1u;" in source("vsh"))
+        assertTrue("if (finHurtOverlay != 0u) foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);" in source("fsh"))
     }
 }

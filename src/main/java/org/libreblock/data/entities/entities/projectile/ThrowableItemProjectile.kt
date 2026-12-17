@@ -27,18 +27,9 @@ abstract class ThrowableItemProjectile(session: PlaySession, entityType: EntityT
 
     abstract val defaultItemType: ResourceLocation
 
-    var itemExplicitlyEmpty = false
-        private set
-
-    override fun init() {
-        super.init()
-        data.observe<ItemStack>(ITEM_DATA) { value ->
-            itemExplicitlyEmpty = (value == null)
-        }
-    }
-
     @get:SynchronizedEntityData
-    open val item: ItemStack? get() = if (itemExplicitlyEmpty) null else data.get(ITEM_DATA, defaultItem)
+    open val item: ItemStack?
+        get() = if (data.has(ITEM_DATA)) data.get<ItemStack?>(ITEM_DATA, null) else defaultItem
     open val defaultItem get() = session.registries.item[defaultItemType]?.let { ItemStackUtil.of(it) }
 
 

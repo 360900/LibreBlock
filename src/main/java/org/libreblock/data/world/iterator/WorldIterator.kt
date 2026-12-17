@@ -130,6 +130,7 @@ class WorldIterator(
 
     fun getCollisionShape(position: BlockPosition, state: BlockState, context: CollisionContext?): Shape? {
         if (BlockStateFlags.COLLISIONS !in state.flags || state.block !is CollidableBlock) return null
+        if (context is EntityCollisionContext && context.isMinecartBlocked(position)) return null
         if (BlockStateFlags.FULL_COLLISION in state.flags) return Shape.FULL
         val block = state.block
         val entity = chunk?.getBlockEntity(position.inChunkPosition)

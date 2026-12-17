@@ -28,6 +28,8 @@ import org.libreblock.data.registries.blocks.registry.codec.BlockStateDataCodec
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.particle.ParticleType
+import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
@@ -243,6 +245,9 @@ class BlockStateLookupsTest {
         }
         assertEquals(id(BlockS2CP(buffer(long(0), varInt(37839))).state), 37839)
         assertNull(BlockS2CP(buffer(long(0), varInt(0))).state)
+        assertNull(BlockStateEntityDataType.read(buffer(varInt(0))))
+        assertEquals(BlockStateEntityDataType.read(buffer(varInt(19479)))!!.block.identifier, minecraft("cave_air"))
+        assertEquals(BlockStateEntityDataType.read(buffer(varInt(19478)))!!.block.identifier, minecraft("void_air"))
     }
 
     fun `lenient lookups give air`() {
@@ -256,9 +261,12 @@ class BlockStateLookupsTest {
         assertNull(OptionalBlockStateEntityDataType.read(buffer(varInt(0))))
         for (id in listOf(37840, -1)) assertEquals(OptionalBlockStateEntityDataType.read(buffer(varInt(id)))!!.block.identifier, minecraft("air"), "$id")
         assertEquals(OptionalBlockStateEntityDataType.read(buffer(varInt(1)))!!.block.identifier, minecraft("stone"))
+        assertEquals(OptionalBlockStateEntityDataType.read(buffer(varInt(19479)))!!.block.identifier, minecraft("cave_air"))
+        assertEquals(OptionalBlockStateEntityDataType.read(buffer(varInt(19478)))!!.block.identifier, minecraft("void_air"))
         val air = state(0)
         assertEquals(id(air), 0)
         assertNull(OptionalBlockStateEntityDataType.read(buffer(varInt(id(air)))))
+        assertEquals(BlockParticleData.read(buffer(varInt(19479)), ParticleType(minecraft("block"))).blockState!!.block.identifier, minecraft("cave_air"))
     }
 
     private fun entry(value: Long) = BlocksS2CP(buffer(long(0), varInt(1), varLong(value))).updates.single()

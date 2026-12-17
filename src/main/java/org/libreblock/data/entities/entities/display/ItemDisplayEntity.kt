@@ -34,6 +34,23 @@ class ItemDisplayEntity(session: PlaySession, entityType: EntityType, data: Enti
     val displayContext: Int
         get() = data.get(ITEM_DISPLAY, 0.toByte()).toInt().takeIf { it in 0..9 } ?: 0
 
+    @Volatile var shownItem: ItemStack? = null
+        private set
+    @Volatile var shownDisplayContext: Int = 0
+        private set
+
+    init {
+        shownItem = item
+        shownDisplayContext = displayContext
+        observeContent(ITEM)
+        observeContent(ITEM_DISPLAY)
+    }
+
+    override fun updateContent() {
+        shownItem = item
+        shownDisplayContext = displayContext
+    }
+
     companion object : EntityFactory<ItemDisplayEntity> {
         override val identifier = minecraft("item_display")
         private val ITEM = EntityDataField("ITEM")

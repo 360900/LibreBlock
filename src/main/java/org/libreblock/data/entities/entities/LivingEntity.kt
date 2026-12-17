@@ -59,6 +59,9 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.ItemUseLifecycle
+import org.libreblock.data.registries.item.behavior.ItemUseState
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.data.registries.particle.data.ParticleData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -79,6 +82,7 @@ import kotlin.math.sqrt
 abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), DamageListener {
 
     open val equipment = EntityEquipment(this)
+    private val remoteUse = ItemUseState()
     val effects = StatusEffectProperty()
     val attributes = EntityAttributes(entityType.attributes)
 
@@ -143,6 +147,19 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     override val name: ChatComponent? get() = super.name
 
     private var flags by data(LIVING_FLAGS_DATA, 0x00) { it.toInt() }
+    protected open val tracksRemoteUse: Boolean get() = true
+
+    init {
+        if (tracksRemoteUse) {
+            data.observe<Any>(LIVING_FLAGS_DATA) { updateRemoteUsing((it as? Number)?.toInt() ?: 0) }
+            updateRemoteUsing(flags)
+        }
+    }
+
+    private fun updateRemoteUsing(flags: Int) = ItemUseLifecycle.syncFromMetadata(
+        remoteUse, flags, { equipment[it.slot] },
+    ) { PerItemPredictions.useDuration(it, session.registries) }
+
     private fun getLivingEntityFlag(bitMask: Int): Boolean {
         return flags.isBitMask(bitMask)
     }
@@ -152,21 +169,17 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     @get:SynchronizedEntityData
     open val usingHand: Hands?
-        get() {
-            if (!getLivingEntityFlag(0x01)) return null // not using item
-
-            return if (getLivingEntityFlag(0x02)) Hands.OFF else Hands.MAIN
-        }
+        get() = if (remoteUse.active) remoteUse.hand else null
 
     @get:SynchronizedEntityData // aka using riptide
     open val isRiptideAttacking: Boolean
         get() = getLivingEntityFlag(0x04)
 
-    private val _health: Float? by data(HEALTH_DATA, null)
+    private val _health: Float by data(HEALTH_DATA, 1.0f)
 
     @get:SynchronizedEntityData
     open val health: Double
-        get() = _health?.toDouble() ?: attributes[MinecraftAttributes.MAX_HEALTH]
+        get() = _health.toDouble()
 
     /** Healable (other/gaps-5 Part 2). */
     val healable: Boolean get() = health > 0.0 && health < attributes[MinecraftAttributes.MAX_HEALTH]
@@ -251,10 +264,9 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
 
     open val deathFlipAngle: Float get() = 90.0f
 
-    val usingItem: ItemStack? get() = usingHand?.let { equipment[it.slot] }
+    open val usingItem: ItemStack? get() = remoteUse.stack
 
-    private var remoteUsingTicks = 0
-    open val usingTicks: Int get() = remoteUsingTicks
+    open val usingTicks: Int get() = remoteUse.elapsedTicks
 
     /** Using an item with `minecraft:blocks_attacks` for at least its block delay (entity/combat-visuals 22). */
     val isBlocking: Boolean
@@ -378,9 +390,16 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     /** Movement step (entity/client-entities 24). */
     protected open fun movementStep() = super.tick()
 
+    private fun tickRemoteUse() {
+        if (!remoteUse.active) return
+        val handStack = equipment[remoteUse.hand.slot]
+        if (!remoteUse.refreshOrStop(handStack)) return
+        remoteUse.decrementRemaining()
+    }
+
     override fun tick() {
         baseTick()
-        if (usingHand != null) remoteUsingTicks++ else remoteUsingTicks = 0
+        tickRemoteUse()
         movementStep()
         turnBody(bodyTarget())
         physics.rebaseOld()

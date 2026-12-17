@@ -19,6 +19,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -32,6 +33,11 @@ class PrimedTNT(session: PlaySession, entityType: EntityType, data: EntityData, 
     @get:SynchronizedEntityData
     var fuseTime: Int = data.get(FUSE_TIME_DATA, 80)
         private set
+
+    @get:SynchronizedEntityData
+    val blockState: BlockState?
+        get() = if (data.has(BLOCK_STATE_DATA)) data.get<BlockState?>(BLOCK_STATE_DATA, null) else defaultBlockState
+    private val defaultBlockState get() = session.registries.block[minecraft("tnt")]?.states?.default
 
     init {
         data.observe<Int>(FUSE_TIME_DATA) { fuseTime = it ?: 80 }
@@ -51,6 +57,7 @@ class PrimedTNT(session: PlaySession, entityType: EntityType, data: EntityData, 
         private val SMOKE = minecraft("smoke")
         override val identifier = minecraft("tnt")
         val FUSE_TIME_DATA = EntityDataField("PRIMED_TNT_FUSE_TIME")
+        private val BLOCK_STATE_DATA = EntityDataField("PRIMED_TNT_BLOCK_STATE")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): PrimedTNT {
             return PrimedTNT(session, entityType, data, position, rotation)

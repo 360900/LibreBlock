@@ -34,6 +34,18 @@ class BlockDisplayEntity(session: PlaySession, entityType: EntityType, data: Ent
             else -> null
         }
 
+    @Volatile var shownBlockState: BlockState? = null
+        private set
+
+    init {
+        shownBlockState = blockState
+        observeContent(BLOCK_STATE)
+    }
+
+    override fun updateContent() {
+        shownBlockState = blockState
+    }
+
     companion object : EntityFactory<BlockDisplayEntity> {
         override val identifier = minecraft("block_display")
         private val BLOCK_STATE = EntityDataField("BLOCK_STATE")

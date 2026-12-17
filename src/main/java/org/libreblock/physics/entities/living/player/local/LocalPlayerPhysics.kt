@@ -32,9 +32,9 @@ import org.libreblock.data.entities.entities.player.local.MovementPacketSender
 import org.libreblock.data.entities.entities.properties.riding.InputSteerable
 import org.libreblock.data.registries.blocks.shapes.collision.CollisionPredicate
 import org.libreblock.data.registries.blocks.state.BlockState
-import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.vision.VisionEffect
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -47,7 +47,6 @@ import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.physics.handlers.movement.SneakAdjuster
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.AutoJumpPhysics.updateAutoJump
-import org.libreblock.physics.parts.EntityPushPhysics.pushByEntities
 import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.climbing.ClimbablePhysics
@@ -326,8 +325,6 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         checkFlying()
     }
 
-    override fun push() = pushByEntities()
-
     override fun updateGliding() {
         if (entity.isFlyingWithElytra && !canGlide(ignoreGround = false)) entity.isFlyingWithElytra = false
     }
@@ -343,7 +340,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         val look = rotation.front.y.toDouble()
         val above = entity.session.world[BlockPosition(position.x.floor, (position.y + 0.9).floor, position.z.floor)]
 
-        if (look <= 0.0 || input.jumping || (above != null && above.block is FluidHolder)) {
+        if (look <= 0.0 || input.jumping || above?.fluidContent?.empty == false) {
             val speed = if (look < -0.2) 0.085 else 0.06
             this.velocity.y += (look - velocity.y) * speed
         }
@@ -384,13 +381,13 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
         entity.autoSpinAttackTicks--
         val area = before + (aabb ?: return)
         val touched = entity.session.world.entities.filter { it !== entity && !(it is PlayerEntity && it.gamemode == Gamemodes.SPECTATOR) && it.physics.aabb?.intersects(area) == true }
-        when {
-            touched.any { it is LivingEntity } -> {
-                entity.autoSpinAttackTicks = 0
-                velocity *= -0.2
-            }
-
-            touched.isEmpty() && horizontalCollision -> entity.autoSpinAttackTicks = 0
+        val living = touched.firstOrNull { it is LivingEntity } as? LivingEntity
+        if (living != null) {
+            entity.session.camera.interactions.attack.localAttack(living)
+            entity.autoSpinAttackTicks = 0
+            velocity *= -0.2
+        } else if (touched.isEmpty() && horizontalCollision) {
+            entity.autoSpinAttackTicks = 0
         }
     }
 

@@ -17,24 +17,35 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.colors.DyeColors
+import org.libreblock.data.container.ItemStackUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.Poses
+import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.AreaEffectCloud
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.InteractionEntity
 import org.libreblock.data.entities.entities.animal.Axolotl
 import org.libreblock.data.entities.entities.animal.Bee
 import org.libreblock.data.entities.entities.animal.Cat
+import org.libreblock.data.entities.entities.animal.Chicken
+import org.libreblock.data.entities.entities.animal.Cow
 import org.libreblock.data.entities.entities.animal.Goat
 import org.libreblock.data.entities.entities.animal.Mooshroom
 import org.libreblock.data.entities.entities.animal.Parrot
+import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animal.Sheep
+import org.libreblock.data.entities.entities.animal.Sniffer
 import org.libreblock.data.entities.entities.animal.Wolf
 import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.horse.Llama
 import org.libreblock.data.entities.entities.animal.water.Dolphin
+import org.libreblock.data.entities.entities.animal.water.Salmon
 import org.libreblock.data.entities.entities.animal.water.TropicalFish
+import org.libreblock.data.entities.entities.animal.water.ZombieNautilus
 import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.entities.entities.decoration.ItemFrame
@@ -44,16 +55,26 @@ import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.entities.entities.item.FallingBlockEntity
 import org.libreblock.data.entities.entities.item.ItemEntity
+import org.libreblock.data.entities.entities.item.PrimedTNT
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.entities.entities.monster.ZombieVillager
+import org.libreblock.data.entities.entities.monster.raid.Witch
 import org.libreblock.data.entities.entities.npc.villager.data.VillagerData
 import org.libreblock.data.entities.entities.projectile.Arrow
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
+import org.libreblock.data.entities.entities.projectile.SmallFireball
+import org.libreblock.data.entities.entities.projectile.ThrownEyeOfEnder
 import org.libreblock.data.entities.entities.vehicle.ChestMinecart
 import org.libreblock.data.entities.entities.vehicle.HopperMinecart
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.EntityTestUtil
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
+import org.libreblock.data.registries.entities.variants.FrogVariant
+import org.libreblock.data.registries.entities.variants.MobVariant
+import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.CodecParticleData
@@ -72,6 +93,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.Random
 import java.util.UUID
 
 @Test(groups = ["protocol"])
@@ -128,6 +150,16 @@ class EntityMetadataTest {
         }
         PlayInByteBuffer(entry(512), session).readEntityDataEntries()
         assertThrows(Throwable::class.java) { PlayInByteBuffer(entry(513), session).readEntityDataEntries() }
+
+        entryError("09 22 00 01 01 03 78 3A 79 01 00")
+        fun painting(levels: Int) = buildList<Byte> {
+            addAll(listOf(0x09, 0x22, 0x00, 0x01, 0x01, 0x03, 0x78, 0x3A, 0x79, 0x01).map { it.toByte() })
+            add(0x0A)
+            repeat(levels - 1) { add(0x0A); add(0); add(0) }
+            repeat(levels) { add(0) }
+            add(0); add(0xFF.toByte())
+        }.toByteArray()
+        assertThrows(Throwable::class.java) { PlayInByteBuffer(painting(513), session).readEntityDataEntries() }
     }
 
     fun `entity spawn metadata`() {
@@ -191,7 +223,7 @@ class EntityMetadataTest {
     }
 
     fun `item stacks`() {
-        val stack = entry("08 07 01 01 00 00").value as org.libreblock.data.container.stack.ItemStack
+        val stack = entry("08 07 01 01 00 00").value as ItemStack
         assertEquals(stack.count, 1)
         assertEquals(stack.item, session.registries.item[1])
         assertNull(entry("08 07 00").value)
@@ -221,7 +253,7 @@ class EntityMetadataTest {
 
     fun `block states`() {
         val state = session.registries.blockState[1]!!
-        val read = entry("17 0E 01").value as org.libreblock.data.registries.blocks.state.BlockState
+        val read = entry("17 0E 01").value as BlockState
         assertEquals(read, state)
         entryError("17 0E FF FF FF FF 07")
         assertNull(entry("0B 0F 00").value)
@@ -306,13 +338,14 @@ class EntityMetadataTest {
         assertEquals(sheep.customName.toString(), TextComponent("Bob").toString())
 
         val zombie = EntityTestUtil.createEntity(session, Zombie)!!
+        assertEquals(zombie.health, 1.0)
         zombie.data[19] = true
         assertTrue(zombie.isConvertingToFrostbite)
 
         val frame = EntityTestUtil.createEntity(session, ItemFrame)!!
         frame.data[8] = Directions.EAST
         frame.data[10] = 5
-        val stack = org.libreblock.data.container.ItemStackUtil.of(session.registries.item[1]!!)!!
+        val stack = ItemStackUtil.of(session.registries.item[1]!!)!!
         frame.data[9] = stack
         assertEquals(frame.facing, Directions.EAST)
         assertEquals(frame.itemRotation, 5)
@@ -333,6 +366,72 @@ class EntityMetadataTest {
         assertEquals(fish.variant, TropicalFish.TropicalFishVariants.STRIPEY)
         assertEquals(fish.baseColor, DyeColors.ORANGE)
         assertEquals(fish.patternColor, DyeColors.RED)
+        fish.data[17] = 0x0100
+        assertEquals(fish.variant, TropicalFish.TropicalFishVariants.SUN_STREAK)
+        fish.data[17] = 1
+        assertEquals(fish.variant, TropicalFish.TropicalFishVariants.FLOPPER)
+        fish.data[17] = 0x0601
+        assertEquals(fish.variant, TropicalFish.TropicalFishVariants.KOB)
+
+        val rabbit = EntityTestUtil.createEntity(session, Rabbit)!!
+        rabbit.data[18] = 99
+        assertEquals(rabbit.variant, Rabbit.RabbitVariants.CAERBANNOG)
+        rabbit.data[18] = 6
+        assertEquals(rabbit.variant, Rabbit.RabbitVariants.BROWN)
+        rabbit.data[18] = 5
+        assertEquals(rabbit.variant, Rabbit.RabbitVariants.SALT)
+    }
+
+    fun `zombie villager defaults to a random profession`() {
+        val zombie = EntityTestUtil.createEntity(session, ZombieVillager)!!
+        val professions = session.registries.villagerProfession.toList()
+        zombie.random = Random(0)
+        val data = zombie.villagerData!!
+        assertEquals(listOf(data.type, data.profession, data.level), listOf(minecraft("plains"), professions[Random(0).nextInt(professions.size)], 1))
+    }
+
+    fun `variant defaults and serializer validation`() {
+        val regs = session.registries
+        val mob = MobVariant(minecraft("entry"), mapOf("asset_id" to "minecraft:entity/test"))
+        regs.catVariants.add(0, CatVariant.deserialize(null, minecraft("entry"), mapOf("asset_id" to "minecraft:entity/test")))
+        regs.frogVariants.add(0, FrogVariant(minecraft("entry"), mapOf("asset_id" to "minecraft:entity/test")))
+        for (registry in listOf(regs.cowVariants, regs.pigVariants, regs.chickenVariants, regs.zombieNautilusVariants)) registry.add(0, mob)
+        regs.wolfVariants.add(0, WolfVariant(minecraft("entry"), emptyMap()))
+        for (name in listOf("cat", "cow", "wolf", "pig", "chicken")) regs.synced[minecraft("${name}_sound_variant")] = listOf(minecraft("classic") to null)
+        for (id in 21..32) {
+            assertEquals(entry("00 ${id.toString(16)} 00").serializer, id)
+            entryError("00 ${id.toString(16)} 63")
+        }
+        assertEquals(EntityTestUtil.createEntity(session, Chicken)!!.variant, mob)
+        assertEquals(EntityTestUtil.createEntity(session, Cow)!!.cowVariant, mob)
+        assertEquals(EntityTestUtil.createEntity(session, Pig)!!.variant, mob)
+        assertEquals(EntityTestUtil.createEntity(session, Wolf)!!.variant?.identifier, minecraft("entry"))
+        val nautilus = ZombieNautilus(session, EntityType(ZombieNautilus.identifier, null, 0.6f, 0.6f, factory = ZombieNautilus), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
+        assertEquals(nautilus.variantEntry, mob)
+        regs.synced[minecraft("cow_sound_variant")] = listOf(minecraft("entry") to null, minecraft("classic") to null)
+        assertEquals(EntityTestUtil.createEntity(session, Cow)!!.soundVariant, minecraft("classic"))
+        regs.synced[minecraft("cow_sound_variant")] = listOf(minecraft("entry") to null)
+        assertEquals(EntityTestUtil.createEntity(session, Cow)!!.soundVariant, minecraft("entry"))
+        assertEquals(EntityTestUtil.createEntity(session, Chicken)!!.soundVariant, minecraft("classic"))
+        assertEquals(EntityTestUtil.createEntity(session, Wolf)!!.soundVariant, minecraft("classic"))
+        assertEquals(EntityTestUtil.createEntity(session, Cat)!!.soundVariant, minecraft("classic"))
+        assertEquals(EntityTestUtil.createEntity(session, Pig)!!.soundVariant, minecraft("classic"))
+    }
+
+    fun `empty item metadata stays empty`() {
+        val entities = listOf(EntityTestUtil.createEntity(session, FireworkRocketEntity)!!, EntityTestUtil.createEntity(session, SmallFireball)!!, EntityTestUtil.createEntity(session, ThrownEyeOfEnder)!!)
+        fun item(entity: Entity) = when (entity) {
+            is FireworkRocketEntity -> entity.fireworkItem
+            is SmallFireball -> entity.item
+            is ThrownEyeOfEnder -> entity.item
+            else -> null
+        }
+        for (entity in entities) {
+            entity.init()
+            assertTrue(item(entity) != null)
+            entity.data[8] = null
+            assertNull(item(entity))
+        }
     }
 
     fun `serializer ids`() {
@@ -377,21 +476,35 @@ class EntityMetadataTest {
         assertEquals(shulker.attachmentFace, Directions.DOWN)
         shulker.data[18] = -1
         assertEquals(shulker.color, DyeColors.WHITE.rgb)
+        shulker.data[18] = 10
+        assertEquals(shulker.color, DyeColors.PURPLE.rgb)
+        shulker.data[18] = 16
+        assertNull(shulker.color)
+
+        val tnt = EntityTestUtil.createEntity(session, PrimedTNT)!!
+        assertEquals(tnt.blockState?.block?.identifier, minecraft("tnt"))
+        tnt.data[9] = session.registries.blockState.forceGet(1)!!
+        assertEquals(tnt.blockState, session.registries.blockState[1])
+
+        val witch = EntityTestUtil.createEntity(session, Witch)!!
+        assertFalse(witch.isAggressive)
+        witch.data[15] = 0x04.toByte()
+        assertTrue(witch.isAggressive)
 
         val arrow = EntityTestUtil.createEntity(session, Arrow)!!
         assertEquals(arrow.effectColor, -1)
 
-        val salmon = EntityTestUtil.createEntity(session, org.libreblock.data.entities.entities.animal.water.Salmon)!!
+        val salmon = EntityTestUtil.createEntity(session, Salmon)!!
         assertEquals(salmon.size, 1)
         salmon.data[17] = 9
         assertEquals(salmon.size, 2)
 
-        val sniffer = EntityTestUtil.createEntity(session, org.libreblock.data.entities.entities.animal.Sniffer)!!
-        assertEquals(sniffer.state, org.libreblock.data.entities.entities.animal.Sniffer.States.IDLE)
+        val sniffer = EntityTestUtil.createEntity(session, Sniffer)!!
+        assertEquals(sniffer.state, Sniffer.States.IDLE)
         sniffer.data[18] = 99
-        assertEquals(sniffer.state, org.libreblock.data.entities.entities.animal.Sniffer.States.IDLE)
-        sniffer.data[18] = org.libreblock.data.entities.entities.animal.Sniffer.States.DIGGING
-        assertEquals(sniffer.state, org.libreblock.data.entities.entities.animal.Sniffer.States.DIGGING)
+        assertEquals(sniffer.state, Sniffer.States.IDLE)
+        sniffer.data[18] = Sniffer.States.DIGGING
+        assertEquals(sniffer.state, Sniffer.States.DIGGING)
 
         val dragon = EntityTestUtil.createEntity(session, EnderDragon)!!
         dragon.data[16] = 99
@@ -433,7 +546,7 @@ class EntityMetadataTest {
     }
 
     fun `display fields apply`() {
-        val block = EntityTestUtil.createEntity(session, BlockDisplayEntity)!!
+        val block = EntityTestUtil.createEntity(session, BlockDisplayEntity)!!.apply { init() }
         assertEquals(block.translation, Vec3f(0.0f, 0.0f, 0.0f))
         assertEquals(block.scale, Vec3f(1.0f, 1.0f, 1.0f))
         assertEquals(block.leftRotation, Vec4f(0.0f, 0.0f, 0.0f, 1.0f))
@@ -448,16 +561,24 @@ class EntityMetadataTest {
         assertEquals(block.glowColorOverride, -1)
         block.data[23] = 1
         assertEquals(block.blockState, session.registries.blockState[1])
+        assertNull(block.shownBlockState)
+        block.tick()
+        assertEquals(block.shownBlockState, session.registries.blockState[1])
 
-        val item = EntityTestUtil.createEntity(session, ItemDisplayEntity)!!
+        val item = EntityTestUtil.createEntity(session, ItemDisplayEntity)!!.apply { init() }
         assertNull(item.item)
         assertEquals(item.displayContext, 0)
-        item.data[23] = org.libreblock.data.container.ItemStackUtil.of(session.registries.item[1]!!)!!
+        val stack = ItemStackUtil.of(session.registries.item[1]!!)!!
+        item.data[23] = stack
         item.data[24] = 9.toByte()
         assertEquals(item.item?.item?.identifier, session.registries.item[1]?.identifier)
         assertEquals(item.displayContext, 9)
+        assertNull(item.shownItem)
+        item.tick()
+        assertEquals(item.shownItem, stack)
+        assertEquals(item.shownDisplayContext, 9)
 
-        val text = EntityTestUtil.createEntity(session, TextDisplayEntity)!!
+        val text = EntityTestUtil.createEntity(session, TextDisplayEntity)!!.apply { init() }
         assertNull(text.text)
         assertEquals(text.lineWidth, 200)
         assertEquals(text.backgroundColor, 0x40000000)
@@ -473,7 +594,7 @@ class EntityMetadataTest {
 
     fun `fields apply to item entities`() {
         val entity = EntityTestUtil.createEntity(session, ItemEntity)!!
-        val stack = org.libreblock.data.container.ItemStackUtil.of(session.registries.item[1]!!)!!
+        val stack = ItemStackUtil.of(session.registries.item[1]!!)!!
         entity.data[8] = stack
         assertEquals(entity.stack, stack)
 
@@ -491,7 +612,7 @@ class EntityMetadataTest {
     }
 
     fun `packet validates field layouts`() {
-        val pig = EntityTestUtil.createEntity(session, org.libreblock.data.entities.entities.animal.Pig)!!
+        val pig = EntityTestUtil.createEntity(session, Pig)!!
         session.world.entities.add(5, UUID.randomUUID(), pig)
         assertThrows(Throwable::class.java) { buffer(session, "05 15 01 00 FF").let(::EntityDataS2CP).handle(session) }
         assertThrows(Throwable::class.java) { buffer(session, "05 12 08 01 FF").let(::EntityDataS2CP).handle(session) }

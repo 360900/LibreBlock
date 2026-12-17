@@ -47,6 +47,16 @@ class EntityTest {
         assertSame(player.customName, name)
     }
 
+    fun `observers are notified in registration order`() {
+        val data = EntityData(createSession())
+        val order = mutableListOf<String>()
+        data.observe<String>(Entity.CUSTOM_NAME_DATA) { order += "first:$it" }
+        data.observe<String>(Entity.CUSTOM_NAME_DATA) { order += "second:$it" }
+        data.observe<String>(Entity.CUSTOM_NAME_DATA) { order += "third:$it" }
+        data[Entity.CUSTOM_NAME_DATA] = "name"
+        assertEquals(order, listOf("first:name", "second:name", "third:name"))
+    }
+
 
     private class TestEntity(session: PlaySession = createSession()) : Entity(session, EntityType(Companion.identifier, null, 1.0f, 1.0f, factory = Companion), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY) {
 

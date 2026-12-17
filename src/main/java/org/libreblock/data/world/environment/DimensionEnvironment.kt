@@ -66,6 +66,7 @@ data class DimensionEnvironment(
                     A.SKY_LIGHT_FACTOR to Override(0.0f),
                     A.SKY_LIGHT_LEVEL to Override(4.0f),
                     A.WATER_EVAPORATES to Override(true),
+                    A.PIGLINS_ZOMBIFY to Override(false),
                     A.DEFAULT_DRIPSTONE_PARTICLE to Override(minecraft("dripping_dripstone_lava")),
                 )
             ),

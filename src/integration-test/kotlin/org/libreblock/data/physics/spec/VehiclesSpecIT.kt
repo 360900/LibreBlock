@@ -16,6 +16,7 @@ package org.libreblock.data.physics.spec
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -61,6 +62,7 @@ import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.world.WorldTestUtil.fill
@@ -883,6 +885,7 @@ class VehiclesSpecIT {
         val player = session.spawn()
         val boat = session.spawnEntity("oak_boat", Vec3d(10.0, 64.0, 20.0), yaw = 10.0f, pitch = 0.0f) as Boat
         boat.physics().onGround = true
+        boat.physics.tickOldPosition = Vec3d(9.0, 63.0, 19.0)
         player.attachment.vehicle = boat
         session.packets()
 
@@ -894,6 +897,7 @@ class VehiclesSpecIT {
         }).handle(session)
         assertVec(boat.physics().position, 30000000.0, 70.0, -30000000.0, 0.0)
         assertVec(boat.physics().oldPosition, 30000000.0, 70.0, -30000000.0, 0.0)
+        assertVec(boat.physics().tickOldPosition, 9.0, 63.0, 19.0, 0.0)
         assertEquals(boat.physics().rotation.yaw, 40.0f)
         assertEquals(boat.physics().oldRotation.yaw, 40.0f)
         assertEquals(boat.physics().rotation.pitch, -90.0f)
@@ -1047,6 +1051,53 @@ class VehiclesSpecIT {
         horse.forceTick()
         assertEquals(horse.physics().position.y, 63.5625, 1.0E-9)
         assertEquals(horse.physics().velocity.y, 0.6566, 1.0E-6)
+    }
+
+    fun `16 boat pushes nearby boats and other entities`() {
+        val session = world()
+        session.spawn(x = 30.5)
+        val boat = session.spawnEntity("oak_boat", Vec3d(0.5, FLOOR, 0.5), id = 70) as Boat
+        val other = session.spawnEntity("oak_boat", Vec3d(1.2, FLOOR, 0.5), id = 71) as Boat
+        val zombie = session.spawnEntity("zombie", Vec3d(0.2, FLOOR, 0.5), id = 72) as LivingEntity
+        boat.forceTick()
+        assertTrue(other.physics().velocity.x > 0.0)
+        assertTrue(zombie.physics().velocity.x < 0.0)
+    }
+
+    fun `21 experimental minecart context and piston collision push`() {
+        val session = world(floor = false)
+        session.features = setOf(minecraft("vanilla"), MINECART_IMPROVEMENTS)
+        session.world[BlockPosition(3, 63, 3)] = session.state("rail").withProperties(BlockProperties.RAILS_SHAPE to Shapes.ASCENDING_EAST)
+        val stone = session.state("stone")
+        for (position in listOf(BlockPosition(3, 62, 3), BlockPosition(4, 63, 3), BlockPosition(3, 63, 2))) session.world[position] = stone
+        val cart = session.spawnEntity("minecart", Vec3d(3.5, FLOOR, 3.5), id = 70) as Minecart
+        assertTrue(session.world.isSpaceEmpty(cart, AABB.BLOCK + BlockPosition(3, 62, 3)))
+        assertTrue(session.world.isSpaceEmpty(cart, AABB.BLOCK + BlockPosition(4, 63, 3)))
+        assertFalse(session.world.isSpaceEmpty(cart, AABB.BLOCK + BlockPosition(3, 63, 2)))
+        cart.forceTick()
+        assertTrue(cart.physics().onRails)
+
+        session.spawn(x = 3.3, z = 3.5)
+        session.world[BlockPosition(4, 64, 3)] = stone
+        cart.physics().pistonMove(Vec3d(0.3, 0.0, 0.0), Directions.EAST)
+        assertFalse(cart.physics().onRails)
+        assertTrue(session.player.physics().velocity.x < 0.0)
+    }
+
+    fun `46 refused passenger mount does not clear former vehicle`() {
+        val session = world()
+        val player = session.spawn()
+        player._id = 1
+        session.world.entities.add(1, null, player)
+        val marker = session.spawnEntity("marker", Vec3d(0.0, FLOOR, 0.0), id = 83)
+        session.world.entities.formerVehicle = 99
+        EntityPassengerS2CP(session.packetBuf {
+            writeVarInt(83)
+            writeVarInt(1)
+            writeVarInt(1)
+        }).handle(session)
+        assertNull(player.attachment.vehicle)
+        assertEquals(session.world.entities.formerVehicle, 99)
     }
 
     fun `additional edge cases happy ghast collidability strider bob nautilus bubbles dismount and non-authoritative move_vehicle`() {

@@ -825,6 +825,9 @@ class EntityTeamNamesTest {
         display.entity.data[23] = null
         display.update(markNow())
         assertNotNull(display.state)
+        assertTrue(display.text.enabled)
+        display.entity.tick()
+        display.update(markNow())
         assertFalse(display.text.enabled)
         display.lines(null, null)
     }

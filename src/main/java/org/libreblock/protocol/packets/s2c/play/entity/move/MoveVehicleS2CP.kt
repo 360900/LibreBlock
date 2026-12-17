@@ -34,7 +34,7 @@ class MoveVehicleS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (!vehicle.isLocallyAuthoritative) return
         if (sqrt(Vec3dUtil.distance2(vehicle.currentPosition, position)) > SNAP_DISTANCE) {
             vehicle.interpolator?.cancel()
-            vehicle.clampSnap(position, yaw, pitch)
+            vehicle.clampSnap(position, yaw, pitch, keepTickOldPosition = true)
         }
         session.connection.send(MoveVehicleC2SP(vehicle.currentPosition, vehicle.currentRotation, vehicle.physics.onGround))
     }

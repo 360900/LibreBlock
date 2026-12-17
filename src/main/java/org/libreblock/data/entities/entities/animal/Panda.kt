@@ -116,6 +116,7 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
         val yaw = bodyYaw * VanillaMath.DEGREES_TO_RADIANS
         val velocity = physics.velocity
         particle(SNEEZE, Vec3d(position.x - offset * VanillaMath.sin(yaw), position.y + eyeHeight - 0.1f, position.z + offset * VanillaMath.cos(yaw)), Vec3d(velocity.x, 0.0, velocity.z))
+        entitySound(SNEEZE_SOUND, 1.0f, 1.0f)
         val area = physics.aabb?.grow(SNEEZE_RADIUS) ?: return
         for (entity in session.world.entities) {
             if (entity is Panda && entity.physics.aabb?.intersects(area) == true && entity.jumpsAtSneeze) entity.physics().addJumpVelocity()
@@ -154,10 +155,16 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
                 setPandaFlag(0x08, false)
             }
         }
-        askForBambooTimer.let { if (it > 0) data[BAMBOO_ASK_TIMER_DATA] = it - 1 }
+        askForBambooTimer.let {
+            if (it > 0) {
+                if (it == 29 || it == 14) entitySound(CANT_BREED_SOUND, 1.0f, 1.0f)
+                data[BAMBOO_ASK_TIMER_DATA] = it - 1
+            }
+        }
         if (isSneezing) {
             val counter = sneezeTimer + 1
             data[SNEEZE_TIMER_DATA] = counter
+            if (counter == 1) entitySound(PRE_SNEEZE_SOUND, 1.0f, 1.0f)
             if (counter > 20) sneeze()
         }
         if (isRolling) {
@@ -201,6 +208,9 @@ class Panda(session: PlaySession, entityType: EntityType, data: EntityData, posi
     companion object : EntityFactory<Panda> {
         private val SNEEZE = minecraft("sneeze")
         private val EAT = minecraft("entity.panda.eat")
+        private val SNEEZE_SOUND = minecraft("entity.panda.sneeze")
+        private val PRE_SNEEZE_SOUND = minecraft("entity.panda.pre_sneeze")
+        private val CANT_BREED_SOUND = minecraft("entity.panda.cant_breed")
         private const val SNEEZE_RADIUS = 10.0
         override val identifier = minecraft("panda")
         private val BAMBOO_ASK_TIMER_DATA = EntityDataField("PANDA_UNHAPPY_TIMER")

@@ -13,9 +13,13 @@
 
 package org.libreblock.data.registries.blocks.shapes.collision.context
 
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.physics.entities.vehicle.minecart.MinecartPhysics
 
 class EntityCollisionContext(
     val entity: Entity,
@@ -23,6 +27,16 @@ class EntityCollisionContext(
     override val aabb: AABB,
     val descending: Boolean = entity.isSneaking,
 ) : CollisionContext {
+    private val minecartBlocked: Pair<BlockPosition?, BlockPosition?> by lazy {
+        val cart = entity as? AbstractMinecart
+        val minecart = physics as? MinecartPhysics
+        if (cart?.experimental != true || minecart == null) return@lazy null to null
+        val rail = minecart.railPosition() ?: return@lazy null to null
+        (rail + Directions.DOWN) to minecart.ascendingNeighbour(rail)
+    }
+    val minecartBelow: BlockPosition? get() = minecartBlocked.first
+    val minecartNeighbour: BlockPosition? get() = minecartBlocked.second
+    fun isMinecartBlocked(position: BlockPosition) = position == minecartBelow || position == minecartNeighbour
 
 
     companion object {

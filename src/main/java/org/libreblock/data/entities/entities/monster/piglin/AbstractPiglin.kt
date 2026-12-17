@@ -27,6 +27,9 @@ abstract class AbstractPiglin(session: PlaySession, entityType: EntityType, data
     open val isImmuneToZombification: Boolean
         get() = data.getBoolean(IMMUNE_TO_ZOMBIFICATION_DATA, false)
 
+    val isShaking: Boolean
+        get() = isShaking(isImmuneToZombification)
+
     companion object {
         private val IMMUNE_TO_ZOMBIFICATION_DATA = EntityDataField("ABSTRACT_PIGLIN_IMMUNE_TO_ZOMBIFICATION")
     }

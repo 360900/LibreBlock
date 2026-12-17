@@ -112,11 +112,11 @@ object EntityPushPhysics {
         return pusher !== entity && box.intersects(aabb) && entity.isPushable() && canPush(pusher, entity)
     }
 
-    /** Statement 29: the impulses of physics/movement 5a between [pusher] and the local player. */
-    private fun LocalPlayerPhysics.push(pusher: Entity) {
-        if (pusher.root === entity.root || pusher.isSpectator) return
-        val dx = position.x - pusher.physics.position.x
-        val dz = position.z - pusher.physics.position.z
+    /** Applies the push impulses between [pusher] and [target]. */
+    private fun push(pusher: Entity, target: Entity) {
+        if (pusher.root === target.root || pusher.isSpectator || pusher.noPhysics || target.noPhysics) return
+        val dx = target.physics.position.x - pusher.physics.position.x
+        val dz = target.physics.position.z - pusher.physics.position.z
         val separation = maxOf(abs(dx), abs(dz))
         if (separation < MIN_SEPARATION) return
         val scale = STRENGTH / if (separation >= 1.0) separation else sqrt(separation)
@@ -124,9 +124,9 @@ object EntityPushPhysics {
             pusher.physics.velocity.x -= dx * scale
             pusher.physics.velocity.z -= dz * scale
         }
-        if (entity.attachment.passengers.isEmpty()) {
-            velocity.x += dx * scale
-            velocity.z += dz * scale
+        if (target.attachment.passengers.isEmpty() && target.isPushable()) {
+            target.physics.velocity.x += dx * scale
+            target.physics.velocity.z += dz * scale
         }
     }
 
@@ -134,24 +134,31 @@ object EntityPushPhysics {
     fun LocalPlayerPhysics.pushBy(pusher: LivingEntity) {
         if (pusher is Bat || pusher is ArmorStand || pusher is Parrot || entity.isSleeping) return
         if (!foundBy(pusher, pusher.physics.aabb ?: return)) return
-        push(pusher)
+        push(pusher, entity)
     }
 
-    /** The push step of a boat (physics/movement 5c). */
-    fun LocalPlayerPhysics.pushBy(boat: Boat) {
-        val aabb = boat.physics.aabb ?: return
+    /** Pushes the local player away from a piston-moved experimental minecart. */
+    fun LocalPlayerPhysics.pushBy(cart: AbstractMinecart) {
+        if (entity.isSleeping) return
+        val aabb = cart.physics.aabb ?: return
+        val box = AABB(aabb.min.x - MIN_AREA, aabb.min.y - MIN_AREA, aabb.min.z - MIN_AREA, aabb.max.x + MIN_AREA, aabb.max.y + MIN_AREA, aabb.max.z + MIN_AREA)
+        if (!foundBy(cart, box)) return
+        push(cart, entity)
+    }
+
+    /** Pushes nearby pushable entities as a boat ticks. */
+    fun Boat.pushEntities() {
+        val aabb = physics.aabb ?: return
         val box = AABB(aabb.min.x - BOAT_GROWTH, aabb.min.y + BOAT_SHRINK, aabb.min.z - BOAT_GROWTH, aabb.max.x + BOAT_GROWTH, aabb.max.y - BOAT_SHRINK, aabb.max.z + BOAT_GROWTH)
-        if (!foundBy(boat, box) || this.aabb!!.min.y > aabb.min.y) return
-        push(boat)
-    }
-
-    fun LocalPlayerPhysics.pushByEntities() {
-        for (other in entity.session.world.entities) {
-            if (other is LocalPlayerEntity) continue
-            when (other) {
-                is LivingEntity -> pushBy(other)
-                is Boat -> pushBy(other)
-            }
+        for (other in session.world.entities.snapshot()) {
+            if (other === this || !other.isPushable()) continue
+            val otherBox = other.physics.aabb ?: continue
+            if (!box.intersects(otherBox)) continue
+            if (other is Boat) {
+                if (otherBox.min.y >= aabb.max.y) continue
+            } else if (otherBox.min.y > aabb.min.y) continue
+            if (!canPush(this, other)) continue
+            push(this, other)
         }
     }
 }

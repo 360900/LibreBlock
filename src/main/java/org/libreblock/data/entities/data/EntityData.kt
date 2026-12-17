@@ -30,6 +30,7 @@ class EntityData(
 ) {
     private val lock = RWLock.rwlock()
     private val data: Int2ObjectOpenHashMap<Any> = Int2ObjectOpenHashMap()
+    private val explicitNulls: MutableSet<Int> = HashSet()
     private val observers: Int2ObjectOpenHashMap<MutableSet<(Any?) -> Unit>> = Int2ObjectOpenHashMap()
     private val observersLock = RWLock.rwlock()
 
@@ -48,7 +49,12 @@ class EntityData(
     /** Every field goes back to its default, running its observers. */
     fun clear() {
         lock.lock()
-        for (index in data.keys.toIntArray()) set(index, null)
+        val indices = LinkedHashSet<Int>()
+        for (index in data.keys.toIntArray()) indices += index
+        indices += explicitNulls
+        data.clear()
+        explicitNulls.clear()
+        for (index in indices) notify(index, null)
         lock.unlock()
     }
 
@@ -59,13 +65,29 @@ class EntityData(
         lock.unlock()
     }
 
+    /** Whether [field] was explicitly set, including to null/empty, rather than being absent. */
+    fun has(field: EntityDataField): Boolean {
+        val index = session.registries.getEntityDataIndex(field) ?: return false
+        lock.acquire()
+        try {
+            return data.containsKey(index) || index in explicitNulls
+        } finally {
+            lock.release()
+        }
+    }
+
     operator fun set(index: Int, value: Any?) {
         if (value == null) {
             this.data.remove(index)
+            explicitNulls.add(index)
         } else {
             this.data[index] = value
+            explicitNulls.remove(index)
         }
+        notify(index, value)
+    }
 
+    private fun notify(index: Int, value: Any?) {
         val watchers = observers[index] ?: return
         observersLock.acquire()
         for (watcher in watchers) {

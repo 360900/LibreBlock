@@ -14,62 +14,77 @@
 package org.libreblock.gui.rendering.entities.renderer.living
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.concurrent.queue.Queue
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.AgeableMob
 import org.libreblock.data.entities.entities.Breeze
-import org.libreblock.data.entities.entities.animal.CopperGolem
-import org.libreblock.data.entities.entities.animal.HappyGhast
-import org.libreblock.data.entities.entities.animal.Rabbit
-import org.libreblock.data.entities.entities.monster.Creaking
-import org.libreblock.data.entities.entities.monster.Shulker
-import org.libreblock.data.entities.entities.monster.SulfurCube
-import org.libreblock.data.entities.entities.monster.Warden
-import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.registries.registries.registry.RegistryItem
-import org.libreblock.data.world.positions.BlockPosition
-import org.libreblock.gui.rendering.entities.OverlayTexture
-import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
-import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
-import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
-import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeRenderer
-import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
-import org.libreblock.tags.MinecraftTagTypes
-import org.libreblock.tags.Tag
-import org.libreblock.tags.TagList
-import org.libreblock.tags.TagManager
-import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.Mannequin
 import org.libreblock.data.entities.entities.animal.Chicken
+import org.libreblock.data.entities.entities.animal.CopperGolem
+import org.libreblock.data.entities.entities.animal.HappyGhast
 import org.libreblock.data.entities.entities.animal.Parrot
-import org.libreblock.data.entities.entities.animal.hoglin.Hoglin
+import org.libreblock.data.entities.entities.animal.Rabbit
 import org.libreblock.data.entities.entities.animation.FlapAnimation
+import org.libreblock.data.entities.entities.animal.hoglin.Hoglin
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.monster.Creaking
 import org.libreblock.data.entities.entities.monster.MagmaCube
+import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Slime
+import org.libreblock.data.entities.entities.monster.SulfurCube
+import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zoglin
+import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.monster.raid.Ravager
+import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.entities.EntityFactory
+import org.libreblock.data.registries.entities.variants.MobVariant
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
+import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.player.MannequinRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
+import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
+import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
 import org.libreblock.protocol.network.session.play.tick.TickTimer
-import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.entities.variants.MobVariant
-import org.libreblock.data.text.formatting.color.RGBColor
-import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
-import java.lang.reflect.Modifier
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.reflect.Modifier
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.time.Duration
@@ -117,6 +132,60 @@ class EntityStateAnimationTest {
         entity.physics.onGround = false
         flap.tick(entity, true)
         flap.tick(entity, true)
+    }
+
+    fun `mannequin applies a profile skin at the next client tick`() {
+        val render = EntityRendererTestUtil.create()
+        EntityDataLayout.load(render.session.registries)
+        val textures = render.context.textures
+        render.context::queue.forceSet(Queue())
+        val skins = SkinManager(textures)
+        val assets = MemoryAssetsManager()
+        val image = EntityStateAnimationTest::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readBytes()
+        for (index in 0 until DefaultSkins.SIZE) assets.push(DefaultSkins.texture(index), image)
+        val provider = DefaultSkinProvider(textures.dynamic, assets)
+        provider.initialize()
+        skins::default.forceSet(provider)
+        textures::skins.forceSet(skins)
+        SkinManager.DEFAULT_OVERRIDE = true
+        try {
+            val renderer = render.create(Mannequin) as MannequinRenderer
+            val entity = renderer.entity
+            val time = TimeSource.Monotonic.markNow()
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
+            val profileId = UUID(0, 1)
+            entity.data[17] = mapOf("profile_kind" to 0, "username" to "Steve", "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
+            entity.forceTick(time)
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = false
+        }
+    }
+
+    fun `piglin and hoglin shake unless immune no ai or nether`() {
+        val piglin = render(Piglin)
+        assertTrue(piglin.state.shaking)
+        piglin.entity.set("ABSTRACT_PIGLIN_IMMUNE_TO_ZOMBIFICATION", true)
+        piglin.redraw(0.0f)
+        assertFalse(piglin.state.shaking)
+        piglin.entity.set("ABSTRACT_PIGLIN_IMMUNE_TO_ZOMBIFICATION", false)
+        piglin.entity.set("MOB_FLAGS", 0x01.toByte())
+        piglin.redraw(0.0f)
+        assertFalse(piglin.state.shaking)
+        piglin.entity.set("MOB_FLAGS", 0.toByte())
+        piglin.entity.session.world::dimension.forceSet(DataObserver(DimensionProperties(environment = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!)))
+        piglin.redraw(0.0f)
+        assertFalse(piglin.state.shaking)
+
+        val hoglin = render(Hoglin)
+        assertTrue(hoglin.state.shaking)
+        hoglin.entity.set("HOGLIN_IMMUNE_TO_ZOMBIFICATION", true)
+        hoglin.redraw(0.0f)
+        assertFalse(hoglin.state.shaking)
     }
 
     fun `chicken wings roll by the interpolated flap angle`() {

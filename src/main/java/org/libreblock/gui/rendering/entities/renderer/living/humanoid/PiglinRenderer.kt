@@ -134,7 +134,7 @@ class PiglinRenderer<E : LivingEntity>(
     private val armor = HumanoidArmor.Layer(armorMeshes)
     private val wings = Wings.Layer()
 
-    override fun isShaking() = super.isShaking() || (entity is AbstractPiglin && !entity.isImmuneToZombification && false)
+    override fun isShaking() = super.isShaking() || (entity is AbstractPiglin && entity.isShaking)
 
     private fun poseOf(): PiglinAnimation.Pose = when (entity) {
         is Piglin -> when {

@@ -122,6 +122,7 @@ class CollisionShape(
             val block = state.block
             val faces = aabbs.faces(position)
             if (faces == 3 || faces == 2 && block.identifier != MinecraftBlocks.MOVING_PISTON) continue
+            if (entityContext != null && entityContext.isMinecartBlocked(position)) continue
             if (faces == 0 && fluidWalker != null && block is FluidBlock && fluidWalker.canWalkOnFluid(block.fluid, state)) {
                 if (state[FluidBlock.LEVEL] == 0 && !entityContext.descending) {
                     if (entityContext.aabb.min.y > position.y + 0.5 - 9.999999747378752E-6) {

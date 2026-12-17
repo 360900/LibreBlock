@@ -44,6 +44,9 @@ class Hoglin(session: PlaySession, entityType: EntityType, data: EntityData, pos
     val isImmuneToZombification: Boolean
         get() = data.getBoolean(IMMUNE_TO_ZOMBIFICATION_DATA, false)
 
+    val isShaking: Boolean
+        get() = isShaking(isImmuneToZombification)
+
     override val isBaby: Boolean
         get() = data.getBoolean(IS_BABY_DATA, super.isBaby)
 

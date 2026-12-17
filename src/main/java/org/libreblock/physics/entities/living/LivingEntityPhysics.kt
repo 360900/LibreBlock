@@ -37,6 +37,7 @@ import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.handlers.movement.PowderSnowHandler
 import org.libreblock.physics.input.MovementInput
+import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.physics.parts.JumpPhysics.addJumpVelocity
 import org.libreblock.physics.parts.elytra.ElytraPhysics.travelElytra
 import org.libreblock.physics.parts.input.InputPhysics.travelNormal
@@ -202,7 +203,11 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
     }
 
     protected open fun updateGliding() = Unit
-    protected open fun push() = Unit
+    protected open fun push() {
+        val physics = entity.session.player.physics
+        if (physics !is LocalPlayerPhysics) return
+        physics.pushBy(entity)
+    }
 
     /** Drag of the shared AI step (entity/interpolation-tracking 29d). */
     fun drag() {

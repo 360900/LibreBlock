@@ -21,10 +21,12 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.registries.registries.resolveSoundVariant
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.CatVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -59,10 +61,13 @@ class Cat(session: PlaySession, entityType: EntityType, data: EntityData, positi
     /** The collar dye id. */
     val collar: Int get() = data.get(COLLAR_COLOR_DATA, 14)
 
+    @get:SynchronizedEntityData
+    val soundVariant: ResourceLocation?
+        get() = session.registries.resolveSoundVariant(SOUND_VARIANT, data.get<Any?>(SOUND_VARIANT_DATA, null))
+
     val hasEatSound: Boolean
         get() {
-            val variants = session.registries.synced[SOUND_VARIANT]
-            val id = (data.get<Any?>(SOUND_VARIANT_DATA, null) as? Number)?.let { variants?.getOrNull(it.toInt())?.first } ?: minecraft("classic")
+            val id = soundVariant ?: return false
             val sounds = (session.registries.syncedData[SOUND_VARIANT]?.get(id) as? Map<*, *>)?.get(if (isBaby) "baby_sounds" else "adult_sounds") as? Map<*, *>
             return sounds?.get("eat_sound") != null
         }

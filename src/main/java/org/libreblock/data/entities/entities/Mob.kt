@@ -21,6 +21,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
 
@@ -45,6 +46,10 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
     @get:SynchronizedEntityData
     open val isAggressive: Boolean
         get() = getMobFlags(0x04)
+
+    /** Zombification shaking while not immune, with AI, and in an environment where piglins zombify. */
+    protected fun isShaking(immuneToZombification: Boolean): Boolean =
+        !immuneToZombification && hasAi && session.world.environment.evaluate(EnvironmentAttributes.PIGLINS_ZOMBIFY, physics.position)
 
     override fun handleEvent(id: Int): Boolean {
         if (id != 20) return super.handleEvent(id)

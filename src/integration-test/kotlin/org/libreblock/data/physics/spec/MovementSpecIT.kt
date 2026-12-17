@@ -15,6 +15,7 @@ package org.libreblock.data.physics.spec
 
 import de.bixilon.kmath.vec.vec3.d.MVec3d
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.primitive.d
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.creative.CreativeTestUtil
@@ -22,6 +23,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -41,15 +43,20 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.tag
 import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.velocity
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
+import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.effects.movement.MovementEffect
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.armor.extra.ElytraItem
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.scoreboard.TeamCollisionRules
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.physics.entities.EntityPhysics
 import org.libreblock.physics.input.MovementInput
@@ -62,6 +69,7 @@ import org.libreblock.physics.parts.elytra.ElytraPhysics.applyFireworkBoost
 import org.libreblock.physics.parts.input.InputPhysics.getGroundSpeed
 import org.libreblock.physics.submersion.SubmersionState
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.PositionC2SP
@@ -554,19 +562,31 @@ class MovementSpecIT {
         assertTrue(pushed.physics().velocity.x > 0.0)
     }
 
-    fun `pushes are applied in the local player's push step`() {
+    fun `5a to 5c pushes run in the pusher's own tick and frozen entities do not push`() {
         val session = world()
         val player = session.spawn(x = 1.0)
         val pusher = session.pusher(0.5)
         session.world.entities.add(1, null, pusher)
-        val boat = session.boat()
-        boat.forceTeleport(Vec3d(3.0, FLOOR, 0.5))
-        session.world.entities.add(2, null, boat)
-        pusher.forceTick()
-        boat.forceTick()
         player.velocity(0.0, 0.0, 0.0, 0.0)
-        player.tick()
-        player.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), -0.0784000015258789, 0.0, 1.0E-12)
+        pusher.forceTick()
+        player.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), 0.0, 0.0, 1.0E-12)
+
+        val boatSession = world()
+        val boatPlayer = boatSession.spawn(x = 1.0)
+        val boat = boatSession.boat()
+        boatSession.world.entities.add(1, null, boat)
+        boat.forceTick()
+        boatPlayer.velocity(0.5 * 0.05f / kotlin.math.sqrt(0.5), 0.0, 0.0, 1.0E-12)
+
+        val frozen = world()
+        val target = frozen.spawn(x = 1.0)
+        val zombie = frozen.registries.entityType[minecraft("zombie")]!!.build(frozen, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(frozen), null)!!.apply { init() }
+        frozen.world.entities.add(1, null, zombie)
+        frozen.world.ticks.state(20.0f, true)
+        frozen.world.ticks.tick()
+        assertTrue(zombie.isFrozen)
+        target.tick()
+        target.velocity(0.0, -0.0784000015258789, 0.0, 1.0E-12)
     }
 
     private fun PlaySession.boat(): Boat {
@@ -578,11 +598,15 @@ class MovementSpecIT {
     fun `78 and 79 boat push`() {
         val session = world()
         val player = session.spawn(x = 1.5)
-        player.physics().pushBy(session.boat())
+        val boat = session.boat()
+        session.world.entities.add(1, null, boat)
+        boat.forceTick()
         player.velocity(0.05000000074505806, 0.0, 0.0, 0.0)
         val raised = world()
         val above = raised.spawn(x = 1.5, y = FLOOR + 0.1)
-        above.physics().pushBy(raised.boat())
+        val raisedBoat = raised.boat()
+        raised.world.entities.add(1, null, raisedBoat)
+        raisedBoat.forceTick()
         above.velocity(0.0, 0.0, 0.0, 0.0)
     }
 
@@ -599,6 +623,37 @@ class MovementSpecIT {
     fun `58 auto jump reaches with the doubled movement`() = assertTrue(autoJump(0.15, BlockPosition(0, 64, 1), forward))
     fun `75 auto jump backwards looking down`() = assertTrue(autoJump(0.5, BlockPosition(0, 64, -1), PlayerMovementInput(backward = true), 90.0f))
     fun `76 no auto jump backwards`() = assertFalse(autoJump(0.5, BlockPosition(0, 64, -1), PlayerMovementInput(backward = true)))
+
+    fun `32b auto jump finds a collidable entity before blocks`() {
+        val session = world()
+        val shulker = session.registries.entityType[minecraft("shulker")]!!.build(session, Vec3d(0.5, FLOOR, 1.55), EntityRotation.EMPTY, EntityData(session), null)!!.apply { init() }
+        session.world.entities.add(1, null, shulker)
+        val player = session.spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true, input = forward)
+        player.physics().autoJump = true
+        player.tick()
+        assertTrue(player.physics().autoJumpRequest)
+    }
+
+    fun `39a fluid precheck verifies every covering chunk before returning`() {
+        val session = createSession(0)
+        val world = session.world
+        world.initialize(0)
+        world[BlockPosition(1, 64, 1)] = session.state("water")
+        val box = AABB(0.0, 64.0, 0.0, 17.0, 65.0, 15.0)
+        assertFalse(world.hasFluid(box))
+        world.chunks[ChunkPosition(1, 0)] = ChunkData()
+        assertTrue(world.hasFluid(box))
+    }
+
+    fun `39a fluid update excludes cells outside the widened scanned area`() {
+        val session = createSession(0)
+        val world = session.world
+        world.initialize(0)
+        world[BlockPosition(14, 64, 8)] = session.state("water")
+        val player = session.spawn(x = 14.5, z = 8.5)
+        player.physics().submersion.tick()
+        assertTrue(player.physics().inWater)
+    }
 
     fun `57 rotation correction`() {
         val rotation = PositionRotationS2CP.relativeRotation(EntityRotation(90.0f, 0.0f), 10.0f, true, 100.0f, false)
@@ -694,6 +749,45 @@ class MovementSpecIT {
     fun `85 and 86 edge protection in the air`() {
         assertEquals(edge(true, FLOOR + 0.3, false, 0.2f).x, 0.75, 1.0E-9)
         assertEquals(edge(true, FLOOR + 0.5, false, 0.2f).x, 0.8)
+    }
+
+    fun `114 floor probe includes a collidable entity`() {
+        val session = world(null)
+        val boat = session.boat()
+        boat.forceTeleport(Vec3d(0.2875, FLOOR - 0.5625, 0.5))
+        session.world.entities.add(1, null, boat)
+        val player = session.spawn(onGround = true, input = PlayerMovementInput(sneak = true))
+        val movement = MVec3d(0.8, 0.0, 0.0)
+        player.physics().adjustMovementForSneaking(movement)
+        assertEquals(movement.x, 0.75, 1.0E-9)
+    }
+
+    fun `54 swimming pitch sees fluid in a waterlogged block`() {
+        val session = world()
+        session[0, 65, 0] = session.state("oak_sign").withProperties(BlockProperties.WATERLOGGED to true)
+        val player = session.spawn(y = 64.2, pitch = -30.0f)
+        player.isSwimming = true
+        player.physics().travel(MovementInput())
+        player.velocity(0.0, -0.049, 0.0, 1.0E-6)
+    }
+
+    fun `70 sweet berry bush skips foxes and bees`() {
+        val session = world()
+        val state = session.state("sweet_berry_bush")
+        val position = BlockPosition(0, 64, 0)
+        for (name in listOf("fox", "bee")) {
+            val entity = session.registries.entityType[minecraft(name)]!!.build(session, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(session), null)!!.apply { init() }
+            entity.physics().fallDistance = 2.0f
+            (state.block as EntityCollisionHandler).onEntityCollision(entity, entity.physics(), position, state)
+            assertEquals(entity.physics().fallDistance, 2.0f)
+            assertEquals(entity.physics().movementMultiplier, Vec3d.EMPTY)
+        }
+        val pig = session.registries.entityType[minecraft("pig")]!!.build(session, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(session), null)!!.apply { init() } as LivingEntity
+        pig.physics().fallDistance = 2.0f
+        (state.block as EntityCollisionHandler).onEntityCollision(pig, pig.physics(), position, state)
+        assertEquals(pig.physics().fallDistance, 0.0f)
+        val slow = pig.physics().movementMultiplier
+        assertEquals(listOf(slow.x, slow.y, slow.z), listOf(0.8f.d, 0.75, 0.8f.d))
     }
 
     fun `62 and 63 fluid currents`() {

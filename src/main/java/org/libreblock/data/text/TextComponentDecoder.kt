@@ -13,6 +13,7 @@
 package org.libreblock.data.text
 
 import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.ChatColors
 import java.net.URI
@@ -268,22 +269,21 @@ object TextComponentDecoder {
             return out
         }
 
+        /** Validates either properties form and returns the regrouped property list (map form expanded in bucket order). */
         private fun properties(value: Any?): List<Map<String, Any?>> {
             if (value is Map<*, *>) {
                 if (value.size > 16) fail("Too many profile properties")
-                val entries = value.map { (key, values) -> val name = key as? String ?: fail("Invalid profile property name"); val list = values as? List<*> ?: fail("Invalid profile properties"); if (list.any { it !is String }) fail("Invalid profile properties"); name to list }
-                val buckets = if (entries.size <= 12) 16 else 32
-                fun bucket(name: String) = (buckets - 1) and name.fold(0) { h, c -> 31 * h + c.code }.let { it xor (it ushr 16) }
-                return entries.withIndex().sortedWith(compareBy({ bucket(it.value.first) }, { it.index })).flatMap { entry -> entry.value.second.map { linkedMapOf("name" to entry.value.first, "value" to it) } }
+                for ((key, values) in value) if (key !is String || values !is List<*> || values.any { it !is String }) fail("Invalid profile properties")
+                return ResolvableProfile.properties(value)
             }
             val list = list(value)
             if (list.size > 16) fail("Too many profile properties")
-            return list.map { property ->
+            for (property in list) {
                 val entry = property as? Map<*, *> ?: fail("Invalid profile property"); val name = string(entry, "name"); val text = string(entry, "value")
                 if (name.length > 64 || text.length > 32767) fail("Profile property too long")
-                val signature = entry["signature"]?.let { if (it !is String || it.length > 1024) fail("Invalid profile signature") else it }
-                linkedMapOf<String, Any?>("name" to name, "value" to text).apply { if (signature != null) this["signature"] = signature }
+                entry["signature"]?.let { if (it !is String || it.length > 1024) fail("Invalid profile signature") }
             }
+            return ResolvableProfile.properties(list)
         }
 
         private fun name(value: Any?): String {

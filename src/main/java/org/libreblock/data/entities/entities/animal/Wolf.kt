@@ -22,12 +22,15 @@ import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.TamableAnimal
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
+import org.libreblock.data.registries.registries.resolveSoundVariant
+import org.libreblock.data.registries.registries.resolveVariant
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -134,7 +137,11 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     /** The synced variant (data/synced-registries 5.7); the pale variant while it is unknown. */
     @get:SynchronizedEntityData
     val variant: WolfVariant?
-        get() = session.registries.wolfVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("pale")] }
+        get() = session.registries.wolfVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("pale"))
+
+    @get:SynchronizedEntityData
+    val soundVariant: ResourceLocation?
+        get() = session.registries.resolveSoundVariant(SOUND_VARIANT, data.get<Any?>(SOUND_VARIANT_DATA, null))
 
     /** Game time at which the anger ends, -1 when not angry. */
     private val angerEnd: Long get() = (data.get<Any?>(ANGER_TIME_DATA, -1L) as? Number)?.toLong() ?: -1L
@@ -149,6 +156,8 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
         private val COLLAR_COLOR_DATA = EntityDataField("WOLF_COLLAR_COLOR")
         private val ANGER_TIME_DATA = EntityDataField("WOLF_ANGER_TIME")
         private val VARIANT_DATA = EntityDataField("WOLF_VARIANT")
+        private val SOUND_VARIANT_DATA = EntityDataField("WOLF_SOUND_VARIANT")
+        private val SOUND_VARIANT = minecraft("wolf_sound_variant")
         private val SPLASH = minecraft("splash")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Wolf {

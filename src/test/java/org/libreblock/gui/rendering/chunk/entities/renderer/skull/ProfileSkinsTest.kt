@@ -52,4 +52,11 @@ class ProfileSkinsTest {
         assertFalse(ProfileSkins.profile(mapOf("complete" to true, "name" to "Alex_1", "uuid" to id, "properties" to emptyList<Any>()))!!.dynamic)
         assertEquals("e30=", ProfileSkins.profile(mapOf("name" to "Alex_1", "properties" to textures))!!.properties.single()["value"])
     }
+
+    @Test
+    fun `a head with properties in map form expands them in bucket order`() {
+        val profile = ProfileSkins.profile(mapOf("name" to "Alex_1", "properties" to linkedMapOf("b" to listOf("1"), "textures" to listOf("e30="), "a" to listOf("2", "3"))))!!
+        assertFalse(profile.dynamic)
+        assertEquals(listOf("a" to "2", "a" to "3", "b" to "1", "textures" to "e30="), profile.properties.map { it["name"] to it["value"] })
+    }
 }

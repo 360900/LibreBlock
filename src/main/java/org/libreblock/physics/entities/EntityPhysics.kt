@@ -284,6 +284,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val collidedY = !movement.y.matches(collision.y, DoubleUtil.DEFAULT_MARGIN)
         val collidedZ = !movement.z.matches(collision.z, DoubleUtil.DEFAULT_MARGIN)
         this.horizontalCollision = collidedX || collidedZ
+        this.verticalCollision = collidedY
 
         this.onGround = collidedY && movement.y < 0.0
 
@@ -339,7 +340,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         pistonStep(direction, Vec3d(if (axis == 0) left else 0.0, if (axis == 1) left else 0.0, if (axis == 2) left else 0.0))
     }
 
-    private fun pistonStep(direction: Directions?, movement: Vec3d) {
+    protected open fun pistonStep(direction: Directions?, movement: Vec3d) {
         val previous = pistonDirection
         pistonDirection = direction
         try {

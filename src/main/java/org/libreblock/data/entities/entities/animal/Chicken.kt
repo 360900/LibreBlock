@@ -20,10 +20,13 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.animation.FlapAnimation
+import org.libreblock.data.registries.registries.resolveSoundVariant
+import org.libreblock.data.registries.registries.resolveVariant
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
@@ -36,7 +39,11 @@ class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, po
     /** The synced variant (data/synced-registries 5.7); the temperate variant while it is unknown. */
     @get:SynchronizedEntityData
     val variant: MobVariant?
-        get() = session.registries.chickenVariants.let { it.getOrNull(data.get(VARIANT_DATA, -1)) ?: it[minecraft("temperate")] }
+        get() = session.registries.chickenVariants.resolveVariant(data.get<Any?>(VARIANT_DATA, null), minecraft("temperate"))
+
+    @get:SynchronizedEntityData
+    val soundVariant: ResourceLocation?
+        get() = session.registries.resolveSoundVariant(SOUND_VARIANT, data.get<Any?>(SOUND_VARIANT_DATA, null))
 
     val flap = FlapAnimation()
 
@@ -49,6 +56,8 @@ class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, po
     companion object : EntityFactory<Chicken> {
         override val identifier = minecraft("chicken")
         private val VARIANT_DATA = EntityDataField("CHICKEN_VARIANT")
+        private val SOUND_VARIANT_DATA = EntityDataField("CHICKEN_SOUND_VARIANT")
+        private val SOUND_VARIANT = minecraft("chicken_sound_variant")
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): Chicken {
             return Chicken(session, entityType, data, position, rotation)

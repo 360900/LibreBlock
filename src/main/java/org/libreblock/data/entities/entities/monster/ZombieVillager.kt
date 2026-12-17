@@ -44,7 +44,10 @@ class ZombieVillager(session: PlaySession, entityType: EntityType, data: EntityD
     val villagerData: VillagerData?
         get() = data.get(VILLAGER_DATA_DATA, null) ?: defaultVillagerData
 
-    private val defaultVillagerData by lazy { VillagerData.default(session) }
+    private val defaultVillagerData by lazy {
+        val professions = session.registries.villagerProfession.toList()
+        VillagerData(minecraft("plains"), professions[random.nextInt(professions.size)], 1)
+    }
 
 
     companion object : EntityFactory<ZombieVillager> {

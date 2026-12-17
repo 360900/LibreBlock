@@ -486,6 +486,18 @@ class NbtTextComponentsTest {
         assertEquals(listOf("a" to "1", "a" to "3", "b" to "2"), properties.map { it["name"] to it["value"] })
     }
     @Test
+    fun `player sprite properties reach the sprite profile in both data forms`() {
+        fun sprite(properties: Any) = (decode(mapOf("object" to "player", "player" to mapOf("name" to "Steve", "properties" to properties))) as ObjectComponent).sprite as ObjectComponent.PlayerSprite
+        val mapped = sprite(linkedMapOf("textures" to listOf("e30="), "b" to listOf("1"), "a" to listOf("2"))).profile()
+        assertEquals(listOf("a" to "2", "b" to "1", "textures" to "e30="), mapped.properties.map { it["name"] to it["value"] })
+        assertFalse(mapped.dynamic)
+        val listed = sprite(listOf(mapOf("name" to "a", "value" to "1"), mapOf("name" to "textures", "value" to "e30=", "signature" to "sig"), mapOf("name" to "a", "value" to "3"))).profile()
+        assertEquals(listOf("a" to "1", "a" to "3", "textures" to "e30="), listed.properties.map { it["name"] to it["value"] })
+        assertEquals("sig", listed.properties.last()["signature"])
+        assertFalse(listed.dynamic)
+        assertTrue(sprite(emptyMap<String, Any>()).profile().dynamic)
+    }
+    @Test
     fun `styled message extraction stops after 65536 pieces`() {
         val component = BaseComponent((List(TextVisit.MAX_PIECES) { TextComponent("a") } + TextComponent("b")).toMutableList())
         assertEquals(TextVisit.MAX_PIECES, component.message.length); assertTrue(component.message.all { it == 'a' })

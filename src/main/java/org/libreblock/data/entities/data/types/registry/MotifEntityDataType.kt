@@ -14,7 +14,6 @@
 package org.libreblock.data.entities.data.types.registry
 
 import org.libreblock.data.registries.Motif
-import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 
 object MotifEntityDataType : RegistryEntityDataType<Motif> {
@@ -26,8 +25,8 @@ object MotifEntityDataType : RegistryEntityDataType<Motif> {
         val width = buffer.readVarInt()
         val height = buffer.readVarInt()
         val asset = buffer.readMetadataIdentifier()
-        Codecs.optional(Codecs.TEXT).read(buffer)
-        Codecs.optional(Codecs.TEXT).read(buffer)
+        if (buffer.readBoolean()) buffer.readMetadataChatComponent()
+        if (buffer.readBoolean()) buffer.readMetadataChatComponent()
         return Motif(asset, width, height)
     }
 }

@@ -61,7 +61,7 @@ class Ravager(session: PlaySession, entityType: EntityType, data: EntityData, po
     var roarTicks = 0
         private set
 
-    public override fun movementStep() {
+    override fun movementStep() {
         if (!isDeadOrDying) attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED).let { it.base = if (attackTicks > 0 || stunned > 0 || roarTicks > 0) 0.0 else EntityAngles.lerp(0.1, it.base, 0.3) }
         super.movementStep()
     }

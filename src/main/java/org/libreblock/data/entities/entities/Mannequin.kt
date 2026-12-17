@@ -41,8 +41,13 @@ class Mannequin(session: PlaySession, entityType: EntityType, data: EntityData, 
     // Metadata can clear the description; absent until then means the default label.
     private var descriptionCleared = false
 
+    @Volatile
+    var profileRevision: Long = 0
+        private set
+
     init {
         data.observe<ChatComponent>(DESCRIPTION_DATA) { descriptionCleared = it == null }
+        data.observe<Any>(PROFILE_DATA) { profileRevision++ }
     }
 
     @get:SynchronizedEntityData

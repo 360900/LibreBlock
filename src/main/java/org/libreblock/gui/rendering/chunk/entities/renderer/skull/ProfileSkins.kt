@@ -48,7 +48,7 @@ object ProfileSkins {
         if (profile !is Map<*, *>) return null
         val uuid = BlockEntityRenderLogic.profileId(profile["id"] ?: profile["uuid"])
         val name = profile["name"] as? String
-        val properties = (profile["properties"] as? List<*>)?.mapNotNull { property -> (property as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } } ?: emptyList()
+        val properties = ResolvableProfile.properties(profile["properties"])
         return ResolvableProfile(uuid, name, properties, dynamic = profile["complete"] != true && properties.isEmpty() && (uuid == null) != (name == null))
     }
 }

@@ -26,6 +26,7 @@
 #include "libreblock:glint"
 
 flat in uint finAllowTransparency;
+flat in uint finHurtOverlay;
 
 uniform vec4 uTintColor;
 uniform float uTintAlpha;
@@ -44,7 +45,7 @@ void main() {
 
     foutColor *= texel;
     glint_alpha();
-    foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
+    if (finHurtOverlay != 0u) foutColor.rgb = mix(uOverlay.rgb, foutColor.rgb, uOverlay.a);
     foutColor *= uTintColor;
     foutColor.a *= uTintAlpha;
     glint_apply();

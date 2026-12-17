@@ -26,30 +26,54 @@ import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HumanoidAr
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import java.util.concurrent.CompletableFuture
+import kotlin.time.Duration
+import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** rendering/entity-models behaviors 1, 11 and 30 to 36 and rendering/skins-capes behavior 14: a mannequin drawn with the skin of its resolvable profile. */
 class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarRenderer<Mannequin>(renderer, entity) {
     private val skins = renderer.context.textures.skins
     private var active: PlayerSkin? = skins.default[ResolvableProfile.NIL]
-    private var profile: Map<String, Any?>? = null
     private var lookup: CompletableFuture<PlayerSkin?>? = null
+    private var profileRevision = -1L
+    private var lookupAge = entity.age
+    private var appliedAge = entity.age
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
     private val armor = HumanoidArmor.Layer(HumanoidArmor.PLAYER, visibility = true)
 
-    override fun querySkin(): PlayerSkin? {
-        val profile = entity.profile
-        if (profile != this.profile) {
-            this.profile = profile
-            lookup = profile?.let { skins.lookup(ResolvableProfile.of(it), entity.session.tabList) }
+    override fun update(time: ValueTimeMark, delta: Duration) {
+        if (entity.profileRevision != profileRevision) {
+            profileRevision = entity.profileRevision
+            startLookup()
         }
-        val lookup = this.lookup
-        if (lookup != null && lookup.isDone) {
-            if (!lookup.isCompletedExceptionally) lookup.join()?.let { active = it }
-            this.lookup = null
+        if (entity.age != appliedAge) {
+            appliedAge = entity.age
+            applySkin()
         }
-        return active
+        super.update(time, delta)
     }
+
+    private fun startLookup() {
+        lookup?.cancel(true)
+        lookupAge = entity.age
+        val profile = entity.profile ?: run {
+            lookup = null
+            return
+        }
+        val shared = skins.lookup(ResolvableProfile.of(profile), entity.session.tabList)
+        val result = CompletableFuture<PlayerSkin?>()
+        shared.whenComplete { value, error -> if (error == null) result.complete(value) else result.completeExceptionally(error) }
+        lookup = result
+    }
+
+    private fun applySkin() {
+        val lookup = this.lookup ?: return
+        if (lookupAge == entity.age || !lookup.isDone) return
+        this.lookup = null
+        if (!lookup.isCancelled && !lookup.isCompletedExceptionally) lookup.join()?.let { active = it }
+    }
+
+    override fun querySkin(): PlayerSkin? = active
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
         val model = this.model ?: return

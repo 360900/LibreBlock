@@ -104,7 +104,7 @@ class BlockDisplayRenderer(renderer: EntitiesRenderer, entity: BlockDisplayEntit
     override val showsName get() = state != null && block.enabled
 
     override fun updateContent(state: DisplayState?) {
-        val carried = entity.blockState
+        val carried = entity.shownBlockState
         block.enabled = state != null && carried != null && (carried.block.model != null || carried.model != null ||
             BlockStateForms.form(carried) != null || BlockStateForms.endCube(carried) != null)
         block.state = carried
@@ -123,8 +123,8 @@ class ItemDisplayRenderer(renderer: EntitiesRenderer, entity: ItemDisplayEntity)
 
     override fun updateContent(state: DisplayState?) {
         item.enabled = state != null
-        item.stack = entity.item?.takeIf { it.count > 0 }
-        item.display = DisplayRenderLogic.context(entity.displayContext)
+        item.stack = entity.shownItem?.takeIf { it.count > 0 }
+        item.display = DisplayRenderLogic.context(entity.shownDisplayContext)
         item.transform = MMat4f(content).apply { DisplayRenderLogic.itemTurn(this) }
     }
 
@@ -139,12 +139,12 @@ class TextDisplayRenderer(renderer: EntitiesRenderer, entity: TextDisplayEntity)
     override val showsName get() = state != null && text.enabled
 
     override fun updateContent(state: DisplayState?) {
-        val message = entity.text
+        val message = entity.shownText
         text.enabled = state != null && message != null
         if (state == null || message == null) return
         val chat = renderer.session.profiles.gui.chat
-        val flags = entity.flags
-        text.set(message, entity.lineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
+        val flags = entity.shownFlags
+        text.set(message, entity.shownLineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
         text.transform = MMat4f(content).apply { DisplayRenderLogic.textPose(this) }
     }
 

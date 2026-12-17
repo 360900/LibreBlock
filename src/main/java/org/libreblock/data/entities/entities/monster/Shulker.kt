@@ -67,12 +67,8 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         get() = data.get(PEEK_DATA, 0x00.toByte())
 
     @get:SynchronizedEntityData
-    val color: RGBColor
-        get() {
-            val id = data.get(COLOR_DATA, 16)
-            if (id < 0) return DyeColors.WHITE.rgb
-            return DyeColors.VALUES.getOrNull(id)?.rgb ?: DyeColors.PURPLE.rgb
-        }
+    val color: RGBColor?
+        get() = dyeColor?.rgb
 
     /** The dye colour from the colour byte: -128 to -1 are white, 16 to 127 are none (protocol/entity-metadata). */
     @get:SynchronizedEntityData

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.system.base.texture.skin
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
+import java.nio.ByteBuffer
 
 /** Legacy 64x32 expansion and alpha normalization of downloaded body skins. */
 object SkinImage {
@@ -35,6 +36,20 @@ object SkinImage {
         intArrayOf(52, 20, 44, 52, 4, 12),
     )
     private const val HAT_THRESHOLD = 128
+    private val SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    private val BIT_DEPTHS = setOf(1, 2, 4, 8, 16)
+    private val COLOR_TYPES = setOf(0, 2, 3, 4, 6)
+
+    /** The PNG header checks of a downloaded texture: signature, a 13 byte IHDR, a known bit depth and colour type, and 16 bit pixels whose byte count fits an int. */
+    fun validPng(bytes: ByteArray): Boolean {
+        if (bytes.size < 33) return false
+        for (index in SIGNATURE.indices) if (bytes[index] != SIGNATURE[index]) return false
+        val buffer = ByteBuffer.wrap(bytes)
+        if (buffer.getInt(8) != 13 || buffer.getInt(12) != 0x49484452) return false
+        val depth = bytes[24].toInt()
+        if (depth !in BIT_DEPTHS || bytes[25].toInt() !in COLOR_TYPES) return false
+        return depth != 16 || 4L * buffer.getInt(16) * buffer.getInt(20) * 2L <= Int.MAX_VALUE
+    }
 
     fun process(image: TextureBuffer): TextureBuffer {
         val height = image.size.y

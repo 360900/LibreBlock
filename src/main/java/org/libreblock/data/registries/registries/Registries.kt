@@ -51,7 +51,9 @@ import org.libreblock.data.registries.entities.variants.MobVariant
 import org.libreblock.data.registries.entities.variants.WolfVariant
 import org.libreblock.data.registries.entities.villagers.VillagerProfession
 import org.libreblock.data.registries.fluid.FluidRegistry
+import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.ItemRegistry
 import org.libreblock.data.registries.jukebox.JukeboxSongRegistry
@@ -331,4 +333,21 @@ class Registries(
     }
 
     private val KProperty0<*>.i get() = name
+}
+
+fun <T : RegistryItem> Registry<T>.resolveVariant(raw: Any?, default: ResourceLocation): T? =
+    when (raw) {
+        is Number -> getOrNull(raw.toInt())
+        is Identified -> get(raw.identifier)
+        else -> null
+    } ?: get(default) ?: getOrNull(0)
+
+fun Registries.resolveSoundVariant(registry: ResourceLocation, raw: Any?): ResourceLocation? {
+    val entries = synced[registry]
+    if (raw is Number) {
+        entries?.getOrNull(raw.toInt())?.let { return it.first }
+    }
+    entries?.firstOrNull { it.first == minecraft("classic") }?.let { return it.first }
+    entries?.getOrNull(0)?.let { return it.first }
+    return minecraft("classic")
 }
