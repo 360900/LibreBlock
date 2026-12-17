@@ -13,6 +13,7 @@
 
 package org.libreblock.singleplayer
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.config.profile.storage.StorageProfileManager
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
@@ -211,6 +212,113 @@ class SingleplayerManagerTest {
         assertFalse(alive(runtime.server!!.pid))
     }
 
+    fun `reads and sets forced game mode through the management api`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Force")); val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); assertFalse(manager.forcedGameMode); manager.setForcedGameMode(true); assertTrue(manager.forcedGameMode)
+            assertTrue(runtime.server!!.logTail.any { it.contains("""Management minecraft:serversettings/force_game_mode/set {"force":true}""") })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `reads guest command access from operators and keeps pre-existing operators`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Guests", allowCommands = true)); val runtime = TestRuntime { fake("--management", "--guest-access") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); assertTrue(manager.commandAccess)
+            manager::published.forceSet(true)
+            manager.setCommandAccess(false)
+            assertTrue(runtime.server!!.logTail.none { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.GUEST) })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `promotes guests without operator entries to level 2`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Promote", allowCommands = true))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); assertFalse(manager.commandAccess)
+            manager::published.forceSet(true)
+            manager.setCommandAccess(true)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) && it.contains(""""permissionLevel":2""") })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `guest promotion keeps higher operator levels and uses the default level`() {
+        for (level in listOf("3", "none")) {
+            val store = store(); val world = store.create(SingleplayerWorld(name = "Guest$level", allowCommands = true))
+            val runtime = TestRuntime { fake("--management", "--guest-access", "--guest-level=$level") }; val manager = manager(store, runtime)
+            try {
+                manager.start(world, "Player"); assertTrue(manager.commandAccess)
+                manager::published.forceSet(true)
+                manager.setCommandAccess(true)
+                assertTrue(runtime.server!!.logTail.none { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) }, level)
+            } finally { manager.stop() }
+            WorldLock.acquire(store.directory(world)).close()
+        }
+    }
+
+    fun `demotes only promoted guests when command access is off`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Demote", allowCommands = true))
+        val runtime = TestRuntime { fake("--management", "--existing-operator") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); manager::published.forceSet(true)
+            manager.setCommandAccess(true)
+            manager.setCommandAccess(false)
+            val log = runtime.server!!.logTail
+            assertTrue(log.any { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.GUEST) })
+            assertTrue(log.none { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.OPERATOR) })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `keeps pre-existing operators below level 2 untouched`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "LowOperator", allowCommands = true))
+        val runtime = TestRuntime { fake("--management", "--existing-operator", "--operator-level=1") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); assertFalse(manager.commandAccess)
+            manager::published.forceSet(true)
+            manager.setCommandAccess(true)
+            val promoted = runtime.server!!.logTail
+            assertTrue(promoted.any { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) })
+            assertTrue(promoted.none { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.OPERATOR) })
+            manager.setCommandAccess(false)
+            val log = runtime.server!!.logTail
+            assertTrue(log.any { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.GUEST) })
+            assertTrue(log.none { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.OPERATOR) })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `demotes promoted guests when commands are disabled`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Disable", allowCommands = true))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); manager::published.forceSet(true)
+            manager.setCommandAccess(true)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) })
+            manager.setAllowCommands(false)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.GUEST) })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
+    fun `guest promotion requires a published world`() {
+        val store = store(); val world = store.create(SingleplayerWorld(name = "Unpublished", allowCommands = true))
+        val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player"); manager.setCommandAccess(true)
+            assertTrue(runtime.server!!.logTail.none { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) })
+            manager::published.forceSet(true)
+            manager.setCommandAccess(true)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/add") && it.contains(FakeServer.GUEST) })
+            manager::published.forceSet(false)
+            manager.setCommandAccess(true)
+            assertTrue(runtime.server!!.logTail.any { it.contains("Management minecraft:operators/remove") && it.contains(FakeServer.GUEST) })
+        } finally { manager.stop() }
+        WorldLock.acquire(store.directory(world)).close()
+    }
+
     fun `kicks every other player before stopping the server`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Kick"))
@@ -252,6 +360,7 @@ class SingleplayerManagerTest {
         val manager = manager(store, runtime)
         try {
             manager.start(world, "Player")
+            assertTrue(manager.forcedGameMode)
             manager.difficulty("easy")
             manager.gameRule("random_tick_speed", 7)
             manager.save()

@@ -39,7 +39,7 @@ object ServerFiles {
     fun properties(directory: Path, values: Map<String, String>) {
         val file = directory.resolve(PROPERTIES)
         val remaining = LinkedHashMap(values)
-        val lines = if (Files.isRegularFile(file)) Files.readAllLines(file, UTF_8) else emptyList()
+        val lines = if (Files.isRegularFile(file)) readText(file).reader().readLines() else emptyList()
         val merged = lines.map { line ->
             val key = key(line) ?: return@map line
             remaining.remove(key)?.let { "$key=${escape(it)}" } ?: line
@@ -51,15 +51,19 @@ object ServerFiles {
     fun read(directory: Path): Map<String, String> {
         val file = directory.resolve(PROPERTIES)
         if (!Files.isRegularFile(file)) return emptyMap()
+        val text = readText(file)
+        val properties = java.util.Properties()
+        properties.load(text.reader())
+        return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
+    }
+
+    private fun readText(file: Path): String {
         val bytes = Files.readAllBytes(file)
-        val text = try {
+        return try {
             UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         } catch (_: CharacterCodingException) {
             String(bytes, ISO_8859_1)
         }
-        val properties = java.util.Properties()
-        properties.load(text.reader())
-        return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
     }
 
     /** Writes `ops.json` with the local player at level 4 when commands are allowed, keeping the other entries the server would read; [uuid] is the id the server gives the player at login. */

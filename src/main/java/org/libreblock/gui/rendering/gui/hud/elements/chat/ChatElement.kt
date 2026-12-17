@@ -189,7 +189,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             return
         }
         log.perPage = linesPerPage
-        log.add(message.text, source(message), tag(message), tick, message.signature, (message as? SignedChatMessage)?.message)
+        log.add(message.text, source(message), tag(message), tick, message.signature, (message as? SignedChatMessage)?.message, (message as? SignedChatMessage)?.trust)
         cacheUpToDate = false
     }
 

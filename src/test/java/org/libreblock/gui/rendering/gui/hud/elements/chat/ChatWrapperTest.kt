@@ -19,6 +19,7 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.commands.CommandCheck
 import org.libreblock.data.chat.ChatText
+import org.libreblock.data.chat.ChatTrust
 import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
@@ -203,6 +204,16 @@ class ChatWrapperTest {
     }
 
     private fun log() = ChatLog<String, String> { entry -> entry.message.split('\n') }.apply { perPage = 20 }
+
+    @Test
+    fun `chat log stores trust`() {
+        val log = log()
+        for (trust in ChatTrust.entries) {
+            log.add("m", ChatLog.Source.PLAYER, null, 0, trust = trust)
+            assertEquals(log.messages.first().trust, trust)
+        }
+        assertEquals(log.messages.map { it.trust }, ChatTrust.entries.reversed())
+    }
 
     @Test
     fun `deletion waits 60 GUI ticks`() {

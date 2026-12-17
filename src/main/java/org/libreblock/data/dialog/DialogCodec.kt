@@ -15,6 +15,7 @@ package org.libreblock.data.dialog
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.NbtComponents
@@ -25,7 +26,7 @@ import java.net.URI
 
 /** Decodes dialog definitions (spec ui/dialogs). Without a [DialogLookup] (configuration), registry references fail. */
 object DialogCodec {
-    private val IDENTIFIER = Regex("[a-z0-9_.-]+:[a-z0-9/._-]+")
+    val ANY: DialogLookup = DialogLookup { true }
 
     private val DIALOG_TYPES = setOf("minecraft:confirmation", "minecraft:dialog_list", "minecraft:multi_action", "minecraft:notice", "minecraft:server_links")
     private val ACTION_TYPES = setOf("minecraft:change_page", "minecraft:copy_to_clipboard", "minecraft:custom", "minecraft:dynamic/custom", "minecraft:dynamic/run_command", "minecraft:open_url", "minecraft:run_command", "minecraft:show_dialog", "minecraft:suggest_command")
@@ -278,7 +279,7 @@ object DialogCodec {
     }
 
     private fun Context.text(node: Any?): ChatComponent {
-        NbtComponents.requireDecodable(node)
+        NbtComponents.requireDecodable(node) { dialog -> holder(dialog) }
         return NbtComponents.of(node, translator, registries, reference, registryAccess)
     }
 
@@ -328,9 +329,11 @@ object DialogCodec {
 
     private fun identifier(node: Any?): ResourceLocation {
         val string = string(node) ?: fail("Expected identifier")
-        val full = if (string.contains(':')) string else "minecraft:$string"
-        require(IDENTIFIER.matches(full)) { "Invalid identifier: $string" }
-        return ResourceLocation.of(full)
+        return try {
+            ResourceLocationUtil.identifier(string)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException("Invalid identifier: $string", error)
+        }
     }
 
     private fun skip(kind: String, type: String): Nothing? {

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.hud.elements.chat
 
+import org.libreblock.data.chat.ChatTrust
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 
@@ -33,9 +34,9 @@ class ChatLog<M, L>(private val split: (Entry<M>) -> List<L>) {
     val pendingDeletions: Int @Synchronized get() = deletions.size
 
     @Synchronized
-    fun add(message: M, source: Source, tag: ChatTag?, tick: Long, signature: ByteArray? = null, tagText: String? = null) {
+    fun add(message: M, source: Source, tag: ChatTag?, tick: Long, signature: ByteArray? = null, tagText: String? = null, trust: ChatTrust? = null) {
         if (!visibility.accepts(source)) return
-        val entry = Entry(message, source, tag, tick, signature, tagText)
+        val entry = Entry(message, source, tag, tick, signature, tagText, trust)
         addLines(entry)
         messages.addFirst(entry)
         while (messages.size > MAX) messages.removeLast()
@@ -147,7 +148,7 @@ class ChatLog<M, L>(private val split: (Entry<M>) -> List<L>) {
         }
     }
 
-    class Entry<M>(val message: M, val source: Source, val tag: ChatTag?, val tick: Long, val signature: ByteArray? = null, val tagText: String? = null)
+    class Entry<M>(val message: M, val source: Source, val tag: ChatTag?, val tick: Long, val signature: ByteArray? = null, val tagText: String? = null, val trust: ChatTrust? = null)
     data class Line<M, L>(val entry: Entry<M>, val content: L, val last: Boolean)
     class Snapshot<M>(val messages: List<Entry<M>>, val deletions: List<ByteArray>)
 

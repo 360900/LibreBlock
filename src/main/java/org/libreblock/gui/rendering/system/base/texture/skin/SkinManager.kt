@@ -107,10 +107,15 @@ class SkinManager(private val textures: TextureManager) {
     private fun ByteArray.readSkin(): TextureBuffer = SkinImage.process(readImage())
 
     /** The skin of a resolvable profile (mannequins, heads), unsigned textures accepted, with its patch applied; null when a texture fails to load. */
-    fun lookup(profile: ResolvableProfile, players: TabList?): CompletableFuture<PlayerSkin?> = rendered.getOrPut(profile) {
-        val partial = CompletableFuture.completedFuture(Pair(profile.id, profile.textures))
-        val resolution = if (profile.dynamic) resolver.resolve(profile, players).thenApply { it?.let { resolved -> Pair(resolved.id, resolved.textures) } ?: partial.join() } else partial
-        resolution.thenCompose { (uuid, textures) -> lookup(uuid, textures).thenApply { it?.patch(profile.patch) } }
+    fun lookup(profile: ResolvableProfile, players: TabList?, fresh: Boolean = false): CompletableFuture<PlayerSkin?> {
+        val create = {
+            val partial = CompletableFuture.completedFuture(Pair(profile.id, profile.textures))
+            val resolution = if (profile.dynamic) resolver.resolve(profile, players).thenApply { it?.let { resolved -> Pair(resolved.id, resolved.textures) } ?: partial.join() } else partial
+            resolution.thenCompose { (uuid, textures) ->
+                lookup(uuid, textures).thenApply { it?.patch(profile.patch) }
+            }
+        }
+        return if (fresh) create() else rendered.getOrPut(profile, create)
     }
 
     /** The default skin of a resolvable profile before resolution completes. */

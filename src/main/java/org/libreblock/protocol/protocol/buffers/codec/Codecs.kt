@@ -14,6 +14,7 @@
 package org.libreblock.protocol.protocol.buffers.codec
 
 import java.util.*
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderOr
@@ -33,7 +34,7 @@ object Codecs {
     val VAR_INT = of({ readVarInt() }, { writeVarInt(it) })
     val VAR_LONG = of({ readWideVarLong() }, { writeVarLong(it) })
     val STRING = of({ readString() }, { writeString(it) })
-    val IDENTIFIER = STRING
+    val IDENTIFIER = of<String>({ ResourceLocationUtil.identifier(readString()).toString() }, { writeString(ResourceLocationUtil.identifier(it).toString()) })
     val UUID = of<UUID>({ readUUID() }, { writeUUID(it) })
     val BYTE_ARRAY = of({ readByteArray() }, { writeByteArray(it) })
     val POSITION = LONG

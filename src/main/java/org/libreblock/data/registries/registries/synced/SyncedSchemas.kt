@@ -55,8 +55,8 @@ object SyncedSchemas {
     private val ATTRIBUTE = minecraft("attribute")
     private val PROVIDER_TYPES = setOf("simple", "rule_based", "copy_properties", "weighted", "random_block", "rotated", "randomized_int", "noise", "noise_threshold", "dual_noise")
     private val SCALING = setOf("never", "when_caused_by_living_non_player", "always")
-    private val SLOTS = setOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
-    private val OPERATIONS = setOf("add_value", "add_multiplied_base", "add_multiplied_total")
+    internal val SLOTS = setOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
+    internal val OPERATIONS = setOf("add_value", "add_multiplied_base", "add_multiplied_total")
     private val SOUND_VARIANTS = mapOf(
         "wolf_sound_variant" to listOf("ambient_sound", "death_sound", "growl_sound", "hurt_sound", "pant_sound", "whine_sound", "step_sound"),
         "pig_sound_variant" to listOf("ambient_sound", "hurt_sound", "death_sound", "step_sound", "eat_sound"),
@@ -993,16 +993,19 @@ object SyncedSchemas {
         }
     }
 
-    private fun canonicalFloatProvider(value: Any?): Any {
+    /** Validates a float provider and returns its canonical data form; [normalize] converts numbers to the data form's float type. */
+    private fun canonicalFloatProvider(value: Any?, normalize: Boolean = false): Any {
         floatProviderBounds(value)
-        if (value !is Map<*, *>) return value ?: throw IllegalArgumentException("Missing float provider")
-        val type = value.string("type").removePrefix("minecraft:")
-        if (type == "constant") return value["value"] ?: throw IllegalArgumentException("Missing constant value")
+        if (value is Number) return if (normalize) value.toFloat() else value
+        val map = value as? Map<*, *> ?: throw IllegalArgumentException("Missing float provider")
+        val type = map.string("type").removePrefix("minecraft:")
+        if (type == "constant") return if (normalize) map.float("value") else map["value"] ?: throw IllegalArgumentException("Missing constant value")
+        fun field(key: String): Any = if (normalize) map.float(key) else map[key] ?: throw IllegalArgumentException("Missing $key")
         val out = linkedMapOf<String, Any?>("type" to "minecraft:$type")
         when (type) {
-            "uniform" -> { out["min_inclusive"] = value["min_inclusive"]; out["max_exclusive"] = value["max_exclusive"] }
-            "clamped_normal" -> { out["mean"] = value["mean"]; out["deviation"] = value["deviation"]; out["min"] = value["min"]; out["max"] = value["max"] }
-            "trapezoid" -> { out["min"] = value["min"]; out["max"] = value["max"]; out["plateau"] = value["plateau"] }
+            "uniform" -> { out["min_inclusive"] = field("min_inclusive"); out["max_exclusive"] = field("max_exclusive") }
+            "clamped_normal" -> { out["mean"] = field("mean"); out["deviation"] = field("deviation"); out["min"] = field("min"); out["max"] = field("max") }
+            "trapezoid" -> { out["min"] = field("min"); out["max"] = field("max"); out["plateau"] = field("plateau") }
             else -> throw IllegalArgumentException("Unknown float provider type $type")
         }
         return out
@@ -1087,7 +1090,8 @@ object SyncedSchemas {
         return name
     }
 
-    private fun dispenseBehaviors(data: Any?, references: SyncedReferences): List<Map<String, Any?>> {
+    /** Validates dispense behaviors and returns their canonical data form; [normalize] converts numbers to the data form's types. */
+    internal fun dispenseBehaviors(data: Any?, references: SyncedReferences = SyncedReferences(), normalize: Boolean = false): List<Map<String, Any?>> {
         val list = data as? List<*> ?: throw IllegalArgumentException("Expected a list of dispense behaviors")
         return list.map { behavior ->
             val map = behavior.compound()
@@ -1104,14 +1108,14 @@ object SyncedSchemas {
                     val power = map.float("power")
                     require(totalCompare(uncertainty, 0.0f) >= 0 && totalCompare(uncertainty, 128.0f) <= 0) { "Uncertainty out of range" }
                     require(totalCompare(power, 0.0f) >= 0 && totalCompare(power, 128.0f) <= 0) { "Power out of range" }
-                    out["offset"] = offset
-                    out["scale"] = scale
-                    out["uncertainty"] = map["uncertainty"]
-                    out["power"] = map["power"]
+                    out["offset"] = if (normalize) offset.map { (it as Number).toDouble() } else offset
+                    out["scale"] = if (normalize) scale.toDouble() else scale
+                    out["uncertainty"] = if (normalize) uncertainty else map["uncertainty"]
+                    out["power"] = if (normalize) power else map["power"]
                     map["sound"]?.let { sound ->
                         val s = sound.compound()
-                        val volume = canonicalFloatProvider(s["volume"] ?: throw IllegalArgumentException("Missing volume"))
-                        val pitch = canonicalFloatProvider(s["pitch"] ?: throw IllegalArgumentException("Missing pitch"))
+                        val volume = canonicalFloatProvider(s["volume"] ?: throw IllegalArgumentException("Missing volume"), normalize)
+                        val pitch = canonicalFloatProvider(s["pitch"] ?: throw IllegalArgumentException("Missing pitch"), normalize)
                         out["sound"] = linkedMapOf(
                             "sound" to soundHolder(s["sound"] ?: throw IllegalArgumentException("Missing sound"), references),
                             "volume" to volume, "pitch" to pitch,

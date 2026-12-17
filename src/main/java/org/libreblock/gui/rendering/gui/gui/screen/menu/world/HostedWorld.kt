@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.world
 
+import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
 import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -30,6 +31,7 @@ import org.libreblock.singleplayer.WorldStore
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Spec
 
@@ -72,15 +74,13 @@ object HostedWorld {
         for (message in messages) session.util.sendSystem(message)
     }
 
-    /** Publishing starts a profile key pair request before listening, also when it then fails. */
-    fun prepareKeys(session: PlaySession, scope: Spec.Scope) = if (!scope.wasPublished && scope.port != null) session.player.keyManagement.startPending() else null
-
     private fun translate(gui: GUIRenderer): (String, Array<out Any?>) -> ChatComponent = { key, data -> ScreenText.tr(gui.context, key, *data) }
 
     /** Publishing restarts the client's online social state and starts a profile key pair request before listening. */
-    fun publish(session: PlaySession) {
+    fun publish(session: PlaySession, scope: Spec.Scope): CompletableFuture<PlayerPrivateKey?>? {
+        if (scope.wasPublished || scope.port == null) return null
         session.social.restart()
-        session.player.keyManagement.startPending()
+        return session.player.keyManagement.startPending()
     }
 
     /**
@@ -91,8 +91,7 @@ object HostedWorld {
         val manager = host as? SingleplayerManager ?: return
         val context = gui.context
         val session = context.session ?: return
-        if (!scope.wasPublished && scope.port != null) publish(session)
-        val keys = prepareKeys(session, scope)
+        val keys = publish(session, scope)
         if (!scope.wasPublished && scope.port != null && !LanHost.available(scope.port)) {
             context.queue += { post(session, messages(translate(gui), scope, false)) }
             return

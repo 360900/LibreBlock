@@ -161,8 +161,6 @@ object ItemTooltipGenerator {
         "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
     )
 
-    private val FIREWORK_SHAPES = listOf("small_ball", "large_ball", "star", "creeper", "burst")
-
     private val FIREWORK_RGB_TO_DYE: Map<Int, String> = listOf(
         15790320, 15435844, 12801229, 6719955, 14602026, 4312372, 14188952, 4408131,
         11250603, 2651799, 8073150, 2437522, 5320730, 3887386, 11743532, 1973019,
@@ -680,7 +678,7 @@ object ItemTooltipGenerator {
     }
 
     private fun fireworkShapeName(raw: Any?): String = when (raw) {
-        is Number -> FIREWORK_SHAPES.getOrElse(raw.toInt()) { "small_ball" }
+        is Number -> ItemComponentCodecs.FIREWORK_SHAPES.getOrElse(raw.toInt()) { "small_ball" }
         is String -> raw.removePrefix("minecraft:")
         else -> "small_ball"
     }

@@ -13,6 +13,9 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import org.libreblock.data.dialog.DialogCodec
+import org.libreblock.data.registries.identified.ResourceLocationUtil
+
 /** The canonical data form of a text component; plain text with no style and no siblings is a string node. */
 object TextDataForm {
 
@@ -206,7 +209,14 @@ object TextDataForm {
                     require(command.none { it.code == 167 || it.code < 32 || it.code == 127 }) { "Illegal command" }
                 }
 
-                "show_dialog" -> requireNotNull(event["dialog"]) { "show_dialog without dialog" }
+                "show_dialog" -> {
+                    val dialog = requireNotNull(event["dialog"]) { "show_dialog without dialog" }
+                    if (dialog is Map<*, *>) DialogCodec.decode(dialog, null, lookup = DialogCodec.ANY, registryAccess = true)
+                    else {
+                        val id = ResourceLocationUtil.identifier(dialog as? String ?: throw IllegalArgumentException("Invalid dialog $dialog"))
+                        require(id.path.isNotEmpty()) { "Invalid dialog $dialog" }
+                    }
+                }
                 "change_page" -> require((event["page"] as Number).toInt() >= 1) { "Illegal page" }
                 "copy_to_clipboard" -> event["value"] as String
                 "custom" -> event["id"] as String

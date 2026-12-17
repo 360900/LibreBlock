@@ -30,6 +30,7 @@ object FakeServer {
     @Volatile
     private var started = false
     const val GUEST = "00000000-0000-0000-0000-000000000002"
+    const val OPERATOR = "00000000-0000-0000-0000-000000000003"
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -49,7 +50,7 @@ object FakeServer {
             Files.writeString(Path.of("world/level.dat"), "fake level")
         }
 
-        val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject", "--slow-save" in options) }
+        val management = options.firstOrNull { it == "--management" || it.startsWith("--management=") }?.let { management(it == "--management=reject", "--slow-save" in options, options) }
 
         option(options, "--upgrade")?.let { upgrade(management, it == "fail") }
         if ("--datapack-failure" in options) {
@@ -119,16 +120,39 @@ object FakeServer {
         println("[00:00:01] [ServerMain/INFO]: Upgrade done for world \"world\"")
     }
 
-    private fun management(reject: Boolean, slowSave: Boolean): FakeManagement {
+    private fun management(reject: Boolean, slowSave: Boolean, options: Set<String>): FakeManagement {
         val properties = properties()
         val port = properties["management-server-port"]!!.toInt()
         println("[00:00:01] [main/INFO]: Starting json RPC server on 127.0.0.1:$port")
+        val guestLevel = when (val value = option(options, "--guest-level")) {
+            null -> """"permissionLevel":2,"""
+            "none" -> ""
+            else -> """"permissionLevel":$value,"""
+        }
+        val guestOperator = """{"player":{"id":"$GUEST","name":"Guest"},$guestLevel"bypassesPlayerLimit":false}"""
+        val operatorLevel = option(options, "--operator-level") ?: "4"
+        val existingOperator = """{"player":{"id":"$OPERATOR","name":"Operator"},"permissionLevel":$operatorLevel,"bypassesPlayerLimit":false}"""
+        val operators = buildList {
+            if ("--existing-operator" in options) add(existingOperator)
+            if ("--guest-access" in options) add(guestOperator)
+        }.joinToString(",", "[", "]")
+        val players = buildList {
+            add("""{"id":"${ResolvableProfile.offline("Player")}","name":"Player"}""")
+            add("""{"id":"$GUEST","name":"Guest"}""")
+            if ("--existing-operator" in options) add("""{"id":"$OPERATOR","name":"Operator"}""")
+        }.joinToString(",", "[", "]")
         val management = FakeManagement(port, if (reject) "other" else properties["management-server-secret"]!!) { method, id, output ->
             fun answer(result: String) = FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"result":$result}""")
             when (method) {
                 "minecraft:server/status" -> answer("""{"started":$started,"version":{"name":"26.4","protocol":778}}""")
                 "minecraft:serversettings/difficulty/set" -> answer("\"hard\"")
-                "minecraft:players" -> answer("""[{"id":"${ResolvableProfile.offline("Player")}","name":"Player"},{"id":"$GUEST","name":"Guest"}]""")
+                "minecraft:serversettings/force_game_mode" -> answer(if ("--forced" in options) "true" else "false")
+                "minecraft:serversettings/force_game_mode/set" -> answer(if ("--forced" in options) "true" else "false")
+                "minecraft:serversettings/operator_user_permission_level" -> answer("4")
+                "minecraft:operators" -> answer(operators)
+                "minecraft:operators/add" -> answer(operators)
+                "minecraft:operators/remove" -> answer("[]")
+                "minecraft:players" -> answer(players)
                 "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
                 "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
                 "minecraft:gamerules/update" -> answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")

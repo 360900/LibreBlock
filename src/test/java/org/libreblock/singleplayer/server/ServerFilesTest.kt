@@ -137,6 +137,14 @@ class ServerFilesTest {
     }
 
     @Test
+    fun `merges properties that are not utf-8 as iso-8859-1`() {
+        Files.write(root.resolve(ServerFiles.PROPERTIES), "motd=caf\u00e9\n".toByteArray(Charsets.ISO_8859_1))
+        ServerFiles.properties(root, mapOf("server-port" to "25601"))
+        val text = Files.readString(root.resolve(ServerFiles.PROPERTIES), Charsets.UTF_8)
+        assertTrue(text.contains("motd=caf\u00e9") && text.contains("server-port=25601"))
+    }
+
+    @Test
     fun `checks the management secret like the server`() {
         assertTrue(ServerConfig.isSecret("abcdefghij0123456789abcdefghij0123456789"))
         assertFalse(ServerConfig.isSecret("abcdefghij0123456789abcdefghij012345678"))

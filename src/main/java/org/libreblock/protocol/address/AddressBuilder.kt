@@ -172,8 +172,10 @@ object AddressBuilder {
                 }
 
                 else -> {
-                    out.write(char.toString().toByteArray(StandardCharsets.UTF_8))
-                    index++
+                    val pair = Character.isHighSurrogate(char) && index + 1 < value.length && Character.isLowSurrogate(value[index + 1])
+                    val text = if (pair) value.substring(index, index + 2) else char.toString()
+                    out.write(text.toByteArray(StandardCharsets.UTF_8))
+                    index += if (pair) 2 else 1
                 }
             }
         }

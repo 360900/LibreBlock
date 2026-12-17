@@ -32,7 +32,7 @@ object TextComponentDecoder {
 
     fun decode(value: Any?, registries: Boolean = true): Any = decode(value, registries, null)
 
-    fun decode(value: Any?, registryAccess: Boolean, registries: Registries?): Any = Decoder(registryAccess, registries).component(value, 0)
+    fun decode(value: Any?, registryAccess: Boolean, registries: Registries?, lookup: DialogCodec.DialogLookup? = null): Any = Decoder(registryAccess, registries, lookup).component(value, 0)
 
     fun color(value: Any?): String {
         val text = value as? String ?: fail("Color is not a string")
@@ -79,7 +79,7 @@ object TextComponentDecoder {
         else -> fail("Expected a list: $value")
     }
 
-    private class Decoder(val registryAccess: Boolean, val registries: Registries?) {
+    private class Decoder(val registryAccess: Boolean, val registries: Registries?, val lookup: DialogCodec.DialogLookup?) {
 
         fun component(value: Any?, depth: Int): Any {
             if (depth > MAX_DEPTH) fail("Text component nested too deeply")
@@ -331,7 +331,7 @@ object TextComponentDecoder {
                     val dialog = event["dialog"] ?: fail("Missing dialog")
                     out["dialog"] = when {
                         dialog is Map<*, *> -> {
-                            if (!registryAccess) DialogCodec.decode(dialog, registries, registryAccess = false)
+                            DialogCodec.decode(dialog, registries, lookup = if (registryAccess) lookup ?: DialogCodec.ANY else null, registryAccess = registryAccess)
                             dialog
                         }
 

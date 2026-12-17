@@ -77,6 +77,25 @@ class SkinManagerTest {
         assertTrue(isReallyWide.invoke(SkinManager, slim) as Boolean)
     }
 
+    fun `profiles cache reuses lookups without the default override`() {
+        val previous = SkinManager.DEFAULT_OVERRIDE
+        SkinManager.DEFAULT_OVERRIDE = false
+        try {
+            val context = RenderContext::class.java.allocate()
+            context::system.forceSet(DummyRenderSystem(context))
+            val textures = DummyTextureManager(context)
+            val skins = SkinManager(textures)
+            skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+            val uuid = UUID(1L, 2L)
+            val first = skins.lookup(uuid, null)
+            val second = skins.lookup(uuid, null)
+            assertSame(first, second)
+            assertTrue(first.isDone)
+        } finally {
+            SkinManager.DEFAULT_OVERRIDE = previous
+        }
+    }
+
     fun `load dynamic texture correctly`() {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))

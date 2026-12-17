@@ -412,6 +412,12 @@ class ItemStackSpecTest {
     }
 
     @Test
+    fun `enchantments validate registry ids`() {
+        val codec = ItemComponentCodecs["minecraft:enchantments"]
+        assertThrows(IllegalArgumentException::class.java) { codec.read(PlayInByteBuffer(bytes("01 8F 4E 01"), session)) }
+    }
+
+    @Test
     fun `air with a count reads its patch and is empty`() {
         val input = PlayInByteBuffer(bytes("01 00 01 00 03 05 07"), session)
         assertNull(SlotCodec.read(input))

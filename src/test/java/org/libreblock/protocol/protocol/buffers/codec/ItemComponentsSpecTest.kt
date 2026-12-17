@@ -503,6 +503,58 @@ class ItemComponentsSpecTest {
         roundTrip("minecraft:can_break", "01 00 00 00 00 40" + " 00 4E 0A 00".repeat(64))
     }
 
+    private fun nbtBytes(value: Any?) = OutByteBuffer().apply { writeNBTTag(value, true) }.toArray()
+    private fun componentValue(id: String, value: Any?) = ItemComponentCodecs[id].read(InByteBuffer(nbtBytes(value)))
+    private class PartialPredicateReader(private val codec: NetworkCodec<Map<String, Any?>>, private val type: Int) {
+        operator fun invoke(value: Any?): Any? = codec.read(InByteBuffer(OutByteBuffer().apply { writeBoolean(true); writeVarInt(type); writeNBTTag(value, true) }.toArray()))["value"]
+    }
+
+    @Test
+    fun `identifiers validate and normalize`() {
+        val codec = ItemComponentCodecs["minecraft:item_model"]; val out = OutByteBuffer(); codec.write(out, codec.read(InByteBuffer(bytes("05 73 74 6F 6E 65"))))
+        assertArrayEquals(bytes("0F 6D 69 6E 65 63 72 61 66 74 3A 73 74 6F 6E 65"), out.toArray())
+        assertThrows(IllegalArgumentException::class.java) { codec.read(InByteBuffer(bytes("05 53 74 6F 6E 65"))) }
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:tooltip_style"].read(InByteBuffer(bytes("03 61 3A 42"))) }
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:note_block_sound"].read(InByteBuffer(bytes("05 2E 2E 3A 61 62"))) }
+        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.read(InByteBuffer(bytes("01 3A"))) }
+        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.read(InByteBuffer(bytes("0A 6D 69 6E 65 63 72 61 66 74 3A"))) }
+        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.write(OutByteBuffer(), ":") }
+        assertThrows(IllegalArgumentException::class.java) { Codecs.IDENTIFIER.write(OutByteBuffer(), "minecraft:") }
+
+        fun trimMaterial(palette: String) = InByteBuffer(OutByteBuffer().apply { writeVarInt(0); writeString(palette); writeNBTTag("T", true) }.toArray())
+        val trim = ItemComponentCodecs["minecraft:provides_trim_material"].read(trimMaterial("bolt")) as Codecs.IdOr<*>
+        assertEquals((trim.value as Map<*, *>)["palette_id"], "minecraft:bolt")
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:provides_trim_material"].read(trimMaterial("Bolt")) }
+
+        fun bannerPattern(asset: String) = ItemComponentCodecs["minecraft:banner_patterns"].read(InByteBuffer(OutByteBuffer().apply {
+            writeVarInt(1); writeVarInt(0); writeString(asset); writeString("key"); writeVarInt(0)
+        }.toArray())) as List<*>
+        val layer = bannerPattern("stripe").single() as Map<*, *>
+        assertEquals(((layer["pattern"] as Codecs.IdOr<*>).value as Map<*, *>)["asset_id"], "minecraft:stripe")
+        assertThrows(IllegalArgumentException::class.java) { bannerPattern("Stripe") }
+    }
+
+    @Test
+    fun `codec nbt components decode canonical data forms`() {
+        assertEquals(componentValue("minecraft:map_decorations", mapOf("m" to mapOf("type" to "a:b", "x" to 3, "z" to 0, "rotation" to 0))), mapOf("m" to mapOf("type" to "a:b", "x" to 3.0, "z" to 0.0, "rotation" to 0.0f)))
+        assertEquals(componentValue("minecraft:recipes", listOf("r")), listOf("minecraft:r")); assertThrows(IllegalArgumentException::class.java) { componentValue("minecraft:recipes", listOf("Bad")) }
+        assertEquals(componentValue("minecraft:debug_stick_state", mapOf("oak_log" to "axis")), mapOf("minecraft:oak_log" to "axis")); assertThrows(IllegalArgumentException::class.java) { componentValue("minecraft:debug_stick_state", mapOf("minecraft:stone" to "axis")) }
+        assertEquals(componentValue("minecraft:container_loot", mapOf("loot_table" to "a:b", "seed" to 5)), mapOf("loot_table" to "a:b", "seed" to 5L))
+        assertEquals(componentValue("minecraft:container_loot", mapOf("loot_table" to "a:b", "seed" to 0)), mapOf("loot_table" to "a:b")); assertThrows(IllegalArgumentException::class.java) { componentValue("minecraft:container_loot", mapOf("seed" to 5)) }
+        assertEquals(componentValue("minecraft:dispense_behavior", "armor_stand"), "minecraft:armor_stand")
+        val behavior = componentValue("minecraft:dispense_behavior", listOf(mapOf("type" to "shoot_projectile", "offset" to listOf(0, 1, 0), "scale" to 1, "uncertainty" to 2, "power" to 3, "sound" to mapOf("sound" to "x", "volume" to 1, "pitch" to mapOf("type" to "uniform", "min_inclusive" to 0, "max_exclusive" to 2)))))
+        assertEquals(behavior, listOf(mapOf("type" to "minecraft:shoot_projectile", "offset" to listOf(0.0, 1.0, 0.0), "scale" to 1.0, "uncertainty" to 2.0f, "power" to 3.0f, "sound" to linkedMapOf("sound" to "minecraft:x", "volume" to 1.0f, "pitch" to linkedMapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to 2.0f)))))
+        assertThrows(IllegalArgumentException::class.java) { componentValue("minecraft:dispense_behavior", listOf(mapOf("type" to "shoot_projectile", "offset" to listOf(0, 1, 0), "scale" to 1, "uncertainty" to 2, "power" to 3, "sound" to mapOf("sound" to "x", "volume" to mapOf("type" to "uniform", "min_inclusive" to 2, "max_exclusive" to 1), "pitch" to 1)))) }
+        val lock = componentValue("minecraft:lock", mapOf("items" to "stone", "count" to mapOf("min" to 1), "predicates" to mapOf("damage" to mapOf("damage" to 3), "custom_name" to emptyMap<String, Any>())))
+        assertEquals(lock, mapOf("items" to "minecraft:stone", "count" to mapOf("min" to 1), "predicates" to mapOf("minecraft:damage" to mapOf("damage" to 3), "minecraft:custom_name" to emptyMap<String, Any>())))
+        val partial = PartialPredicateReader(ItemComponentCodecs.PARTIAL_PREDICATE, 0)
+        assertEquals(partial(mapOf("damage" to mapOf("min" to 3, "max" to 3))), mapOf("damage" to 3)); assertThrows(IllegalArgumentException::class.java) { partial(mapOf("damage" to mapOf("min" to 5, "max" to 2))) }
+        assertEquals(PartialPredicateReader(ItemComponentCodecs.PARTIAL_PREDICATE, 5)(mapOf("items" to mapOf("contains" to listOf(mapOf("count" to mapOf("min" to 2)))))), mapOf("items" to mapOf("contains" to listOf(mapOf("count" to mapOf("min" to 2))))))
+        assertEquals(PartialPredicateReader(ItemComponentCodecs.PARTIAL_PREDICATE, 4)(mapOf("a" to 1.toByte())), "{a:1b}")
+        val itemTest = mapOf("predicates" to mapOf("minecraft:custom_name" to emptyMap<String, Any>()))
+        assertEquals(PartialPredicateReader(ItemComponentCodecs.PARTIAL_PREDICATE, 5)(mapOf("items" to mapOf("contains" to listOf(itemTest)))), mapOf("items" to mapOf("contains" to listOf(itemTest))))
+    }
+
     @Test
     fun `component ids`() {
         assertEquals(0, ItemComponentCodecs.COMPONENT_IDS["minecraft:custom_data"])

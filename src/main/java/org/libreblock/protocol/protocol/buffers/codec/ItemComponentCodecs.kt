@@ -37,6 +37,7 @@ import org.libreblock.util.nbt.ItemNbt
 object ItemComponentCodecs {
     const val BOOK_PAGE_LIMIT = 1024
     const val BOOK_TITLE_LIMIT = 32
+    val FIREWORK_SHAPES = listOf("small_ball", "large_ball", "star", "creeper", "burst")
 
     /** An optional sound range is lenient: a value that fails to decode is absent. */
     private val SOUND_EVENT = Codecs.of<Map<String, Any?>>({
@@ -92,6 +93,8 @@ object ItemComponentCodecs {
     private fun sparse(vararg ids: Int) = Codecs.of({ readVarInt().let { if (it in ids) it else ids[0] } }, { writeVarInt(it) })
 
     private val DYE = enum(16)
+
+    private fun nbt(component: String) = Codecs.of<Any?>({ ComponentNbtCodec.decode(this, component, ItemNbt.read(this)) }, { ItemNbt.write(this, it) })
 
     /** A registry id that must exist in the built-in, session or synchronized registry [name], when the session has one. */
     private fun known(buffer: InByteBuffer, name: String, id: Int): Boolean {
@@ -170,7 +173,7 @@ object ItemComponentCodecs {
     val PARTIAL_PREDICATE = Codecs.of<Map<String, Any?>>({
         val direct = readBoolean()
         val type = (if (direct) PREDICATE_TYPE else COMPONENT_TYPE).read(this)
-        linkedMapOf("direct" to direct, "type" to type, "value" to ItemNbt.read(this))
+        linkedMapOf("direct" to direct, "type" to type, "value" to ComponentNbtCodec.partial(this, direct, type, ItemNbt.read(this)))
     }, {
         writeBoolean(it["direct"] as Boolean)
         writeVarInt(it["type"] as Int)
@@ -685,6 +688,7 @@ object ItemComponentCodecs {
         val out = linkedMapOf<Int, Int>()
         repeat(count) {
             val id = readVarInt()
+            require(known(this, "enchantment", id)) { "Unknown enchantment id $id" }
             val level = readVarInt()
             require(level in 0..255) { "Enchantment level $level outside 0..255" }
             out[id] = level
@@ -715,7 +719,7 @@ object ItemComponentCodecs {
         "minecraft:item_name" to TEXT,
         "minecraft:minimum_attack_charge" to Codecs.FLOAT,
         "minecraft:damage_type" to Codecs.VAR_INT,
-        "minecraft:item_model" to Codecs.STRING,
+        "minecraft:item_model" to Codecs.IDENTIFIER,
         "minecraft:lore" to textList(256),
         "minecraft:rarity" to enum(4),
         "minecraft:enchantments" to ENCHANTMENTS,
@@ -780,7 +784,7 @@ object ItemComponentCodecs {
         "minecraft:equippable" to EQUIPPABLE,
         "minecraft:repairable" to Codecs.record("items" to holderSet("item")),
         "minecraft:glider" to Codecs.UNIT,
-        "minecraft:tooltip_style" to Codecs.STRING,
+        "minecraft:tooltip_style" to Codecs.IDENTIFIER,
         "minecraft:death_protection" to Codecs.record("death_effects" to Codecs.list(CONSUME_EFFECT)),
         "minecraft:blocks_attacks" to Codecs.record(
             "block_delay_seconds" to Codecs.FLOAT,
@@ -815,12 +819,12 @@ object ItemComponentCodecs {
         "minecraft:additional_trade_cost" to Codecs.VAR_INT,
         "minecraft:block_transformer" to synced("block_transformer"),
         "minecraft:villager_food" to Codecs.VAR_INT,
-        "minecraft:dispense_behavior" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:dispense_behavior" to nbt("minecraft:dispense_behavior"),
         "minecraft:stored_enchantments" to ENCHANTMENTS,
         "minecraft:dye" to DYE,
         "minecraft:dyed_color" to Codecs.INT,
         "minecraft:map_id" to Codecs.VAR_INT,
-        "minecraft:map_decorations" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:map_decorations" to nbt("minecraft:map_decorations"),
         "minecraft:map_post_processing" to enum(2),
         "minecraft:charged_projectiles" to boundedList(ITEM_STACK_TEMPLATE, 1024),
         "minecraft:bundle_contents" to Codecs.list(ITEM_STACK_TEMPLATE),
@@ -869,7 +873,7 @@ object ItemComponentCodecs {
             "material" to idOr("trim_material", TRIM_MATERIAL),
             "pattern" to idOr("trim_pattern", TRIM_PATTERN),
         ),
-        "minecraft:debug_stick_state" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:debug_stick_state" to nbt("minecraft:debug_stick_state"),
         "minecraft:entity_data" to Codecs.of<Map<String, Any?>>({
             val type = ENTITY_TYPE.read(this)
             val data = ItemNbt.readCompound(this)
@@ -892,7 +896,7 @@ object ItemComponentCodecs {
         "minecraft:ominous_bottle_amplifier" to Codecs.VAR_INT,
         "minecraft:jukebox_playable" to idOr("jukebox_song", JUKEBOX_SONG),
         "minecraft:provides_banner_patterns" to holderSet("banner_pattern"),
-        "minecraft:recipes" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:recipes" to nbt("minecraft:recipes"),
         "minecraft:lodestone_tracker" to LODESTONE_TRACKER,
         "minecraft:firework_explosion" to FIREWORK_EXPLOSION,
         "minecraft:fireworks" to Codecs.record(
@@ -900,7 +904,7 @@ object ItemComponentCodecs {
             "explosions" to boundedList(FIREWORK_EXPLOSION, 256),
         ),
         "minecraft:profile" to RESOLVABLE_PROFILE,
-        "minecraft:note_block_sound" to Codecs.STRING,
+        "minecraft:note_block_sound" to Codecs.IDENTIFIER,
         "minecraft:banner_patterns" to Codecs.list(Codecs.record(
             "pattern" to idOr("banner_pattern", BANNER_PATTERN),
             "color" to DYE,
@@ -913,8 +917,8 @@ object ItemComponentCodecs {
             "value" to Codecs.STRING,
         )),
         "minecraft:bees" to Codecs.list(BEE),
-        "minecraft:lock" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
-        "minecraft:container_loot" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
+        "minecraft:lock" to nbt("minecraft:lock"),
+        "minecraft:container_loot" to nbt("minecraft:container_loot"),
         "minecraft:break_sound" to SOUND,
         "minecraft:sulfur_cube_content" to ITEM_STACK_TEMPLATE,
         "minecraft:compostable" to Codecs.record("layers" to RESOLVABLE_INT),

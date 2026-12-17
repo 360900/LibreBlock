@@ -72,6 +72,19 @@ class DialogCodecTest {
         fails(notice("body" to mapOf("type" to "minecraft:plain_message")))
     }
 
+    fun `dialog text validates inline show_dialog definitions`() {
+        fun title(click: Map<String, Any?>) = notice("title" to mapOf("text" to "t", "click_event" to click))
+        val valid = mapOf("type" to "minecraft:notice", "title" to "inner")
+        assertEquals(decode(title(mapOf("action" to "show_dialog", "dialog" to valid))).title.message, "t")
+        fails(title(mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice"))))
+        val reference = notice("title" to mapOf("text" to "t", "click_event" to mapOf("action" to "show_dialog", "dialog" to "minecraft:known")))
+        assertEquals(decode(reference).title.message, "t")
+        fails(reference, lookup = null)
+        val registryBound = title(mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to mapOf("text" to "t", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1)))))))
+        fails(registryBound, lookup = null)
+        fails(title(mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to mapOf("text" to "t", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice")))))))
+    }
+
     fun `pause with after action none fails`() {
         fails(notice("after_action" to "none"))
         fails(notice("pause" to 1.toByte(), "after_action" to "none"))
@@ -158,6 +171,17 @@ class DialogCodecTest {
         fails(action("run_command", "command" to "say \u00A7"))
         fails(action("change_page", "page" to 0))
         assertEquals(decode(action("dynamic/custom", "id" to "x")).action(), DialogAction.DynamicCustom(minecraft("x"), null))
+    }
+
+    fun `identifiers validate and normalize`() {
+        assertEquals(decode(action("custom", "id" to "plain")).action(), DialogAction.Custom(minecraft("plain"), null))
+        assertEquals(decode(action("custom", "id" to ":path")).action(), DialogAction.Custom(minecraft("path"), null))
+        fails(action("custom", "id" to "Bad"))
+        fails(action("custom", "id" to "a:B"))
+        fails(action("custom", "id" to "..:a"))
+        fails(action("custom", "id" to ":"))
+        fails(action("custom", "id" to "minecraft:"))
+        fails(notice("type" to "minecraft:NOTICE"))
     }
 
     fun `registry references need a lookup`() {

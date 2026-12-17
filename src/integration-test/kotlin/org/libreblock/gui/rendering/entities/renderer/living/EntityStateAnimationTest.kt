@@ -46,6 +46,8 @@ import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zoglin
 import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.monster.raid.Ravager
+import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.data.registries.entities.variants.MobVariant
@@ -155,12 +157,25 @@ class EntityStateAnimationTest {
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
             val profileId = UUID(0, 1)
-            entity.data[17] = mapOf("profile_kind" to 0, "username" to "Steve", "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            val username = "TestUser"
+            entity.data[17] = mapOf("profile_kind" to 0, "username" to username, "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
             entity.forceTick(time)
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
+
+            val dynamicData = mapOf<String, Any?>("profile_kind" to 0, "username" to username, "uuid" to null, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
+            val dynamicProfile = ResolvableProfile.of(dynamicData)
+            val staleIndex = DefaultSkins.index(dynamicProfile.id)
+            assertEquals(skins.lookup(dynamicProfile, entity.session.tabList).join()?.texture?.identifier, DefaultSkins.texture(staleIndex))
+            val resolvedId = generateSequence(2L) { it + 1 }.map { UUID(0, it) }.first { DefaultSkins.index(it) != DefaultSkins.index(profileId) && DefaultSkins.index(it) != staleIndex }
+            entity.session.tabList.uuid[resolvedId] = PlayerAdditional(username)
+            entity.data[17] = dynamicData
+            renderer.update(time, Duration.ZERO)
+            entity.forceTick(time)
+            renderer.update(time, Duration.ZERO)
+            assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolvedId)))
         } finally {
             SkinManager.DEFAULT_OVERRIDE = false
         }

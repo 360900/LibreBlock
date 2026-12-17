@@ -244,11 +244,11 @@ class SecureChatSessionTest {
     fun `publishing to LAN prepares a key pair`() {
         val (session, _) = session()
         session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
-        assertNull(HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(true, 25565)))
-        assertNull(HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(false, null)))
+        assertNull(HostedWorld.publish(session, HostOptionsSpec.Scope(true, 25565)))
+        assertNull(HostedWorld.publish(session, HostOptionsSpec.Scope(false, null)))
         session.secureChat.tick()
         session.assertNoPacket()
-        HostedWorld.prepareKeys(session, HostOptionsSpec.Scope(false, 25565))
+        HostedWorld.publish(session, HostOptionsSpec.Scope(false, 25565))
         session.secureChat.tick()
         session.assertPacket(SessionDataC2SP::class.java)
     }
@@ -306,7 +306,7 @@ class SecureChatSessionTest {
         session.player.keyManagement.manager = ProfileKeyManager({ response(pair()) }, null, { now }, Runnable::run)
         session.social.seen[steve] = "Steve"
         session.social.signedMessage(steve, "Steve")
-        HostedWorld.publish(session)
+        HostedWorld.publish(session, HostOptionsSpec.Scope(false, 25565))
         assertTrue(session.social.seen.isEmpty())
         assertTrue(session.social.messageSenders().isEmpty())
         session.secureChat.tick()

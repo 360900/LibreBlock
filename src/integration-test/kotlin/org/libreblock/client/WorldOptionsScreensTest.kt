@@ -667,6 +667,13 @@ class WorldOptionsScreensTest {
         assertEquals(systemToasts(toasts).single().title.message, t("chunk.toast.lowDiskSpace"))
     }
 
+    fun `publishing to LAN starts one key preparation`() = run {
+        val manager = SingleplayerManager::class.java.allocate(); var fetches = 0
+        session.player.keyManagement.manager = org.libreblock.data.entities.entities.player.local.ProfileKeyManager({ fetches++; null }, null, { java.time.Instant.now() }, Runnable::run)
+        fire { HostedWorld.changeScope(gui, manager, HostOptionsSpec.Scope(false, org.libreblock.singleplayer.LanHost.freePort())) }
+        assertEquals(fetches, 1)
+    }
+
     fun `already published scope change keeps social state`() = run {
         val manager = SingleplayerManager::class.java.allocate()
         val id = session.player.uuid

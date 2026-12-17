@@ -281,8 +281,6 @@ class SingleplayerManager(
 
     private val hostId get() = playerId ?: ResolvableProfile.offline(player)
 
-    private val hardcore get() = world?.hardcore == true
-
     /** Statement 16 through protocol/server-management 67: `serversettings/game_mode`, the saved value without the API. */
     override val defaultGameMode: Gamemodes
         get() {
@@ -304,13 +302,12 @@ class SingleplayerManager(
         val done = if (allow) api("operators/add") { it.addOperators(listOf(ManagedOperator(host, OPERATOR, false))) } else api("operators/remove") { it.removeOperators(listOf(host)) }
         if (done == null) console(if (allow) "op $player" else "deop $player")
         guests()
-        enforce()
     }
 
-    /** Statement 53. */
+    /** Stores forced game mode and updates it through the management API; the server applies it to online players. */
     override fun setForcedGameMode(forced: Boolean) {
         forcedGameMode = forced
-        enforce()
+        api(Setting.FORCE_GAME_MODE.setter) { it.set(Setting.FORCE_GAME_MODE, forced) }
     }
 
     /** Statement 54: `serversettings/game_mode/set`, or `/defaultgamemode` on the console. */
@@ -318,46 +315,31 @@ class SingleplayerManager(
         val name = mode.name.lowercase()
         api(Setting.GAME_MODE.setter) { it.set(Setting.GAME_MODE, name) } ?: console("defaultgamemode $name")
         world?.gameMode = name.replaceFirstChar { it.uppercase() }
-        enforce()
     }
 
     /** Statement 55: no method exists, the console sets it (protocol/server-management 64 and 65). */
     override fun setPersonalGameMode(mode: Gamemodes) = console("gamemode ${mode.name.lowercase()} $player")
 
-    /** Statement 56. */
     override fun setCommandAccess(access: Boolean) {
         commandAccess = access
         guests()
-        enforce()
     }
 
-    /** Statement 51: with forced game mode on, every online player below level 2 is put in the default game mode. */
-    private fun enforce(only: UUID? = null) {
-        if (!forcedGameMode) return
-        val levels = api("operators") { management -> management.operators().associate { it.player.id to (it.permissionLevel ?: 0) } } ?: return
-        val players = api("players") { it.players() } ?: return
-        val mode = defaultGameMode.name.lowercase()
-        for (online in players) {
-            if (only != null && online.id != only) continue
-            if ((levels[online.id] ?: 0) >= GAME_MASTER) continue
-            online.name?.let { ignoreAll { console("gamemode $mode $it") } }
-        }
-    }
-
-    /** Statement 56: every other player gets level 2 while commands are allowed and command access is on, else the operator file rules. */
+    /** Applies guest command access through the operator lists while the world is published and allows commands; demotes only guests it promoted. */
     @Synchronized
     private fun guests() {
-        val players = api("players") { it.players() } ?: return
         val wanted = published && commandAccess && (world?.allowCommands == true)
+        if (!wanted) {
+            demote()
+            return
+        }
+        val operators = api("operators") { it.operators() } ?: return
+        val operatorIds = operators.mapNotNull { it.player.id }.toSet()
+        val players = api("players") { it.players() } ?: emptyList()
         for (guest in players) {
             val id = guest.id ?: continue
-            if (id == hostId) continue
-            if (wanted && id !in promoted) {
-                if (api("operators/add") { it.addOperators(listOf(ManagedOperator(guest, GAME_MASTER, false))) } != null) promoted += id
-            } else if (!wanted && id in promoted) {
-                api("operators/remove") { it.removeOperators(listOf(guest)) }
-                promoted -= id
-            }
+            if (id == hostId || id in operatorIds) continue
+            if (api("operators/add") { it.addOperators(listOf(ManagedOperator(guest, GAME_MASTER, false))) } != null) promoted += id
         }
     }
 
@@ -368,7 +350,7 @@ class SingleplayerManager(
         promoted.clear()
     }
 
-    /** Statement 53: a joining guest gets its level first, then starts in the default game mode while forced, published and not hardcore. */
+    /** A joining guest gets its command access level from the operator list. */
     private fun notification(notification: ManagementMessage.Notification) {
         when (Notification[notification.name]) {
             Notification.SERVER_SAVING -> saving = true
@@ -378,12 +360,7 @@ class SingleplayerManager(
         if (Notification[notification.name] != Notification.PLAYERS_JOINED) return
         val player = notification.params?.let { ServerManagement.decode(it, ManagedPlayer::class.java) } ?: return
         if (player.id == hostId) return
-        tasks.execute {
-            ignoreAll {
-                guests()
-                if (published && !hardcore) enforce(player.id)
-            }
-        }
+        tasks.execute { ignoreAll { guests() } }
     }
 
     /** Unpublish: every other player is kicked with "Server closed", the broadcast stops and guests lose the level command access gave them. */
@@ -439,6 +416,16 @@ class SingleplayerManager(
         lan = false
         return Rebind(launch(installed), false)
     }
+
+    private fun operatorDefaultLevel(management: ServerManagement): Int =
+        runCatching { management.get(Setting.OPERATOR_USER_PERMISSION_LEVEL).asInt() }.getOrDefault(DEFAULT_OPERATOR_LEVEL)
+
+    private fun initialCommandAccess(): Boolean = api("operators") { management ->
+        val defaultLevel = operatorDefaultLevel(management)
+        management.operators().any { it.player.id != hostId && (it.permissionLevel ?: defaultLevel) >= GAME_MASTER }
+    } ?: false
+
+    private fun initialForcedGameMode(): Boolean = api(Setting.FORCE_GAME_MODE.getter) { it.get(Setting.FORCE_GAME_MODE).asBoolean() } ?: true
 
     private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null
@@ -584,6 +571,8 @@ class SingleplayerManager(
         set(SingleplayerState.WAITING_SERVER, "Waiting for the server")
         startedAt = System.nanoTime()
         startServer(server, COMPONENT) { set(SingleplayerState.WAITING_SERVER, it) }
+        forcedGameMode = initialForcedGameMode()
+        commandAccess = initialCommandAccess()
         recordProcesses()
         if (!existing) applyCreation(world)
         created = !existing
@@ -759,6 +748,8 @@ class SingleplayerManager(
         private const val WATCHDOG_MILLIS = 100L
         private const val GAME_MASTER = 2
         private const val OPERATOR = 4
+        /** The server's default `op-permission-level`. */
+        private const val DEFAULT_OPERATOR_LEVEL = 4
         private const val SERVER_CLOSED = "multiplayer.disconnect.server_shutdown"
         private val READ_TIMEOUT = 2.seconds
 

@@ -37,7 +37,6 @@ object ItemComponentPredicates {
         "fireworks", "writable_book_content", "written_book_content", "attribute_modifiers", "trim", "jukebox_playable", "villager/variant",
     ).map { minecraft(it) }.toSet()
 
-    private val SHAPES = listOf("small_ball", "large_ball", "star", "creeper", "burst")
     private val OPERATIONS = listOf("add_value", "add_multiplied_base", "add_multiplied_total")
     private val SLOT_GROUPS = listOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle")
 
@@ -210,7 +209,7 @@ object ItemComponentPredicates {
     }
 
     private fun explosion(predicate: Map<*, *>, explosion: Map<*, *>): Boolean {
-        predicate["shape"]?.let { if (SHAPES.getOrNull((explosion["shape"] as? Number)?.toInt() ?: -1) != it.toString().removePrefix("minecraft:")) return false }
+        predicate["shape"]?.let { if (ItemComponentCodecs.FIREWORK_SHAPES.getOrNull((explosion["shape"] as? Number)?.toInt() ?: -1) != it.toString().removePrefix("minecraft:")) return false }
         predicate["has_twinkle"]?.let { if (explosion["has_twinkle"] != it) return false }
         predicate["has_trail"]?.let { if (explosion["has_trail"] != it) return false }
         return true

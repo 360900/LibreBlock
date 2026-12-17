@@ -18,6 +18,7 @@ import org.libreblock.data.entities.entities.player.properties.textures.metadata
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.language.placeholder.PlaceholderUtil
+import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -456,6 +457,13 @@ class NbtTextComponentsTest {
     }
     private data class ResolvableProfilePatch(val body: ResourceLocation, val cape: ResourceLocation?, val elytra: ResourceLocation?, val model: SkinModel)
     @Test
+    fun `show_dialog inline definitions decode`() {
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice")))) }
+        assertThrows<IllegalArgumentException> { TextDataForm.of(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice")))) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to mapOf("text" to "t", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1))))))), registries = false) }
+        assertNotNull((TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to "t")))) as Map<*, *>)["click_event"])
+    }
+
     fun `show_dialog rules and show_item hover without components`() {
         val inline = TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to "hi")))) as Map<*, *>
         assertNotNull((inline["click_event"] as Map<*, *>)["dialog"])

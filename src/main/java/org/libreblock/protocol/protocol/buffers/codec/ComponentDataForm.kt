@@ -675,7 +675,7 @@ object ComponentDataForm {
     private fun fireworkExplosion(value: Any?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
-        val shape = enumNode(listOf("small_ball", "large_ball", "star", "creeper", "burst"), map["shape"] as Int).let { (it as HashNode.StringNode).value }
+        val shape = enumNode(ItemComponentCodecs.FIREWORK_SHAPES, map["shape"] as Int).let { (it as HashNode.StringNode).value }
         if (shape != "small_ball") entries += HashNode.StringNode("shape") to HashNode.StringNode(shape)
         @Suppress("UNCHECKED_CAST")
         val colors = map["colors"] as List<Int>

@@ -81,6 +81,11 @@ class AddressBuilderTest {
         }
     }
 
+    fun `typed query literal text round trips utf-8`() {
+        assertEquals(AddressBuilder.typed("example.com?x=😀", "example.com", 25565).host, "example.com?x=%F0%9F%98%80")
+        assertEquals(AddressBuilder.parse("example.com?x=%F0%9F%98%80").properties, listOf("x" to "😀"))
+    }
+
     fun `realms addresses`() {
         assertEquals(AddressBuilder.realms("1.2.3.4:25565", "1.2.3.4", 25565), HandshakeAddress("1.2.3.4", 25565, 2))
         assertEquals(AddressBuilder.realms("1.2.3.4:25565?_id=x&k=v", "1.2.3.4", 25565), HandshakeAddress("1.2.3.4", 25565, 2))
