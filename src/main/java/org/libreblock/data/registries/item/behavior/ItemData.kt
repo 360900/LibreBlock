@@ -53,7 +53,7 @@ object ItemData {
     data class Consumable(val seconds: Float, val animation: String, val sound: Any?, val particles: Boolean)
     data class Food(val nutrition: Int, val saturation: Float, val alwaysEdible: Boolean)
     data class UseCooldown(val seconds: Float, val group: ResourceLocation?)
-    data class Equippable(val slot: EquipmentSlots, val swappable: Boolean, val allowedEntities: Any?, val equipOnInteract: Boolean)
+    data class Equippable(val slot: EquipmentSlots, val swappable: Boolean, val allowedEntities: Any?, val equipOnInteract: Boolean, val cameraOverlay: ResourceLocation?)
     data class UseEffects(val canSprint: Boolean, val interactVibrations: Boolean, val speedMultiplier: Float)
     data class PiercingWeapon(val dealsKnockback: Boolean, val dismounts: Boolean, val sound: Any?, val hitSound: Any?)
     data class AttackRange(val minReach: Float, val maxReach: Float, val minCreativeReach: Float, val maxCreativeReach: Float, val hitboxMargin: Float, val mobFactor: Float)
@@ -131,7 +131,7 @@ object ItemData {
             is Number -> WIRE_SLOTS[value.toInt()]
             else -> value.toString()
         }
-        return Equippable(EquipmentSlots[slot], map["swappable"] as Boolean? ?: true, map["allowed_entities"], map["equip_on_interact"] as Boolean? ?: false)
+        return Equippable(EquipmentSlots[slot], map["swappable"] as Boolean? ?: true, map["allowed_entities"], map["equip_on_interact"] as Boolean? ?: false, map["camera_overlay"]?.let { it as? ResourceLocation ?: ResourceLocation.of(it.toString()) })
     }
 
     fun minimumAttackCharge(stack: ItemStack?): Float = stack?.let { this[it, "minecraft:minimum_attack_charge"].float() } ?: 0.0f

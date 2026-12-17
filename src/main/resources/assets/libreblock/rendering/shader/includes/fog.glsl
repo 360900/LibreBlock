@@ -14,6 +14,10 @@
 #define FOG
 
 in vec3 finFragmentPosition;
+#ifdef FOG_HAND
+in float finFogSpherical;
+in float finFogCylindrical;
+#endif
 
 uniform vec3 uCameraPosition;
 uniform float uFogStart = 0.0f;
@@ -38,12 +42,20 @@ float fog_ramp(float distance, float start, float end) {
 }
 
 float fog_environmental() {
+#ifdef FOG_HAND
+    return fog_ramp(finFogSpherical, uFogStart, uFogEnd);
+#else
     return fog_ramp(length(finFragmentPosition - uCameraPosition), uFogStart, uFogEnd);
+#endif
 }
 
 float fog_render() {
+#ifdef FOG_HAND
+    return fog_ramp(finFogCylindrical, uFogRenderStart, uFogRenderEnd);
+#else
     vec3 delta = finFragmentPosition - uCameraPosition;
     return fog_ramp(max(length(delta.xz), abs(delta.y)), uFogRenderStart, uFogRenderEnd);
+#endif
 }
 
 float fog_calculate_alpha() {

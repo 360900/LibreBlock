@@ -54,6 +54,7 @@ class Texture(
     val size: Vec2i get() = _size!!
     var sprite: AtlasSprite? = null
         private set
+    var atlas: TextureAtlasType? = (loader as? SpriteTextureLoader)?.atlas
     var animation: TextureAnimation? = null
     var sampler = initialSampler
         private set
@@ -84,18 +85,20 @@ class Texture(
         val state: TextureStates,
         val size: Vec2i?,
         val sprite: AtlasSprite?,
+        val atlas: TextureAtlasType?,
         val animation: TextureAnimation?,
         val sampler: TextureSampler,
         val transparency: TextureTransparencies?,
         val data: TextureData?,
     )
 
-    fun snapshot() = Snapshot(state, _size, sprite, animation, sampler, transparency, data)
+    fun snapshot() = Snapshot(state, _size, sprite, atlas, animation, sampler, transparency, data)
 
     fun restore(snapshot: Snapshot) {
         state = snapshot.state
         _size = snapshot.size
         sprite = snapshot.sprite
+        atlas = snapshot.atlas
         animation = snapshot.animation
         sampler = snapshot.sampler
         transparency = snapshot.transparency ?: unsafeNull()
@@ -110,10 +113,14 @@ class Texture(
             state = TextureStates.DECLARED
             animation = null
             val (sprite, atlas) = when (val loader = loader) {
-                is SpriteTextureLoader -> loader.sprite(context) to loader.atlas
+                is SpriteTextureLoader -> {
+                    val resolved = loader.sprite(context)
+                    resolved to (loader.atlas ?: context.textures.atlases?.spriteAtlas(resolved.id))
+                }
                 else -> null to null
             }
             this.sprite = sprite
+            this.atlas = atlas
             if (sprite != null) {
                 sampler = if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
                 load(context, sprite)

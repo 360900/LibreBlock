@@ -22,7 +22,7 @@ object DefaultOverlays {
         WaterOverlay,
         FireOverlay,
         TotemOverlay,
-        PumpkinOverlay,
+        EquippableOverlay,
         SpyglassOverlay,
         PowderSnowOverlay,
         VignetteOverlay,
@@ -32,7 +32,7 @@ object DefaultOverlays {
 
     /** The HUD block's camera overlays and the totem, hidden with the HUD (ui/hud statements 2, 3 and 5e); the others are world-space screen effects that stay (statement 5a) */
     val HUD: Set<OverlayFactory<*>> = setOf(
-        PumpkinOverlay,
+        EquippableOverlay,
         SpyglassOverlay,
         PowderSnowOverlay,
         TotemOverlay,

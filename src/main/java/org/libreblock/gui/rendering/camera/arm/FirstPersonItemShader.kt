@@ -28,6 +28,10 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 
 /** The matrix places vertices on world axes around the eye, so the fog position is their offset from the eye (other/gaps-5 statement 26). */
 class FirstPersonItemShader(native: NativeShader) : Shader(native), TextureShader, LightShader, GlintShader, FogShader {
+    init {
+        native.defines["FOG_HAND"] = ""
+    }
+
     override var textures: TextureManager by textureManager()
     var projection: Mat4f by uniform("uViewProjectionMatrix", Mat4f())
     var matrix: Mat4f by uniform("uMatrix", Mat4f())

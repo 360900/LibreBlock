@@ -388,8 +388,8 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
     override fun tick() {
         allocation.sample()
         shortcuts.tick()
-        val hudHidden = guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty()
-        if (hudHidden) {
+        val notDrawn = (guiRenderer.hudHidden && guiRenderer.gui.elementOrder.isEmpty()) || guiRenderer.levelLoading || !session.world.loaded || session.load.tracker != null
+        if (notDrawn) {
             previousLeft = emptyList()
             previousRight = emptyList()
         }

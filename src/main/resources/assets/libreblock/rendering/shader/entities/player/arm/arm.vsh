@@ -20,6 +20,8 @@ layout (location = 1) in vec2 vinUV;
 layout (location = 2) in float vinPartTransformNormal; // part(0x1FD0000) transform (0x7F000), normal (0xFFF)
 
 out vec3 finFragmentPosition;
+out float finFogSpherical;
+out float finFogCylindrical;
 
 
 uniform uint uTexture;
@@ -45,7 +47,10 @@ void run_skeletal(uint inTransformNormal, vec3 inPosition) {
     vec3 normal = transformNormal(decodeNormal(inTransformNormal & 0xFFFu), uFogTransform);
 
     finTintColor = vec4(vec3(cardinalLight(normal)), 1.0f);
-    finFragmentPosition = (uFogTransform * vec4(inPosition, 1.0f)).xyz;
+    vec3 fogPosition = (uFogTransform * vec4(inPosition, 1.0f)).xyz;
+    finFragmentPosition = fogPosition;
+    finFogSpherical = length(fogPosition);
+    finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
 }
 
 

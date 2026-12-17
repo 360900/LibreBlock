@@ -32,7 +32,7 @@ class HudHiddenTest {
 
     @Test
     fun `camera overlays are skipped, world screen overlays stay`() {
-        for (overlay in listOf(VignetteOverlay, PumpkinOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay, TotemOverlay)) {
+        for (overlay in listOf(VignetteOverlay, EquippableOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay, TotemOverlay)) {
             assertTrue(overlay in DefaultOverlays.HUD)
             assertFalse(OverlayManager.drawn(overlay in DefaultOverlays.HUD, hudHidden = true, levelLoading = false))
         }
@@ -71,4 +71,14 @@ class HudHiddenTest {
         for (now in 3050L..7000L step 50) if (animation.update(now, wanted) && out < 0) out = now
         assertEquals(5600L, out)
     }
+    @Test
+    fun `hide hud toggles only on a tick with no screen or overlay`() {
+        assertTrue(HUDManager.toggled(true, screen = false, overlay = false, current = false))
+        assertFalse(HUDManager.toggled(true, screen = false, overlay = false, current = true))
+        assertTrue(HUDManager.toggled(true, screen = true, overlay = false, current = true))
+        assertFalse(HUDManager.toggled(true, screen = false, overlay = true, current = false))
+        assertTrue(HUDManager.toggled(false, screen = false, overlay = false, current = true))
+        assertFalse(HUDManager.toggled(false, screen = false, overlay = false, current = false))
+    }
+
 }

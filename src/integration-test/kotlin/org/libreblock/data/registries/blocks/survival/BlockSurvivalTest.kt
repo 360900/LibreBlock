@@ -40,6 +40,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 import kotlin.math.max
@@ -613,4 +614,22 @@ class BlockSurvivalTest {
         val WOODS = listOf("oak", "spruce", "birch", "acacia", "cherry", "jungle", "dark_oak", "pale_oak", "crimson", "warped", "mangrove", "bamboo", "poplar")
         val COLORS = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
     }
+    fun `world level shape context and block entity create a missing block entity`() {
+        val world = modern().session.world
+        val position = BlockPosition(2, 64, 2)
+        val state = s("shulker_box")
+        world[position] = state
+        world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = null
+        BlockSurvival.WorldLevel(world).shapeContext(position)
+        assertNotNull(world.getBlockEntityOrNull(position))
+        world[position] = state
+        world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = null
+        assertNotNull(BlockSurvival.WorldLevel(world).blockEntity(position))
+        val chest = s("chest")
+        world[position] = chest
+        world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = null
+        world[AABB.BLOCK].getCollisionShape(position, chest, null)
+        assertNull(world.getBlockEntityOrNull(position))
+    }
+
 }

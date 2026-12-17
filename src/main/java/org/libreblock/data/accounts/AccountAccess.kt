@@ -21,8 +21,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The account property set and profile reply of one account, each requested once on a background thread and never again,
- * see spec `other/gaps-5` statements 35 to 40. A failed or late request counts as the offline reply.
- * Unlike statements 35 and 38, LibreBlock never waits for a reply: without one multiplayer is allowed and nothing is banned.
+ * see spec `other/gaps-5`. A failed or late request counts as the offline reply.
+ * LibreBlock deviation: unlike the spec, LibreBlock never waits for a reply; without one multiplayer is allowed and nothing is banned.
  */
 class AccountAccess(
     properties: () -> AccountProperties,
@@ -36,7 +36,7 @@ class AccountAccess(
     /** The property set of the reply, the offline one before it. */
     val current: AccountProperties get() = properties.getNow(AccountProperties.OFFLINE)
 
-    /** There is no name ban before the reply or with an empty one (statement 37). */
+    /** There is no name ban before the reply or with an empty one. */
     val nameBan: Boolean get() = AccountProperties.FORCED_NAME_CHANGE in actions.getNow(emptySet())
 
     /** Waits for both replies. */
@@ -45,7 +45,7 @@ class AccountAccess(
         actions.join()
     }
 
-    /** The tooltip key of the title screen's disabled Multiplayer button, null when it is active (statement 34). */
+    /** The tooltip key of the title screen's disabled Multiplayer button, null when it is active. */
     fun tooltip(disabled: Boolean = ClientOptions.disableMultiplayer) = MultiplayerGate.tooltip(disabled, current, nameBan)
 
     companion object {
@@ -53,7 +53,7 @@ class AccountAccess(
         private val EXECUTOR = Executor { Thread(it, "AccountAccess").apply { isDaemon = true }.start() }
         private val CACHE: MutableMap<Account, AccountAccess> = Collections.synchronizedMap(WeakHashMap())
 
-        /** No account service is contacted (statement 40). */
+        /** No account service is contacted. */
         val OFFLINE = AccountAccess({ AccountProperties.OFFLINE }, { emptySet() }, { it.run() })
 
         /** The replies of [account], requested by the first call: at the client's start for the selected account. */

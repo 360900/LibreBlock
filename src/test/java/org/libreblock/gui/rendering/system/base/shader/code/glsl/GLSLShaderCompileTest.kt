@@ -351,6 +351,15 @@ class GLSLShaderCompileTest {
     fun `first-person arm is fogged once`() {
         val (calls, _) = fogCalls("rendering/shader/entities/player/arm/arm.fsh")
         assertEquals(1, calls.size, calls.toString())
+        val armV = preprocess(ResourceLocation("libreblock", "rendering/shader/entities/player/arm/arm.vsh"), assets[ResourceLocation("libreblock", "rendering/shader/entities/player/arm/arm.vsh")].readAsString()).substringAfter("void run_skeletal")
+        assertTrue("finFogSpherical = length(" in armV && "finFogCylindrical = max(length(" in armV, armV)
+        val held = ResourceLocation("libreblock", "rendering/shader/entities/player/held_item/held_item.vsh")
+        val heldV = preprocess(held, assets[held].readAsString()).substringAfter("void main")
+        assertTrue("finFogSpherical = length(" in heldV && "finFogCylindrical = max(length(" in heldV, heldV)
+        val arm = ResourceLocation("libreblock", "rendering/shader/entities/player/arm/arm.fsh")
+        val armCode = preprocess(arm, assets[arm].readAsString())
+        assertTrue("finFogSpherical" in armCode.substringAfter("float fog_environmental()").substringBefore("float fog_render()"))
+        assertTrue("finFogCylindrical" in armCode.substringAfter("float fog_render()").substringBefore("float fog_calculate_alpha"))
     }
 
     /** Debug colour fragments discard zero alpha and multiply by the colour modulator. */

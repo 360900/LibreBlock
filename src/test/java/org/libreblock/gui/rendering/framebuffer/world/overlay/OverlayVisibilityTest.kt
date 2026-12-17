@@ -20,7 +20,7 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.DefaultOv
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.NauseaOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.PortalOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.PowderSnowOverlay
-import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.PumpkinOverlay
+import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.EquippableOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SpyglassOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.VignetteOverlay
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -34,7 +34,7 @@ class OverlayVisibilityTest {
 
     @Test
     fun `camera overlays draw only with the HUD shown and no loading-level screen`() {
-        for (overlay in listOf(VignetteOverlay, PumpkinOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay)) assertTrue(overlay in DefaultOverlays.HUD)
+        for (overlay in listOf(VignetteOverlay, EquippableOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay)) assertTrue(overlay in DefaultOverlays.HUD)
         assertFalse(OverlayManager.drawn(true, hudHidden = true, levelLoading = false))
         assertFalse(OverlayManager.drawn(true, hudHidden = false, levelLoading = true))
         assertTrue(OverlayManager.drawn(true, hudHidden = false, levelLoading = false))

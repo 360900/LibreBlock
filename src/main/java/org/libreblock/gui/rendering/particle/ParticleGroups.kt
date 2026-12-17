@@ -28,3 +28,14 @@ enum class ParticleLayers {
     BY_SPRITE,
     ;
 }
+
+/** The six atlas and transparency buffers of billboard particles. */
+enum class ParticleMeshLayer {
+    TERRAIN_OPAQUE,
+    TERRAIN_TRANSLUCENT,
+    ITEMS_OPAQUE,
+    ITEMS_TRANSLUCENT,
+    PARTICLES_OPAQUE,
+    PARTICLES_TRANSLUCENT,
+    ;
+}

@@ -49,6 +49,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), NarratableScreen {
     protected val session = guiRenderer.context.requireSession()
     open val isInGame: Boolean get() = true
+    override val isInGameInterface get() = isInGame
     open val pausesGame: Boolean get() = true
     override val menuBlur get() = !isInGame
 
@@ -213,6 +214,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
             fill(0, y, width, minOf(GRADIENT_STEP, height - y), gradient(y, height), consumer, options, offset)
         }
         drawBackground(offset, consumer, options)
+        guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         for (widget in widgets) {
             if (!widget.visible) continue
             val rect = widget.rect

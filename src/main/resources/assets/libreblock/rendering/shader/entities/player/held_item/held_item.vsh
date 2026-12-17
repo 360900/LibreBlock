@@ -23,6 +23,8 @@ uniform mat4 uMatrix;
 uniform uint uLight;
 
 out vec3 finFragmentPosition;
+out float finFogSpherical;
+out float finFogCylindrical;
 
 
 #include "libreblock:vsh"
@@ -40,7 +42,10 @@ void main() {
     uint block = max(uLight & 0xFu, emission);
     uint sky = max((uLight >> 4u) & 0xFu, emission);
     finTintColor = getRGBColor(tint) * getLight((sky << 4u) | block);
-    finFragmentPosition = position.xyz;
+    vec3 fogPosition = position.xyz;
+    finFragmentPosition = fogPosition;
+    finFogSpherical = length(fogPosition);
+    finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);

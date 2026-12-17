@@ -227,6 +227,8 @@ class ItemDefaultsBindingTest {
         assertEquals(ItemData.food(ItemStack(item("beef"))), ItemData.Food(3, 1.8000001f, false))
         assertEquals(ItemData.consumable(ItemStack(item("honey_bottle")))!!.animation, "drink")
         assertEquals(ItemData.equippable(ItemStack(item("iron_helmet")))!!.slot.name, "HEAD")
+        assertEquals(ItemData.equippable(ItemStack(item("carved_pumpkin")))!!.cameraOverlay, minecraft("misc/pumpkinblur"))
+        assertNull(ItemData.equippable(ItemStack(item("iron_helmet")))!!.cameraOverlay)
         assertTrue(ItemData.isDamageable(ItemStack(item("iron_pickaxe"))))
         assertFalse(InteractionComponents.has(ItemStack(item("stone")), InteractionComponents.CONSUMABLE))
         assertTrue(InteractionComponents.has(ItemStack(item("sweet_berries")), InteractionComponents.CONSUMABLE))

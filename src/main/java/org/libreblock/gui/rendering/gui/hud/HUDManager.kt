@@ -18,6 +18,7 @@ import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.CollectionUtil.toSynchronizedMap
 import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -28,6 +29,7 @@ import org.libreblock.gui.rendering.RenderUtil.runAsync
 import org.libreblock.gui.rendering.gui.GUIElementDrawer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.elements.bossbar.BossbarLayout
@@ -46,10 +48,13 @@ import org.libreblock.gui.rendering.gui.hud.elements.scoreboard.ScoreboardSideEl
 import org.libreblock.gui.rendering.gui.hud.elements.tab.TabListElement
 import org.libreblock.gui.rendering.gui.hud.elements.title.TitleElement
 import org.libreblock.gui.rendering.gui.hud.elements.wawla.WawlaHUDElement
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.protocol.network.session.play.tick.FrameTicks
 import org.libreblock.util.Initializable
+import java.util.concurrent.atomic.AtomicBoolean
 
 class HUDManager(
     override val guiRenderer: GUIRenderer,
@@ -70,6 +75,8 @@ class HUDManager(
     private var debug: Collection<HUDElement> = emptyList()
     private var preview: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
+    private val pendingToggle = AtomicBoolean(false)
+    private var backgroundCaptions = false
 
     fun register(hudBuilder: HUDBuilder<*>) {
         val hudElement = hudBuilder.build(guiRenderer)
@@ -118,7 +125,7 @@ class HUDManager(
             libreblock("enable_hud"), KeyBinding(
                 KeyActions.STICKY to setOf(KeyCodes.KEY_F1),
             ), pressed = enabled
-        ) { enabled = it }
+        ) { _ -> pendingToggle.set(true) }
     }
 
     override fun postInit() {
@@ -132,21 +139,41 @@ class HUDManager(
     override fun drawAsync() = drawAsync(false)
 
     fun drawAsync(levelLoading: Boolean) {
-        hudElements.lock.acquire()
         val order = DEFAULT_ELEMENTS.map { it.identifier }
-        val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
+        hudElements.lock.acquire()
+        val topEntry = guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>
+        val top = topEntry?.layout
         val sorted = hudElements.entries.filter { it.key != ToastsElement.identifier }.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
-        val stages = stages(sorted.map { it.key }, !enabled, top != null, top is DebugOptionsScreen, levelLoading)
         val elements = sorted.associate { it.key to it.value }
+        hudElements.lock.release()
+
+        val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
+        tickElements(tick.map { it.value }) {
+            if (pendingToggle.getAndSet(false)) {
+                guiRenderer.hudHidden = toggled(true, top != null, context.overlayActive, guiRenderer.hudHidden)
+            }
+        }
+
+        val hidden = guiRenderer.hudHidden
+        val inGame = (top as? Screen)?.isInGameInterface == true
+        val gameLoaded = context.session?.let { it.world.loaded && it.load.tracker == null } ?: false
+        val stages = stages(sorted.map { it.key }, hidden, top != null, top is DebugOptionsScreen, levelLoading, inGame, gameLoaded)
+        hudElements.lock.acquire()
         this.values = stages[0].mapNotNull { elements[it] }
         this.saving = stages[1].mapNotNull { elements[it] }
         this.debug = stages[2].mapNotNull { elements[it] }
+        this.backgroundCaptions = stages[3].isNotEmpty()
         this.preview = preview(sorted.map { it.key }, top is DebugOptionsScreen).mapNotNull { elements[it] }
         elements[DebugChartsElement.identifier]?.let { charts -> charts.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(charts in debug || charts in preview) }
         hudElements.lock.release()
-        val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
-        tickElements(tick.map { it.value })
         prepareElements(values + saving + debug + preview)
+    }
+
+    /** Draws deferred sound captions in an in-game screen's background stage. */
+    fun drawBackgroundCaptions(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        if (!backgroundCaptions) return
+        val captions = (hudElements[SoundCaptionsElement.identifier] as? LayoutedGUIElement<*>)?.layout as? SoundCaptionsElement ?: return
+        captions.forceRender(offset, consumer, options)
     }
 
     override fun draw() {
@@ -200,20 +227,24 @@ class HUDManager(
          * Without a screen, captions wait for the debug stage; with a screen they draw in the HUD block.
          * The debug stage is skipped while the Debug Options screen is open, which draws the overlay itself, and while the loading-level screen is open.
          */
-        fun stages(ids: List<ResourceLocation>, hidden: Boolean, screen: Boolean, debugOptions: Boolean, levelLoading: Boolean): List<List<ResourceLocation>> {
+        fun stages(ids: List<ResourceLocation>, hidden: Boolean, screen: Boolean, debugOptions: Boolean, levelLoading: Boolean, inGame: Boolean = false, gameLoaded: Boolean = true): List<List<ResourceLocation>> {
             val block = if (levelLoading) emptyList() else ids.filter {
                 when (it) {
                     SavingIndicatorElement.identifier -> false
                     in DEBUG -> false
-                    CAPTIONS -> screen
+                    CAPTIONS -> screen && !inGame && !hidden
                     SleepOverlayElement.identifier -> true
                     else -> !hidden
                 }
             }
-            val overlay = !debugOptions && !levelLoading && (!hidden || screen)
+            val overlay = gameLoaded && !debugOptions && !levelLoading && (!hidden || screen)
             val debug = ids.filter { (it in DEBUG && overlay) || (it == CAPTIONS && !screen && !hidden) }
-            return listOf(block, ids.filter { it == SavingIndicatorElement.identifier }, debug.sortedBy { it == CAPTIONS })
+            val background = if (screen && inGame) ids.filter { it == CAPTIONS } else emptyList()
+            return listOf(block, ids.filter { it == SavingIndicatorElement.identifier }, debug.sortedBy { it == CAPTIONS }, background)
         }
+
+        /** A pending hide-HUD press is applied on a client tick only with no screen and no overlay open. */
+        fun toggled(press: Boolean, screen: Boolean, overlay: Boolean, current: Boolean) = if (!press || screen || overlay) current else !current
 
         /** The debug overlay the Debug Options screen previews behind its menu blur (ui/debug-overlay 1.2). */
         fun preview(ids: List<ResourceLocation>, debugOptions: Boolean): List<ResourceLocation> = if (debugOptions) ids.filter { it in DEBUG } else emptyList()

@@ -81,6 +81,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
     protected open val animated = false
 
     override val menuBlur: Boolean get() = backgroundType == Backgrounds.MENU
+    override val isInGameInterface get() = backgroundType == Backgrounds.IN_GAME
 
     val widgets: List<Element> get() = placed.map { it.element }
 
@@ -154,6 +155,7 @@ abstract class SpecScreen(guiRenderer: GUIRenderer, val backgroundType: Backgrou
         relayout()
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
         drawBackground(canvas)
+        guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         for (entry in placed.toList()) {
             if (!entry.visible || entry.alpha <= 0.0f) continue
             val clip = entry.clip

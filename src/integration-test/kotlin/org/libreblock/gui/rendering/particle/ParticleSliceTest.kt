@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.particle
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.RenderContext
@@ -27,6 +28,8 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -73,7 +76,7 @@ class ParticleSliceTest {
         override fun light(partial: Float) = ParticleLight.pack(index % 16, (index / 16) % 16)
     }
 
-    private fun ParticleRenderer.vertices(translucent: Boolean) = ((if (translucent) translucentMesh else mesh)?.buffer as DummyVertexBuffer?)?.data ?: FloatArray(0)
+    private fun ParticleRenderer.vertices(translucent: Boolean) = (meshes[if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE]?.buffer as DummyVertexBuffer?)?.data ?: FloatArray(0)
 
     private fun ParticleRenderer.sequential(): Pair<FloatArray, FloatArray> {
         val opaque = FloatListUtil.direct(1024, false)
@@ -81,7 +84,7 @@ class ParticleSliceTest {
         val view = context.camera.view.view
         val (right, up, yawRight) = ParticleRenderer.vectors(view.front, view.rotation.yaw)
         val offset = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }
-        val consumer = ParticleConsumer(ParticleMeshBuilder(context, opaque), ParticleMeshBuilder(context, translucent), offset, right, up, yawRight, ParticleRenderer.UP) { _, _ -> null }
+        val consumer = ParticleConsumer(mapOf(ParticleMeshLayer.PARTICLES_OPAQUE to ParticleMeshBuilder(context, opaque), ParticleMeshLayer.PARTICLES_TRANSLUCENT to ParticleMeshBuilder(context, translucent)), offset, right, up, yawRight, ParticleRenderer.UP) { _, _ -> null }
         for (particle in engine[ParticleGroups.BILLBOARD]) (particle as BillboardParticle).render(consumer, 0.0f)
         return opaque.toArray().copyOf(opaque.size) to translucent.toArray().copyOf(translucent.size)
     }
@@ -105,6 +108,29 @@ class ParticleSliceTest {
     fun `parallel slices`() = check(12000)
 
     fun `uneven slices`() = check(10007)
+
+    private fun route(layer: ParticleLayers, atlas: TextureAtlasType, transparency: TextureTransparencies): ParticleMeshLayer {
+        val context = create().context
+        val data = ParticleMeshLayer.entries.associateWith { FloatListUtil.direct(64, false) }
+        val builders = data.mapValues { ParticleMeshBuilder(context, it.value) }
+        val consumer = ParticleConsumer(builders, Vec3d.EMPTY, Vec3f(1f, 0f, 0f), Vec3f(0f, 1f, 0f), Vec3f(1f, 0f, 0f), Vec3f(0f, 1f, 0f)) { _, _ -> null }
+        val texture = DummyTexture().apply { this.atlas = atlas; this.transparency = transparency }
+        val particle = object : BillboardParticle(context.requireSession(), 0.0, 0.0, 0.0, Vec3d.EMPTY, ParticleTestUtil.Scripted()) {
+            override val layer = layer
+        }
+        consumer.quad(particle, 0.0f, 0.0, 0.0, 0.0, 1f, 0f, 0f, 0f, 1f, 0f, 0, texture)
+        return ParticleMeshLayer.entries.single { data.getValue(it).size > 0 }
+    }
+
+    fun `by sprite quads choose the resolved atlas and transparency layer`() {
+        for ((transparency, layer) in listOf(TextureTransparencies.OPAQUE to ParticleMeshLayer.TERRAIN_OPAQUE, TextureTransparencies.TRANSLUCENT to ParticleMeshLayer.TERRAIN_TRANSLUCENT)) {
+            assertEquals(route(ParticleLayers.BY_SPRITE, TextureAtlasType.BLOCKS, transparency), layer)
+            assertEquals(route(ParticleLayers.BY_SPRITE, TextureAtlasType.ITEMS, transparency), if (transparency == TextureTransparencies.OPAQUE) ParticleMeshLayer.ITEMS_OPAQUE else ParticleMeshLayer.ITEMS_TRANSLUCENT)
+            assertEquals(route(ParticleLayers.BY_SPRITE, TextureAtlasType.PARTICLES, transparency), if (transparency == TextureTransparencies.OPAQUE) ParticleMeshLayer.PARTICLES_OPAQUE else ParticleMeshLayer.PARTICLES_TRANSLUCENT)
+        }
+        assertEquals(route(ParticleLayers.OPAQUE, TextureAtlasType.ITEMS, TextureTransparencies.TRANSLUCENT), ParticleMeshLayer.PARTICLES_OPAQUE)
+        assertEquals(route(ParticleLayers.TRANSLUCENT, TextureAtlasType.BLOCKS, TextureTransparencies.OPAQUE), ParticleMeshLayer.PARTICLES_TRANSLUCENT)
+    }
 
     private companion object {
         val TEXTURE = DummyTexture()

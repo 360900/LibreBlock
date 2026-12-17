@@ -129,4 +129,35 @@ class HudStagesTest {
         assertFalse(HudSpec.tabListHidden(local = true, listed = 2, objective = false))
         assertFalse(HudSpec.tabListHidden(local = false, listed = 1, objective = false))
     }
+    @Test
+    fun `in-game screen defers captions to its background stage even when hidden`() {
+        val visible = HUDManager.stages(ids, hidden = false, screen = true, debugOptions = false, levelLoading = false, inGame = true, gameLoaded = true)
+        assertTrue(captions !in visible[0])
+        assertEquals(listOf(captions), visible[3])
+        assertEquals(debug, visible[2])
+        val hidden = HUDManager.stages(ids, hidden = true, screen = true, debugOptions = false, levelLoading = false, inGame = true, gameLoaded = true)
+        assertEquals(listOf(SleepOverlayElement.identifier), hidden[0])
+        assertEquals(debug, hidden[2])
+        assertEquals(listOf(captions), hidden[3])
+        assertTrue(captions !in hidden[2])
+    }
+
+    @Test
+    fun `hidden other screen drops captions but keeps the debug overlay`() {
+        val stages = HUDManager.stages(ids, hidden = true, screen = true, debugOptions = false, levelLoading = false, inGame = false, gameLoaded = true)
+        assertEquals(listOf(SleepOverlayElement.identifier), stages[0])
+        assertEquals(debug, stages[2])
+        assertEquals(emptyList(), stages[3])
+        assertTrue(captions !in stages.flatten())
+    }
+
+    @Test
+    fun `debug waits for game load and game load failure keeps background captions`() {
+        val loading = HUDManager.stages(ids, hidden = false, screen = true, debugOptions = false, levelLoading = false, inGame = false, gameLoaded = false)
+        assertTrue(debug.none { it in loading[2] })
+        assertTrue(captions in loading[0])
+        val hidden = HUDManager.stages(ids, hidden = true, screen = true, debugOptions = false, levelLoading = false, inGame = false, gameLoaded = false)
+        assertEquals(emptyList(), hidden[2])
+    }
+
 }

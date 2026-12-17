@@ -21,7 +21,7 @@ class DefaultOverlaysTest {
 
     @Test
     fun `the hud toggle hides the camera overlays and the totem`() {
-        assertEquals(setOf(VignetteOverlay, PumpkinOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay, TotemOverlay), DefaultOverlays.HUD)
+        assertEquals(setOf(VignetteOverlay, EquippableOverlay, SpyglassOverlay, PowderSnowOverlay, PortalOverlay, NauseaOverlay, TotemOverlay), DefaultOverlays.HUD)
     }
 
     @Test

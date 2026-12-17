@@ -26,8 +26,9 @@ interface GUIElementDrawer {
     val guiRenderer: GUIRenderer
     val ticks: FrameTicks
 
-    fun tickElements(elements: Collection<GUIElement>) {
+    fun tickElements(elements: Collection<GUIElement>, beforeTick: () -> Unit = {}) {
         repeat(ticks.due()) {
+            beforeTick()
             val latch = SimpleLatch(1)
             for (element in elements) {
                 if (!element.enabled) {

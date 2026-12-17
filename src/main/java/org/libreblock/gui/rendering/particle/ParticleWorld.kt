@@ -41,6 +41,8 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import java.util.*
 import kotlin.math.floor
 import kotlin.math.max
@@ -117,9 +119,9 @@ object ParticleWorld {
 
     fun blockSprite(state: BlockState, position: BlockPosition): Texture? = (state.block.model ?: state.model)?.getParticleTexture(Random(0L), position)
 
-    /** The item particle sprite chosen by the item model resolver (rendering/particles rule 116; rendering/items rules 3 and 6). */
+    /** The item particle sprite chosen by the item model resolver. */
     fun itemSprite(session: PlaySession, item: Item?, stack: ItemStack?, random: Random): Texture? {
-        val missing = Rendering.current?.textures?.debugTexture
+        val missing = Rendering.current?.textures?.static?.sprite(TextureAtlasType.ITEMS, MissingTexture.ID)
         val models = Rendering.current?.models?.item?.models
         if (models != null && models.loaded) {
             val target = stack ?: item?.let { ItemStack(it) } ?: return missing

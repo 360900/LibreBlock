@@ -23,6 +23,8 @@ import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.particle.types.ItemPieceParticle
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
@@ -68,4 +70,22 @@ class ItemParticleSpriteTest {
             setRenderingCurrent(previous)
         }
     }
+    fun `missing item sprite uses the items atlas missing sprite`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(mapOf(minecraft("textures/item/a.png") to png(16, 16, 0xFFFFFFFF.toInt())), mutableMapOf<ResourceLocation, ByteArray>())
+        context.textures.static.sprite(TextureAtlasType.ITEMS, MissingTexture.ID)
+        context.upload()
+        val session = ParticleTestUtil.session()
+        val previous = Rendering.current
+        try {
+            setRenderingCurrent(context)
+            val texture = ParticleWorld.itemSprite(session, null, null, ParticleTestUtil.Scripted()) as Texture
+            assertEquals(texture.atlas, TextureAtlasType.ITEMS)
+            assertEquals(texture.sprite?.id, MissingTexture.ID)
+            assertEquals(texture.sprite, context.textures.atlases!![TextureAtlasType.ITEMS]!!.missingSprite)
+        } finally {
+            setRenderingCurrent(previous)
+        }
+    }
+
 }

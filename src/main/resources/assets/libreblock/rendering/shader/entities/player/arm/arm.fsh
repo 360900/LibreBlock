@@ -14,6 +14,7 @@
 #version 330 core
 
 #define FOG
+#define FOG_HAND
 #define DISABLE_ALPHA_DISCARD
 
 out lowp vec4 foutColor;

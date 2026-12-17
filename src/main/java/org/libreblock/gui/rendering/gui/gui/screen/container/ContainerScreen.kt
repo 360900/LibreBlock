@@ -76,6 +76,7 @@ abstract class ContainerScreen<C : Container>(
 ) : Screen(guiRenderer), AsyncDrawable, NarratableScreen {
     val session = guiRenderer.context.requireSession()
     override val menuBlur get() = false
+    override val isInGameInterface get() = true
     val input = ContainerInput(container) { slot, button, mode -> sendClick(slot, button, mode) }
     val tabOrder = TabOrder()
 
@@ -238,6 +239,7 @@ abstract class ContainerScreen<C : Container>(
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
+        guiRenderer.hud?.drawBackgroundCaptions(offset, consumer, options)
         updateLayout()
         recipeBook?.frame()
         val hud = HudCanvas(guiRenderer, offset, consumer, options)

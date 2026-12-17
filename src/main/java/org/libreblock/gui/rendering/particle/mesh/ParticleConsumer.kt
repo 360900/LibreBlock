@@ -16,15 +16,16 @@ package org.libreblock.gui.rendering.particle.mesh
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.particle.ParticleLayers
+import org.libreblock.gui.rendering.particle.ParticleMeshLayer
 import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
-/** Collects billboard quads of one frame into the opaque and translucent layers, rules 140 to 142. */
+/** Collects billboard quads into the six atlas and transparency layers. */
 open class ParticleConsumer(
-    val opaque: ParticleMeshBuilder?,
-    val translucent: ParticleMeshBuilder?,
+    val meshes: Map<ParticleMeshLayer, ParticleMeshBuilder?>,
     val offset: Vec3d,
     val right: Vec3f,
     val up: Vec3f,
@@ -32,17 +33,21 @@ open class ParticleConsumer(
     val yawUp: Vec3f,
     private val textures: (ParticleSprites, Int) -> Texture?,
 ) {
-
     fun texture(particle: BillboardParticle): Texture? = particle.texture ?: particle.sprites?.let { textures(it, particle.spriteIndex) }
 
     open fun quad(particle: BillboardParticle, partial: Float, x: Double, y: Double, z: Double, rightX: Float, rightY: Float, rightZ: Float, upX: Float, upY: Float, upZ: Float, light: Int, texture: Texture? = texture(particle)) {
         if (texture == null) return
-        val translucent = when (particle.layer) {
+        val layer = particle.layer
+        val translucent = when (layer) {
             ParticleLayers.OPAQUE -> false
             ParticleLayers.TRANSLUCENT -> true
             ParticleLayers.BY_SPRITE -> texture.transparency == TextureTransparencies.TRANSLUCENT
         }
-        val mesh = (if (translucent) this.translucent else this.opaque) ?: return
+        val mesh = when (if (layer == ParticleLayers.BY_SPRITE) texture.atlas ?: TextureAtlasType.PARTICLES else TextureAtlasType.PARTICLES) {
+            TextureAtlasType.BLOCKS -> if (translucent) ParticleMeshLayer.TERRAIN_TRANSLUCENT else ParticleMeshLayer.TERRAIN_OPAQUE
+            TextureAtlasType.ITEMS -> if (translucent) ParticleMeshLayer.ITEMS_TRANSLUCENT else ParticleMeshLayer.ITEMS_OPAQUE
+            else -> if (translucent) ParticleMeshLayer.PARTICLES_TRANSLUCENT else ParticleMeshLayer.PARTICLES_OPAQUE
+        }.let { meshes[it] } ?: return
         mesh.addVertex(
             (x - offset.x).toFloat(), (y - offset.y).toFloat(), (z - offset.z).toFloat(),
             rightX, rightY, rightZ, upX, upY, upZ,

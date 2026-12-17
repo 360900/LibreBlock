@@ -50,6 +50,7 @@ import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -70,11 +71,11 @@ class ParticleRenderer(
     private val profile = context.environment.profiles.particle
     private val shader = context.system.shader.create(libreblock("particle")) { ParticleShader(it) }
 
-    private val meshData = FloatListUtil.direct(1024 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
-    private val translucentData = FloatListUtil.direct(512 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+    private val data = ParticleMeshLayer.entries.associateWith {
+        FloatListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+    }
     private val slices = ArrayList<Slice>()
-    var mesh: Mesh? = null
-    var translucentMesh: Mesh? = null
+    var meshes: Map<ParticleMeshLayer, Mesh?> = emptyMap()
 
     val engine = ParticleEngine(random)
     private val sprites: MutableMap<ResourceLocation, Texture> = HashMap()
@@ -95,8 +96,8 @@ class ParticleRenderer(
     val partial: Float get() = session.world.environment.partial
 
     override fun registerLayers() {
-        layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh == null })
-        layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { translucentMesh?.draw() }, skip = { translucentMesh == null })
+        for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
+        for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
         layers.register(PARTICLE_TRANSLUCENT, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
     }
 
@@ -119,6 +120,7 @@ class ParticleRenderer(
         for (set in ParticleSprites.ALL) {
             for (name in set.names) sprites.getOrPut(name) { context.textures.static.sprite(TextureAtlasType.PARTICLES, name) }
         }
+        context.textures.static.sprite(TextureAtlasType.ITEMS, MissingTexture.ID)
         DefaultParticleBehavior.register(session, this)
     }
 
@@ -145,40 +147,34 @@ class ParticleRenderer(
     override fun release(particle: Particle) = engine.release(particle)
 
     override fun prePrepareDraw() {
-        mesh?.unload()
-        translucentMesh?.unload()
-        this.mesh = null
-        this.translucentMesh = null
+        for (mesh in meshes.values) mesh?.unload()
+        meshes = emptyMap()
     }
 
     override fun prepareDrawAsync() {
-        this.meshData.clear()
-        this.translucentData.clear()
-
-        val mesh = ParticleMeshBuilder(context, this.meshData)
-        val translucent = ParticleMeshBuilder(context, this.translucentData)
+        for (list in data.values) list.clear()
+        val builders = data.mapValues { ParticleMeshBuilder(context, it.value) }
         val partial = partial
-
         val view = context.camera.view.view
         val (right, up, yawRight) = vectors(view.front, view.rotation.yaw)
         val offset = context.camera.offset.offset.let { Vec3d(it.x.toDouble(), it.y.toDouble(), it.z.toDouble()) }
         val frustum = context.camera.frustum
-        val consumer = { opaque: ParticleMeshBuilder, translucent: ParticleMeshBuilder -> ParticleConsumer(opaque, translucent, offset, right, up, yawRight, UP) { set, index -> sprites[set.names[index]] } }
+        fun consumer(builders: Map<ParticleMeshLayer, ParticleMeshBuilder>) = ParticleConsumer(builders, offset, right, up, yawRight, UP) { set, index -> sprites[set.names[index]] }
 
         engine.lock.lock()
         try {
             val particles = engine[ParticleGroups.BILLBOARD]
             val count = minOf(particles.size / SLICE_PARTICLES, DefaultThreadPool.threadCount)
             if (count <= 1) {
-                render(particles, 0, particles.size, consumer(mesh, translucent), partial, frustum)
+                render(particles, 0, particles.size, consumer(builders), partial, frustum)
             } else {
                 while (slices.size < count) slices += Slice()
                 val latch = SimpleLatch(count - 1)
                 var error: Throwable? = null
                 val work = { index: Int ->
                     val slice = slices[index]
-                    slice.opaque.clear(); slice.translucent.clear()
-                    render(particles, particles.size * index / count, particles.size * (index + 1) / count, consumer(ParticleMeshBuilder(context, slice.opaque), ParticleMeshBuilder(context, slice.translucent)), partial, frustum)
+                    for (list in slice.data.values) list.clear()
+                    render(particles, particles.size * index / count, particles.size * (index + 1) / count, consumer(slice.data.mapValues { ParticleMeshBuilder(context, it.value) }), partial, frustum)
                 }
                 for (index in 1 until count) {
                     DefaultThreadPool += ThreadPoolRunnable(priority = ThreadPool.Priorities.HIGHER) {
@@ -195,9 +191,7 @@ class ParticleRenderer(
                 latch.await()
                 error?.let { throw it }
                 for (index in 0 until count) {
-                    val slice = slices[index]
-                    meshData.add(slice.opaque, 0, slice.opaque.size)
-                    translucentData.add(slice.translucent, 0, slice.translucent.size)
+                    for ((layer, list) in slices[index].data) data.getValue(layer).add(list, 0, list.size)
                 }
             }
             guardians = engine[ParticleGroups.ELDER_GUARDIAN].filter { it is ElderGuardianParticle && !it.removed }.map { (it as ElderGuardianParticle).progress(partial) }.toFloatArray()
@@ -205,8 +199,7 @@ class ParticleRenderer(
             engine.lock.unlock()
         }
 
-        mesh._data?.takeIf { !it.isEmpty }?.let { this.mesh = mesh.bake() }
-        translucent._data?.takeIf { !it.isEmpty }?.let { this.translucentMesh = translucent.bake() }
+        meshes = builders.mapNotNull { (layer, builder) -> builder._data?.takeIf { !it.isEmpty }?.let { layer to builder.bake() } }.toMap()
     }
 
     /** Billboards [start] until [end] of [particles] that are in the frustum, in list order (rules 140 to 142). */
@@ -221,13 +214,13 @@ class ParticleRenderer(
 
     /** The vertex data of one part of the billboard list, built on its own thread and appended in list order. */
     private class Slice {
-        val opaque = FloatListUtil.direct(1024 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
-        val translucent = FloatListUtil.direct(512 * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+        val data = ParticleMeshLayer.entries.associateWith {
+            FloatListUtil.direct((if (it in TRANSLUCENT_LAYERS) 512 else 1024) * ParticleMeshBuilder.ParticleMeshStruct.floats, false)
+        }
     }
 
     override fun postPrepareDraw() {
-        mesh?.load()
-        translucentMesh?.load()
+        for (mesh in meshes.values) mesh?.load()
     }
 
     override fun removeAll() = engine.clear()
@@ -235,16 +228,10 @@ class ParticleRenderer(
     override fun unload() {
         for (instance in guardianInstances) if (instance.state == SkeletalModelStates.LOADED) instance.unload()
         guardianInstances.clear()
-        mesh?.unload()
-        translucentMesh?.unload()
-        mesh = null
-        translucentMesh = null
-        meshData.free()
-        translucentData.free()
-        for (slice in slices) {
-            slice.opaque.free()
-            slice.translucent.free()
-        }
+        for (mesh in meshes.values) mesh?.unload()
+        meshes = emptyMap()
+        for (list in data.values) list.free()
+        for (slice in slices) for (list in slice.data.values) list.free()
         slices.clear()
     }
 
@@ -252,6 +239,8 @@ class ParticleRenderer(
         const val MAXIMUM_AMOUNT = 50000
         private const val SLICE_PARTICLES = 2048
         val UP = Vec3f(0.0f, 1.0f, 0.0f)
+        private val OPAQUE_LAYERS = listOf(ParticleMeshLayer.TERRAIN_OPAQUE, ParticleMeshLayer.ITEMS_OPAQUE, ParticleMeshLayer.PARTICLES_OPAQUE)
+        private val TRANSLUCENT_LAYERS = listOf(ParticleMeshLayer.TERRAIN_TRANSLUCENT, ParticleMeshLayer.ITEMS_TRANSLUCENT, ParticleMeshLayer.PARTICLES_TRANSLUCENT)
 
         val PARTICLE_TRANSLUCENT = object : RenderLayer {
             override val settings = RenderSettings(

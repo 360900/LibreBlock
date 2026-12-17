@@ -960,7 +960,7 @@ object LevelEventHandler {
     }
 
     private fun vault(session: PlaySession, position: BlockPosition, data: Int) {
-        val vault = session.world.getBlockEntityOrNull(position) as? org.libreblock.data.entities.block.vault.VaultBlockEntity ?: return
+        val vault = session.world.getBlockEntity(position) as? org.libreblock.data.entities.block.vault.VaultBlockEntity ?: return
         val random = session.world.random
         val state = session.world[position]
         val facing = state?.getFacingOrNull() ?: Directions.NORTH

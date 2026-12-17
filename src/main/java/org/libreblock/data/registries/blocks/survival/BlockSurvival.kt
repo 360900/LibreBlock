@@ -99,8 +99,8 @@ object BlockSurvival {
         override val tags: TagManager? get() = world.session.tags
         override fun get(position: BlockPosition) = world[position]
         override fun rawLight(position: BlockPosition) = world.getLight(position).let { max(it.block, it.sky) }
-        override fun shapeContext(position: BlockPosition) = context(world.getBlockEntityOrNull(position))
-        override fun blockEntity(position: BlockPosition) = world.getBlockEntityOrNull(position)
+        override fun shapeContext(position: BlockPosition) = context(blockEntity(position))
+        override fun blockEntity(position: BlockPosition) = world.getBlockEntity(position)
     }
 
     fun context(entity: BlockEntity?, movingDirection: Directions? = null): ShapeContext = ShapeContext.EMPTY.with(entity, movingDirection?.name?.lowercase())

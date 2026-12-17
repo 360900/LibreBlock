@@ -38,7 +38,7 @@ class ParticleDrawTest {
         fun normal() = right cross up
     }
 
-    private class Capture(front: Vec3f) : ParticleConsumer(null, null, Vec3d.EMPTY, ParticleRenderer.vectors(front).first, ParticleRenderer.vectors(front).second, ParticleRenderer.vectors(front).third, ParticleRenderer.UP, { _, _ -> null }) {
+    private class Capture(front: Vec3f) : ParticleConsumer(mapOf(ParticleMeshLayer.PARTICLES_OPAQUE to null, ParticleMeshLayer.PARTICLES_TRANSLUCENT to null), Vec3d.EMPTY, ParticleRenderer.vectors(front).first, ParticleRenderer.vectors(front).second, ParticleRenderer.vectors(front).third, ParticleRenderer.UP, { _, _ -> null }) {
         val quads = mutableListOf<Quad>()
 
         override fun quad(particle: BillboardParticle, partial: Float, x: Double, y: Double, z: Double, rightX: Float, rightY: Float, rightZ: Float, upX: Float, upY: Float, upZ: Float, light: Int, texture: Texture?) {

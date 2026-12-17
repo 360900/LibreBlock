@@ -36,6 +36,9 @@ abstract class Screen(
      */
     open val menuBlur: Boolean get() = true
 
+    /** Whether the screen reports itself as an in-game interface. */
+    open val isInGameInterface: Boolean get() = false
+
     /** The screen drawn below this one, in an own stratum. */
     open val backgroundScreen: Screen? get() = null
 
@@ -93,6 +96,6 @@ abstract class Screen(
     /** Draws what the screen shows behind its menu blur, before the blur pass; called while the screen is the top one. */
     open fun drawBehindBlur() = Unit
 
-    /** The relayout step of the current screen on a GUI resize (spec ui/gaps A2), after its widgets were placed for the new size. */
+    /** The relayout step of the current screen on a GUI resize, after its widgets were placed for the new size. */
     open fun onGuiResize() = Unit
 }
