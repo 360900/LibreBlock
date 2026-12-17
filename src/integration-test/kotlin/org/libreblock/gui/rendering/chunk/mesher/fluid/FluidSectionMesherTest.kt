@@ -13,19 +13,41 @@
 
 package org.libreblock.gui.rendering.chunk.mesher.fluid
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.settings.BlockSettings
+import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.state.BlockStateFlags
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.Colors
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.ChunkSection
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
+import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
+import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.STONE
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.WATER
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.water
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
+import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -33,11 +55,17 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.tint.TintProvider
+import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.protocol.versions.TestVersions
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
+import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.concurrent.Executors
@@ -46,7 +74,7 @@ import java.util.concurrent.Executors
 @Test(groups = ["mesher"], dependsOnGroups = ["block", "fluid"])
 class FluidSectionMesherTest {
 
-    private class Model(texture: Texture) : FluidModel {
+    private class Model(texture: Texture, override val tint: TintProvider? = null) : FluidModel {
         override val still = texture
         override val flowing = texture
         override val overlay = texture
@@ -69,9 +97,9 @@ class FluidSectionMesherTest {
     }
 
     /** Face records and their baked quads of the fluids of [section] */
-    private fun FluidSectionMesher.faces(context: RenderContext, section: ChunkSection): List<List<Int>> {
+    private fun SolidSectionMesher.faces(context: RenderContext, section: ChunkSection): List<List<Int>> {
         val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL)
-        mesh(section, builder)
+        mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder)
         val mesh = builder.opaque
         val faces = List(mesh.size) { mesh.face(it).toList() } + List(mesh.unique) { mesh.quad(it).toList() }
         builder.drop()
@@ -90,7 +118,7 @@ class FluidSectionMesherTest {
         fluid.model = Model(texture())
         val pool = Executors.newFixedThreadPool(8)
         try {
-            val mesher = FluidSectionMesher(context)
+            val mesher = SolidSectionMesher(context)
             val section = session.world.chunks[0, 0]!!.sections[0]!!
             val expected = mesher.faces(context, section)
             assertTrue(expected.size > 16 * 16 * 5)
@@ -115,7 +143,7 @@ class FluidSectionMesherTest {
         fluid.model = Model(texture())
         val pool = Executors.newFixedThreadPool(8)
         try {
-            val mesher = FluidSectionMesher(context)
+            val mesher = SolidSectionMesher(context)
             val section = session.world.chunks[0, 0]!!.sections[0]!!
             val expected = mesher.faces(context, section)
             assertTrue(expected.size > 100)
@@ -123,6 +151,87 @@ class FluidSectionMesherTest {
             for (result in results) assertEquals(result.get(), expected)
         } finally {
             pool.shutdownNow()
+            fluid.model = previous
+        }
+    }
+
+    fun `interrupted build of a section of only liquids stops`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        for (x in 0 until 16) for (y in 0 until 4) for (z in 0 until 16) session.world[BlockPosition(x, y, z)] = WATER
+        val context = context(session)
+        val fluid = session.registries.fluid[WaterFluid.Companion]!!
+        val previous = fluid.model
+        fluid.model = Model(texture())
+        val section = session.world.chunks[0, 0]!!.sections[0]!!
+        val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL)
+        try {
+            val mesher = SolidSectionMesher(context)
+            val complete = mesher.faces(context, section).size
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedException::class.java) { mesher.mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder) }
+            assertFalse(Thread.currentThread().isInterrupted)
+            assertTrue(builder.opaque.size + builder.opaque.unique < complete)
+        } finally {
+            Thread.interrupted()
+            builder.drop()
+            fluid.model = previous
+        }
+    }
+
+    fun `fluid of a waterlogged block is meshed before its block model even with a sent fluid count of 0`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        val block = object : Block(libreblock("waterlogged_test"), BlockSettings(TestVersions.TEST, null)) {}
+        val state = BlockState(block, emptyMap(), BlockStateFlags.of(block) + BlockStateFlags.WATERLOGGED)
+        var before = -1
+        state.model = object : BlockRender {
+            override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) = Broken()
+            override fun render(consumer: BlockVertexConsumer, state: BlockState, tints: RGBArray?, offset: Vec3f?, light: ByteArray?) = Broken()
+            override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Broken()
+            override fun render(props: WorldRenderProps, position: BlockPosition, state: BlockState, entity: BlockEntity?, tints: RGBArray?): Boolean {
+                val mesh = (props.mesh as ChunkMeshesBuilder).opaque
+                before = mesh.size + mesh.unique
+                mesh.add(Vec3f.EMPTY, FloatArray(12), PackedUVArray(), 0, IntArray(4), 0, IntArray(4))
+                return true
+            }
+        }
+        session.world[BlockPosition(5, 5, 5)] = state
+        val section = session.world.chunks[0, 0]!!.sections[0]!!
+        section.blocks.overrideCounts(1, 0)
+        val context = context(session)
+        val fluid = session.registries.fluid[WaterFluid.Companion]!!
+        val previous = fluid.model
+        fluid.model = Model(texture())
+        try {
+            val faces = SolidSectionMesher(context).faces(context, section)
+            assertTrue(before > 0)
+            assertTrue(faces.size > before)
+        } finally {
+            fluid.model = previous
+        }
+    }
+
+    fun `fluid without any eligible face samples no tint`() {
+        val session = SessionTestUtil.createSession(worldSize = 1)
+        for (x in 4..6) for (y in 4..6) for (z in 4..6) session.world[BlockPosition(x, y, z)] = WATER
+        val context = context(session)
+        val sampled = HashSet<BlockPosition>()
+        val tint = object : TintProvider by WaterTintProvider {
+            override fun getFluidTint(biome: Biome?, position: BlockPosition): RGBColor {
+                sampled += position
+                return Colors.WHITE_RGB
+            }
+        }
+        val fluid = session.registries.fluid[WaterFluid.Companion]!!
+        val previous = fluid.model
+        fluid.model = Model(texture(), tint)
+        try {
+            val section = session.world.chunks[0, 0]!!.sections[0]!!
+            val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL - ChunkMeshDetails.BIOME_SAMPLING)
+            SolidSectionMesher(context).mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder)
+            builder.drop()
+            assertFalse(BlockPosition(5, 5, 5) in sampled)
+            assertEquals(sampled.size, 26)
+        } finally {
             fluid.model = previous
         }
     }

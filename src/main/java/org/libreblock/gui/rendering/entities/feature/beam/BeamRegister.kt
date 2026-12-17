@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.feature.beam
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.camera.fog.FogManager
@@ -61,6 +62,7 @@ class BeamRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
         override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
         override var cameraPosition: Vec3f by cameraPosition()
         override var fog: FogManager by fog()
+        var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     }
 
     companion object {

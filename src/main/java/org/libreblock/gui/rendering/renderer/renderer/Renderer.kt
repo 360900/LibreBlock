@@ -28,6 +28,7 @@ interface Renderer {
 
     fun prePrepareDraw() = Unit
     fun postPrepareDraw() = Unit
+    fun postFrameDraw() = Unit
 
     fun unload() = Unit
 

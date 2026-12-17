@@ -38,6 +38,7 @@ object RenderTestUtil {
             this.prepareDrawAsync()
         }
         this.postPrepareDraw()
+        this.postFrameDraw()
         // TODO: render normal
     }
 }

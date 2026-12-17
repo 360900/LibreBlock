@@ -277,7 +277,9 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
             DebugEntries.LIGHTMAP_TEXTURE -> builder.custom(DebugGroups.LIGHT, LightmapPreview(context.light.map.buffer))
 
             DebugEntries.HEIGHTMAP -> {
-                val heightmaps = physics.positionInfo.chunk?.heightmaps ?: return
+                val chunk = physics.positionInfo.chunk ?: return
+                val heightmaps = chunk.heightmaps
+                heightmaps.updateOverlay()
                 val index = ((block.z and 15) shl 4) or (block.x and 15)
                 val minY = world.dimension.minY
                 for ((type, name) in HEIGHTMAPS.withIndex()) {

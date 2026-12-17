@@ -192,6 +192,12 @@ class FluidCullingTest {
         assertEquals(top.sprite, Sprite.STILL)
     }
 
+    fun `all faces occluded after height computation is not meshed`() {
+        val blocks = mapOf(ORIGIN to WATER, UP to STONE) + sides(WATER) + listOf(NORTH, SOUTH, WEST, EAST).associate { BlockPosition(it.x, 1, it.z) to WATER } + floor()
+        val state = blocks[ORIGIN]!!
+        assertFalse(FluidGeometry().mesh(state, state.fluidContent, true, blocks.lookup(), 0, 0, { Vec3d.EMPTY }) { _, _, _, _, _ -> })
+    }
+
     fun `fully hidden fluid`() {
         val blocks = mapOf(ORIGIN to WATER, UP to WATER, DOWN to WATER) + sides(WATER)
         assertTrue(mesh(blocks).isEmpty())

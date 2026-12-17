@@ -18,6 +18,7 @@ import de.bixilon.kutil.collections.map.LockMap
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.minecraft.MinecraftPackFormat
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -43,13 +44,13 @@ class BlockLoader(private val loader: ModelLoader) {
     private val cache: MutableMap<ResourceLocation, BlockModel> = LockMap(HashMap())
     private val prototypes = ConcurrentHashMap<Block, BlockModelPrototype>()
     private var baked: Set<Block> = emptySet()
-    var assets = loader.context.environment.assets
+    var assets: AssetsManager = loader.context.environment.assets
     lateinit var version: Version
     val missing by lazy { SingleBlockStateApply(BlockModel.MISSING).apply { load(loader.context.textures) }.bake() }
 
     fun loadBlock(name: ResourceLocation): BlockModel? {
         val file = name.blockModel()
-        cache[file]?.let { return it }
+        cache[file]?.let { return if (it === FAILED_MODEL) null else it }
         val data = assets.getOrNull(file)?.readJsonObject()
         if (data == null) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Can not find block model $name" }
@@ -58,11 +59,17 @@ class BlockLoader(private val loader: ModelLoader) {
         val loading = LOADING.get()
         if (!loading.add(file)) {
             Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Block model $name has a parent loop" }
-            return BlockModel.MISSING
+            cache[file] = FAILED_MODEL
+            return null
         }
 
         val model = try {
-            val parent = data["parent"]?.toString()?.toResourceLocation()?.let { loadBlock(it) }
+            val parentName = data["parent"]?.toString()?.toResourceLocation()
+            val parent = if (parentName == null) null else loadBlock(parentName)
+            if (parentName != null && parent == null) {
+                cache[file] = FAILED_MODEL
+                return null
+            }
             BlockModel.deserialize(parent, data)
         } finally {
             loading.remove(file)
@@ -72,10 +79,8 @@ class BlockLoader(private val loader: ModelLoader) {
     }
 
     fun loadState(block: Block, file: ResourceLocation): BlockModelPrototype? {
-        val data = assets.getOrNull(file)?.readJsonObject() ?: return null
-
-        val model = DirectBlockModel.deserialize(this, block, data)
-        return model?.load(loader.context.textures)
+        val data = assets.getAllOrNull(file)?.map { it.readJsonObject() } ?: return null
+        return DirectBlockModel.deserialize(this, block, data.asReversed()).load(loader.context.textures)
     }
 
     fun loadState(block: Block): BlockModelPrototype? {
@@ -145,6 +150,7 @@ class BlockLoader(private val loader: ModelLoader) {
 
     companion object {
 
+        private val FAILED_MODEL = BlockModel(elements = null, textures = null)
         private val LOADING = ThreadLocal.withInitial { HashSet<ResourceLocation>() }
 
         fun ResourceLocation.blockState(): ResourceLocation {

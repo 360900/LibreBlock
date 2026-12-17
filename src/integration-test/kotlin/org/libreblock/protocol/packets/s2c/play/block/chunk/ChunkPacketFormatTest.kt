@@ -13,7 +13,11 @@
 
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.sign.SignBlockEntity
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
@@ -30,10 +34,12 @@ import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.tint.sampler.BiomeTintCache
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -235,16 +241,25 @@ class ChunkPacketFormatTest {
     }
 
     fun `chunk biomes entry for an unloaded chunk still invalidates and remeshes its neighbours`() {
-        val session = ChunkFormatTestUtil.session(small)
+        val session = createSession(dimension = small)
         val neighbour = session.world.chunks.update(ChunkPosition(1, 0), ChunkData(), false)
         neighbour.sections.create(0)
+        val pig = Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(0.5, 0.5, 0.5), EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(1, null, pig)
+        assertFalse(pig.isTicking)
         val cache = fillTints(session)
         val marks = ArrayList<SectionPosition>()
-        session.events.listen<SectionMarkEvent> { marks += it.sections }
+        var tickingBeforeMark = false
+        session.events.listen<SectionMarkEvent> {
+            if (marks.isEmpty()) tickingBeforeMark = pig.isTicking
+            marks += it.sections
+        }
 
         ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session)
 
         assertTints(cache)
+        assertTrue(tickingBeforeMark)
+        assertTrue(pig.isTicking)
         assertEquals(marks.toSet(), HashSet<SectionPosition>().apply { for (x in -1..1) for (z in -1..1) add(SectionPosition(x, 0, z)) })
     }
 
@@ -310,8 +325,8 @@ class ChunkPacketFormatTest {
         return concat(bytes("0A 07 00 00"), ChunkFormatTestUtil.int(size), ByteArray(size), bytes("00"))
     }
 
-    private fun nestedCompound(depth: Int): ByteArray {
-        return concat(bytes("0A"), ChunkFormatTestUtil.repeat("0A 00 00", depth), ByteArray(depth + 1))
+    private fun nestedCompound(levels: Int): ByteArray {
+        return concat(bytes("0A"), ChunkFormatTestUtil.repeat("0A 00 00", levels - 1), ByteArray(levels))
     }
 
     private fun source(biome: Biome, sections: Int): PalettedBiomeArray {

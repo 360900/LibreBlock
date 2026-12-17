@@ -20,7 +20,6 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.ambient.BlockEmitters
 import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.RenderContext
@@ -29,11 +28,12 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer
-import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshBuilder
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -99,11 +99,11 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
         }
 
         /** Draws [mesh] with the end portal render type (two textures, no model light) under [matrix]. */
-        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean) {
+        fun draw(system: BlockEntityRenderSystem, mesh: Mesh, matrix: Mat4f, gateway: Boolean, settings: RenderSettings = RenderSettings.DEFAULT) {
             val context = system.context
             val sky = context.textures.static[SKY]?.takeIf { it.state == TextureStates.LOADED } ?: return
             val portal = context.textures.static[PORTAL]?.takeIf { it.state == TextureStates.LOADED } ?: return
-            context.system.reset()
+            context.system.set(settings)
             val shader = system.portal
             shader.use()
             shader.matrix = matrix
@@ -118,10 +118,10 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
 
         fun cube(context: RenderContext, faces: Set<Directions>): Mesh? {
             if (faces.isEmpty()) return null
-            val builder = GenericColorMeshBuilder(context, faces.size)
+            val builder = PositionOnlyMeshBuilder(context, faces.size)
             for ((direction, positions) in BlockEntityRenderLogic.END_CUBE_FACES) {
                 if (direction !in faces) continue
-                for (vertex in 0 until 4) builder.addVertex(positions, vertex * 3, ChatColors.WHITE)
+                for (vertex in 0 until 4) builder.addVertex(positions, vertex * 3)
                 index(builder)
             }
             return builder.bake()

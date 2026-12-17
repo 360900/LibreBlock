@@ -51,6 +51,11 @@ abstract class SectionDataProvider<T>(
     open operator fun get(x: Int, y: Int, z: Int) = this[InSectionPosition(x, y, z)]
 
 
+    protected fun resetBounds() {
+        minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
+        maxPosition = InSectionPosition(0, 0, 0)
+    }
+
     protected open fun recalculateSize() {
         val data = data
         if (data == null) {
@@ -157,6 +162,7 @@ abstract class SectionDataProvider<T>(
     fun setData(data: Array<T?>) {
         lock?.lock()
         assert(data.size == ChunkSize.BLOCKS_PER_SECTION) { "Size does not match!" }
+        resetState()
         this.data = wrap(data)
         recalculate()
         lock?.unlock()
@@ -165,6 +171,7 @@ abstract class SectionDataProvider<T>(
 
     fun setData(data: SectionStorage<T>) {
         lock?.lock()
+        resetState()
         this.data = data
         recalculate()
         lock?.unlock()
@@ -173,20 +180,32 @@ abstract class SectionDataProvider<T>(
     /** [setData] of entries that are all null, without allocating them */
     fun setEmpty() {
         lock?.lock()
+        resetState()
         this.data = null
-        minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
-        maxPosition = InSectionPosition(0, 0, 0)
+        resetBounds()
         recalculate()
         lock?.unlock()
     }
 
 
-    open fun clear() {
-        if (isEmpty) return
+    /** Resets subclass state tied to the data that is about to be replaced or cleared. */
+    protected open fun resetState() = Unit
+
+    /** Called under the section lock before clearing; may return work to run after the lock is released. */
+    protected open fun beforeClear(): (() -> Unit)? = null
+
+    /** Clears the storage. Work returned by [beforeClear] runs after the lock is released, or is added to [defer] so a caller holding the lock can run it later. */
+    fun clear(defer: MutableList<() -> Unit>? = null) {
         lock?.lock()
+        val after = beforeClear()
+        resetState()
         this.data = null
+        resetBounds()
         recalculate()
         lock?.unlock()
+        if (after != null) {
+            if (defer != null) defer += after else after.invoke()
+        }
     }
 
     inline fun forEach(consumer: (position: InSectionPosition, value: T) -> Unit) {

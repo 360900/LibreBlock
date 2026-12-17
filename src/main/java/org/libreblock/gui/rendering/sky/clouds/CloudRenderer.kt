@@ -145,7 +145,7 @@ class CloudRenderer(
         shader.camera = Vec3f((camera.x - offset.x).toFloat(), (camera.y - offset.y).toFloat(), (camera.z - offset.z).toFloat())
         shader.origin = Vec3f(-origin.offsetX, (bottom - camera.y).toFloat(), -origin.offsetZ)
         shader.color = Vec4f(color.r, color.g, color.b, color.a)
-        shader.fogEnd = context.camera.fog.state.cloudEnd
+        shader.fogEnd = context.camera.fog.state.uniformCloudEnd
         if (key?.fancy == true) context.system.enable(RenderingCapabilities.FACE_CULLING) else context.system.disable(RenderingCapabilities.FACE_CULLING)
         mesh.draw()
     }

@@ -114,6 +114,7 @@ class ChunkRenderer(
             uniforms.sections(type, meshes.meshes[type.ordinal], context.camera.offset.offset, time, fade)
             if (shader.sampling) shader.rgss = textures.filtering == TextureFiltering.RGSS
             context.transparency.fog(shader.native)
+            if (type == ChunkMeshTypes.TRANSLUCENT) context.transparency.waterMask.apply(shader.native)
             uniforms.terrain(shader, context.camera.matrix.viewProjectionMatrix)
             uniforms.draw(type, meshes.meshes[type.ordinal]) { shader.sectionBase = it }
         }
@@ -221,9 +222,10 @@ class ChunkRenderer(
         sections.extract()
     }
 
-    override fun postPrepareDraw() {
-        context.profiler("loading") { loadingQueue.work() }
+    override fun postFrameDraw() {
+        context.profiler("compiling") { sections.compile() }
         context.profiler("sorting") { resortTranslucent() }
+        context.profiler("loading") { loadingQueue.work() }
         context.profiler("graph") { sections.update() }
         global.update()
         sections.work()
@@ -260,7 +262,8 @@ class ChunkRenderer(
                     if (TranslucentSorting.isNearby(section, mesh.section)) resort(mesh, section, position)
                 }
             }
-            for (i in 0 until minOf(TranslucentSorting.budget(list.size), list.size)) {
+            val visible = sections.visible.size
+            for (i in 0 until minOf(TranslucentSorting.budget(visible), list.size)) {
                 if (sortIndex >= list.size) sortIndex = 0
                 val mesh = list[sortIndex++]
                 val pointOfView = TranslucentSorting.pointOfView(section, mesh.section)
@@ -355,7 +358,7 @@ class ChunkRenderer(
         fun layerDefines(type: ChunkMeshTypes): Map<String, String> = when (type) {
             ChunkMeshTypes.OPAQUE -> mapOf("DISABLE_ALPHA_DISCARD" to "", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")
             ChunkMeshTypes.CUTOUT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${CUTOUT_THRESHOLD}f", "OPAQUE_LAYER" to "", "TERRAIN_SAMPLING" to "")
-            ChunkMeshTypes.TRANSLUCENT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${TRANSLUCENT_THRESHOLD}f", "TERRAIN_SAMPLING" to "")
+            ChunkMeshTypes.TRANSLUCENT -> mapOf("DISABLE_ALPHA_DISCARD" to "", "ALPHA_CUTOFF" to "${TRANSLUCENT_THRESHOLD}f", "TERRAIN_SAMPLING" to "", "WATER_MASK" to "")
             ChunkMeshTypes.TEXT -> mapOf("DISABLE_MIPMAPS" to "", "ALPHA_CUTOUT" to "0.1f")
         }
 

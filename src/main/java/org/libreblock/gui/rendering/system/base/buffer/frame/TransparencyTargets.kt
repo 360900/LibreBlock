@@ -50,3 +50,10 @@ interface TransparencyTargets {
 
     fun unload()
 }
+
+interface WaterMaskTarget {
+    val unit: Int
+    fun begin(framebuffer: Framebuffer)
+    fun finish(framebuffer: Framebuffer)
+    fun unload()
+}

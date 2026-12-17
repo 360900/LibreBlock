@@ -34,7 +34,9 @@ import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
+import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
 import org.libreblock.data.registries.effects.attributes.EntityAttributes
+import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.World
@@ -58,22 +60,33 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMesh
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.TerrainPacking
+import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypeMap
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
+import org.libreblock.gui.rendering.chunk.sorting.TranslucentSorting
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.chunk.util.ChunkRendererChangeListener
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.light.RenderLight
+import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil
+import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.buffer.texel.TexelBuffer
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyTexelBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -82,6 +95,7 @@ import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.physics.entities.living.player.PlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
+import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
@@ -108,6 +122,7 @@ class ChunkRendererTest {
         session::events.forceSet(EventMaster())
         session::world.forceSet(World((session)).apply { view.viewDistance = 10 })
         session::state.forceSet(DataObserver(PlaySessionStates.PLAYING))
+        session::tags.forceSet(TagManager())
         session::registries.forceSet(Registries(version = IT.VERSION).apply { parent = IT.REGISTRIES })
 
         player::session.forceSet(session)
@@ -144,8 +159,49 @@ class ChunkRendererTest {
     }
 
     private fun ChunkRenderer.frame() {
-        sections.extract()
-        postPrepareDraw()
+        prepareDrawAsync()
+        postFrameDraw()
+    }
+
+
+    fun `translucent resort budget counts visible sections`() {
+        val renderer = create()
+        val resort = ChunkRenderer::class.java.getDeclaredMethod("resortTranslucent").apply { isAccessible = true }
+        resort.invoke(renderer)
+        val visible = List(200) { SectionPosition(it % 10, 4, it / 10) }
+        SectionMeshManager::class.java.getDeclaredField("visible").apply { isAccessible = true }.set(renderer.sections, visible)
+        val records = IntArray(2 * TerrainPacking.FACE_INTS).also { it[5] = 0; it[TerrainPacking.FACE_INTS + 5] = 1 }
+        val meshes = renderer.meshes.meshes[ChunkMeshTypes.TRANSLUCENT.ordinal]
+        val built = List(30) { index ->
+            ChunkMesh(DummyTexelBuffer(IntArray((2 * TerrainPacking.FACE_TEXELS + TerrainPacking.QUAD_TEXELS) * 4) { if (it < records.size) records[it] else -1 }), visible[index], 2, records, floatArrayOf(3.0f, 0.0f, 0.0f, 5.0f, 0.0f, 0.0f)).apply { load(); meshes += this }
+        }
+        resort.invoke(renderer)
+        assertEquals(built.count { it.pointOfView != null }, TranslucentSorting.budget(visible.size))
+    }
+
+    fun `fluid and block model quads are emitted in block traversal order`() {
+        val renderer = create()
+        renderer.load(0, 0)
+        val texture = BakedModelTestUtil.createTextureManager("block/test").static.create(minecraft("block/test")).apply {
+            this::loader.forceSet(DummyTextureLoader); load(RenderContext::class.java.allocate()); renderData = DummyTextureRenderData; transparency = TextureTransparencies.OPAQUE
+        }
+        val fluid = renderer.session.registries.fluid[WaterFluid.Companion]!!
+        val previous = fluid.model
+        fluid.model = object : FluidModel {
+            override val still = texture; override val flowing = texture
+            override fun load(context: RenderContext) = Unit
+        }
+        try {
+            renderer.world[BlockPosition(0, 0, 0)] = renderer.session.registries.block[minecraft("water")]!!.states.withProperties(FluidBlock.LEVEL to 0)
+            renderer.world[BlockPosition(0, 0, 1)] = TestBlockStates.MODEL1
+            val section = renderer.world.chunks[0, 0]!!.sections[0]!!
+            val mesh = renderer.mesher.mesh(ChunkMeshCache(renderer.context), section)!!.meshes[ChunkMeshTypes.OPAQUE]!!
+            val buffer = mesh.buffer as DummyTexelBuffer
+            val textures = List(mesh.faces) { face -> val quad = buffer.texel(face * TerrainPacking.FACE_TEXELS + 1)[1]; buffer.texel(mesh.quads + quad * TerrainPacking.QUAD_TEXELS + 1)[1] }
+            assertTrue(textures.size > 1)
+            assertEquals(textures.first(), 0)
+            assertEquals(textures.last(), 1)
+        } finally { fluid.model = previous }
     }
 
     /** rendering/terrain 78–80, 87: failure to reserve all four units must leave the classic sort and samplers usable. */
@@ -222,6 +278,65 @@ class ChunkRendererTest {
         assertEquals(units.used, units.limit - 4)
     }
 
+    /** The water mask's extra unit leaves the partial OIT capacity fallback and later enable intact. */
+    fun `water mask unit shares capacity with the partial OIT fallback`() {
+        val renderer = create()
+        val context = renderer.context
+        val hud = context.environment.profiles.gui.hud
+        context::framebuffer.forceSet(FramebufferManager::class.java.allocate().apply {
+            this::world.forceSet(WorldFramebuffer::class.java.allocate().apply { polygonMode = PolygonModes.FILL })
+        })
+        val gl = OpenGlRenderSystem(context, log = false)
+        val units = gl.textureUnits
+        var maskUnloaded = false
+        var maskUnit = -1
+        var maskAttempts = 0
+        context::system.forceSet(object : RenderSystem by context.system {
+            override val textureUnits = units
+            override fun createWaterMaskTarget(): WaterMaskTarget {
+                maskAttempts++
+                return object : WaterMaskTarget {
+                    override val unit = units.allocate().also { maskUnit = it }
+                    override fun begin(framebuffer: Framebuffer) = Unit
+                    override fun finish(framebuffer: Framebuffer) = Unit
+                    override fun unload() {
+                        maskUnloaded = true
+                        units.release(unit)
+                    }
+                }
+            }
+            override fun createTransparencyTargets(): TransparencyTargets = gl.createTransparencyTargets()
+        })
+        val held = List(units.limit) { units.allocate() }
+        for (index in intArrayOf(2, 4, 6, 8)) units.release(held[index])
+        hud.oit = true
+        context.transparency.waterMask.submit { }
+        context.transparency.waterMask.pass(DummyFramebuffer())
+        assertTrue(context.transparency.waterMask.used)
+        assertEquals(maskAttempts, 1)
+        assertEquals(units.used, units.limit - 3, "the water mask takes one of the four freed units")
+        val maskShader = DummyNativeShader(context)
+        context.transparency.waterMask.apply(maskShader)
+        assertEquals(maskShader.uints["uWaterMask"], maskUnit)
+        assertEquals(maskShader.samplers["uTextures[$maskUnit]"], maskUnit)
+        assertFalse(context.transparency.active, "only three units remain, so OIT falls back")
+        assertEquals(units.used, units.limit - 3, "the failed OIT allocation takes no unit")
+        val fogShader = DummyNativeShader(context)
+        context.transparency.fog(fogShader)
+        assertEquals(fogShader.uints, mapOf("uFogClouds" to -1, "uFogCloudDepth" to -1))
+        assertTrue(fogShader.samplers.isEmpty())
+
+        units.release(held[10])
+        hud.oit = false
+        assertFalse(context.transparency.active)
+        hud.oit = true
+        assertTrue(context.transparency.active, "the remaining four units let OIT start beside the water mask")
+        assertEquals(units.used, units.limit)
+        context.transparency.unload()
+        assertTrue(maskUnloaded)
+        assertEquals(units.used, units.limit - 5)
+    }
+
     /** Runs frames until [condition] holds, waiting for background rebuilds and workers. */
     private fun ChunkRenderer.frames(condition: () -> Boolean): Boolean {
         for (i in 0 until 200) {
@@ -254,6 +369,39 @@ class ChunkRendererTest {
         assertTrue(renderer.frames { renderer.loaded[section] != null })
         assertTrue(section in renderer.sections.visible)
         assertFalse(renderer.sections.tracker.isDirty(section))
+    }
+
+    fun `selection snapshot survives world changes before compiling`() {
+        val renderer = create()
+        renderer.context.environment.profiles.rendering.performance.chunkUpdatePriority = 2
+        renderer.loadAround()
+        val section = renderer.camera()
+        val position = renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        renderer.sections.tracker.mark(section, false)
+        renderer.prepareDrawAsync()
+        assertFalse(renderer.sections.tracker.isDirty(section))
+        renderer.world[position] = null
+        renderer.postFrameDraw()
+        assertTrue(renderer.loaded[section] != null)
+    }
+
+    fun `compile and upload happen after the frame is drawn`() {
+        val renderer = create()
+        renderer.context.environment.profiles.rendering.performance.chunkUpdatePriority = 2
+        renderer.loadAround()
+        val section = renderer.camera()
+        renderer.place(section)
+        assertTrue(renderer.frames { renderer.loaded[section] != null })
+        val before = renderer.loaded[section]!!
+        renderer.sections.tracker.mark(section, true)
+        renderer.prepareDrawAsync()
+        assertEquals(renderer.loadingQueue.size, 0)
+        renderer.postPrepareDraw()
+        assertSame(renderer.loaded[section], before)
+        assertEquals(renderer.loadingQueue.size, 0)
+        renderer.postFrameDraw()
+        assertTrue(renderer.loaded[section] !== before)
     }
 
     fun `section without a mesh waits until its neighbour columns are lit`() {
@@ -605,7 +753,9 @@ class ChunkRendererTest {
         renderer.global.update()
         assertFalse(renderer.global.isEmpty)
         renderer.sections.mark(section, false)
-        renderer.sections.extract() // a build is queued or running while the renderer unloads
+        renderer.sections.extract()
+        renderer.sections.compile()
+        renderer.sections.work() // a build is queued or running while the renderer unloads
 
         renderer.unload()
 

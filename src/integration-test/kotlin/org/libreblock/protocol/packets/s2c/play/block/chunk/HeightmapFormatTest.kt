@@ -17,13 +17,16 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
 import org.testng.annotations.Test
 
 @Test(groups = ["chunk-format"])
@@ -106,5 +109,40 @@ class HeightmapFormatTest {
     fun `long count above the bytes left is a decode error`() {
         val data = concat(bytes("01 04 FF FF FF FF 0F"), ByteArray(8))
         assertEquals(runCatching { read(data) }.exceptionOrNull() != null, true)
+    }
+
+    fun `debug overlay computes types zero and two`() {
+        val chunk = chunk(IT.BLOCK_1)
+        assertNull(chunk.heightmaps[0])
+        assertNull(chunk.heightmaps[2])
+        chunk.heightmaps.computeOverlay()
+        for (type in intArrayOf(0, 2)) {
+            val map = chunk.heightmaps[type]!!
+            assertEquals(map[1], 65)
+            for (index in map.indices) if (index != 1) assertEquals(map[index], 0)
+        }
+    }
+
+    fun `debug overlay updates after a block edit`() {
+        val chunk = chunk(IT.BLOCK_1)
+        chunk.heightmaps.updateOverlay()
+        for (type in intArrayOf(0, 2)) {
+            assertEquals(chunk.heightmaps[type]!![1], 65)
+            assertEquals(chunk.heightmaps[type]!![2], 0)
+        }
+
+        chunk[InChunkPosition(2, 0, 0)] = IT.BLOCK_1
+        chunk.heightmaps.updateOverlay()
+        for (type in intArrayOf(0, 2)) {
+            assertEquals(chunk.heightmaps[type]!![1], 65)
+            assertEquals(chunk.heightmaps[type]!![2], 65)
+        }
+    }
+
+    fun `columns outside the coordinate limit use sea level plus one`() {
+        val world = session.world
+        assertEquals(Precipitation.height(world, 30_000_000, 0), world.seaLevel + 1)
+        assertEquals(Precipitation.height(world, 0, -30_000_001), world.seaLevel + 1)
+        assertEquals(Precipitation.height(world, 29_999_999, 0), world.dimension.minY)
     }
 }

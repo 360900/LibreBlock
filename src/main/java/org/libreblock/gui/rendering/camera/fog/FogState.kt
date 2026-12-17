@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.camera.fog
 
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import org.libreblock.data.world.environment.EnvColor
 
@@ -29,4 +30,12 @@ class FogState {
     var renderEnd = 192.0f
     var skipSky = false
     var revision by observed(-1)
+
+    val uniformColor get() = if (enabled) Vec4f(color.r, color.g, color.b, 1.0f) else Vec4f(0.0f, 0.0f, 0.0f, 0.0f)
+    val uniformStart get() = if (enabled) start else Float.MAX_VALUE
+    val uniformEnd get() = if (enabled) end else Float.MAX_VALUE
+    val uniformSkyEnd get() = if (enabled) skyEnd else Float.MAX_VALUE
+    val uniformCloudEnd get() = if (enabled) cloudEnd else Float.MAX_VALUE
+    val uniformRenderStart get() = if (enabled) renderStart else Float.MAX_VALUE
+    val uniformRenderEnd get() = if (enabled) renderEnd else Float.MAX_VALUE
 }

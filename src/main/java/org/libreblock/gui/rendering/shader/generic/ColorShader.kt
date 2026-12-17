@@ -14,6 +14,9 @@
 package org.libreblock.gui.rendering.shader.generic
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
@@ -22,4 +25,16 @@ class ColorShader(
     native: NativeShader,
 ) : Shader(native), ViewProjectionShader {
     override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
+    var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
+
+    /** Standard Z-offset layering (+1) between projection and view, keeping gizmo boxes and lines in front of coplanar block faces. */
+    fun useLayered(context: RenderContext, bias: Float = LAYER_BIAS, perspective: Boolean = true) {
+        val matrix = context.camera.matrix
+        use()
+        viewProjectionMatrix = matrix.projectionMatrix * CameraUtil.layering(bias, perspective) * matrix.viewMatrix
+    }
+
+    companion object {
+        const val LAYER_BIAS = 1.0f
+    }
 }

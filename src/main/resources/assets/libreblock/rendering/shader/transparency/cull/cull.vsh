@@ -14,8 +14,10 @@
 
 #version 330 core
 
+#include "libreblock:clip"
+
 // a full-screen triangle without vertex attributes
 
 void main() {
-    gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0f - 1.0f, float(gl_VertexID & 2) * 2.0f - 1.0f, 0.0f, 1.0f);
+    gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0f - 1.0f, float(gl_VertexID & 2) * 2.0f - 1.0f, CLIP_Z, 1.0f);
 }

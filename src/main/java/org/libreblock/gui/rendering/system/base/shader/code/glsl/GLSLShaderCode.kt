@@ -25,6 +25,10 @@ class GLSLShaderCode(
 ) {
     val defines: MutableMap<String, Any> = mutableMapOf()
 
+    /** Whether the source includes the clip helper, the only stages that read CLIP_Z. */
+    val usesClip: Boolean
+        get() = rawCode.lineSequence().any { CLIP_INCLUDE.matches(it) }
+
     val code: String
         get() {
             // ToDo: This is complete trash and should be replaced
@@ -114,6 +118,7 @@ class GLSLShaderCode(
 
     private companion object {
         val STAR = "*".repeat(100)
+        val CLIP_INCLUDE = Regex("""^\s*#include\s+"libreblock:clip"\s*$""")
 
         private fun String.appendEnding(): String {
             if (this.endsWith(".vsh")) return this

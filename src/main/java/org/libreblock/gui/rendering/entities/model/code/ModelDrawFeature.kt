@@ -71,36 +71,58 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, override val layer: EntityLa
 
     override fun isVisible() = super.isVisible() && draws.isNotEmpty()
 
+    private fun instance(draw: Draw, used: MutableMap<ResourceLocation, Int>): SkeletalInstance? {
+        val index = used.merge(draw.name, 1, Int::plus)!! - 1
+        val list = instances.getOrPut(draw.name) { ArrayList() }
+        while (list.size <= index) list += context.models.skeletal[draw.name]?.createInstance(context)?.apply { load() } ?: break
+        val instance = list.getOrNull(index) ?: return null
+        instance.matrix.set(draw.matrix)
+        instance.updateModel(draw.definition, draw.poses, renderer.renderer.time)
+        return instance
+    }
+
+    override fun prepare() {
+        if (draws.any { it.mode == Mode.DEPTH }) context.transparency.waterMask.submit(::drawWaterMask)
+    }
+
+    private fun drawWaterMask() {
+        val used = HashMap<ResourceLocation, Int>()
+        for (draw in draws) {
+            val instance = instance(draw, used) ?: continue
+            if (draw.mode != Mode.DEPTH) continue
+            context.system.reset(faceCulling = true, blending = true, depthTest = false, depthMask = false, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE)
+            val shader = context.skeletal.waterMaskShader
+            shader.use()
+            instance.draw(shader)
+        }
+    }
+
+    private fun drawDepth(instance: SkeletalInstance, draw: Draw) {
+        context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
+        val shader = context.skeletal.lightmapShader
+        shader.use()
+        shader.light = draw.light.raw.toInt()
+        shader.alpha = 1.0f
+        shader.glint = 0
+        shader.texture = LightmapSkeletalShader.NO_TEXTURE
+        shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
+        shader.swirl(null)
+        instance.draw(shader)
+    }
+
     override fun draw() {
         val used = HashMap<ResourceLocation, Int>()
         val drawn = ArrayList<OutlinedFeature.Outline>(draws.size)
+        val masked = context.transparency.waterMask.used
         for (draw in draws) {
-            val index = used.merge(draw.name, 1, Int::plus)!! - 1
-            val list = instances.getOrPut(draw.name) { ArrayList() }
-            while (list.size <= index) {
-                val baked = context.models.skeletal[draw.name] ?: break
-                list += baked.createInstance(context).apply { load() }
-            }
-            val instance = list.getOrNull(index) ?: continue
-            instance.matrix.set(draw.matrix)
-            instance.updateModel(draw.definition, draw.poses, renderer.renderer.time)
+            val instance = instance(draw, used) ?: continue
             when (draw.mode) {
                 Mode.DRAW -> instance.draw(draw.light, draw.tint, layer == EntityLayer.Translucent, draw.alpha, draw.overlay, draw.glint, draw.texture, draw.decal, draw.dissolve, draw.swirl, draw.scroll)
+                Mode.OUTLINE -> Unit
                 Mode.DEPTH -> {
-                    context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.ZERO, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
-                    val shader = context.skeletal.lightmapShader
-                    shader.use()
-                    shader.light = draw.light.raw.toInt()
-                    shader.alpha = 1.0f
-                    shader.glint = 0
-                    shader.texture = LightmapSkeletalShader.NO_TEXTURE
-                    shader.dissolve = LightmapSkeletalShader.NO_TEXTURE
-                    shader.swirl(null)
-                    instance.draw(shader)
+                    if (!masked) drawDepth(instance, draw)
                     continue
                 }
-
-                Mode.OUTLINE -> Unit
             }
             if (draw.outline) drawn += OutlinedFeature.Outline(instance, draw.texture)
         }

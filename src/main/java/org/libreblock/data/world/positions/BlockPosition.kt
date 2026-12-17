@@ -181,6 +181,9 @@ value class BlockPosition(
         inline fun of(section: SectionPosition) = BlockPosition(section.x shl 4, section.y shl 4, section.z shl 4)
 
 
+        /** Whether a column at [x], [z] is inside the heightmap coordinate range. */
+        fun isValidColumn(x: Int, z: Int) = x in -MAX_X until MAX_X && z in -MAX_Z until MAX_Z
+
         fun Int.clampX() = this.clamp(-MAX_X + 1, MAX_X - 1)
         fun Int.clampY() = this.clamp(+MIN_Y + 1, MAX_Y - 1)
         fun Int.clampZ() = this.clamp(-MAX_Z + 1, MAX_Z - 1)

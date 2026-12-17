@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.OutlineSkeletalShader
 import org.libreblock.gui.rendering.skeletal.shader.SkeletalShader
+import org.libreblock.gui.rendering.skeletal.shader.WaterMaskShader
 import org.lwjgl.system.MemoryUtil.memAllocFloat
 
 class SkeletalManager(
@@ -29,6 +30,7 @@ class SkeletalManager(
     val shader = context.system.shader.create(libreblock("skeletal/normal")) { SkeletalShader(it, buffer) }
     val lightmapShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
     val outlineShader = context.system.shader.create(libreblock("skeletal/outline")) { OutlineSkeletalShader(it, buffer) }
+    val waterMaskShader = context.system.shader.create(libreblock("skeletal/normal")) { WaterMaskShader(it, buffer) }
 
     /** [lightmapShader] for the energy swirl, an additive surface of the improved transparency pass */
     val swirlShader = context.system.shader.create(libreblock("skeletal/lightmap")) { LightmapSkeletalShader(it, buffer) }
@@ -41,6 +43,7 @@ class SkeletalManager(
         shader.load()
         lightmapShader.load()
         outlineShader.load()
+        waterMaskShader.load()
         swirlShader.native.defines["OIT_ADDITIVE"] = ""
         swirlShader.load()
     }

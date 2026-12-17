@@ -121,6 +121,7 @@ class Chunk(
             }
 
             section.entities.update(position.inSectionPosition)
+            heightmaps.onBlockChange(position)
 
             executed += ChunkLocalBlockUpdate.Change(update.position, previous, update.state)
         }

@@ -23,7 +23,7 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidSectionMesher
+import org.libreblock.gui.rendering.chunk.sections.SectionSnapshot
 
 class ChunkMesher(
     private val renderer: ChunkRenderer,
@@ -31,7 +31,6 @@ class ChunkMesher(
     override val heldObservers = ObserverOwner.holder()
     private val profile = renderer.context.environment.profiles.block.lod
     private val solid = SolidSectionMesher(renderer.context)
-    private val fluid = FluidSectionMesher(renderer.context)
 
     var details = IntInlineSet()
         private set
@@ -61,11 +60,11 @@ class ChunkMesher(
         renderer.sections.requestReset()
     }
 
-    fun mesh(cache: ChunkMeshCache, section: ChunkSection): ChunkMeshes? {
+    fun mesh(cache: ChunkMeshCache, section: ChunkSection, snapshot: SectionSnapshot? = null): ChunkMeshes? {
         if (section.blocks.isEmpty) return null
 
         val neighbours = section.chunk.neighbours
-        val sectionNeighbours = section.neighbours
+        val sectionNeighbours = snapshot?.neighbours ?: section.neighbours
 
         cache.unmark()
 
@@ -79,11 +78,7 @@ class ChunkMesher(
         // TODO: put sizes of previous mesh (cache estimate)
         val mesh = ChunkMeshesBuilder(renderer.context, section, details)
         try {
-            solid.mesh(section, cache, neighbours, sectionNeighbours, mesh)
-
-            if (section.blocks.fluidCount > 0) {
-                fluid.mesh(section, mesh)
-            }
+            solid.mesh(section, cache, neighbours, sectionNeighbours, mesh, snapshot)
             cache.cleanup()
         } catch (error: Throwable) {
             mesh.drop()

@@ -147,14 +147,27 @@ class BlockEventSpecTest {
     private class RandomCounter : Random() {
         var longs = 0
         var floats = 0
+        var ints = 0
+        var bound = 0
+        val draws = mutableListOf<String>()
+
         override fun nextLong(): Long {
             longs++
+            draws += "long"
             return 7L
         }
 
         override fun nextFloat(): Float {
             floats++
+            draws += "float"
             return 0.5f
+        }
+
+        override fun nextInt(bound: Int): Int {
+            ints++
+            this.bound = bound
+            draws += "int:$bound"
+            return 0
         }
     }
 
@@ -1140,5 +1153,34 @@ class BlockEventSpecTest {
         assertTrue(entity is ChestBlockEntity)
         assertEquals((entity as StorageBlockEntity).target, 0)
         assertEquals(session.world[position]!!.block.identifier.path, "chest")
+    }
+
+    fun `58 redstone experiments draws one orientation before the pitch draw`() {
+        val session = session()
+        val position = BlockPosition(0, 64, 0)
+        session.block(position, piston(Directions.EAST))
+        session.features = setOf(minecraft("vanilla"), minecraft("redstone_experiments"))
+        val random = RandomCounter()
+        session.world::random.forceSet(random)
+
+        event(session, position, 0, 5)
+
+        assertEquals(random.ints, 1)
+        assertEquals(random.bound, 48)
+        assertEquals(random.floats, 1)
+        assertEquals(random.draws, listOf("int:48", "float"))
+    }
+
+    fun `59 pending deletions treeify a bucket at 64 buckets`() {
+        val type = Class.forName("org.libreblock.data.world.blockevents.BlockEvents\$PendingDeletions")
+        val pending = type.getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        val add = type.declaredMethods.single { it.name.startsWith("plusAssign") }.apply { isAccessible = true }
+        val entries = type.declaredMethods.single { it.name == "entries" }.apply { isAccessible = true }
+        val inserted = (10 downTo 0).map { BlockPosition(it * 64, 64, 0) }
+        for (position in inserted) add.invoke(pending, position.raw)
+
+        val actual = entries.invoke(pending) as List<*>
+        assertEquals(actual.toSet(), inserted.toSet())
+        assertTrue(actual != inserted)
     }
 }

@@ -15,11 +15,14 @@ package org.libreblock.gui.rendering.chunk.breaking.mesh
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.formatting.color.Colors
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
@@ -29,11 +32,12 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 /** Breaking overlay quads: model texture coordinates are replaced by the sheeted decal projection of the block-space positions. */
 class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = false) : QuadMeshBuilder(context, Struct), BlockVertexConsumer {
     var translucent = false
+    var blockOffset = Vec3f.EMPTY
     private class Quad(val positions: FloatArray, val uv: FloatArray)
     private val quads = ArrayList<Quad>()
 
     override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-        val decal = BreakingOverlayLogic.quad(positions)
+        val decal = BreakingOverlayLogic.quad(positions, blockOffset)
         val world = FloatArray(12)
         for (vertex in 0 until 4) {
             val index = vertex * 3
@@ -57,7 +61,7 @@ class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = 
             val quad = quads[index]
             for (vertex in 0 until 4) {
                 val offset = vertex * 3
-                data.add(quad.positions[offset], quad.positions[offset + 1], quad.positions[offset + 2], quad.uv[vertex * 2], quad.uv[vertex * 2 + 1])
+                data.add(quad.positions[offset], quad.positions[offset + 1], quad.positions[offset + 2], Colors.WHITE_RGBA.rgba.buffer(), quad.uv[vertex * 2], quad.uv[vertex * 2 + 1])
             }
             addIndexQuad()
         }
@@ -66,6 +70,7 @@ class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = 
 
     data class Struct(
         val position: Vec3f,
+        val color: RGBAColor,
         val uv: Vec2f,
     ) {
         companion object : MeshStruct(Struct::class)

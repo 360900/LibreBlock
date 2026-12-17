@@ -53,7 +53,7 @@ class BlockSectionDataProvider(
     fun overrideCounts(nonAir: Int, fluid: Int, invalid: BitSet? = null) {
         emptyOverride = nonAir == 0
         setCount(nonAir)
-        fluidCount = fluid
+        fluidCount = if (emptyOverride) 0 else fluid
         this.invalid = invalid
     }
 
@@ -104,8 +104,18 @@ class BlockSectionDataProvider(
         this.fullOpaqueCount = opaque
     }
 
+    override fun resetState() {
+        emptyOverride = false
+        invalid = null
+    }
+
     public override fun recalculate() {
-        super.recalculate()
+        if (emptyOverride) {
+            setCount(0)
+            resetBounds()
+        } else {
+            super.recalculate()
+        }
         recalculateFlags()
     }
 

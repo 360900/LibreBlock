@@ -20,6 +20,10 @@
 
 in float finFade;
 
+#ifdef WATER_MASK
+uniform uint uWaterMask = 0xFFFFFFFFu;
+#endif
+
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -33,6 +37,12 @@ void main() {
     applyTexel();
     #ifdef ALPHA_CUTOFF
     if (foutColor.a < ALPHA_CUTOFF) discard;
+    #endif
+    #ifdef WATER_MASK
+    if (uWaterMask < uint(TEXTURE_UNITS)) {
+        float mask = texture_fetch(uWaterMask, ivec3(ivec2(gl_FragCoord.xy), 0)).r;
+        if (gl_FragCoord.z <= mask) discard;
+    }
     #endif
     #ifdef OPAQUE_LAYER
     foutColor.a = 1.0f;

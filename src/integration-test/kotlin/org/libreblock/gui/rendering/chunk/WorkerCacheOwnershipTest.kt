@@ -41,8 +41,8 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
+import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtilTest.Companion.WATER
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidSectionMesher
 import org.libreblock.gui.rendering.chunk.sections.SectionMeshManager
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.light.RenderLight
@@ -188,7 +188,7 @@ class WorkerCacheOwnershipTest {
             val chunk = a.world.chunks[0, 0]!!
             val section = chunk.sections[0]!!
             val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL)
-            FluidSectionMesher(context).mesh(section, builder)
+            SolidSectionMesher(context).mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder)
             builder.drop()
 
             val sample = BoxTintSampler(2, b.world.biomes.tints).getFluidTint(b.world.chunks[0, 0]!!, block, WaterTintProvider).rgb

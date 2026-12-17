@@ -13,6 +13,8 @@
 
 #version 330 core
 
+#include "libreblock:clip"
+
 layout (location = 0) in vec3 vinPosition;
 
 uniform mat4 uMatrix;
@@ -20,6 +22,6 @@ uniform mat4 uMatrix;
 out vec4 finFar;
 
 void main() {
-    gl_Position = vec4(vinPosition.xy, 0.0f, 1.0f);
+    gl_Position = vec4(vinPosition.xy, CLIP_Z, 1.0f);
     finFar = inverse(uMatrix) * vec4(vinPosition.xy, 1.0f, 1.0f);
 }

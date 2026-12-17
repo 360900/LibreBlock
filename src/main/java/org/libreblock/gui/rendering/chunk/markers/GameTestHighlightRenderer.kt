@@ -98,6 +98,7 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
 
     private fun drawBoxes() {
         context.system.set(TRANSLUCENT)
+        context.shaders.genericColorShader.useLayered(context)
         boxes?.draw()
     }
 

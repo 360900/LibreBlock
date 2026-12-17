@@ -39,6 +39,7 @@ class ChunkManager(
     chunkCapacity: Int = 0,
 ) {
     val chunks: LockMap<ChunkPosition, Chunk> = LockMap(ConcurrentHashMap(chunkCapacity), world.lock)
+    private val ticking = ConcurrentHashMap.newKeySet<ChunkPosition>()
     val size = WorldSizeManager(world)
     val ticker = ChunkTicker(this)
     var revision by observed(0)
@@ -85,6 +86,12 @@ class ChunkManager(
     /** A chunk kept in storage, even when it is outside the current window and therefore not loaded. */
     fun stored(position: ChunkPosition): Chunk? = chunks[position]
 
+    fun enableTicking(position: ChunkPosition) {
+        ticking += position
+    }
+
+    fun isTicking(position: ChunkPosition) = position in ticking
+
     fun isInWindow(position: ChunkPosition) = storage?.inWindow(position, center) ?: true
 
     fun setCenter(center: ChunkPosition) = synchronized(world.light) { this.center = center } // the window moves between two light engine runs
@@ -112,7 +119,10 @@ class ChunkManager(
 
     @Synchronized
     fun unload(position: ChunkPosition) {
-        if (get(position) == null) return
+        if (get(position) == null) {
+            if (stored(position) == null) ticking -= position
+            return
+        }
         remove(position)
     }
 
@@ -122,6 +132,7 @@ class ChunkManager(
             val chunk = synchronized(world.light) { // a chunk leaves between two light engine runs, with its light switched off
                 val chunk = chunks.unsafe.remove(position) ?: return
                 storage?.let { if (it[position] === chunk) it[position] = null }
+                ticking -= position
                 chunk.light.enabled = false
                 chunk
             }
@@ -155,6 +166,7 @@ class ChunkManager(
     fun clear() {
         world.lock.locked {
             chunks.unsafe.clear()
+            ticking.clear()
             center = ChunkPosition.EMPTY
             storage = storage?.let { Storage(it.radius) }
         }
@@ -205,6 +217,7 @@ class ChunkManager(
         }
 
         val affected = data.update(chunk, replace && !created)
+        enableTicking(position)
 
         synchronized(recordLock) {
             if (created) loadingRecord.onColumnAdded(chunk.position)

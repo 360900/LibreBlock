@@ -166,13 +166,7 @@ class ChunkBorderRenderer(
     data class Line(val from: Vec3i, val to: Vec3i, val width: Float, val color: Int)
 
     private object ChunkBorderLayer : RenderLayer {
-        override val settings = RenderSettings(
-            blending = true,
-            faceCulling = false,
-            polygonOffset = true,
-            polygonOffsetFactor = 1.0f,
-            polygonOffsetUnit = 2.0f,
-        )
+        override val settings = RenderSettings(blending = true, faceCulling = false)
         override val priority get() = 1500
     }
 

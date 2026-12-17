@@ -119,6 +119,7 @@ object Precipitation {
 
     /** The motion-blocking heightmap: the first free Y above the column, or the minimum Y. */
     fun height(world: World, x: Int, z: Int): Int {
+        if (!BlockPosition.isValidColumn(x, z)) return world.seaLevel + 1
         val minY = world.dimension.minY
         val map = world.chunks[ChunkPosition(x shr 4, z shr 4)]?.heightmaps?.get(MOTION_BLOCKING) ?: return minY
         return map[((z and 0x0F) shl 4) or (x and 0x0F)] + minY

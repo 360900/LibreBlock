@@ -52,6 +52,7 @@ uniform vec2 uGlintArmorUVEnd;
 uniform vec2 uGlintArmorSize;
 uniform float uGlintStrength;
 uniform uint uGlintTable;
+uniform vec4 uColorModulator;
 
 flat in uint finGlint;
 flat in uvec2 finGlintTexture;
@@ -144,7 +145,7 @@ void glint_overlay() {
 
 // the separate glint pass (rule 7), drawn with the glint blending: source colour times source plus destination
 void glint_pass() {
-    vec4 texel = glint_texel(glint_uv());
+    vec4 texel = glint_texel(glint_uv()) * uColorModulator;
     if (texel.a < 0.1f) discard;
     foutColor = vec4(glint_fade() * texel.rgb, texel.a);
 }

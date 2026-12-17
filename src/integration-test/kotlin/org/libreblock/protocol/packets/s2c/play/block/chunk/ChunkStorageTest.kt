@@ -13,14 +13,23 @@
 
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.int
@@ -28,6 +37,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -101,20 +111,25 @@ class ChunkStorageTest {
     }
 
     fun `radius change drops chunks without an unload step`() {
-        val session = ChunkFormatTestUtil.session(small)
+        val session = createSession(dimension = small)
         val chunks = session.world.chunks
         chunks.setRadius(10) // r = 13
         val position = ChunkPosition(12, 0)
         val chunk = chunks.update(position, chestData(session), false)
         chunk.light.enabled = true
+        val pig = Pig(session, session.registries.entityType[Pig]!!, EntityData(session), Vec3d(12 * 16 + 0.5, 64.0, 0.5), EntityRotation.EMPTY).apply { init() }
+        session.world.entities.add(1, null, pig)
+        assertTrue(pig.isTicking)
 
         chunks.setRadius(5) // r = 8
         assertNull(chunks[position])
         assertSame(chunks.stored(position), chunk)
         assertEquals(chunk.light.enabled, true)
+        assertTrue(pig.isTicking)
 
         chunks.unload(position) // no longer in storage, does nothing
         assertSame(chunks.stored(position), chunk)
+        assertTrue(pig.isTicking)
 
         chunks.setRadius(10) // r = 13 again
         assertNull(chunks[position])
@@ -196,6 +211,21 @@ class ChunkStorageTest {
 
         assertNull(chunks.stored(position))
         assertEquals(chunk.light.enabled, false)
+    }
+
+    fun `clearing a chunk section stops its block entities`() {
+        val session = createSession(worldSize = 1)
+        val position = BlockPosition(1, 64, 1)
+        val jukebox = IT.REGISTRIES.block[minecraft("jukebox")]!!.states.default
+        session.world[position] = jukebox
+        val record = SoundInstance.record(minecraft("music_disc.cat"), position)
+        session.world.records[position] = record
+        session.world.chunks.update(position.chunkPosition, ChunkData(sections = Array(session.world.dimension.sections) { ChunkSectionData(0, 0, null, null) }), false)
+        assertNull(session.world.records[position])
+        session.world[position] = jukebox
+        session.world.records[position] = record
+        session.world.chunks.unload(position.chunkPosition)
+        assertNull(session.world.records[position])
     }
 
     private fun chestData(session: PlaySession): ChunkData {

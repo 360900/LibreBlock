@@ -17,9 +17,11 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.gui.rendering.chunk.sections.SectionSnapshot
 
 class ChunkTerrainAccess(
     val chunk: Chunk,
+    private val snapshot: SectionSnapshot? = null,
 ) : TerrainLightAccess {
     private val world = chunk.world.dimension
 
@@ -32,6 +34,7 @@ class ChunkTerrainAccess(
 
     override fun state(x: Int, y: Int, z: Int): BlockState? {
         if (y < world.minY || y > world.maxY) return null
+        snapshot?.let { return it.state(x, y, z) }
         return chunk(x, z)?.get(InChunkPosition(x and 0x0F, y, z and 0x0F))
     }
 

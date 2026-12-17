@@ -49,6 +49,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -343,6 +344,19 @@ class MobTickGapsTest {
         player.waterSplash(Vec3d(0.0, -0.5, 0.0), 62.0)
         assertEquals(seeds.draws, 1)
         assertTrue(setup.audio.played.isEmpty())
+    }
+
+    fun `B remote eye is only in counted water`() {
+        val setup = setup()
+        for (y in 60..62) setup.session.world[BlockPosition(3, y, 7)] = setup.session.water()
+        val player = setup.session.remote(Vec3d(3.5, 60.0, 7.5))
+        player.physics.submersion.tick()
+        assertTrue(player.physics.submersion.eye is WaterFluid)
+
+        val section = setup.session.world.chunks[ChunkPosition(0, 0)]!!.sections[3]!!
+        section.blocks.overrideCounts(section.blocks.count, 0)
+        player.physics.submersion.tick()
+        assertNull(player.physics.submersion.eye)
     }
 
     fun `B controlled horse uses the rider velocity`() {

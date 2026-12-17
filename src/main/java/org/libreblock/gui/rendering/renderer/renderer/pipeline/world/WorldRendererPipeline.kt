@@ -52,8 +52,9 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
 
     override fun draw() {
         if (elements.isEmpty()) return
-        framebuffer.bind()
         val context = renderer.context
+        context.transparency.waterMask.pass(framebuffer.framebuffer)
+        framebuffer.bind()
         if (!context.transparency.active) {
             for (element in classic) element.draw(context)
             return

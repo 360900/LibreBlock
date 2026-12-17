@@ -92,9 +92,12 @@ class BlockEntityDataProvider(
         entity.load(nbt)
     }
 
-    override fun clear() {
-        forEach { _, entity -> entity.onRemoved() }
-        super.clear()
+    override fun beforeClear(): (() -> Unit)? {
+        val data = data ?: return null
+        val removed = ArrayList<BlockEntity>()
+        for (index in 0 until ChunkSize.BLOCKS_PER_SECTION) data[index]?.let(removed::add)
+        if (removed.isEmpty()) return null
+        return { for (entity in removed) entity.onRemoved() }
     }
 
     override fun tick() = forEach { _, entity -> section.chunk.world.chunks.ticker.tick(entity) }

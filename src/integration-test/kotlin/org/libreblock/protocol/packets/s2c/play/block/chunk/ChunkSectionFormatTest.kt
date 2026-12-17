@@ -62,6 +62,18 @@ class ChunkSectionFormatTest {
         assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
     }
 
+    fun `resending a hidden section makes its blocks and bounds available`() {
+        val position = ChunkPosition(2, 0)
+        val hidden = session.world.chunks.update(position, ChunkData(sections = arrayOf(read(bytes("00 00 00 00 00 01 00 00")))), false)
+        val blocks = hidden.sections[0]!!.blocks
+        assertNull(blocks[InSectionPosition(0, 0, 0)])
+
+        session.world.chunks.update(position, ChunkData(sections = arrayOf(read(bytes("10 00 00 00 00 01 00 00")))), false)
+        assertEquals(blocks[InSectionPosition(0, 0, 0)]!!.block.identifier.path, "stone")
+        assertEquals(blocks.minPosition, InSectionPosition(0, 0, 0))
+        assertEquals(blocks.maxPosition, InSectionPosition(15, 15, 15))
+    }
+
     fun `indirect section`() {
         val data = concat(
             bytes("01 00 00 00 04 02 00 01"),
@@ -157,6 +169,20 @@ class ChunkSectionFormatTest {
 
         chunk.sections[0]!!.blocks.overrideCounts(1, 1)
         assertEquals(session.world.hasFluid(aabb), true)
+    }
+
+    fun `fluid box max corner is exclusive`() {
+        val session = ChunkFormatTestUtil.session(dimension)
+        val solid = session.world.chunks.update(ChunkPosition(5, 7), ChunkData(sections = arrayOf(read(bytes("10 00 00 00 00 01 00 00")))), false)
+        solid.sections[0]!!.blocks.overrideCounts(1, 1)
+        val box = AABB(80.0, 0.0, 127.0, 81.0, 1.0, 128.0)
+        assertEquals(session.world.hasFluid(box), true)
+
+        val outside = session.world.chunks.update(ChunkPosition(6, 7), ChunkData(sections = arrayOf(read(bytes("10 00 00 00 00 01 00 00")))), false)
+        outside.sections[0]!!.blocks.overrideCounts(1, 0)
+        val fluid = session.world.chunks.update(ChunkPosition(7, 7), ChunkData(sections = arrayOf(read(bytes("10 00 00 00 00 01 00 00")))), false)
+        fluid.sections[0]!!.blocks.overrideCounts(1, 1)
+        assertEquals(session.world.hasFluid(AABB(111.0, 0.0, 112.0, 112.0, 1.0, 113.0)), false)
     }
 
     fun `running out of section bytes is an error`() {

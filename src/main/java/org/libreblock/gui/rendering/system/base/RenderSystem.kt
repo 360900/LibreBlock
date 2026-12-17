@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.stencil.StencilModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.texture.TextureModes
@@ -155,6 +156,9 @@ interface RenderSystem {
 
     /** The targets of the improved transparency pass, null when the system has none. */
     fun createTransparencyTargets(): TransparencyTargets? = null
+
+    /** The water mask target, null when the system has none. */
+    fun createWaterMaskTarget(): WaterMaskTarget? = null
 
     fun clear(vararg buffers: IntegratedBufferTypes)
 

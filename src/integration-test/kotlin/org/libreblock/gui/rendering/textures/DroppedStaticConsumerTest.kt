@@ -31,8 +31,9 @@ import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.chunk.breaking.BlockBreakRenderer
 import org.libreblock.gui.rendering.chunk.breaking.BreakAnimation
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
+import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
-import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidSectionMesher
+import org.libreblock.gui.rendering.chunk.mesher.SolidSectionMesher
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -248,12 +249,8 @@ class DroppedStaticConsumerTest {
     private fun waterSession(context: RenderContext): PlaySession {
         val session = context.requireSession()
         session.world.initialize(1) { DummyBiomeSource(null) }
-        val stone = session.registries.block[minecraft("stone")]!!.states.default
         val water = session.registries.block[minecraft("water")]!!.states.default
-        for (x in 0 until 16) for (z in 0 until 16) {
-            session.world[BlockPosition(x, 0, z)] = stone
-            for (y in 1 until 6) session.world[BlockPosition(x, y, z)] = water
-        }
+        for (x in 0 until 16) for (z in 0 until 16) for (y in 1 until 6) session.world[BlockPosition(x, y, z)] = water
         return session
     }
 
@@ -261,7 +258,7 @@ class DroppedStaticConsumerTest {
         val section = session.world.chunks[0, 0]!!.sections[0]!!
         val builder = ChunkMeshesBuilder(context, section, ChunkMeshDetails.ALL)
         try {
-            FluidSectionMesher(context).mesh(section, builder)
+            SolidSectionMesher(context).mesh(section, ChunkMeshCache(context), section.chunk.neighbours, section.neighbours, builder)
             return builder.opaque.size + builder.opaque.unique
         } finally {
             builder.drop()

@@ -37,6 +37,6 @@ class LightningRegister(renderer: EntitiesRenderer) : FeatureRegister {
         override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
         override var cameraPosition: Vec3f by cameraPosition()
         override var fog: FogManager by fog()
-        var color by uniform("uColor", Vec4f(1.0f))
+        var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     }
 }

@@ -98,20 +98,23 @@ class WorldEntities : Iterable<Entity> {
 
     fun getUUID(entity: Entity): UUID? = lock.acquired { entityUUIDMap[entity] }
 
+    operator fun contains(entity: Entity): Boolean = lock.acquired { entity in entities }
+
     /** Removal with reason discarded (entity/interpolation-tracking 5 and 6). */
     fun remove(entity: Entity) {
         val tracked = lock.locked {
-            entity._id = null
-            entity._uuid = null
+            // the local player keeps its id and uuid: the next respawn brings it back under them
             if (entity !is LocalPlayerEntity) {
-                entity.removed = true
-                if (!entities.remove(entity)) return@locked false
-                cached = null
-                if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet()
+                entity._id = null
+                entity._uuid = null
             }
+            entity.removed = true
+            if (!entities.remove(entity)) return@locked false
+            cached = null
+            if (entity is EnderDragon) dragonParts = dragonParts - entity.parts.toSet()
             if (entityIdMap.containsKey(entity)) idEntityMap.remove(entityIdMap.removeInt(entity))
             entityUUIDMap.remove(entity)?.let { uuidEntityMap -= it }
-            return@locked entity !is LocalPlayerEntity
+            return@locked true
         }
         if (!tracked || entity.attachment == null) return // unsafeNull
         entity.attachment.dismount()
@@ -120,14 +123,11 @@ class WorldEntities : Iterable<Entity> {
     }
 
     fun remove(entityId: Int) {
-        val entity = this[entityId] ?: return
-        if (entity !is LocalPlayerEntity) return remove(entity)
-        entity._id = null
-        entity._uuid = null
+        remove(this[entityId] ?: return)
     }
 
     /** In the ticking set (entity/interpolation-tracking 4). */
-    fun isTicking(entity: Entity) = entity is PlayerEntity || entity.session.world.chunks[entity.physics.positionInfo.chunkPosition] != null
+    fun isTicking(entity: Entity) = entity is PlayerEntity || entity.session.world.chunks.isTicking(entity.physics.positionInfo.chunkPosition)
 
     override fun iterator(): Iterator<Entity> = snapshot().iterator()
 

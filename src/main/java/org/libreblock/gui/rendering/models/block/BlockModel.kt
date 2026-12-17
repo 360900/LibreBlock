@@ -78,7 +78,10 @@ data class BlockModel(
 
     fun getOrNullTexture(name: String, textures: TextureManager): Texture? {
         this.loadedTextures[name]?.let { return it }
-        if (name == "#missing") return textures.debugTexture
+        if (name == "#missing") {
+            this.loadedTextures[name] = textures.debugTexture
+            return textures.debugTexture
+        }
 
         val texture = createTexture(name, textures) ?: return null
 

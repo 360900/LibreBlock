@@ -43,7 +43,7 @@ class FluidGeometry {
         fun quad(direction: Directions, sprite: Sprite, positions: FloatArray, uv: FloatArray, back: Boolean)
     }
 
-    /** Meshes the fluid [content] of [state] at the section-relative block column ([x], [z]); returns false when every face is ineligible. */
+    /** Meshes the fluid [content] of [state] at the section-relative block column ([x], [z]); returns false when no face is drawn. */
     fun mesh(state: BlockState, content: FluidContent, overlay: Boolean, blocks: FluidFlow.Blocks, x: Int, z: Int, flow: () -> Vec3d, quads: Quads): Boolean {
         val kind = content.kind
         val above = blocks[0, 1, 0]
@@ -60,29 +60,34 @@ class FluidGeometry {
 
         val corners = this.corners
         FluidCornerHeightUtil.updateCornerHeights(blocks, kind, corners)
+        var drawn = false
+        val emit = Quads { direction, sprite, positions, uv, back ->
+            drawn = true
+            quads.quad(direction, sprite, positions, uv, back)
+        }
 
         if (up && !FluidCulling.occludes(Directions.UP, minOf(corners[NW], corners[SW], corners[SE], corners[NE]), above)) {
             for (index in corners.indices) corners[index] -= INSET
-            top(flow(), blocks, kind, quads)
+            top(flow(), blocks, kind, emit)
         }
 
         val bottom = if (down) INSET else 0.0f
         if (down) {
             set(0.0f, bottom, 0.0f, 1.0f, bottom, 0.0f, 1.0f, bottom, 1.0f, 0.0f, bottom, 1.0f)
             setUV(0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f)
-            quads.quad(Directions.DOWN, Sprite.STILL, positions, uv, false)
+            emit.quad(Directions.DOWN, Sprite.STILL, positions, uv, false)
         }
 
         val near = (z + INSET) - z
         val far = ((z + 1.0f) - INSET) - z
         val left = (x + INSET) - x
         val right = ((x + 1.0f) - INSET) - x
-        if (sides[0]) side(Directions.NORTH, north, overlay, corners[NW], corners[NE], quads) { a, b -> set(0.0f, a, near, 1.0f, b, near, 1.0f, bottom, near, 0.0f, bottom, near) }
-        if (sides[1]) side(Directions.EAST, east, overlay, corners[NE], corners[SE], quads) { a, b -> set(right, a, 0.0f, right, b, 1.0f, right, bottom, 1.0f, right, bottom, 0.0f) }
-        if (sides[2]) side(Directions.SOUTH, south, overlay, corners[SE], corners[SW], quads) { a, b -> set(1.0f, a, far, 0.0f, b, far, 0.0f, bottom, far, 1.0f, bottom, far) }
-        if (sides[3]) side(Directions.WEST, west, overlay, corners[SW], corners[NW], quads) { a, b -> set(left, a, 1.0f, left, b, 0.0f, left, bottom, 0.0f, left, bottom, 1.0f) }
+        if (sides[0]) side(Directions.NORTH, north, overlay, corners[NW], corners[NE], emit) { a, b -> set(0.0f, a, near, 1.0f, b, near, 1.0f, bottom, near, 0.0f, bottom, near) }
+        if (sides[1]) side(Directions.EAST, east, overlay, corners[NE], corners[SE], emit) { a, b -> set(right, a, 0.0f, right, b, 1.0f, right, bottom, 1.0f, right, bottom, 0.0f) }
+        if (sides[2]) side(Directions.SOUTH, south, overlay, corners[SE], corners[SW], emit) { a, b -> set(1.0f, a, far, 0.0f, b, far, 0.0f, bottom, far, 1.0f, bottom, far) }
+        if (sides[3]) side(Directions.WEST, west, overlay, corners[SW], corners[NW], emit) { a, b -> set(left, a, 1.0f, left, b, 0.0f, left, bottom, 0.0f, left, bottom, 1.0f) }
 
-        return true
+        return drawn
     }
 
     private fun eligible(state: BlockState, neighbour: BlockState?, direction: Directions, kind: FluidKind) = neighbour.fluidKind != kind && !FluidCulling.selfOccludes(state, direction)

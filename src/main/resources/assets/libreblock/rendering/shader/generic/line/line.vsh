@@ -24,6 +24,7 @@ uniform mat4 uProjectionMatrix;
 uniform vec2 uScreenSize;
 uniform float uLineWidth;
 uniform float uViewScale;
+uniform bool uOrthographic;
 
 out vec3 finFragmentPosition;
 out vec4 finColor;
@@ -36,8 +37,16 @@ out vec4 finColor;
 void main() {
     finFragmentPosition = vinPosition;
     finColor = getRGBAColor(floatBitsToUint(vinColor));
-    vec3 position = (uViewMatrix * vec4(vinPosition, 1.0f)).xyz * uViewScale;
-    vec3 along = mat3(uViewMatrix) * vinDirection * uViewScale;
+    vec3 position = (uViewMatrix * vec4(vinPosition, 1.0f)).xyz;
+    vec3 along = mat3(uViewMatrix) * vinDirection;
+    if (uOrthographic) {
+        position.z += 1.0f / 512.0f;
+    } else {
+        position *= LAYERING;
+        along *= LAYERING;
+    }
+    position *= uViewScale;
+    along *= uViewScale;
     if (position.z > CLIP_Z) {
         if (along.z == 0.0f) {
             gl_Position = vec4(2.0f, 2.0f, 2.0f, 1.0f);

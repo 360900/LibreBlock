@@ -55,8 +55,10 @@ class PalettedArray<T> private constructor(
 
     @Suppress("UNCHECKED_CAST")
     override operator fun get(index: Int): T? {
-        val data = data ?: return palette[0] as T?
-        return palette[(data[index ushr perLong] ushr ((index and indexMask) shl shift)).toInt() and mask] as T?
+        val id = data?.let { (it[index ushr perLong] ushr ((index and indexMask) shl shift)).toInt() and mask } ?: 0
+        val entry = palette[id]
+        if (entry === INVALID) return null
+        return entry as T?
     }
 
     private fun write(index: Int, id: Int) {
@@ -92,6 +94,7 @@ class PalettedArray<T> private constructor(
     private constructor(palette: Array<Any?>, bits: Int, size: Int) : this(palette, bits, if (bits == 0) null else LongArray((size shl Integer.numberOfTrailingZeros(bits)) ushr 6), size)
 
     companion object {
+        internal val INVALID = Any()
         private const val LINEAR = 16
 
         fun bits(entries: Int) = when {

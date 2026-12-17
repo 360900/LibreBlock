@@ -31,9 +31,20 @@ class LineShader(
     override var fog: FogManager by fog()
 
     var viewMatrix by uniform("uViewMatrix", Mat4f())
-    var projectionMatrix by uniform("uProjectionMatrix", Mat4f())
+    private var projection by uniform("uProjectionMatrix", Mat4f())
+    var projectionMatrix: Mat4f
+        get() = projection
+        set(value) {
+            projection = value
+            orthographic = value[3, 2] == 0.0f
+        }
+    private var orthographic by uniform("uOrthographic", false)
     var screenSize by uniform("uScreenSize", Vec2f(1.0f, 1.0f))
     var lineWidth by uniform("uLineWidth", 2.5f)
-    var viewScale by uniform("uViewScale", BlockOutlineLogic.LAYERING * BlockOutlineLogic.SHRINK)
+    var viewScale by uniform("uViewScale", BlockOutlineLogic.SHRINK)
     var color by uniform("uColor", RGBAColor(0, 0, 0, 255))
+
+    init {
+        native.defines["LAYERING"] = "${BlockOutlineLogic.LAYERING}f"
+    }
 }

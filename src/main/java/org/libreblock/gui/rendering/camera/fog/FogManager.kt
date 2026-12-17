@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.camera.fog
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec4.f.Vec4f
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
@@ -35,7 +34,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.shader.AbstractShader
 import org.libreblock.gui.rendering.shader.types.FogShader
 import org.libreblock.gui.rendering.sky.SkyGeometry
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -48,7 +47,7 @@ class FogManager(
     private val profile = context.environment.profiles.rendering
     val state = FogState()
     private var rainFog = 0.0f
-    private var lastFrame = now()
+    private var lastFrame = TickTimer.millis()
 
     /** Water vision amount of the local player: zero unless the eye is in water (rule 37). */
     val waterVision get() = session.player.physics().let { FogCalculator.waterVision(it.waterVisionTime, it.eyeInWater) }
@@ -92,8 +91,8 @@ class FogManager(
         val nightVision = living?.effects?.get(VisionEffect.NightVision)
         val weather = session.world.weather
         val local = entity == session.player
-        val now = now()
-        val ticks = ((now - lastFrame) / TickUtil.TIME_PER_TICK).toFloat()
+        val now = TickTimer.millis()
+        val ticks = session.ticker.timer.ticks(now - lastFrame)
         lastFrame = now
         val position = BlockPosition(floor(camera.x).toInt(), floor(camera.y).toInt(), floor(camera.z).toInt())
         rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes[position]?.hasPrecipitation == true, ticks)
@@ -165,11 +164,11 @@ class FogManager(
         val skybox = session.world.dimension.environment.skybox
         val overworld = !state.skipSky && skybox == SkyBox.OVERWORLD
         val partial = environment.partial
-        native["uFogStart"] = state.start
-        native["uFogEnd"] = state.end
-        native["uFogRenderStart"] = state.renderStart
-        native["uFogRenderEnd"] = state.renderEnd
-        native["uFogColor"] = Vec4f(state.color.r, state.color.g, state.color.b, 1.0f)
+        native["uFogStart"] = state.uniformStart
+        native["uFogEnd"] = state.uniformEnd
+        native["uFogRenderStart"] = state.uniformRenderStart
+        native["uFogRenderEnd"] = state.uniformRenderEnd
+        native["uFogColor"] = state.uniformColor
         var flags = if (state.enabled) FLAG_ENABLE else 0
         if (profile.fog.improved) flags = flags or FLAG_IMPROVED
         if (overworld) flags = flags or FLAG_DOME
@@ -178,7 +177,7 @@ class FogManager(
         if (this !is FogShader || !terrainFog) return
         val sky = environment[EnvironmentAttributes.SKY_COLOR, partial]
         native["uFogSkyColor"] = Vec4f(sky.r, sky.g, sky.b, 1.0f)
-        native["uFogSkyEnd"] = state.skyEnd
+        native["uFogSkyEnd"] = state.uniformSkyEnd
         native["uFogOccluder"] = SkyGeometry.occluder(session.player.renderInfo.eyePosition.y < session.world.dimension.minY, state.type == FogType.WATER).let { Vec2f(it.x, it.y) }
     }
 

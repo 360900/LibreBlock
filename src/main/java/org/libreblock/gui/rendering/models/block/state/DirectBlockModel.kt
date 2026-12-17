@@ -13,8 +13,8 @@
 
 package org.libreblock.gui.rendering.models.block.state
 
-import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.cast.CollectionCast.asAnyList
+import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import org.libreblock.data.registries.blocks.properties.BlockProperty
@@ -35,13 +35,36 @@ interface DirectBlockModel {
 
     companion object {
 
-        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel {
-            val variants = data["variants"]?.toJsonObject()?.let { VariantBlockModel.deserialize(loader, block, it) }
-            val multipart = data["multipart"]?.asAnyList()?.let { BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
-            if (variants == null) return multipart ?: throw IllegalArgumentException("Block state of $block has neither variants nor multipart")
-            if (multipart == null) return variants
+        fun deserialize(loader: BlockLoader, block: Block, data: JsonObject): DirectBlockModel = deserialize(loader, block, listOf(data))
 
-            return CombinedBlockModel(variants, multipart)
+        /** Packs in application order: a later file replaces the model of every state it assigns. */
+        fun deserialize(loader: BlockLoader, block: Block, files: List<JsonObject>): DirectBlockModel {
+            val models = ArrayList<DirectBlockModel>(files.size)
+            for (file in files) {
+                val variants = file["variants"]?.toJsonObject()?.let { VariantBlockModel.deserialize(loader, block, it) }
+                val multipart = file["multipart"]?.asAnyList()?.let { BuilderBlockModel.deserialize(loader, block, it.unsafeCast()) }
+                if (variants == null && multipart == null) throw IllegalArgumentException("Block state of $block has neither variants nor multipart")
+                models += when {
+                    variants == null -> multipart!!
+                    multipart == null -> variants
+                    else -> CombinedBlockModel(variants, multipart)
+                }
+            }
+            return if (models.size == 1) models[0] else MergedBlockModel(models)
         }
+    }
+}
+
+private class MergedBlockModel(private val models: List<DirectBlockModel>) : DirectBlockModel {
+    override fun choose(properties: Map<BlockProperty<*>, Any>, unconditional: Boolean): BlockStateApply? {
+        for (index in models.indices.reversed()) {
+            models[index].choose(properties, unconditional)?.let { return it }
+        }
+        return null
+    }
+
+    override fun load(textures: TextureManager): BlockModelPrototype {
+        for (model in models) model.load(textures)
+        return super.load(textures)
     }
 }

@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogType
 import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.framebuffer.FramebufferShader
+import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
@@ -52,6 +53,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
@@ -67,7 +69,6 @@ class SkyRenderer(
     override val layers = LayerSettings()
     private val environment = session.world.environment
     private val sessionCamera = environment.camera
-    private val profile = context.environment.profiles.rendering.sky
     private val shader = context.system.shader.create(libreblock("sky/environment")) { SkyShader(it) }
     private val occluderShader = context.system.shader.create(libreblock("sky/occluder")) { OccluderShader(it) }
     private val blitShader = FramebufferShader(context.system.shader.create(vertex = libreblock("sky/blit.vsh"), fragment = libreblock("framebuffer/world.fsh")))
@@ -103,20 +104,20 @@ class SkyRenderer(
         meshes = emptyList()
     }
 
-    private fun texture(path: ResourceLocation, legacy: ResourceLocation? = null): Texture {
-        val texture = path.texture()
-        if (legacy == null || texture in context.environment.assets) return context.textures.static.create(texture)
-        return context.textures.static.create(legacy.texture())
-    }
+    private fun texture(path: ResourceLocation) = context.textures.static.create(path.texture())
+
+    private fun celestial(name: String) = context.textures.static.sprite(TextureAtlasType.CELESTIALS, minecraft(name))
 
     override fun init(latch: AbstractLatch) {
         environment.camera = { context.cameraOrNull?.view?.view?.eyePosition }
+        environment.winScreen = { context.renderer[GUIRenderer]?.gui?.winScreen == true }
         white = context.textures.whiteTexture.texture
-        sun = texture(minecraft("environment/celestial/sun"), minecraft("environment/sun"))
+        val celestials = minecraft("environment/celestial/sun").texture() in context.environment.assets
+        sun = if (celestials) celestial("sun") else texture(minecraft("environment/sun"))
         endSky = texture(minecraft("environment/end_sky"))
-        endFlash = texture(minecraft("environment/celestial/end_flash"))
+        endFlash = celestial("end_flash")
         val modern = minecraft("environment/celestial/moon/full_moon").texture() in context.environment.assets
-        moon = if (modern) MOON_PHASES.map { texture(minecraft("environment/celestial/moon/$it")) to SkyGeometry.MOON_UV } else {
+        moon = if (modern) MOON_PHASES.map { celestial("moon/$it") to SkyGeometry.MOON_UV } else {
             val sheet = texture(minecraft("environment/moon_phases"))
             LEGACY_MOON.map { (column, row) -> sheet to SkyGeometry.MOON_UV.map { Vec2f((column + it.x) / 4.0f, (row + it.y) / 2.0f) }.toTypedArray() }
         }
@@ -205,7 +206,6 @@ class SkyRenderer(
     /** rendering/shaders-core 8, rendering/sky 7: clear both destinations even when the sky is suppressed. */
     private fun begin() {
         if (revision != context.textures.static.revision) buildMeshes()
-        environment.hideFlash = profile.hideLightningFlash
         val system = context.system
         val world = context.framebuffer.world
         val fog = context.camera.fog.state
@@ -269,8 +269,8 @@ class SkyRenderer(
 
         context.system.disable(RenderingCapabilities.BLENDING)
         shader.use()
-        shader.fogColor = Vec4f(fog.color.r, fog.color.g, fog.color.b, 1.0f)
-        shader.skyEnd = fog.skyEnd
+        shader.fogColor = fog.uniformColor
+        shader.skyEnd = fog.uniformSkyEnd
         draw(dome, tint = environment[EnvironmentAttributes.SKY_COLOR, partial].copy(a = 1.0f), flags = FLAG_FOG)
 
         val sunAngle = environment[EnvironmentAttributes.SUN_ANGLE, partial]

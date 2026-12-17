@@ -54,7 +54,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
             builder.bake()
         } ?: return
         context.system.reset(faceCulling = false)
-        context.shaders.genericColorShader.use()
+        context.shaders.genericColorShader.useLayered(context)
         mesh.draw()
     }
 

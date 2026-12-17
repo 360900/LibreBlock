@@ -70,6 +70,8 @@ class OpenGlNativeShader(
         system.log { "Compiling shader $file" }
 
         code.defines[system.vendor.define] = ""
+        // Only stages using CLIP_Z need the define; adding it everywhere changes every shader's cache key and recompiles them all on llvmpipe.
+        if (system.zeroToOneDepth && code.usesClip) code.defines["ZERO_TO_ONE_DEPTH"] = ""
         code.defines += system.textureUnits.defines()
         code.defines += defines
         code.defines["SHADER_TYPE_${type.name}"] = ""

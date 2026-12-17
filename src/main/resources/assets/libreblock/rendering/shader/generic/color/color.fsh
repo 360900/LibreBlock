@@ -17,7 +17,10 @@
 
 in vec4 finTintColor;
 
+uniform vec4 uColorModulator;
+
 void main() {
-    foutColor = finTintColor;
+    if (finTintColor.a == 0.0f) discard;
+    foutColor = finTintColor * uColorModulator;
     transparency_output();
 }

@@ -219,6 +219,26 @@ class FogCalculatorTest {
     }
 
     @Test
+    fun `disabled fog uploads sentinel values`() {
+        val state = FogState().apply {
+            enabled = false
+            color = EnvColor.WHITE
+            start = 1.0f; end = 2.0f; renderStart = 3.0f; renderEnd = 4.0f; skyEnd = 5.0f; cloudEnd = 6.0f
+        }
+        assertEquals(0.0f, state.uniformColor.x)
+        assertEquals(0.0f, state.uniformColor.y)
+        assertEquals(0.0f, state.uniformColor.z)
+        assertEquals(0.0f, state.uniformColor.w)
+        for (value in listOf(state.uniformStart, state.uniformEnd, state.uniformRenderStart, state.uniformRenderEnd, state.uniformSkyEnd, state.uniformCloudEnd)) {
+            assertEquals(Float.MAX_VALUE, value)
+        }
+        state.enabled = true
+        assertEquals(1.0f, state.uniformColor.w)
+        assertEquals(1.0f, state.uniformStart)
+        assertEquals(6.0f, state.uniformCloudEnd)
+    }
+
+    @Test
     fun `improved transparency composites clouds behind terrain`() {
         val sky = EnvColor(0.4f, 0.6f, 1.0f)
         val cloud = EnvColor(0.4f, 0.4f, 0.4f, 0.5f)

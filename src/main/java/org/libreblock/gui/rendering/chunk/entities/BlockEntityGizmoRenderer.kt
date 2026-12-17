@@ -30,7 +30,10 @@ class BlockEntityGizmoRenderer(override val context: RenderContext) : WorldRende
     }
 
     override fun registerLayers() {
-        layers.register(GizmoMesh.TranslucentLayer(GizmoMesh.PRIORITY), context.shaders.genericColorShader, { for (mesh in meshes) mesh.draw() }, skip = { meshes.isEmpty() })
+        layers.register(GizmoMesh.TranslucentLayer(GizmoMesh.PRIORITY), context.shaders.genericColorShader, {
+            context.shaders.genericColorShader.useLayered(context)
+            for (mesh in meshes) mesh.draw()
+        }, skip = { meshes.isEmpty() })
     }
 
     override fun prePrepareDraw() = meshes.clear()

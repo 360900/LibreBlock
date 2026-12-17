@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
@@ -47,6 +48,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private val binsUnit = system.textureUnits.allocate()
     override val cloudUnit = system.textureUnits.allocate()
     override val cloudDepthUnit = system.textureUnits.allocate()
+    private val blitShader = system.shader.create(libreblock("transparency/blit")) { FullScreenShader(it) }
     private val cullShader = system.shader.create(libreblock("transparency/cull")) { FullScreenShader(it) }
     private val compositeShader = system.shader.create(libreblock("transparency/composite")) { FullScreenShader(it) }
     private val cloudShader = system.shader.create(libreblock("transparency/clouds")) { FullScreenShader(it) }
@@ -105,6 +107,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private fun prepare(framebuffer: Framebuffer) {
         if (vao < 0) {
             vao = gl { glGenVertexArrays() }
+            blitShader.load()
             cullShader.load()
             compositeShader.load()
             cloudShader.native.optionalUniforms = true
@@ -217,12 +220,13 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
 
     override fun cull() {
         leave()
-        gl { glBindFramebuffer(GL_READ_FRAMEBUFFER, boundsFbo) }
-        gl { glBindFramebuffer(GL_DRAW_FRAMEBUFFER, culledFbo) }
-        gl { glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, size.x, size.y, GL_COLOR_BUFFER_BIT, GL_NEAREST) }
         bind(culledFbo)
-        system.set(RenderSettings(depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = true, faceCulling = false, blending = false))
         bindTexture(0, GL_TEXTURE_2D, bounds)
+        system.set(RenderSettings(depthTest = false, depthMask = false, faceCulling = false, blending = false))
+        drawFullScreen(blitShader) {
+            setTexture("uBounds", 0)
+        }
+        system.set(RenderSettings(depth = DepthFunctions.GREATER_OR_EQUAL, depthMask = true, faceCulling = false, blending = false))
         drawFullScreen(cullShader) {
             setTexture("uBounds", 0)
             setVec3f("uOitDepth", Vec3f(depthTerms[0], depthTerms[1], depthTerms[2]))
@@ -273,6 +277,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             gl { glDeleteVertexArrays(vao) }
             if (system.boundVao == vao) system.boundVao = -1
             vao = -1
+            blitShader.unload()
             cullShader.unload()
             compositeShader.unload()
             cloudShader.unload()
@@ -296,4 +301,61 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
         )
     }
+}
+
+/** The water mask target: a single-layer R32F texture array shared by its FBO, cleared to -1 and written with MAX blending. */
+class OpenGlWaterMaskTarget(private val system: OpenGlRenderSystem) : WaterMaskTarget {
+    override val unit = system.textureUnits.allocate()
+    private var texture = -1; private var fbo = -1; private var size = Vec2i.EMPTY
+
+    private fun prepare(framebuffer: Framebuffer) {
+        if (fbo >= 0 && size == framebuffer.size) return
+        delete()
+        size = framebuffer.size
+        texture = gl { glGenTextures() }
+        system.activeTexture(unit)
+        gl {
+            glBindTexture(GL_TEXTURE_2D_ARRAY, texture)
+            glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_R32F, size.x, size.y, 1, 0, GL_RED, GL_FLOAT, 0L)
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0)
+            glBindTexture(GL_TEXTURE_2D_ARRAY, 0)
+        }
+        system.boundTexture = -1
+        fbo = gl { glGenFramebuffers() }
+        gl { glBindFramebuffer(GL_FRAMEBUFFER, fbo); glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, texture, 0, 0); glDrawBuffers(intArrayOf(GL_COLOR_ATTACHMENT0)) }
+        val status = gl { glCheckFramebufferStatus(GL_FRAMEBUFFER) }
+        check(status == GL_FRAMEBUFFER_COMPLETE) { "Water mask target is incomplete: $status" }
+    }
+
+    override fun begin(framebuffer: Framebuffer) {
+        prepare(framebuffer)
+        gl {
+            glBindFramebuffer(GL_FRAMEBUFFER, fbo)
+            glColorMask(true, true, true, true)
+            glClearBufferfv(GL_COLOR, 0, NEGATIVE_ONE)
+            glEnable(GL_BLEND)
+            glBlendEquation(GL_MAX)
+        }
+        system.viewport = Vec2i((size.x * framebuffer.scale).toInt().coerceAtLeast(1), (size.y * framebuffer.scale).toInt().coerceAtLeast(1))
+    }
+
+    override fun finish(framebuffer: Framebuffer) {
+        gl { glBlendEquation(GL_FUNC_ADD) }
+        (framebuffer as? OpenGlFramebuffer)?.bind()
+        system.activeTexture(unit)
+        gl { glBindTexture(GL_TEXTURE_2D_ARRAY, texture) }
+        system.boundTexture = -1
+    }
+
+    private fun delete() {
+        if (fbo >= 0) gl { glDeleteFramebuffers(fbo) }
+        if (texture >= 0) gl { glDeleteTextures(texture) }
+        fbo = -1; texture = -1; size = Vec2i.EMPTY
+    }
+
+    override fun unload() { delete(); system.textureUnits.release(unit) }
+
+    private companion object { val NEGATIVE_ONE = floatArrayOf(-1.0f, 0.0f, 0.0f, 0.0f) }
 }

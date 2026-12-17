@@ -419,6 +419,7 @@ object BlockEmitters {
 
     private fun surfaceHeight(emit: AmbientEmit, x: Int, z: Int, type: Int): Int {
         val world = emit.session.world
+        if (!BlockPosition.isValidColumn(x, z)) return world.seaLevel + 1
         val minY = world.dimension.minY
         val map = world.chunks[ChunkPosition(x shr 4, z shr 4)]?.heightmaps?.get(type) ?: return minY
         return map[((z and 0x0F) shl 4) or (x and 0x0F)] + minY
@@ -651,7 +652,7 @@ object BlockEmitters {
 
     fun fireflyLight(emit: AmbientEmit): Int {
         val position = emit.position
-        if (position.x !in -30000000 until 30000000 || position.z !in -30000000 until 30000000) return 15
+        if (!BlockPosition.isValidColumn(position.x, position.z)) return 15
         val world = emit.session.world
         val light = world.getLight(position)
         return maxOf(light.block, light.sky - world.environment.skyDarkening)

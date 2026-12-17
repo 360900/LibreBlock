@@ -146,19 +146,19 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     }
 
     fun readNBTTag(tagType: NBTTagTypes): Any? {
-        return readNBTTag(tagType, 0, offset, Int.MAX_VALUE, Int.MAX_VALUE)
+        return readNBTTag(tagType, 1, offset, Int.MAX_VALUE, Int.MAX_VALUE)
     }
 
-    /** One unnamed tag, failing when the bytes read pass [maxBytes] or the nesting reaches past [maxDepth]. */
+    /** One unnamed tag, failing when the bytes read pass [maxBytes] or the container nesting reaches past [maxDepth]. */
     fun readNBT(maxBytes: Int, maxDepth: Int): Any? {
         val start = offset
         val type = NBTTagTypes[readUnsignedByte()]
-        return readNBTTag(type, 0, start, maxBytes, maxDepth)
+        return readNBTTag(type, 1, start, maxBytes, maxDepth)
     }
 
-    /** Reads one tag, failing when the nesting reaches past [maxDepth] or the bytes read since [start] pass [maxBytes]. */
+    /** Reads one tag, failing when the container nesting reaches past [maxDepth] or the bytes read since [start] pass [maxBytes]. */
     protected fun readNBTTag(tagType: NBTTagTypes, depth: Int, start: Int, maxBytes: Int, maxDepth: Int): Any? {
-        check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
+        if (tagType == NBTTagTypes.LIST || tagType == NBTTagTypes.COMPOUND) check(depth <= maxDepth) { "NBT depth $depth above $maxDepth" }
 
         val tag = when (tagType) {
             NBTTagTypes.END -> null

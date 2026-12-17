@@ -19,7 +19,9 @@ import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.camera.CameraDefinition
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.PipelineElement
 import org.libreblock.gui.rendering.system.base.PolygonModes
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer.OitPhase
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.util.logging.Log
@@ -35,6 +37,7 @@ import kotlin.math.ln
  * accumulate stages with their shaders' variants of the stage (OIT_STAGE 1 to 3 of transparency.glsl), then composited over the scene.
  */
 class ImprovedTransparency(private val context: RenderContext) {
+    val waterMask = WaterMask(context)
     private var targets: TransparencyTargets? = null
     private var unavailable = false
 
@@ -117,6 +120,7 @@ class ImprovedTransparency(private val context: RenderContext) {
     }
 
     fun unload() {
+        waterMask.unload()
         targets?.unload()
         targets = null
         unavailable = false
@@ -188,4 +192,39 @@ class ImprovedTransparency(private val context: RenderContext) {
             return Vec4f(accumulated.x * scale, accumulated.y * scale, accumulated.z * scale, coverage)
         }
     }
+}
+
+class WaterMask(private val context: RenderContext) {
+    private var target: WaterMaskTarget? = null; private var unavailable = false; private var drawn = false
+    private val draws = ArrayList<() -> Unit>()
+
+    /** True when this frame's submitted geometry was drawn into the water mask target. */
+    val used: Boolean get() = drawn
+
+    fun submit(draw: () -> Unit) { draws += draw }
+
+    fun pass(framebuffer: Framebuffer) {
+        drawn = false
+        if (draws.isEmpty()) return
+        val target = targets() ?: run { draws.clear(); return }
+        drawn = true; target.begin(framebuffer); for (draw in draws) draw(); draws.clear(); target.finish(framebuffer)
+    }
+
+    fun apply(shader: NativeShader) {
+        val unit = if (drawn) target?.unit ?: -1 else -1
+        shader.setUInt("uWaterMask", unit)
+        if (unit >= 0) shader.setTexture("uTextures[$unit]", unit)
+    }
+
+    private fun targets(): WaterMaskTarget? {
+        target?.let { return it }
+        if (unavailable) return null
+        return try {
+            context.system.createWaterMaskTarget().also { target = it } ?: null.also { unavailable = true }
+        } catch (error: Exception) {
+            unavailable = true; Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Water mask is not available: $error" }; null
+        }
+    }
+
+    fun unload() { target?.unload(); target = null; unavailable = false; drawn = false; draws.clear() }
 }

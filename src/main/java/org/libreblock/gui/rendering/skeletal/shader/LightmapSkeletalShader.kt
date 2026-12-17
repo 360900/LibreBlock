@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.skeletal.shader
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.light.LightmapBuffer
@@ -32,6 +33,7 @@ class LightmapSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) :
 
     /** The glint mode bits of [org.libreblock.gui.rendering.glint.ItemGlint] of the draw. */
     var glint by uniform("uGlint", 0, NativeShader::setUInt)
+    var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
 
     /** The shader id of a texture drawn in place of the mesh's own, or [NO_TEXTURE]; [textureScale] maps the mesh's uv into it. */
     var texture by uniform("uTextureOverride", NO_TEXTURE, NativeShader::setUInt)

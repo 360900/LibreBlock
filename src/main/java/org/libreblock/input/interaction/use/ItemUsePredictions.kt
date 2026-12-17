@@ -24,6 +24,7 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityEffects.inRain
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -31,9 +32,11 @@ import org.libreblock.data.entities.entities.decoration.ItemFrame
 import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
@@ -68,6 +71,7 @@ import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
+import org.libreblock.input.interaction.breaking.DestroyReactions
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -237,7 +241,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             path == "brush" -> return if (state.start(hand, stack, 200)) UseHandler.Results.SUCCESS_NO_SWING else UseHandler.Results.PASS
             path == "lead" || path == "lily_pad" || path == "frogspawn" -> return UseHandler.Results.PASS
             path == "debug_stick" -> return UseHandler.Results.SUCCESS
-            path == "ender_eye" && block == END_PORTAL_FRAME -> return UseHandler.Results.SUCCESS
+            path == "ender_eye" && block == END_PORTAL_FRAME && target.state[BlockProperties.PORTAL_FRAME_EYE] != true -> return UseHandler.Results.SUCCESS
             path == "firework_rocket" -> return if (player.isFlyingWithElytra) UseHandler.Results.PASS else UseHandler.Results.SUCCESS
             path == "cushion" || path.endsWith("_cushion") -> return placeCushion(target)
             path == "bone_meal" -> return if (BoneMealBehavior.use(level, target.blockPosition, target.direction)) UseHandler.Results.SUCCESS else UseHandler.Results.PASS
@@ -274,9 +278,9 @@ class ItemUsePredictions(private val use: UseHandler) {
     private fun transform(target: BlockTarget, hand: Hands, stack: ItemStack, records: List<Map<*, *>>): UseHandler.Results {
         if (PerItemPredictions.isBlockTransformerSuppressed(hand, player.items.inventory[Hands.OFF], player.isSneaking)) return UseHandler.Results.PASS
         if ((stack.item as? InteractingToolItem)?.transforms(session) == false) return UseHandler.Results.FAIL
-        val transform = BlockTransformerBehavior.match(records, target.direction, session.registries) { BlockPredicates.test(it, level, target.blockPosition) } ?: return UseHandler.Results.PASS
+        val transform = BlockTransformerBehavior.match(records, target.direction, session.registries, session.tags, session.world.random) { BlockPredicates.test(it, level, target.blockPosition) } ?: return UseHandler.Results.PASS
         if (transform.consume && ItemData.maxStackSize(stack) > 1 && !player.abilities.infiniteMaterials) player.items.inventory[hand] = stack.with(count = stack.count - 1)
-        SyncedData.sound(session.registries, transform.sound)?.let { session.world.audio?.play(it, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK) }
+        SyncedData.sound(session.registries, transform.sound)?.let { session.world.audio?.play(it, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong()) }
         transform.levelEvent?.let { event ->
             LevelEventHandler.handle(session, event, target.blockPosition, 0, false)
             if (transform.copperChest) BlockTransformerBehavior.connectedChest(target.blockPosition, target.state)?.let { LevelEventHandler.handle(session, event, it, 0, false) }
@@ -293,10 +297,10 @@ class ItemUsePredictions(private val use: UseHandler) {
         player.items.inventory[hand] = stack.with(count = stack.count - 1)
         session.world[position] = waxed
         LevelEventHandler.handle(session, WAX_ON, position, 0, false)
-        session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK)
+        session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong())
         if (id in HoneycombBehavior.COPPER_CHESTS) BlockTransformerBehavior.connectedChest(position, target.state)?.let {
             LevelEventHandler.handle(session, WAX_ON, it, 0, false)
-            session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK)
+            session.world.audio?.play(HONEYCOMB_WAX_ON, position, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong())
         }
         return UseHandler.Results.SUCCESS
     }
@@ -307,7 +311,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         if (state.block.identifier !in HoneycombBehavior.PLANT_HEADS) return false
         val age = state.properties.keys.firstOrNull { it.name == "age" } ?: return false
         if (state[age] == HoneycombBehavior.MAX_AGE) return false
-        session.world.audio?.play(GROWING_PLANT_CROP, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK)
+        session.world.audio?.play(GROWING_PLANT_CROP, target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong())
         session.world[target.blockPosition] = state.withProperties(age to HoneycombBehavior.MAX_AGE)
         return true
     }
@@ -389,7 +393,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             box,
             outline = { at -> world[at]?.let { targets.outline(it, at) }?.let { shape -> boxes(shape).reduceOrNull { a, b -> a + b } } },
             collisions = { region -> ArrayList<AABB>().apply { WorldIterator(region, world).forEachCollision(null) { at, shape -> addAll(boxes(shape + at)) } } },
-            suffocates = { at -> world[at]?.let { it.stateFlags?.suffocates ?: (BlockStateFlags.FULL_COLLISION in it.flags) } == true },
+            suffocates = { at -> world[at]?.let { it.stateFlags?.suffocates(session.tags, it.block) ?: (BlockStateFlags.FULL_COLLISION in it.flags) } == true },
         )
         return if (fits) UseHandler.Results.SUCCESS else UseHandler.Results.FAIL
     }
@@ -427,7 +431,21 @@ class ItemUsePredictions(private val use: UseHandler) {
                 PerItemPredictions.useArmorStandOnBlock(stack, target.direction, !world.isSpaceEmpty(aabb = box) || isEntityIn(box))
             }
 
-            PerItemPredictions.isMinecart(path) -> PerItemPredictions.useMinecartOnBlock(stack, session.tags.isIn(MinecraftTagTypes.BLOCK, RAILS, target.state.block), ItemData.entityType(stack, session.registries)?.path?.endsWith("minecart") == true)
+            PerItemPredictions.isMinecart(path) -> {
+                val rail = target.state
+                val type = ItemData.entityType(stack, session.registries)?.let { session.registries.entityType[it] }
+                val minecart = type?.identifier?.path?.endsWith("minecart") == true
+                val shape = rail.properties.entries.firstOrNull { it.key.name == "shape" }?.value
+                val spawn = PerItemPredictions.minecartSpawnPosition(position, (shape as? Shapes)?.name?.startsWith("ASCENDING") == true)
+                val feature = AbstractMinecart.MINECART_IMPROVEMENTS in session.features
+                val overlap = feature && minecart && type != null && session.world.entities.any { entity ->
+                    entity is AbstractMinecart && !entity.removed && entity.physics.aabb?.let { box ->
+                        val half = type.width / 2.0
+                        box.intersects(AABB(spawn.x - half, spawn.y, spawn.z - half, spawn.x + half, spawn.y + type.height, spawn.z + half))
+                    } == true
+                }
+                PerItemPredictions.useMinecartOnBlock(stack, session.tags.isIn(MinecraftTagTypes.BLOCK, RAILS, rail.block), minecart, overlap)
+            }
             PerItemPredictions.isSpawnEgg(path) -> useSpawnEgg(stack)
             path == "painting" || path == "item_frame" || path == "glow_item_frame" -> {
                 val at = position + target.direction
@@ -504,7 +522,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
     private fun isEntityIn(box: AABB) = session.world.entities.any { entity -> (entity !is PlayerEntity || entity.gamemode != Gamemodes.SPECTATOR) && entity.physics.aabb?.intersects(box) == true }
 
-    private fun inWaterOrRain() = player.physics.submersion[WaterFluid] > 0.0 || session.world.weather.rain > 0.0f
+    private fun inWaterOrRain() = player.physics.submersion[WaterFluid] > 0.0 || player.inRain
 
     private fun onUseTick(stack: ItemStack, remaining: Int) {
         val path = stack.item.identifier.path
@@ -514,7 +532,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             PerItemPredictions.isBundle(path) -> PerItemPredictions.tickBundle(
                 stack = stack,
                 remainingTicks = remaining,
-                selectedIndex = -1,
+                selectedIndex = stack.bundleSelectedIndex,
                 levelRandom = session.world.random,
                 playRemoveSound = { sound, volume, pitch -> callbacks.playPlayerSound(sound, volume, pitch) },
                 swingMainHandDefault = ::swingMainHand,
@@ -531,12 +549,16 @@ class ItemUsePredictions(private val use: UseHandler) {
         val target = targets.defaultRay(player, targets.eye(player), InteractionMath.view(rotation.pitch, rotation.yaw), range, range)
         if (remaining < 0 || target !is BlockTarget) return ItemUseLifecycle.localRelease(callbacks)
         if (!PerItemPredictions.isBrushStrokeTick(remaining)) return
-        val particles = PerItemPredictions.brushDustParticles(target.position, target.direction, state.hand, player.mainArm, rotation.pitch, rotation.yaw, session.world.random)
-        session.registries.particleType[BLOCK_PARTICLE]?.let { type ->
-            val data = BlockParticleData(target.state, type)
-            for (particle in particles) LevelEventHandler.insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z), data)
+        val state = target.state
+        if (state.block.identifier !in LevelEventHandler.NO_TERRAIN && state.block.identifier !in LevelEventHandler.INVISIBLE_RENDER) {
+            val old = player.physics.oldRotation
+            val particles = PerItemPredictions.brushDustParticles(target.position, target.direction, this.state.hand, player.mainArm, old.pitch, old.yaw, session.world.random)
+            session.registries.particleType[BLOCK_PARTICLE]?.let { type ->
+                val data = BlockParticleData(state, type)
+                for (particle in particles) LevelEventHandler.insert(session, type, particle.position, MVec3d(particle.velocity.x, particle.velocity.y, particle.velocity.z), data)
+            }
         }
-        session.world.audio?.play(PerItemPredictions.brushSoundForBlock(target.state.block.identifier.path), target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK)
+        session.world.audio?.play(PerItemPredictions.brushSoundForBlock(state.block.identifier.path), target.blockPosition, 1.0f, 1.0f, SoundCategories.BLOCK, seed = session.world.soundSeeds.nextLong())
     }
 
     private fun onRelease(stack: ItemStack, remaining: Int): Boolean = when (stack.item.identifier.path) {
@@ -568,7 +590,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         player.physics.velocity.z += launch.velocityDelta.z
         player.autoSpinAttackTicks = launch.spinTicks
         player.autoSpinAttackDamage = launch.spinDamage
-        if (launch.groundLiftY != 0.0) player.physics.forceMove(Vec3d(0.0, launch.groundLiftY, 0.0))
+        if (launch.groundLiftY != 0.0) player.physics.move(Vec3d(0.0, launch.groundLiftY, 0.0))
         return true
     }
 
@@ -634,7 +656,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         fun isHandAmmo(stack: ItemStack?) = isArrow(stack) || (allowRockets && stack?.item?.identifier?.path == "firework_rocket")
         if (isHandAmmo(inventory[Hands.OFF]) || isHandAmmo(inventory[Hands.MAIN])) return true
-        return (9..44).any { isArrow(inventory.items[it]) }
+        return (0..42).any { isArrow(inventory.getInventoryItem(it)) }
     }
 
     /** The client level as block predicates and bone meal read it (item/use-gaps). */
@@ -649,6 +671,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         override fun shapeContext(position: BlockPosition) = BlockSurvival.context(session.world.getBlockEntity(position))
         override fun surface(heightmap: Int, x: Int, z: Int): Int? {
             if (heightmap < 0) return null
+            if (!BlockPosition.isValidColumn(x, z)) return session.world.seaLevel + 1
             val chunk = session.world.chunks[ChunkPosition(x shr 4, z shr 4)] ?: return minY
             return chunk.heightmaps[heightmap]?.let { minY + it[((z and 0x0F) shl 4) or (x and 0x0F)] }
         }
@@ -705,11 +728,11 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun destroyUnsurvivable(position: BlockPosition, state: BlockState) {
             LevelEventHandler.handle(session, 2001, position, session.registries.blockState.getId(state), false)
-            session.world[position] = null
+            session.world[position] = DestroyReactions.fluid(session, state)
         }
 
         override fun playSound(sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float) {
-            session.world.audio?.play(sound, position, volume, pitch, category)
+            session.world.audio?.play(sound, position, volume, pitch, category, seed = session.world.soundSeeds.nextLong())
         }
 
         override fun spawnParticle(particle: BucketBehavior.SpawnedParticle) {

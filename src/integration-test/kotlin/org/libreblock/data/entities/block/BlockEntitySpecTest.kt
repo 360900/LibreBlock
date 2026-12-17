@@ -1609,6 +1609,17 @@ class BlockEntitySpecTest {
         assertEquals(entity.beam, entity.published)
     }
 
+    fun `beacon top uses the world surface heightmap`() {
+        val session = session(dimension = DimensionProperties(minY = -64, height = 384))
+        val position = BlockPosition(1, -20, 1)
+        session.block(position, state("beacon"))
+        val chunk = session.world.chunks[position.chunkPosition]!!
+        chunk.heightmaps[1]!![((position.z and 15) shl 4) or (position.x and 15)] = 50
+        val entity = session.world.getBlockEntity(position) as BeaconBlockEntity
+        entity.tick()
+        assertEquals(entity.published.map { it.height }, listOf(7))
+    }
+
     fun `45 sign allow op features`() {
         val session = session()
         val entity = SignBlockEntity(session, BlockPosition(3, 64, 3), state("oak_sign"))

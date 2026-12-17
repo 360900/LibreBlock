@@ -18,6 +18,7 @@ import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.block.element.ModelElement
@@ -38,7 +39,7 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.UnpackedUVArray
 import org.libreblock.util.KUtil.toResourceLocation
 
 data class SingleBlockStateApply(
-    val model: BlockModel,
+    var model: BlockModel,
     val uvLock: Boolean = false,
     val x: Int = 0,
     val y: Int = 0,
@@ -49,6 +50,13 @@ data class SingleBlockStateApply(
     val rotation = BlockRotation(x, y, z)
 
     override fun load(textures: TextureManager) {
+        val atlases = textures.atlases
+        if (atlases != null && model.elements?.any { element -> element.faces.values.any { face ->
+                val file = model.resolve(face.texture) as? ResourceLocation
+                file != null && atlases.model(ResourceLocation(file.namespace, file.path.removePrefix("textures/").removeSuffix(".png"))) == null
+            } } == true) {
+            model = BlockModel.MISSING.copy()
+        }
         particle = model.getOrNullTexture("#particle", textures)
         if (model.elements == null) return
 

@@ -14,10 +14,14 @@
 package org.libreblock.gui.rendering.models.block.state
 
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.models.ModelTestUtil
 import org.libreblock.gui.rendering.models.ModelTestUtil.createAssets
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
@@ -104,6 +108,40 @@ class BlockStateFileTest {
         expectThrows(IllegalArgumentException::class.java) { AndCondition.deserialize(furnace, mapOf("color" to "red")) }
         expectThrows(IllegalArgumentException::class.java) { AndCondition.deserialize(furnace, mapOf("lit" to "maybe")) }
         expectThrows(IllegalArgumentException::class.java) { AndCondition.deserialize(furnace, mapOf("lit" to "true|")) }
+    }
+
+    fun `multiple packs merge blockstate assignments in pack order`() {
+        val context = EntityRendererTestUtil.createContext()
+        val lower = MemoryAssetsManager()
+        lower.push(minecraft("blockstates/furnace.json"), """{"variants":{"facing=north":{"model":"block/a"},"facing=south":{"model":"block/a"}}}""")
+        lower.push(minecraft("models/block/a.json"), """{"ambientocclusion":false}""")
+        lower.push(minecraft("models/block/b.json"), """{"ambientocclusion":true}""")
+        val upper = MemoryAssetsManager()
+        upper.push(minecraft("blockstates/furnace.json"), """{"variants":{"facing=north":{"model":"block/b"}}}""")
+        context.models.block::assets.forceSet(PriorityAssetsManager(upper, lower))
+        val prototype = context.models.block.loadState(furnace, minecraft("blockstates/furnace.json"))!!
+        fun ambient(facing: String) = (prototype.model.choose(furnace.state(facing, false).properties) as SingleBlockStateApply).model.ambientOcclusion
+        assertEquals(ambient("north"), true)
+        assertEquals(ambient("south"), false)
+    }
+
+    fun `multiple packs merge multipart assignments in pack order`() {
+        val context = EntityRendererTestUtil.createContext()
+        val lower = MemoryAssetsManager()
+        lower.push(minecraft("blockstates/furnace.json"), """{"multipart":[{"apply":{"model":"block/a"}}]}""")
+        lower.push(minecraft("models/block/a.json"), """{"ambientocclusion":false}""")
+        lower.push(minecraft("models/block/b.json"), """{"ambientocclusion":true}""")
+        val upper = MemoryAssetsManager()
+        upper.push(minecraft("blockstates/furnace.json"), """{"variants":{"facing=north":{"model":"block/b"}}}""")
+        context.models.block::assets.forceSet(PriorityAssetsManager(upper, lower))
+        val prototype = context.models.block.loadState(furnace, minecraft("blockstates/furnace.json"))!!
+        fun ambient(facing: String): Boolean = when (val apply = prototype.model.choose(furnace.state(facing, false).properties)) {
+            is SingleBlockStateApply -> apply.model.ambientOcclusion
+            is BuilderApply -> (apply.applies.single() as SingleBlockStateApply).model.ambientOcclusion
+            else -> error("Unexpected apply $apply")
+        }
+        assertEquals(ambient("north"), true)
+        assertEquals(ambient("south"), false)
     }
 
     fun `multipart only assigns states without variant`() {

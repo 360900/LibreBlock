@@ -26,6 +26,7 @@ import org.libreblock.assets.file.ResourcesAssetsUtil
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
+import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
@@ -34,6 +35,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.shaderc.Shaderc.*
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
@@ -71,6 +73,7 @@ class GLSLShaderCompileTest {
         code.defines["VENDOR_OTHER"] = ""
         code.defines += TextureUnits().defines()
         code.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
+        code.defines["LAYERING"] = "${BlockOutlineLogic.LAYERING}f"
         code.defines += defines
         code.defines["SHADER_TYPE_$type"] = ""
         if (assets.getOrNull(ResourceLocation(file.namespace, file.path.substringBeforeLast('.') + ".gsh")) != null) {
@@ -339,6 +342,83 @@ class GLSLShaderCompileTest {
     fun `first-person arm is fogged once`() {
         val (calls, _) = fogCalls("rendering/shader/entities/player/arm/arm.fsh")
         assertEquals(1, calls.size, calls.toString())
+    }
+
+    /** Debug colour fragments discard zero alpha and multiply by the colour modulator. */
+    @Test
+    fun `debug colour shader discards transparent fragments and applies the modulator`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/generic/color/color.fsh")
+        val code = preprocess(file, assets[file].readAsString()).substringAfter("void main")
+        assertTrue("if (finTintColor.a == 0.0f) discard;" in code, code)
+        assertTrue("foutColor = finTintColor * uColorModulator;" in code, code)
+    }
+
+    /** Crumbling multiplies texture by vertex colour and by the modulator except in OIT depth bounds. */
+    @Test
+    fun `crumbling shader uses vertex colour and skips the modulator in depth bounds`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/chunk/breaking/breaking.fsh")
+        val source = assets[file].readAsString()
+        val classic = preprocess(file, source).substringAfter("void main")
+        assertTrue("foutColor = texel * finTintColor;" in classic, classic)
+        assertTrue("if (foutColor.a < 0.1f) discard;" in classic, classic)
+        assertTrue("foutColor *= uColorModulator;" in classic, classic)
+        val depthBounds = preprocess(file, source, ImprovedTransparency.defines(0, BOUNDS_UNIT, BINS_UNIT)).substringAfter("void main")
+        assertTrue("foutColor = texel * finTintColor;" in depthBounds, depthBounds)
+        assertTrue("foutColor *= uColorModulator;" !in depthBounds, depthBounds)
+        for (stage in 1 until ImprovedTransparency.STAGES) {
+            val code = preprocess(file, source, ImprovedTransparency.defines(stage, BOUNDS_UNIT, BINS_UNIT)).substringAfter("void main")
+            assertTrue("foutColor *= uColorModulator;" in code, code)
+        }
+    }
+
+    /** Additive effects and standalone glint multiply by the colour modulator. */
+    @Test
+    fun `additive and glint shaders apply the colour modulator`() {
+        for (path in listOf("entities/lightning/lightning.fsh", "entities/rays/rays.fsh")) {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            val code = preprocess(file, assets[file].readAsString()).substringAfter("void main")
+            assertTrue("uColorModulator" in code && "* (1.0f - amount)" in code, code)
+        }
+        val glint = ResourceLocation("libreblock", "rendering/shader/skeletal/lightmap/lightmap.fsh")
+        val pass = preprocess(glint, assets[glint].readAsString()).substringAfter("void glint_pass()").substringBefore("}")
+        assertTrue("glint_texel(glint_uv()) * uColorModulator" in pass, pass)
+    }
+
+    /** Fullscreen and GUI clip-space triangles map to window depth 0.0 in both depth ranges. */
+    @Test
+    fun `fullscreen clip depth follows the depth range`() {
+        val paths = listOf(
+            "framebuffer/gui/gui.vsh", "framebuffer/world/world.vsh", "generic/texture_2d/texture_2d.vsh", "gui/gui.vsh", "sky/occluder/occluder.vsh",
+            "transparency/blit/blit.vsh", "transparency/clouds/clouds.vsh", "transparency/composite/composite.vsh", "transparency/cull/cull.vsh",
+        )
+        for (path in paths) {
+            val file = ResourceLocation("libreblock", "rendering/shader/$path")
+            val source = assets[file].readAsString()
+            val zeroToOne = preprocess(file, source, mapOf("ZERO_TO_ONE_DEPTH" to "")).substringAfter("void main")
+            val negative = preprocess(file, source).substringAfter("void main")
+            assertTrue(Regex(""",\s*0\.0f,\s*1\.0f\);""").containsMatchIn(zeroToOne) && "CLIP_Z" !in zeroToOne, "$path zero-to-one:\n$zeroToOne")
+            assertTrue(Regex(""",\s*-\s*1\.0f,\s*1\.0f\);""").containsMatchIn(negative) && "CLIP_Z" !in negative, "$path negative:\n$negative")
+        }
+    }
+
+    /** Only shaders including the clip helper use CLIP_Z, so the depth-range define must not invalidate every other shader's cache key. */
+    @Test
+    fun `zero-to-one depth define is only needed by clip shaders`() {
+        val clip = ResourceLocation("libreblock", "rendering/shader/framebuffer/world/world.vsh")
+        assertTrue(GLSLShaderCode(assets, assets[clip].readAsString(), clip).usesClip)
+        val plain = ResourceLocation("libreblock", "rendering/shader/terrain/terrain.vsh")
+        assertFalse(GLSLShaderCode(assets, assets[plain].readAsString(), plain).usesClip)
+    }
+
+    /** The depth-bounds cull copy is a fullscreen triangle sampling the bounds texture. */
+    @Test
+    fun `OIT depth bounds copy uses a fullscreen triangle`() {
+        val vertex = ResourceLocation("libreblock", "rendering/shader/transparency/blit/blit.vsh")
+        val vertexCode = preprocess(vertex, assets[vertex].readAsString()).substringAfter("void main")
+        assertTrue("gl_VertexID" in vertexCode, vertexCode)
+        val fragment = ResourceLocation("libreblock", "rendering/shader/transparency/blit/blit.fsh")
+        val fragmentCode = preprocess(fragment, assets[fragment].readAsString()).substringAfter("void main")
+        assertTrue("foutColor = texelFetch(uBounds, ivec2(gl_FragCoord.xy), 0);" in fragmentCode, fragmentCode)
     }
 
     @Test

@@ -34,6 +34,7 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkS2CP
 import org.libreblock.protocol.packets.s2c.play.block.chunk.light.ChunkLightS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 
@@ -83,6 +84,14 @@ class LightDeliveryTest {
         }
 
         fun published() = Published(world.getLight(p).block, world.getLight(q).block, world.light.isLit(0, 0), world.light.isLit(1, 0))
+
+        fun state(value: PlaySessionStates) {
+            session.state = value
+        }
+
+        fun loaded(value: Boolean) {
+            world.loaded = value
+        }
 
         override fun prepareDrawAsync() {
             samples["prepare"] = published()
@@ -241,6 +250,26 @@ class LightDeliveryTest {
             repeat(99) { update(2) } // 900 still queued
             update(1, blockLayer(q, 14))
             frame(Published(3, 14))
+        }
+    }
+
+    /** The lighting step waits for a loaded, running level. */
+    fun `lighting step waits for level load and advancing time`() {
+        with(Seam()) {
+            darkChunk(0)
+            darkChunk(1)
+            frame(Published(0, 0))
+            update(0, blockLayer(p, 9))
+            state(PlaySessionStates.SPAWNING)
+            frame(Published(0, 0))
+            state(PlaySessionStates.PLAYING)
+            frame(Published(9, 0))
+
+            update(1, blockLayer(q, 14))
+            loaded(false)
+            frame(Published(9, 0))
+            loaded(true)
+            frame(Published(9, 14))
         }
     }
 

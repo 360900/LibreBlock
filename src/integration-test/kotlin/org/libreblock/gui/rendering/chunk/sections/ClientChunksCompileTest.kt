@@ -15,12 +15,15 @@
 package org.libreblock.gui.rendering.chunk.sections
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
+import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -59,6 +62,24 @@ class ClientChunksCompileTest {
         tracker.mark(a, true)
         val selected = SectionSelection.select(listOf(a, clean, b), tracker, { true }, { false })
         assertEquals(selected, listOf(SectionSelection.Selected(a, true), SectionSelection.Selected(b, false)))
+    }
+
+    fun `snapshot copies selection blocks and block entities and reads missing sections as air`() {
+        val session = SessionTestUtil.createSession(worldSize = 1, light = true)
+        val position = BlockPosition(8, 72, 8)
+        val section = position.sectionPosition
+        session.world[position] = TestBlockStates.MODEL1
+        val entityPosition = BlockPosition.of(section) + BlockPosition(2, 3, 4)
+        session.world[entityPosition] = TestBlockStates.ENTITY1
+        val entity = session.world.getBlockEntity(entityPosition)!!
+
+        val snapshot = SectionSnapshot.of(session.world, section)
+        session.world[position] = null
+        session.world[entityPosition] = null
+
+        assertEquals(snapshot.state(position.x, position.y, position.z), TestBlockStates.MODEL1)
+        assertNull(snapshot.state(position.x + 16, position.y, position.z))
+        assertSame(snapshot.section!!.entities[entityPosition.inSectionPosition], entity)
     }
 
     fun `nearby builds at once below 768`() {

@@ -29,9 +29,9 @@ import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
-import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshBuilder
 import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
 
@@ -46,6 +46,7 @@ class TitleBackgroundRenderer(
     private val data = FloatListUtil.direct()
     private val index = IntListUtil.direct()
     private var portal: Mesh? = null
+    private var panorama: Mesh? = null
     private var tiles: Mesh? = null
     private var vignette: Mesh? = null
 
@@ -56,14 +57,14 @@ class TitleBackgroundRenderer(
         val gui = gui ?: return
         val screen = screen ?: return
         if (screen.endPortal) drawEndPortal()
-        if (screen.vignette) drawCredits(gui, screen.tileScroll)
+        if (screen.vignette) drawCredits(gui, screen)
     }
 
     private fun drawEndPortal() {
         if (context.session == null) return
         val system = BlockEntityRenderSystem.of(context).apply { load() }
-        val mesh = portal ?: GenericColorMeshBuilder(context, 1).run {
-            addVertex(SCREEN, 0, ChatColors.WHITE); addVertex(SCREEN, 3, ChatColors.WHITE); addVertex(SCREEN, 6, ChatColors.WHITE); addVertex(SCREEN, 9, ChatColors.WHITE)
+        val mesh = portal ?: PositionOnlyMeshBuilder(context).run {
+            for (vertex in 0 until 4) addVertex(SCREEN[vertex * 3], SCREEN[vertex * 3 + 1], SCREEN[vertex * 3 + 2])
             addIndexQuad()
             bake().apply { load() }
         }.also { portal = it }
@@ -72,24 +73,24 @@ class TitleBackgroundRenderer(
         shader.use()
         shader.viewProjectionMatrix = Mat4f()
         shader.native.setUInt("uFogFlags", 0)
-        context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
-        EndCubeRenderer.draw(system, mesh, Mat4f(), false)
+        EndCubeRenderer.draw(system, mesh, Mat4f(), false, GUI)
         shader.viewProjectionMatrix = view
         context.camera.fog.use(shader)
     }
 
-    /** Tiles the menu background scrolled by [scroll] over the panorama if not null, then darkens with the credits vignette. */
-    private fun drawCredits(gui: GUIRenderer, scroll: Float?) {
+    /** Tiles the menu background scrolled by the screen's tile scroll over the panorama and menu blur if not null, then darkens with the credits vignette. */
+    private fun drawCredits(gui: GUIRenderer, screen: BackgroundScreen) {
         val size = gui.halfSize * 2.0f
         unloadCredits()
         gui.setup()
+        val scroll = screen.tileScroll
         if (scroll != null) {
-            val builder = GuiMeshBuilder(context, gui.halfSize, data, index)
-            val canvas = HudCanvas(gui, Vec2f.EMPTY, builder, null)
-            if (context.session == null) ScreenBackground.panorama(canvas)
-            tile(canvas, size.x.toInt() + 1, size.y.toInt() + 1, scroll)
-            builder.fixIndex()
-            tiles = builder.bake().apply { load(); draw() }
+            if (context.session == null) panorama = mesh(gui) { ScreenBackground.panorama(it) }
+            if (screen.backgroundBlur && context.environment.profiles.gui.menuBackgroundBlur >= 1) {
+                context.framebuffer.blurMenu()
+                gui.setup()
+            }
+            tiles = mesh(gui) { tile(it, size.x.toInt() + 1, size.y.toInt() + 1, scroll) }
         }
         val texture = ScreenSprites[gui, ScreenSprites.CREDITS_VIGNETTE] ?: return
         val builder = GuiMeshBuilder(context, gui.halfSize, data, index)
@@ -105,6 +106,13 @@ class TitleBackgroundRenderer(
             destinationAlpha = BlendingFunctions.ONE,
         )
         vignette = builder.bake().apply { load(); draw() }
+    }
+
+    private fun mesh(gui: GUIRenderer, build: (HudCanvas) -> Unit): Mesh {
+        val builder = GuiMeshBuilder(context, gui.halfSize, data, index)
+        build(HudCanvas(gui, Vec2f.EMPTY, builder, null))
+        builder.fixIndex()
+        return builder.bake().apply { load(); draw() }
     }
 
     /** Tiles the menu background at 32 by 32 over [width] by [height], shifted up by [shift] pixels. */
@@ -126,6 +134,8 @@ class TitleBackgroundRenderer(
     }
 
     private fun unloadCredits() {
+        panorama?.unload()
+        panorama = null
         tiles?.unload()
         tiles = null
         vignette?.unload()
@@ -149,10 +159,14 @@ class TitleBackgroundRenderer(
 
         /** Vertical offset of the 32 by 32 menu background tiles drawn below the vignette, null without tiles. */
         val tileScroll: Float? get() = null
+
+        /** If the menu blur runs between the panorama and the tiles. */
+        val backgroundBlur: Boolean get() = false
     }
 
     companion object : RendererBuilder<TitleBackgroundRenderer> {
         private const val TILE = 32
+        val GUI = RenderSettings(depthTest = false, depthMask = false)
         /** The full-screen quad in clip space, listed so the front-face quad indices (0, 3, 2, 1) wind counter-clockwise and survive back-face culling. */
         val SCREEN = floatArrayOf(-1.0f, -1.0f, 0.0f, -1.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, -1.0f, 0.0f)
 

@@ -13,6 +13,11 @@
 
 #version 330 core
 
+#ifdef WATER_MASK
+out float foutDepth;
+void main() { foutDepth = gl_FragCoord.z; }
+#else
+
 #define FOG
 #ifndef ALPHA_CUTOUT
 #define ALPHA_CUTOUT 0.1f
@@ -41,3 +46,5 @@ void main() {
     fog_set();
     transparency_output();
 }
+
+#endif

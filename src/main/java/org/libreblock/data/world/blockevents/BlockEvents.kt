@@ -43,6 +43,7 @@ import kotlin.math.pow
 /** Client handling of `minecraft:block_event`, spec `world/block-events`. */
 object BlockEvents {
     private const val PUSH_LIMIT = 12
+    private const val ORIENTATION_COUNT = 48
     private val NO_DESTROY_EVENT = setOf("fire", "soul_fire")
     private val IMITATIONS = mapOf(
         Instruments.ZOMBIE to "zombie",
@@ -54,6 +55,7 @@ object BlockEvents {
     )
     private val EXTEND = minecraft("block.piston.extend")
     private val CONTRACT = minecraft("block.piston.contract")
+    private val REDSTONE_EXPERIMENTS = minecraft("redstone_experiments")
 
     /** A sound the handler requests; on the client the request is silent, the server sends the audible copy. */
     data class SoundRequest(val sound: ResourceLocation, val position: Vec3d, val category: SoundCategories, val volume: Float, val pitch: Float)
@@ -279,6 +281,7 @@ object BlockEvents {
             val vacated = pending.entries()
             for (position in vacated) world[position] = null
             for (position in vacated) ShapeUpdates.run(world, position, states[moved.indexOf(position)], null, since = since)
+            if (REDSTONE_EXPERIMENTS in session.features) world.random.nextInt(ORIENTATION_COUNT)
             for ((position, old) in removed) ShapeUpdates.indirect(world, position, old, since = since)
         }
 
@@ -295,27 +298,29 @@ object BlockEvents {
 
     /** Iteration order of the pending deletions, world/block-events, Pending-deletion order. */
     private class PendingDeletions {
-        private var buckets = Array(16) { mutableListOf<BlockPosition>() }
+        private val map = HashMap<Hashed, Unit>(16, 0.75f)
 
         operator fun plusAssign(position: BlockPosition) {
-            val bucket = buckets[bucket(position, buckets.size)]
-            bucket += position
-            if (bucket.size > 8 && buckets.size < 64) {
-                val old = buckets
-                buckets = Array(old.size * 2) { mutableListOf() }
-                for (entries in old) for (entry in entries) buckets[bucket(entry, buckets.size)] += entry
-            }
+            map[Hashed(position)] = Unit
         }
 
         operator fun minusAssign(position: BlockPosition) {
-            buckets[bucket(position, buckets.size)].remove(position)
+            map.remove(Hashed(position))
         }
 
-        fun entries(): List<BlockPosition> = buckets.flatMap { it }
+        fun entries(): List<BlockPosition> = map.keys.map { it.position }
 
-        private fun bucket(position: BlockPosition, size: Int): Int {
-            val hash = (position.y + 31 * position.z) * 31 + position.x
-            return (size - 1) and (hash xor (hash ushr 16))
+        private class Hashed(val position: BlockPosition) : Comparable<Hashed> {
+            override fun hashCode() = (position.y + 31 * position.z) * 31 + position.x
+            override fun equals(other: Any?) = other is Hashed && other.position == position
+
+            override fun compareTo(other: Hashed): Int {
+                val y = position.y.compareTo(other.position.y)
+                if (y != 0) return y
+                val z = position.z.compareTo(other.position.z)
+                if (z != 0) return z
+                return position.x.compareTo(other.position.x)
+            }
         }
     }
 }

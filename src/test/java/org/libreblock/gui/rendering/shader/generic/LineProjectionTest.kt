@@ -88,4 +88,11 @@ class LineProjectionTest {
         val source = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
         assertTrue("#define CLIP_Z ${LineProjection.CLIP_Z}f" in source)
     }
+
+    @Test
+    fun `line layering scales perspective and offsets orthographic Z before the shrink`() {
+        val source = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue(listOf("uniform bool uOrthographic;", "position.z += 1.0f / 512.0f;", "position *= LAYERING;", "along *= LAYERING;", "position *= uViewScale;", "along *= uViewScale;").all { it in source })
+        assertTrue("1.0f / 4096.0f" !in source, "the perspective layering constant comes from the shader define")
+    }
 }

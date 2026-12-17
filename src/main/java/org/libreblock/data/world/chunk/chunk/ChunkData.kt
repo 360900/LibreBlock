@@ -48,52 +48,60 @@ class ChunkData(
     /** The light engine reads block states and source heights while it runs: a chunk's blocks are replaced between two runs (light/engine 2.1, 7.3). */
     private inline fun Chunk.betweenLightRuns(replace: () -> Unit) = lock.locked { synchronized(world.light) { replace() } }
 
-    private fun Chunk.update(blocks: Array<Array<BlockState?>?>, replace: Boolean, affected: MutableSet<ChunkSection>?) = betweenLightRuns {
-        val minSection = world.dimension.minSection
-        for ((index, data) in blocks.withIndex()) {
-            val height = index + minSection
-            var section = this.sections[height]
+    private fun Chunk.update(blocks: Array<Array<BlockState?>?>, replace: Boolean, affected: MutableSet<ChunkSection>?) {
+        val removals = ArrayList<() -> Unit>()
+        betweenLightRuns {
+            val minSection = world.dimension.minSection
+            for ((index, data) in blocks.withIndex()) {
+                val height = index + minSection
+                var section = this.sections[height]
 
-            if (data == null) {
-                if (replace && section != null) {
-                    section.clear()
-                    affected?.add(section)
+                if (data == null) {
+                    if (replace && section != null) {
+                        section.clear(removals)
+                        affected?.add(section)
+                    }
+                    continue
                 }
-                continue
+
+                if (section == null) {
+                    section = this.sections.create(height) ?: continue
+                }
+                section.blocks.clear()
+                section.entities.clear(removals)
+
+                section.blocks.setData(data)
+
+                affected?.add(section)
             }
 
-            if (section == null) {
-                section = this.sections.create(height) ?: continue
-            }
-            section.blocks.clear()
-            section.entities.clear()
-
-            section.blocks.setData(data)
-
-            affected?.add(section)
+            this.light.sources.recalculate()
         }
-
-        this.light.sources.recalculate()
+        removals.forEach { it.invoke() }
     }
 
-    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) = betweenLightRuns {
-        val minSection = world.dimension.minSection
-        for ((index, data) in sections.withIndex()) {
-            val height = index + minSection
-            var section = this.sections[height]
-            if (section == null) {
-                section = this.sections.create(height) ?: continue
+    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) {
+        val removals = ArrayList<() -> Unit>()
+        betweenLightRuns {
+            val minSection = world.dimension.minSection
+            for ((index, data) in sections.withIndex()) {
+                val height = index + minSection
+                var section = this.sections[height]
+                if (section == null) {
+                    section = this.sections.create(height) ?: continue
+                }
+                section.blocks.clear()
+                section.entities.clear(removals)
+
+                data.blocks?.let { section.blocks.setData(it) } ?: section.blocks.setEmpty()
+                section.blocks.overrideCounts(data.nonAirCount, data.fluidCount, data.invalid)
+
+                affected?.add(section)
             }
-            section.blocks.clear()
-            section.entities.clear()
 
-            data.blocks?.let { section.blocks.setData(it) } ?: section.blocks.setEmpty()
-            section.blocks.overrideCounts(data.nonAirCount, data.fluidCount, data.invalid)
-
-            affected?.add(section)
+            this.light.sources.recalculate()
         }
-
-        this.light.sources.recalculate()
+        removals.forEach { it.invoke() }
     }
 
     private fun Chunk.updateBiomes(sections: Array<ChunkSectionData>?, source: BiomeSource?, affected: MutableSet<ChunkSection>?) {

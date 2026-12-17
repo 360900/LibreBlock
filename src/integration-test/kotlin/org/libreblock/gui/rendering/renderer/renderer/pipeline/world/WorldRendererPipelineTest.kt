@@ -37,6 +37,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.border.ChunkBorderRenderer
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderRenderer
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityGizmoRenderer
@@ -72,6 +73,7 @@ import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.gui.rendering.shader.ShaderManager
+import org.libreblock.gui.rendering.shader.generic.ColorShader
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.sky.clouds.CloudRenderer
 import org.libreblock.gui.rendering.sky.weather.WeatherRenderer
@@ -81,6 +83,7 @@ import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.TransparencyTargets
+import org.libreblock.gui.rendering.system.base.buffer.frame.WaterMaskTarget
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
@@ -92,6 +95,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyFramebuffer
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -256,6 +260,34 @@ class WorldRendererPipelineTest {
         manager.pipeline.world.draw()
 
         assertEquals(list, listOf("a", "b", "c"))
+    }
+
+    fun `water mask geometry draws before the main pass and binds its texture unit`() {
+        val context = context()
+        val events = mutableListOf<String>()
+        val target = object : WaterMaskTarget {
+            override val unit = 9
+            override fun begin(framebuffer: Framebuffer) { events += "begin" }
+            override fun finish(framebuffer: Framebuffer) { events += "finish" }
+            override fun unload() = Unit
+        }
+        context::system.forceSet(object : RenderSystem by context.system { override fun createWaterMaskTarget() = target })
+        val manager = RendererManager(context)
+        val renderer = manager.register(renderer())
+        renderer.layers.register(OpaqueLayer, null, { events += "opaque" })
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        context.transparency.waterMask.submit { events += "mask" }
+        pipeline.draw()
+        assertEquals(events, listOf("begin", "mask", "finish", "opaque"))
+        val shader = DummyNativeShader(context)
+        context.transparency.waterMask.apply(shader)
+        assertEquals(shader.uints["uWaterMask"], 9)
+        assertEquals(shader.samplers["uTextures[9]"], 9)
+        events.clear(); pipeline.draw(); context.transparency.waterMask.apply(shader)
+        assertEquals(events, listOf("opaque"))
+        assertEquals(shader.uints["uWaterMask"], -1)
+        context.transparency.unload()
     }
 
     /** rendering/terrain rule 85: without improved transparency the pass-only layers (the cloud target) are skipped and the classic-only ones (clouds) drawn in order */
@@ -651,12 +683,21 @@ class WorldRendererPipelineTest {
     }
 
     /** Classic: translucent gizmos after the shape outlines, before translucent blocks; improved: in every OIT stage. Neither writes depth nor offsets polygons. */
-    private fun assertTranslucentGizmos(scene: GizmoScene, parent: Int, colors: Map<Int, Int>) {
-        val (opaque, translucent) = scene.layers.partition { it.transparency == LayerTransparency.OPAQUE }.let { it.first.single() to it.second.single() }
-        assertEquals(opaque.priority, parent)
-        assertEquals(translucent.priority, parent)
-        assertEquals(translucent.transparency, LayerTransparency.TRANSLUCENT)
-        assertTrue(opaque.settings.depthMask && opaque.settings.polygonOffset)
+    private fun assertTranslucentGizmos(scene: GizmoScene, parent: Int, colors: Map<Int, Int>, opaqueLayer: Boolean) {
+        val opaque = scene.layers.filter { it.transparency == LayerTransparency.OPAQUE }
+        val translucent = scene.layers.filter { it.transparency == LayerTransparency.TRANSLUCENT }
+        if (opaqueLayer) {
+            val entry = opaque.single()
+            assertEquals(entry.priority, parent)
+            assertFalse(entry.settings.polygonOffset)
+        } else {
+            assertTrue(opaque.isEmpty(), "unexpected opaque layers: ${opaque.map { it.priority }}")
+        }
+        assertEquals(translucent.size, 1)
+        val entry = translucent.single()
+        assertEquals(entry.priority, parent)
+        assertFalse(entry.settings.polygonOffset)
+        assertEquals(scene.layers.size, if (opaqueLayer) 2 else 1, "unexpected gizmo layers: ${scene.layers.map { it.transparency }}")
 
         scene.frame(false)
         assertEquals(scene.events.first(), "outline")
@@ -669,8 +710,8 @@ class WorldRendererPipelineTest {
             assertFalse(record.faceCulling)
             assertEquals(record.depth, DepthFunctions.GREATER_OR_EQUAL)
             val solid = record.colors.all { RGBAColor(it).alpha == 255 }
-            assertEquals(record.depthMask, solid)
-            assertEquals(record.polygonOffset, solid)
+            assertEquals(record.depthMask, solid && opaqueLayer)
+            assertFalse(record.polygonOffset)
         }
         val classic = scene.records.toList()
 
@@ -686,7 +727,7 @@ class WorldRendererPipelineTest {
 
     fun `chunk border outer posts use the translucent gizmo phase in classic and improved`() {
         val scene = gizmoScene(DebugEntries.CHUNK_BORDERS) { ChunkBorderRenderer(it.session!!, it) }
-        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12))
+        assertTranslucentGizmos(scene, 1500, mapOf(RGBAColor(255, 0, 0, 127).rgba to 12), opaqueLayer = true)
         assertTrue(scene.events.indexOf("water") < scene.events.indexOf("top"))
         scene.manager.unload()
     }
@@ -697,7 +738,9 @@ class WorldRendererPipelineTest {
             it.session!!.world[BlockPosition(1, 0, 0)] = IT.REGISTRIES.block["minecraft:water"]!!.states.default
             WorldDebugRenderer(it.session!!, it)
         }
-        assertTranslucentGizmos(scene, 1502, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6))
+        assertTranslucentGizmos(scene, 1502, mapOf(RGBAColor(255, 0, 0, 96).rgba to 6, RGBAColor(0, 255, 0, 38).rgba to 6), opaqueLayer = false)
+        val camera = scene.context.camera.matrix
+        assertEquals(scene.context.shaders.genericColorShader.viewProjectionMatrix, camera.projectionMatrix * CameraUtil.layering(ColorShader.LAYER_BIAS) * camera.viewMatrix)
         scene.manager.unload()
     }
 

@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
 import org.libreblock.data.debug.DebugSamples
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLog
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
@@ -507,6 +508,17 @@ class HudSpecVectorsTest {
         assertEquals(listOf(0.0f, 0.125f, 0.5f, 0.0f), shifted[0].toList())
         assertEquals(listOf(0.875f, 1.0f, 1.0f, 0.5f), shifted[4].toList())
         assertTrue(shifted.all { cell -> cell.drop(2).all { it in 0.0f..1.0f } })
+    }
+
+    @Test
+    fun `water overlay quad lies half a block in front of the hud perspective`() {
+        val projection = CameraUtil.perspective((PI / 2.0).toFloat(), 2.0f, 0.05f, 100.0f, false)
+        val corner = HudSpec.waterCorner(projection, 1.0f, 1.0f)
+        assertEquals(1.0f, corner.x, 1.0E-5f)
+        assertEquals(2.0f, corner.y, 1.0E-5f)
+        val opposite = HudSpec.waterCorner(projection, -1.0f, -1.0f)
+        assertEquals(-1.0f, opposite.x, 1.0E-5f)
+        assertEquals(-2.0f, opposite.y, 1.0E-5f)
     }
 
     @Test

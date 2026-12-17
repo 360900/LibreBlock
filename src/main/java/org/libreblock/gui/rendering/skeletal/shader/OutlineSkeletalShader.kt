@@ -38,3 +38,13 @@ class OutlineSkeletalShader(native: NativeShader, buffer: FloatUniformBuffer) : 
         native.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
     }
 }
+
+class WaterMaskShader(native: NativeShader, buffer: FloatUniformBuffer) : Shader(native), ViewProjectionShader {
+    override var viewProjectionMatrix: Mat4f by viewProjectionMatrix()
+    var skeletalBuffer by uniform("uSkeletalBuffer", buffer)
+
+    init {
+        native.defines["TRANSFORMS"] = SkeletalManager.MAX_TRANSFORMS
+        native.defines["WATER_MASK"] = ""
+    }
+}

@@ -81,7 +81,10 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.entities.renderer.boss.EnderDragonModel
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -226,6 +229,15 @@ class MobClientTicksTest {
         assertEquals(dragon.landingPitch(64), -11.25f)
         dragon.physics.forceTeleport(Vec3d(0.5, 66.5, 0.5))
         assertEquals(dragon.landingPitch(64), -45.0f)
+    }
+
+    fun `ender dragon landing pose uses the podium heightmap`() {
+        val (session, _) = session()
+        val dragon = spawn<EnderDragon>(session, "ender_dragon", Vec3d(0.5, 80.5, 0.5))
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk.heightmaps[5]!![0] = 128
+        assertEquals(dragon.podiumDistanceSquared(), 2304.0, 1e-9)
+        assertEquals(EnderDragonModel.offset(6, 0.0, 0.0, 3, dragon.podiumDistanceSquared()), 6.0f / 576.0f, 1e-6f)
     }
 
     fun `wither right head`() {
@@ -983,11 +995,26 @@ class MobClientTicksTest {
         val ravager = spawn<Ravager>(session, "ravager")
         val speed = ravager.attributes.getOrCreate(MinecraftAttributes.MOVEMENT_SPEED)
         speed.base = 0.0
-        ravager.movementStep()
+        ravager.tick()
         assertEquals(speed.base, 0.03, 1.0E-9)
         ravager.handleEvent(4)
-        ravager.movementStep()
+        ravager.tick()
         assertEquals(speed.base, 0.0, 0.0)
+    }
+
+    fun `no physics entities move through blocks`() {
+        val (session, _) = session(1)
+        val stone = session.registries.block[minecraft("stone")]!!.states.default
+        for (x in 1..3) session.world[BlockPosition(x, 64, 0)] = stone
+        val pig = spawn<LivingEntity>(session, "pig", Vec3d(0.5, 64.0, 0.5))
+        pig.physics.move(Vec3d(3.0, 0.0, 0.0))
+        assertTrue(pig.physics.horizontalCollision)
+        assertTrue(pig.physics.position.x < 1.0)
+        pig.physics.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        pig.noPhysics = true
+        pig.physics.move(Vec3d(3.0, 0.0, 0.0))
+        assertFalse(pig.physics.horizontalCollision)
+        assertEquals(pig.physics.position, Vec3d(3.5, 64.0, 0.5))
     }
 
     fun `muted mob sound draws stay in the entity random`() {

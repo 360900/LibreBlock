@@ -112,6 +112,7 @@ class RenderLoop(
         }
 
         val frameStart = System.nanoTime()
+        context.advancingGameTime = !recovering
         ClientCrashes.phase = ClientCrashes.PRE_RENDER
         ClientCrashes.check(tasks = !recovering)
         context.debugShortcuts?.profilingFrameStart(frameStart)
@@ -121,15 +122,13 @@ class RenderLoop(
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
         context.realtime.advanceReal(nowMs)
+        val reloaded = context.reloadDone
+        context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, context.realtime.realtimeDelta, done = reloaded)
         if (!recovering && context.session?.ticker?.driving != true) {
             val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
             ClientCrashes.ticks += ticks
             context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
         }
-        val reloaded = context.reloadDone
-        context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, context.realtime.realtimeDelta, done = reloaded)
-        // Publish world light before render-state extraction (world/client-chunks 6.8, other/client-lifecycle-telemetry 12).
-        context.session?.world?.lightTasks?.frame()
         val limit = limit().also { context.framerateLimit = it }
 
         context.profiler("begin") { context.window.begin() }
@@ -142,7 +141,7 @@ class RenderLoop(
         }
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
 
-
+        ClientCrashes.phase = ClientCrashes.RENDER
         context.profiler("input") { if (context.session != null) context.input.draw() }
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
         context.profiler("glint") { context.glint.draw() }
@@ -151,7 +150,6 @@ class RenderLoop(
         val join = context.joinTimings
         val ready = join?.ready == true
         val drawStart = System.nanoTime()
-        ClientCrashes.phase = ClientCrashes.RENDER
         context.profiler("draw") { render() }
         ClientCrashes.phase = ClientCrashes.POST_RENDER
         val drawNanos = System.nanoTime() - drawStart
@@ -214,7 +212,7 @@ class RenderLoop(
         try {
             context.renderer.draw()
         } catch (error: Exception) {
-            throw ReportedException(ClientCrashes.renderFrame(error, context.framebuffer.post.effects?.applied?.map { it.id } ?: emptyList()))
+            throw ReportedException(ClientCrashes.renderFrame(error, context.framebuffer.post.effects?.requested ?: emptyList()))
         }
     }
 

@@ -14,7 +14,6 @@
 #version 330 core
 
 layout (location = 0) in vec3 vinPosition;
-layout (location = 1) in float vinColor;
 
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;

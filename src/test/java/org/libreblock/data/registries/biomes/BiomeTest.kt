@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBColor
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BiomeTest {
 
@@ -40,10 +42,14 @@ class BiomeTest {
     }
 
     @Test
-    fun `legacy effects still parse`() {
-        val biome = Biome.deserialize(null, minecraft("plains"), mapOf("effects" to mapOf("sky_color" to 0x78A7FF)))
+    fun `missing attributes default to empty and ignore legacy effects`() {
+        val biome = Biome.deserialize(null, minecraft("plains"), mapOf("effects" to mapOf("water_color" to "#3f76e4", "sky_color" to 0x78A7FF)))
 
-        assertEquals(RGBColor(0x78A7FF), biome.skyColor)
+        assertTrue(biome.attributes.isEmpty())
+        assertNull(biome.skyColor)
+        assertNull(biome.fogColor)
+        assertNull(biome.waterFogColor)
+        assertEquals(RGBColor(0xFF3F76E4.toInt()), biome.waterColor)
     }
 
     @Test

@@ -60,7 +60,7 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
         }
         val p = if (dying) 0.0f else partial
         pose.reset()
-        EnderDragonModel.animate(pose, flight.flap(p), flight, p, entity.phase.ordinal, 0.0)
+        EnderDragonModel.animate(pose, flight.flap(p), flight, p, entity.phase.ordinal, entity.podiumDistanceSquared())
         val matrix = MMat4f(base).apply {
             rotateYAssign(-rad(flight.yaw(7, p)))
             rotateXAssign(rad(((flight.y(5, p) - flight.y(10, p)) * 10.0).toFloat()))

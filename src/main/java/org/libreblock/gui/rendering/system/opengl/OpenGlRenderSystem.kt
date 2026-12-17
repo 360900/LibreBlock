@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.pool.DefaultThreadPool
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.unsafe.UnsafeUtil.setUnsafeAccessible
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.text.formatting.color.Colors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
@@ -51,6 +52,7 @@ import org.libreblock.gui.rendering.system.opengl.shader.OpenGlShaderManagement
 import org.libreblock.gui.rendering.system.opengl.shader.cache.OpenGlProgramCache
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlFloatTable
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlTransparencyTargets
+import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlWaterMaskTarget
 import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureManager
 import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
@@ -170,7 +172,7 @@ class OpenGlRenderSystem(
         gl { glEnable(GL32.GL_TEXTURE_CUBE_MAP_SEAMLESS) }
         gl { glEnable(GL32.GL_PROGRAM_POINT_SIZE) }
 
-        if (OpenGlOptions.DEBUG_OUTPUT) {
+        if (OpenGlOptions.DEBUG_OUTPUT || GlDebugMessages.enabled(if (GameOptionsManager.enabled) GameOptionsManager.options.glDebugVerbosity.value else 0, capabilities.OpenGL43 || capabilities.GL_KHR_debug)) {
             gl { glEnable(GL_DEBUG_OUTPUT) }
             val messages = GlDebugMessages().also { GlDebugMessages.active = it }
             gl {
@@ -320,6 +322,8 @@ class OpenGlRenderSystem(
     override fun createFloatTable() = OpenGlFloatTable(this)
 
     override fun createTransparencyTargets() = OpenGlTransparencyTargets(this)
+
+    override fun createWaterMaskTarget() = OpenGlWaterMaskTarget(this)
 
     private val arena = OpenGlTexelArena(this)
 

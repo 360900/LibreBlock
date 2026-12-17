@@ -14,7 +14,10 @@
 package org.libreblock.data.world.ambient
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.properties.Attachments
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Halves
@@ -25,9 +28,9 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.DustParticleData
+import org.libreblock.data.world.environment.AttributeMap
 import org.libreblock.data.world.environment.DimensionEnvironment
 import org.libreblock.data.world.environment.EnvironmentInput
-import org.libreblock.data.world.environment.ShippedBiomes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.MinecraftTagTypes
@@ -270,9 +273,15 @@ class AmbientDisplayTest {
         assertEquals(particles.spawns.single().type, minecraft("firefly"))
     }
 
+    private fun biomeAttributes(name: String): AttributeMap {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val data = CorePackTable[minecraft("worldgen/biome"), minecraft(name)] as Map<String, Any>
+        return Biome.deserialize(null, minecraft(name), data).attributes
+    }
+
     private fun input(session: PlaySession, biome: String): EnvironmentInput {
         val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
-        val attributes = ShippedBiomes[minecraft(biome)]
+        val attributes = biomeAttributes(biome)
         return EnvironmentInput(nether, nether.identifier, false, { _, _, _ -> attributes }, attributes.keys, 6000L)
     }
 

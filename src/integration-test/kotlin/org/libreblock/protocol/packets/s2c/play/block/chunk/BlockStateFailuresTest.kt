@@ -134,4 +134,36 @@ class BlockStateFailuresTest {
         assertNull(session.world[BlockPosition(0, 0, 0)])
         fails { BlockS2CP(ChunkFormatTestUtil.buffer(session, concat(long(0), varInt(1)))).handle(session) }
     }
+
+    fun `empty section hides an invalid indirect palette`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 00 00 00 04 00"), ByteArray(256 * 8), bytes("00 00"))
+        chunk(session, section).handle(session)
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+        assertNull(chunk[InChunkPosition(0, 0, 0)])
+        assertNull(session.world[BlockPosition(0, 0, 0)])
+    }
+
+    fun `empty indirect biome palette fails only when biomes are resent`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 00 00 00 00 00 04 00"), ByteArray(256 * 8))
+        chunk(session, section).handle(session)
+        val error = runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session) }.exceptionOrNull()
+        assertNotNull(error)
+    }
+
+    fun `invalid direct biome entry fails when a chunk is handled`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 00 00 00 00 00 09"), long(68), ByteArray(455 * 8))
+        fails { chunk(session, section).handle(session) }
+        assertNull(session.world.chunks[ChunkPosition(0, 0)])
+    }
+
+    fun `invalid direct biome entry fails when biomes are resent`() {
+        val session = ChunkFormatTestUtil.session(small)
+        chunk(session, concat(bytes("00 00 00 00 00 00 00 00"))).handle(session)
+        val entry = concat(bytes("09"), long(68), ByteArray(455 * 8))
+        val packet = concat(bytes("01 00 00 00 00 00 00 00 00"), varInt(entry.size), entry)
+        fails { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, packet)).handle(session) }
+    }
 }

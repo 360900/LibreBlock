@@ -15,7 +15,8 @@ package org.libreblock.gui.rendering.post
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.stream.InputStreamUtil.readAsString
-import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.session.packRevision
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -39,8 +40,8 @@ import java.nio.ByteBuffer
  */
 class PostEffectManager(private val context: RenderContext) {
     private val backend = (context.system as? OpenGlRenderSystem)?.let { OpenGlPostBackend(it) }
-    val effects = backend?.let { PostEffects(it, ::read) { Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Resource pack recovery triggered by a broken post effect" } } }
-    private var assets: AssetsManager? = null
+    val effects = backend?.let { PostEffects(it, ::read) { error -> PackService.run { PackService.reloads.runtimeFailure(error) } } }
+    private var assets: Any? = null
     private var camera = Vec3d.EMPTY
     private var outline: PostRenderTarget? = null
     private var composite: PostProgram? = null
@@ -49,14 +50,17 @@ class PostEffectManager(private val context: RenderContext) {
 
     fun init() {
         context.input.bindings.register(libreblock("toggle_spectator_shader_effects"), KeyBinding(KeyActions.RELEASE to setOf(KeyCodes.KEY_F4))) {
-            context.session?.camera?.effect?.toggle()
+            if (!context.overlayActive) context.session?.camera?.effect?.toggle()
         }
     }
 
-    private fun reload() {
-        val assets = context.environment.assets
-        if (this.assets === assets) return
-        this.assets = assets
+    private fun update() {
+        if (assets !== context.environment.assets.packRevision) reload()
+    }
+
+    /** Drops every definition, cached effect, failure and persistent target, for a resource reload; without an environment the next draw loads them. */
+    fun reload() {
+        assets = context.environmentOrNull?.assets?.packRevision
         effects?.reload()
         outline?.delete()
         outline = null
@@ -72,7 +76,7 @@ class PostEffectManager(private val context: RenderContext) {
             val partial = session.world.environment.partial
             gameTime = PostGlobals.gameTime(session.world.time.age, partial)
         }
-        return PostGlobals.pack(camera, GLINT_STRENGTH, gameTime, context.window.size, context.environment.profiles.gui.menuBackgroundBlur, context.environment.profiles.rendering.textures.filtering == TextureFiltering.RGSS)
+        return PostGlobals.pack(camera, context.environment.profiles.rendering.glint.strength, gameTime, context.window.size, context.environment.profiles.gui.menuBackgroundBlur, context.environment.profiles.rendering.textures.filtering == TextureFiltering.RGSS)
     }
 
     /**
@@ -81,7 +85,7 @@ class PostEffectManager(private val context: RenderContext) {
     fun drawWorld(framebuffer: Framebuffer) {
         val effects = effects ?: return
         val backend = backend!!
-        reload()
+        update()
         val session = context.session ?: return
         val main = backend.main(framebuffer)
         val globals = globals(true)
@@ -161,7 +165,7 @@ class PostEffectManager(private val context: RenderContext) {
     fun blur(framebuffer: Framebuffer) {
         val effects = effects ?: return
         val backend = backend!!
-        reload()
+        update()
         val chain = effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) ?: return
         val main = backend.main(framebuffer)
         try {
@@ -172,7 +176,6 @@ class PostEffectManager(private val context: RenderContext) {
     }
 
     companion object {
-        const val GLINT_STRENGTH = 0.75f
         private val BLIT = mapOf("BlitConfig" to UniformValue.pack(PostEffects.COMPOSITE.uniforms["BlitConfig"]!!))
     }
 }

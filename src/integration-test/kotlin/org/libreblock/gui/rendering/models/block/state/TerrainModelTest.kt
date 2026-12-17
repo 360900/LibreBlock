@@ -25,10 +25,13 @@ import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.models.BlockModelTest
 import org.libreblock.gui.rendering.models.ModelTestUtil
 import org.libreblock.gui.rendering.models.ModelTestUtil.bake
 import org.libreblock.gui.rendering.models.ModelTestUtil.createAssets
+import org.libreblock.gui.rendering.models.block.BlockModel
+import org.libreblock.gui.rendering.models.block.element.ModelElement
 import org.libreblock.gui.rendering.models.baked.BakedModelTestUtil.createTextureManager
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.element.face.ModelFace
@@ -39,11 +42,15 @@ import org.libreblock.gui.rendering.models.block.state.builder.condition.Propert
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.textures.TextureTestUtil.png
+import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
+import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -67,6 +74,18 @@ class TerrainModelTest {
             assertEquals(face.uv ?: ModelFace.fallbackUV(direction, element.from, element.to), FaceUV(0.0f, 0.0f, 1.0f, 1.0f))
             assertEquals(model.resolve(face.texture), minecraft("block/stone").texture())
         }
+    }
+
+    fun `model with a parent loop is not used`() {
+        val loader = ModelTestUtil.createLoader()
+        val assets = loader.createAssets(mapOf("block/a" to """{"parent":"block/b"}""", "block/b" to """{"parent":"block/a"}"""))
+        assertNull(loader.block.loadBlock(minecraft("block/a")))
+        assertNull(loader.block.loadBlock(minecraft("block/b")))
+        // The null result is cached: fixing the files does not re-read them or log the loop again.
+        assets.push(minecraft("models/block/a.json"), """{"elements":[]}""")
+        assets.push(minecraft("models/block/b.json"), """{"elements":[]}""")
+        assertNull(loader.block.loadBlock(minecraft("block/a")))
+        assertNull(loader.block.loadBlock(minecraft("block/b")))
     }
 
     fun `grass block tint indices`() {
@@ -127,5 +146,20 @@ class TerrainModelTest {
         val v = Random(seed).nextLong()
         val expected = Random(v).nextInt(4)
         assertEquals(draws, listOf(expected, expected, expected))
+    }
+
+    fun `model using a texture outside the model atlases becomes the missing model`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(mapOf(minecraft("textures/block/stone.png") to png(16, 16, -1)), mutableMapOf())
+        val model = BlockModel(
+            elements = listOf(ModelElement(Vec3f.EMPTY, Vec3f.ONE, mapOf(Directions.NORTH to ModelFace("#bad", null, 0)))),
+            textures = mapOf("bad" to minecraft("textures/entity/pig/pig.png")),
+        )
+        val apply = SingleBlockStateApply(model)
+        apply.load(context.textures)
+        context.upload()
+        val baked = apply.bake()!!
+        assertEquals(baked.faces.sumOf { it.size }, 6)
+        assertTrue(baked.faces.flatten().all { it.texture === context.textures.debugTexture })
     }
 }

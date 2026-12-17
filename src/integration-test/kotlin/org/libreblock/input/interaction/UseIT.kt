@@ -14,15 +14,22 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.HealthCondition
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.input.interaction.InteractionManager.Keys
 import org.libreblock.input.interaction.InteractionSpecUtil.action
 import org.libreblock.input.interaction.InteractionSpecUtil.bytes
@@ -38,6 +45,7 @@ import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.interact.EntityInteractPositionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
+import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.item.ItemPickC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
@@ -113,7 +121,7 @@ class UseIT {
         val packets = player.clientTick()
         assertEquals(packets.size, 1)
         assertEquals(action(packets[0]), action(Actions.RELEASE_ITEM, BlockPosition(0, 0, 0), Directions.DOWN, 0))
-        assertEquals(session.encode(packets[0] as org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP), bytes(0x29, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00))
+        assertEquals(session.encode(packets[0] as PlayerActionC2SP), bytes(0x29, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0x00, 0x00))
         assertNull(player.using)
     }
 
@@ -127,7 +135,7 @@ class UseIT {
         val packet = packets[0]
         assertEquals(packet.entityId, 10)
         assertEquals(packet.position, Vec3d(0.0, 0.6200000047683716, -0.25))
-        assertEquals((session.camera.interactions.camera.target.target as org.libreblock.camera.target.targets.EntityTarget).entity, entity)
+        assertEquals((session.camera.interactions.camera.target.target as EntityTarget).entity, entity)
     }
 
     fun `pick block with control`() {
@@ -194,6 +202,34 @@ class UseIT {
         assertEquals(player.items.cooldown.fraction(stack), 0.5f)
         player.items.cooldown[minecraft("ender_pearl")] = 0
         assertTrue(stack !in player.items.cooldown)
+    }
+
+    fun `riptide uses the rain test`() {
+        fun use(rain: Float, height: Int, biome: Biome?): UseResultKind {
+            val player = create()
+            val session = player.session
+            session.world.dimension = session.world.dimension.copy(light = true, skyLight = true)
+            session.world.weather = WorldWeather.SUNNY.withRain(rain)
+            val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+            chunk.biomeSource = DummyBiomeSource(biome)
+            chunk.heightmaps[4]!![0] = height
+            val stack = ItemStack(item(session, "trident"), components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf("minecraft:riptide" to 1))))
+            return session.camera.interactions.use.predictions.useItem(Hands.MAIN, stack).kind
+        }
+        val rainy = Biome(minecraft("rainy"), 0.5f, 0.5f, precipitation = BiomePrecipitation.RAIN)
+        assertEquals(use(1.0f, 0, rainy), UseResultKind.CONSUME)
+        assertEquals(use(0.1f, 0, rainy), UseResultKind.FAIL)
+        assertEquals(use(1.0f, 70, rainy), UseResultKind.FAIL)
+        assertEquals(use(1.0f, 0, Biome(minecraft("dry"), 0.5f, 0.5f)), UseResultKind.FAIL)
+    }
+
+    fun `heightmap surface outside the coordinate limit`() {
+        val player = create()
+        val level = player.session.camera.interactions.use.predictions.level
+        val seaLevel = player.session.world.seaLevel
+        assertEquals(level.surface(1, 30_000_000, 0), seaLevel + 1)
+        assertEquals(level.surface(1, 0, -30_000_001), seaLevel + 1)
+        assertEquals(level.surface(1, 29_999_999, 0), level.minY)
     }
 
     fun `a use press queued before a screen opened acts after it closes`() {

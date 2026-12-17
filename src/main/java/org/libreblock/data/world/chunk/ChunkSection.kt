@@ -44,10 +44,10 @@ class ChunkSection(
         entities.tick()
     }
 
-    fun clear() {
+    fun clear(defer: MutableList<() -> Unit>? = null) {
         blocks.clear()
         biomes.clear()
-        entities.clear()
+        entities.clear(defer)
     }
 
     operator fun set(position: InSectionPosition, state: BlockState?) {

@@ -42,4 +42,10 @@ class TitleBackgroundRendererTest {
     fun `screen background is not a pipeline drawable`() {
         assertFalse(Drawable::class.java.isAssignableFrom(TitleBackgroundRenderer::class.java))
     }
+
+    @Test
+    fun `end portal background draws without depth`() {
+        assertFalse(TitleBackgroundRenderer.GUI.depthTest)
+        assertFalse(TitleBackgroundRenderer.GUI.depthMask)
+    }
 }

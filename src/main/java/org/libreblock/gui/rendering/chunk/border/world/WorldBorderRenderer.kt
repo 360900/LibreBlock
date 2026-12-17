@@ -112,8 +112,8 @@ class WorldBorderRenderer(
             blending = true,
             sourceRGB = BlendingFunctions.SOURCE_ALPHA,
             destinationRGB = BlendingFunctions.ONE,
-            sourceAlpha = BlendingFunctions.ZERO,
-            destinationAlpha = BlendingFunctions.ONE,
+            sourceAlpha = BlendingFunctions.ONE,
+            destinationAlpha = BlendingFunctions.ZERO,
             faceCulling = false,
         )
         override val priority get() = 3000

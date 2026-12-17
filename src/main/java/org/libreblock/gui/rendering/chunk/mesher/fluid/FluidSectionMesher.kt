@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
 import org.libreblock.gui.rendering.chunk.mesher.light.ChunkTerrainAccess
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLightUtil
+import org.libreblock.gui.rendering.chunk.sections.SectionSnapshot
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
@@ -77,66 +78,69 @@ class FluidSectionMesher(
         }
     }
 
-    fun mesh(section: ChunkSection, builder: ChunkMeshesBuilder) {
-        val blocks = section.blocks
-        val chunk = section.chunk
-        val cardinal = chunk.world.dimension.cardinalLight
-        val brightness = IntArray(Directions.SIZE) { FluidGeometry.brightness(cardinal, Directions[it]) }
-        val tags = session.tags
-        val blocksFlow = { state: BlockState -> state.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }
-        val access = ChunkTerrainAccess(chunk)
+    inner class BlockMesher(private val section: ChunkSection, private val builder: ChunkMeshesBuilder, private val snapshot: SectionSnapshot? = null) {
+        private val chunk = section.chunk
+        private val brightness = chunk.world.dimension.cardinalLight.let { cardinal -> IntArray(Directions.SIZE) { FluidGeometry.brightness(cardinal, Directions[it]) } }
+        private val tags = session.tags
+        private val blocksFlow = { state: BlockState -> state.isIn(tags, FluidFlow.BLOCKS_FLUID_FLOW) }
+        private val access = ChunkTerrainAccess(chunk, snapshot)
+        private val emitter = Emitter(builder)
+        private val geometry = FluidGeometry()
+        private val velocity = MVec3d()
+        private val offset = MVec3f()
+        private val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler(chunk.world) else SingleTintSampler
 
-        val emitter = Emitter(builder)
-        val geometry = FluidGeometry()
-        val velocity = MVec3d()
-        val offset = MVec3f()
-        val sampler = if (ChunkMeshDetails.BIOME_SAMPLING in builder.details) context.tints.createSampler(chunk.world) else SingleTintSampler
-
-        fun light(position: BlockPosition, dy: Int): Int {
+        private fun light(position: BlockPosition, dy: Int): Int {
             val y = position.y + dy
             return TerrainLightUtil.light(access.state(position.x, y, position.z), access.light(position.x, y, position.z))
         }
 
-        for (z in blocks.minPosition.z..blocks.maxPosition.z) {
-            for (y in blocks.minPosition.y..blocks.maxPosition.y) {
-                for (x in blocks.minPosition.x..blocks.maxPosition.x) {
-                    val inSection = InSectionPosition(x, y, z)
-                    val state = blocks[inSection] ?: continue
-                    val content = state.fluidContent
-                    val fluid = when (content.kind) {
-                        FluidKind.WATER -> water
-                        FluidKind.LAVA -> lava
-                        FluidKind.NONE -> null
-                    } ?: continue
-                    val model = fluid.model ?: continue
-
-                    val position = BlockPosition.of(chunk.position, section.height, inSection)
-                    val neighbours = FluidFlow.Blocks { dx, dy, dz -> section.traceBlock(BlockPosition(x + dx, y + dy, z + dz)) }
-                    offset.x = x.toFloat()
-                    offset.y = y.toFloat()
-                    offset.z = z.toFloat()
-
-                    val tint = sampler.getFluidTint(chunk, fluid, position).rgb
-                    val own = light(position, 0)
-                    val top = max(own, light(position, 1))
-                    val bottom = max(own, light(position, -1))
-                    val transparency = model.transparency
-
-                    val meshed = geometry.mesh(state, content, model.overlay != null, neighbours, x, z, { FluidFlow.flow(content, neighbours, blocksFlow, velocity); velocity.unsafe }) { direction, sprite, positions, uv, back ->
-                        val texture = when (sprite) {
-                            FluidGeometry.Sprite.STILL -> model.still
-                            FluidGeometry.Sprite.FLOWING -> model.flowing
-                            FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
-                        }
-                        emitter.quad(offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, tint, brightness[direction.ordinal], back)
-                    }
-                    if (meshed) builder.addBlock(x, y, z)
-
-                    if (Thread.interrupted()) throw InterruptedException()
-                }
+        fun mesh(inSection: InSectionPosition, state: BlockState, position: BlockPosition): Boolean {
+            val content = state.fluidContent
+            val fluid = when (content.kind) {
+                FluidKind.WATER -> water
+                FluidKind.LAVA -> lava
+                FluidKind.NONE -> null
+            } ?: return false
+            val model = fluid.model ?: return false
+            val x = inSection.x
+            val y = inSection.y
+            val z = inSection.z
+            val neighbours = FluidFlow.Blocks { dx, dy, dz ->
+                if (snapshot != null) snapshot.state(position.x + dx, position.y + dy, position.z + dz)
+                else section.traceBlock(BlockPosition(x + dx, y + dy, z + dz))
             }
+            offset.x = x.toFloat()
+            offset.y = y.toFloat()
+            offset.z = z.toFloat()
+
+            var sampled = false
+            var tint = 0
+            var top = 0
+            var bottom = 0
+            val transparency = model.transparency
+
+            val meshed = geometry.mesh(state, content, model.overlay != null, neighbours, x, z, { FluidFlow.flow(content, neighbours, blocksFlow, velocity); velocity.unsafe }) { direction, sprite, positions, uv, back ->
+                if (!sampled) {
+                    tint = sampler.getFluidTint(chunk, fluid, position).rgb
+                    val own = light(position, 0)
+                    top = max(own, light(position, 1))
+                    bottom = max(own, light(position, -1))
+                    sampled = true
+                }
+                val texture = when (sprite) {
+                    FluidGeometry.Sprite.STILL -> model.still
+                    FluidGeometry.Sprite.FLOWING -> model.flowing
+                    FluidGeometry.Sprite.OVERLAY -> model.overlay ?: model.flowing
+                }
+                emitter.quad(offset.unsafe, positions, uv, texture, transparency, if (direction == Directions.DOWN) bottom else top, tint, brightness[direction.ordinal], back)
+            }
+            if (meshed) builder.addBlock(x, y, z)
+            return meshed
         }
     }
+
+    fun blockMesher(section: ChunkSection, builder: ChunkMeshesBuilder, snapshot: SectionSnapshot? = null) = BlockMesher(section, builder, snapshot)
 
     companion object {
         private val BACK = intArrayOf(0, 3, 2, 1)

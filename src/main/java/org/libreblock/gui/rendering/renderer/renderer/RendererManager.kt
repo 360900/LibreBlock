@@ -37,6 +37,7 @@ class RendererManager(
     val context: RenderContext,
 ) : Drawable, Iterable<Renderer> {
     private val list: MutableList<Renderer> = mutableListOf()
+    private val base: MutableSet<Renderer> = mutableSetOf()
     private val renderers: MutableMap<RendererBuilder<*>, Renderer> = linkedMapOf()
     private val pending: MutableList<Renderer> = mutableListOf()
     private val pipeline = RendererPipeline(this)
@@ -63,7 +64,7 @@ class RendererManager(
 
     fun registerBase() {
         for (builder in DefaultRenderer.base) {
-            register(builder)
+            register(builder)?.let { base += it }
         }
     }
 
@@ -178,17 +179,19 @@ class RendererManager(
         val pre = "pre $name"
         val async = "?async $name"
         val post = "post $name"
+        val frame = "post frame $name"
     }
 
     private val names = HashMap<Class<*>, ProfilerNames>()
 
     private fun names(renderer: Renderer) = names.getOrPut(renderer::class.java) { ProfilerNames(renderer::class.java.realName) }
 
-    private fun prepare() {
-        val queue = ArrayBlockingQueue<Renderer>(this.list.size)
-        val total = list.size
+    private fun prepare(renderers: List<Renderer>) {
+        val total = renderers.size
+        if (total == 0) return
+        val queue = ArrayBlockingQueue<Renderer>(total)
 
-        for (renderer in list) {
+        for (renderer in renderers) {
             val names = names(renderer)
             context.profiler(names.pre) { renderer.prePrepareDraw() }
             if (renderer is AsyncRenderer) {
@@ -208,9 +211,16 @@ class RendererManager(
         }
     }
 
+    private fun prepare() {
+        prepare(list.filter { it in base })
+        context.updateLevelLighting()
+        prepare(list.filter { it !in base })
+    }
+
     override fun draw() {
         context.profiler("prepare") { prepare() }
         context.profiler("draw") { pipeline.draw() }
+        for (renderer in list) context.profiler(names(renderer).frame) { renderer.postFrameDraw() }
     }
 
     override fun iterator(): Iterator<Renderer> {

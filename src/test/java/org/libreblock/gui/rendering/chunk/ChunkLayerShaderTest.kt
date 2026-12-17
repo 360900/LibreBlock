@@ -54,6 +54,14 @@ class ChunkLayerShaderTest {
     }
 
     @Test
+    fun `only translucent terrain discards fragments behind the water mask`() {
+        assertTrue("WATER_MASK" in ChunkRenderer.layerDefines(ChunkMeshTypes.TRANSLUCENT))
+        assertFalse("WATER_MASK" in ChunkRenderer.layerDefines(ChunkMeshTypes.OPAQUE))
+        assertFalse("WATER_MASK" in ChunkRenderer.layerDefines(ChunkMeshTypes.CUTOUT))
+        assertTrue("uWaterMask" in source && "gl_FragCoord.z <= mask" in source)
+    }
+
+    @Test
     fun `opaque layers write alpha 1 after the cutoff test`() {
         val cutoff = source.indexOf("discard", source.indexOf("#ifdef ALPHA_CUTOFF"))
         val opaque = source.indexOf("#ifdef OPAQUE_LAYER")

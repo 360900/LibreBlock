@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
@@ -41,6 +42,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
 
     private var u = 0.0f
     private var v = 0.0f
+    private var projection = Mat4f()
 
     override fun createMesh(): Mesh {
         val mesh = SimpleTextureMeshBuilder(context)
@@ -49,13 +51,18 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
             val right = column[1] * 2.0f - 1.0f
             val top = 1.0f - row[0] * 2.0f
             val bottom = 1.0f - row[1] * 2.0f
-            mesh.addVertex(left, bottom, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[2], row[3])), color)
-            mesh.addVertex(left, top, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[2], row[2])), color)
-            mesh.addVertex(right, top, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[3], row[2])), color)
-            mesh.addVertex(right, bottom, OVERLAY_Z, texture, texture.transformUV(Vec2f(column[3], row[3])), color)
+            vertex(mesh, left, bottom, column[2], row[3])
+            vertex(mesh, left, top, column[2], row[2])
+            vertex(mesh, right, top, column[3], row[2])
+            vertex(mesh, right, bottom, column[3], row[3])
             mesh.addIndexQuad()
         }
         return mesh.bake()
+    }
+
+    private fun vertex(mesh: SimpleTextureMeshBuilder, x: Float, y: Float, u: Float, v: Float) {
+        val corner = HudSpec.waterCorner(projection, x, y)
+        mesh.addVertex(corner.x, corner.y, OVERLAY_Z, texture, texture.transformUV(Vec2f(u, v)), color)
     }
 
     override fun draw() {
@@ -67,10 +74,12 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
         val rotation = physics.rotation
         val u = HudSpec.waterU(rotation.yaw)
         val v = HudSpec.waterV(rotation.pitch)
-        if (this.color != color || this.u != u || this.v != v) {
+        val projection = context.camera.matrix.projectionMatrix
+        if (this.color != color || this.u != u || this.v != v || this.projection != projection) {
             this.color = color
             this.u = u
             this.v = v
+            this.projection = projection
             invalid = true
         }
 

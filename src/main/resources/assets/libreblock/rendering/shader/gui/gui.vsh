@@ -13,6 +13,8 @@
 
 #version 330 core
 
+#include "libreblock:clip"
+
 layout (location = 0) in vec2 vinPosition;
 layout (location = 1) in vec2 vinUV;
 layout (location = 2) in float vinTexture;
@@ -29,7 +31,7 @@ flat out uint finFlat;
 #include "libreblock:glint"
 
 void main() {
-    gl_Position = vec4(vinPosition.xy, 0.0f, 1.0f);
+    gl_Position = vec4(vinPosition.xy, CLIP_Z, 1.0f);
     finTintColor = getRGBAColor(floatBitsToUint(vinTintColor));
 
     setTexture(vinUV, vinTexture);

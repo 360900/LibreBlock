@@ -14,10 +14,12 @@
 
 package org.libreblock.gui.rendering.gui.hud.spec
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec3.i.Vec3i
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil.validate
@@ -138,6 +140,9 @@ object HudSpec {
         }.sortedBy { it[0] }
     }
     fun waterV(pitch: Float) = pitch / 64.0f
+
+    /** Device coordinates of the water overlay quad point ([x], [y]), with the quad from (-1, -1) to (1, 1) at depth -0.5 under [projection]. */
+    fun waterCorner(projection: Mat4f, x: Float, y: Float): Vec2f = (projection * Vec4f(x, y, -0.5f, 1.0f)).let { Vec2f(it.x / it.w, it.y / it.w) }
 
     fun vignetteNext(value: Float, localBrightness: Float): Float {
         val target = (1.0f - localBrightness).coerceIn(0.0f, 1.0f)

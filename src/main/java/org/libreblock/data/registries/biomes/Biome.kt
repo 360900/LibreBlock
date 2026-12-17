@@ -26,7 +26,6 @@ import org.libreblock.data.world.environment.AttributeModifier
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.environment.EnvironmentAttribute
 import org.libreblock.data.world.environment.EnvironmentAttributes
-import org.libreblock.data.world.environment.ShippedBiomes
 import org.libreblock.gui.rendering.tint.TintManager.Companion.jsonTint
 import org.libreblock.gui.rendering.tint.item.ItemTintSource
 import org.libreblock.gui.rendering.tint.tints.ColorMapTint
@@ -70,23 +69,22 @@ data class Biome(
 
         override fun deserialize(registries: Registries?, identifier: ResourceLocation, data: Map<String, Any>): Biome {
             val effects = data["effects"].toJsonObject() // nbt data
-            val attributes = data["attributes"].toJsonObject()
-            fun attribute(name: String) = attributes?.get("minecraft:$name") ?: attributes?.get("minecraft:visual/$name")
+            val rawAttributes = data["attributes"].toJsonObject()
+            val attributeMap = rawAttributes?.let { AttributeModifier.parseMap(it) } ?: emptyMap()
+            fun attribute(name: String) = rawAttributes?.get("minecraft:$name") ?: rawAttributes?.get("minecraft:visual/$name")
+            fun visual(attribute: EnvironmentAttribute<*>): RGBColor? = (attributeMap[attribute]?.apply(attribute.default) as? EnvColor)?.rgb()?.let(::RGBColor)
             fun effect(name: String) = effects?.get(name)?.let { parseColor(it) } ?: data[name]?.jsonTint()
-            val skyColor = (data["sky_color"] ?: effects?.get("sky_color") ?: attribute("sky_color"))?.jsonTint()
-            val fogColor = (data["fog_color"] ?: effects?.get("fog_color") ?: attribute("fog_color"))?.jsonTint()
             val waterColor = effect("water_color") ?: attribute("water_color")?.jsonTint()
-            val waterFogColor = (data["water_fog_color"] ?: effects?.get("water_fog_color") ?: attribute("water_fog_color"))?.jsonTint()
             val grassModifier = (effects?.get("grass_color_modifier") ?: data["grass_color_modifier"])?.let { GrassColorModifiers.parse(it) }
 
             return Biome(
                 identifier = identifier,
                 temperature = data["temperature"]?.toFloat() ?: 0.0f,
                 downfall = data["downfall"]?.toFloat() ?: 0.0f,
-                skyColor = skyColor,
-                fogColor = fogColor,
+                skyColor = visual(EnvironmentAttributes.SKY_COLOR),
+                fogColor = visual(EnvironmentAttributes.FOG_COLOR),
                 waterColor = waterColor,
-                waterFogColor = waterFogColor,
+                waterFogColor = visual(EnvironmentAttributes.WATER_FOG_COLOR),
                 grassColor = effect("grass_color"),
                 foliageColor = effect("foliage_color"),
                 dryFoliageColor = effect("dry_foliage_color"),
@@ -95,18 +93,10 @@ data class Biome(
                     ?: data["has_precipitation"]?.toBoolean()?.takeIf { it }?.let { if ((data["temperature"]?.toFloat() ?: 0.0f) >= 0.15f) BiomePrecipitation.RAIN else BiomePrecipitation.SNOW },
                 waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
                 defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
-                attributes = if (attributes != null) AttributeModifier.parseMap(attributes) else ShippedBiomes[identifier] + legacyAttributes(skyColor, fogColor, waterFogColor),
+                attributes = attributeMap,
                 hasPrecipitation = data["has_precipitation"]?.toBoolean() ?: data["precipitation"]?.let { it != 0 && it.toString().lowercase() != "none" } ?: false,
                 frozen = data["temperature_modifier"]?.toString()?.removePrefix("minecraft:") == "frozen",
             )
-        }
-
-        private fun legacyAttributes(sky: RGBColor?, fog: RGBColor?, waterFog: RGBColor?): AttributeMap {
-            val result = LinkedHashMap<EnvironmentAttribute<*>, AttributeModifier>()
-            sky?.let { result[EnvironmentAttributes.SKY_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
-            fog?.let { result[EnvironmentAttributes.FOG_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
-            waterFog?.let { result[EnvironmentAttributes.WATER_FOG_COLOR] = AttributeModifier.Override(EnvColor.rgb(it.rgb)) }
-            return result
         }
     }
 }

@@ -58,6 +58,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     private val emptySections = HashSet<SectionPosition>()
     private var generation = -1
     private val records = ArrayList<ChunkLoadingRecord>()
+    private val selection = ArrayList<SelectedSection>()
+    private val snapshots = ConcurrentHashMap<SectionPosition, SectionSnapshot>()
     @Volatile private var resetRequested = false
     @Volatile private var closed = false
 
@@ -91,6 +93,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     var cameraBlock = BlockPosition.EMPTY
         private set
 
+    private data class SelectedSection(val position: SectionPosition, val playerCaused: Boolean, val snapshot: SectionSnapshot)
+
     fun mark(position: SectionPosition, playerCaused: Boolean) = tracker.mark(position, playerCaused)
 
     /** Full reset at the next extraction, keeping the loaded and empty sets. */
@@ -103,6 +107,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         tracker = SectionDirtyTracker(distance, minSection, sections)
         queue.clear()
         for (task in running.values) task.cancelled = true
+        selection.clear()
+        snapshots.clear()
         renderer.clearMeshes()
         empty.clear()
         graph = null
@@ -126,6 +132,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         closed = true
         queue.clear()
         for (task in running.values) task.cancelled = true
+        selection.clear()
+        snapshots.clear()
     }
 
     private fun discard(column: ChunkPosition) {
@@ -133,6 +141,8 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         empty.removeIf { it.chunkPosition == column }
         if (column !in loadedColumns) forget(column)
         queue.cancelIf { it.chunkPosition == column }
+        selection.removeIf { it.position.chunkPosition == column }
+        snapshots.keys.removeIf { it.chunkPosition == column }
         for ((position, task) in running) if (position.chunkPosition == column) task.cancelled = true
         changed = true
     }
@@ -189,12 +199,23 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
     fun neighboursReady(position: SectionPosition) = neighboursReady(world, position)
 
     private fun select() {
+        selection.clear()
         val selected = SectionSelection.select(visible, tracker, this::hasMesh, this::neighboursReady)
         if (selected.isEmpty()) return
+        val snapshots = SectionSnapshot.of(world, selected.map { it.position })
+        for ((index, item) in selected.withIndex()) {
+            selection += SelectedSection(item.position, item.playerCaused, snapshots[index])
+        }
+    }
+
+    /** The compile step after the frame is drawn. */
+    fun compile() {
+        if (selection.isEmpty()) return
         val priority = ChunkUpdatePriority.of(profile.performance.chunkUpdatePriority)
-        for ((position, playerCaused) in selected) {
+        for ((position, playerCaused, snapshot) in selection) {
             val initial = !hasMesh(position)
             val scheduled = MonotonicClock.nanos
+            snapshots[position] = snapshot
             // Workers poll and register under the queue lock, so no polled build slips past this.
             synchronized(queue) {
                 running.remove(position)?.cancelled = true
@@ -206,7 +227,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
                 queue.add(position, initial, scheduled)
             }
         }
-        work()
+        selection.clear()
     }
 
     /** Starts workers while builds are queued; each worker polls the queue as it frees. */
@@ -238,8 +259,10 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         if (closed) return
         val position = task.position
         val start = task.payload
-        val section = world.chunks[position.chunkPosition]?.get(position.y)
+        val snapshot = snapshots[position]
+        val section = snapshot?.section ?: world.chunks[position.chunkPosition]?.get(position.y)
         if (section == null || section.blocks.isEmpty) {
+            if (snapshot != null) snapshots.remove(position, snapshot)
             queue.commit(task) { installEmpty(position) }
             return
         }
@@ -248,8 +271,9 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         if (!queue.commit(task) { stored = renderer.cache[position] }) return
         val cache = stored ?: ChunkMeshCache(renderer.context, renderer.cache.references)
         val mesh = try {
-            renderer.mesher.mesh(cache, section)
+            renderer.mesher.mesh(cache, section, snapshot)
         } catch (error: Throwable) {
+            if (snapshot != null) snapshots.remove(position, snapshot)
             if (!queue.commit(task) { renderer.cache[position] = cache }) cache.unload()
             throw error
         }
@@ -269,6 +293,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
             mesh?.drop()
             cache.unload()
         }
+        if (snapshot != null) snapshots.remove(position, snapshot)
     }
 
     private fun installEmpty(position: SectionPosition) {

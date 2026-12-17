@@ -115,11 +115,8 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
 
     private fun top(): Int {
         val world = session.world
-        for (y in world.dimension.maxY downTo world.dimension.minY) {
-            val state = world[BlockPosition(position.x, y, position.z)] ?: continue
-            if (state.block.identifier.path !in AIR) return y + 1
-        }
-        return world.dimension.minY
+        val map = world.chunks[position.chunkPosition]?.heightmaps?.get(WORLD_SURFACE) ?: return world.dimension.minY
+        return map[((position.z and 0x0F) shl 4) or (position.x and 0x0F)] + world.dimension.minY
     }
 
     private fun beamColor(state: BlockState?): RGBAColor? {
@@ -168,7 +165,7 @@ class BeaconBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     companion object : BlockEntityFactory<BeaconBlockEntity> {
         override val identifier = minecraft("beacon")
         private val BEACON_BASE = minecraft("beacon_base_blocks")
-        private val AIR = setOf("air", "cave_air", "void_air")
+        private const val WORLD_SURFACE = 1
         private val EFFECTS = setOf("speed", "haste", "resistance", "jump_boost", "strength", "regeneration").map { minecraft(it) }.toSet()
 
         override fun build(session: PlaySession, position: BlockPosition, state: BlockState) = BeaconBlockEntity(session, position, state)

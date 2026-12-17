@@ -32,6 +32,8 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer.Companion.iterate
@@ -52,7 +54,6 @@ class WorldDebugRenderer(
 
     override fun registerLayers() {
         layers.register(DebugLayer, context.shaders.genericColorShader, this::draw, skip = { mesh == null })
-        layers.register(GizmoMesh.TranslucentLayer(DebugLayer.priority), context.shaders.genericColorShader, { mesh?.drawTranslucent() }, skip = { mesh?.hasTranslucent != true })
     }
 
     override fun prepareDrawAsync() {
@@ -160,18 +161,24 @@ class WorldDebugRenderer(
     }
 
     private fun draw() {
-        mesh?.drawSolid()
+        val mesh = mesh ?: return
+        context.shaders.genericColorShader.useLayered(context)
+        mesh.drawSolid()
+        mesh.drawTranslucent()
     }
 
     private object DebugLayer : RenderLayer {
         override val settings = RenderSettings(
             blending = true,
             faceCulling = false,
-            polygonOffset = true,
-            polygonOffsetFactor = 1.0f,
-            polygonOffsetUnit = 2.0f,
+            depthMask = false,
+            sourceRGB = BlendingFunctions.SOURCE_ALPHA,
+            destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            sourceAlpha = BlendingFunctions.ONE,
+            destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
         )
         override val priority get() = GizmoMesh.PRIORITY
+        override val transparency get() = LayerTransparency.TRANSLUCENT
     }
 
     companion object : RendererBuilder<WorldDebugRenderer> {

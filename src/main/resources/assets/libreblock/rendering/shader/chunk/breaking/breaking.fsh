@@ -16,17 +16,22 @@
 #include "libreblock:transparency"
 
 in vec2 finUV;
+in lowp vec4 finTintColor;
 
 uniform uint uTexture;
 uniform vec2 uTextureEnd;
+uniform vec4 uColorModulator;
 
 #include "libreblock:texture"
 #include "libreblock:fog"
 
 void main() {
     vec4 texel = getTexture(uTexture >> 27u, vec3(fract(finUV) * uTextureEnd, texture_layer(uTexture)), 0);
-    if (texel.a < 0.1f) discard;
-    foutColor = texel;
+    foutColor = texel * finTintColor;
+    if (foutColor.a < 0.1f) discard;
+    #if !defined(OIT_STAGE) || OIT_STAGE != 1
+    foutColor *= uColorModulator;
+    #endif
     fog_set();
     transparency_output();
 }

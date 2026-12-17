@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
 import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.resourcepack.PackService
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
@@ -69,6 +70,7 @@ import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.singleplayer.SingleplayerSessions
 import java.util.concurrent.atomic.AtomicReference
@@ -110,6 +112,7 @@ class RenderContext(
     /** Handles a failed video or manual reload; the client sets pack recovery here. */
     var reloadFailed: (Throwable) -> Unit = { throw it }
     val reloadManager = ResourceReloadManager(
+        getSelectedPacks = { PackService.repository.selectedIds },
         onStartReload = { reason ->
             val gui = renderer[GUIRenderer]
             val work = {
@@ -162,6 +165,11 @@ class RenderContext(
     @Volatile
     var reloadDone = true
         private set
+
+    /** Whether the loop step is advancing game time (false while recovering from an out-of-memory error). */
+    @Volatile
+    var advancingGameTime = true
+
     val screenshotTaker = ScreenshotTaker(this)
     val tints = TintManager(this)
     val glint = GlintManager(this)
@@ -289,6 +297,13 @@ class RenderContext(
     }
 
     fun <T> joinStep(timings: JoinTimings?, name: String, action: () -> T): T = if (timings == null) action() else timings.step(name, Thread.currentThread() === thread, action)
+
+    /** Runs the level's queued light work when a loaded level exists and the loop is advancing game time. */
+    fun updateLevelLighting() {
+        val session = session ?: return
+        if (!advancingGameTime || !session.state.ticking || session.load.tracker != null || !session.world.loaded) return
+        session.world.lightTasks.frame()
+    }
 
     init {
         profile.experimental::fps.observe(this, true) { renderStats = if (it) ExperimentalRenderStats() else RenderStats() }

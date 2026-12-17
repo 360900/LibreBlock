@@ -18,11 +18,13 @@
 
 in lowp vec4 finRayColor;
 
+uniform vec4 uColorModulator;
+
 #include "libreblock:fog"
 
 // rendering/shaders-core rule 35: the vertex colour, alpha included, faded by 1 minus the fog amount
 void main() {
     float amount = (uFogFlags & FOG_ENABLE) == 0u ? 0.0f : max(fog_environmental(), fog_render()) * uFogColor.a;
-    foutColor = finRayColor * (1.0f - amount);
+    foutColor = finRayColor * uColorModulator * (1.0f - amount);
     transparency_output();
 }

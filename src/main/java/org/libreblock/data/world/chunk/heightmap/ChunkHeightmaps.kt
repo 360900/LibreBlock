@@ -30,6 +30,12 @@ class ChunkHeightmaps(
 ) {
     private val maps = arrayOfNulls<IntArray>(TYPES)
     private val minY = chunk.world.dimension.minY
+    private var overlayRevision = -1
+    private var overlayLoaded = -1
+
+    /** Changes whenever blocks or stored heightmaps change; the debug overlay cache compares it. */
+    var revision = 0
+        private set
 
     init {
         for (type in TRACKED) {
@@ -41,6 +47,7 @@ class ChunkHeightmaps(
 
     /** Applies received heightmaps (a `null` value is a wrong array length) in ascending type id. */
     fun apply(received: Map<Int, IntArray?>) {
+        revision++
         for (type in received.keys.sorted()) {
             val data = received[type]
             if (data != null) {
@@ -51,7 +58,22 @@ class ChunkHeightmaps(
         }
     }
 
+    /** Debug heightmap overlay: computes types 0 and 2 from the blocks when they changed since the last call. */
+    fun updateOverlay() {
+        if (overlayRevision == revision && overlayLoaded == chunk.loaded) return
+        computeOverlay()
+    }
+
+    /** Debug heightmap overlay: computes types 0 and 2 from the blocks, setting only columns with a matching block. */
+    fun computeOverlay() {
+        recompute(0)
+        recompute(2)
+        overlayRevision = revision
+        overlayLoaded = chunk.loaded
+    }
+
     fun onBlockChange(position: InChunkPosition) {
+        revision++
         for (type in TRACKED) {
             recomputeColumn(type, position.x, position.z)
         }

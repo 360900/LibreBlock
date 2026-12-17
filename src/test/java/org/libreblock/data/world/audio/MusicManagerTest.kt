@@ -15,9 +15,12 @@ package org.libreblock.data.world.audio
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.entities.entities.player.local.Abilities
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.environment.AttributeMap
@@ -27,7 +30,6 @@ import org.libreblock.data.world.environment.Environment
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.EnvironmentInput
 import org.libreblock.data.world.environment.MusicTrack
-import org.libreblock.data.world.environment.ShippedBiomes
 import java.util.*
 import kotlin.math.pow
 import kotlin.test.assertEquals
@@ -95,6 +97,12 @@ class MusicManagerTest {
         override fun nextInt(bound: Int) = value(bound)
     }
 
+    private fun biomeAttributes(name: String): AttributeMap {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val data = CorePackTable[minecraft("worldgen/biome"), minecraft(name)] as Map<String, Any>
+        return Biome.deserialize(null, minecraft(name), data).attributes
+    }
+
     private fun music(dimension: ResourceLocation, biome: AttributeMap = emptyMap()): BackgroundMusic {
         val environment = DimensionEnvironment.SHIPPED[dimension]!!
         val input = EnvironmentInput(environment, dimension, true, { _, _, _ -> biome }, biome.keys, 6000L)
@@ -102,7 +110,7 @@ class MusicManagerTest {
     }
 
     private fun select(dimension: ResourceLocation = DimensionEnvironment.OVERWORLD, biome: String? = null, underwater: Boolean = false, creative: Boolean = false, dragon: Boolean = false) =
-        MusicManager.select(null, true, dimension == DimensionEnvironment.END, dragon, music(dimension, biome?.let { ShippedBiomes[minecraft(it)] } ?: emptyMap()), underwater, creative)?.sound
+        MusicManager.select(null, true, dimension == DimensionEnvironment.END, dragon, music(dimension, biome?.let(::biomeAttributes) ?: emptyMap()), underwater, creative)?.sound
 
     @Test
     fun `situational music`() {
@@ -148,7 +156,7 @@ class MusicManagerTest {
 
     @Test
     fun `pale garden has volume 0`() {
-        val biome = ShippedBiomes[minecraft("pale_garden")]
+        val biome = biomeAttributes("pale_garden")
         val input = EnvironmentInput(DimensionEnvironment.SHIPPED[DimensionEnvironment.OVERWORLD]!!, DimensionEnvironment.OVERWORLD, true, { x, _, _ -> if (x == 3) biome else emptyMap() }, biome.keys, 6000L)
         assertEquals(0.0f, Environment.evaluate(EnvironmentAttributes.MUSIC_VOLUME, input, Vec3d(3.0, 64.0, 0.0)))
         assertEquals(1.0f, Environment.evaluate(EnvironmentAttributes.MUSIC_VOLUME, input, Vec3d(2.99, 64.0, 0.0)), "not spatially interpolated")
@@ -403,8 +411,18 @@ class MusicManagerTest {
     fun `credits screen ticks the manager twice`() {
         val setup = Setup(MusicManager.MENU)
         setup.manager.credits = true
-        setup.manager.tick()
+        setup.manager.clientTick(false) {}
         assertEquals(98, setup.manager.delay)
+    }
+
+    /** The extra manager and engine ticks run before the regular ones. */
+    @Test
+    fun `credits ticks interleave with the engine`() {
+        val setup = Setup(MusicManager.MENU)
+        val order = mutableListOf<String>()
+        setup.manager.credits = true
+        setup.manager.clientTick(true) { order += "engine $it ${setup.manager.delay}" }
+        assertEquals(listOf("engine false 99", "engine true 98"), order)
     }
 
     @Test
@@ -438,6 +456,18 @@ class MusicManagerTest {
             draws += setup.manager.delay
         }
         assertEquals((0..10).toSet(), draws)
+    }
+
+    @Test
+    fun `replace delay with minimum delay 0 makes no draw`() {
+        val setup = Setup(game, random = NoDraw())
+        setup.manager.changeFrequency(MusicFrequencies.CONSTANT)
+        setup.untilStart()
+        val playing = setup.audio.started.single()
+        setup.music = MusicManager.DRAGON
+        setup.manager.tick()
+        assertEquals(listOf(playing), setup.audio.stops)
+        assertEquals(0, setup.manager.delay)
     }
 
     @Test

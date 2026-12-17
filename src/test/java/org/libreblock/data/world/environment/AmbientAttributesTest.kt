@@ -15,6 +15,9 @@ package org.libreblock.data.world.environment
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.builtin.CorePackTable
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +26,12 @@ import kotlin.test.assertTrue
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
 
 class AmbientAttributesTest {
+    private fun biomeAttributes(name: String): AttributeMap {
+        if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        val data = CorePackTable[minecraft("worldgen/biome"), minecraft(name)] as Map<String, Any>
+        return Biome.deserialize(null, minecraft(name), data).attributes
+    }
+
     private fun evalAt(
         dim: DimensionEnvironment,
         biome: AttributeMap = emptyMap(),
@@ -70,23 +79,23 @@ class AmbientAttributesTest {
         val overworld = DimensionEnvironment.SHIPPED[DimensionEnvironment.OVERWORLD]!!
         val nether = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!
 
-        val pale = ShippedBiomes[minecraft("pale_garden")]
+        val pale = biomeAttributes("pale_garden")
         assertEquals(BackgroundMusic.EMPTY, Environment.evaluate(A.BACKGROUND_MUSIC, evalAt(overworld, pale), Vec3d.EMPTY))
         assertEquals(0.0f, Environment.evaluate(A.MUSIC_VOLUME, evalAt(overworld, pale), Vec3d.EMPTY))
 
-        val ocean = ShippedBiomes[minecraft("ocean")]
+        val ocean = biomeAttributes("ocean")
         val oceanMusic = Environment.evaluate(A.BACKGROUND_MUSIC, evalAt(overworld, ocean), Vec3d.EMPTY)
         assertEquals(minecraft("music.under_water"), oceanMusic.select(underwater = true, creative = false)?.sound)
 
-        val frozenOcean = ShippedBiomes[minecraft("frozen_ocean")]
+        val frozenOcean = biomeAttributes("frozen_ocean")
         val frozenMusic = Environment.evaluate(A.BACKGROUND_MUSIC, evalAt(overworld, frozenOcean), Vec3d.EMPTY)
         assertEquals(minecraft("music.game"), frozenMusic.select(underwater = true, creative = false)?.sound)
 
-        val desert = ShippedBiomes[minecraft("desert")]
+        val desert = biomeAttributes("desert")
         val desertMusic = Environment.evaluate(A.BACKGROUND_MUSIC, evalAt(overworld, desert), Vec3d.EMPTY)
         assertEquals(minecraft("music.overworld.desert"), desertMusic.select(underwater = false, creative = true)?.sound)
 
-        val basalt = ShippedBiomes[minecraft("basalt_deltas")]
+        val basalt = biomeAttributes("basalt_deltas")
         val particles = Environment.evaluate(A.AMBIENT_PARTICLES, evalAt(nether, basalt), Vec3d.EMPTY)
         assertEquals(listOf(AmbientParticleEntry(minecraft("white_ash"), 0.118093334f)), particles)
         val basaltSounds = Environment.evaluate(A.AMBIENT_SOUNDS, evalAt(nether, basalt), Vec3d.EMPTY)

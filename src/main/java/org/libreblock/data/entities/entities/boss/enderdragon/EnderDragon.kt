@@ -102,6 +102,7 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
     private var lastPhase = phase
 
     init {
+        noPhysics = true
         data.observe<Any>(PHASE_DATA) {
             val phase = phase
             if (phase == lastPhase) return@observe
@@ -147,6 +148,15 @@ class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData
         val world = session.world
         val map = world.chunks[ChunkPosition(0, 0)]?.heightmaps?.get(MOTION_BLOCKING_NO_LEAVES) ?: return world.dimension.minY
         return map[0] + world.dimension.minY
+    }
+
+    /** Squared distance from the dragon to the centre of the podium heightmap position in column 0,0. */
+    fun podiumDistanceSquared(): Double {
+        val position = physics.position
+        val x = position.x - 0.5
+        val y = position.y - (podiumHeight() + 0.5)
+        val z = position.z - 0.5
+        return x * x + y * y + z * z
     }
 
     private fun breath(pitch: Float, horizontal: Float, vertical: Float, streams: Int, base: Vec3d) {

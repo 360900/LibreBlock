@@ -161,7 +161,7 @@ class SubmersionState(private val physics: EntityPhysics<*>) : Tickable {
             fluids.lava?.matches(block) == true -> fluids.lava
             else -> return
         } ?: return
-        if (eyeHeight < eyePosition.y) return
+        if (!heights.containsKey(fluid) || eyeHeight < eyePosition.y) return
         val above = world[eyePosition + Directions.UP]
         if (eyeHeight <= eyePosition.y + fluid.cameraHeight(block, above).toDouble()) {
             eye = fluid

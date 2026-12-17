@@ -13,8 +13,8 @@
 package org.libreblock.gui.rendering.entities.renderer.decoration
 
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.entities.entities.LightningBolt
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
@@ -23,11 +23,12 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.decoration.SpriteEntityLogic.Lightning
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.MeshBuilder
-import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshStruct
+import org.libreblock.gui.rendering.util.mesh.integrated.GenericColorMeshBuilder
 import kotlin.time.Duration
 
 /**
@@ -53,10 +54,12 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
             this.seed = seed
             val origin = Vec3f(renderer.entity.renderInfo.position - offset)
             val quads = Lightning.quads(seed)
-            val mesh = object : MeshBuilder(renderer.renderer.context, PositionOnlyMeshStruct, PrimitiveTypes.TRIANGLE, quads.size * 6) {}
+            val color = RGBAColor(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
+            val packed = color.rgba.buffer()
+            val mesh = object : MeshBuilder(renderer.renderer.context, GenericColorMeshBuilder.GenericColorMeshStruct, PrimitiveTypes.TRIANGLE, quads.size * 6) {}
             for (quad in quads) for (index in QUAD_TRIANGLES) {
                 val vertex = quad[index]
-                mesh.data.add(origin.x + vertex.x, origin.y + vertex.y, origin.z + vertex.z)
+                mesh.data.add(origin.x + vertex.x, origin.y + vertex.y, origin.z + vertex.z, packed)
             }
             this.mesh = mesh.bake()
         }
@@ -66,7 +69,6 @@ class LightningBoltRenderer(renderer: EntitiesRenderer, entity: LightningBolt) :
             context.system.set(SETTINGS)
             val shader = renderer.renderer.features.lightning.shader
             shader.use()
-            shader.color = Vec4f(Lightning.COLOUR[0], Lightning.COLOUR[1], Lightning.COLOUR[2], Lightning.COLOUR[3])
             super.draw(mesh)
         }
     }

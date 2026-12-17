@@ -24,6 +24,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.BitSet
 
 class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val data: List<ChunkBiomeData>
@@ -56,12 +57,16 @@ class ChunkBiomeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
             for (index in 0 until dimension.sections) {
                 source.seed(index) // lookup error before the new bytes are read
-                source.set(index, PalettedContainerReader.compact<Biome>(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory))
+                val invalid = BitSet()
+                val biomes = PalettedContainerReader.compact<Biome>(buffer, session.registries.biome.unsafeCast(), factory = BiomePaletteFactory, invalid)
+                if (!invalid.isEmpty) throw IllegalArgumentException("Unknown biome in section $index at ${invalid.nextSetBit(0)}")
+                source.set(index, biomes)
             }
         }
 
         // load step for every listed entry, even one whose data was ignored
         for ((position, _) in data) {
+            session.world.chunks.enableTicking(position)
             session.world.biomes.resetCache(position)
             session.world.biomes.invalidateTints(position)
         }

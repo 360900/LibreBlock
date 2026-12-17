@@ -28,6 +28,7 @@ import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
+import org.libreblock.data.registries.fluid.FluidStates.fluidContent
 import org.libreblock.data.registries.blocks.types.properties.offset.OffsetBlock
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.ChunkSection
@@ -45,8 +46,10 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshesBuilder
 import org.libreblock.gui.rendering.chunk.mesh.cache.ChunkMeshCache
 import org.libreblock.gui.rendering.chunk.mesh.details.ChunkMeshDetails
+import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidSectionMesher
 import org.libreblock.gui.rendering.chunk.mesher.light.ChunkTerrainAccess
 import org.libreblock.gui.rendering.chunk.mesher.light.TerrainLighting
+import org.libreblock.gui.rendering.chunk.sections.SectionSnapshot
 import org.libreblock.gui.rendering.models.block.state.render.WorldRenderProps
 import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
 import java.util.*
@@ -55,6 +58,7 @@ class SolidSectionMesher(
     val context: RenderContext,
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
+    private val fluid = FluidSectionMesher(context)
     private val profile = context.environment.profiles.block.rendering
     private val tints = context.tints
     private var ambientOcclusion = false
@@ -75,7 +79,7 @@ class SolidSectionMesher(
             && (if (position.x < ChunkSize.SECTION_MAX_X) blocks.fullOpaque[position.plusX().index] else (neighbours[Directions.O_EAST]?.blocks?.fullOpaque?.get(position.with(x = 0).index) == true))
     }
 
-    fun mesh(section: ChunkSection, cache: ChunkMeshCache, neighbourChunks: ChunkNeighbours, neighbours: Array<ChunkSection?>, mesh: ChunkMeshesBuilder) {
+    fun mesh(section: ChunkSection, cache: ChunkMeshCache, neighbourChunks: ChunkNeighbours, neighbours: Array<ChunkSection?>, mesh: ChunkMeshesBuilder, snapshot: SectionSnapshot? = null) {
         val details = mesh.details
         val random = if (profile.antiMoirePattern && ChunkMeshDetails.ANTI_MOIRE_PATTERN in details) Random(0L) else null
 
@@ -97,8 +101,9 @@ class SolidSectionMesher(
         val floatOffset = MVec3f()
 
         val smooth = ambientOcclusion && ChunkMeshDetails.AMBIENT_OCCLUSION in details
-        val lighting = TerrainLighting(ChunkTerrainAccess(chunk), chunk.world.dimension.cardinalLight)
+        val lighting = TerrainLighting(ChunkTerrainAccess(chunk, snapshot), chunk.world.dimension.cardinalLight)
 
+        val fluids = fluid.blockMesher(section, mesh, snapshot)
         val props = WorldRenderProps(floatOffset.unsafe, mesh, random, neighbourBlocks, light, details, lighting, profile.cutoutLeaves) // TODO: really use unsafe?
 
         val min = blocks.minPosition
@@ -109,7 +114,12 @@ class SolidSectionMesher(
                 for (x in min.x..max.x) {
                     val inSection = InSectionPosition(x, y, z)
                     val state = blocks[inSection] ?: continue
-                    if (state.block is FluidBlock) continue // fluids are rendered in a different renderer
+                    val position = offset + inSection
+                    if (!state.fluidContent.empty) fluids.mesh(inSection, state, position)
+                    if (state.block is FluidBlock) {
+                        if (Thread.interrupted()) throw InterruptedException()
+                        continue
+                    }
 
                     if (ChunkMeshDetails.NON_FULL_BLOCKS !in details && BlockStateFlags.FULL_OUTLINE !in state.flags) continue
                     if (ChunkMeshDetails.MINOR_VISUAL_IMPACT !in details && BlockStateFlags.MINOR_VISUAL_IMPACT in state.flags) continue
@@ -120,7 +130,6 @@ class SolidSectionMesher(
                     val entityRenderer = entity?.takeUnless(BlockEntityRenderGate::offScreen)?.let { cache.createEntity(inSection, it) }
                     if (model == null && entityRenderer == null) continue
 
-                    val position = offset + inSection
                     val inChunk = InChunkPosition(inSection.x, position.y, inSection.z)
                     floatOffset.x = x.toFloat()
                     floatOffset.y = y.toFloat()

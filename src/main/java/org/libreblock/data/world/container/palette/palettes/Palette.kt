@@ -24,6 +24,12 @@ interface Palette<T> {
     /** The entry at [id], `null` only for an air-like entry the registry knows. Unknown ids are a lookup error. */
     fun getEntry(id: Int): T?
 
+    /** Whether [id] is an entry index this palette holds. */
+    fun contains(id: Int): Boolean = true
+
+    /** Whether this palette has any entries at all; a zero-length palette fails every lookup instead of holding invalid ids. */
+    val hasEntries: Boolean get() = true
+
     fun get(id: Int): T {
         return getEntry(id) ?: throw NullPointerException("Can not get entry with id $id")
     }
