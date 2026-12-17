@@ -55,6 +55,7 @@ interface NarratorBackend {
     companion object {
 
         fun system(): NarratorBackend {
+            if (System.getenv("LIBREBLOCK_NARRATOR") == "off") return Inactive
             val path = System.getenv("PATH") ?: return Inactive
             for (directory in path.split(File.pathSeparatorChar)) {
                 val file = File(directory, "spd-say")

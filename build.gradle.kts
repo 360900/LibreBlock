@@ -490,6 +490,7 @@ tasks.withType<Test> {
     val home = layout.buildDirectory.dir("test-home").get().asFile.path // keep tests out of the user's dirs
     environment("XDG_DATA_HOME", "$home/data")
     environment("XDG_CONFIG_HOME", "$home/config")
+    environment("LIBREBLOCK_NARRATOR", "off") // tests never speak through the system speech service
 }
 
 fun getEnv(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
