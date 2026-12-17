@@ -116,7 +116,7 @@ class DebugHUDElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layouted
 
     private fun draw(canvas: HudCanvas, group: DebugGroup, side: DebugSide, top: Int) {
         val labels = group.facts.map { TextComponent(it.name + ":") }
-        val labelWidths = labels.map { canvas.width(it) }
+        val labelWidths = group.facts.map { canvas.width(TextComponent(it.name)) }
         val widest = labelWidths.maxOrNull() ?: 0
         val title = group.type.title?.let { TextComponent(it) }
         var width = HudSpec.debugGroupWidth(group.lines.map { canvas.width(it) }, title?.let { canvas.width(it) }, labelWidths, group.facts.map { canvas.width(it.value) })

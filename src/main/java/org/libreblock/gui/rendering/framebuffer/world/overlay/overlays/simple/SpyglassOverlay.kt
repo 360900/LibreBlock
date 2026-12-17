@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilder
-import org.libreblock.protocol.network.session.play.tick.TickUtil
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.TimeSource
 
 /** The spyglass scope of spec ui/hud statement 9, drawn while scoping in first person. */
@@ -44,7 +44,7 @@ class SpyglassOverlay(private val context: RenderContext) : Overlay {
 
     override fun update() {
         val now = TimeSource.Monotonic.markNow()
-        val delta = ((now - frame) / TickUtil.TIME_PER_TICK).toFloat()
+        val delta = ((now - frame) / TickTimer.GAME.interval).toFloat()
         frame = now
         render = scoping(context, player)
         scale = if (render) HudSpec.spyglassScale(scale, delta) else HudSpec.SPYGLASS_IDLE

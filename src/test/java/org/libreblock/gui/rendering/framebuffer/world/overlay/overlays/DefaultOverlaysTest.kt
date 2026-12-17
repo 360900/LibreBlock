@@ -25,6 +25,11 @@ class DefaultOverlaysTest {
     }
 
     @Test
+    fun `block, water, fire and totem draw before the hud camera overlays`() {
+        assertEquals(listOf(WallOverlay, WaterOverlay, FireOverlay, TotemOverlay), DefaultOverlays.OVERLAYS.take(4))
+    }
+
+    @Test
     fun `block, water and fire overlays stay with the hud hidden`() {
         assertEquals(listOf(WallOverlay, WaterOverlay, FireOverlay), DefaultOverlays.OVERLAYS.filter { it !in DefaultOverlays.HUD })
         assertTrue(DefaultOverlays.OVERLAYS.containsAll(DefaultOverlays.HUD))

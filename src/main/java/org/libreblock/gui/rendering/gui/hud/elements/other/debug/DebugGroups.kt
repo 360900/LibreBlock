@@ -35,8 +35,8 @@ enum class DebugGroups(val title: String?, val accent: Int?, val preference: Deb
     PERFORMANCE_IMPACTORS("Performance Impactors", 0x00ff00, DebugSide.RIGHT),
     SYSTEM_SPECS("System Specs", 0xff0000, DebugSide.RIGHT),
     HEIGHTMAP("Heightmap", 0x00aaff, null),
-    CHUNK_GENERATION("Chunk Generation", 0x99ff6a, null),
-    ENTITY_SPAWN_COUNTS("Entity Spawn Counts", 0xff4744, null),
+    CHUNK_GENERATION("Chunk Generation", 0x99ffaa, null),
+    ENTITY_SPAWN_COUNTS("Entity Spawn Counts", 0xff4444, null),
     ENVIRONMENT_ATTRIBUTE("Environment Attribute", null, null),
     ;
 }

@@ -48,7 +48,7 @@ class VignetteOverlay(context: RenderContext) : SimpleOverlay(context) {
     override fun update() {
         val session = context.requireSession()
         val border = session.world.border
-        val strength = HudSpec.borderStrength(border.getDistanceTo(session.camera.entity.physics.position), border.warningDistance())
+        val strength = HudSpec.borderStrength(border.getDistanceTo(context.camera.view.view.eyePosition), border.warningDistance())
         val tint = HudSpec.borderTint(value.coerceIn(0.0f, 1.0f), strength)
         val color = RGBAColor(tint ushr 16 and 0xFF, tint ushr 8 and 0xFF, tint and 0xFF, 255)
         if (this.color == color) return

@@ -71,6 +71,11 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         rebuild()
     }
 
+    /** The HUD pass skips the debug overlay while this screen is open; the screen draws it behind its menu blur so changes preview live (ui/debug-overlay 1.2). */
+    override fun drawBehindBlur() {
+        guiRenderer.hud?.drawDebugPreview()
+    }
+
     private fun updateScaleLabel() {
         val label = when (hud.debugScale) {
             -1 -> "Unchanged"

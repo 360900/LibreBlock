@@ -20,11 +20,11 @@ object DefaultOverlays {
     val OVERLAYS = listOf(
         WallOverlay,
         WaterOverlay,
+        FireOverlay,
+        TotemOverlay,
         PumpkinOverlay,
         SpyglassOverlay,
         PowderSnowOverlay,
-        FireOverlay,
-        TotemOverlay,
         VignetteOverlay,
         PortalOverlay,
         NauseaOverlay,

@@ -82,8 +82,20 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         cacheUpToDate = false
     }
 
+    /** The pie is part of this element's output: the overlay shows, at least one entry is enabled and the profiler chart is on. */
+    private val pieShown get() = overlayShown && toggles.profiler && context.debug.enabled().isNotEmpty()
+
+    /**
+     * Called by the HUD every frame with whether one of its stages draws this element.
+     * Frame profiling for the pie runs only while the pie is really drawn; otherwise the snapshot is dropped and digit keys have no children to pick.
+     */
+    fun updateProfiler(drawn: Boolean) {
+        val active = drawn && pieShown
+        if (!active) lastChildren = emptyList()
+        context.profilerPieActive = active
+    }
+
     override fun tick() {
-        context.profilerPieActive = (overlayShown && toggles.profiler) || (context.debugShortcuts?.profiling == true)
         val fps = overlayShown && toggles.fps
         if (fps != subscribed) {
             subscribed = fps
@@ -98,7 +110,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (!overlayShown) return
+        if (!overlayShown || context.debug.enabled().isEmpty()) return
         val canvas = DebugHUDElement.canvas(guiRenderer, offset, consumer, options)
         val width = HudSpec.chartWidth(canvas.width)
         val millisecondsPerTick = session.world.ticks.millisPerTick.toDouble()
@@ -121,7 +133,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     private fun frame(canvas: HudCanvas, left: Int, width: Int, values: List<Long>, label: (Long) -> String, bar: (Int, Int) -> Unit): Int {
         val bottom = canvas.height
         val top = bottom - HudSpec.CHART_HEIGHT
-        canvas.fill(left, top - 9, left + width, bottom, BACKGROUND)
+        canvas.fill(left, top, left + width, bottom, BACKGROUND)
         for ((index, _) in values.withIndex()) bar(index, left + 1 + index)
         outline(canvas, left, top, width, HudSpec.CHART_HEIGHT)
         if (values.isNotEmpty()) {
@@ -173,7 +185,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     }
 
     private fun profilerPie(canvas: HudCanvas) {
-        val snapshot = context.profilerSnapshot.ifEmpty { mapOf("root" to 1L) }
+        val snapshot = context.profilerSnapshot.ifEmpty { lastChildren = emptyList(); return }
         val node = HudSpec.profilerNode(snapshot, profilerPath)
         lastChildren = node.children
         val globalText = HudSpec.profilerPercent(node.header)
@@ -195,6 +207,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
             for (i in 0 until points.size - 1) {
                 val (x0, y0) = points[i]
                 val (x1, y1) = points[i + 1]
+                if (!HudSpec.profilerSkirt(y0, y1)) continue
                 canvas.quad(
                     cx + x0.toFloat(), cy + y0.toFloat(),
                     cx + x1.toFloat(), cy + y1.toFloat(),

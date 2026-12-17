@@ -24,6 +24,7 @@ import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.block.BeaconBlockEntity
+import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.block.EnchantingTableBlockEntity
 import org.libreblock.data.entities.block.container.ChiseledBookshelfBlockEntity
 import org.libreblock.data.entities.block.container.ContainerBlockEntity
@@ -43,7 +44,6 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.breaking.BreakingOverlayLogic
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic.Phase
@@ -159,20 +159,13 @@ class BlockOutlineRenderer(
         return context.renderer[GUIRenderer]?.hudHidden != true
     }
 
-    private fun menu(position: BlockPosition, state: BlockState): Boolean {
-        val entity = session.world.getBlockEntity(position)
-        if (entity is BeaconBlockEntity || entity is EnchantingTableBlockEntity) return true
-        if (entity is LecternBlockEntity) return state.getOrNull(BlockProperties.LECTERN_BOOK) == true
-        return entity is ContainerBlockEntity && entity !is EnderChestBlockEntity && entity !is ChiseledBookshelfBlockEntity
-    }
-
     private fun predicates(player: LocalPlayerEntity, target: BlockTarget): Boolean =
         AdventurePredicates.outline(session, player.items.inventory[EquipmentSlots.MAIN_HAND], target.blockPosition)
 
     private fun allowed(target: BlockTarget): Boolean {
         val player = session.camera.entity.nullCast<LocalPlayerEntity>() ?: return true
         val canBuild = player.abilities.mayBuild
-        return BlockOutlineLogic.allowed(canBuild, player.gamemode == Gamemodes.SPECTATOR, { BlockOutlineLogic.spectatorInteractable(target.state.block.identifier, menu(target.blockPosition, target.state)) }, { predicates(player, target) })
+        return BlockOutlineLogic.allowed(canBuild, player.gamemode == Gamemodes.SPECTATOR, { spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state) }, { predicates(player, target) })
     }
 
     override fun prepareDrawAsync() {
@@ -217,6 +210,14 @@ class BlockOutlineRenderer(
     data class Pass(val color: RGBAColor, val width: Float, val biased: Boolean = false)
 
     companion object : RendererBuilder<BlockOutlineRenderer> {
+
+        fun spectatorInteractable(entity: BlockEntity?, state: BlockState) = BlockOutlineLogic.spectatorInteractable(state.block.identifier, menu(entity, state))
+
+        private fun menu(entity: BlockEntity?, state: BlockState): Boolean {
+            if (entity is BeaconBlockEntity || entity is EnchantingTableBlockEntity) return true
+            if (entity is LecternBlockEntity) return state.getOrNull(BlockProperties.LECTERN_BOOK) == true
+            return entity is ContainerBlockEntity && entity !is EnderChestBlockEntity && entity !is ChiseledBookshelfBlockEntity
+        }
         private val CAN_BREAK = ResourceLocation.of("minecraft:can_break")
         private val CAN_PLACE_ON = ResourceLocation.of("minecraft:can_place_on")
         private val PHASES = listOf(Phase.SOLID to OutlineLayer(1400, LayerTransparency.OPAQUE), Phase.SHAPE_OUTLINES to OutlineLayer(1500, LayerTransparency.TRANSLUCENT), Phase.AFTER_TRANSLUCENT to OutlineLayer(TranslucentLayer.priority + 50, LayerTransparency.TRANSLUCENT))

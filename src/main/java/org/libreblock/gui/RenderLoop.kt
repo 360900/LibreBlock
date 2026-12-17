@@ -60,7 +60,6 @@ class RenderLoop(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val limiter = FrameLimiter()
-    private val realtime = TickTimer()
     private var titleSession: PlaySession? = null
     private var baseTitle: String? = null
     private var titleModified = false
@@ -121,14 +120,14 @@ class RenderLoop(
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
         val nowMs = MonotonicClock.millis
-        realtime.advanceReal(nowMs)
+        context.realtime.advanceReal(nowMs)
         if (!recovering && context.session?.ticker?.driving != true) {
             val ticks = TickTimer.GAME.run { frozen = false; advance(nowMs, TickTimer.BASE) }
             ClientCrashes.ticks += ticks
             context.rendering.audioPlayer?.let { audio -> repeat(minOf(ticks, TickTimer.MAX_TICKS)) { audio.clientTick(context.paused) } }
         }
         val reloaded = context.reloadDone
-        context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, realtime.realtimeDelta, done = reloaded)
+        context.reloadManager.tick(nowMs, if (reloaded) 1.0 else 0.0, context.realtime.realtimeDelta, done = reloaded)
         // Publish world light before render-state extraction (world/client-chunks 6.8, other/client-lifecycle-telemetry 12).
         context.session?.world?.lightTasks?.frame()
         val limit = limit().also { context.framerateLimit = it }
@@ -189,7 +188,7 @@ class RenderLoop(
         updateTitle()
         context.updatePause()
         context.renderStats.endFrame()
-        val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive
+        val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive || context.debugShortcuts?.profiling == true
         context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
         context.session?.debugSamples?.frameEnd(System.nanoTime())
@@ -206,6 +205,7 @@ class RenderLoop(
             }
             segment
         }
+        if (!context.profilerPieActive) context.profilerSnapshot = emptyMap()
         context.debugShortcuts?.profilingFrameEnd(System.nanoTime(), segment)
     }
 

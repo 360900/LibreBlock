@@ -265,6 +265,9 @@ class RenderContext(
 
     val gpuUtilization = DebugFormat.GpuUtilization()
 
+    /** Counts real time between frames, independent of the game tick rate and pauses. */
+    val realtime = TickTimer()
+
     @Volatile var profilerPieActive = false
 
     @Volatile var profilerSnapshot: Map<String, Long> = emptyMap()

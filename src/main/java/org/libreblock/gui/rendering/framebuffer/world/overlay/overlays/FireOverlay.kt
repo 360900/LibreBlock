@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.fluid.fluids.LavaFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -42,7 +43,7 @@ class FireOverlay(
     private val lava = context.requireSession().registries.fluid[LavaFluid]
     override val render: Boolean
         get() {
-            if (!config.enabled || !context.camera.view.view.renderOverlays || player.gamemode == Gamemodes.SPECTATOR || player.isSleeping) {
+            if (!config.enabled || !context.camera.view.view.renderOverlays || player.gamemode == Gamemodes.SPECTATOR || (context.requireSession().camera.entity as? LivingEntity)?.isSleeping == true) {
                 return false
             }
             if (player.gamemode == Gamemodes.CREATIVE && !config.creative) {

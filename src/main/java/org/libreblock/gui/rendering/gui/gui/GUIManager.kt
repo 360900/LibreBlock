@@ -229,6 +229,7 @@ class GUIManager(
             if (index != order.size - 1 && !element.activeWhenHidden) {
                 continue
             }
+            if (index == order.size - 1) ((element as? LayoutedGUIElement<*>)?.layout as? Screen)?.drawBehindBlur()
             if (index == order.size - 1 && element.menuBlur()) {
                 if (element.panorama()) drawPanorama()
                 context.framebuffer.blurMenu()

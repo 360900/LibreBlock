@@ -294,7 +294,7 @@ class GUIRenderer(
     val levelLoading get() = (gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is TerrainScreen
 
     override fun prepareDrawAsync() {
-        if (!levelLoading) hud?.drawAsync()
+        hud?.drawAsync(levelLoading)
         gui.drawAsync()
         preedit.drawAsync()
         popper.drawAsync()
@@ -314,13 +314,15 @@ class GUIRenderer(
     }
 
     override fun draw() {
-        if (!levelLoading) hud?.draw()
+        hud?.draw()
         context.renderer[TitleBackgroundRenderer]?.takeUnless { it.skip }?.draw()
         gui.draw()
         preedit.draw()
         popper.draw()
         dragged.draw()
+        hud?.drawSaving()
         hud?.drawToasts()
+        hud?.drawDebug()
         menuToasts?.takeIf { hud == null }?.let {
             it.postPrepare()
             setup()

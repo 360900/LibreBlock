@@ -59,6 +59,9 @@ abstract class Screen(
         if (context.session == null) cacheUpToDate = false
     }
 
+    /** Draws what the screen shows behind its menu blur, before the blur pass; called while the screen is the top one. */
+    open fun drawBehindBlur() = Unit
+
     /** The relayout step of the current screen on a GUI resize (spec ui/gaps A2), after its widgets were placed for the new size. */
     open fun onGuiResize() = Unit
 }

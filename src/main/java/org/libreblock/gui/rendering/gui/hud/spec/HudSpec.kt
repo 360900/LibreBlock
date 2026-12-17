@@ -974,6 +974,9 @@ object HudSpec {
 
     fun tabHalfScore(score: Int): String = (score.toFloat() / 2.0f).toString()
 
+    /** On a local server the held player list stays closed while at most one player is listed and no list objective is set. */
+    fun tabListHidden(local: Boolean, listed: Int, objective: Boolean) = local && listed <= 1 && !objective
+
     data class TabColumns(val columns: Int, val rows: Int)
 
     fun tabColumns(players: Int): TabColumns {
@@ -1265,6 +1268,9 @@ object HudSpec {
         val bits = hash and 0xAAAAAA
         return 0xFF444444.toInt() or bits
     }
+
+    /** A pie edge segment gets its darker skirt only when its midpoint lies in the lower half (y at least 0). */
+    fun profilerSkirt(y0: Double, y1: Double) = (y0 + y1) / 2.0 >= 0.0
 
     fun profilerSkirtColor(color: Int): Int {
         val red = (color ushr 16 and 0xFF) * 128 / 255

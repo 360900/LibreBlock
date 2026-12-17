@@ -120,6 +120,16 @@ class CameraShakingTest {
     }
 
     @Test
+    fun `nausea distorts a copy and leaves the hand matrix tilted only`() {
+        val matrix = MMat4f()
+        CameraShaking.damageTilt(matrix, 5.0f, 10, 0.0f, null, 1.0f)
+        val world = CameraShaking.distorted(matrix, 1.0f, 0.0f)!!
+        assertMatrix(expected { rotateZAssign((-2.731264f).rad) }, matrix.unsafe)
+        assertMatrix(expected { rotateZAssign((-2.731264f).rad); scaleAssign(1.58887f, 1.0f, 1.0f) }, world.unsafe)
+        assertEquals(null, CameraShaking.distorted(matrix, 0.0f, 0.0f))
+    }
+
+    @Test
     fun `distortion axis`() {
         val half = (sqrt(2.0) / 2.0).toFloat()
         val rotation = CameraShaking.rotation(90.0f.rad)

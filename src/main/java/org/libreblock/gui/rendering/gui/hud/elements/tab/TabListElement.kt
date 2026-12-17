@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
+import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.Initializable
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP
@@ -92,6 +93,7 @@ class TabListElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedE
             .take(MAX_ENTRIES)
         hearts.keys.retainAll(players.map { it.key }.toSet())
         val objective = session.scoreboard.positions[ScoreboardPositions.TAB_LIST]
+        if (HudSpec.tabListHidden(SingleplayerSessions.manager(session) != null, players.size, objective != null)) return
         val heartsObjective = objective?.unit == CreateObjectiveS2CP.ObjectiveUnits.HEARTS
         val names = players.map { it.value.tabDisplayName }
         val maxName = names.maxOfOrNull { canvas.width(it) } ?: 0

@@ -24,6 +24,7 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.singleplayer.SingleplayerSessions
 
@@ -46,7 +47,8 @@ class SavingIndicatorElement(guiRenderer: GUIRenderer) : Element(guiRenderer), L
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         if (!indicator.drawn(context.environment.profiles.gui.hud.autosaveIndicator)) return
-        val alpha = indicator.alpha(0.0f)
+        GuiAnimation.mark()
+        val alpha = indicator.alpha(context.realtime.realtimeDelta)
         if (alpha <= 0) return
         val session = context.session ?: return
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)

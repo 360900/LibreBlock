@@ -33,10 +33,13 @@ class DebugOverlayTest {
 
     @Test
     fun `overlay draws after the toasts unless the debug options screen is open`() {
-        assertFalse(HUDManager.inHudBlock(DebugHUDElement.identifier, debugOptions = false))
-        assertFalse(HUDManager.inHudBlock(DebugChartsElement.identifier, debugOptions = false))
-        assertTrue(HUDManager.inHudBlock(DebugHUDElement.identifier, debugOptions = true))
-        assertTrue(HUDManager.inHudBlock(ChatElement.identifier, debugOptions = false))
+        val ids = listOf(ChatElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
+        val overlay = listOf(DebugHUDElement.identifier, DebugChartsElement.identifier)
+        val (block, _, last) = HUDManager.stages(ids, hidden = false, screen = false, debugOptions = false, levelLoading = false)
+        assertEquals(listOf(ChatElement.identifier), block)
+        assertEquals(overlay, last)
+        assertTrue(HUDManager.stages(ids, hidden = false, screen = true, debugOptions = true, levelLoading = false).none { stage -> overlay.any { it in stage } })
+        assertEquals(overlay, HUDManager.preview(ids, debugOptions = true))
     }
 
     @Test

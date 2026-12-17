@@ -19,10 +19,10 @@ import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.abilities.Gamemodes
-import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.config.profile.profiles.gui.hud.HudC
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.gui.rendering.chunk.outline.BlockOutlineRenderer
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
@@ -33,6 +33,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.AttackIndicator as Indicator
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.util.collections.floats.FloatListUtil
 import org.libreblock.util.collections.ints.IntListUtil
@@ -73,7 +74,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
     /** The inverting blend of ui/hud statement 2b needs the scene as destination, which the transparent gui layer is not. */
     private fun drawInverted() {
         val mesh = mesh ?: return
-        context.system.reset(depthTest = false, blending = true, sourceRGB = BlendingFunctions.ONE_MINUS_DESTINATION_COLOR, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE)
+        invertBlending(context.system)
         guiRenderer.shader.use()
         mesh.draw()
     }
@@ -87,7 +88,7 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         val yaw = if (crosshair3d) rotation.yaw else 0.0f
         val pitch = if (crosshair3d) rotation.pitch else 0.0f
         val target = session.camera.target.target
-        if (!crosshair3d && player.gamemode == Gamemodes.SPECTATOR && target !is EntityTarget && (target !is BlockTarget || target.state.block !is BlockWithEntity<*>)) return null
+        if (!crosshair3d && player.gamemode == Gamemodes.SPECTATOR && target !is EntityTarget && (target !is BlockTarget || !BlockOutlineRenderer.spectatorInteractable(session.world.getBlockEntity(target.blockPosition), target.state))) return null
         if (profile.hud.attackIndicator != HudC.AttackIndicators.CROSSHAIR) return State(Indicator.NONE, 0, crosshair3d, yaw, pitch)
         val strength = player.attackStrength(0.0f)
         val entity = (target as? EntityTarget)?.entity as? LivingEntity
@@ -164,6 +165,11 @@ class CrosshairHUDElement(guiRenderer: GUIRenderer) : CustomHUDElement(guiRender
         const val COLOR_Y = 0xFF00FF00.toInt()
         const val COLOR_Z = 0xFF7F7FFF.toInt()
         override val identifier = libreblock("crosshair")
+
+        /** Sets the inverting blend: the colour inverts the scene behind it, the alpha is the crosshair's own. */
+        fun invertBlending(system: RenderSystem) {
+            system.reset(depthTest = false, blending = true, sourceRGB = BlendingFunctions.ONE_MINUS_DESTINATION_COLOR, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_COLOR, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ZERO)
+        }
 
         /** Projects world +X, +Y, +Z axes into screen-space offsets sorted back-to-front (Behavior 8.1). */
         fun projectAxes(yawDegrees: Float, pitchDegrees: Float, length: Float): List<ProjectedAxis> {

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -33,7 +34,7 @@ class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
     private val player = context.requireSession().player
     override val texture: Texture = context.textures.static.create(TEXTURE)
     override val render: Boolean
-        get() = context.camera.view.view.renderOverlays && player.gamemode != Gamemodes.SPECTATOR && !player.isSleeping && player.physics.submersion.eye is WaterFluid
+        get() = context.camera.view.view.renderOverlays && player.gamemode != Gamemodes.SPECTATOR && (context.requireSession().camera.entity as? LivingEntity)?.isSleeping != true && player.physics.submersion.eye is WaterFluid
     override var color: RGBAColor = super.color
     override val uvStart: Vec2f get() = Vec2f(u + SPAN, v)
     override val uvEnd: Vec2f get() = Vec2f(u, v + SPAN)

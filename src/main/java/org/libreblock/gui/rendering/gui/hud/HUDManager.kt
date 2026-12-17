@@ -66,8 +66,10 @@ class HUDManager(
         }
 
     private var values: Collection<HUDElement> = emptyList()
+    private var saving: Collection<HUDElement> = emptyList()
+    private var debug: Collection<HUDElement> = emptyList()
+    private var preview: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
-    private var overlay: Collection<HUDElement> = emptyList()
 
     fun register(hudBuilder: HUDBuilder<*>) {
         val hudElement = hudBuilder.build(guiRenderer)
@@ -127,30 +129,46 @@ class HUDManager(
         }
     }
 
-    override fun drawAsync() {
+    override fun drawAsync() = drawAsync(false)
+
+    fun drawAsync(levelLoading: Boolean) {
         hudElements.lock.acquire()
         val order = DEFAULT_ELEMENTS.map { it.identifier }
-        val screen = guiRenderer.gui.elementOrder.isNotEmpty()
+        val top = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout
         val sorted = hudElements.entries.filter { it.key != ToastsElement.identifier }.sortedBy { order.indexOf(it.key).let { index -> if (index < 0) order.size else index } }
-        val shown = sorted.filter { enabled || it.key in UNHIDDEN || (screen && it.key in HIDDEN_WITH_SCREEN) }
-        val behindScreen = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is DebugOptionsScreen
-        val (hud, overlay) = shown.partition { inHudBlock(it.key, behindScreen) }
-        this.values = hud.map { it.value }
-        this.overlay = overlay.map { it.value }
+        val stages = stages(sorted.map { it.key }, !enabled, top != null, top is DebugOptionsScreen, levelLoading)
+        val elements = sorted.associate { it.key to it.value }
+        this.values = stages[0].mapNotNull { elements[it] }
+        this.saving = stages[1].mapNotNull { elements[it] }
+        this.debug = stages[2].mapNotNull { elements[it] }
+        this.preview = preview(sorted.map { it.key }, top is DebugOptionsScreen).mapNotNull { elements[it] }
+        elements[DebugChartsElement.identifier]?.let { charts -> charts.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(charts in debug || charts in preview) }
         hudElements.lock.release()
         val tick = if (context.paused) sorted.filter { it.key in PAUSED_TICK } else sorted
         tickElements(tick.map { it.value })
-        prepareElements(values)
+        prepareElements(values + saving + debug + preview)
     }
 
     override fun draw() {
         drawElements(values)
     }
 
-    /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden; the debug overlay follows the toasts. */
+    fun drawSaving() {
+        drawElements(saving)
+    }
+
+    fun drawDebug() {
+        drawElements(debug)
+    }
+
+    /** Draws the debug overlay preview; the Debug Options screen calls it behind its menu blur. */
+    fun drawDebugPreview() {
+        drawElements(preview)
+    }
+
+    /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden. */
     fun drawToastsAsync() {
-        toasts = listOfNotNull(hudElements[ToastsElement.identifier]) + overlay
-        overlay = emptyList()
+        toasts = listOfNotNull(hudElements[ToastsElement.identifier])
         prepareElements(toasts)
     }
 
@@ -173,13 +191,32 @@ class HUDManager(
 
 
     companion object {
-        private val UNHIDDEN = setOf(SleepOverlayElement.identifier, SavingIndicatorElement.identifier)
-        private val HIDDEN_WITH_SCREEN = setOf(SoundCaptionsElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier)
-        private val DEBUG_OVERLAY = setOf(DebugHUDElement.identifier, DebugChartsElement.identifier)
-
-        /** The debug overlay follows the toasts, unless the Debug Options screen draws it behind its blur. */
-        fun inHudBlock(key: ResourceLocation, debugOptions: Boolean) = debugOptions || key !in DEBUG_OVERLAY
+        private val DEBUG = setOf(DebugHUDElement.identifier, DebugChartsElement.identifier)
+        private val CAPTIONS = SoundCaptionsElement.identifier
         private val PAUSED_TICK = setOf(SavingIndicatorElement.identifier, DebugHUDElement.identifier, DebugChartsElement.identifier, ChatElement.identifier)
+
+        /**
+         * Splits the HUD into three stages: the HUD block before the screen, the saving indicator after the screen, and the debug stage after the toasts.
+         * Without a screen, captions wait for the debug stage; with a screen they draw in the HUD block.
+         * The debug stage is skipped while the Debug Options screen is open, which draws the overlay itself, and while the loading-level screen is open.
+         */
+        fun stages(ids: List<ResourceLocation>, hidden: Boolean, screen: Boolean, debugOptions: Boolean, levelLoading: Boolean): List<List<ResourceLocation>> {
+            val block = if (levelLoading) emptyList() else ids.filter {
+                when (it) {
+                    SavingIndicatorElement.identifier -> false
+                    in DEBUG -> false
+                    CAPTIONS -> screen
+                    SleepOverlayElement.identifier -> true
+                    else -> !hidden
+                }
+            }
+            val overlay = !debugOptions && !levelLoading && (!hidden || screen)
+            val debug = ids.filter { (it in DEBUG && overlay) || (it == CAPTIONS && !screen && !hidden) }
+            return listOf(block, ids.filter { it == SavingIndicatorElement.identifier }, debug.sortedBy { it == CAPTIONS })
+        }
+
+        /** The debug overlay the Debug Options screen previews behind its menu blur (ui/debug-overlay 1.2). */
+        fun preview(ids: List<ResourceLocation>, debugOptions: Boolean): List<ResourceLocation> = if (debugOptions) ids.filter { it in DEBUG } else emptyList()
         val ATLASES = listOf(
             minecraft("hud/hud"),
             minecraft("hud/bossbar"),

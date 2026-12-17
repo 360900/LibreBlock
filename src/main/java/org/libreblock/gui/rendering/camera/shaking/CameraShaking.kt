@@ -65,8 +65,7 @@ class CameraShaking(
         val distortion = session.player.distortion
         val world = session.world.environment.partial
         val scale = profile.screenEffects * profile.screenEffects
-        if (distortion(matrix, maxOf(distortion.portal(world), session.player.effectBlend(VisionEffect.Nausea, world)) * scale, distortion.angle(world))) shaking = true
-        transform = if (shaking) matrix.unsafe else null
+        transform = distorted(matrix, maxOf(distortion.portal(world), session.player.effectBlend(VisionEffect.Nausea, world)) * scale, distortion.angle(world))?.unsafe ?: if (shaking) hand else null
     }
 
     companion object {
@@ -107,6 +106,12 @@ class CameraShaking(
             matrix.scaleAssign(1.0f / distortionScale(v), 1.0f, 1.0f)
             matrix *= rotation(-angle.rad)
             return true
+        }
+
+        /** A copy of [matrix] with the distortion, or null without one; [matrix] stays undistorted for the hand. */
+        fun distorted(matrix: MMat4f, v: Float, angle: Float): MMat4f? {
+            val world = MMat4f().apply { this *= matrix }
+            return if (distortion(world, v, angle)) world else null
         }
 
         /** Rotation by [angle] radians about the axis (0, √2/2, √2/2). */

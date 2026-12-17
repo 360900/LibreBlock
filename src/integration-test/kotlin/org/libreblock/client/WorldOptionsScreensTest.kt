@@ -655,15 +655,14 @@ class WorldOptionsScreensTest {
     fun `low disk warning shows and replaces one system toast`() = run {
         val packet = LowDiskSpaceWarningS2CP(PlayInByteBuffer(ByteArray(0), session))
         packet.handle(session)
-        frames()
         val toasts = gui.hud!![ToastsElement]!!.layout
-        assertEquals(toasts.shown + toasts.waiting, 1)
+        await { toasts.shown + toasts.waiting == 1 }
         val toast = systemToasts(toasts).single()
         assertEquals(toast.title.message, t("chunk.toast.lowDiskSpace"))
         assertEquals(toast.message!!.message, t("chunk.toast.lowDiskSpace.description"))
         packet.handle(session)
         frames()
-        assertEquals(toasts.shown + toasts.waiting, 1)
+        await { toasts.shown + toasts.waiting == 1 }
         assertEquals(systemToasts(toasts).single().title.message, t("chunk.toast.lowDiskSpace"))
     }
 
