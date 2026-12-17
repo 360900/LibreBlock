@@ -403,6 +403,93 @@ class ItemComponentsSpecTest {
         assertEquals(listOf(1, "a"), Snbt.read("[1,\"a\"]"))
     }
 
+    private fun rewrite(id: String, hex: String): ByteArray {
+        val codec = ItemComponentCodecs[id]
+        return OutByteBuffer().also { codec.write(it, codec.read(InByteBuffer(bytes(hex)))) }.toArray()
+    }
+
+    private fun rejects(id: String, hex: String) {
+        assertThrows(Exception::class.java, { ItemComponentCodecs[id].read(InByteBuffer(bytes(hex))) }, hex)
+    }
+
+    @Test
+    fun `out of range enums follow their rule`() {
+        assertArrayEquals(bytes("01"), rewrite("minecraft:horse/variant", "08"))
+        assertArrayEquals(bytes("06"), rewrite("minecraft:horse/variant", "FF FF FF FF 0F"))
+        assertArrayEquals(bytes("02"), rewrite("minecraft:salmon/size", "05"))
+        assertArrayEquals(bytes("00"), rewrite("minecraft:mooshroom/variant", "FF FF FF FF 0F"))
+        assertArrayEquals(bytes("00"), rewrite("minecraft:rabbit/variant", "07"))
+        assertArrayEquals(bytes("63"), rewrite("minecraft:rabbit/variant", "63"))
+        assertArrayEquals(bytes("00"), rewrite("minecraft:tropical_fish/pattern", "02"))
+        assertArrayEquals(bytes("00"), rewrite("minecraft:fox/variant", "02"))
+        assertArrayEquals(bytes("00 06"), rewrite("minecraft:attack_animation", "03 06"))
+    }
+
+    @Test
+    fun `codec nbt limits`() {
+        fun lists(depth: Int) = bytes("09" + "09 00 00 00 01".repeat(depth - 1) + "00 00 00 00 00")
+        ItemNbt.read(InByteBuffer(lists(512)))
+        assertThrows(IllegalStateException::class.java) { ItemNbt.read(InByteBuffer(lists(513))) }
+        assertThrows(IllegalArgumentException::class.java) { ItemNbt.read(InByteBuffer(bytes("09 03 FF FF FF FF"))) }
+    }
+
+    @Test
+    fun `snbt custom data drops negative zero`() =
+        assertArrayEquals(bytes("0A 05 00 01 61 00 00 00 00 00"), rewrite("minecraft:custom_data", "08 00 09 7B 61 3A 2D 30 2E 30 66 7D"))
+
+    @Test
+    fun `text list root and unknown type`() {
+        val codec = ItemComponentCodecs["minecraft:custom_name"]
+        assertEquals(mapOf("text" to "a", "extra" to listOf("b")), codec.read(InByteBuffer(bytes("09 08 00 00 00 02 00 01 61 00 01 62"))))
+        assertEquals("a", codec.read(InByteBuffer(bytes("09 08 00 00 00 01 00 01 61"))))
+        rejects("minecraft:custom_name", "0A 08 00 04 74 79 70 65 00 01 78 08 00 04 74 65 78 74 00 01 78 00")
+    }
+
+    @Test
+    fun `text nbt and object content forms`() {
+        assertArrayEquals(
+            bytes("0A 08 00 03 6E 62 74 00 01 78 08 00 05 62 6C 6F 63 6B 00 05 30 20 30 20 30 00"),
+            rewrite("minecraft:custom_name", "0A 08 00 03 6E 62 74 00 01 78 08 00 06 73 6F 75 72 63 65 00 05 62 6C 6F 63 6B 08 00 06 65 6E 74 69 74 79 00 02 40 65 08 00 05 62 6C 6F 63 6B 00 05 30 20 30 20 30 00"),
+        )
+        assertArrayEquals(
+            bytes("0A 08 00 06 73 70 72 69 74 65 00 03 61 3A 62 00"),
+            rewrite("minecraft:custom_name", "0A 08 00 06 6F 62 6A 65 63 74 00 05 61 74 6C 61 73 08 00 06 73 70 72 69 74 65 00 03 61 3A 62 08 00 06 70 6C 61 79 65 72 00 01 78 00"),
+        )
+        val nbt = TextDataForm.of(mapOf("nbt" to "x", "storage" to "a:b", "interpret" to 1.toByte(), "plain" to "no", "separator" to 5))
+        assertEquals(mapOf("nbt" to "x", "interpret" to true, "storage" to "a:b"), nbt)
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("nbt" to "x", "entity" to "@s", "interpret" to true, "plain" to true)) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("nbt" to "x", "source" to "world", "entity" to "@s")) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("nbt" to "x", "source" to "block", "entity" to "@s")) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("object" to "atlas", "player" to "x")) }
+    }
+
+    @Test
+    fun `text extra and style validation`() {
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "a", "extra" to emptyList<Any>())) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "a", "bold" to "yes")) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "a", "click_event" to mapOf("action" to "change_page", "page" to 0))) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "count" to 100))) }
+        assertEquals(
+            mapOf("text" to "a", "hover_event" to mapOf("action" to "show_text", "value" to "b")),
+            TextDataForm.of(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_text", "value" to mapOf("text" to "b")))),
+        )
+    }
+
+    @Test
+    fun `color float lists`() {
+        assertEquals(0xFF7F3FFF.toInt(), TextDataForm.color(listOf(0.5f, 0.25f, 1.0f)))
+        assertEquals(0xFF00FF00.toInt(), TextDataForm.color(listOf(Float.NaN, 1.0E10f, -1.0E10f)))
+    }
+
+    @Test
+    fun `wire list limits`() {
+        rejects("minecraft:tooltip_display", "01 00 FF FF FF FF 0F")
+        rejects("minecraft:profile", "00 01 11 " + "61 ".repeat(17) + "00 00 00 00 00 00")
+        roundTrip("minecraft:profile", "00 01 10 " + "61 ".repeat(16) + "00 00 00 00 00 00")
+        rejects("minecraft:can_break", "01 00 00 00 00 41" + " 00 03 0A 00".repeat(65))
+        roundTrip("minecraft:can_break", "01 00 00 00 00 40" + " 00 4E 0A 00".repeat(64))
+    }
+
     @Test
     fun `component ids`() {
         assertEquals(0, ItemComponentCodecs.COMPONENT_IDS["minecraft:custom_data"])

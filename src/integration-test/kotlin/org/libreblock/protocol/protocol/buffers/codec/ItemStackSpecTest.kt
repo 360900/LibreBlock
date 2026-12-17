@@ -15,6 +15,7 @@ package org.libreblock.protocol.protocol.buffers.codec
 
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
@@ -408,6 +409,83 @@ class ItemStackSpecTest {
             "id" to name, "show_particles" to false, "show_icon" to false,
             "hidden_effect" to node("amplifier" to HashNode.ByteNode(2), "duration" to 5, "ambient" to true, "show_particles" to false, "show_icon" to false),
         )))))
+    }
+
+    @Test
+    fun `air with a count reads its patch and is empty`() {
+        val input = PlayInByteBuffer(bytes("01 00 01 00 03 05 07"), session)
+        assertNull(SlotCodec.read(input))
+        assertEquals(input.readByte().toInt(), 7)
+    }
+
+    private fun form(name: String, value: Any?, session: PlaySession = this.session) = ComponentDataForm.of(ResourceLocation.of(name), value, session.registries)
+    private fun node(vararg entries: Pair<String, Any>) = HashNode.MapNode(entries.map { (key, value) -> HashNode.StringNode(key) to (value as? HashNode ?: HashNode.of(value)) })
+
+    @Test
+    fun `registry variants hash as their synchronized entry`() {
+        val session = newSession()
+        session.registries.putSynced(minecraft("wolf_sound_variant"), listOf(minecraft("classic") to null, minecraft("big") to null))
+        session.registries.putSynced(minecraft("decorated_pot_pattern"), listOf(minecraft("angler") to null))
+        assertEquals(form("minecraft:wolf/sound_variant", 1, session), HashNode.StringNode("minecraft:big"))
+        assertEquals(form("minecraft:provides_pottery_pattern", 0, session), HashNode.StringNode("minecraft:angler"))
+        assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs["minecraft:wolf/sound_variant"].read(PlayInByteBuffer(bytes("02"), session)) }
+    }
+
+    @Test
+    fun `filterable values are maps`() {
+        val book = linkedMapOf("title" to linkedMapOf("raw" to "T", "filtered" to null), "author" to "A", "generation" to 0, "pages" to listOf(linkedMapOf("raw" to "p", "filtered" to null)), "resolved" to false)
+        assertEquals(form("minecraft:written_book_content", book), node("title" to node("raw" to "T"), "author" to "A", "pages" to HashNode.ListNode(listOf(node("raw" to "p")))))
+        assertEquals(form("minecraft:writable_book_content", mapOf("pages" to listOf(linkedMapOf("raw" to "x", "filtered" to null)))), node("pages" to HashNode.ListNode(listOf(node("raw" to "x")))))
+        assertThrows(IllegalArgumentException::class.java) { form("minecraft:writable_book_content", mapOf("pages" to listOf(linkedMapOf("raw" to "x".repeat(1025), "filtered" to null)))) }
+    }
+
+    @Test
+    fun `lodestone position is signed`() {
+        val position = ((-2L and 0x3FFFFFF) shl 38) or ((-3L and 0x3FFFFFF) shl 12) or (-4L and 0xFFF)
+        val value = linkedMapOf("has_global_position" to true, "dimension" to "minecraft:overworld", "position" to position, "tracked" to true)
+        assertEquals(ItemComponentHash.hashNode(form("minecraft:lodestone_tracker", value)!!), ItemComponentHash.hashNode(node("target" to node("dimension" to "minecraft:overworld", "pos" to HashNode.IntListNode(intArrayOf(-2, -4, -3))))))
+    }
+
+    @Test
+    fun `canonical data forms`() {
+        assertEquals(form("minecraft:container_loot", mapOf("loot_table" to "a:b")), node("loot_table" to "a:b"))
+        assertEquals(form("minecraft:attack_animation", linkedMapOf("type" to 2, "duration" to 6)), node("type" to "stab"))
+        assertEquals(form("minecraft:interact_animation", linkedMapOf("type" to 1, "duration" to 6)), node())
+        assertEquals(form("minecraft:villager_food", 3), node("nutrition" to 3))
+        val equippable = linkedMapOf("slot" to 0, "equip_sound" to null, "asset_id" to null, "camera_overlay" to null, "allowed_entities" to null, "dispensable" to true, "swappable" to true, "damage_on_hurt" to true, "equip_on_interact" to false, "can_be_sheared" to false, "shearing_sound" to null)
+        assertEquals(form("minecraft:equippable", equippable), node("slot" to "mainhand"))
+        val apply = linkedMapOf("type" to 0, "effects" to emptyList<Any>(), "probability" to 1.0f)
+        assertEquals(form("minecraft:death_protection", mapOf("death_effects" to listOf(apply))), node("death_effects" to HashNode.ListNode(listOf(node("type" to "apply_effects", "effects" to HashNode.ListNode(emptyList()))))))
+        val blocks = linkedMapOf(
+            "block_delay_seconds" to 0.0f, "disable_cooldown_scale" to 1.0f,
+            "damage_reductions" to listOf(linkedMapOf("horizontal_blocking_angle" to 90.0f, "type" to null, "base" to 0.0f, "factor" to 1.0f)),
+            "item_damage_threshold" to 1.0f, "item_damage_base" to 0.0f, "item_damage_factor" to 1.0f, "bypassed_by" to null, "block_sound" to null, "disabled_sound" to null,
+        )
+        assertEquals(form("minecraft:blocks_attacks", blocks), node())
+        assertEquals(form("minecraft:blocks_attacks", blocks + ("damage_reductions" to emptyList<Any>())), node("damage_reductions" to HashNode.ListNode(emptyList())))
+        val kinetic = linkedMapOf("contact_cooldown_ticks" to 10, "delay_ticks" to 0, "dismount_conditions" to null, "knockback_conditions" to null, "damage_conditions" to null, "forward_movement" to -0.0f, "damage_multiplier" to 1.0f, "sound" to null, "hit_sound" to null)
+        assertEquals(form("minecraft:kinetic_weapon", kinetic), node("forward_movement" to -0.0f))
+        val predicate = linkedMapOf("blocks" to null, "state" to null, "nbt" to mapOf("a" to 1.toByte()), "components" to emptyList<Any>(), "predicates" to emptyList<Any>())
+        assertEquals(form("minecraft:can_break", listOf(predicate)), node("nbt" to "{a:1b}"))
+    }
+
+    @Test
+    fun `data form ranges`() {
+        assertFails { form("minecraft:food", linkedMapOf("nutrition" to -1, "saturation" to 0.0f, "can_always_eat" to false)) }
+        assertFails { form("minecraft:use_cooldown", linkedMapOf("seconds" to 0.0f, "cooldown_group" to null)) }
+        assertFails { form("minecraft:villager_food", 0) }
+        assertFails { form("minecraft:mob_visibility", linkedMapOf("targeting_entity_types" to Codecs.IdSet("minecraft:a", null), "visibility" to 10.5f)) }
+        assertFails { form("minecraft:attack_range", linkedMapOf("min_reach" to 0.0f, "max_reach" to 65.0f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f, "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)) }
+        assertFails { form("minecraft:attack_animation", linkedMapOf("type" to 1, "duration" to -1)) }
+        assertFails { form("minecraft:weapon", linkedMapOf("item_damage_per_attack" to -1, "disable_blocking_for_seconds" to 0.0f)) }
+        val profile = linkedMapOf("complete" to false, "name" to null, "uuid" to null, "properties" to listOf(mapOf("name" to "x".repeat(65), "value" to "v", "signature" to null)))
+        assertFails { form("minecraft:profile", profile) }
+    }
+
+    @Test
+    fun `dyed color data form float list`() {
+        val patch = ComponentDataFormReader.patch(mapOf("minecraft:dyed_color" to listOf(0.5f, 0.25f, 1.0f)), session.registries)
+        assertEquals(patch.added[ResourceLocation.of("minecraft:dyed_color")], 0xFF7F3FFF.toInt())
     }
 
     private fun effect(type: Int, amplifier: Int, duration: Int) = linkedMapOf(

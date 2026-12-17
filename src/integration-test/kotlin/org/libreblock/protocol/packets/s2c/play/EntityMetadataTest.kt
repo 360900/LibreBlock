@@ -195,7 +195,7 @@ class EntityMetadataTest {
         assertEquals(stack.count, 1)
         assertEquals(stack.item, session.registries.item[1])
         assertNull(entry("08 07 00").value)
-        entryError("08 07 01 00 00 00")
+        assertNull(entry("08 07 01 00 00 00").value)
     }
 
     fun `strings`() {

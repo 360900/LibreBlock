@@ -87,7 +87,7 @@ object ItemNbt {
     fun readCompoundOrSnbt(buffer: InByteBuffer): Map<String, Any> {
         val value = read(buffer)
         return when (value) {
-            is String -> Snbt.read(value) as? Map<String, Any> ?: throw IllegalArgumentException("SNBT is not a compound")
+            is String -> normalize(Snbt.read(value)) as? Map<String, Any> ?: throw IllegalArgumentException("SNBT is not a compound")
             is Map<*, *> -> value.entries.associate { it.key.toString() to (it.value ?: throw IllegalArgumentException("Null NBT")) }
             else -> throw IllegalArgumentException("Expected a compound or SNBT string")
         }

@@ -29,7 +29,7 @@ object ComponentDataFormReader {
     class UnsupportedComponent(type: ResourceLocation) : IllegalArgumentException("Unsupported component $type")
 
     private val RARITIES = listOf("common", "uncommon", "rare", "epic")
-    private val INTS = setOf("max_stack_size", "max_damage", "damage", "repair_cost", "ominous_bottle_amplifier", "map_id", "enchantable", "dyed_color")
+    private val INTS = setOf("max_stack_size", "max_damage", "damage", "repair_cost", "ominous_bottle_amplifier", "map_id", "enchantable")
     private val UNITS = setOf("unbreakable", "glider", "intangible_projectile", "waxed")
 
     fun patch(nbt: Map<String, Any>, registries: Registries): ItemComponents {
@@ -74,6 +74,7 @@ object ComponentDataFormReader {
                 "enchantable" -> require(number >= 1) { "Enchantable $number" }
             } }
             path in UNITS -> Unit
+            path == "dyed_color" -> if (value is List<*>) TextDataForm.color(value.also { require(it.size == 3) { "Dyed color needs three floats" } }) else (value as Number).toInt()
             path == "custom_data" -> value
             path == "rarity" -> RARITIES.indexOf(value).also { require(it >= 0) }
             path == "custom_name" || path == "item_name" -> TextDataForm.of(value)

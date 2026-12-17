@@ -84,6 +84,28 @@ object ItemComponentCodecs {
     /** The registry of a built-in registry's ids: its table, or the session's registry where another spec has the table. */
     private fun registry(buffer: InByteBuffer, name: String): AbstractRegistry<*>? = BuiltinRegistries.find(name)?.registry ?: (buffer as? PlayInByteBuffer)?.session?.registries?.get(minecraft(name))
 
+    /** Enum varint whose out-of-range ids read as [fallback] of the id and the value count. */
+    private fun enum(count: Int, fallback: (Int) -> Int = { 0 }) = Codecs.of({ readVarInt().let { if (it in 0 until count) it else fallback(it) } }, { writeVarInt(it) })
+
+    private fun clamped(count: Int) = enum(count) { it.coerceIn(0, count - 1) }
+
+    private fun sparse(vararg ids: Int) = Codecs.of({ readVarInt().let { if (it in ids) it else ids[0] } }, { writeVarInt(it) })
+
+    private val DYE = enum(16)
+
+    /** A registry id that must exist in the built-in, session or synchronized registry [name], when the session has one. */
+    private fun known(buffer: InByteBuffer, name: String, id: Int): Boolean {
+        registry(buffer, name)?.let { if (it.size > 0) return it.contains(id) }
+        val synced = (buffer as? PlayInByteBuffer)?.session?.registries?.synced?.get(minecraft(name)) ?: return id >= 0
+        return id in synced.indices
+    }
+
+    private fun synced(name: String) = Codecs.of({ readVarInt().also { require(known(this, name, it)) { "Unknown $name id $it" } } }, { writeVarInt(it) })
+
+    private fun <T> idOr(name: String, codec: NetworkCodec<T>) = Codecs.of({
+        readHolderOr(null) { codec.read(this) }.also { require(it.id < 0 || known(this, name, it.id)) { "Unknown $name id ${it.id}" } }
+    }, { Codecs.idOr(codec).write(this, it) })
+
     /** Direct holder id, also the direct value id of a registry without default. */
     private fun id(registry: String) = Codecs.of({ registry(this, registry)?.let { readHolderId(it) } ?: readVarInt() }, { writeVarInt(it) })
 
@@ -147,7 +169,7 @@ object ItemComponentCodecs {
 
     val PARTIAL_PREDICATE = Codecs.of<Map<String, Any?>>({
         val direct = readBoolean()
-        val type = PREDICATE_TYPE.read(this)
+        val type = (if (direct) PREDICATE_TYPE else COMPONENT_TYPE).read(this)
         linkedMapOf("direct" to direct, "type" to type, "value" to ItemNbt.read(this))
     }, {
         writeBoolean(it["direct"] as Boolean)
@@ -157,14 +179,14 @@ object ItemComponentCodecs {
 
     private val BLOCK_SET = holderSet("block")
 
-    private val PREDICATE_NBT = Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) })
+    private val PREDICATE_NBT = Codecs.of<Any?>({ ItemNbt.readCompound(this) }, { ItemNbt.write(this, it) })
 
     val BLOCK_PREDICATE = Codecs.of<Map<String, Any?>>({
         val blocks = Codecs.optional(BLOCK_SET).read(this)
         val state = Codecs.optional(Codecs.list(PROPERTY)).read(this)
         val nbt = Codecs.optional(PREDICATE_NBT).read(this)
         val components = Codecs.list(EXACT_COMPONENT).read(this)
-        val predicates = Codecs.list(PARTIAL_PREDICATE).read(this)
+        val predicates = boundedList(PARTIAL_PREDICATE, 64).read(this)
         val direct = HashSet<Int>()
         for (predicate in predicates) {
             if (predicate["direct"] as Boolean) require(direct.add(predicate["type"] as Int)) { "Repeated predicate type" }
@@ -188,7 +210,7 @@ object ItemComponentCodecs {
     })
 
     val FIREWORK_EXPLOSION = Codecs.record(
-        "shape" to Codecs.ENUM,
+        "shape" to enum(5),
         "colors" to Codecs.list(Codecs.INT),
         "fade_colors" to Codecs.list(Codecs.INT),
         "has_trail" to Codecs.BOOLEAN,
@@ -334,14 +356,16 @@ object ItemComponentCodecs {
         it.forEach { property -> PROFILE_PROPERTY.write(this, property) }
     })
 
+    private val PROFILE_NAME = Codecs.of({ readString().also { require(it.length <= 16) { "Profile name too long" } } }, { writeString(it) })
+
     private val COMPLETE_PROFILE = Codecs.record(
         "uuid" to Codecs.UUID,
-        "name" to Codecs.STRING,
+        "name" to PROFILE_NAME,
         "properties" to PROPERTIES,
     )
 
     private val PARTIAL_PROFILE = Codecs.record(
-        "name" to Codecs.optional(Codecs.STRING),
+        "name" to Codecs.optional(PROFILE_NAME),
         "uuid" to Codecs.optional(Codecs.UUID),
         "properties" to PROPERTIES,
     )
@@ -477,9 +501,9 @@ object ItemComponentCodecs {
         val attribute = ATTRIBUTE.read(this)
         val id = readResourceLocation().toString()
         val amount = readDouble()
-        val operation = readVarInt()
-        val slot = readVarInt()
-        val displayType = readVarInt()
+        val operation = enum(3).read(this)
+        val slot = enum(11).read(this)
+        val displayType = enum(3).read(this)
         val displayValue = if (displayType == 2) TEXT.read(this) else null
         linkedMapOf(
             "attribute" to attribute,
@@ -530,7 +554,9 @@ object ItemComponentCodecs {
         val splitLines = readBoolean()
         val hideTooltip = readBoolean()
         val hidden = LinkedHashSet<Int>()
-        repeat(readVarInt()) { hidden += COMPONENT_TYPE.read(this) }
+        val count = readVarInt()
+        require(count >= 0) { "Negative hidden component count" }
+        repeat(count) { hidden += COMPONENT_TYPE.read(this) }
         linkedMapOf("split_lines" to splitLines, "hide_tooltip" to hideTooltip, "hidden_components" to hidden.toList())
     }, {
         writeBoolean(it["split_lines"] as Boolean)
@@ -543,7 +569,7 @@ object ItemComponentCodecs {
 
     private val EQUIPPABLE = Codecs.of<Map<String, Any?>>({
         linkedMapOf(
-            "slot" to readVarInt(),
+            "slot" to enum(8).read(this),
             "equip_sound" to Codecs.optional(SOUND).read(this),
             "asset_id" to Codecs.optional(Codecs.IDENTIFIER).read(this),
             "camera_overlay" to Codecs.optional(Codecs.IDENTIFIER).read(this),
@@ -576,7 +602,7 @@ object ItemComponentCodecs {
         linkedMapOf(
             "messages" to messages,
             "filtered_messages" to filtered,
-            "color" to readVarInt(),
+            "color" to DYE.read(this),
             "has_glowing_text" to readBoolean(),
         )
     }, {
@@ -688,7 +714,7 @@ object ItemComponentCodecs {
         "minecraft:damage_type" to Codecs.VAR_INT,
         "minecraft:item_model" to Codecs.STRING,
         "minecraft:lore" to textList(256),
-        "minecraft:rarity" to Codecs.ENUM,
+        "minecraft:rarity" to enum(4),
         "minecraft:enchantments" to ENCHANTMENTS,
         "minecraft:can_place_on" to BLOCK_PREDICATES,
         "minecraft:can_break" to BLOCK_PREDICATES,
@@ -710,7 +736,7 @@ object ItemComponentCodecs {
         "minecraft:consumable" to Codecs.of<Map<String, Any?>>({
             linkedMapOf(
                 "consume_seconds" to readFloat(),
-                "animation" to readVarInt(),
+                "animation" to enum(12).read(this),
                 "sound" to Codecs.optional(SOUND).read(this),
                 "has_consume_particles" to readBoolean(),
                 "effects" to Codecs.list(CONSUME_EFFECT).read(this),
@@ -781,18 +807,18 @@ object ItemComponentCodecs {
             "sound" to Codecs.optional(SOUND),
             "hit_sound" to Codecs.optional(SOUND),
         ),
-        "minecraft:attack_animation" to Codecs.record("type" to Codecs.ENUM, "duration" to Codecs.VAR_INT),
-        "minecraft:interact_animation" to Codecs.record("type" to Codecs.ENUM, "duration" to Codecs.VAR_INT),
+        "minecraft:attack_animation" to Codecs.record("type" to enum(3), "duration" to Codecs.VAR_INT),
+        "minecraft:interact_animation" to Codecs.record("type" to enum(3), "duration" to Codecs.VAR_INT),
         "minecraft:additional_trade_cost" to Codecs.VAR_INT,
-        "minecraft:block_transformer" to Codecs.VAR_INT,
+        "minecraft:block_transformer" to synced("block_transformer"),
         "minecraft:villager_food" to Codecs.VAR_INT,
         "minecraft:dispense_behavior" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
         "minecraft:stored_enchantments" to ENCHANTMENTS,
-        "minecraft:dye" to Codecs.ENUM,
+        "minecraft:dye" to DYE,
         "minecraft:dyed_color" to Codecs.INT,
         "minecraft:map_id" to Codecs.VAR_INT,
         "minecraft:map_decorations" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
-        "minecraft:map_post_processing" to Codecs.ENUM,
+        "minecraft:map_post_processing" to enum(2),
         "minecraft:charged_projectiles" to boundedList(ITEM_STACK_TEMPLATE, 1024),
         "minecraft:bundle_contents" to Codecs.list(ITEM_STACK_TEMPLATE),
         "minecraft:potion_contents" to Codecs.record(
@@ -837,8 +863,8 @@ object ItemComponentCodecs {
             writeBoolean(it["resolved"] as Boolean)
         }),
         "minecraft:trim" to Codecs.record(
-            "material" to Codecs.idOr(TRIM_MATERIAL),
-            "pattern" to Codecs.idOr(TRIM_PATTERN),
+            "material" to idOr("trim_material", TRIM_MATERIAL),
+            "pattern" to idOr("trim_pattern", TRIM_PATTERN),
         ),
         "minecraft:debug_stick_state" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
         "minecraft:entity_data" to Codecs.of<Map<String, Any?>>({
@@ -858,10 +884,10 @@ object ItemComponentCodecs {
             writeVarInt(it["block_entity_type"] as Int)
             ItemNbt.write(this, it["data"])
         }),
-        "minecraft:instrument" to Codecs.idOr(INSTRUMENT),
-        "minecraft:provides_trim_material" to Codecs.idOr(TRIM_MATERIAL),
+        "minecraft:instrument" to idOr("instrument", INSTRUMENT),
+        "minecraft:provides_trim_material" to idOr("trim_material", TRIM_MATERIAL),
         "minecraft:ominous_bottle_amplifier" to Codecs.VAR_INT,
-        "minecraft:jukebox_playable" to Codecs.idOr(JUKEBOX_SONG),
+        "minecraft:jukebox_playable" to idOr("jukebox_song", JUKEBOX_SONG),
         "minecraft:provides_banner_patterns" to holderSet("banner_pattern"),
         "minecraft:recipes" to Codecs.of<Any?>({ ItemNbt.read(this) }, { ItemNbt.write(this, it) }),
         "minecraft:lodestone_tracker" to LODESTONE_TRACKER,
@@ -873,10 +899,10 @@ object ItemComponentCodecs {
         "minecraft:profile" to RESOLVABLE_PROFILE,
         "minecraft:note_block_sound" to Codecs.STRING,
         "minecraft:banner_patterns" to Codecs.list(Codecs.record(
-            "pattern" to Codecs.idOr(BANNER_PATTERN),
-            "color" to Codecs.ENUM,
+            "pattern" to idOr("banner_pattern", BANNER_PATTERN),
+            "color" to DYE,
         )),
-        "minecraft:base_color" to Codecs.ENUM,
+        "minecraft:base_color" to DYE,
         "minecraft:pot_decorations" to POT_DECORATIONS,
         "minecraft:container" to CONTAINER,
         "minecraft:block_state" to Codecs.list(Codecs.record(
@@ -902,39 +928,39 @@ object ItemComponentCodecs {
             "visibility" to Codecs.FLOAT,
         ),
         "minecraft:villager/variant" to id("villager_type"),
-        "minecraft:wolf/variant" to Codecs.VAR_INT,
-        "minecraft:wolf/sound_variant" to Codecs.VAR_INT,
-        "minecraft:wolf/collar" to Codecs.ENUM,
-        "minecraft:fox/variant" to Codecs.ENUM,
-        "minecraft:salmon/size" to Codecs.ENUM,
-        "minecraft:parrot/variant" to Codecs.ENUM,
-        "minecraft:tropical_fish/pattern" to Codecs.VAR_INT,
-        "minecraft:tropical_fish/base_color" to Codecs.ENUM,
-        "minecraft:tropical_fish/pattern_color" to Codecs.ENUM,
-        "minecraft:mooshroom/variant" to Codecs.ENUM,
-        "minecraft:rabbit/variant" to Codecs.VAR_INT,
-        "minecraft:pig/variant" to Codecs.VAR_INT,
-        "minecraft:pig/sound_variant" to Codecs.VAR_INT,
-        "minecraft:cow/variant" to Codecs.VAR_INT,
-        "minecraft:cow/sound_variant" to Codecs.VAR_INT,
-        "minecraft:chicken/variant" to Codecs.VAR_INT,
-        "minecraft:chicken/sound_variant" to Codecs.VAR_INT,
-        "minecraft:zombie_nautilus/variant" to Codecs.VAR_INT,
-        "minecraft:frog/variant" to Codecs.ENUM,
-        "minecraft:horse/variant" to Codecs.ENUM,
-        "minecraft:painting/variant" to Codecs.idOr(PAINTING_VARIANT),
-        "minecraft:llama/variant" to Codecs.ENUM,
-        "minecraft:axolotl/variant" to Codecs.ENUM,
-        "minecraft:cat/variant" to Codecs.VAR_INT,
-        "minecraft:cat/sound_variant" to Codecs.VAR_INT,
-        "minecraft:cat/collar" to Codecs.ENUM,
-        "minecraft:sheep/color" to Codecs.ENUM,
-        "minecraft:shulker/color" to Codecs.ENUM,
-        "minecraft:provides_pottery_pattern" to Codecs.VAR_INT,
+        "minecraft:wolf/variant" to synced("wolf_variant"),
+        "minecraft:wolf/sound_variant" to synced("wolf_sound_variant"),
+        "minecraft:wolf/collar" to DYE,
+        "minecraft:fox/variant" to enum(2),
+        "minecraft:salmon/size" to clamped(3),
+        "minecraft:parrot/variant" to clamped(5),
+        "minecraft:tropical_fish/pattern" to sparse(0, 256, 512, 768, 1024, 1280, 1, 257, 513, 769, 1025, 1281),
+        "minecraft:tropical_fish/base_color" to DYE,
+        "minecraft:tropical_fish/pattern_color" to DYE,
+        "minecraft:mooshroom/variant" to clamped(2),
+        "minecraft:rabbit/variant" to sparse(0, 1, 2, 3, 4, 5, 99),
+        "minecraft:pig/variant" to synced("pig_variant"),
+        "minecraft:pig/sound_variant" to synced("pig_sound_variant"),
+        "minecraft:cow/variant" to synced("cow_variant"),
+        "minecraft:cow/sound_variant" to synced("cow_sound_variant"),
+        "minecraft:chicken/variant" to synced("chicken_variant"),
+        "minecraft:chicken/sound_variant" to synced("chicken_sound_variant"),
+        "minecraft:zombie_nautilus/variant" to synced("zombie_nautilus_variant"),
+        "minecraft:frog/variant" to synced("frog_variant"),
+        "minecraft:horse/variant" to enum(7) { it.mod(7) },
+        "minecraft:painting/variant" to idOr("painting_variant", PAINTING_VARIANT),
+        "minecraft:llama/variant" to clamped(4),
+        "minecraft:axolotl/variant" to enum(5),
+        "minecraft:cat/variant" to synced("cat_variant"),
+        "minecraft:cat/sound_variant" to synced("cat_sound_variant"),
+        "minecraft:cat/collar" to DYE,
+        "minecraft:sheep/color" to DYE,
+        "minecraft:shulker/color" to DYE,
+        "minecraft:provides_pottery_pattern" to synced("decorated_pot_pattern"),
         "minecraft:sign_text_front" to SIGN_TEXT,
         "minecraft:sign_text_back" to SIGN_TEXT,
         "minecraft:waxed" to Codecs.UNIT,
-        "minecraft:cushion/color" to Codecs.ENUM,
+        "minecraft:cushion/color" to DYE,
     )
 
 

@@ -41,7 +41,8 @@ object ComponentDataForm {
             "minecraft:container_loot" -> {
                 val map = value as Map<String, Any?>
                 val entries = mutableListOf(HashNode.StringNode("loot_table") to HashNode.of(map["loot_table"]))
-                if (map["seed"] as Long != 0L) entries += HashNode.StringNode("seed") to HashNode.of(map["seed"])
+                val seed = (map["seed"] as Number?)?.toLong() ?: 0L
+                if (seed != 0L) entries += HashNode.StringNode("seed") to HashNode.of(seed)
                 HashNode.MapNode(entries)
             }
 
@@ -71,18 +72,21 @@ object ComponentDataForm {
             "minecraft:custom_model_data" -> customModelData(value)
             "minecraft:tooltip_display" -> tooltipDisplay(value, registries)
             "minecraft:enchantment_glint_override" -> HashNode.of(value)
-            "minecraft:food" -> record(value, "nutrition" to null, "saturation" to null, "can_always_eat" to false)
+            "minecraft:food" -> record(value, "nutrition" to null, "saturation" to null, "can_always_eat" to false).also { require((map["nutrition"] as Int) >= 0) { "Negative nutrition" } }
             "minecraft:consumable" -> consumable(value, registries)
             "minecraft:use_remainder", "minecraft:sulfur_cube_content" -> template(value, registries)
-            "minecraft:use_cooldown" -> record(value, "seconds" to null, "cooldown_group" to null)
+            "minecraft:use_cooldown" -> record(value, "seconds" to null, "cooldown_group" to null).also { range(map["seconds"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false) }
             "minecraft:damage_resistant" -> nodeMap("types" to holderSet(value, registries, "damage_type"))
             "minecraft:tool" -> tool(value, registries)
             "minecraft:weapon" -> {
                 range(map["disable_blocking_for_seconds"] as Float, 0.0f, Float.MAX_VALUE)
+                require((map["item_damage_per_attack"] as Int) >= 0) { "Negative item damage" }
                 record(value, "item_damage_per_attack" to 1, "disable_blocking_for_seconds" to 0.0f)
             }
             "minecraft:attack_range" -> {
                 range(map["mob_factor"] as Float, 0.0f, 2.0f)
+                for (key in listOf("min_reach", "max_reach", "min_creative_reach", "max_creative_reach")) range(map[key] as Float, 0.0f, 64.0f)
+                range(map["hitbox_margin"] as Float, 0.0f, 1.0f)
                 record(value,
                     "min_reach" to 0.0f, "max_reach" to 3.0f, "min_creative_reach" to 0.0f, "max_creative_reach" to 5.0f,
                     "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)
@@ -93,10 +97,15 @@ object ComponentDataForm {
             "minecraft:blocks_attacks" -> blocksAttacks(value, registries)
             "minecraft:piercing_weapon" -> piercingWeapon(value, registries)
             "minecraft:kinetic_weapon" -> kineticWeapon(value, registries)
-            "minecraft:attack_animation", "minecraft:interact_animation" -> record(value, "type" to 1, "duration" to 6)
+            "minecraft:attack_animation", "minecraft:interact_animation" -> {
+                val duration = map["duration"] as Int
+                require(duration >= 0) { "Negative animation duration" }
+                val type = enumNode(listOf("none", "whack", "stab"), map["type"] as Int)
+                nodeMap("type" to type.takeIf { it.value != "whack" }, "duration" to HashNode.of(duration).takeIf { duration != 6 })
+            }
             "minecraft:block_transformer" -> name(registries, "block_transformer", value as Int)
             "minecraft:dispense_behavior" -> HashNode.of(value)
-            "minecraft:villager_food" -> record(value, "nutrition" to null)
+            "minecraft:villager_food" -> nodeMap("nutrition" to HashNode.of(value)).also { require((value as Int) >= 1) { "Villager food $value" } }
             "minecraft:dye", "minecraft:base_color", "minecraft:wolf/collar", "minecraft:cat/collar",
             "minecraft:sheep/color", "minecraft:shulker/color", "minecraft:tropical_fish/base_color",
             "minecraft:tropical_fish/pattern_color", "minecraft:cushion/color",
@@ -114,14 +123,9 @@ object ComponentDataForm {
             }
             "minecraft:writable_book_content" -> {
                 val pages = (value as Map<String, Any?>)["pages"] as List<Map<String, Any?>>
+                require(pages.size <= 100 && pages.all { page -> page.values.all { it == null || (it as String).length <= 1024 } }) { "Writable book too long" }
                 val entries = mutableListOf<Pair<HashNode, HashNode>>()
-                if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { page ->
-                    val filtered = page["filtered"] as String?
-                    if (filtered == null) HashNode.of(page["raw"]) else HashNode.MapNode(listOf(
-                        HashNode.StringNode("raw") to HashNode.of(page["raw"]),
-                        HashNode.StringNode("filtered") to HashNode.of(filtered),
-                    ))
-                })
+                if (pages.isNotEmpty()) entries += HashNode.StringNode("pages") to HashNode.ListNode(pages.map { filterable(it) })
                 HashNode.MapNode(entries)
             }
             "minecraft:written_book_content" -> writtenBook(value)
@@ -164,14 +168,18 @@ object ComponentDataForm {
             "minecraft:mob_visibility" -> nodeMap(
                 "targeting_entity_types" to holderSet(map["targeting_entity_types"], registries, "entity_type"),
                 "visibility" to HashNode.of(map["visibility"]),
-            )
+            ).also { range(map["visibility"] as Float, 0.0f, 10.0f) }
             "minecraft:sign_text_front", "minecraft:sign_text_back" -> signText(value)
             "minecraft:villager/variant", "minecraft:wolf/variant", "minecraft:wolf/sound_variant",
             "minecraft:pig/variant", "minecraft:pig/sound_variant", "minecraft:cow/variant",
             "minecraft:cow/sound_variant", "minecraft:chicken/variant", "minecraft:chicken/sound_variant",
             "minecraft:zombie_nautilus/variant", "minecraft:frog/variant", "minecraft:cat/variant",
             "minecraft:cat/sound_variant", "minecraft:provides_pottery_pattern",
-            -> name(registries, type.path, value as Int)
+            -> name(registries, when (type.path) {
+                "villager/variant" -> "villager_type"
+                "provides_pottery_pattern" -> "decorated_pot_pattern"
+                else -> type.path.replace('/', '_')
+            }, value as Int)
             "minecraft:fox/variant", "minecraft:salmon/size", "minecraft:parrot/variant",
             "minecraft:mooshroom/variant", "minecraft:horse/variant", "minecraft:llama/variant",
             "minecraft:axolotl/variant", "minecraft:tropical_fish/pattern", "minecraft:rabbit/variant",
@@ -205,6 +213,8 @@ object ComponentDataForm {
             else -> found.toString()
         }
     }
+
+    private fun differs(value: Any?, default: Any?) = !ItemDefaultsEquals(value, default)
 
     private fun enumNode(names: List<String>, id: Int) = HashNode.StringNode(names.getOrElse(id) { names.firstOrNull() ?: "" })
 
@@ -262,9 +272,9 @@ object ComponentDataForm {
             )
             "instrument" -> nodeMap(
                 "sound_event" to sound(inline["sound_event"], registries),
-                "use_duration" to HashNode.of(inline["use_duration"]),
-                "range" to HashNode.of(inline["range"]),
-                "durability_damage" to HashNode.of(inline["durability_damage"]),
+                "use_duration" to HashNode.of(inline["use_duration"]).also { range(inline["use_duration"] as Float, 0.0f, Float.MAX_VALUE) },
+                "range" to HashNode.of(inline["range"]).also { range(inline["range"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false) },
+                "durability_damage" to (inline["durability_damage"] as Int).also { require(it >= 0) { "Negative durability damage" } }.takeIf { it != 0 }?.let { HashNode.of(it) },
                 "description" to text(inline["description"]),
             )
             "jukebox_song", "painting_variant" -> throw IllegalArgumentException("Inline value of a reference-only holder")
@@ -341,7 +351,7 @@ object ComponentDataForm {
         if (nbt != null) entries += HashNode.StringNode("nbt") to HashNode.StringNode(Snbt.write(nbt))
         @Suppress("UNCHECKED_CAST")
         val components = value["components"] as List<Map<String, Any?>>?
-        if (components != null) {
+        if (!components.isNullOrEmpty()) {
             val mapped = mutableListOf<Pair<HashNode, HashNode>>()
             for (component in components) {
                 val type = component["type"] as Int
@@ -354,7 +364,7 @@ object ComponentDataForm {
         }
         @Suppress("UNCHECKED_CAST")
         val predicates = value["predicates"] as List<Map<String, Any?>>?
-        if (predicates != null) {
+        if (!predicates.isNullOrEmpty()) {
             val mapped = predicates.map { predicate ->
                 val direct = predicate["direct"] as Boolean
                 val type = predicate["type"] as Int
@@ -407,13 +417,14 @@ object ComponentDataForm {
         entries += HashNode.StringNode("rules") to HashNode.ListNode(rules.map { rule ->
             val ruleEntries = mutableListOf<Pair<HashNode, HashNode>>()
             ruleEntries += HashNode.StringNode("blocks") to holderSet(rule["blocks"], registries, "block")
-            (rule["speed"] as Float?)?.let { ruleEntries += HashNode.StringNode("speed") to HashNode.of(it) }
+            (rule["speed"] as Float?)?.let { range(it, 0.0f, Float.MAX_VALUE, inclusiveMin = false); ruleEntries += HashNode.StringNode("speed") to HashNode.of(it) }
             (rule["correct_for_drops"] as Boolean?)?.let { ruleEntries += HashNode.StringNode("correct_for_drops") to HashNode.of(it) }
             HashNode.MapNode(ruleEntries)
         })
         val speed = map["default_mining_speed"] as Float
-        if (speed != 1.0f) entries += HashNode.StringNode("default_mining_speed") to HashNode.of(speed)
+        if (differs(speed, 1.0f)) entries += HashNode.StringNode("default_mining_speed") to HashNode.of(speed)
         val damage = map["damage_per_block"] as Int
+        require(damage >= 0) { "Negative damage per block" }
         if (damage != 1) entries += HashNode.StringNode("damage_per_block") to HashNode.of(damage)
         if (!(map["can_destroy_blocks_in_creative"] as Boolean)) entries += HashNode.StringNode("can_destroy_blocks_in_creative") to HashNode.of(false)
         return HashNode.MapNode(entries)
@@ -424,7 +435,7 @@ object ComponentDataForm {
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         @Suppress("UNCHECKED_CAST")
         val slot = enumNode(listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
-        if (slot != "mainhand") entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
+        entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
         (map["equip_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("equip_sound") to sound(it, registries) }
         (map["asset_id"] as String?)?.let { entries += HashNode.StringNode("asset_id") to HashNode.of(it) }
         (map["camera_overlay"] as String?)?.let { entries += HashNode.StringNode("camera_overlay") to HashNode.of(it) }
@@ -452,6 +463,7 @@ object ComponentDataForm {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val cooldown = map["contact_cooldown_ticks"] as Int
+        require(cooldown >= 0 && map["delay_ticks"] as Int >= 0) { "Negative kinetic ticks" }
         if (cooldown != 10) entries += HashNode.StringNode("contact_cooldown_ticks") to HashNode.of(cooldown)
         val delay = map["delay_ticks"] as Int
         if (delay != 0) entries += HashNode.StringNode("delay_ticks") to HashNode.of(delay)
@@ -461,17 +473,18 @@ object ComponentDataForm {
             if (conditions == null) continue
             val conditionEntries = mutableListOf<Pair<HashNode, HashNode>>()
             val ticks = conditions["max_duration_ticks"] as Int
-            if (ticks != 0) conditionEntries += HashNode.StringNode("max_duration_ticks") to HashNode.of(ticks)
+            require(ticks >= 0) { "Negative kinetic ticks" }
+            conditionEntries += HashNode.StringNode("max_duration_ticks") to HashNode.of(ticks)
             val speed = conditions["min_speed"] as Float
-            if (speed != 0.0f) conditionEntries += HashNode.StringNode("min_speed") to HashNode.of(speed)
+            if (differs(speed, 0.0f)) conditionEntries += HashNode.StringNode("min_speed") to HashNode.of(speed)
             val relative = conditions["min_relative_speed"] as Float
-            if (relative != 0.0f) conditionEntries += HashNode.StringNode("min_relative_speed") to HashNode.of(relative)
+            if (differs(relative, 0.0f)) conditionEntries += HashNode.StringNode("min_relative_speed") to HashNode.of(relative)
             entries += HashNode.StringNode(key) to HashNode.MapNode(conditionEntries)
         }
         val forward = map["forward_movement"] as Float
-        if (forward != 0.0f) entries += HashNode.StringNode("forward_movement") to HashNode.of(forward)
+        if (differs(forward, 0.0f)) entries += HashNode.StringNode("forward_movement") to HashNode.of(forward)
         val multiplier = map["damage_multiplier"] as Float
-        if (multiplier != 1.0f) entries += HashNode.StringNode("damage_multiplier") to HashNode.of(multiplier)
+        if (differs(multiplier, 1.0f)) entries += HashNode.StringNode("damage_multiplier") to HashNode.of(multiplier)
         (map["sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("sound") to sound(it, registries) }
         (map["hit_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("hit_sound") to sound(it, registries) }
         return HashNode.MapNode(entries)
@@ -481,26 +494,30 @@ object ComponentDataForm {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val delay = map["block_delay_seconds"] as Float
-        if (delay != 0.0f) entries += HashNode.StringNode("block_delay_seconds") to HashNode.of(delay)
+        range(delay, 0.0f, Float.MAX_VALUE)
+        if (differs(delay, 0.0f)) entries += HashNode.StringNode("block_delay_seconds") to HashNode.of(delay)
         val scale = map["disable_cooldown_scale"] as Float
-        if (scale != 1.0f) entries += HashNode.StringNode("disable_cooldown_scale") to HashNode.of(scale)
+        range(scale, 0.0f, Float.MAX_VALUE)
+        if (differs(scale, 1.0f)) entries += HashNode.StringNode("disable_cooldown_scale") to HashNode.of(scale)
         @Suppress("UNCHECKED_CAST")
         val reductions = map["damage_reductions"] as List<Map<String, Any?>>
-        if (reductions.isNotEmpty()) entries += HashNode.StringNode("damage_reductions") to HashNode.ListNode(reductions.map { reduction ->
-            val reductionEntries = mutableListOf<Pair<HashNode, HashNode>>()
-            val angle = reduction["horizontal_blocking_angle"] as Float
-            if (angle != 90.0f) reductionEntries += HashNode.StringNode("horizontal_blocking_angle") to HashNode.of(angle)
-            (reduction["type"] as Codecs.IdSet?)?.let { reductionEntries += HashNode.StringNode("type") to holderSet(it, registries, "damage_type") }
-            val base = reduction["base"] as Float
-            if (base != 0.0f) reductionEntries += HashNode.StringNode("base") to HashNode.of(base)
-            val factor = reduction["factor"] as Float
-            if (factor != 1.0f) reductionEntries += HashNode.StringNode("factor") to HashNode.of(factor)
-            HashNode.MapNode(reductionEntries)
-        })
+        if (differs(reductions, listOf(mapOf("horizontal_blocking_angle" to 90.0f, "type" to null, "base" to 0.0f, "factor" to 1.0f)))) {
+            entries += HashNode.StringNode("damage_reductions") to HashNode.ListNode(reductions.map { reduction ->
+                val reductionEntries = mutableListOf<Pair<HashNode, HashNode>>()
+                val angle = reduction["horizontal_blocking_angle"] as Float
+                range(angle, 0.0f, Float.MAX_VALUE, inclusiveMin = false)
+                if (differs(angle, 90.0f)) reductionEntries += HashNode.StringNode("horizontal_blocking_angle") to HashNode.of(angle)
+                (reduction["type"] as Codecs.IdSet?)?.let { reductionEntries += HashNode.StringNode("type") to holderSet(it, registries, "damage_type") }
+                reductionEntries += HashNode.StringNode("base") to HashNode.of(reduction["base"])
+                reductionEntries += HashNode.StringNode("factor") to HashNode.of(reduction["factor"])
+                HashNode.MapNode(reductionEntries)
+            })
+        }
         val threshold = map["item_damage_threshold"] as Float
         val itemBase = map["item_damage_base"] as Float
         val itemFactor = map["item_damage_factor"] as Float
-        if (threshold != 1.0f || itemBase != 0.0f || itemFactor != 1.0f) {
+        range(threshold, 0.0f, Float.MAX_VALUE)
+        if (differs(listOf(threshold, itemBase, itemFactor), listOf(1.0f, 0.0f, 1.0f))) {
             entries += HashNode.StringNode("item_damage") to HashNode.MapNode(listOf(
                 HashNode.StringNode("threshold") to HashNode.of(threshold),
                 HashNode.StringNode("base") to HashNode.of(itemBase),
@@ -518,7 +535,7 @@ object ComponentDataForm {
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val seconds = map["consume_seconds"] as Float
         range(seconds, 0.0f, Float.MAX_VALUE)
-        if (seconds != 1.6f) entries += HashNode.StringNode("consume_seconds") to HashNode.of(seconds)
+        if (differs(seconds, 1.6f)) entries += HashNode.StringNode("consume_seconds") to HashNode.of(seconds)
         val animation = enumNode(listOf("none", "eat", "drink", "block", "bow", "trident", "crossbow", "spyglass", "toot_horn", "brush", "bundle", "spear"), map["animation"] as Int)
         if ((animation as HashNode.StringNode).value != "eat") entries += HashNode.StringNode("animation") to animation
         (map["sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("sound") to sound(it, registries) }
@@ -549,10 +566,10 @@ object ComponentDataForm {
             0 -> {
                 @Suppress("UNCHECKED_CAST")
                 val effects = value["effects"] as List<Map<String, Any?>>
-                if (effects.isNotEmpty()) entries += HashNode.StringNode("effects") to HashNode.ListNode(effects.map { potionEffect(it, registries) })
+                entries += HashNode.StringNode("effects") to HashNode.ListNode(effects.map { potionEffect(it, registries) })
                 val probability = value["probability"] as Float
                 range(probability, 0.0f, 1.0f)
-                if (probability != 1.0f) entries += HashNode.StringNode("probability") to HashNode.of(probability)
+                if (differs(probability, 1.0f)) entries += HashNode.StringNode("probability") to HashNode.of(probability)
             }
 
             1 -> entries += HashNode.StringNode("effects") to holderSet(value["effects"], registries, "mob_effect")
@@ -560,7 +577,7 @@ object ComponentDataForm {
             3 -> {
                 val diameter = value["diameter"] as Float
                 range(diameter, 0.0f, Float.MAX_VALUE, inclusiveMin = false)
-                if (diameter != 16.0f) entries += HashNode.StringNode("diameter") to HashNode.of(diameter)
+                if (differs(diameter, 16.0f)) entries += HashNode.StringNode("diameter") to HashNode.of(diameter)
                 if (!(value["directional_particles"] as Boolean)) entries += HashNode.StringNode("directional_particles") to HashNode.of(false)
             }
 
@@ -629,13 +646,7 @@ object ComponentDataForm {
 
     private fun filterable(value: Any?): HashNode {
         val map = value as Map<String, Any?>
-        val raw = map["raw"]
-        val filtered = map["filtered"]
-        if (filtered == null) return HashNode.of(if (raw is String || raw is List<*> || raw is Map<*, *>) raw else raw)
-        return HashNode.MapNode(listOf(
-            HashNode.StringNode("raw") to HashNode.of(raw),
-            HashNode.StringNode("filtered") to HashNode.of(filtered),
-        ))
+        return nodeMap("raw" to HashNode.of(map["raw"]), "filtered" to map["filtered"]?.let { HashNode.of(it) })
     }
 
     private fun entityData(value: Any?, registries: Registries, typeKey: String): HashNode {
@@ -654,7 +665,7 @@ object ComponentDataForm {
             val position = map["position"] as Long
             entries += HashNode.StringNode("target") to HashNode.MapNode(listOf(
                 HashNode.StringNode("dimension") to HashNode.StringNode(map["dimension"] as String),
-                HashNode.StringNode("pos") to HashNode.IntListNode(intArrayOf((position shr 38).toInt(), (position and 0xFFF).toInt(), (position shr 12 and 0x3FFFFFF).toInt())),
+                HashNode.StringNode("pos") to HashNode.IntListNode(intArrayOf((position shr 38).toInt(), (position shl 52 shr 52).toInt(), (position shl 26 shr 38).toInt())),
             ))
         }
         if (!(map["tracked"] as Boolean)) entries += HashNode.StringNode("tracked") to HashNode.of(false)
@@ -713,6 +724,7 @@ object ComponentDataForm {
             require(properties.size <= 16) { "Too many profile properties" }
             entries += HashNode.StringNode("properties") to HashNode.ListNode(properties.map { property ->
                 val propertyEntries = mutableListOf<Pair<HashNode, HashNode>>()
+                require((property["name"] as String).length <= 64 && (property["value"] as String).length <= 32767 && ((property["signature"] as String?)?.length ?: 0) <= 1024) { "Profile property too long" }
                 propertyEntries += HashNode.StringNode("name") to HashNode.of(property["name"])
                 propertyEntries += HashNode.StringNode("value") to HashNode.of(property["value"])
                 (property["signature"] as String?)?.let { propertyEntries += HashNode.StringNode("signature") to HashNode.of(it) }

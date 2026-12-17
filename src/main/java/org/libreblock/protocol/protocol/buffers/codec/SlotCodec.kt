@@ -40,7 +40,9 @@ object SlotCodec : NetworkCodec<ItemStack?> {
         val count = buffer.readVarInt()
         if (count <= 0) return null
         val registries = buffer.session.registries
-        val item = registries.item[buffer.readVarInt()]
+        val id = buffer.readVarInt()
+        require(registries.item.contains(id)) { "Unknown item id $id" }
+        val item = registries.item.getOrNull(id)
         val defaults = item?.let { ItemDefaults.of(it, registries) }
         val components = buffer.readItemComponents(lengthPrefixed, defaults)
         if (item == null) return null
