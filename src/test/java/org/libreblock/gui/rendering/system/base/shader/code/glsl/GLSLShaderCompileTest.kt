@@ -29,11 +29,14 @@ import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.entities.feature.item.ItemShader
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
+import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.shader
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.lwjgl.system.MemoryUtil
 import org.lwjgl.util.shaderc.Shaderc.*
+import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -169,6 +172,22 @@ class GLSLShaderCompileTest {
                 }
             }
         }
+    }
+
+    /** The world item shader: the held item vertex stage with the block fragment stage and the item defines, in every transparency stage. */
+    @TestFactory
+    fun `item shader compiles with its defines`(): List<DynamicTest> {
+        val defines = HashMap<String, Any>()
+        ItemShader.defines(Proxy.newProxyInstance(NativeShader::class.java.classLoader, arrayOf(NativeShader::class.java)) { _, method, _ -> if (method.name == "getDefines") defines else throw UnsupportedOperationException(method.name) } as NativeShader)
+        val vertex = ResourceLocation("libreblock", "rendering/shader/entities/player/held_item/held_item.vsh")
+        val fragment = ResourceLocation("libreblock", "rendering/shader/entities/features/block/block.fsh")
+        return listOf(DynamicTest.dynamicTest("vertex") { compile(vertex, assets[vertex].readAsString(), defines)?.let { fail("$vertex does not compile:\n$it") } }) +
+            (listOf(emptyMap<String, Any>()) + (0 until ImprovedTransparency.STAGES).map { ImprovedTransparency.defines(it, BOUNDS_UNIT, BINS_UNIT) }).mapIndexed { index, stage ->
+                DynamicTest.dynamicTest("fragment $index") {
+                    compile(fragment, assets[fragment].readAsString(), defines + stage)?.let { fail("$fragment does not compile:\n$it") }
+                    assertEquals(emptyList<String>(), uninitializedReads(preprocess(fragment, assets[fragment].readAsString(), defines + stage)))
+                }
+            }
     }
 
     @TestFactory

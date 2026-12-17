@@ -17,10 +17,10 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.entities.Entity
-import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -30,10 +30,12 @@ import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.element.face.FaceUV
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.models.loader.ModelLoader.Companion.model
+import org.libreblock.gui.rendering.models.block.element.FaceBaker
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -115,6 +117,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     private fun generated(id: ResourceLocation, unbaked: Unbaked): BakedItemModel {
+        val baked = unbaked.layers.indices.filter { unbaked.faces[it].isNotEmpty() }.map { "#${GeneratedItemModel.SLOTS[it]}" }
+        checkAtlases(id, unbaked.model, baked)
         val quads = ArrayList<ItemQuad>()
         for ((index, texture) in unbaked.layers.withIndex()) {
             for (face in unbaked.faces[index]) quads += quad(face, index, texture)
@@ -137,17 +141,24 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     private fun elements(id: ResourceLocation, unbaked: Unbaked): BakedItemModel {
+        unbaked.apply?.model?.let { checkAtlases(id, it, bakedTextures(it)) }
         val baked = unbaked.apply?.bake()
         val quads = ArrayList<ItemQuad>()
         var translucent = false
         if (baked != null) for ((index, faces) in baked.faces.withIndex()) {
             for (face in faces) {
-                quads += ItemQuad(face.positions, face.uv.raw, Directions.VALUES[index], face.tintIndex, 0, face.texture)
+                quads += ItemQuad(face.positions, face.uv.raw, Directions.VALUES[index], face.tintIndex, face.lightEmission, face.texture)
                 translucent = translucent || face.texture.transparency == TextureTransparencies.TRANSLUCENT
             }
         }
         val type = if (translucent) ItemLayerRenderType.TRANSLUCENT else ItemLayerRenderType.CUTOUT
         return BakedItemModel(quads, unbaked.model.display, unbaked.model.guiLight, unbaked.particle, type, quads.any { (it.texture as? Texture)?.animation != null }, id)
+    }
+
+    /** A model whose baked quads sample both the items and the blocks atlas fails to bake. */
+    private fun checkAtlases(id: ResourceLocation, model: BlockModel, textures: List<String>) {
+        val items = context.textures.atlases?.get(TextureAtlasType.ITEMS) ?: return
+        if (mixedAtlases(model, textures) { it in items.sprites }) throw IllegalArgumentException("Model $id samples more than one atlas")
     }
 
     private fun bakeMissing(): BakedItemModel {
@@ -183,7 +194,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     /** [stack]'s swap animation scale from its client model, defaulting to 1. */
     fun swapAnimationScale(stack: ItemStack?): Float = stack?.let { ItemStackComponents.itemModel(it) }?.let { definitions[it]?.swapAnimationScale } ?: 1.0f
 
-    override fun keyDown(name: String) = KEYS[name]?.let { context.input.bindings.isDown(it) } ?: false
+    override fun keyDown(name: String) = OptionKeys.BINDINGS[name]?.let { context.input.bindings.isDown(it) } ?: false
 
     override fun grass(temperature: Float, downfall: Float): Int {
         val t = temperature.coerceIn(0.0f, 1.0f).toDouble()
@@ -199,10 +210,15 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         val GENERATED = minecraft("builtin/generated")
         private const val MAX_DEPTH = 32
 
-        private val KEYS = mapOf(
-            "key.attack" to "attack", "key.use" to "use_item", "key.forward" to "move_forward", "key.left" to "move_left", "key.back" to "move_backwards",
-            "key.right" to "move_right", "key.jump" to "move_jump", "key.sneak" to "move_sneak", "key.sprint" to "move_sprint", "key.drop" to "drop_item",
-            "key.pickItem" to "pick_item", "key.swapOffhand" to "swap_items", "key.screenshot" to "take_screenshot", "key.fullscreen" to "toggle_fullscreen",
-        ).mapValues { libreblock(it.value) }
+        /** The texture references of the faces of [model] that bake: every face of an element that is not flat on two axes, and only the faces along the flat axis of a plane. */
+        fun bakedTextures(model: BlockModel): List<String> = model.elements.orEmpty().flatMap { element -> element.faces.filterKeys { FaceBaker.shouldBake(element, it) }.values.map { it.texture } }
+
+        /**
+         * Whether the [textures] of [model] sample both the items and the blocks atlas.
+         * A texture is looked up in the items atlas first, else in the blocks atlas; one that resolves nowhere is the blocks atlas missing sprite.
+         */
+        fun mixedAtlases(model: BlockModel, textures: List<String>, inItems: (ResourceLocation) -> Boolean): Boolean {
+            return textures.map { name -> (model.resolve(name) as? ResourceLocation)?.let { inItems(ResourceLocation(it.namespace, it.path.removePrefix("textures/").removeSuffix(".png"))) } ?: false }.distinct().size > 1
+        }
     }
 }

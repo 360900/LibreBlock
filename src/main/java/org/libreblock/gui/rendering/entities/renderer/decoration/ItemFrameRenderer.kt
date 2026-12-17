@@ -30,9 +30,11 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.map.MapGeometry
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
@@ -76,12 +78,15 @@ class ItemFrameRenderer<E : ItemFrame>(
     private class ItemFrameFeature(
         private val frameRenderer: ItemFrameRenderer<*>,
     ) : DrawableEntityRenderFeature(frameRenderer) {
-        override val layer get() = EntityLayer.Translucent
+        /** The frame and its item draw in the layer of the item's render type: opaque for a cutout item, else translucent (maps, legacy models and no item). */
+        override val layer get() = if (itemTranslucent) EntityLayer.Translucent else EntityLayer.Opaque
 
         private var frameMesh: Mesh? = null
         private var frameMeshMapVariant: Boolean? = null
         private var itemMesh: Mesh? = null
         private var itemMeshKey: Any? = null
+        private var itemDiffuse = false
+        private var itemTranslucent = true
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
 
         private val frameModelMatrix = MMat4f()
@@ -130,9 +135,11 @@ class ItemFrameRenderer<E : ItemFrame>(
                 unloadItemMesh()
                 itemMeshKey = key
                 val itemStack = activeItem
+                itemDiffuse = state != null
+                itemTranslucent = state == null || ItemFeature.translucent(state)
                 if (itemStack != null && state != null) {
                     itemDisplayMatrix = Mat4f()
-                    if (!state.empty) itemMesh = BlockMeshBuilder(frameRenderer.renderer.context).apply { ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, this) }.bake()
+                    if (!state.empty) itemMesh = BlockMeshBuilder(frameRenderer.renderer.context, emission = true).apply { ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, this, diffuse = true) }.bake()
                 } else if (itemStack != null) {
                     val model = itemStack.item.getModel(frameRenderer.renderer.session)
                     if (model != null) {
@@ -192,11 +199,13 @@ class ItemFrameRenderer<E : ItemFrame>(
             if (iMesh != null && activeItem != null) {
                 if (iMesh.state == org.libreblock.gui.rendering.util.mesh.MeshStates.PREPARING) iMesh.load()
                 context.system.set(layer.settings)
-                val shader = frameRenderer.renderer.features.block.shader
+                val shader = frameRenderer.renderer.features.block.item
                 val itemLight = if (frameRenderer.isGlow) MapGeometry.FULL_BRIGHT_LIGHT else entityLight
                 shader.use()
                 shader.matrix = contentMatrix.unsafe
-                shader.tint = MapGeometry.lightColor(context.light.map.buffer, itemLight)
+                shader.light = LightLevel((itemLight ushr 4) and 0xF, (itemLight ushr 20) and 0xF).index
+                shader.diffuse = itemDiffuse
+                shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
                 iMesh.draw()
             }
         }

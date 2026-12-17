@@ -23,15 +23,16 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
-import org.libreblock.gui.rendering.entities.feature.block.BlockShader
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
+import org.libreblock.gui.rendering.models.item.ItemLayerRenderType
 import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
@@ -81,7 +82,10 @@ open class ItemFeature(
     /** When set, the camera-relative entity matrix used instead of the renderer matrix. */
     var transform: MMat4f? = null
 
-    override val layer get() = EntityLayer.Translucent // TODO
+    private var resolved = false
+    private var translucent = true
+
+    override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
 
     override fun update(delta: Duration) {
         super.update(delta)
@@ -107,7 +111,8 @@ open class ItemFeature(
     /** The model-layer gate applies even outside the mesh cache's range. */
     private fun updateState(): ItemRenderState? {
         val models = renderer.renderer.context.models.item.models
-        val state = stack?.let { models.resolve(it, display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE, owner(), renderer.entity.id ?: 0) }
+        val context = display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE
+        val state = stack?.let { models.resolve(it, context, owner(), seed(renderer.entity.id, renderer.entity is LivingEntity, context)) }
         hasLayers = state != null && !state.empty
         if (!models.loaded) return null // legacy model drawing
         if (state != null && state.identity != identity) {
@@ -125,6 +130,8 @@ open class ItemFeature(
         val display = this.display?.let { model.getDisplay(it) }
         val base = MMat4f(MeshBlockEntityRenderer.itemPlacement(display?.let { Triple(it.translation, it.rotation, it.scale) }))
         val mesh = BlockMeshBuilder(renderer.renderer.context)
+        this.resolved = false
+        translucent = true
         val consumer = mesh.glint(model.glint(stack))
         val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)
 
@@ -144,13 +151,15 @@ open class ItemFeature(
 
     private fun createResolvedMesh(stack: ItemStack, state: ItemRenderState) {
         val context = renderer.renderer.context
-        val mesh = BlockMeshBuilder(context)
+        val mesh = BlockMeshBuilder(context, emission = true)
+        resolved = true
+        translucent = translucent(state)
         val bounds = state.bounds()
         minY = bounds.minY
         val amount = if (many) ItemCluster.amount(stack.count) else 1
         val seed = if (amount > 1) ItemCluster.seed(renderer.renderer.session.registries.item.getId(stack.item), ItemCluster.damage(stack)) else 0L
         for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
-            ItemStackDrawer.world(context, state, stack, offset, mesh)
+            ItemStackDrawer.world(context, state, stack, offset, mesh, diffuse = true)
         }
         identity = state.identity
         this.mesh = mesh.bake()
@@ -164,15 +173,12 @@ open class ItemFeature(
 
     override fun draw(mesh: Mesh) {
         renderer.renderer.context.system.set(layer.settings)
-        val shader = renderer.renderer.features.block.shader
-        draw(mesh, shader)
-    }
-
-
-    protected open fun draw(mesh: Mesh, shader: BlockShader) {
+        val shader = renderer.renderer.features.block.item
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = light?.let { renderer.renderer.context.light.map.buffer[it.index] } ?: renderer.lightColor
+        shader.light = (light ?: renderer.light).index
+        shader.diffuse = resolved
+        shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
         super.draw(mesh)
     }
 
@@ -201,7 +207,13 @@ open class ItemFeature(
         }
     }
 
-    private companion object {
-        const val MAX_DISTANCE = 48.0
+    companion object {
+        private const val MAX_DISTANCE = 48.0
+
+        /** A mesh with a translucent layer is sorted and blended; special models keep the translucent layer. */
+        fun translucent(state: ItemRenderState) = state.layers.any { it.renderType == ItemLayerRenderType.TRANSLUCENT || it.special != null }
+
+        /** Held and worn items of a living entity add the display context index to the entity id. */
+        fun seed(id: Int?, living: Boolean, context: DisplayContext) = (id ?: 0) + if (living) context.index else 0
     }
 }

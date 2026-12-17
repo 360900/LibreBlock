@@ -27,7 +27,9 @@ import org.libreblock.gui.rendering.chunk.entities.shader.BeamShader
 import org.libreblock.gui.rendering.chunk.entities.shader.EndPortalShader
 import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
+import org.libreblock.gui.rendering.entities.feature.item.ItemShader
 import org.libreblock.gui.rendering.shader.Shader
+import org.libreblock.gui.rendering.shader.generic.LineShader
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import java.util.*
 
@@ -35,9 +37,11 @@ import java.util.*
 class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private val session = context.session
     val block = context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
+    val item = ItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     val beam = context.system.shader.create(libreblock("block_entities/beam"), ::BeamShader)
     val portal = context.system.shader.create(libreblock("block_entities/end_portal"), ::EndPortalShader)
     val text = SignTextShader(context.system.shader)
+    val line = context.system.shader.create(libreblock("generic/line"), ::LineShader)
     private var loaded = false
 
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */
@@ -59,9 +63,11 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     fun load() {
         if (loaded) return
         block.load()
+        item.load()
         beam.load()
         portal.load()
         text.load()
+        line.load()
         loaded = true
     }
 
@@ -90,7 +96,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private fun unload() {
         session?.ticker?.minusAssign(ticker)
         if (cube.isInitialized()) cube.value.unload()
-        if (loaded) arrayOf<Shader>(block, beam, portal, text).forEach { it.unload() }
+        if (loaded) arrayOf<Shader>(block, item, beam, portal, text, line).forEach { it.unload() }
     }
 
     companion object {

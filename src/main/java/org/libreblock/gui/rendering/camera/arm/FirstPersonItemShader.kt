@@ -15,8 +15,11 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.entities.feature.item.ItemShader
+import org.libreblock.gui.rendering.entities.feature.item.ItemShader.Companion.lights
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.light.LightmapBuffer
 import org.libreblock.gui.rendering.shader.Shader
@@ -30,11 +33,13 @@ import org.libreblock.gui.rendering.system.base.texture.TextureManager
 class FirstPersonItemShader(native: NativeShader) : Shader(native), TextureShader, LightShader, GlintShader, FogShader {
     init {
         native.defines["FOG_HAND"] = ""
+        ItemShader.defines(native)
     }
 
     override var textures: TextureManager by textureManager()
     var projection: Mat4f by uniform("uViewProjectionMatrix", Mat4f())
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
+    var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     override val lightmap: LightmapBuffer by lightmap()
     override var fog: FogManager by fog()
     override var cameraPosition: Vec3f
@@ -43,4 +48,8 @@ class FirstPersonItemShader(native: NativeShader) : Shader(native), TextureShade
 
     /** The packed light index of the first-person pass, raised per vertex by its light emission (rendering/first-person-light 10.2). */
     var light by uniform("uLight", 0xFF, NativeShader::setUInt)
+    var lights by lights()
+
+    /** Whether the shader shades the faces; legacy meshes bake their shade. */
+    var diffuse by uniform("uDiffuse", true)
 }

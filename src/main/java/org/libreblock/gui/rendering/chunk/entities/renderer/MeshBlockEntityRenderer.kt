@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
+import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemOwnerView
@@ -115,10 +117,10 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         if (cached != null && cached.first == key) return cached.second
         mesh(slot, key) {
             if (state.empty) return@mesh null
-            val builder = BlockMeshBuilder(context)
-            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder)
+            val builder = BlockMeshBuilder(context, emission = true)
+            ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             val bounds = state.bounds()
-            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ))
+            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, translucent = ItemFeature.translucent(state))
             item.mesh
         } ?: run { items -= slot; return null }
         items[slot] = Pair(key, item!!)
@@ -135,6 +137,18 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     protected fun drawBlock(mesh: Mesh, matrix: Mat4f, light: LightLevel, settings: RenderSettings) {
         context.system.set(settings)
         drawMesh(mesh, matrix, light)
+    }
+
+    /** Draws [item] with the item shader: blended only with a translucent layer, its light raised by each quad's emission and, for resolved models, shaded by the level lights. */
+    protected fun drawItem(item: ItemMesh, matrix: Mat4f, light: LightLevel) {
+        context.system.reset(faceCulling = false, blending = item.translucent)
+        val shader = system.item
+        shader.use()
+        shader.matrix = matrix
+        shader.light = light.index
+        shader.diffuse = item.diffuse
+        context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
+        item.mesh.draw()
     }
 
     private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel) {
@@ -156,7 +170,8 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
 
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
 
-    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f) {
+    /** An item mesh; [diffuse] meshes leave their shade to the item shader, legacy meshes bake it and stay blended. */
+    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val translucent: Boolean = true) {
         constructor(mesh: Mesh, placement: Mat4f, bounds: Pair<Vec3f, Vec3f>) : this(mesh, placement, bounds.first, bounds.second)
     }
 

@@ -16,14 +16,17 @@ package org.libreblock.gui.rendering.entities.feature.block
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockShader
+import org.libreblock.gui.rendering.entities.feature.item.ItemShader
 import org.libreblock.gui.rendering.entities.feature.register.FeatureRegister
 
 class BlockRegister(renderer: EntitiesRenderer) : FeatureRegister {
     val shader = renderer.context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
     val flashing = renderer.context.system.shader.create(libreblock("entities/features/block/flashing"), ::FlashingBlockShader)
+    val item = ItemShader(renderer.context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
 
     override fun postInit() {
         shader.load()
         flashing.load()
+        item.load()
     }
 }

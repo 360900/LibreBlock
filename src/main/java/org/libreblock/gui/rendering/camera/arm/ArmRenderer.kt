@@ -20,7 +20,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
@@ -30,6 +29,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.SkinParts.Companion.pack
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.gui.rendering.RenderContext.FirstPersonState
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
 import org.libreblock.gui.rendering.models.item.DisplayContext
@@ -103,20 +104,22 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return context.models.skeletal[name]
     }
 
-    private fun shouldDraw(player: LocalPlayerEntity) = shouldDraw(context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hudHidden != true, context.requireSession().camera.entity, player)
+    private fun shouldDraw(state: FirstPersonState?, player: LocalPlayerEntity) = shouldDraw(state, context.camera.view.view is FirstPersonView, context.renderer[GUIRenderer]?.hudHidden != true, context.requireSession().camera.entity, player)
 
     override fun draw() {
         val session = context.session ?: return
         val player = session.player
+        val state = context.firstPerson
+        if (!shouldDraw(state, player)) {
+            unloadMeshes()
+            return
+        }
         val shownMain = player.hands.shown[Hands.MAIN.ordinal]
         val shownOff = player.hands.shown[Hands.OFF.ordinal]
         FirstPersonMapLayout.extractHandMaps(session.world.maps, shownMain, shownOff)
 
-        if (!shouldDraw(player)) {
-            unloadMeshes()
-            return
-        }
-        val partial = player.renderInfo.partial(now())
+        val firstPerson = state!!
+        val partial = firstPerson.partial
         val main = player.items.inventory[Hands.MAIN]
         val off = player.items.inventory[Hands.OFF]
         val using = player.using
@@ -134,7 +137,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             rotateXAssign(((viewRotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
             rotateYAssign(((viewRotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
         }
-        val light = EntityLight.light(player, partial, session.world::getLight)
+        val light = firstPerson.light
 
         val draw = UseAnimations.hands(main, off, using?.hand)
         for (hand in Hands.entries) {
@@ -294,9 +297,11 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private fun drawItem(player: LocalPlayerEntity, hand: Hands, arm: Arms, stack: ItemStack, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
         val left = arm == Arms.LEFT
         val models = context.models.item.models
+        var blending = true
         val mesh = if (models.loaded) {
             val state = models.resolve(stack, if (left) DisplayContext.FIRST_PERSON_LEFT_HAND else DisplayContext.FIRST_PERSON_RIGHT_HAND, player, player.id + if (left) 3 else 4)
-            mesh(hand, Pair(state.context, state.identity)) { builder -> ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder) }
+            blending = ItemFeature.translucent(state)
+            mesh(hand, Pair(state.context, state.identity)) { builder -> ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true) }
         } else {
             val model = stack.item.getModel(context.requireSession()) ?: return
             val display = model.getDisplay(if (left) DisplayPositions.FIRST_PERSON_LEFT_HAND else DisplayPositions.FIRST_PERSON_RIGHT_HAND)
@@ -309,11 +314,13 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             mesh(hand, stack) { builder -> model.render(Vec3f.EMPTY, builder.glint(model.glint(stack)), stack, context.tints.getItemTint(stack, player)) }
         } ?: return
 
-        context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
+        context.system.reset(faceCulling = false, depthTest = true, blending = blending, depthMask = true)
         itemShader.use()
         itemShader.projection = projection
         itemShader.matrix = matrix.unsafe
         itemShader.light = light.index
+        itemShader.diffuse = models.loaded
+        context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
         mesh.draw()
     }
 
@@ -387,6 +394,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             if (models != null && models.loaded) return models.swapAnimationScale(stack)
             return if (UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
         }
+
+        fun shouldDraw(state: FirstPersonState?, firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity) = state != null && shouldDraw(firstPerson, hud, camera, player)
 
         /** Rule 40; only the sleeping test reads the camera entity (rendering/first-person-light 12 and 13). */
         fun shouldDraw(firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity): Boolean {

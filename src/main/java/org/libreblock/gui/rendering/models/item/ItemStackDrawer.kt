@@ -26,9 +26,11 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions.Companion.glint
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
@@ -47,18 +49,21 @@ import org.libreblock.gui.rendering.glint.ItemGlint as Foil
 object ItemStackDrawer {
     private val PROFILE = ResourceLocation.of("minecraft:profile")
 
-    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val depth: Float, val glint: Int)
+    private val IN_ORDER = intArrayOf(0, 1, 2, 3)
+    private val REVERSED = intArrayOf(0, 3, 2, 1)
+
+    private class Quad(val positions: FloatArray, val uv: PackedUVArray, val texture: ShaderTexture, val color: Int, val depth: Float, val glint: Int, val glintUV: FloatArray?, val overlay: Boolean)
 
     /** Rules 38 and 39: the layers in a [size] cell at [offset], lit by the item's gui light and drawn back to front. */
     fun gui(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec2f, size: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val lights = ItemLighting.lights(state.guiLight)
         val quads = ArrayList<Quad>()
-        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own ->
+        collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV ->
             val normal = normal(positions, own)
             val diffuse = ItemLighting.diffuse(normal, lights)
-            quads += Quad(positions, uv, texture, shade(tint, diffuse), (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint)
+            quads += Quad(positions, uv, texture, shade(tint, diffuse), (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, glint and Foil.OVERLAY != 0)
         }
-        quads.sortBy { it.depth }
+        quads.sortWith(compareBy<Quad> { it.overlay }.thenBy { it.depth })
         val clip = !state.oversizedInGui || ItemDecorations.oversized(state.bounds(), 0, 0) == null
         for (quad in quads) {
             val projected = FloatArray(8)
@@ -69,15 +74,23 @@ object ItemStackDrawer {
             val color = quad.color
             val tint = RGBAColor((color shr 16) and 0xFF, (color shr 8) and 0xFF, color and 0xFF, (color ushr 24) and 0xFF)
             val glint = options.glint(quad.glint)
-            if (!clip) consumer.addQuad(projected, quad.uv, quad.texture, tint, glint)
-            else clip(projected, quad.uv, floatArrayOf(offset.x, offset.y, offset.x + size.x, offset.y + size.y)) { positions, uv -> consumer.addQuad(positions, uv, quad.texture, tint, glint) }
+            val texture = if (quad.overlay) GuiBlend.ADD.texture(GuiBlend.flat(quad.texture)) else quad.texture
+            fun emit(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?) {
+                consumer.addQuad(positions, uv, texture, tint, glint, glintUV)
+            }
+            if (!clip) emit(projected, quad.uv, quad.glintUV)
+            else clip(projected, quad.uv, quad.glintUV, floatArrayOf(offset.x, offset.y, offset.x + size.x, offset.y + size.y), ::emit)
         }
     }
 
+    fun clip(positions: FloatArray, uv: PackedUVArray, bounds: FloatArray, emit: (FloatArray, PackedUVArray) -> Unit) =
+        clip(positions, uv, null, bounds) { positions, uv, _ -> emit(positions, uv) }
+
     /** Rules 39 and 40: clips a projected quad to the item cell [bounds] (min x, min y, max x, max y), emitting the rest as quads. */
-    fun clip(positions: FloatArray, uv: PackedUVArray, bounds: FloatArray, emit: (FloatArray, PackedUVArray) -> Unit) {
-        if ((0 until 4).all { positions[it * 2] in bounds[0]..bounds[2] && positions[it * 2 + 1] in bounds[1]..bounds[3] }) return emit(positions, uv)
-        var polygon = List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v) }
+    private fun clip(positions: FloatArray, uv: PackedUVArray, glintUV: FloatArray?, bounds: FloatArray, emit: (FloatArray, PackedUVArray, FloatArray?) -> Unit) {
+        if ((0 until 4).all { positions[it * 2] in bounds[0]..bounds[2] && positions[it * 2 + 1] in bounds[1]..bounds[3] }) return emit(positions, uv, glintUV)
+        val width = if (glintUV != null) 6 else 4
+        var polygon = List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }
         for (edge in 0 until 4) {
             val axis = edge % 2
             val limit = bounds[edge]
@@ -88,7 +101,7 @@ object ItemStackDrawer {
                 if (inside(a)) clipped += a
                 if (inside(a) != inside(b)) {
                     val t = (limit - a[axis]) / (b[axis] - a[axis])
-                    clipped += FloatArray(4) { a[it] + t * (b[it] - a[it]) }
+                    clipped += FloatArray(width) { a[it] + t * (b[it] - a[it]) }
                 }
             }
             polygon = clipped
@@ -96,15 +109,24 @@ object ItemStackDrawer {
         }
         for (index in 1 until polygon.size - 1) {
             val corners = arrayOf(polygon[0], polygon[index], polygon[index + 1], polygon[index + 1])
-            emit(FloatArray(8) { corners[it / 2][it % 2] }, PackedUVArray(FloatArray(4) { PackedUV.pack(corners[it][2], corners[it][3]) }))
+            emit(
+                FloatArray(8) { corners[it / 2][it % 2] },
+                PackedUVArray(FloatArray(4) { PackedUV.pack(corners[it][2], corners[it][3]) }),
+                if (glintUV == null) null else FloatArray(8) { corners[it / 2][4 + it % 2] },
+            )
         }
     }
 
-    /** The layers transformed by their local and display transforms, offset by [offset]; [shade] bakes the face shade into the tint. */
-    fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer, shade: Boolean = true) {
-        collect(context, state, stack, true) { positions, uv, texture, tint, direction, glint, _ ->
-            val color = RGBColor(tint and 0xFFFFFF)
-            consumer.glint(glint).addQuad(offset, positions, uv, texture, 0xFF, direction?.takeIf { shade }?.let { TintUtil.calculateTint(color, it.shade) } ?: color, AmbientOcclusionUtil.EMPTY)
+    /**
+     * The layers transformed by their local and display transforms, offset by [offset], with each quad's light emission; [shade] bakes the face shade into the tint.
+     * With [diffuse] the item shader shades them: nothing is baked and every quad is in emission order, so its winding gives the face normal.
+     */
+    fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer, shade: Boolean = true, diffuse: Boolean = false) {
+        collect(context, state, stack, !diffuse) { positions, uv, texture, tint, direction, glint, own, emission, glintUV ->
+            val color = RGBColor(tint)
+            val order = if (own && diffuse) REVERSED else IN_ORDER
+            val shaded = direction?.takeIf { shade && !diffuse }?.let { TintUtil.calculateTint(color, it.shade) } ?: color
+            consumer.glint(glint).addQuad(offset, FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }, PackedUVArray(FloatArray(4) { uv.raw[order[it]] }), texture, 0xFF, shaded, AmbientOcclusionUtil.EMPTY, emission, glintUV)
         }
     }
 
@@ -116,18 +138,40 @@ object ItemStackDrawer {
     }
 
     /** Emits each quad with whether it is in its own winding ([SpecialModel] quads) rather than emission order ([BakedFace]); [shade] bakes the axis shade into special model tints. */
-    private fun collect(context: RenderContext, state: ItemRenderState, stack: ItemStack, shade: Boolean, emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean) -> Unit) {
+    private fun collect(
+        context: RenderContext,
+        state: ItemRenderState,
+        stack: ItemStack,
+        shade: Boolean,
+        emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean, Int, FloatArray?) -> Unit,
+    ) {
         for (layer in state.layers) {
             val matrix = layer.transform(state.context)
             val glint = glint(layer, stack)
             for (quad in layer.quads) {
                 val texture = quad.texture ?: continue
-                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false)
+                val specialUV = if (glint and Foil.SPECIAL != 0) specialUV(quad.positions, quad.direction, state.context) else null
+                emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false, quad.lightEmission, specialUV)
             }
             val type = layer.special ?: continue
             val model = special(context, type, layer.specialData ?: continue, stack) ?: continue
-            model.emit(context.textures.static, matrix, Collector { positions, uv, texture, tint -> emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), texture, tint.rgb or (0xFF shl 24), null, glint, true) }, shade)
+            val collector = Collector { positions, uv, texture, tint ->
+                val mode = (texture as? GlintTexture)?.mode ?: 0
+                val base = (texture as? GlintTexture)?.texture ?: texture
+                emit(positions.copyOf(), PackedUVArray(uv.raw.copyOf()), base, tint.rgb or (0xFF shl 24), null, mode, true, 0, null)
+            }
+            model.emit(context.textures.static, matrix, collector, shade, glint)
         }
+    }
+
+    private fun specialUV(positions: FloatArray, direction: Directions, context: DisplayContext): FloatArray {
+        val normal = direction.vectorf
+        val uv = FloatArray(8)
+        for (vertex in 0 until 4) {
+            val point = ItemGlint.specialDecalUV(positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2], normal, context)
+            uv[vertex * 2] = point.x; uv[vertex * 2 + 1] = point.y
+        }
+        return uv
     }
 
     private fun special(context: RenderContext, type: ResourceLocation, data: JsonObject, stack: ItemStack): SpecialModel? {

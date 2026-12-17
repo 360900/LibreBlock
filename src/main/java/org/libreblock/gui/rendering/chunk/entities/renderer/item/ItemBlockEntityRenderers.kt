@@ -47,7 +47,7 @@ class CampfireBlockEntityRenderer(entity: CampfireBlockEntity, context: RenderCo
             matrix.rotateXAssign(rad(90.0f))
             matrix.translateAssign(Vec3f(-0.3125f, -0.3125f, 0.0f))
             matrix.scaleAssign(0.375f)
-            drawBlock(item.mesh, item.place(matrix), light)
+            drawItem(item, item.place(matrix), light)
         }
     }
 }
@@ -65,7 +65,7 @@ class BrushableBlockEntityRenderer(entity: BrushableBlockEntity, context: Render
         matrix.translateAssign(BlockEntityRenderLogic.brushableOffset(dust, hit))
         matrix.rotateYAssign(rad(BlockEntityRenderLogic.brushableRotation(hit)))
         matrix.scaleAssign(0.5f)
-        drawBlock(item.mesh, item.place(matrix), system.light(entity.position + hit))
+        drawItem(item, item.place(matrix), system.light(entity.position + hit))
     }
 }
 
@@ -83,7 +83,7 @@ class ShelfBlockEntityRenderer(entity: ShelfBlockEntity, context: RenderContext)
             matrix.translateAssign(BlockEntityRenderLogic.shelfOffset(slot, entity.alignToBottom))
             matrix.scaleAssign(0.25f)
             matrix.translateAssign(Vec3f(0.0f, BlockEntityRenderLogic.shelfItemY(entity.alignToBottom, item.min.y, item.max.y), 0.0f))
-            drawBlock(item.mesh, item.place(matrix), light)
+            drawItem(item, item.place(matrix), light)
         }
     }
 }
@@ -101,7 +101,7 @@ class VaultBlockEntityRenderer(entity: VaultBlockEntity, context: RenderContext)
         for (offset in offsets) {
             val matrix = MMat4f(base)
             matrix.translateAssign(offset)
-            drawBlock(item.mesh, item.place(matrix), light)
+            drawItem(item, item.place(matrix), light)
         }
     }
 }
