@@ -14,6 +14,7 @@ package org.libreblock.data.scoreboard
 
 import de.bixilon.kutil.collections.CollectionUtil.lockMapOf
 import de.bixilon.kutil.collections.CollectionUtil.synchronizedMapOf
+import de.bixilon.kutil.collections.CollectionUtil.synchronizedSetOf
 import de.bixilon.kutil.collections.map.LockMap
 import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.modding.event.events.scoreboard.ScoreTeamChangeEvent
@@ -22,6 +23,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ScoreboardManager(private val session: PlaySession) {
     val teams: LockMap<String, Team> = lockMapOf()
     val objectives: LockMap<String, ScoreboardObjective> = lockMapOf()
+    val holders: MutableSet<String> = synchronizedSetOf()
 
     val positions: MutableMap<ScoreboardPositions, ScoreboardObjective> = synchronizedMapOf()
 
@@ -32,6 +34,7 @@ class ScoreboardManager(private val session: PlaySession) {
     fun clear() {
         teams.clear()
         objectives.clear()
+        holders.clear()
         positions.clear()
     }
 

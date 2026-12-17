@@ -75,6 +75,11 @@ class TotemActivation {
         offY = 0.0f
     }
 
+    fun copyFrom(other: TotemActivation) {
+        item = other.item?.let { it.copy(count = it.count) }
+        remainingTicks = other.remainingTicks; offX = other.offX; offY = other.offY
+    }
+
     fun transform(worldPartialTicks: Float, windowWidth: Float, windowHeight: Float): Transform? {
         if (!active) return null
         return computeTransform(remainingTicks, worldPartialTicks, offX, offY, windowWidth, windowHeight)

@@ -26,10 +26,10 @@ object GamemodeChangeHandler : GameEventHandler {
     override val identifier = minecraft("gamemode_change")
 
     override fun handle(data: Float, session: PlaySession) {
-        val previous = session.player.additional.gamemode
+        val previous = session.player.localGamemode
         val next = Gamemodes.VALUES.getOrNull(GameEventS2CP.rounded(data)) ?: Gamemodes.SURVIVAL
         if (previous != next) session.player.previousGamemode = previous
-        session.player.additional.gamemode = next
+        session.player.localGamemode = next
         session.player.abilities = next.rewrite(session.player.abilities)
         Client.active?.openScreen { WorldOptionsScreen.personalGameModeChanged(it, next) }
     }

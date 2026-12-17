@@ -32,7 +32,7 @@ import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilde
 import kotlin.math.floor
 
 class WaterOverlay(context: RenderContext) : SimpleOverlay(context) {
-    private val player = context.requireSession().player
+    private val player get() = context.requireSession().player
     override val texture: Texture = context.textures.static.create(TEXTURE)
     override val render: Boolean
         get() = context.camera.view.view.renderOverlays && player.gamemode != Gamemodes.SPECTATOR && (context.requireSession().camera.entity as? LivingEntity)?.isSleeping != true && player.physics.submersion.eye is WaterFluid

@@ -37,13 +37,13 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
     private var mesh: Mesh? = null
     private var identity: List<Any?>? = null
     override val render: Boolean
-        get() = context.session?.totemActivation?.active == true && context.models.item.models.loaded
+        get() = context.session?.player?.totemActivation?.active == true && context.models.item.models.loaded
 
     override fun postInit() = shader.load()
 
     override fun draw() {
         val session = context.requireSession()
-        val totem = session.totemActivation
+        val totem = session.player.totemActivation
         val stack = totem.item ?: return
         val state = context.models.item.models.resolve(stack, DisplayContext.FIXED, null as ItemOwnerView?, 0)
         if (mesh == null || state.identity != identity) {

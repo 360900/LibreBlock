@@ -33,7 +33,7 @@ import kotlin.time.TimeSource
 
 /** The spyglass scope of spec ui/hud statement 9, drawn while scoping in first person. */
 class SpyglassOverlay(private val context: RenderContext) : Overlay {
-    private val player = context.requireSession().player
+    private val player get() = context.requireSession().player
     private val texture: Texture = context.textures.static.create(TEXTURE)
     private val shader = context.shaders.genericTexture2dShader
     private var scale = HudSpec.SPYGLASS_IDLE

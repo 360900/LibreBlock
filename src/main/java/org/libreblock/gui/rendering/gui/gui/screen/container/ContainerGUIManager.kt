@@ -118,10 +118,11 @@ object ContainerGUIManager {
         registerLocalContainerEvent(guiRenderer)
         val queue = guiRenderer.context.queue
         val session = guiRenderer.context.requireSession()
-        session.player.items::opened.observe(this, true) { queue += { setContainer(guiRenderer) } }
-        session.player.additional::gamemode.observe(this) {
-            val opened = session.player.items.opened
-            if (opened is PlayerInventory || opened is CreativeMenu) queue += { setContainer(guiRenderer) }
+        fun observePlayer() {
+            val player = session.player
+            player.items::opened.observe(this, true) { queue += { setContainer(guiRenderer) } }
+            player::localGamemode.observe(this) { if (session.player.items.opened.let { it is PlayerInventory || it is CreativeMenu }) queue += { setContainer(guiRenderer) } }
         }
+        observePlayer(); session.onPlayerChanged { observePlayer() }
     }
 }

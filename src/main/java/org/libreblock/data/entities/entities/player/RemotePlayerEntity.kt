@@ -57,7 +57,8 @@ class RemotePlayerEntity(
         }
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation, uuid: UUID?): RemotePlayerEntity? {
-            val additional = session.tabList.uuid[uuid] ?: return null
+            val entry = session.tabList.uuid[uuid] ?: return null
+            val additional = PlayerAdditional(entry.name, ping = entry.ping, displayName = entry.displayName)
 
             return RemotePlayerEntity(session, entityType, data, position, rotation, additional)
         }

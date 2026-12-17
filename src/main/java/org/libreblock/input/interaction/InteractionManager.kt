@@ -59,7 +59,12 @@ class InteractionManager(val camera: SessionCamera) {
     fun init() {
         spectate.init()
         use.init()
-        session.player.additional::gamemode.observe(this) { session.player.abilities = it.rewrite(session.player.abilities).let { rewritten -> session.player.abilities.copy(infiniteMaterials = rewritten.infiniteMaterials, mayBuild = rewritten.mayBuild) } }
+        observePlayer()
+        session.onPlayerChanged { observePlayer() }
+    }
+
+    private fun observePlayer() {
+        session.player::localGamemode.observe(this) { session.player.abilities = it.rewrite(session.player.abilities).let { rewritten -> session.player.abilities.copy(infiniteMaterials = rewritten.infiniteMaterials, mayBuild = rewritten.mayBuild) } }
     }
 
     fun press(key: Keys) {

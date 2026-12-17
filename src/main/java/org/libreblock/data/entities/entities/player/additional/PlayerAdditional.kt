@@ -45,30 +45,15 @@ class PlayerAdditional(
     var listPriority by observed(listPriority)
     var hat by observed(hat)
 
-    /** The game mode of this player-list entry, set only by player info updates; re-adding the local player's entry replaces it (ui/spectator-menu statement 2a, other/gaps-7 statement 14). */
-    var entry = ListEntry(gamemode)
-
     /** Read on every use, so a team update (other/gaps-7 statement 7.3) shows at once. */
     val tabDisplayName: ChatComponent get() = displayName ?: ChatComponent.of(name).let { team?.formatting?.decorate(it) ?: it }
 
-    /** Makes this the new player-list entry of statement 11 of other/gaps-7, keeping the local game mode. */
-    fun reset(name: String, properties: PlayerProperties?) {
-        this.name = name
-        this.properties = properties
-        ping = 0
-        displayName = null
-        listed = false
-        listPriority = 0
-        hat = true
-        entry = ListEntry()
-    }
-
     override fun compareTo(other: PlayerAdditional): Int {
-        if (this.entry.gamemode != other.entry.gamemode) {
-            if (this.entry.gamemode == Gamemodes.SPECTATOR) {
+        if (this.gamemode != other.gamemode) {
+            if (this.gamemode == Gamemodes.SPECTATOR) {
                 return -1
             }
-            if (other.entry.gamemode == Gamemodes.SPECTATOR) {
+            if (other.gamemode == Gamemodes.SPECTATOR) {
                 return 1
             }
         }
@@ -79,6 +64,4 @@ class PlayerAdditional(
 
         return 0
     }
-
-    class ListEntry(@Volatile var gamemode: Gamemodes = Gamemodes.SURVIVAL)
 }

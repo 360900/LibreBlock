@@ -38,7 +38,7 @@ class BreakHandler(
     val interactions: InteractionManager,
 ) {
     private val session = interactions.session
-    private val player = session.player
+    private val player get() = session.player
 
     var destroying = false
         private set

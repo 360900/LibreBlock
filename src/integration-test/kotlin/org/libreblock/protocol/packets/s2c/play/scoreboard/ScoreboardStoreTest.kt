@@ -141,6 +141,15 @@ class ScoreboardStoreTest {
         assertNotNull(session.scoreboard.objectives["kills"]!!.scores["#hidden"])
     }
 
+    fun `removed objectives keep empty holders until reset`() {
+        val session = session()
+        session.objective("kills", 0); session.objective("deaths", 0)
+        session.score("Al", "kills", 5); session.objective("kills", 1)
+        assertTrue("Al" in session.scoreboard.holders); assertEquals(session.scores("Al"), emptySet<String>())
+        session.reset("Al", "deaths"); assertFalse("Al" in session.scoreboard.holders)
+        session.score("Bo", "deaths", 1); session.reset("Bo", null); assertFalse("Bo" in session.scoreboard.holders)
+    }
+
     fun `set score for an unknown objective is ignored`() {
         val session = session()
         session.score("Al", "y", 3)

@@ -62,6 +62,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testGamemode
 import org.libreblock.util.KUtil.startInit
 import java.util.*
 
@@ -102,7 +103,7 @@ object InteractionSpecUtil {
     }
 
     fun LocalPlayerEntity.creative() {
-        additional.gamemode = Gamemodes.CREATIVE
+        testGamemode(Gamemodes.CREATIVE)
         modify(MinecraftAttributes.BLOCK_INTERACTION_RANGE, 0.5)
         modify(MinecraftAttributes.ENTITY_INTERACTION_RANGE, 2.0)
     }

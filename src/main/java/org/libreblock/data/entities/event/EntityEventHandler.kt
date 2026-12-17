@@ -99,7 +99,7 @@ object EntityEventHandler {
         session.world.particle?.add(TrackingEmitter(session, entity, TOTEM_PARTICLE, TrackingEmitter.TOTEM_LIFETIME))
         if (!entity.isSilent) entity.localSound(TOTEM_SOUND, entity.physics.position, 1.0f, 1.0f)
         if (entity !is LocalPlayerEntity) return
-        session.totemActivation.activate(deathProtection(session, entity) ?: return, entity.random)
+        entity.totemActivation.activate(deathProtection(session, entity) ?: return, entity.random)
     }
 
     private fun deathProtection(session: PlaySession, player: LocalPlayerEntity): ItemStack? {

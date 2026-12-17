@@ -359,7 +359,7 @@ object ClientCrashes {
             players(world.entities.snapshot().filterIsInstance<PlayerEntity>().map { player ->
                 val position = player.physics.position
                 val permission = if (player === session.player) session.player.permissionLevel else 0
-                player(player.javaClass.simpleName, player.additional.name, world.entities.getId(player), position.x, position.y, position.z, player.listEntry()?.gamemode?.name, permission)
+                player(player.javaClass.simpleName, player.additional.name, world.entities.getId(player), position.x, position.y, position.z, player.gamemode.name, permission)
             })
         }
         section.detail("Chunk stats") { "${world.chunks.capacity}, ${world.chunks.chunks.size}" }

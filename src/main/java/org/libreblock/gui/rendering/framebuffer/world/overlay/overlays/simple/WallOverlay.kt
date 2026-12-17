@@ -31,7 +31,7 @@ import java.util.*
 
 /** The block (suffocation) overlay of spec ui/hud statement 5b. */
 class WallOverlay(context: RenderContext) : SimpleOverlay(context) {
-    private val player = context.requireSession().player
+    private val player get() = context.requireSession().player
     override var texture: Texture = unsafeNull()
     private var blockState: BlockState? = null
     override val render: Boolean

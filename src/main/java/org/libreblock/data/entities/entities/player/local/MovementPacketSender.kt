@@ -49,9 +49,9 @@ class MovementPacketSender(
 
 
     /** The last-sent state of a new local player (other/gaps-7 statements 18.1 and 19). */
-    fun respawn(sprinting: Boolean, keepInput: Boolean) {
+    fun respawn(sprinting: Boolean, inputFlags: Int) {
         this.sprinting = sprinting
-        if (!keepInput) inputFlags = 0
+        this.inputFlags = inputFlags
     }
 
     private fun sendSprinting(sprinting: Boolean) {

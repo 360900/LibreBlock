@@ -15,6 +15,9 @@ package org.libreblock.test
 
 import de.bixilon.kutil.latch.SimpleLatch
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.registries.PixLyzerUtil
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.versions.Version
@@ -47,4 +50,9 @@ object ITUtil {
     fun <T> Class<T>.allocate(): T {
         return objenesis.newInstance(this)
     }
+}
+
+fun PlayerEntity.testGamemode(gamemode: Gamemodes) {
+    additional.gamemode = gamemode
+    (this as? LocalPlayerEntity)?.localGamemode = gamemode
 }

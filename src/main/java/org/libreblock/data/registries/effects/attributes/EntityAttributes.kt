@@ -45,6 +45,14 @@ class EntityAttributes(
     /** Keeps every base value and drops every modifier. */
     fun clearModifiers() = attributes.lock.acquired { for (container in attributes.unsafe.values) container.clear() }
 
+    fun copyTo(target: EntityAttributes, modifiers: Boolean) {
+        val source = attributes.lock.acquired { attributes.unsafe.entries.map { it.key to it.value } }
+        for ((type, container) in source) target.getOrCreate(type).also { next ->
+            next.base = container.base
+            if (modifiers) for (modifier in container) next.add(modifier)
+        }
+    }
+
     fun add(type: AttributeType, modifier: AttributeModifier) {
         getOrCreate(type).add(modifier)
     }

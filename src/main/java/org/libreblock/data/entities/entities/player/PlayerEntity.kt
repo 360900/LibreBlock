@@ -49,8 +49,14 @@ abstract class PlayerEntity(
     data: EntityData,
     position: Vec3d = Vec3d.EMPTY,
     rotation: EntityRotation = EntityRotation.EMPTY,
-    val additional: PlayerAdditional,
+    additional: PlayerAdditional,
 ) : Avatar(session, entityType, data, position, rotation) {
+    var additional: PlayerAdditional = additional
+        get() {
+            uuid?.let { session.tabList.uuid[it] }?.let { field = it }
+            return field
+        }
+        private set
     override val soundSource: SoundCategories get() = SoundCategories.PLAYER
 
     override val dimensions: Vec2f
@@ -74,15 +80,10 @@ abstract class PlayerEntity(
 
     override val canRaycast: Boolean get() = super.canRaycast && gamemode != Gamemodes.SPECTATOR
 
-    /** The own player-list entry, looked up when first asked and then kept (other/gaps-7 statement 14). */
-    var listEntry: PlayerAdditional.ListEntry? = null
-
-    fun listEntry(): PlayerAdditional.ListEntry? = listEntry ?: uuid?.let { session.tabList.uuid[it]?.entry }?.also { listEntry = it }
-
     /** The entry's game mode; survival, which is neither spectator nor creative, without an entry. */
     @get:SynchronizedEntityData
     open val gamemode: Gamemodes
-        get() = listEntry()?.gamemode ?: Gamemodes.SURVIVAL
+        get() = additional.gamemode
 
     @get:SynchronizedEntityData
     val playerAbsorptionHearts: Float
@@ -207,6 +208,8 @@ abstract class PlayerEntity(
         private val SCORE_DATA = EntityDataField("PLAYER_SCORE")
         private val LEFT_SHOULDER_DATA_DATA = EntityDataField("PLAYER_LEFT_SHOULDER_DATA")
         private val RIGHT_SHOULDER_DATA_DATA = EntityDataField("PLAYER_RIGHT_SHOULDER_DATA")
+        internal val DATA_DEFAULTS = mapOf(ABSORPTION_HEARTS_DATA to 0.0f, SCORE_DATA to 0)
+        internal val EXTRA_FIELDS = listOf(LEFT_SHOULDER_DATA_DATA, RIGHT_SHOULDER_DATA_DATA)
         private val LAST_DEATH_POSITION_DATA = EntityDataField("PLAYER_LAST_DEATH_POSITION")
         val SKIN_PARTS_DATA = Avatar.SKIN_PARTS_DATA
         val MAIN_ARM_DATA = Avatar.MAIN_ARM_DATA

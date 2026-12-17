@@ -13,18 +13,31 @@
 
 package org.libreblock.data.registries.misc.event.game.handler.player
 
+import org.libreblock.client.Client
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.chat.message.ClientChatMessage
 import org.libreblock.data.chat.type.DefaultMessageTypes
 import org.libreblock.data.container.creative.CreativeTooltip
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.game.GameEventHandler
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
+import org.libreblock.gui.rendering.input.key.KeyDisplayNames
+import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.protocol.network.session.play.PlaySession
 
 /** The demo hint values of game event 5. */
 object DemoEventHandler : GameEventHandler {
     override val identifier = minecraft("demo_event")
+    private val MOVEMENT = listOf("key.forward", "key.left", "key.back", "key.right")
 
     override fun handle(data: Float, session: PlaySession) {
+        if (data == 0.0f) {
+            Client.active?.openScreen { open(it, session) }
+            return
+        }
         val key = when (data) {
             101f -> "demo.help.movement"
             102f -> "demo.help.jump"
@@ -37,4 +50,18 @@ object DemoEventHandler : GameEventHandler {
 
     private fun hint(session: PlaySession, key: String) =
         session.chat.client(ClientChatMessage(CreativeTooltip.translate(session, key), session.registries.messageType[DefaultMessageTypes.CHAT]!!))
+
+    private fun key(session: PlaySession, id: String) = TextComponent(OptionKeys.BINDINGS[id]?.let { KeyDisplayNames.of(session, it) } ?: id)
+
+    private fun open(guiRenderer: GUIRenderer, session: PlaySession) {
+        fun tr(key: String, vararg data: Any?) = session.language.forceTranslate(minecraft(key), *data)
+        val help = BaseComponent(
+            tr("demo.help.movementShort", *MOVEMENT.map { key(session, it) }.toTypedArray()), TextComponent("\n"), tr("demo.help.movementMouse"),
+            TextComponent("\n"), tr("demo.help.jump", key(session, "key.jump")), TextComponent("\n"), tr("demo.help.inventory", key(session, "key.inventory")),
+            TextComponent("\n\n"), tr("demo.help.fullWrapped"),
+        )
+        lateinit var popup: PopupScreen
+        popup = PopupScreen(guiRenderer, null, tr("demo.help.title"), help, listOf(tr("demo.help.later") to { guiRenderer.context.window.cursorMode = CursorModes.DISABLED; popup.close() }))
+        popup.canPop = false; guiRenderer.gui.push(popup)
+    }
 }

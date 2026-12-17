@@ -60,12 +60,14 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val keepEntityData: Boolean get() = keepFlags.isBitMask(0x02)
 
     override fun handle(session: PlaySession) {
+        val previousLocal = session.player.localGamemode
         session.load.start(WorldLoadReasons.respawn(session.state == PlaySessionStates.DEAD || session.player.health <= 0.0, session.world.name, world))
         session.player.respawn(keepAttributes, keepEntityData)
         session.player.lastDeathLocation = lastDeathPosition
         session.player.portalCooldown = portalCooldown
         session.player.healthReceived = false
         session.player.permissionLevel = 0
+        session.player.abilities = previousLocal.rewrite(Abilities())
 
         val changed = this.dimension != session.world.dimension || this.world != session.world.name
         val renamed = this.world != session.world.name
@@ -79,8 +81,7 @@ class RespawnS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (changed) session.world.create()
         if (renamed) stopMusic(session)
         if (session.player !in session.world.entities) session.world.entities.add(session.player.id, session.player.uuid, session.player)
-        session.player.abilities = session.player.gamemode.rewrite(Abilities())
-        session.player.additional.gamemode = gamemode
+        session.player.localGamemode = gamemode
         session.player.previousGamemode = previousGamemode
         session.player.abilities = gamemode.rewrite(session.player.abilities)
         if (!keepEntityData) {

@@ -42,7 +42,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
 class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), NarratableScreen {
     override val menuBlur get() = false
     private val session = guiRenderer.context.requireSession()
-    private val state = State(defaultSelection(session.player.gamemode, session.player.previousGamemode))
+    private val state = State(defaultSelection(session.player.localGamemode, session.player.previousGamemode))
     private var drawn = Frame(state.highlighted, emptyList())
     private val icons = ICONS.map { id -> session.registries.item[minecraft(id)]?.let { ScreenCanvas.item(guiRenderer, ItemStack(it)) } }
     val selected: Gamemodes get() = state.highlighted
@@ -120,7 +120,7 @@ class GameModeSwitcherScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Na
     }
 
     private fun switch() {
-        if (selected != session.player.gamemode && session.player.permissionLevel >= GAME_MASTER) session.connection.send(ChangeGameModeC2SP(selected))
+        if (selected != session.player.localGamemode && session.player.permissionLevel >= GAME_MASTER) session.connection.send(ChangeGameModeC2SP(selected))
         guiRenderer.gui.pop()
     }
 

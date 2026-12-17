@@ -53,6 +53,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
@@ -140,7 +141,7 @@ class BlockReactionsIT {
         }
 
         fun adventure() {
-            player.additional.gamemode = Gamemodes.ADVENTURE
+            player.testGamemode(Gamemodes.ADVENTURE)
             player.abilities = Abilities(mayBuild = false)
         }
 
@@ -211,7 +212,7 @@ class BlockReactionsIT {
     fun `door with dirt in the main hand`() {
         for (creative in listOf(false, true)) {
             val level = Level()
-            if (creative) level.player.additional.gamemode = Gamemodes.CREATIVE
+            if (creative) level.player.testGamemode(Gamemodes.CREATIVE)
             level.door()
             level.hold("dirt", 5)
             level.player.hands.height[0] = 1.0f
@@ -602,7 +603,7 @@ class BlockReactionsIT {
         assertEquals(level.session.predictions[at]!!.sequence, 1)
 
         val creative = Level()
-        creative.player.additional.gamemode = Gamemodes.CREATIVE
+        creative.player.testGamemode(Gamemodes.CREATIVE)
         creative.player.abilities = Abilities(infiniteMaterials = true)
         creative.place("redstone_ore", "lit" to false)
         creative.attack()

@@ -59,7 +59,7 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (Actions.INITIALIZE in actions) for ((uuid, data) in updates) {
             if (uuid in tabList.uuid) continue
             val name = data.name!!
-            val item = if (uuid == session.player.uuid) session.player.additional.apply { reset(name, data.properties) } else PlayerAdditional(name, ping = 0, properties = data.properties, listed = false)
+            val item = PlayerAdditional(name, ping = 0, properties = data.properties, listed = false)
             session.secureChat.reset(item)
             tabList.uuid[uuid] = item
             tabList.name[name] = item
@@ -76,8 +76,8 @@ class TabListS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             }
             if (data.initializeChat) session.secureChat.initialize(item, uuid, data.chatSession)
             data.gamemode?.let {
-                if (it != item.entry.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
-                item.entry.gamemode = it
+                if (it != item.gamemode && uuid == session.player.uuid && it == Gamemodes.SPECTATOR) session.player.physics.velocity.y = 0.0
+                item.gamemode = it
             }
             data.listed?.let { item.listed = it }
             data.ping?.let { item.ping = it }

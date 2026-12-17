@@ -54,6 +54,10 @@ class ScreenDistortion {
         spin += speed
     }
 
+    fun copyIntensity(other: ScreenDistortion) {
+        portal0 = other.portal0; portal = other.portal
+    }
+
     fun portal(partial: Float) = portal0 + partial * (portal - portal0)
     fun angle(partial: Float) = spin + partial * speed
 

@@ -71,6 +71,7 @@ class LocalConnection(
 
 
         session.world.dimension = DimensionProperties()
+        session.player.localGamemode = Gamemodes.CREATIVE
         session.player.additional.gamemode = Gamemodes.CREATIVE
 
 

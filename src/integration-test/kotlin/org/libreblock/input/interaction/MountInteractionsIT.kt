@@ -47,6 +47,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -101,7 +102,7 @@ class MountInteractionsIT {
         val player = createPlayer(session)
         player.forceTeleport(Vec3d(0.5, 64.0, 2.5))
         session.camera.interactions.init()
-        player.additional.gamemode = gamemode
+        player.testGamemode(gamemode)
         fun <T : RegistryItem> tags(registry: (String) -> T?, vararg tags: Pair<String, List<String>>) = TagList(tags.associate { (tag, values) -> minecraft(tag) to Tag(values.map { registry(it)!! }.toSet()) })
         session.tags = TagManager(
             mapOf(

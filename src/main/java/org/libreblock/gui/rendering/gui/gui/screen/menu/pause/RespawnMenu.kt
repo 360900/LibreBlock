@@ -150,14 +150,13 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
             session.events.listen<PlayerDeathEvent> {
                 guiRenderer.context.queue += { if (guiRenderer.context.session === session) open(guiRenderer, it.message) }
             }
-            session.player::healthCondition.observeRendering(this, context = guiRenderer.context) {
-                if (guiRenderer.context.session !== session) return@observeRendering
-                if (it.hp <= 0.0f) {
-                    if (session.player.showDeathScreen) open(guiRenderer, null)
-                } else {
-                    close(guiRenderer)
+            fun observeHealth() {
+                session.player::healthCondition.observeRendering(this, context = guiRenderer.context) {
+                    if (guiRenderer.context.session !== session) return@observeRendering
+                    if (it.hp <= 0.0f) { if (session.player.showDeathScreen) open(guiRenderer, null) } else close(guiRenderer)
                 }
             }
+            observeHealth(); session.onPlayerChanged { observeHealth() }
             session::state.observeRendering(this, context = guiRenderer.context) {
                 if (guiRenderer.context.session !== session || it != PlaySessionStates.SPAWNING) return@observeRendering
                 close(guiRenderer)

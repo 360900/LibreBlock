@@ -51,6 +51,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -85,7 +86,10 @@ class PushableSpecIT {
         player.init()
         val uuid = UUID.randomUUID()
         world.entities.add(ids++, uuid, player)
-        if (gamemode != null) tabList.uuid[uuid] = additional.also { it.entry.gamemode = gamemode }
+        if (gamemode != null) {
+            tabList.uuid[uuid] = additional
+            player.testGamemode(gamemode)
+        }
         return player
     }
 

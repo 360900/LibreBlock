@@ -40,7 +40,7 @@ class AttackHandler(
     private val interactions: InteractionManager,
 ) {
     private val session = interactions.session
-    private val player = session.player
+    private val player get() = session.player
 
     /** Statement 23, returns the instant flag. */
     fun start(): Boolean {

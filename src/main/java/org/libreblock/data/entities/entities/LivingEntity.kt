@@ -574,5 +574,6 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         private val STINGER_COUNT_DATA = EntityDataField("LIVING_ENTITY_STINGER_COUNT")
         private val ABSORPTION_HEARTS_DATA = EntityDataField("LIVING_ENTITY_ABSORPTION_HEARTS")
         internal val BED_POSITION_DATA = EntityDataField("LIVING_ENTITY_BED_POSITION")
+        internal val DATA_DEFAULTS = mapOf(LIVING_FLAGS_DATA to 0, HEALTH_DATA to 1.0f, EFFECT_PARTICLES_DATA to emptyList<Any>(), EFFECT_AMBIENT_DATA to false, ARROW_COUNT_DATA to 0, STINGER_COUNT_DATA to 0)
     }
 }

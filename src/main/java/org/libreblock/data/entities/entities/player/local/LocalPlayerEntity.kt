@@ -26,7 +26,10 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.GlobalPosition
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
@@ -41,6 +44,7 @@ import org.libreblock.data.registries.item.behavior.AttackStrengthTracker
 import org.libreblock.data.registries.item.behavior.ItemUseState
 import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -52,6 +56,7 @@ import org.libreblock.physics.ItemUsing
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.recipes.book.ClientRecipeBook
+import org.libreblock.util.KUtil.startInit
 import java.util.*
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -59,7 +64,9 @@ class LocalPlayerEntity(
     account: Account,
     session: PlaySession,
     val keyManagement: SignatureKeyManagement,
-) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY, PlayerAdditional(account.username, ping = 0, properties = account.properties)), EntityModelFactory<LocalPlayerEntity> {
+    additional: PlayerAdditional = PlayerAdditional(account.username, ping = 0, properties = account.properties),
+    initialPosition: Vec3d = Vec3d.EMPTY,
+) : PlayerEntity(session, session.registries.entityType[identifier]!!, EntityData(session), initialPosition, EntityRotation.EMPTY, additional), EntityModelFactory<LocalPlayerEntity> {
     override fun handleEvent(id: Int): Boolean {
         if (id == 9) using = null
         if (id !in 24..28) return super.handleEvent(id)
@@ -71,6 +78,7 @@ class LocalPlayerEntity(
     var healthReceived = false
     val distortion = ScreenDistortion()
     val hands = HandState()
+    val totemActivation = TotemActivation()
     var experienceCondition by observed(ExperienceCondition())
     var experienceDisplayStart = HudSpec.EXPERIENCE_UNSET
     var compass by observed(CompassPosition())
@@ -84,9 +92,8 @@ class LocalPlayerEntity(
             super.burningTime = if (abilities.invulnerable) minOf(value, 1) else value
         }
     var previousGamemode: Gamemodes? = null
-
-    /** The local game mode (other/gaps-7 statement 27), separate from the player-list entry's. */
-    override val gamemode: Gamemodes get() = additional.gamemode
+    /** The local game mode, separate from the player-list entry's. */
+    var localGamemode: Gamemodes by observed(Gamemodes.SURVIVAL)
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)
@@ -251,29 +258,46 @@ class LocalPlayerEntity(
         }
     }
 
-    /** Turns this player into the new local player of a respawn (other/gaps-7 statements 17 to 20). */
-    fun respawn(modifiers: Boolean, entityData: Boolean) {
-        val physics = physics()
-        val velocity = Vec3d(physics.velocity)
-        val health = healthCondition.hp
-        session.util.prepareSpawn()
-        limitedCrafting = false
-        using = null
-        handsBusy = false
-        autoSpinAttackTicks = 0
-        autoSpinAttackDamage = 0.0f
-        physics.sender.respawn(entityData && isSprinting, entityData)
+    fun respawn(modifiers: Boolean, entityData: Boolean): LocalPlayerEntity {
+        val old = this; val physics = physics()
+        val velocity = Vec3d(physics.velocity); val rotation = physics.rotation
+        val oldHealth = healthCondition.hp; val oldData = data.snapshot()
+        val oldInput = physics.sender.inputFlags; val oldSprinting = isSprinting
+        val oldId = id.takeIf { it >= 0 } ?: session.world.entities.getId(old); val oldUuid = session.world.entities.getUUID(old) ?: uuid
+        val inWorld = old in session.world.entities.entities
+        old.items.opened?.close(force = true); old.sounds.removed = true; session.world.entities.remove(old)
+
+        val profile = additional; val next = LocalPlayerEntity(session.account, session, keyManagement, PlayerAdditional(profile.name, ping = 0, displayName = profile.displayName, properties = profile.properties), physics.position)
+        next.localGamemode = localGamemode; next.previousGamemode = previousGamemode; next.random = random
+        next.startInit(); next.spawnHead(); next.id = oldId ?: -1
+        next.statistics = statistics; next.recipeBook = recipeBook; next.reducedDebugInfo = reducedDebugInfo; next.showDeathScreen = showDeathScreen
+        next.distortion.copyIntensity(distortion); next.totemActivation.copyFrom(totemActivation); next.skinParts += skinParts
         if (entityData) {
-            physics.velocity.x = velocity.x; physics.velocity.y = velocity.y; physics.velocity.z = velocity.z
-            healthCondition = HealthCondition(hp = if (health == HEALTH_DEFAULT) MAX_HEALTH_DEFAULT else health)
+            val defaults = ENTITY_FIELDS.mapNotNull { field ->
+                val index = session.registries.getEntityDataIndex(field) ?: return@mapNotNull null
+                Triple(field, index, ENTITY_DEFAULTS[field])
+            }.sortedBy { it.second }
+            for ((field, index, default) in defaults) {
+                val value = oldData[index] ?: continue
+                if (sameDefault(value, default)) continue
+                next.data[index] = value
+                when (field) {
+                    Entity.POSE_DATA -> next.pose = value as Poses?; LivingEntity.HEALTH_DATA -> next.healthCondition = HealthCondition(hp = (value as Number).toFloat())
+                }
+            }
+            val healthIndex = session.registries.getEntityDataIndex(LivingEntity.HEALTH_DATA)
+            if (healthIndex == null || healthIndex !in oldData) next.healthCondition = HealthCondition(hp = if (oldHealth.toRawBits() == HEALTH_DEFAULT.toRawBits()) MAX_HEALTH_DEFAULT else oldHealth)
+            val nextPhysics = next.physics()
+            nextPhysics.velocity.x = velocity.x; nextPhysics.velocity.y = velocity.y; nextPhysics.velocity.z = velocity.z
+            nextPhysics.forceSetRotation(rotation); nextPhysics.resetOld(); nextPhysics.sender.respawn(oldSprinting, oldInput)
         } else {
-            data.clear()
-            pose = Poses.STANDING
-            healthCondition = HealthCondition(hp = MAX_HEALTH_DEFAULT)
-            forceRotate(EntityRotation(-180.0f, 0.0f))
+            next.forceRotate(EntityRotation(-180.0f, 0.0f)); next.physics.resetOld()
+            next.physics().sender.respawn(false, 0); next.physics().moveToFreeStandingY()
         }
-        if (!modifiers) attributes.clearModifiers()
-        input = PlayerMovementInput()
+        attributes.copyTo(next.attributes, modifiers); session.player = next
+        if (inWorld || oldId != null) session.world.entities.add(oldId, oldUuid, next)
+        session.world.particle?.removeAll(); session.camera.set(next); session.notifyPlayerChanged()
+        return next
     }
 
     override val lastDeathPosition: GlobalPosition? get() = lastDeathLocation
@@ -322,5 +346,16 @@ class LocalPlayerEntity(
         const val MAX_HEALTH_DEFAULT = 20.0f
         val EXPERIENCE_SCREENS = setOf(minecraft("anvil"), minecraft("enchantment"))
         val PORTAL_TRIGGER = minecraft("block.portal.trigger")
+        val ENTITY_DEFAULTS = mapOf(
+            Entity.FLAGS_DATA to 0, Entity.AIR_SUPPLY_DATA to 300, Entity.CUSTOM_NAME_VISIBLE_DATA to false, Entity.SILENT_DATA to false, Entity.NO_GRAVITY_DATA to false, Entity.POSE_DATA to Poses.STANDING, Entity.TICKS_FROZEN_DATA to 0, Avatar.MAIN_ARM_DATA to 1, Avatar.SKIN_PARTS_DATA to 0,
+        ) + LivingEntity.DATA_DEFAULTS + PlayerEntity.DATA_DEFAULTS
+        val ENTITY_FIELDS = ENTITY_DEFAULTS.keys + listOf(Entity.CUSTOM_NAME_DATA, LivingEntity.BED_POSITION_DATA) + PlayerEntity.EXTRA_FIELDS
+
+        fun sameDefault(value: Any, default: Any?): Boolean = when {
+            default == null -> false
+            value is Float && default is Float -> value.toRawBits() == default.toRawBits()
+            value is Number && default is Number && value !is Float && default !is Float -> value.toLong() == default.toLong()
+            else -> value == default
+        }
     }
 }

@@ -26,11 +26,11 @@ import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.physics.ItemUsing
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.play.entity.EntitySpectateC2SP
 import org.libreblock.protocol.packets.s2c.play.tab.TabListS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.test.testGamemode
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
@@ -61,7 +61,7 @@ class SpectatorMenuIT {
         val session = player.session
         session.world.entities.remove(0)
         session.world.entities.add(0, player.uuid, player)
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testGamemode(Gamemodes.SPECTATOR)
         for ((uuid, name) in listOf(
             "80000000-0000-0000-0000-000000000000" to "Bo", "ffffffff-ffff-ffff-ffff-ffffffffffff" to "Cy", "00000000-0000-0000-8000-000000000000" to "Di",
             "00000000-0000-0000-0000-000000000001" to "Ed", "00000000-0000-0000-0000-000000000005" to "Ava", "00000000-0000-0000-7fff-ffffffffffff" to "Hu",
@@ -150,13 +150,13 @@ class SpectatorMenuIT {
         player.step()
         assertEquals(player.menu.selected, -1)
         assertTrue(player.menu.open)
-        assertEquals(player.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
     }
 
     fun `game event to survival keeps the menu keys`() {
         val player = spectator()
         player.keys(0)
-        player.additional.gamemode = Gamemodes.SURVIVAL
+        player.localGamemode = Gamemodes.SURVIVAL
         player.items.hotbar = 4
         player.keys(0)
         assertEquals(player.menu.selected, 0)
@@ -168,7 +168,7 @@ class SpectatorMenuIT {
 
     fun `own entry spectator while the local game mode is survival`() {
         val player = spectator()
-        player.additional.gamemode = Gamemodes.SURVIVAL
+        player.localGamemode = Gamemodes.SURVIVAL
         val flying = player.abilities.flyingSpeed
         player.keys(0)
         assertTrue(player.menu.open)
@@ -183,7 +183,7 @@ class SpectatorMenuIT {
         assertFalse(player.menu.open)
     }
 
-    fun `a re-added own entry is not seen until the next local player`() {
+    fun `a re-added own entry is seen live`() {
         val player = spectator()
         val session = player.session
         session.tab(player.uuid, gamemode = Gamemodes.SURVIVAL)
@@ -193,12 +193,9 @@ class SpectatorMenuIT {
         session.tabList.remove(player.uuid)
         session.tab(player.uuid, player.additional.name, Gamemodes.SPECTATOR, true)
         player.keys(0)
-        assertEquals(player.items.hotbar, 0)
-        assertFalse(player.menu.open)
-
-        SessionUtil(session).prepareSpawn()
-        player.keys(0)
         assertTrue(player.menu.open)
+        assertEquals(player.menu.selected, -1)
+        assertEquals(player.items.hotbar, 1)
     }
 
     fun `a spectator key press waits while an item is used`() {

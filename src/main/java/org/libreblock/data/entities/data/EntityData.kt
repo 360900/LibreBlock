@@ -16,6 +16,7 @@ package org.libreblock.data.entities.data
 import de.bixilon.kutil.bit.BitByte.isBitMask
 import de.bixilon.kutil.cast.CastUtil.cast
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
+import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.lock.RWLock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -57,6 +58,8 @@ class EntityData(
         for (index in indices) notify(index, null)
         lock.unlock()
     }
+
+    fun snapshot(): Map<Int, Any?> = lock.acquired { HashMap(data) }
 
     operator fun set(field: EntityDataField, value: Any?) {
         val index = session.registries.getEntityDataIndex(field) ?: return

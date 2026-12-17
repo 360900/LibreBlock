@@ -63,6 +63,7 @@ import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.test.testGamemode
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.testng.Assert.assertEquals
@@ -701,7 +702,7 @@ class ContainerReactionsIT {
     private fun PlaySession.remote(id: Int, gamemode: Gamemodes = Gamemodes.SURVIVAL, at: Vec3d = Vec3d(3.5, 64.0, 3.5)): RemotePlayerEntity {
         val remote = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), at, EntityRotation.EMPTY, PlayerAdditional("Other"))
         remote.init()
-        remote.listEntry = PlayerAdditional.ListEntry(gamemode)
+        remote.testGamemode(gamemode)
         world.entities.add(id, UUID.randomUUID(), remote)
         AABB_FIELD.set(remote.physics, AABB(at.x - 0.3, at.y, at.z - 0.3, at.x + 0.3, at.y + 1.8, at.z + 0.3))
         return remote

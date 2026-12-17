@@ -271,7 +271,7 @@ class World(
     }
 
     override fun tick() {
-        session.totemActivation.tick(paused = false, levelRunsNormally = runsNormally)
+        session.player.totemActivation.tick(paused = false, levelRunsNormally = runsNormally)
         lightTasks.tick()
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition

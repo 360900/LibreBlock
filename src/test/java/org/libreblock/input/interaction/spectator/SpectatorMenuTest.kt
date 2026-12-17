@@ -225,7 +225,7 @@ class SpectatorMenuTest {
         menu.key(0)
         menu.key(0)
         menu.key(0)
-        players.values.first { it.name == "Ava" }.entry.gamemode = Gamemodes.SPECTATOR
+        players.values.first { it.name == "Ava" }.gamemode = Gamemodes.SPECTATOR
         menu.key(4)
         assertEquals(4, menu.selected)
         assertEquals("Ava", menu.prompt())
@@ -366,7 +366,7 @@ class SpectatorMenuTest {
         menu.key(1)
         menu.key(1)
         menu.key(0)
-        for (player in players.values) if (player.name == "Ava" || player.name == "Hu") player.entry.gamemode = Gamemodes.SPECTATOR
+        for (player in players.values) if (player.name == "Ava" || player.name == "Hu") player.gamemode = Gamemodes.SPECTATOR
         assertTrue(menu.slot(0)!!.enabled)
         menu.key(0)
         assertTrue(menu.slots().subList(0, 7).all { it == null })

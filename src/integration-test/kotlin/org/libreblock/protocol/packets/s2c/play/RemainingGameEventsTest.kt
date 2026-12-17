@@ -14,7 +14,19 @@
 package org.libreblock.protocol.packets.s2c.play
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.AssetsLoader
+import org.libreblock.client.Client
+import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
+import org.libreblock.gui.rendering.system.window.CursorModes
+import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.chat.ChatNarrator
@@ -35,6 +47,8 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.ByteBuffer
 import java.util.*
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Game events 0, 5, 6, 9, 10, 11 and 12 of other/gaps-7 Part 7; the local player stands at (0, 64, 0). */
 @Test(groups = ["protocol"])
@@ -147,6 +161,42 @@ class RemainingGameEventsTest {
         assertTrue(audio.played.isEmpty())
         assertTrue(particles.spawns.isEmpty())
         assertFalse(shared.draws.isNotEmpty())
+    }
+
+    fun `event 5 zero opens the demo popup with only the later button`() {
+        LibreBlockSIT.setup(); LibreBlockPropertiesLoader.load(); IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles().apply { controls.pauseOnLostFocus = false })
+        val instance = Client::class.java.getDeclaredField("instance").apply { isAccessible = true }
+        instance.set(null, client)
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context; val gui = context.renderer[GUIRenderer]!!.gui
+            val session = PlayPacketTestUtil.session()
+            session::sessionId.forceSet(UUID.randomUUID()); session::util.forceSet(SessionUtil(session))
+            session::assets.forceSet(AssetsLoader.create(session.profiles.resources, session.version)); session.assets.load(); session::error.forceSet(DataObserver(null))
+            client.enterPlay(session)
+            setup(session).event(5, 0.0f); awaitFrames(context, 2)
+            var screen: PopupScreen? = null
+            context.rendering.runOnRenderThread { screen = gui.screens.filterIsInstance<PopupScreen>().singleOrNull() }
+            val popup = screen!!
+            fun t(key: String) = session.language.forceTranslate(minecraft(key))
+            assertEquals(popup.title.message, t("demo.help.title").message)
+            val message = popup.message.chatComponent.plain
+            assertTrue(message.contains(t("demo.help.movementMouse").plain)); assertTrue(message.contains(t("demo.help.fullWrapped").plain))
+            assertEquals(popup.buttons.size, 1); assertEquals(popup.buttons.single().textElement.chatComponent.message, t("demo.help.later").message)
+            context.rendering.runOnRenderThread { popup.buttons.single().submit() }; awaitFrames(context, 2)
+            context.rendering.runOnRenderThread { assertTrue(gui.screens.none { it is PopupScreen }) }
+            assertEquals(context.window.cursorMode, CursorModes.DISABLED)
+        } finally { client.stop(); instance.set(null, null) }
+    }
+
+    private fun awaitFrames(context: RenderContext, frames: Int = 2) {
+        val start = context.renderStats.totalFrames
+        val timeout = TimeSource.Monotonic.markNow() + 30.seconds
+        while (context.renderStats.totalFrames < start + frames) {
+            check(!timeout.hasPassedNow()) { "Timed out waiting for $frames frames" }
+            Thread.sleep(20)
+        }
     }
 
     fun `event 5 hints post client messages and queued narration`() = setup(PlayPacketTestUtil.session()).run {

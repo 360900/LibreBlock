@@ -25,6 +25,7 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.entity.player.PlayerAbilitiesS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -52,7 +53,7 @@ class AbilityRewriteTest {
     private fun PlaySession.event(id: Int, value: Float) = GameEventS2CP(PlayInByteBuffer(byteArrayOf(id.toByte()) + java.nio.ByteBuffer.allocate(4).putFloat(value).array(), this)).handle(this)
 
     private fun PlaySession.local(mode: Gamemodes, flying: Boolean, previous: Gamemodes? = null) {
-        player.additional.gamemode = mode
+        player.testGamemode(mode)
         player.previousGamemode = previous
         player.abilities = mode.rewrite(Abilities()).copy(flying = flying)
     }
@@ -71,7 +72,8 @@ class AbilityRewriteTest {
         player.abilities = Abilities(flying = true, flyingSpeed = 0.3f)
         login(Gamemodes.CREATIVE)
         assertEquals(player.abilities, Abilities(invulnerable = true, flying = false, allowFly = true, infiniteMaterials = true, mayBuild = true, flyingSpeed = 0.05f, walkingSpeed = 0.1f))
-        assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        assertEquals(player.localGamemode, Gamemodes.CREATIVE)
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
         assertNull(player.previousGamemode)
     }
 
@@ -91,7 +93,7 @@ class AbilityRewriteTest {
             local(Gamemodes.SPECTATOR, true)
             respawn(Gamemodes.CREATIVE)
             assertTrue(player.abilities.flying)
-            assertEquals(player.gamemode, Gamemodes.CREATIVE)
+            assertEquals(player.localGamemode, Gamemodes.CREATIVE)
         }
         session().run {
             local(Gamemodes.SURVIVAL, false)
@@ -105,7 +107,7 @@ class AbilityRewriteTest {
     fun `game mode event from spectator keeps flying`() = session().run {
         local(Gamemodes.SPECTATOR, true)
         event(3, 1.0f)
-        assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        assertEquals(player.localGamemode, Gamemodes.CREATIVE)
         assertTrue(player.abilities.flying)
         assertEquals(player.previousGamemode, Gamemodes.SPECTATOR)
     }
@@ -127,7 +129,7 @@ class AbilityRewriteTest {
         for ((value, mode) in listOf(1.4f to Gamemodes.CREATIVE, 1.5f to Gamemodes.ADVENTURE, -0.6f to Gamemodes.SURVIVAL, Float.NaN to Gamemodes.SURVIVAL, 3.6f to Gamemodes.SURVIVAL)) session().run {
             local(Gamemodes.SPECTATOR, true)
             event(3, value)
-            assertEquals(player.gamemode, mode, "v = $value")
+            assertEquals(player.localGamemode, mode, "v = $value")
         }
         assertEquals(GameEventS2CP.rounded(-0.6f), -1)
         assertEquals(GameEventS2CP.rounded(Float.NaN), 0)
@@ -144,7 +146,7 @@ class AbilityRewriteTest {
         @Suppress("DEPRECATION")
         assertEquals(player.abilities.walkingSpeed, 0.2f)
         assertFalse(player.abilities.mayBuild)
-        assertEquals(player.gamemode, Gamemodes.ADVENTURE)
+        assertEquals(player.localGamemode, Gamemodes.ADVENTURE)
     }
 
     fun `a play phase starts with an empty store and player list`() = session().run {

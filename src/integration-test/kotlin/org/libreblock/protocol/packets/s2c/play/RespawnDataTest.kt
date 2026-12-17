@@ -41,8 +41,10 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityDestroyS2CP
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -197,7 +199,7 @@ class RespawnDataTest {
     fun `a dimension change stops music with the old abilities`() = session().run {
         val creative = BackgroundMusic(creative = MusicTrack(minecraft("music.creative"), 12000, 24000, false))
         world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.BACKGROUND_MUSIC to EnvironmentOverride(creative))))
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testGamemode(Gamemodes.CREATIVE)
         player.abilities = Gamemodes.CREATIVE.rewrite(Abilities())
         world.music.changeFrequency(MusicFrequencies.CONSTANT)
         assertEquals(world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], creative)
@@ -213,5 +215,39 @@ class RespawnDataTest {
         assertFalse(player.limitedCrafting)
         assertEquals(player.lastDeathPosition?.dimension?.identifier, minecraft("overworld"))
         assertEquals(player.portalCooldown, 5)
+    }
+
+    fun `every respawn creates a new local player with the listed state`() = session().run {
+        val old = player; old.id = 42; old.autoSpinAttackTicks = 5
+        val statistics = org.libreblock.data.registries.statistics.StatisticsCounter(); old.statistics = statistics; val book = old.recipeBook
+        old.reducedDebugInfo = true; old.showDeathScreen = false; old.distortion.tickPortal(true)
+        val portal = old.distortion.portal; val portal0 = old.distortion.portal0
+        respawn(0); val next = player
+        assertNotSame(next, old); assertTrue(old.removed); assertEquals(next.id, 42); assertEquals(next.autoSpinAttackTicks, 0)
+        assertSame(next.statistics, statistics); assertSame(next.recipeBook, book); assertTrue(next.reducedDebugInfo); assertFalse(next.showDeathScreen)
+        assertEquals(next.distortion.portal, portal); assertEquals(next.distortion.portal0, portal0)
+    }
+
+    fun `item activation animation survives respawn`() = session().run {
+        val stack = ItemStack(registries.item[minecraft("dirt")]!!, 3); val old = player.totemActivation
+        old.activate(stack, 0.25f, -0.5f, 17); respawn(0)
+        val totem = player.totemActivation
+        assertNotSame(totem, old); assertTrue(totem.active); assertEquals(totem.remainingTicks, 17)
+        assertEquals(totem.offX, 0.25f); assertEquals(totem.offY, -0.5f); assertEquals(totem.item?.item, stack.item); assertEquals(totem.item?.count, 3)
+    }
+
+    private fun PlaySession.scoreIndex(): Int = generateSequence(registries) { it.parent }.mapNotNull { it.entityDataIndexMap.entries.firstOrNull { entry -> "PLAYER_SCORE" in entry.key.toString() }?.value }.first()
+
+    fun `entity data fields differing from default follow the bit`() {
+        session().run {
+            old(); player.data[scoreIndex()] = 7
+            respawn(2)
+            assertEquals(player.score, 7); assertEquals(player.health, 7.0); assertTrue(player.isSprinting)
+        }
+        session().run {
+            old(); player.data[scoreIndex()] = 7
+            respawn(0)
+            assertEquals(player.score, 0)
+        }
     }
 }

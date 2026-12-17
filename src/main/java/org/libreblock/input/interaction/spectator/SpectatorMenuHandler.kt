@@ -29,10 +29,7 @@ class SpectatorMenuHandler(interactions: InteractionManager) {
 
     /** The input test of statement 2a: the local player's own player-list entry, looked up once per local player, is spectator. */
     val active: Boolean
-        get() {
-            val player = session.player
-            return player.listEntry()?.gamemode == Gamemodes.SPECTATOR
-        }
+        get() = session.player.gamemode == Gamemodes.SPECTATOR
 
     /** Hotbar key [slot] (statement 3); false when the key selects an inventory slot instead. */
     fun hotbarKey(slot: Int): Boolean {

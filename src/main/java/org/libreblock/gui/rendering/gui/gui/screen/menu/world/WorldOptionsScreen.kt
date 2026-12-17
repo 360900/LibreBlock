@@ -57,7 +57,7 @@ class WorldOptionsScreen(
     val host = worldHost?.let {
         val published = it.published
         Host.State(
-            Host.Initial(it.defaultGameMode, session.player.additional.gamemode, it.allowCommands, published, it.publishedPort ?: 0, it.commandAccess, it.forcedGameMode, session.world.hardcore, it.demo),
+            Host.Initial(it.defaultGameMode, session.player.localGamemode, it.allowCommands, published, it.publishedPort ?: 0, it.commandAccess, it.forcedGameMode, session.world.hardcore, it.demo),
             session.player.permissionLevel,
             hostAccess = { it.commandAccess },
             hostForce = { it.forcedGameMode },

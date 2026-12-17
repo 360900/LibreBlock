@@ -63,7 +63,7 @@ class UseHandler(
     val interactions: InteractionManager,
 ) {
     val session = interactions.session
-    private val player = session.player
+    private val player get() = session.player
     private val inventory get() = player.items.inventory
     val predictions = ItemUsePredictions(this)
     val reactions = BlockReactions(session)
@@ -77,6 +77,11 @@ class UseHandler(
     private val Results.success get() = this == Results.SUCCESS || this == Results.SUCCESS_NO_SWING
 
     fun init() {
+        observePlayer()
+        session.onPlayerChanged { observePlayer() }
+    }
+
+    private fun observePlayer() {
         player.data.observe<Any>(LivingEntity.LIVING_FLAGS_DATA) {
             val flags = (it as? Number)?.toInt() ?: 0
             val using = player.using

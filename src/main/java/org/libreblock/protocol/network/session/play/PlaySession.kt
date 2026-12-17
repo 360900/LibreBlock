@@ -69,7 +69,6 @@ import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
-import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
@@ -139,7 +138,6 @@ class PlaySession(
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()
-    val totemActivation = TotemActivation()
     val debugSamples = DebugSamples()
     val debugSubscriber = DebugSubscriber()
     val util = SessionUtil(this)
@@ -173,7 +171,12 @@ class PlaySession(
     val languageView: Translator = DynamicTranslator { language }
 
 
-    val player: LocalPlayerEntity = unsafeNull()
+    @Volatile
+    var player: LocalPlayerEntity = unsafeNull()
+    private var playerChangeListeners: java.util.concurrent.CopyOnWriteArrayList<() -> Unit>? = null
+    fun onPlayerChanged(listener: () -> Unit) = (playerChangeListeners ?: java.util.concurrent.CopyOnWriteArrayList<() -> Unit>().also { playerChangeListeners = it }).add(listener)
+    fun notifyPlayerChanged() { playerChangeListeners?.forEach { it() } }
+
     val camera = SessionCamera(this)
     val load = ClientLoad(this)
 

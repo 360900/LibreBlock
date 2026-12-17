@@ -26,8 +26,11 @@ class SpectateHandler(
 
     fun init() {
         session.camera::entity.observe(this) { spectate(it) }
-        session.player.additional::gamemode.observe(this) { spectate(interactions.camera.entity) }
+        observePlayer()
+        session.onPlayerChanged { observePlayer() }
     }
+
+    private fun observePlayer() = session.player::localGamemode.observe(this) { spectate(interactions.camera.entity) }
 
     // TODO: stop spectating (simulate sneak)
 

@@ -23,7 +23,11 @@ import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
+import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.dimension.Dimension
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
@@ -33,6 +37,7 @@ import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.shader.types.TextureShader
@@ -52,6 +57,8 @@ import org.libreblock.protocol.network.session.play.util.SessionUtil
 import java.lang.ref.WeakReference
 import java.util.UUID
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
+import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
+import org.libreblock.protocol.packets.s2c.play.RespawnS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -169,6 +176,33 @@ class ClientLifecycleTest {
         } finally {
             client.stop()
         }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `container and respawn menu work after a second respawn`() {
+        LibreBlockSIT.setup(); LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            val dimension = DimensionProperties(minY = -64, height = 384)
+            session.registries.dimension.add(0, Dimension(minecraft("overworld"), dimension))
+            session.world.dimension = dimension; session.world.name = minecraft("overworld")
+            client.enterPlay(session)
+            val context = client.context; val gui = context.renderer[GUIRenderer]!!.gui
+            val world = "13 6D 69 6E 65 63 72 61 66 74 3A 6F 76 65 72 77 6F 72 6C 64"
+            fun respawn() = PlayPacketTestUtil.read(session, "00 $world 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(session)
+            repeat(2) {
+                context.rendering.runOnRenderThread { respawn() }; awaitFrames(context, 2)
+                context.rendering.runOnRenderThread { session.state = PlaySessionStates.PLAYING }; awaitFrames(context, 1)
+            }
+            context.rendering.runOnRenderThread { session.player.items.opened = session.player.items.inventory }; awaitFrames(context, 2)
+            context.rendering.runOnRenderThread { assertTrue(gui.screens.any { it is ContainerScreen<*> }, "no container screen after the second respawn") }
+            context.rendering.runOnRenderThread { session.player.items.opened = null; session.player.healthCondition = HealthCondition(hp = 0.0f) }; awaitFrames(context, 2)
+            context.rendering.runOnRenderThread { assertTrue(gui.screens.any { it is RespawnMenu }, "no respawn menu after the second respawn") }
+            context.rendering.runOnRenderThread { respawn() }; awaitFrames(context, 2)
+            context.rendering.runOnRenderThread { assertTrue(gui.screens.none { it is RespawnMenu }, "respawn menu stays after respawning") }
+        } finally { client.stop() }
     }
 
     /** The death screen prints the player metadata score, not the experience total. */

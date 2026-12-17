@@ -66,7 +66,7 @@ object EntityPushPhysics {
     val Entity.isSpectator: Boolean
         get() = when (this) {
             is LocalPlayerEntity -> gamemode == Gamemodes.SPECTATOR
-            is PlayerEntity -> uuid?.let { session.tabList.uuid[it] }?.entry?.gamemode == Gamemodes.SPECTATOR
+            is PlayerEntity -> uuid?.let { session.tabList.uuid[it] }?.gamemode == Gamemodes.SPECTATOR
             else -> false
         }
 

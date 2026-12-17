@@ -463,7 +463,7 @@ class CombatVisualsTest {
     fun `totem activation tick gating for frozen, step ticks, and paused`() {
         val (session, _) = prepareSession()
         val totemStack = ItemStack(itemOf(session, "totem_of_undying"))
-        val totem = session.totemActivation
+        val totem = session.player.totemActivation
 
         totem.activate(totemStack, 0.0f, 0.0f, remainingTicks = 20)
         session.world.ticks.state(20.0f, true)

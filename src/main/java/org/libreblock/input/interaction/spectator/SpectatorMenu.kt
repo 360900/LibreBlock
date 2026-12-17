@@ -123,10 +123,10 @@ class SpectatorMenu {
         override val enabled get() = category.entries.isNotEmpty()
     }
 
-    /** A player of the list, statement 12: [list] is the player-list entry's game mode as snapshotted. */
-    class PlayerEntry(val uuid: UUID, val player: PlayerAdditional, val list: PlayerAdditional.ListEntry = player.entry) : Entry {
+    /** A player of the list: the player-list entry snapshot, with its game mode read live. */
+    class PlayerEntry(val uuid: UUID, val player: PlayerAdditional) : Entry {
         val name: String = player.name
-        override val enabled get() = list.gamemode != Gamemodes.SPECTATOR
+        override val enabled get() = player.gamemode != Gamemodes.SPECTATOR
     }
 
     /** A team, statement 14: the team itself, its member snapshot and the icon member. */

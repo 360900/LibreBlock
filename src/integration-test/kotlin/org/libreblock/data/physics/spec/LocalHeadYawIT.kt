@@ -209,9 +209,10 @@ class LocalHeadYawIT {
             override fun nextFloat() = 0.25f
         }
         player.respawn(modifiers = false, entityData = false)
-        assertEquals(player.physics.headYaw, 90.0f)
-        assertEquals(player.oldHeadYaw, 0.0f)
-        assertEquals(player.physics.rotation.yaw, -180.0f)
+        val next = player.session.player
+        assertEquals(next.physics.headYaw, 90.0f)
+        assertEquals(next.oldHeadYaw, 0.0f)
+        assertEquals(next.physics.rotation.yaw, -180.0f)
     }
 
     fun `look at sets head and body at once`() {

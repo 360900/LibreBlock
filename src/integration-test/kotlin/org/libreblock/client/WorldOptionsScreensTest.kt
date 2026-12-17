@@ -26,6 +26,7 @@ import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.singleplayer.WorldHost
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.test.testGamemode
 import java.util.concurrent.CopyOnWriteArrayList
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -482,7 +483,7 @@ class WorldOptionsScreensTest {
     }
 
     private fun hosted(host: FakeHost, personal: Gamemodes = Gamemodes.SURVIVAL, level: Int = if (host.allowCommands) 4 else 0): WorldOptionsScreen {
-        session.player.additional.gamemode = personal
+        session.player.testGamemode(personal)
         session.player.permissionLevel = level
         fire { gui.gui.push(PauseMenu(gui)) }
         fire { gui.gui.push(WorldOptionsScreen(gui, host) { _, scope -> host.scopes += scope }) }

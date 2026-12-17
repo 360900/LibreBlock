@@ -40,7 +40,7 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
 /** Status effect icons in the top right corner (spec ui/hud statements 42 to 44). */
 class EffectsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable, DynamicTextureListener {
-    private val player = context.requireSession().player
+    private val player get() = context.requireSession().player
     private val icons: MutableMap<ResourceLocation, DynamicTexture> = HashMap()
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY

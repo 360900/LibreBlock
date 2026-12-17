@@ -44,6 +44,7 @@ import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
@@ -173,7 +174,7 @@ class ComparatorSignalsTest {
     fun `adventure passes without a change`() {
         val setup = setup()
         val session = setup.session
-        session.player.additional.gamemode = Gamemodes.ADVENTURE
+        session.player.testGamemode(Gamemodes.ADVENTURE)
         session.world[P] = comparator()
         setup.pot(32)
         assertEquals(setup.use(), UseHandler.Results.PASS)

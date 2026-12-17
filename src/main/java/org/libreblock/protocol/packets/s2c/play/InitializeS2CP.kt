@@ -86,7 +86,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.util.chunkReceiver.reset()
         session.util.resetWorld()
         session.world.maps.clearRecords()
-        session.totemActivation.reset()
+        session.player.totemActivation.reset()
         session.advancements.reset()
         session.scoreboard.clear()
         session.tabList.clear()
@@ -103,15 +103,15 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         playerEntity.lastDeathLocation = lastDeathPosition
         playerEntity.portalCooldown = portalCooldown
         playerEntity.recipeBook = ClientRecipeBook()
-        playerEntity.additional.gamemode = Gamemodes.SURVIVAL
+        playerEntity.localGamemode = Gamemodes.SURVIVAL
         playerEntity.abilities = Gamemodes.SURVIVAL.rewrite(Abilities())
-        playerEntity.additional.gamemode = gamemode
+        playerEntity.localGamemode = gamemode
         playerEntity.previousGamemode = previousGamemode
         playerEntity.abilities = gamemode.rewrite(playerEntity.abilities)
 
         session.world.hardcore = isHardcore
         session.world.difficulty = null
-        QuickPlayLog.login({ session.player.additional.gamemode })
+        QuickPlayLog.login({ session.player.localGamemode })
 
         session.world.dimension = dimension
         session.world.name = world

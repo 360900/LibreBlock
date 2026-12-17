@@ -39,7 +39,7 @@ class FireOverlay(
     private val context: RenderContext,
 ) : Overlay {
     private val config = context.environment.profiles.rendering.overlay.fire
-    private val player = context.requireSession().player
+    private val player get() = context.requireSession().player
     private val shader = context.shaders.genericTexture2dShader
     private var texture: Texture = context.textures.static.create(TEXTURE, loader = SpriteTextureLoader(TextureAtlasType.BLOCKS, SPRITE))
     private val lava = context.requireSession().registries.fluid[LavaFluid]

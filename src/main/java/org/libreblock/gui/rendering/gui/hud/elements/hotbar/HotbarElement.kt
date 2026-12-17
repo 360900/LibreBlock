@@ -61,7 +61,7 @@ import kotlin.math.min
 /** The hotbar block of spec ui/hud: bars, hearts, food, air, mounts, contextual bar, hotbar and selected item name, at absolute GUI positions. */
 class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, AsyncDrawable {
     private val session = context.requireSession()
-    private val player = session.player
+    private val player get() = session.player
     private val profile = guiRenderer.environment.profiles.gui.hud
     private val health = HudSpec.HealthTracker()
     private val selectedName = HudSpec.SelectedName<ItemStack>()

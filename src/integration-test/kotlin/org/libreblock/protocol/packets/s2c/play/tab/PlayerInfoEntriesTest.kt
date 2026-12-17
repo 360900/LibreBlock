@@ -65,7 +65,7 @@ class PlayerInfoEntriesTest {
         session.update(0x09, u to "${add("Al")} 01")
         val entry = session.tabList.uuid[u]!!
         assertEquals(entry.name, "Al")
-        assertEquals(entry.entry.gamemode, Gamemodes.SURVIVAL)
+        assertEquals(entry.gamemode, Gamemodes.SURVIVAL)
         assertEquals(entry.ping, 0)
         assertNull(entry.displayName)
         assertTrue(entry.hat)
@@ -119,15 +119,16 @@ class PlayerInfoEntriesTest {
         session.player.physics.velocity.y = -0.5
         session.update(0x04, local to varInt(3))
         assertEquals(session.player.physics.velocity.y, 0.0)
-        assertEquals(session.tabList.uuid[local]!!.entry.gamemode, Gamemodes.SPECTATOR)
-        assertEquals(session.player.gamemode, Gamemodes.SURVIVAL)
+        assertEquals(session.tabList.uuid[local]!!.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(session.player.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(session.player.localGamemode, Gamemodes.SURVIVAL)
 
         session.player.physics.velocity.y = -0.5
         session.update(0x04, local to varInt(3))
         assertEquals(session.player.physics.velocity.y, -0.5)
     }
 
-    fun `a looked up entry is kept after removal`() {
+    fun `a looked up entry is kept after removal and refreshed on re-add`() {
         val session = session()
         session.update(0x09, u to "${add("Al")} 01")
         session.update(0x04, u to varInt(1))
@@ -136,8 +137,9 @@ class PlayerInfoEntriesTest {
         session.remove(u)
         assertNull(session.tabList.uuid[u])
         assertSame(session.world.entities[u], player)
-        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
         assertEquals(player.gamemode, Gamemodes.CREATIVE)
+        session.update(0x05, u to "${add("Al")} ${varInt(3)}")
+        assertEquals(player.gamemode, Gamemodes.SPECTATOR)
     }
 
     fun `an entity that never looked its entry up finds none after removal`() {
@@ -145,7 +147,6 @@ class PlayerInfoEntriesTest {
         session.update(0x05, u to "${add("Al")} ${varInt(3)}")
         val player = session.remote(u)
         session.remove(u)
-        assertNull(player.listEntry())
         assertEquals(player.gamemode, Gamemodes.SURVIVAL)
         assertNotNull(session.world.entities[u])
     }

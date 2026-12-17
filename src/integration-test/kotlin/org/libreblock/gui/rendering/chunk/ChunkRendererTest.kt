@@ -32,6 +32,7 @@ import org.libreblock.data.accounts.types.test.TestAccount
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.TestBlockStates
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -124,6 +125,7 @@ class ChunkRendererTest {
         session::state.forceSet(DataObserver(PlaySessionStates.PLAYING))
         session::tags.forceSet(TagManager())
         session::registries.forceSet(Registries(version = IT.VERSION).apply { parent = IT.REGISTRIES })
+        session::tabList.forceSet(TabList())
 
         player::session.forceSet(session)
         player::attributes.forceSet(EntityAttributes())

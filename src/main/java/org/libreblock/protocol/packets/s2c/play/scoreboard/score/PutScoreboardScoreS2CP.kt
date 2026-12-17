@@ -38,6 +38,7 @@ class PutScoreboardScoreS2CP(
         val objective = session.scoreboard.objectives[objective] ?: return
         val score = ScoreboardScore(session.scoreboard.getTeam(entity), value, display, format)
         objective.scores[entity] = score
+        session.scoreboard.holders += entity
         session.events.fire(ScoreboardScorePutEvent(session, objective, entity, score))
     }
 
