@@ -702,11 +702,11 @@ object BlockPlacement {
         val level = this@wireSide
         val at = position + n
         val neighbour = level[at]
-        val open = level[position + Directions.UP]?.stateFlags?.conductor != true
+        val open = !level.conductor(level[position + Directions.UP], position)
         val supports = neighbour.path().endsWith("_trapdoor") || sturdy(at, Directions.UP) || neighbour.path() == "hopper"
         return when {
             open && supports && level[at + Directions.UP].path() == "redstone_wire" -> if (sturdy(at, n.inverted)) "up" else "side"
-            accepts(neighbour, n) || (neighbour?.stateFlags?.conductor != true && level[at + Directions.DOWN].path() == "redstone_wire") -> "side"
+            accepts(neighbour, n) || (!level.conductor(neighbour, at) && level[at + Directions.DOWN].path() == "redstone_wire") -> "side"
             else -> "none"
         }
     }

@@ -280,7 +280,7 @@ object ItemTooltipGenerator {
     }
 
     /** Statement 44: unstyled hover name (for containers, bundle, pot decorations, etc.). */
-    fun hoverName(stack: ItemStack, ctx: TooltipContext) = customName(stack, ctx) ?: baseName(stack, ctx) ?: ctx.translate(descriptionId(stack.item))
+    fun hoverName(stack: ItemStack, ctx: TooltipContext) = customName(stack, ctx) ?: baseName(stack, ctx) ?: TextComponent("")
 
     fun customName(stack: ItemStack, ctx: TooltipContext): ChatComponent? {
         val customName = ItemData[stack, "minecraft:custom_name"]
@@ -533,7 +533,7 @@ object ItemTooltipGenerator {
             val sub = decodeStackEntry(entry, ctx) ?: continue
             total++
             if (shown < MAX_CONTAINER_LINES) {
-                lines += ctx.translate("item.container.item_count", hoverName(sub, ctx), sub.count)
+                lines += ctx.translate("item.container.item_count", sub.count, hoverName(sub, ctx))
                 shown++
             }
         }
@@ -604,7 +604,7 @@ object ItemTooltipGenerator {
             if (depth < MAX_PROJECTILE_DEPTH) {
                 val childLines = mutableListOf<ChatComponent>()
                 val childDisplay = tooltipDisplay(first, ctx.registries)
-                val childCtx = ctx.copy(hasPlayer = false, advanced = false, creative = false)
+                val childCtx = ctx.copy(hasPlayer = false, advanced = false, creative = false, gamemasterPermission = false)
                 appendDetails(first, childCtx, childDisplay, childLines, depth + 1)
                 for (childLine in childLines) {
                     lines.add(styled(BaseComponent(TextComponent("  "), childLine), ChatColors.GRAY))
@@ -1055,10 +1055,9 @@ object ItemTooltipGenerator {
         val innerData = (beData?.get("data") as? Map<*, *>) ?: beData
         val spawnData = innerData?.get("SpawnData") as? Map<*, *>
         val entity = spawnData?.get("entity") as? Map<*, *>
-        val entityIdStr = entity?.get("id") as? String
-        if (entityIdStr != null) {
-            val id = ResourceLocation.of(entityIdStr)
-            lines += styled(ctx.translate("entity.${id.namespace}.${id.path}"), ChatColors.GRAY)
+        val entityId = (entity?.get("id") as? String)?.let { runCatching { ResourceLocation.of(it) }.getOrNull() }
+        if (entityId != null && ctx.registries?.entityType?.get(entityId) != null) {
+            lines += styled(ctx.translate("entity.${entityId.namespace}.${entityId.path}"), ChatColors.GRAY)
             return
         }
         lines += TextComponent("")
@@ -1073,8 +1072,6 @@ object ItemTooltipGenerator {
             is Map<*, *> -> (raw["predicates"] as? List<*>) ?: listOf(raw)
             else -> return
         }
-        if (predicates.isEmpty()) return
-
         lines += TextComponent("")
         lines += styled(ctx.translate(headerKey), ChatColors.GRAY)
 

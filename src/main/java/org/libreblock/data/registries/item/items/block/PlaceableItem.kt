@@ -106,7 +106,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
         entities.lock.acquire()
         try {
             for (entity in entities) {
-                if (!blocksBuilding(entity)) continue
+                if (entity.removed || !blocksBuilding(entity)) continue
                 val box = entity.physics.aabb ?: continue
                 if (boxes.any { it.intersects(box) }) return true
             }

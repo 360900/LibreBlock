@@ -18,11 +18,14 @@ import org.libreblock.data.tutorial.Tutorial
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.InputKey
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.types.PlayerInventory
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookSprites
@@ -32,7 +35,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-/** Opens and closes container screens for the active Play session (spec inventory/containers, Screens and menu ids). */
+/** Opens and closes container screens for the active Play session. */
 object ContainerGUIManager {
     /** The advanced item tooltips option (F3+H, `advancedItemTooltips` in the options file); saved on change. */
     var advancedTooltips: Boolean
@@ -42,6 +45,23 @@ object ContainerGUIManager {
             GameOptionsManager.save()
         }
     var lastInputKeyboard = false
+
+    val INVENTORY = libreblock("local_inventory")
+    val DROP = libreblock("drop_item")
+    val PICK_ITEM = libreblock("pick_item")
+    val SWAP_OFFHAND = libreblock("swap_items")
+    val CHAT = libreblock("open_chat")
+
+    /** Whether [key], a keyboard key or mouse button, is bound to [binding]: its live binding, else its options file key. */
+    fun bound(guiRenderer: GUIRenderer, binding: ResourceLocation, key: KeyCodes): Boolean {
+        val input = InputKey.of(key)
+        val live = guiRenderer.context.environment.profiles.controls.bindings[binding]
+            ?: return input != InputKey.UNKNOWN && OptionKeys.id(binding)?.let { GameOptionsManager.options.keys[it]?.value }?.let { InputKey.parse(it) } == input
+        return live.action.values.any { codes -> codes.any { it == key || (input != InputKey.UNKNOWN && InputKey.of(it) == input) } }
+    }
+
+    /** The swap click button of [key]: 40 for the swap-offhand key, checked first, else 0 to 8 for hotbar keys 1 to 9. */
+    fun swapButton(guiRenderer: GUIRenderer, key: KeyCodes): Int? = if (bound(guiRenderer, SWAP_OFFHAND, key)) Container.OFFHAND_BUTTON else (0 until 9).firstOrNull { bound(guiRenderer, CreativeScreen.hotbarKey(it), key) }
 
     private fun registerLocalContainerEvent(guiRenderer: GUIRenderer) {
         guiRenderer.context.input.bindings.register(libreblock("local_inventory"), KeyBinding(
@@ -54,12 +74,12 @@ object ContainerGUIManager {
         }
     }
 
-    /** Shows the player inventory menu: the creative screen with infinite materials, else the survival screen (Screens and menu ids rule 5). */
+    /** Shows the player inventory menu: the creative screen with infinite materials, else the survival screen. */
     fun openInventory(session: PlaySession) {
         session.player.items.opened = session.player.items.inventory
     }
 
-    /** Whether the player inventory menu shows the creative picker (ui/creative-inventory rule 1). */
+    /** Whether the player inventory menu shows the creative picker. */
     fun creative(session: PlaySession) = session.player.abilities.infiniteMaterials
 
     fun setContainer(renderer: GUIRenderer, opened: Container? = renderer.context.session?.player?.items?.opened) {

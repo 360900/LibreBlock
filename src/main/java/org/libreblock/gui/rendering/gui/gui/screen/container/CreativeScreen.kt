@@ -110,6 +110,7 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
 
     fun rebuildSlots() {
         slots.clear()
+        slotRebuilds++
         destroySlot = null
         if (tab == CreativeTabs.INVENTORY) {
             val inv = playerInventory.slots
@@ -517,7 +518,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
 
     override fun onTextFieldKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
         if (container.tab != CreativeTabs.SEARCH || !searchFocused) return false
-        val swap = mapSwapKey(key)
+        val swap = ContainerGUIManager.swapButton(guiRenderer, key)
         if (swap != null && swap in 0 until 9) {
             val slot = hoveredSlot
             if (slot != null && (slot !is CreativeMenu.CreativeGridSlot || slot.stack != null)) {
@@ -537,7 +538,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
-        if (key == KeyCodes.KEY_T && !repeat && container.tab != CreativeTabs.SEARCH) {
+        if (ContainerGUIManager.bound(guiRenderer, ContainerGUIManager.CHAT, key) && !repeat && container.tab != CreativeTabs.SEARCH) {
             selectTab(CreativeTabs.SEARCH)
             suppressChar = true
             ignoringText = true

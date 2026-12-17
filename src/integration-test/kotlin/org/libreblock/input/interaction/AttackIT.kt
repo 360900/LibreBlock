@@ -21,6 +21,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.StatusEffectInstance
+import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.swing.Swing
@@ -41,6 +42,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.hold
 import org.libreblock.input.interaction.InteractionSpecUtil.item
 import org.libreblock.input.interaction.InteractionSpecUtil.modify
 import org.libreblock.input.interaction.InteractionSpecUtil.press
+import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
@@ -131,6 +133,19 @@ class AttackIT {
         fun inRange(distance: Double) = player.session.camera.interactions.attack.inRange(EntityTarget(Vec3d(eye.x, eye.y, eye.z + distance), distance, Directions.NORTH, entity))
         assertTrue(inRange(2.29999995))
         assertFalse(inRange(2.30000003))
+    }
+
+    fun `riptide spin uses spin damage`() {
+        val player = create(floor = true)
+        val session = player.session
+        val crystal = session.spawn(EndCrystal, Vec3d(1.0, 64.0, 2.0), 20)
+        player.attributes.getOrCreate(MinecraftAttributes.ATTACK_DAMAGE).base = 0.0
+        player.modify(MinecraftAttributes.ATTACK_KNOCKBACK, 1.0)
+        player.autoSpinAttackTicks = 20
+        player.autoSpinAttackDamage = 8.0f
+        session.camera.interactions.attack.localAttack(crystal)
+        assertEquals(crystal.physics.velocity.y, 0.1)
+        assertEquals(crystal.physics.velocity.z, 0.5)
     }
 
     fun `attack an entity`() {

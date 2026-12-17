@@ -32,7 +32,6 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ItemUseLifecycleTest {
-
     private class TestItem(id: String, defaults: Map<String, Any?> = emptyMap()) : Item(minecraft(id)) {
         init {
             this.defaults = defaults
@@ -351,5 +350,14 @@ class ItemUseLifecycleTest {
         assertFalse(state.active)
         assertNull(state.stack)
         assertEquals(0, state.remainingTicks)
+
+        val spyglass = TestItem("spyglass")
+        val remote = ItemUseState()
+        ItemUseLifecycle.syncFromMetadata(remote, 0x03, { if (it == Hands.OFF) ItemStack(spyglass) else null }) {
+            PerItemPredictions.useDuration(it)
+        }
+        assertTrue(remote.active)
+        assertEquals(Hands.OFF, remote.hand)
+        assertEquals(1200, remote.remainingTicks)
     }
 }

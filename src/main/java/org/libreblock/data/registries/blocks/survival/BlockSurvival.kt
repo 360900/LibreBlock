@@ -21,6 +21,7 @@ import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.flags.FaceShape
 import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
+import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
 import org.libreblock.data.registries.blocks.shapes.MovingPiston
 import org.libreblock.data.registries.blocks.shapes.ShapeContext
@@ -105,6 +106,12 @@ object BlockSurvival {
         is ShulkerBoxBlockEntity -> ShapeContext(lid = entity.progress.toDouble())
         is PistonBlockEntity -> entity.movedState?.let { ShapeContext(movingPiston = MovingPiston(it.block.identifier, it.shapeProperties(), entity.facing.name.lowercase(), entity.extending, entity.source, entity.progress.toDouble()), movingDirection = movingDirection?.name?.lowercase()) } ?: ShapeContext.EMPTY
         else -> ShapeContext.EMPTY
+    }
+
+    /** Whether [state] conducts redstone at [position]; a shulker box conducts only while its lid is fully closed. */
+    fun Level.conductor(state: BlockState?, position: BlockPosition): Boolean {
+        val flags = state?.stateFlags ?: return false
+        return flags.conductor && (flags.rule != StateFlags.Rule.SHULKER || shapeContext(position).lid == 0.0)
     }
 
     /** Whether [state] can stay at [position] (Rules, statements 20 to 63). */

@@ -253,15 +253,9 @@ class UseHandler(
         if (player.abilities.infiniteMaterials) return
         val template = InteractionComponents[stack, InteractionComponents.USE_REMAINDER] as ItemStackTemplate? ?: return
         val current = inventory[hand]
-        if ((current?.count ?: 0) >= stack.count) return
+        if (current != null || stack.count <= 0) return
         val remainder = ItemStackUtil.of(session.registries.item[template.item] ?: return, template.count, session, template.components) ?: return
-        if (current == null) {
-            inventory[hand] = remainder
-            return
-        }
-        val slot = (PlayerInventory.HOTBAR_OFFSET until PlayerInventory.HOTBAR_OFFSET + PlayerInventory.HOTBAR_SLOTS).firstOrNull { inventory.items[it] == null }
-            ?: (PlayerInventory.MAIN_SLOTS_START until PlayerInventory.HOTBAR_OFFSET).firstOrNull { inventory.items[it] == null } ?: return
-        inventory.items[slot] = remainder
+        inventory[hand] = remainder
     }
 
     /** Statement 64; item/client-behavior statement 13. */

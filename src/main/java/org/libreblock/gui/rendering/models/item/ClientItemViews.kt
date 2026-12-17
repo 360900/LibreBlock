@@ -27,7 +27,6 @@ import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
-import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
@@ -130,7 +129,8 @@ open class EntityItemOwner(val entity: Entity) : ItemOwnerView {
     override val offHand get() = livingEntity?.equipment?.get(EquipmentSlots.OFF_HAND)
     override val selected get() = local?.let { it.items.inventory.getHotbarSlot(it.items.hotbar) }
     override val carried get() = local?.items?.let { (it.opened ?: it.inventory).floating }
-    override val fishing get() = entity is PlayerEntity && session.world.entities.entities.any { it is FishingBobber && it.owner === entity }
+    /** The player's active fishing hook, not any hook it owns. */
+    override val fishing get() = (entity as? PlayerEntity)?.fishing != null
 
     override val useStack: ItemStack?
         get() = when (livingEntity?.usingHand) {

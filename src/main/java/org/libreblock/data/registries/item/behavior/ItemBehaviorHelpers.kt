@@ -24,11 +24,11 @@ import org.libreblock.physics.VanillaMath
 import org.libreblock.util.math.SineTable
 
 /**
- * Shared client-side item helpers (spec item/client-behavior statements 1, 1a, 1b, 1c).
+ * Shared client-side item helpers.
  */
 object ItemBehaviorHelpers {
 
-    /** Statement 1: a world sound plays locally iff [excludedIsLocalPlayer] is true. */
+    /** A world sound plays locally iff [excludedIsLocalPlayer] is true. */
     fun playWorldSound(
         audio: AbstractAudioPlayer?,
         excludedIsLocalPlayer: Boolean,
@@ -44,7 +44,7 @@ object ItemBehaviorHelpers {
         return true
     }
 
-    /** Statement 1: a direct local-player sound always plays at the player's position with PLAYER category and no distance delay. */
+    /** A direct local-player sound always plays at the player's position with PLAYER category and no distance delay. */
     fun playPlayerSound(
         audio: AbstractAudioPlayer?,
         playerPosition: Vec3d,
@@ -57,7 +57,7 @@ object ItemBehaviorHelpers {
         audio?.playLevel(sound, playerPosition, category, volume, pitch, SoundAttenuation.LINEAR, delay = 0, seed = seed)
     }
 
-    /** View vector from pitch and yaw in degrees using table sine/cosine (combat/interaction Terms 3). */
+    /** View vector from pitch and yaw in degrees using table sine/cosine. */
     fun viewVector(pitch: Float, yaw: Float): Vec3d {
         val a = pitch * VanillaMath.DEGREES_TO_RADIANS
         val b = -yaw * VanillaMath.DEGREES_TO_RADIANS
@@ -68,14 +68,14 @@ object ItemBehaviorHelpers {
         return Vec3d((ys * pc).toDouble(), (-ps).toDouble(), (yc * pc).toDouble())
     }
 
-    /** Statement 1a: local drop starts a main-hand default swing for a non-empty stack, with no packet and no local entity. */
+    /** Local drop starts a main-hand default swing for a non-empty stack, with no packet and no local entity. */
     fun localDrop(stack: ItemStack?, swingMainHandDefault: () -> Unit): Boolean {
         if (stack == null || stack.count <= 0) return false
         swingMainHandDefault()
         return true
     }
 
-    /** Statement 1b: filled-result rule for held stack [held] and new stack [newStack]. */
+    /** The filled-result rule for held stack [held] and new stack [newStack]. */
     fun filledResult(
         held: ItemStack,
         newStack: ItemStack,
@@ -96,7 +96,7 @@ object ItemBehaviorHelpers {
         return remaining
     }
 
-    /** Filled result without shortcut (entity/interaction-results 4): infinite materials keep [held] and still insert [newStack]. */
+    /** Filled result without shortcut: infinite materials keep [held] and still insert [newStack]. */
     fun filledResultWithoutShortcut(held: ItemStack, newStack: ItemStack, infiniteMaterials: Boolean, inventory: LocalInventoryOps, swingMainHandDefault: () -> Unit): ItemStack? {
         val remaining = if (infiniteMaterials) held else held.with(count = held.count - 1) ?: return newStack
         if (!inventory.insert(newStack, infiniteMaterials)) localDrop(newStack, swingMainHandDefault)
@@ -105,12 +105,12 @@ object ItemBehaviorHelpers {
 
 }
 
-/** Inventory operations needed by local item predictions (statements 1a, 1b, 10.2, 28, 29.5, 29.6). */
+/** Inventory operations needed by local item predictions. */
 interface LocalInventoryOps {
     fun containsSameItemAndComponents(stack: ItemStack): Boolean
 
     /**
-     * Statement 1a insertion semantics:
+     * Insertion semantics:
      * - An empty stack never fits (returns false).
      * - When at least 1 item is taken, any overflow is discarded locally and returns true.
      * - When 0 items are taken, returns true iff [infiniteMaterials] is true (discarded locally), else false.
@@ -157,7 +157,7 @@ class SlotArrayInventoryOps(val slots: Array<ItemStack?>) : LocalInventoryOps {
     }
 }
 
-/** Adapter over [PlayerInventory] matching vanilla insertion order (hotbar 36..44, then main 9..35). */
+/** Adapter over [PlayerInventory]; inserts with [PlayerInventory.add]. */
 class PlayerInventoryOps(private val inventory: PlayerInventory) : LocalInventoryOps {
 
     private fun storageIndices(): IntArray {
@@ -179,34 +179,6 @@ class PlayerInventoryOps(private val inventory: PlayerInventory) : LocalInventor
 
     override fun insert(stack: ItemStack?, infiniteMaterials: Boolean): Boolean {
         if (stack == null || stack.count <= 0) return false
-        val maxStack = ItemData.maxStackSize(stack).coerceAtLeast(1)
-        val indices = storageIndices()
-        var remaining = stack.count
-        var taken = 0
-
-        if (maxStack > 1) {
-            for (slot in indices) {
-                val existing = inventory.items[slot] ?: continue
-                if (!ItemData.sameItemAndComponents(existing, stack)) continue
-                val space = maxStack - existing.count
-                if (space <= 0) continue
-                val add = minOf(space, remaining)
-                inventory.items[slot] = existing.with(count = existing.count + add)
-                remaining -= add
-                taken += add
-                if (remaining <= 0) return true
-            }
-        }
-
-        for (slot in indices) {
-            if (inventory.items[slot] != null) continue
-            val add = minOf(maxStack, remaining)
-            inventory.items[slot] = stack.with(count = add)
-            remaining -= add
-            taken += add
-            if (remaining <= 0) return true
-        }
-
-        return taken > 0 || infiniteMaterials
+        return (inventory.add(stack)?.count ?: 0) < stack.count || infiniteMaterials
     }
 }

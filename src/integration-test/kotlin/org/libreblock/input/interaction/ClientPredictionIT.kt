@@ -622,13 +622,13 @@ class ClientPredictionIT {
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.item, item(session, "bowl"))
     }
 
-    fun `use remainder goes to a free slot`() {
+    fun `use remainder is not inserted while stack remains`() {
         val player = create(floor = true)
         val session = player.session
         player.place(session.remainder(2))
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)
         val hotbar = (PlayerInventory.HOTBAR_OFFSET until PlayerInventory.HOTBAR_OFFSET + PlayerInventory.HOTBAR_SLOTS).mapNotNull { player.items.inventory.items[it]?.item }
-        assertTrue(item(session, "bowl") in hotbar)
+        assertFalse(item(session, "bowl") in hotbar)
     }
 
     private companion object {

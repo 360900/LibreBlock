@@ -166,6 +166,7 @@ object NeedleAngleCalculator {
         val posRaw = targetMap?.get("pos") ?: map["position"] ?: return null
         val pos = when (posRaw) {
             is BlockPosition -> posRaw
+            is Long -> BlockPosition((posRaw shr 38).toInt(), (posRaw shl 52 shr 52).toInt(), (posRaw shl 26 shr 38).toInt())
             is IntArray -> if (posRaw.size == 3) BlockPosition(posRaw[0], posRaw[1], posRaw[2]) else return null
             is List<*> -> if (posRaw.size == 3) BlockPosition((posRaw[0] as Number).toInt(), (posRaw[1] as Number).toInt(), (posRaw[2] as Number).toInt()) else return null
             else -> return null

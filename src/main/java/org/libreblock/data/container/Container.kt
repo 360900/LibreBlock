@@ -22,6 +22,7 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -52,6 +53,10 @@ abstract class Container(
     val bundleSelection: MutableMap<Int, Int> = HashMap()
     var carriedBundleSelection = -1
 
+    /** Counts slot list rebuilds, so state kept per slot object can be dropped when the slots are replaced. */
+    var slotRebuilds = 0
+        protected set
+
     open val inventory: PlayerInventory get() = session.player.items.inventory
     val infiniteMaterials get() = session.player.gamemode == Gamemodes.CREATIVE
     val spectator get() = session.player.gamemode == Gamemodes.SPECTATOR
@@ -68,7 +73,7 @@ abstract class Container(
 
     protected fun own(index: Int, x: Int, y: Int, section: SlotSection, icon: String? = null, limit: Int = MenuSlot.MAX_STACK, place: (ItemStack) -> Boolean = { true }) = add(MenuSlot(items, index, x, y, section, icon, limit, place))
 
-    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false) = add(ResultSlot(items, index, x, y, holderless))
+    protected fun result(index: Int, x: Int, y: Int, holderless: Boolean = false, take: () -> Unit = {}) = add(ResultSlot(items, index, x, y, holderless, take = take))
 
     /** The 27 main slots and the 9 hotbar slots of the player, sharing the player inventory's storage. */
     protected fun playerBlock(x: Int, y: Int, hotbarY: Int = y + 58) {
@@ -82,7 +87,10 @@ abstract class Container(
 
     open fun setItem(slot: Int, stack: ItemStack?) {
         val target = slots.getOrNull(slot) ?: return
-        if (target.stack != stack) bundleSelection -= slot
+        if (target.stack != stack) {
+            bundleSelection -= slot
+            target.stack?.bundleSelectedIndex = -1
+        }
         target.stack = stack
         onSlotChanged(slot)
         changed()
@@ -185,6 +193,21 @@ abstract class Container(
         val left = moveTo(stack, start, end, backward)
         if (left?.count == stack.count) return null
         slot.stack = left
+        return stack
+    }
+
+    /** One quick-move step from result [index] that takes the result as crafted; a partial move keeps the remainder until the server's update and swings the main hand. */
+    protected fun moveResult(index: Int, start: Int, end: Int): ItemStack? {
+        val slot = slots[index]
+        val stack = slot.stack ?: return null
+        val left = moveTo(stack, start, end, true)
+        if (left?.count == stack.count) return null
+        slot.stack = null
+        slot.onTake(stack)
+        if (left != null) {
+            slot.stack = left
+            session.player.startSwing(Hands.MAIN)
+        }
         return stack
     }
 

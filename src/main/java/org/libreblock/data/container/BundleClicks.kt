@@ -92,11 +92,18 @@ object BundleClicks {
                 slot.stack = ItemRules.withBundleContents(session, bundle, contents.filterIndexed { i, _ -> i != index })
                 sound(container, REMOVE_ONE)
             }
-            container.bundleSelection -= slot.index
+            clearSelection(container, slot, bundle)
             return true
         }
-        container.bundleSelection -= slot.index
+        clearSelection(container, slot, bundle)
         return false
+    }
+
+    /** Clears the scroll selection of [slot], the menu's and that of both the clicked [bundle] and the slot's current stack, so no bundle model keeps showing a selected item. */
+    private fun clearSelection(container: Container, slot: MenuSlot, bundle: ItemStack) {
+        container.bundleSelection -= slot.index
+        bundle.bundleSelectedIndex = -1
+        slot.stack?.bundleSelectedIndex = -1
     }
 
     private fun selected(selection: Int, size: Int) = if (selection in 0 until size) selection else 0

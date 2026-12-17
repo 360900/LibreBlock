@@ -23,7 +23,8 @@ import kotlin.math.pow
 
 /** Title screen fade and resource reload overlay values (spec ui/title-loading, statements 4, 5, 12 and 14 to 19); the title layout and splash live in ScreenSpec.Title. */
 object TitleSpec {
-    fun millis() = System.nanoTime() / 1_000_000L
+    var clock: () -> Long = { System.nanoTime() / 1_000_000L }
+    fun millis() = clock()
 
     /** Real-time delta ticks of a frame gap (statement 4). */
     fun realTimeDelta(milliseconds: Long): Float {

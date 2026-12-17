@@ -18,6 +18,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.ComparatorBlockEntity
 import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.registries.blocks.placement.BlockPlacement
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -38,6 +39,7 @@ class BlockSignalsTest {
         val outputs = HashMap<BlockPosition, Int>()
         val songs = HashSet<BlockPosition>()
         val powered = HashSet<BlockPosition>()
+        val lids = HashMap<BlockPosition, Double>()
         override val tags: TagManager? get() = null
         override val maxY get() = 319
         override fun get(position: BlockPosition) = blocks[position]
@@ -45,6 +47,7 @@ class BlockSignalsTest {
         override fun comparatorOutput(position: BlockPosition) = outputs[position] ?: 0
         override fun songSet(position: BlockPosition) = position in songs
         override fun testPowered(position: BlockPosition) = position in powered
+        override fun shapeContext(position: BlockPosition) = ShapeContext(lid = lids[position] ?: 0.0)
     }
 
     private fun s(name: String, vararg properties: Pair<String, String>): BlockState {
@@ -90,6 +93,11 @@ class BlockSignalsTest {
         assertEquals(level(E to s("glass"), E + Directions.DOWN to torch).sig(), 0)
         assertEquals(level(E2 to s("redstone_block"), E to stone).sig(), 0)
         assertEquals(level(E to s("target", "power" to "0"), E + Directions.DOWN to torch).sig(), 15)
+    }
+
+    fun `an opening shulker box is no conductor`() {
+        assertEquals(level(E to s("shulker_box"), E + Directions.DOWN to torch).sig(), 15)
+        assertEquals(level(E to s("shulker_box"), E + Directions.DOWN to torch).also { it.lids[E] = 0.1 }.sig(), 0)
     }
 
     fun `levers and diodes`() {

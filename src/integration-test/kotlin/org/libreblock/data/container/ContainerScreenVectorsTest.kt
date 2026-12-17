@@ -200,14 +200,37 @@ class ContainerScreenVectorsTest {
             assertEquals(hovered, listOf(
                 sprite("container/slot_highlight_back", x - 4, y - 4, 24, 24),
                 Draw.Fill(x, y, x + 16, y + 16, 0x80FFFFFF.toInt()),
-                Draw.Item(carried, x, y, count = 2, countColor = HudCanvas.WHITE),
+                Draw.Item(carried, x, y, count = 2, countColor = HudCanvas.WHITE, seed = x + y * 176),
                 sprite("container/slot_highlight_front", x - 4, y - 4, 24, 24),
             ))
             assertEquals(ContainerScreen.slotPlan(slot, 0, 0, false, input.preview(slot), chest.floating), listOf(
                 Draw.Fill(x, y, x + 16, y + 16, 0x80FFFFFF.toInt()),
-                Draw.Item(carried, x, y, count = 2, countColor = HudCanvas.WHITE),
+                Draw.Item(carried, x, y, count = 2, countColor = HudCanvas.WHITE, seed = x + y * 176),
             ))
         }
+    }
+
+    fun `slot items use the slot seed, result slots draw without a holder and an icon wins over the drag preview`() {
+        val s = createSession()
+        val inv = s.player.items.inventory
+        val stone = s.item("stone")
+        inv.slots[0].stack = stone
+        inv.slots[9].stack = stone
+        assertEquals(ContainerScreen.slotPlan(inv.slots[0], 0, 0, false, -1, null), listOf(Draw.Item(stone, 154, 28, holderless = true, seed = 154 + 28 * 176)))
+        assertEquals(ContainerScreen.slotPlan(inv.slots[9], 0, 0, false, -1, null), listOf(Draw.Item(stone, 8, 84, seed = 8 + 84 * 176)))
+        val crafting = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+        crafting.slots[0].stack = stone
+        assertEquals(ContainerScreen.slotPlan(crafting.slots[0], 0, 0, false, -1, null), listOf(Draw.Item(stone, 124, 35, holderless = true, seed = 124 + 35 * 176)))
+        val beacon = BeaconMenu(s, ContainerTestUtil.menuType("beacon"), null, 1)
+        beacon.slots[0].stack = stone
+        assertEquals(ContainerScreen.slotPlan(beacon.slots[0], 0, 0, false, -1, null, 230), listOf(Draw.Item(stone, 136, 110, seed = 136 + 110 * 230)))
+
+        val helmet = s.item("iron_helmet")
+        assertEquals(ContainerScreen.slotPlan(inv.slots[5], 0, 0, true, 1, helmet), listOf(
+            sprite("container/slot_highlight_back", 4, 4, 24, 24),
+            sprite("container/slot/helmet", 8, 8, 16, 16),
+            sprite("container/slot_highlight_front", 4, 4, 24, 24),
+        ))
     }
 
     fun `labels and headings vectors 710 711`() {

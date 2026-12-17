@@ -41,7 +41,10 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
         own(0, 13, 26, SlotSection.INPUT) { ItemRules.banner(it) }
         own(1, 33, 26, SlotSection.INPUT) { dye(it) }
         own(2, 23, 45, SlotSection.INPUT) { pattern(it) }
-        result(3, 143, 57)
+        result(3, 143, 57) {
+            for (index in 0..1) slots[index].stack?.let { slots[index].stack = it.with(count = it.count - 1) }
+            if (slots[0].stack == null || slots[1].stack == null) data[0] = -1
+        }
         playerBlock(8, 84)
         data[0] = -1
     }
@@ -111,7 +114,7 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 3 -> move(index, 4, 40, true)
+            index == 3 -> moveResult(index, 4, 40)
             index < 3 -> move(index, 4, 40, false)
             ItemRules.banner(stack) -> move(index, 0, 1, false)
             dye(stack) -> move(index, 1, 2, false)

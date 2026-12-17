@@ -136,7 +136,8 @@ class AttackHandler(
         val strength = player.attackStrength(0.5f)
         player.attackCounter = 0
         if (identifier !in ARROWS && TargetHandler.redirectable(entity)) return
-        var damage = player.attributes[MinecraftAttributes.ATTACK_DAMAGE] * (0.2f + strength * strength * 0.8f)
+        val attackDamage = if (player.isRiptideAttacking) player.autoSpinAttackDamage.toDouble() else player.attributes[MinecraftAttributes.ATTACK_DAMAGE]
+        var damage = attackDamage * (0.2f + strength * strength * 0.8f)
         if (player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier == MACE) damage += PerItemPredictions.maceSmashBonus(player.physics.fallDistance, player.isFlyingWithElytra)
         if (damage <= 0.0 || !accepts(entity)) return
         var knockback = player.attributes[MinecraftAttributes.ATTACK_KNOCKBACK].toFloat() / 2.0f

@@ -23,6 +23,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.blocks.updates.ShapeUpdates
@@ -50,12 +51,14 @@ class BlockPlacementTest {
         val containers = HashSet<BlockPosition>()
         val draws = ArrayList<Int>()
         val lifts = ArrayList<BlockPosition>()
+        val lids = HashMap<BlockPosition, Double>()
         var creaking = false
         override val maxY get() = 319
         override fun get(position: BlockPosition) = blocks[position]
         override fun rawLight(position: BlockPosition) = 15
         override fun hasContainer(position: BlockPosition) = position in containers
         override fun creakingActive(position: BlockPosition) = creaking
+        override fun shapeContext(position: BlockPosition) = ShapeContext(lid = lids[position] ?: 0.0)
         override fun lift(position: BlockPosition) {
             lifts += position
         }
@@ -296,6 +299,12 @@ class BlockPlacementTest {
         assertValues(place(level(E to s("redstone_wire")), "redstone_wire"), "east" to "side", "west" to "side", "north" to "none", "south" to "none")
         assertValues(place(level(E to stone, BlockPosition(1, 65, 0) to s("redstone_wire")), "redstone_wire"), "east" to "up", "west" to "side")
         assertValues(place(level(N to s("repeater", "facing" to "north")), "redstone_wire"), "north" to "side", "south" to "side")
+    }
+
+    fun `wire next to an opening shulker box`() {
+        fun level(lid: Double) = level(N to s("redstone_wire"), E to s("shulker_box"), BlockPosition(1, 63, 0) to s("redstone_wire")).also { it.lids[E] = lid }
+        assertValues(place(level(0.0), "redstone_wire"), "east" to "none", "north" to "side")
+        assertValues(place(level(0.5), "redstone_wire"), "east" to "side", "north" to "side")
     }
 
     fun `wire sources and note block instrument (other corrections-1 section 4)`() {

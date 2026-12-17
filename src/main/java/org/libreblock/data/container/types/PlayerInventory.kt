@@ -35,6 +35,7 @@ import org.libreblock.data.entities.entities.player.local.PlayerItemManager
 import org.libreblock.data.registries.containers.ContainerFactory
 import org.libreblock.data.registries.containers.ContainerType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -84,7 +85,7 @@ class PlayerInventory(
         val equipment = ItemRules.equipmentSlot(session, stack)
         val armor = ARMOR.indexOf(equipment)
         return when {
-            index == 0 -> move(index, 9, 45, true)
+            index == 0 -> moveResult(index, 9, 45)
             index in 1 until 9 -> move(index, 9, 45, false)
             armor >= 0 && slots[ARMOR_OFFSET + armor].stack == null -> move(index, ARMOR_OFFSET + armor, ARMOR_OFFSET + armor + 1, false)
             equipment == "offhand" && slots[OFFHAND_SLOT].stack == null -> move(index, OFFHAND_SLOT, OFFHAND_SLOT + 1, false)
@@ -163,7 +164,7 @@ class PlayerInventory(
         var stack: ItemStack = stack
         while (true) {
             val before = stack.count
-            val index = spaceFor(stack).takeIf { it >= 0 } ?: (0 until 36).firstOrNull { getInventoryItem(it) == null } ?: return stack
+            val index = (if (ItemData.isDamaged(stack)) -1 else spaceFor(stack)).takeIf { it >= 0 } ?: (0 until 36).firstOrNull { getInventoryItem(it) == null } ?: return stack
             val existing = getInventoryItem(index)
             val count = minOf(stack.count, minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(stack)) - (existing?.count ?: 0))
             setInventoryItem(index, stack.with(count = (existing?.count ?: 0) + count))
@@ -173,6 +174,7 @@ class PlayerInventory(
     }
 
     private fun spaceFor(stack: ItemStack): Int {
+        if (ItemData.isDamageable(stack) && ItemData.damage(stack)!! > 0) return -1
         fun fits(index: Int): Boolean {
             val existing = getInventoryItem(index) ?: return false
             return ItemRules.same(existing, stack) && ItemRules.maxStackSize(existing) > 1 && existing.count < minOf(MenuSlot.MAX_STACK, ItemRules.maxStackSize(existing))

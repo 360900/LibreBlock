@@ -40,12 +40,14 @@ import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.data.world.chunk.update.block.SingleBlockUpdate
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.interaction.InteractionManager.Keys
+import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.modify
 import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -730,6 +732,17 @@ class AdventureActionIT {
             if (update is SingleBlockUpdate && update.position == position) count++
         }
         return { count }
+    }
+
+    fun `placement ignores removed entities`() {
+        val (player, _, placed) = placementPlayer("stone")
+        val session = player.session
+        val entity = session.entity(AABB(2.1, 65.1, 3.1, 2.9, 65.9, 3.9))
+        session.camera.interactions.use.start()
+        assertNull(session.world[placed])
+        entity.removed = true
+        session.camera.interactions.use.start()
+        assertEquals(session.world[placed]?.block?.identifier, minecraft("stone"))
     }
 
     fun `placement overrides and test block mode`() {

@@ -408,7 +408,7 @@ class ContainerRecipeAndTooltipVectorsTest {
         // Vector 724: six stacks: five item_count lines, then one italic more_items line with 1
         val box = s.item("shulker_box", 1, ItemComponents(added = mapOf(ContainerTooltips.CONTAINER to List(6) { s.item("stone") })))
         val boxLines = ContainerTooltips.buildLines(s, box)
-        assertEquals(boxLines.subList(1, 6).map { it.message }, List(5) { "item.container.item_count(Stone,1)" })
+        assertEquals(boxLines.subList(1, 6).map { it.message }, List(5) { "item.container.item_count(1,Stone)" })
         assertEquals(boxLines[6].message, "item.container.more_items(1)")
         assertTrue(FormattingCodes.ITALIC in (boxLines[6] as TextComponent).formatting)
         assertEquals(boxLines.size, 7)
@@ -526,7 +526,11 @@ class ContainerRecipeAndTooltipVectorsTest {
         s.assertNoPacket()
         assertTrue(BundleSlotScroll.scroll(inv, slot, tracker, 0.0, -0.5))
         assertEquals(inv.bundleSelection[36], 1)
+        assertEquals(slot.stack!!.bundleSelectedIndex, 1)
         assertEquals(s.takeHex(), "03 24 01")
+        ContainerClicks.deselectBundle(inv, 36)
+        assertEquals(slot.stack!!.bundleSelectedIndex, -1)
+        assertEquals(s.takeHex(), "03 24 FF FF FF FF 0F")
         // Vector 750: sign changes reset the total: no packet
         assertEquals(scroll(0, 0.0 to -0.5, 0.0 to 0.5, 0.0 to -0.5), 0)
         s.assertNoPacket()
@@ -580,6 +584,41 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(inv.floating?.count, 64)
         assertEquals(sounds.played.size, before + 1)
         lastSound(BundleClicks.INSERT_FAIL, false)
+        s.drain()
+    }
+
+    fun `a bundle click that clears the selection also clears the stack's selected index`() {
+        val s = session()
+        s.sounds()
+        val inv = s.player.items.inventory
+        fun bundle(vararg contents: ItemStack) = s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to contents.toList())))
+        fun select(index: Int) {
+            inv.bundleSelection[36] = index
+            inv[36]!!.bundleSelectedIndex = index
+        }
+        // A right click on an empty bundle takes nothing but clears the selection
+        inv.setItem(36, bundle())
+        select(0)
+        val empty = inv[36]!!
+        inv.click(36, 1, Container.PICKUP)
+        assertNull(inv.bundleSelection[36])
+        assertEquals(empty.bundleSelectedIndex, -1)
+        // A right click on a filled bundle takes the selected item; the remaining bundle shows no selection
+        inv.setItem(36, bundle(s.item("stone"), s.item("granite")))
+        select(1)
+        val filled = inv[36]!!
+        inv.click(36, 1, Container.PICKUP)
+        assertEquals(inv.floating?.item, s.item("granite").item)
+        assertNull(inv.bundleSelection[36])
+        assertEquals(filled.bundleSelectedIndex, -1)
+        assertEquals(inv[36]!!.bundleSelectedIndex, -1)
+        inv.floating = null
+        // A left click with an empty cursor picks the bundle up without its stale selection
+        select(0)
+        inv.click(36, 0, Container.PICKUP)
+        assertNull(inv[36])
+        assertNull(inv.bundleSelection[36])
+        assertEquals(inv.floating!!.bundleSelectedIndex, -1)
         s.drain()
     }
 

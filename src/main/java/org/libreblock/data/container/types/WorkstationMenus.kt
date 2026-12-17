@@ -37,7 +37,7 @@ class CraftingMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 
     override fun quickMove(index: Int): ItemStack? = when (index) {
-        0 -> move(index, 10, 46, true)
+        0 -> moveResult(index, 10, 46)
         in 10 until 46 -> move(index, 1, 10, false) ?: if (index < 37) move(index, 37, 46, false) else move(index, 10, 37, false)
         else -> move(index, 10, 46, false)
     }
@@ -98,12 +98,20 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
 
     init {
         own(0, 20, 33, SlotSection.INPUT)
-        result(1, 143, 33)
+        result(1, 143, 33) {
+            val input = slots[0].stack
+            slots[0].stack = input?.with(count = input.count - 1)
+            if (slots[0].stack != null) setupResult()
+        }
         playerBlock(8, 84)
         data[0] = -1
     }
 
     val selected get() = data[0]
+
+    private fun setupResult() {
+        slots[1].stack = recipes().getOrNull(selected)?.let { SlotDisplayResolver(session).first(it.result) }
+    }
 
     /** The stonecutter recipes whose input matches [stack], from the update-recipes packet. */
     fun recipes(stack: ItemStack? = slots[0].stack) = if (stack == null) emptyList() else session.player.items.recipes.stonecutter.filter { ItemRules.inIdSet(session, it.ingredients, stack) }
@@ -129,17 +137,16 @@ class StonecutterMenu(session: PlaySession, type: ContainerType, title: ChatComp
 
     override fun clickButton(button: Int): Boolean {
         if (selected == button) return false
-        val list = recipes()
-        if (button !in list.indices) return false
-        slots[1].stack = SlotDisplayResolver(session).first(list[button].result)
+        if (button !in recipes().indices) return false
         setData(0, button)
+        setupResult()
         return true
     }
 
     override fun quickMove(index: Int): ItemStack? {
         val stack = slots[index].stack ?: return null
         return when {
-            index == 1 -> move(index, 2, 38, true)
+            index == 1 -> moveResult(index, 2, 38)
             index == 0 -> move(index, 2, 38, false)
             recipes(stack).isNotEmpty() -> move(index, 0, 1, false)
             index in 2 until 29 -> move(index, 29, 38, false)

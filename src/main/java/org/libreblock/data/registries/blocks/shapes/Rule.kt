@@ -210,7 +210,7 @@ internal enum class Rule(val id: String) {
     }
 
     fun collision(shape: BlockShape, p: StateProperties, position: BlockPosition, context: ShapeContext): List<Box> = when (this) {
-        EMPTY, FULL_NO_COLLISION, LIGHT, BUTTON, PRESSURE_PLATE, RAIL, NETHER_PORTAL, LEVER, BIG_DRIPLEAF_STEM, FACE_PLATE, WIRE, FLOWER, BAMBOO_SAPLING, PROPAGULE, GROUND_COVER -> emptyList()
+        EMPTY, FULL_NO_COLLISION, LIGHT, BUTTON, PRESSURE_PLATE, RAIL, NETHER_PORTAL, LEVER, BIG_DRIPLEAF_STEM, FACE_PLATE, WIRE, TRIPWIRE, FLOWER, BAMBOO_SAPLING, PROPAGULE, GROUND_COVER -> emptyList()
         LIQUID -> liquidCollision(shape, p, position, context)
         MOVING_PISTON -> movingPistonCollision(context)
         POWDER_SNOW -> powderSnowCollision(position, context)

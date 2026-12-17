@@ -417,6 +417,14 @@ class BlockShapesTest {
         assertShape(listOf(b(3.0, 0.0, 3.0, 13.0, 1.0, 13.0), b(3.0, 0.0, 0.0, 13.0, 1.0, 8.0), b(3.0, 0.0, 0.0, 13.0, 16.0, 1.0), b(8.0, 0.0, 3.0, 16.0, 1.0, 13.0)), outline("redstone_wire", props("north" to "up", "east" to "side", "south" to "none", "west" to "none")))
     }
 
+    @Test
+    fun tripwire() {
+        val p = props("attached" to true, "disarmed" to false, "powered" to false, "north" to false, "east" to false, "south" to false, "west" to false)
+        assertShape(listOf(b(0.0, 1.0, 0.0, 16.0, 2.5, 16.0)), outline("tripwire", p))
+        assertNone(collision("tripwire", p))
+        assertShape(listOf(b(0.0, 1.0, 0.0, 16.0, 2.5, 16.0)), shape("tripwire").entityInside(p))
+    }
+
     // 50, 51
     @Test
     fun pinkPetals() {

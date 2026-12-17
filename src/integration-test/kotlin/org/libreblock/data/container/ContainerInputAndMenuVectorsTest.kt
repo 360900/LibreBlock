@@ -269,6 +269,53 @@ class ContainerInputAndMenuVectorsTest {
         s.assertNoPacket()
     }
 
+    fun `taking the stonecutter result uses one input and keeps the selection, a partial quick move keeps the remainder and swings`() {
+        val s = createSession()
+        val stoneId = s.registries.item.getId(s.stone().item)
+        val granite = s.item("granite").item
+        s.player.items.recipes.stonecutter = listOf(RecipesS2CP.StonecutterRecipe(Codecs.IdSet(null, intArrayOf(stoneId)), ItemSlotDisplay(s.registries.item.getId(granite))))
+        val menu = StonecutterMenu(s, ContainerTestUtil.menuType("stonecutter"), null, 5)
+        menu.setItem(0, s.stone(3))
+        assertTrue(menu.clickButton(0))
+        menu.click(1, 0, Container.PICKUP)
+        assertEquals(menu.floating?.item, granite)
+        assertEquals(menu[0]?.count, 2)
+        assertEquals(menu[1]?.item, granite)
+        assertEquals(menu.selected, 0)
+
+        menu.floating = null
+        for (index in 2 until 38) menu.slots[index].stack = s.stone(64)
+        menu.slots[37].stack = s.item("granite", 63)
+        menu.slots[1].stack = s.item("granite", 4)
+        assertNull(s.player.swing.active)
+        menu.click(1, 0, Container.QUICK_MOVE)
+        assertEquals(menu[37]?.count, 64)
+        assertEquals(menu[1]?.count, 3)
+        assertEquals(menu[0]?.count, 1)
+        assertNotNull(s.player.swing.active)
+
+        menu.slots[37].stack = null
+        menu.slots[1].stack = s.item("granite", 1)
+        menu.click(1, 0, Container.PICKUP)
+        assertNull(menu[0])
+        assertNull(menu[1])
+        assertEquals(menu.selected, -1)
+    }
+
+    fun `taking the loom result removes one banner and one dye and clears the selection when one runs out`() {
+        val s = createSession()
+        val menu = LoomMenu(s, ContainerTestUtil.menuType("loom"), null, 4)
+        menu.setItem(2, s.item("flower_banner_pattern", 1, ItemComponents(added = mapOf(ItemRules.PROVIDES_BANNER_PATTERNS to Codecs.IdSet(null, intArrayOf(0, 1, 2))))))
+        menu.setItem(0, s.item("white_banner", 2))
+        menu.setItem(1, s.item("white_dye", 1))
+        assertTrue(menu.clickButton(2))
+        menu.slots[3].stack = s.item("white_banner")
+        menu.click(3, 0, Container.QUICK_MOVE)
+        assertEquals(menu[0]?.count, 1)
+        assertNull(menu[1])
+        assertEquals(menu.selected, -1)
+    }
+
     fun `vector 639 press on an inactive mount slot is a press on no slot`() {
         val s = createSession()
         val llama = Llama(s, s.registries.entityType[minecraft("llama")]!!, EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)
@@ -419,9 +466,11 @@ class ContainerInputAndMenuVectorsTest {
         menu.setItem(37, s.item("stone_slab", 63))
         ContainerClicks.click(menu, 1, 0, Container.QUICK_MOVE)
         assertEquals(menu[37]?.count, 64)
-        assertEquals(menu[1]?.count, 1)
-        assertEquals(menu.selected, 0)
-        assertEquals(s.takeHex(), "12 05 00 00 01 00 01 02 00 01 ${s.hashed("stone_slab", 1)} 00 25 ${s.hashed("stone_slab", 64)} 00")
+        assertNull(menu[0])
+        assertNull(menu[1])
+        assertEquals(menu.selected, -1)
+        assertNotNull(s.player.swing.active)
+        assertEquals(s.takeHex(), "12 05 00 00 01 00 01 03 00 00 00 00 01 00 00 25 ${s.hashed("stone_slab", 64)} 00")
         s.assertNoPacket()
     }
 

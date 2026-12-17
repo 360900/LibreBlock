@@ -32,6 +32,7 @@ import org.libreblock.data.registries.instrument.InstrumentUse
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.chunk.light.engine.CheckSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.VanillaMath
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -409,7 +410,7 @@ object PerItemPredictions {
         val tracker = linkedMapOf<String, Any?>(
             "has_global_position" to true,
             "dimension" to dimension.toString(),
-            "position" to position,
+            "position" to CheckSet.pack(position.x, position.y, position.z),
             "tracked" to true,
         )
         val lockedComponents = stack.components.copy(

@@ -31,9 +31,13 @@ import kotlin.test.assertTrue
 
 class ItemTooltipGeneratorTest {
 
-    private class TestItem(id: String, defaults: Map<String, Any?> = emptyMap()) : Item(minecraft(id)) {
+    private class TestItem(id: String, defaults: Map<String, Any?> = emptyMap(), itemName: Boolean = true) : Item(minecraft(id)) {
         init {
-            this.defaults = defaults
+            this.defaults = if (itemName) {
+                mapOf("minecraft:item_name" to mapOf("translate" to "item.minecraft.$id")) + defaults
+            } else {
+                defaults
+            }
         }
     }
 
@@ -384,6 +388,50 @@ class ItemTooltipGeneratorTest {
         )
         val storedLines = ItemTooltipGenerator.generate(storedStack, ItemTooltipGenerator.TooltipContext())
         assertEquals(ChatColors.WHITE, colorOf(storedLines[0]))
+    }
+
+
+    @Test
+    fun `base name defaults to item name or empty text and container count argument order`() {
+        val unnamed = TestItem("stone", itemName = false)
+        assertEquals("", ItemTooltipGenerator.hoverName(ItemStack(unnamed), ItemTooltipGenerator.TooltipContext()).message)
+        val named = TestItem("stone")
+        assertEquals("item.minecraft.stone", ItemTooltipGenerator.hoverName(ItemStack(named), ItemTooltipGenerator.TooltipContext()).message)
+        val custom = ItemStack(
+            TestItem("shulker_box"),
+            components = ItemComponents(
+                added = mapOf(
+                    minecraft("container") to listOf(ItemStack(unnamed, 7, components = ItemComponents(added = mapOf(minecraft("custom_name") to "Rock")))),
+                ),
+            ),
+        )
+        val lines = ItemTooltipGenerator.generate(custom, ItemTooltipGenerator.TooltipContext())
+        assertEquals("item.minecraft.shulker_box", lines[0].message)
+        assertEquals("item.container.item_count(7, Rock)", lines[1].message)
+    }
+
+    @Test
+    fun `empty can_break and can_place_on emit header and nested projectile drops operator permission`() {
+        val stone = TestItem("stone")
+        val stack = ItemStack(
+            stone,
+            components = ItemComponents(
+                added = mapOf(
+                    minecraft("can_break") to emptyList<Any>(),
+                    minecraft("can_place_on") to emptyList<Any>(),
+                ),
+            ),
+        )
+        assertEquals(listOf("item.minecraft.stone", "", "item.canBreak", "", "item.canPlace"), ItemTooltipGenerator.generate(stack, ItemTooltipGenerator.TooltipContext()).map { it.message })
+
+        val commandBlock = TestItem("command_block")
+        val projectile = ItemStack(commandBlock, components = ItemComponents(added = mapOf(minecraft("block_entity_data") to mapOf("id" to "minecraft:command_block"))))
+        val crossbow = ItemStack(
+            TestItem("crossbow"),
+            components = ItemComponents(added = mapOf(minecraft("charged_projectiles") to listOf(projectile))),
+        )
+        val lines = ItemTooltipGenerator.generate(crossbow, ItemTooltipGenerator.TooltipContext(gamemasterPermission = true))
+        assertTrue(lines.none { it.message.contains("item.op_warning") })
     }
 
     @Test

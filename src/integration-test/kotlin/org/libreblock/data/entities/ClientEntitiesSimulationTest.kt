@@ -47,6 +47,7 @@ import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.physics.entities.item.ExperienceOrbPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -215,6 +216,20 @@ class ClientEntitiesSimulationTest {
         hook.data[index] = 0
         hook.tick()
         assertEquals(hook.state, FishingBobber.States.HOOKED_IN_ENTITY)
+    }
+
+    fun `rod is cast only while the active hook exists`() {
+        val (session, _) = session()
+        val owner = player(session, 2)
+        val stale = spawn<FishingBobber>(session, "fishing_bobber")
+        stale.setObjectData(2)
+        val hook = spawn<FishingBobber>(session, "fishing_bobber")
+        hook.setObjectData(2)
+        assertSame(owner.fishing, hook)
+        assertTrue(EntityItemOwner(owner).fishing)
+        session.world.entities.remove(hook)
+        assertNull(owner.fishing)
+        assertFalse(EntityItemOwner(owner).fishing)
     }
 
     fun `vector 33 wind charge power`() {

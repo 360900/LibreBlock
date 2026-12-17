@@ -25,7 +25,7 @@ object OutOfBlockPusher {
 
 
     private fun LocalPlayerPhysics.wouldCollidePushable(position: BlockPosition): Boolean {
-        return wouldCollideAt(position) { it.stateFlags?.suffocates == true }
+        return wouldCollideAt(position) { it.stateFlags?.suffocates(entity.session.tags, it.block) == true }
     }
 
     private val ORDER = arrayOf(Directions.WEST, Directions.EAST, Directions.NORTH, Directions.SOUTH)

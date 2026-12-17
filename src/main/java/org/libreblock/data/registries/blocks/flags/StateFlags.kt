@@ -21,10 +21,13 @@ import org.libreblock.data.registries.blocks.shapes.int
 import org.libreblock.data.registries.blocks.shapes.str
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
 import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.tags.MinecraftTagTypes
+import org.libreblock.tags.TagManager
 
 /** Per-state light, occlusion, collision, redstone, suffocation and view flags, see spec `block/state-flags`. */
 class StateFlags(
@@ -44,6 +47,8 @@ class StateFlags(
     val fluid: FluidContent,
     val lightShape: Boolean,
     val skip: Skip,
+    /** Whether this state's suffocation flag, and its view blocking when that is a plain yes, depend on the block being in the `minecraft:causes_suffocation` tag. */
+    val tagged: Boolean = false,
 ) {
     val faces by lazy { Array(DIRECTIONS.size) { FaceShape.of(occlusion, DIRECTIONS[it]) } }
     val legacySolid by lazy { LegacySolid.of(block, collision) }
@@ -54,9 +59,14 @@ class StateFlags(
     fun face(direction: String) = faces[DIRECTIONS.indexOf(direction)]
     fun face(direction: Int) = faces[direction]
 
-    fun blocksView(near: AABB, position: BlockPosition = BlockPosition.EMPTY): Boolean = when (view) {
+    /** Whether [block] counts as suffocating: always for untagged states, otherwise when [tags] has no `minecraft:causes_suffocation` tag bound or [block] is in it. */
+    private fun causesSuffocation(tags: TagManager?, block: RegistryItem?) = !tagged || block == null || tags == null || !tags.bound(MinecraftTagTypes.BLOCK, CAUSES_SUFFOCATION) || tags.isIn(MinecraftTagTypes.BLOCK, CAUSES_SUFFOCATION, block)
+
+    fun suffocates(tags: TagManager?, block: RegistryItem) = suffocates && causesSuffocation(tags, block)
+
+    fun blocksView(near: AABB, position: BlockPosition = BlockPosition.EMPTY, tags: TagManager? = null, block: RegistryItem? = null): Boolean = when (view) {
         View.NONE -> false
-        View.YES -> true
+        View.YES -> causesSuffocation(tags, block)
         View.BOUNDS -> bounds(outline)?.let { it + position }?.strictlyIntersects(near) ?: false
         View.BOXES -> boxes(occlusion).any { (it + position).strictlyIntersects(near) }
     }
@@ -90,6 +100,8 @@ class StateFlags(
         )
         private val ICE_TAG = setOf("ice", "frosted_ice", "brittle_ice")
         private val MANGROVE_ROOTS = minecraft("mangrove_roots")
+        private val CAUSES_SUFFOCATION = minecraft("causes_suffocation")
+        private val TAGGED = setOf(Rule.CUBE, Rule.CUBE_NC, Rule.CLEAR, Rule.SLIME, Rule.CLEAR_NC, Rule.ICE, Rule.BARRIER)
 
         private fun boxes(shape: Shape?): List<AABB> = when (shape) {
             null -> emptyList()
@@ -249,6 +261,7 @@ class StateFlags(
                 fluid = fluid,
                 lightShape = lightShape,
                 skip = data.skip,
+                tagged = rule in TAGGED || rule == Rule.SLAB && properties.str("type") == "double",
             )
         }
 

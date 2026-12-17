@@ -25,6 +25,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.block.ComparatorBlockEntity
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.entities.block.container.LecternBlockEntity
+import org.libreblock.data.entities.block.container.storage.ShulkerBoxBlockEntity
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.decoration.ItemFrame
@@ -380,6 +381,11 @@ class ComparatorSignalsTest {
         assertEquals(level(), 0)
         session.world[N + Directions.UP] = s("glass")
         assertEquals(level(), 5)
+        session.world[N + Directions.UP] = s("shulker_box")
+        assertEquals(level(), 0)
+        (session.world.getBlockEntity(N + Directions.UP) as ShulkerBoxBlockEntity).apply { setBlockActionData(1, 1); tick() }
+        assertEquals(level(), 5)
+        session.world[N + Directions.UP] = null
 
         session.world[N] = s("chest", "facing" to "north", "type" to "left")
         for (slot in 0 until 9) fill(N, slot, 64)

@@ -89,7 +89,7 @@ object AnalogOutputs {
 
     private fun Level.blocked(position: BlockPosition): Boolean {
         val above = position + Directions.UP
-        return this[above]?.stateFlags?.conductor == true || entities(cube(above)).any { it is Cat && it.isSitting }
+        return with(BlockSurvival) { conductor(this@blocked[above], above) } || entities(cube(above)).any { it is Cat && it.isSitting }
     }
 
     private fun Level.chest(position: BlockPosition, state: BlockState): ChestBlockEntity? = with(BlockSurvival) {

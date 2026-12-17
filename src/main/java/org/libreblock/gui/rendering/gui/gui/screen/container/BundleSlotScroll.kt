@@ -32,6 +32,7 @@ object BundleSlotScroll {
         val (taken, next) = ContainerFormulas.bundleScroll(tracker, current, shown, dx, dy)
         if (taken && next != current) {
             container.bundleSelection[slot.index] = next
+            stack.bundleSelectedIndex = next
             session.connection.send(BundleItemSelectedC2SP(slot.index, next))
         }
         return taken

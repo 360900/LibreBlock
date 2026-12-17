@@ -159,4 +159,45 @@ class UseAnimationsTest {
         assertEquals(player.autoSpinAttackTicks, 0)
         assertTrue(player.physics.velocity.x < 0.0)
     }
+
+    fun `riptide spin attacks the first living entity touched`() {
+        val session = world()
+        val pig = session.registries.entityType[minecraft("pig")]!!.build(session, Vec3d(1.2, 64.0, 0.5), EntityRotation.EMPTY, null, UUID.randomUUID())!!.apply { init() }
+        session.world.entities.add(null, pig.uuid, pig)
+        val player = spinning(session)
+        player.attackCounter = 7
+        player.tick()
+        assertEquals(player.autoSpinAttackTicks, 0)
+        assertEquals(player.attackCounter, 0)
+    }
+
+    private fun releasedRiptide(session: PlaySession, player: LocalPlayerEntity) {
+        player.physics().submersion.heights[session.registries.fluid.water!!] = 1.0
+        val trident = stack("trident", mapOf("enchantments" to mapOf("minecraft:riptide" to 3)))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = trident
+        player.using = ItemUsing(Hands.MAIN, trident, 72000 - 10)
+        session.camera.interactions.use.predictions.release()
+    }
+
+    fun `riptide release lifts the player`() {
+        val session = world()
+        val player = session.spawn(onGround = true)
+        releasedRiptide(session, player)
+        assertEquals(player.autoSpinAttackTicks, 20)
+        assertEquals(player.autoSpinAttackDamage, 8.0f)
+        assertEquals(player.physics.position.y, 64.0 + 1.1999999f.toDouble(), 1.0E-6)
+        assertEquals(player.physics.velocity.z, 3.0, 1.0E-4)
+        assertFalse(player.physics.verticalCollision)
+    }
+
+    fun `riptide release lift is stopped by a ceiling`() {
+        val session = world()
+        session[0, 66, 0] = session.state("stone")
+        val player = session.spawn(onGround = true)
+        releasedRiptide(session, player)
+        assertEquals(player.physics.position.y, 64.2, 1.0E-5)
+        assertTrue(player.physics.verticalCollision)
+        assertFalse(player.physics.onGround)
+        assertEquals(player.physics.velocity.z, 3.0, 1.0E-4)
+    }
 }

@@ -550,6 +550,16 @@ class BlockReactionsIT {
         assertEquals(pickaxe.swung, Hands.MAIN)
     }
 
+    fun `redstone ore under a candle that the held candle can extend`() {
+        val level = Level()
+        level.place("redstone_ore", "lit" to false)
+        level.place("candle", "candles" to 1, position = above)
+        level.hold("candle", 5)
+        level.use(Directions.UP)
+        assertEquals(level.session.world[above]!!.value("candles"), "2")
+        assertEquals(level.count(), 4)
+    }
+
     fun `block items placing a block of another id`() {
         val ore = Level()
         ore.place("redstone_ore", "lit" to false)

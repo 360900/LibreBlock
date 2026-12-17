@@ -31,7 +31,6 @@ import org.libreblock.data.registries.blocks.survival.BlockSurvival.value
 import org.libreblock.data.registries.blocks.survival.BlockSurvival.with
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.registries.item.items.block.PlaceableItem
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
@@ -237,9 +236,9 @@ class BlockReactions(private val session: PlaySession) {
 
     /** Statement 36: a block item whose placement would replace the block one step along the clicked face. */
     private fun placeable(target: BlockTarget, stack: ItemStack): Boolean {
-        if (stack.item !is PlaceableItem) return false
+        val item = stack.item as? PlaceableItem ?: return false
         val rotation = player.physics.rotation
-        val context = BlockPlacement.Context(target.blockPosition, target.direction, target.position, target.inside, (stack.item as? BlockItem<*>)?.block, stack, rotation.yaw, rotation.pitch, player.isSneaking)
+        val context = BlockPlacement.Context(target.blockPosition, target.direction, target.position, target.inside, item.getPlacementState(session, target, stack)?.block, stack, rotation.yaw, rotation.pitch, player.isSneaking)
         return context.replaceable(world[target.blockPosition + target.direction], false)
     }
 

@@ -78,7 +78,7 @@ object ComparatorSignals {
         var signal = signal(position, facing)
         if (signal < BlockSignals.FULL && block.path() == "redstone_wire") signal = max(signal, block.value("power")?.toIntOrNull() ?: 0)
         block?.let { analog(near, it) }?.let { return it }
-        if (signal >= BlockSignals.FULL || block?.stateFlags?.conductor != true) return signal
+        if (signal >= BlockSignals.FULL || !conductor(block, near)) return signal
         val far = near + facing
         return listOfNotNull(this@input[far]?.let { analog(far, it) }, frame(far, facing)).maxOrNull() ?: signal
     }

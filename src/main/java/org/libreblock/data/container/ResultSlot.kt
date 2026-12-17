@@ -18,7 +18,7 @@ import org.libreblock.data.container.menu.MenuSlot
 import org.libreblock.data.container.menu.SlotSection
 import org.libreblock.data.container.stack.ItemStack
 
-/** A result slot: accepts nothing (Slot restrictions); [holderless] items draw without a holder, the crafter's has no hover highlight. */
+/** A result slot: accepts nothing (Slot restrictions); [holderless] items draw without a holder, the crafter's has no hover highlight; [take] uses the menu's inputs. */
 open class ResultSlot(
     items: ContainerItems,
     storage: Int,
@@ -26,6 +26,12 @@ open class ResultSlot(
     y: Int,
     override val holderless: Boolean = false,
     override val hoverHighlight: Boolean = true,
+    private val take: () -> Unit = {},
 ) : MenuSlot(items, storage, x, y, SlotSection.RESULT) {
     override fun mayPlace(stack: ItemStack) = false
+
+    override fun onTake(stack: ItemStack): ItemStack {
+        take()
+        return stack
+    }
 }

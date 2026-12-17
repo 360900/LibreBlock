@@ -31,19 +31,28 @@ import org.libreblock.data.entities.entities.AreaEffectCloud
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.Abilities
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.Motif
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BoneMealBehavior
 import org.libreblock.data.registries.item.behavior.UseResultKind
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.gui.rendering.chunk.mesher.fluid.FluidCornerHeightUtil.isLegacySolid
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.input.interaction.InteractionSpecUtil.create
@@ -54,6 +63,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.InteractionSpecUtil.tags
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.block.BlockInteractC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.HotbarSlotC2SP
 import org.libreblock.protocol.packets.c2s.play.item.UseItemC2SP
@@ -61,6 +71,7 @@ import org.libreblock.tags.TagManager
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
@@ -497,6 +508,18 @@ class ItemUseGapsIT {
         assertEquals(player.swing.active?.hand, Hands.MAIN)
     }
 
+    fun `a sign without its block entity gets one`() {
+        val player = modern()
+        val session = player.session
+        val position = BlockPosition(2, 64, 2)
+        session.world[position] = session.state("oak_sign", "rotation" to "0", "waterlogged" to "false")
+        session.world.chunks[position.chunkPosition]!![position.sectionHeight]!!.entities[position.inSectionPosition] = null
+        session.useStart(position, Directions.NORTH)
+        assertNull(player.swing.active)
+        assertEquals(session.interactions(), listOf(Hands.MAIN))
+        assertTrue(session.world.getBlockEntityOrNull(position) is SignBlockEntity)
+    }
+
     fun `honeycomb on signs`() {
         val player = modern()
         val session = player.session
@@ -645,5 +668,43 @@ class ItemUseGapsIT {
         for (name in listOf("white_carpet", "repeater", "comparator", "flower_pot", "torch", "stone_button", "water", "lava", "ladder", "end_rod", "scaffolding", "powder_snow")) assertFalse(solid(name), name)
         assertFalse(solid("snow", "layers" to "8"))
         assertFalse((null as BlockState?).isLegacySolid())
+    }
+
+    private fun trident(riptide: Int = 1) = ItemStack(
+        object : Item(minecraft("trident")) {},
+        components = ItemComponents(mapOf(minecraft("enchantments") to mapOf("minecraft:riptide" to riptide))),
+    )
+
+    private fun rainyPlayer(roof: Boolean, rain: Float = 1.0f): Pair<PlaySession, LocalPlayerEntity> {
+        val session = createSession(1, light = true)
+        val rainy = Biome(minecraft("rainy"), temperature = 0.8f, downfall = 0.4f, precipitation = BiomePrecipitation.RAIN)
+        session.world.initialize(2) { DummyBiomeSource(rainy) }
+        session.world.fill(BlockPosition(-2, 63, -2), BlockPosition(2, 63, 2), session.registries.block[minecraft("stone")]!!.states.default)
+        if (roof) session.world[BlockPosition(0, 66, 0)] = session.registries.block[minecraft("stone")]!!.states.default
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+        val firstFree = if (roof) 67 else 64
+        chunk.heightmaps[4]!![0] = firstFree - session.world.dimension.minY
+        session.world.weather = WorldWeather.SUNNY.withRain(rain)
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        player.forceRotate(EntityRotation.EMPTY)
+        player.physics.onGround = true
+        session.camera.target::result.forceSet(null)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = trident()
+        return session to player
+    }
+
+    fun `riptide use requires water or rain at the player`() {
+        val (openSession, open) = rainyPlayer(roof = false)
+        openSession.camera.interactions.use.start()
+        assertNotNull(open.using)
+
+        val (roofSession, roof) = rainyPlayer(roof = true)
+        roofSession.camera.interactions.use.start()
+        assertNull(roof.using)
+
+        val (lightSession, light) = rainyPlayer(roof = false, rain = 0.1f)
+        lightSession.camera.interactions.use.start()
+        assertNull(light.using)
     }
 }

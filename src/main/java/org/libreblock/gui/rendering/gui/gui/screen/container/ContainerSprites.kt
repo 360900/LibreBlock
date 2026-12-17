@@ -217,7 +217,7 @@ sealed interface Draw {
     data class Text(val text: ChatComponent, val x: Int, val y: Int, val color: Int, val shadow: Boolean) : Draw
 
     /** An item at (x, y); [count] forces the count text (null: the normal decoration, which omits a count of 1). */
-    data class Item(val stack: ItemStack, val x: Int, val y: Int, val count: Int? = null, val countColor: Int = HudCanvas.WHITE, val decorations: Boolean = true, val holderless: Boolean = false) : Draw
+    data class Item(val stack: ItemStack, val x: Int, val y: Int, val count: Int? = null, val countColor: Int = HudCanvas.WHITE, val decorations: Boolean = true, val holderless: Boolean = false, val seed: Int = 0) : Draw
 
     /** The count decoration of the item cell at (x, y). */
     data class Count(val count: Int, val x: Int, val y: Int, val color: Int = HudCanvas.WHITE) : Draw

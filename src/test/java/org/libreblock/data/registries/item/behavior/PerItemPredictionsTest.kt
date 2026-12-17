@@ -26,6 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.registries.shapes.aabb.AABB
+import org.libreblock.data.world.chunk.light.engine.CheckSet
 import org.libreblock.data.world.positions.BlockPosition
 import java.util.Random
 import kotlin.test.assertEquals
@@ -293,6 +294,24 @@ class PerItemPredictionsTest {
         val rodRng = CountingRandom(2L)
         assertEquals(UseResultKind.SUCCESS, PerItemPredictions.useFishingRod(rodRng).kind)
         assertEquals(1, rodRng.floatDraws)
+    }
+
+
+    @Test
+    fun `lodestone tracker stores packed global position as long`() {
+        val compass = TestItem("compass")
+        val inventory = SlotArrayInventoryOps(arrayOfNulls(4))
+        val result = PerItemPredictions.useCompassOnLodestone(
+            stack = ItemStack(compass),
+            dimension = minecraft("overworld"),
+            position = BlockPosition(10, 64, -3),
+            infiniteMaterials = false,
+            inventory = inventory,
+            swingMainHandDefault = {},
+        )!!
+        val tracker = result.components.added[minecraft("lodestone_tracker")] as Map<*, *>
+        assertEquals(CheckSet.pack(10, 64, -3), tracker["position"])
+        assertEquals(NeedleAngleCalculator.TargetPosition(minecraft("overworld"), BlockPosition(10, 64, -3)), NeedleAngleCalculator.lodestoneTarget(result))
     }
 
     @Test

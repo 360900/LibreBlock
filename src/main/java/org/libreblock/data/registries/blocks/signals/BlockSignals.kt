@@ -104,7 +104,7 @@ object BlockSignals {
     fun Level.signal(position: BlockPosition, side: Directions): Int {
         val neighbour = position + side
         val weak = output(neighbour, side.inverted, false)
-        return if (this[neighbour]?.stateFlags?.conductor == true) max(weak, directInput(neighbour)) else weak
+        return if (with(BlockSurvival) { conductor(this@signal[neighbour], neighbour) }) max(weak, directInput(neighbour)) else weak
     }
 
     /** Neighbour signal at [position] (statement 7). */

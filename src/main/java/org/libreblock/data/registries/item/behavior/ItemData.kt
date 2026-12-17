@@ -145,6 +145,12 @@ object ItemData {
     /** Statement 38.1: damageable stacks have a max damage and a damage and are not unbreakable. */
     fun isDamageable(stack: ItemStack) = maxDamage(stack) != null && damage(stack) != null && !has(stack, "minecraft:unbreakable")
 
+    fun isDamaged(stack: ItemStack): Boolean {
+        if (!isDamageable(stack)) return false
+        val max = maxDamage(stack) ?: return false
+        return (damage(stack) ?: 0).coerceIn(0, max) > 0
+    }
+
     fun template(value: Any?): Template? = when (value) {
         is ItemStackTemplate -> Template(value.item, value.count, value.components)
         is Map<*, *> -> Template(value["id"].toString(), value["count"].int() ?: 1)

@@ -91,6 +91,7 @@ object ContainerClicks {
         val stack = container.slots.getOrNull(slot)?.stack ?: return
         if (!ItemRules.inTag(container.session, BUNDLES, stack)) return
         container.bundleSelection -= slot
+        stack.bundleSelectedIndex = -1
         container.session.connection.send(BundleItemSelectedC2SP(slot, -1))
     }
 

@@ -39,7 +39,11 @@ class PotionTooltipTest {
     /** The four items with the defaults of data/item-defaults: empty contents, and the duration scale of rule 13. */
     private class PotionItem(id: String, scale: Float?) : Item(minecraft(id)) {
         init {
-            defaults = listOfNotNull("minecraft:potion_contents" to contents(null), scale?.let { "minecraft:potion_duration_scale" to it }).toMap()
+            defaults = listOfNotNull(
+                "minecraft:item_name" to mapOf("translate" to "item.minecraft.$id"),
+                "minecraft:potion_contents" to contents(null),
+                scale?.let { "minecraft:potion_duration_scale" to it },
+            ).toMap()
         }
     }
 

@@ -153,6 +153,17 @@ class ContainerReactionsIT {
         assertEquals(player.main?.count, 4)
     }
 
+    fun `a block with disabled features fails`() {
+        val player = player()
+        val session = player.session
+        session.features = emptySet()
+        session.place("chest", "facing" to "north", "type" to "single", "waterlogged" to "false")
+        player.hold("stone", 5, EquipmentSlots.OFF_HAND)
+        assertEquals(session.use().hands(), listOf(Hands.MAIN))
+        assertNull(player.swing.active)
+        assertEquals(player.off?.count, 5)
+    }
+
     fun `ender chest under stone`() {
         val player = player()
         val session = player.session

@@ -39,7 +39,7 @@ import org.libreblock.util.nbt.Snbt
 
 /** Adventure block predicates, result reuse and placement overrides (spec `block/adventure-predicates`). */
 object AdventurePredicates {
-    private val PREDICATE_TYPES = BuiltinRegistries["data_component_predicate_type"].entries.map { it.toString() }.toSet()
+    private val PREDICATE_TYPES by lazy { BuiltinRegistries["data_component_predicate_type"].entries.map { it.toString() }.toSet() }
     private val ENCHANTMENT_PREDICATES = setOf("minecraft:enchantments", "minecraft:stored_enchantments")
     private val DIRECTION_ORDER = listOf("down", "up", "north", "south", "west", "east")
 
