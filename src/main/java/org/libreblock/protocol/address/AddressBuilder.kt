@@ -39,8 +39,10 @@ object AddressBuilder {
         val parsed = parse(typed)
         val properties = LinkedHashMap<String, String>()
         for ((key, value) in parsed.properties) properties[key] = value
-        properties.remove("_id")
-        parsed.id?.let { properties["_id"] = it }
+        if (parsed.id != null) {
+            properties.remove("_id")
+            properties["_id"] = parsed.id
+        }
         properties.remove("_o")
         if (resolvedHost != parsed.host || resolvedPort != parsed.port) {
             properties["_o"] = "${parsed.host}:${parsed.port}"

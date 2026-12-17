@@ -71,5 +71,6 @@ class LengthDecoderTest {
 
     fun `length longer than three bytes`() {
         assertThrows(InvalidPacketSizeError::class.java) { byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte(), 0x01).decode() }
+        assertThrows(InvalidPacketSizeError::class.java) { byteArrayOf(0x80.toByte(), 0x80.toByte(), 0x80.toByte()).decode() }
     }
 }

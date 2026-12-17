@@ -241,7 +241,7 @@ private fun PlayInByteBuffer.readDebugPathNode(): DebugPathNode {
         walkedDistance = readFloat(),
         costMalus = readFloat(),
         closed = readBoolean(),
-        type = readVarInt().also { check(it in 0..MAX_PATH_NODE_TYPE) { "Path node type $it outside 0..$MAX_PATH_NODE_TYPE" } },
+        type = readVarInt().let { if (it in 0..MAX_PATH_NODE_TYPE) it else 0 },
         f = readFloat(),
     )
 }

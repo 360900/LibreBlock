@@ -18,7 +18,10 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.protocol.ProtocolDefinition
+import io.netty.handler.codec.DecoderException
+import io.netty.handler.codec.EncoderException
 import io.netty.handler.timeout.ReadTimeoutException
 import java.io.EOFException
 import java.net.SocketTimeoutException
@@ -59,14 +62,24 @@ object DisconnectMessages {
 
     private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error
 
+    /** Unwraps decoder/packet-read wrappers; [handle] also unwraps a packet handling wrapper for its description. */
+    internal fun unwrap(error: Throwable, handle: Boolean = true): Throwable = when (error) {
+        is PacketReadException -> unwrap(error.cause, handle)
+        is DecoderException, is EncoderException -> error.cause?.let { unwrap(it, handle) } ?: error
+        is PacketHandleException -> if (handle) unwrap(error.cause, handle) else error
+        else -> error
+    }
+
+    private fun description(error: Throwable): String = unwrap(error).let { it.message ?: it.toString() }
+
     /** The reason when an established connection ends with [error], or the generic one without. */
-    fun reason(error: Throwable?, context: RenderContext? = null): ChatComponent {
+    fun reason(error: Throwable?, context: RenderContext? = null, login: Boolean = false): ChatComponent {
         return when (val cause = cause(error)) {
             null -> context.translate("multiplayer.disconnect.generic")
-            is PacketHandleException -> context.translate("disconnect.packetError")
+            is PacketHandleException -> if (login) context.translate("disconnect.genericReason", description(cause)) else context.translate("disconnect.packetError")
             is ReadTimeoutException, is SocketTimeoutException, is TimeoutException -> context.translate("disconnect.timeout")
             is EOFException, is ClosedChannelException -> context.translate("disconnect.endOfStream")
-            else -> context.translate("disconnect.genericReason", "Internal Exception: $cause")
+            else -> context.translate("disconnect.genericReason", if (login) description(cause) else "Internal Exception: ${unwrap(cause)}")
         }
     }
 

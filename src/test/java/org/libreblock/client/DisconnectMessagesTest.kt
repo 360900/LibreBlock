@@ -25,6 +25,7 @@ import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import java.io.EOFException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -79,6 +80,15 @@ class DisconnectMessagesTest {
         assertEquals("The connection timed out", DisconnectMessages.reason(SocketTimeoutException()).message)
         assertEquals("The server closed the connection", DisconnectMessages.reason(RuntimeException(EOFException())).message)
         assertEquals("Internal Exception: java.lang.RuntimeException: boom", DisconnectMessages.reason(RuntimeException("boom")).message)
+        assertEquals("Internal Exception: java.lang.IllegalArgumentException: bad", DisconnectMessages.reason(PacketReadException(IllegalArgumentException("bad"))).message)
+    }
+
+    @Test
+    fun `login client errors show their own description`() {
+        assertEquals("boom", DisconnectMessages.reason(RuntimeException("boom"), login = true).message)
+        assertEquals("duplicate key", DisconnectMessages.reason(PacketHandleException(IllegalStateException("duplicate key")), login = true).message)
+        assertEquals("bad frame", DisconnectMessages.reason(PacketReadException(IllegalArgumentException("bad frame")), login = true).message)
+        assertEquals("A network packet error occurred", DisconnectMessages.reason(PacketHandleException(IllegalStateException("duplicate key"))).message)
     }
 
     @Test

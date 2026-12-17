@@ -250,9 +250,9 @@ class PlaySession(
                     state = PlaySessionStates.HANDSHAKING
                     val address = connection.unsafeCast<NetworkConnection>().address
                     val handshake = if (connection.transfer) {
-                        AddressBuilder.transfer(connection.serverAddress, connection.transferPort, connection.transferProperties, address.hostname, address.port)
+                        AddressBuilder.transfer(connection.serverAddress, connection.transferPort, connection.transferProperties, address.reportedHostname, address.port)
                     } else {
-                        AddressBuilder.typed(connection.serverAddress, address.hostname, address.port)
+                        AddressBuilder.typed(connection.serverAddress, address.reportedHostname, address.port)
                     }
                     connection.send(HandshakeC2SP(handshake.host, handshake.port, if (connection.transfer) HandshakeC2SP.Actions.TRANSFER else HandshakeC2SP.Actions.PLAY, version.protocolId))
                     // after sending it, switch to next state

@@ -134,10 +134,6 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     private fun unpackLp(value: Long) = minOf((value and 0x7FFF).toDouble(), LP_MAX) * 2.0 / LP_MAX - 1.0
 
     fun readResourceLocation(): ResourceLocation {
-        return ResourceLocation.of(readString())
-    }
-
-    fun readIdentifier(): ResourceLocation {
         return ResourceLocationUtil.identifier(readString())
     }
 

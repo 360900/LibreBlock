@@ -130,6 +130,7 @@ class RecipePacketsTest {
         assertEquals(readVector(session, "89 01 02 $a 01 01 $a 01 02 00", ::RecipesS2CP).propertySets.values.single(), setOf(2))
         readVectorError(session, "89 01 FF FF FF FF 0F", ::RecipesS2CP)
         readVectorError(session, "89 01 01 $a 01 FF FF FF FF 0F 00", ::RecipesS2CP)
+        readVectorError(session, "89 01 01 $a 01 01 FF FF FF FF 0F 00", ::RecipesS2CP)
         readVectorError(session, "89 01 01 $a 01 FF FF 7F 00", ::RecipesS2CP)
     }
 

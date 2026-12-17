@@ -15,6 +15,7 @@ package org.libreblock.util
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import java.net.InetAddress
 
 internal class DNSUtilTest {
 
@@ -66,5 +67,28 @@ internal class DNSUtilTest {
     @Test
     fun fixInvalid10() {
         assertEquals("bixilon.de", DNSUtil.fixAddress("https://bixilon,de/"))
+    }
+
+    @Test
+    fun `literal IPv4 keeps the IP for connecting and carries the reported name`() {
+        val resolved = DNSUtil.resolve("127.0.0.1").single()
+        assertEquals("127.0.0.1", resolved.hostname)
+        assertEquals(InetAddress.getByName("127.0.0.1").hostName, resolved.reportedHostname)
+    }
+
+    @Test
+    fun `literal IPv6 addresses use eight lower-case groups`() {
+        assertEquals("0:0:0:0:0:0:0:1", DNSUtil.resolve("[::1]").single().hostname)
+        assertEquals("0:0:0:0:0:0:0:1", DNSUtil.resolveTransfer("::1", 25566).single().hostname)
+        assertEquals("2001:db8:0:0:0:0:0:1", DNSUtil.resolveTransfer("2001:0DB8::1", 25566).single().hostname)
+        assertEquals("1.2.3.4", DNSUtil.resolveTransfer("1.2.3.4", 25566).single().hostname)
+        assertEquals("example.com", DNSUtil.resolveTransfer("example.com", 25566).single().hostname)
+    }
+
+    @Test
+    fun `transfer host is not split or decoded`() {
+        assertEquals("example.com?x=1", DNSUtil.resolveTransfer("example.com?x=1", 25566).single().hostname)
+        assertEquals("id@example.com", DNSUtil.resolveTransfer("id@example.com", 25566).single().hostname)
+        assertEquals(25566, DNSUtil.resolveTransfer("example.com?x=1", 25566).single().port)
     }
 }

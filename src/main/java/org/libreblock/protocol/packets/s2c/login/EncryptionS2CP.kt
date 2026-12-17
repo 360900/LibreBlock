@@ -17,6 +17,7 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -25,6 +26,8 @@ import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.encryption.CryptManager
 import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
+import org.libreblock.util.http.exceptions.AuthenticationException
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -114,20 +117,54 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             throw IllegalAccessError("Account does not support encryption, but the server requested it!\nMaybe you try to join with an offline account on an online server?")
         }
 
-        /** Joins the session service; a LAN server goes on after a failure, any other disconnects (spec ui/multiplayer-realms sections 6.7 and 7.1). */
+        /** Joins the session service; a LAN server goes on after an auth failure, any other auth failure disconnects, other failures leave login waiting. */
         fun join(session: PlaySession, join: () -> Unit): Boolean {
             try {
                 join()
             } catch (error: Exception) {
+                if (error !is MinecraftAPIException && error !is AuthenticationException) {
+                    Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not join the session service, leaving login waiting: $error" }
+                    return false
+                }
                 if (session.server?.isLan == true) {
                     Log.log(LogMessageType.AUTHENTICATION, LogLevels.WARN) { "Could not authenticate with the session service, going on with the LAN world: $error" }
                     return true
                 }
-                session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), error.message ?: error.toString())))
+                session.events.fire(KickEvent(session, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), authFailure(error))))
                 session.terminate()
                 return false
             }
             return true
+        }
+
+        private fun authFailure(error: Exception): Any {
+            val key = when (error) {
+                is MinecraftAPIException -> {
+                    val api = error.error
+                    val values = listOfNotNull(api?.errorType, api?.error, api?.errorMessage, api?.developerMessage, error.message).joinToString(" ")
+                    when {
+                        error.errorCode >= 500 || "AuthenticationUnavailableException" in values -> "disconnect.loginFailedInfo.serversUnavailable"
+                        "InsufficientPrivilegesException" in values -> "disconnect.loginFailedInfo.insufficientPrivileges"
+                        "UserBannedException" in values || "UserMigratedException" in values || "banned" in values.lowercase() || "name change" in values.lowercase() -> "disconnect.loginFailedInfo.userBanned"
+                        "InvalidCredentialsException" in values || "ForbiddenOperationException" in values -> "disconnect.loginFailedInfo.invalidSession"
+                        else -> null
+                    }
+                }
+
+                is AuthenticationException -> when {
+                    error.statusCode >= 500 -> "disconnect.loginFailedInfo.serversUnavailable"
+                    error.statusCode == 401 -> "disconnect.loginFailedInfo.invalidSession"
+                    error.statusCode == 403 -> "disconnect.loginFailedInfo.insufficientPrivileges"
+                    else -> null
+                }
+
+                else -> null
+            }
+            if (key != null) return IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key))
+            return when (error) {
+                is MinecraftAPIException -> error.error?.errorMessage ?: error.error?.error ?: error.message ?: error.toString()
+                else -> error.message ?: error.toString()
+            }
         }
     }
 }

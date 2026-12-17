@@ -82,7 +82,7 @@ class LengthDecoder(
                 val value = current and 0x7F
                 data = data or (value shl 7 * count)
                 count++
-                if (count > 3) {
+                if (count >= 3 && current and 0x80 != 0) {
                     throw InvalidPacketSizeError(0, 0x1FFFFF)
                 }
             } while (current and 0x80 != 0)

@@ -80,7 +80,7 @@ class PacketDecoderTest {
             val client = client(state)
             val error = PacketReadException(IndexOutOfBoundsException())
             client.handleError(DecoderException(error))
-            assertSame(client.session.error, error)
+            assertSame(client.session.error, error.cause)
             assertNull(client.connection.state)
         }
         val client = client()

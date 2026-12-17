@@ -468,9 +468,8 @@ class Client(
             return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report(conn, session, error))
         }
         try {
-            val address = if (host.contains(':') && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
             val previous = session.connection as? NetworkConnection
-            val connection = NetworkConnection(DNSUtil.resolve(address).first(), previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION)
+            val connection = NetworkConnection(DNSUtil.resolveTransfer(host, port).first(), previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION)
             val replacement = PlaySession(connection, session.account, session.version, session.profiles, session.cookies.copy())
             replacement.server = session.server
             replacement.secureChat.toastShown = session.secureChat.toastShown
@@ -528,7 +527,8 @@ class Client(
             return runCatching { session.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
         }
         val connection = session.connection as? NetworkConnection
-        return if (conn.connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else connection?.let { DisconnectMessages.connectFailed(error, it.address, context) } ?: DisconnectMessages.connectFailed(error, context = context)
+        val login = connection != null && connection.lastState == ProtocolStates.LOGIN
+        return if (conn.connected || error is PacketHandleException) DisconnectMessages.reason(error, context, login) else connection?.let { DisconnectMessages.connectFailed(error, it.address, context) } ?: DisconnectMessages.connectFailed(error, context = context)
     }
 
     private fun cancel(conn: Connection, server: Boolean) {

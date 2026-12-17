@@ -43,14 +43,6 @@ class ExplosionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         BlockParticle(particle, scaling, speed, weight)
     }.toList().also { check(it.sumOf { particle -> particle.weight.toLong() } <= Int.MAX_VALUE) { "Explosion block particle weights above ${Int.MAX_VALUE}" } }
 
-    override fun check(session: PlaySession) {
-        require(power <= 100.0f) {
-            // maybe somebody tries to make bullshit?
-            // Sorry, Maximilian Rosenmüller
-            "Explosion to big $power > 100.0F"
-        }
-    }
-
     /** Spec other/gaps-8 statement 16: sound, centre particle, then block particle tracking; the player's motion is never changed. */
     override fun handle(session: PlaySession) {
         val world = session.world

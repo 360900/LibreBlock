@@ -22,7 +22,7 @@ import org.libreblock.util.logging.LogMessageType
 class ChannelS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     val messageId = buffer.readVarInt()
     val channel = buffer.readResourceLocation()
-    val data = buffer.readRemaining()
+    val data = buffer.readRemaining().also { check(it.size <= MAX_PAYLOAD) { "Custom query payload too large: ${it.size}" } }
 
     override fun handle(session: PlaySession) {
         session.connectStatus = "connect.negotiating"
@@ -33,4 +33,7 @@ class ChannelS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         Log.log(LogMessageType.NETWORK_IN, level = LogLevels.VERBOSE) { "Login channel (messageId=$messageId, channel=$channel, data=$data)" }
     }
 
+    companion object {
+        const val MAX_PAYLOAD = 1048576
+    }
 }

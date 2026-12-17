@@ -18,6 +18,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.dialog.DialogType
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.menu.session.CodeOfConductScreen
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -29,6 +30,8 @@ import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.libreblock.protocol.packets.s2c.login.EncryptionS2CP
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIError
+import org.libreblock.util.account.microsoft.minecraft.MinecraftAPIException
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -80,18 +83,40 @@ class MultiplayerSessionTest {
         assertEquals(ServerLink.TYPES[valid[0].type!!], "report_bug")
     }
 
-    fun `session service failures disconnect except for lan worlds`() {
-        val lan = createSession()
-        lan.server = ServerData("LAN World", "192.168.1.5:25565", ServerData.Kinds.LAN)
-        assertTrue(EncryptionS2CP.join(lan) { throw IOException("service down") })
+    private fun failure(error: String, message: String = error, status: Int = 403) = MinecraftAPIException(status, MinecraftAPIError("/session/minecraft/join", errorType = error, error = error, errorMessage = message))
 
+    private fun reasonFor(error: Throwable): String {
         val session = createSession()
         session.server = ServerData("A", "a")
         var reason: String? = null
         session.events.listen<KickEvent> { reason = it.reason.message }
-        assertFalse(EncryptionS2CP.join(session) { throw IOException("service down") })
-        assertEquals(reason, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), "service down").message)
+        assertFalse(EncryptionS2CP.join(session) { throw error })
+        return reason!!
+    }
+
+    private fun loginFailed(key: String) = IntegratedLanguage.LANGUAGE.forceTranslate(
+        libreblock("disconnect.loginFailedInfo"),
+        IntegratedLanguage.LANGUAGE.forceTranslate(minecraft(key)),
+    ).message
+
+    fun `session service failures disconnect except for lan worlds`() {
+        val lan = createSession()
+        lan.server = ServerData("LAN World", "192.168.1.5:25565", ServerData.Kinds.LAN)
+        assertTrue(EncryptionS2CP.join(lan) { throw failure("AuthenticationUnavailableException") })
+
+        assertEquals(reasonFor(failure("AuthenticationUnavailableException")), loginFailed("disconnect.loginFailedInfo.serversUnavailable"))
+        assertEquals(reasonFor(failure("InvalidCredentialsException")), loginFailed("disconnect.loginFailedInfo.invalidSession"))
+        assertEquals(reasonFor(failure("InsufficientPrivilegesException")), loginFailed("disconnect.loginFailedInfo.insufficientPrivileges"))
+        assertEquals(reasonFor(failure("UserBannedException")), loginFailed("disconnect.loginFailedInfo.userBanned"))
+        assertEquals(reasonFor(failure("UserMigratedException")), loginFailed("disconnect.loginFailedInfo.userBanned"))
+        assertEquals(reasonFor(failure("OtherException", "service message")), IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.loginFailedInfo"), "service message").message)
+        assertEquals(reasonFor(MinecraftAPIException(503, null)), loginFailed("disconnect.loginFailedInfo.serversUnavailable"))
         assertTrue(EncryptionS2CP.join(createSession()) {})
+        val stalled = createSession()
+        var stalledReason: String? = null
+        stalled.events.listen<KickEvent> { stalledReason = it.reason.message }
+        assertFalse(EncryptionS2CP.join(stalled) { throw IOException("service down") })
+        assertNull(stalledReason)
     }
 
     fun `built-in server links dialog`() {

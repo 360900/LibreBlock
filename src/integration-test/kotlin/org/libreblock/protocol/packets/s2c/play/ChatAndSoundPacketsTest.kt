@@ -188,6 +188,8 @@ class ChatAndSoundPacketsTest {
 
     fun `debug entity paths`() {
         readVector(session, "1E 05 ${repeat("00", 17)} 3F 80 00 00 03", ::DebugEventS2CP)
+        val blocked = readVector(session, "1E 05 01 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 01 00 00 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 1B 00 00 00 00 00 00 00 3F 80 00 00 02", ::DebugEventS2CP).event.data as DebugSubscriptionData.EntityPath
+        assertEquals(blocked.nodes.single().type, 0)
         readVector(session, "1E 05 01 00 00 00 01 00 00 00 00 00 00 00 00 01 00 00 00 01 00 00 00 02 00 00 00 03 3F 00 00 00 3E 80 00 00 00 1A 3F 80 00 00 01 00 00 00 04 00 00 00 05 00 00 00 06 00 00 00 00 00 00 00 00 01 01 40 00 00 00 00 01 00 00 00 07 00 00 00 08 00 00 00 09 00 00 00 00 00 00 00 00 00 02 00 00 00 00 3F 80 00 00 02", ::DebugEventS2CP)
         val targets = readVector(session, "1E 05 ${repeat("00", 16)} 02 00 00 00 01 00 00 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 02 00 00 00 03 00 00 00 00 00 00 00 00 00 02 00 00 00 00 3F 80 00 00 00", ::DebugEventS2CP).event.data as DebugSubscriptionData.EntityPath
         assertEquals(targets.targetNodes.size, 1)

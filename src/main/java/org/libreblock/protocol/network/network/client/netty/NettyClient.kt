@@ -15,12 +15,12 @@ package org.libreblock.protocol.network.network.client.netty
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.exception.ExceptionUtil.catchAll
+import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.ClientNetwork
 import org.libreblock.protocol.network.network.client.netty.exceptions.NetworkException
-import org.libreblock.protocol.network.network.client.netty.exceptions.PacketReadException
 import org.libreblock.protocol.network.network.client.netty.exceptions.ciritical.CriticalNetworkException
 import org.libreblock.protocol.network.network.client.netty.natives.NioNatives
 import org.libreblock.protocol.network.network.client.netty.natives.TransportNatives
@@ -44,7 +44,6 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import io.netty.bootstrap.Bootstrap
 import io.netty.channel.*
-import io.netty.handler.codec.DecoderException
 import io.netty.handler.codec.EncoderException
 import javax.crypto.Cipher
 
@@ -202,8 +201,8 @@ class NettyClient(
 
     /** A fatal error kind goes to the main loop and reading stops (spec other/gaps-9 statement 1.8.3); any other inbound error closes the connection (protocol/login-flow 11, protocol/packets-login-configuration and protocol/packets-play-clientbound: decode error); a non critical send failure is only logged. */
     override fun handleError(error: Throwable) {
-        val cause = if (error is DecoderException || error is EncoderException) error.cause ?: error else error
-        if ((session as? PlaySession)?.closed != true && ClientCrashes.forward(if (cause is PacketReadException) cause.cause ?: cause else cause)) {
+        val cause = DisconnectMessages.unwrap(error, handle = false)
+        if ((session as? PlaySession)?.closed != true && ClientCrashes.forward(cause)) {
             catchAll { channel?.config()?.isAutoRead = false }
             return
         }

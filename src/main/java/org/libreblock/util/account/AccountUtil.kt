@@ -21,10 +21,12 @@ import org.libreblock.util.account.microsoft.minecraft.MinecraftProfile
 import org.libreblock.util.account.minecraft.MinecraftTokens
 import org.libreblock.util.http.HTTP2.getJson
 import org.libreblock.util.http.HTTP2.postJson
+import org.libreblock.util.http.exceptions.AuthenticationException
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.io.IOException
 import java.util.*
 
 object AccountUtil {
@@ -47,11 +49,15 @@ object AccountUtil {
     }
 
     fun joinMojangServer(accessToken: String, profile: UUID, serverId: String) {
-        val response = mutableMapOf(
-            "accessToken" to accessToken,
-            "selectedProfile" to profile.trim(),
-            "serverId" to serverId,
-        ).postJson(MOJANG_URL_JOIN)
+        val response = try {
+            mutableMapOf(
+                "accessToken" to accessToken,
+                "selectedProfile" to profile.trim(),
+                "serverId" to serverId,
+            ).postJson(MOJANG_URL_JOIN)
+        } catch (error: IOException) {
+            throw AuthenticationException(503, error.message)
+        }
 
 
         if (response.statusCode != 204 && response.statusCode != 200) {

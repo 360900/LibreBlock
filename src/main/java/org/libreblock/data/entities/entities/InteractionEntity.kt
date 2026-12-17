@@ -42,12 +42,16 @@ class InteractionEntity(session: PlaySession, entityType: EntityType, data: Enti
     val isResponsive: Boolean by data(RESPONSE, false)
 
     private fun box(): AABB? {
+        val width = data.get(WIDTH, 1.0f)
+        val height = data.get(HEIGHT, 1.0f)
         val half = width / 2.0f
         if (half == 0.0f) return null
         return AABB(Vec3d(-half, 0.0f, -half), Vec3d(half, height, half))
     }
 
     private fun resize() {
+        val width = data.get(WIDTH, 1.0f)
+        val height = data.get(HEIGHT, 1.0f)
         dimensions = Vec2f(width, height)
         eyeHeight = height * 0.85f
         defaultAABB = box()

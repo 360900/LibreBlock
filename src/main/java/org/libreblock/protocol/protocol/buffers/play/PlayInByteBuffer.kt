@@ -190,7 +190,6 @@ class PlayInByteBuffer : InByteBuffer {
             val signature = readOptional { readStringLimit(1024) }
             when (name) {
                 PlayerProperties.TEXTURE_PROPERTIES -> {
-                    check(textures == null) { "Textures duplicated" }
                     textures = runCatching { PlayerTextures.of(value, signature) }.getOrElse { Log.log(LogMessageType.NETWORK_IN, LogLevels.WARN) { "Can not unpack profile textures: $it" }; null }
                 }
             }

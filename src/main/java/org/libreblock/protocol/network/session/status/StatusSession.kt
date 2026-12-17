@@ -75,7 +75,7 @@ class StatusSession(
             when (it) {
                 ProtocolStates.HANDSHAKE -> {
                     // send handshake
-                    val handshake = AddressBuilder.typed(hostname, this.address.hostname, this.address.port)
+                    val handshake = AddressBuilder.typed(hostname, this.address.reportedHostname, this.address.port)
                     send(HandshakeC2SP(handshake.host, handshake.port, HandshakeC2SP.Actions.STATUS, forcedVersion?.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION))
                     state = ProtocolStates.STATUS
                 }

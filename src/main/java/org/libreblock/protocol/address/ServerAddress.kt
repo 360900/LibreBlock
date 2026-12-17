@@ -17,6 +17,8 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 data class ServerAddress(
     val hostname: String,
     val port: Int = ProtocolDefinition.DEFAULT_PORT,
+    /** The name reported for the connected address: the reverse-DNS name of a literal IP when one is found, else the IP or resolved name. Used for the handshake host field and the `_o` comparison, never to open the connection. */
+    val reportedHostname: String = hostname,
 ) {
 
     override fun toString(): String {

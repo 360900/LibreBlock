@@ -14,7 +14,11 @@
 package org.libreblock.protocol.packets.s2c.login
 
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import org.libreblock.protocol.address.ServerAddress
+import org.libreblock.protocol.network.NetworkConnection
+import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
@@ -23,6 +27,7 @@ import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.packets.s2c.common.CompressionS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
 import org.libreblock.protocol.protocol.PacketDirections
+import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -39,6 +44,8 @@ import java.util.UUID
 @Test(groups = ["network"])
 class LoginPacketTest {
     private val VERSION = PlaySession::version.field
+    private val CONNECTION = PlaySession::connection.field
+    private val ENCODED_TEXTURES = "ewogICJ0aW1lc3RhbXAiIDogMTY5OTcxMDcwMzI3MiwKICAicHJvZmlsZUlkIiA6ICIyNGYwZDRhMjE3ODc0NzYxYWVlZjM5YzkwODI0ZTc0NiIsCiAgInByb2ZpbGVOYW1lIiA6ICJ0aGV3YXRpbmciLAogICJzaWduYXR1cmVSZXF1aXJlZCIgOiB0cnVlLAogICJ0ZXh0dXJlcyIgOiB7CiAgICAiU0tJTiIgOiB7CiAgICAgICJ1cmwiIDogImh0dHA6Ly90ZXh0dXJlcy5taW5lY3JhZnQubmV0L3RleHR1cmUvZDcxYzNhZGVmMmVjMGNiNTBlYmVhODg0MDMxOTQ1ZmU2MDRhMDdkNzI5ZjI4ZjE0MWU5MWUzZDZmZGI3NzE1ZiIKICAgIH0KICB9Cn0="
 
     private fun session(protocol: Int = 778): PlaySession {
         val session = createSession()
@@ -196,10 +203,72 @@ class LoginPacketTest {
         assertEquals(session().bytes(ChannelC2SP(1, byteArrayOf(0))), bytes("01 01 00"))
     }
 
+    fun `custom query channel identifier and payload bound`() {
+        val channel = "0B 6D 69 6E 65 63 72 61 66 74 3A 78"
+        assertEquals(ChannelS2CP(PlayInByteBuffer(bytes("00 $channel"), session())).channel.toString(), "minecraft:x")
+        assertThrows(Throwable::class.java) { ChannelS2CP(PlayInByteBuffer(bytes("00 0B 6D 69 6E 65 63 72 61 66 74 3A 41"), session())) }
+        assertThrows(Throwable::class.java) { ChannelS2CP(PlayInByteBuffer(bytes("00 04 2E 2E 3A 61"), session())) }
+        assertEquals(ChannelS2CP(PlayInByteBuffer(bytes("00 $channel") + ByteArray(1048576), session())).data.size, 1048576)
+        assertThrows(Throwable::class.java) { ChannelS2CP(PlayInByteBuffer(bytes("00 $channel") + ByteArray(1048577), session())) }
+    }
+
+    fun `login finished applies profile properties`() {
+        val session = createSession()
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        CONNECTION.set(session, connection)
+        val client = NettyClient(connection, session)
+        NetworkConnection::class.java.getDeclaredField("client").apply { isAccessible = true }.set(connection, client)
+        PlaySession::class.java.getDeclaredField("settingsManager").apply { isAccessible = true }.set(session, ClientSettingsManager(session))
+        connection.state = ProtocolStates.LOGIN
+        val uuid = UUID.fromString("00112233-4455-6677-8899-aabbccddeeff")
+        val body = OutByteBuffer().apply {
+            writeUUID(uuid)
+            writeString("ServerName")
+            writeVarInt(1)
+            writeString("textures")
+            writeString(ENCODED_TEXTURES)
+            writeBoolean(false)
+            writeUUID(UUID(0, 0))
+            writeByte(0)
+        }.toArray()
+        val packet = SuccessS2CP(PlayInByteBuffer(body, session))
+        packet.handle(session)
+        assertEquals(session.player.additional.name, "ServerName")
+        assertEquals(session.player.uuid, uuid)
+        assertEquals(session.player.additional.properties?.textures?.name, "thewating")
+    }
+
+    fun `login finished allows duplicate textures property`() {
+        val encoded = ENCODED_TEXTURES
+        val body = OutByteBuffer().apply {
+            writeUUID(UUID(0, 0))
+            writeString("Ab")
+            writeVarInt(2)
+            writeString("textures")
+            writeString(encoded)
+            writeBoolean(false)
+            writeString("textures")
+            writeString(encoded)
+            writeBoolean(false)
+            writeUUID(UUID(0, 0))
+            writeByte(0)
+        }.toArray()
+        val packet = SuccessS2CP(PlayInByteBuffer(body, session()))
+        assertEquals(packet.properties?.textures?.name, "thewating")
+    }
+
     fun `intention`() {
         val buffer = OutByteBuffer()
         org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP("a", 25565, org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP.Actions.PLAY, 778).write(buffer)
 
         assertEquals(buffer.toArray(), bytes("8A 06 01 61 63 DD 02"))
+    }
+
+    fun `intention host is at most 1024 characters`() {
+        val buffer = OutByteBuffer()
+        org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP("a".repeat(1024), 25565).write(buffer)
+        assertThrows(Throwable::class.java) {
+            org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP("a".repeat(1025), 25565).write(OutByteBuffer())
+        }
     }
 }

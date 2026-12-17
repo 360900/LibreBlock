@@ -28,6 +28,7 @@ class HandshakeC2SP(
 
     override fun write(buffer: OutByteBuffer) {
         buffer.writeVarInt(protocolId)
+        check(hostname.length <= 1024) { "Host too long: ${hostname.length}" }
         buffer.writeString(hostname)
         buffer.writeShort(port)
         buffer.writeVarInt(action.protocolId)

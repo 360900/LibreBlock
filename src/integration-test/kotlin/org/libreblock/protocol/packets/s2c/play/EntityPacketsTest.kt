@@ -80,6 +80,10 @@ class EntityPacketsTest {
         assertNull(empty.sound)
         assertTrue(empty.blockParticles.isEmpty())
 
+        val big = readVector(session, "25 " + repeat("00", 8) + " 40 50 00 00 00 00 00 00 " + repeat("00", 8) + " 42 CA 00 00 00 00 00 00 00 00 00", ::ExplosionS2CP)
+        assertEquals(big.power, 101.0f)
+        big.check(session)
+
         val sound = readVector(session, "$x 00 01 00 0B 6D 69 6E 65 63 72 61 66 74 3A 78 00 00", ::ExplosionS2CP)
         assertEquals(sound.sound!!.sound.toString(), "minecraft:x")
 

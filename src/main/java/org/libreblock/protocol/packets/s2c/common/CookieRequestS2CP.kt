@@ -23,7 +23,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
 class CookieRequestS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
-    val key: ResourceLocation = buffer.readIdentifier()
+    val key: ResourceLocation = buffer.readResourceLocation()
 
     override fun handle(session: PlaySession) {
         session.connection.send(CookieResponseC2SP(key, session.cookies[key]))

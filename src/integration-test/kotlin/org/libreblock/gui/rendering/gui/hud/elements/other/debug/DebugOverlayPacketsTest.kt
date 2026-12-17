@@ -50,7 +50,8 @@ class DebugOverlayPacketsTest {
         readVectorError(session, "1D 05 06 01 03", ::DebugEntityValueS2CP)
         assertEquals(readVector(session, "1D 05 06 01 02", ::DebugEntityValueS2CP).update.type, 6)
         val node = "00 00 00 01 00 00 00 02 00 00 00 03 ${repeat("00", 8)} 00 1B 00 00 00 00"
-        readVectorError(session, "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01 $node 00 00 00 41 80 00 00 00", ::DebugEntityValueS2CP)
+        val path = readVector(session, "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01 $node 00 00 00 41 80 00 00 00", ::DebugEntityValueS2CP).update.data as org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.EntityPath
+        assertEquals(path.nodes.single().type, 0)
         readVectorError(session, "1D 05 00 00", ::DebugEntityValueS2CP)
         readError(session, "${repeat("00", 8)} 00 00", ::DebugChunkValueS2CP)
         readError(session, "${repeat("00", 8)} 00 00", ::DebugBlockValueS2CP)

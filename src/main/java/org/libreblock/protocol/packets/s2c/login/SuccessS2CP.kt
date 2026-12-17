@@ -51,6 +51,7 @@ class SuccessS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         val playerEntity = session.player
         playerEntity.additional.name = name
         playerEntity.additional.displayName = ChatComponent.of(name)
+        playerEntity.additional.properties = properties
 
         session.world.entities.add(null, uuid, playerEntity)
     }

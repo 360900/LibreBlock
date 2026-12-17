@@ -19,16 +19,24 @@ import org.libreblock.protocol.protocol.ProtocolDefinition
 import org.xbill.DNS.Lookup
 import org.xbill.DNS.SRVRecord
 import org.xbill.DNS.Type
+import java.net.InetAddress
 
 object DNSUtil {
-    private val IPV4 = Regex("\\d{1,3}(\\.\\d{1,3}){3}")
-
     fun resolve(hostname: String): List<ServerAddress> {
         val parsed = AddressBuilder.parse(fixAddress(hostname))
-        val host = AddressBuilder.ascii(parsed.host)
-        if (host.isEmpty()) return listOf(ServerAddress("localhost", parsed.port))
-        val original = ServerAddress(host, parsed.port)
-        if (parsed.port != ProtocolDefinition.DEFAULT_PORT || host.contains(':') || IPV4.matches(host)) {
+        return resolveHost(parsed.host, parsed.port)
+    }
+
+    fun resolveTransfer(host: String, port: Int): List<ServerAddress> = resolveHost(host, port)
+
+    private fun resolveHost(hostname: String, port: Int): List<ServerAddress> {
+        val raw = if (hostname.startsWith("[") && hostname.endsWith("]")) hostname.substring(1, hostname.length - 1) else hostname
+        val literal = normalizeAddress(raw)
+        val host = literal ?: AddressBuilder.ascii(raw)
+        if (host.isEmpty()) return listOf(ServerAddress("localhost", port))
+        val reported = if (literal != null) reportedHost(literal) else host
+        val original = ServerAddress(host, port, reportedHostname = reported)
+        if (port != ProtocolDefinition.DEFAULT_PORT || literal != null) {
             // port provided or a literal IP, skip srv check
             return listOf(original)
         }
@@ -37,6 +45,34 @@ object DNSUtil {
         val records = catchAll { Lookup(query, Type.SRV).run() } ?: return listOf(original)
         val record = records.firstOrNull { it is SRVRecord } as? SRVRecord ?: return listOf(original)
         return listOf(ServerAddress(record.target.toString(true), record.port))
+    }
+
+    /** The normalized IP text of a literal address, or null for a host name. */
+    private fun normalizeAddress(host: String): String? = parseLiteral(host)?.let(::formatIp)
+
+    private fun parseLiteral(host: String): InetAddress? {
+        if (host.contains(':')) {
+            if (host.any { it !in "0123456789abcdefABCDEF:." }) return null
+            return catchAll { InetAddress.getByName(host) }?.takeIf { it.address.size == 16 }
+        }
+        val parts = host.split('.')
+        if (parts.size != 4 || parts.any { it.isEmpty() || it.length > 3 || !it.all(Char::isDigit) || it.toInt() > 255 }) return null
+        return catchAll { InetAddress.getByName(host) }?.takeIf { it.address.size == 4 }
+    }
+
+    private fun formatIp(address: InetAddress): String {
+        val bytes = address.address
+        if (bytes.size == 4) return bytes.joinToString(".") { (it.toInt() and 0xFF).toString() }
+        return (0 until 8).joinToString(":") { index ->
+            (((bytes[index * 2].toInt() and 0xFF) shl 8) or (bytes[index * 2 + 1].toInt() and 0xFF)).toString(16)
+        }
+    }
+
+    private fun reportedHost(host: String): String {
+        val address = parseLiteral(host) ?: return host
+        val name = catchAll { address.hostName }
+        if (name != null && name.isNotEmpty() && parseLiteral(name) == null) return name
+        return host
     }
 
     fun getServerAddress(hostname: String): ServerAddress {
@@ -49,10 +85,10 @@ object DNSUtil {
      * Replaces invalid chars to avoid copy and paste issues (like spaces, ...)
      */
     fun fixAddress(hostname: String): String {
-        return hostname
+        val cleaned = hostname
             .lowercase()
             .replace("\\s+|\"|'|((https|http)://)+|/".toRegex(), "")
             .replace(',', '.')
-            .removePrefix(":")
+        return if (cleaned.startsWith("::")) cleaned else cleaned.removePrefix(":")
     }
 }

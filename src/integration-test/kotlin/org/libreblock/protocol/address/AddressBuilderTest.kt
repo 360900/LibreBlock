@@ -13,6 +13,8 @@
 
 package org.libreblock.protocol.address
 
+import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
@@ -34,6 +36,8 @@ class AddressBuilderTest {
             TypedCase("example.com?x=a+b", "example.com", 25565, "example.com?x=a+b", 25565),
             TypedCase("example.com?x=a%2Bb", "example.com", 25565, "example.com?x=a%2Bb", 25565),
             TypedCase("example.com?x=1&x=2", "example.com", 25565, "example.com?x=2", 25565),
+            TypedCase("example.com?_id=x", "example.com", 25565, "example.com?_id=x", 25565),
+            TypedCase("id@example.com?_id=old", "example.com", 25565, "example.com?_id=id", 25565),
             TypedCase("example.com", "example.com", 25566, "example.com?_o=example.com%3A25565", 25566),
             TypedCase("example.com", "srv.example.net", 25565, "srv.example.net?_o=example.com%3A25565", 25565),
             TypedCase("example.com:25566", "example.com", 25566, "example.com", 25566),
@@ -47,6 +51,10 @@ class AddressBuilderTest {
             assertEquals(actual.host, case.host, case.typed)
             assertEquals(actual.port, case.port, case.typed)
         }
+        assertEquals(AddressBuilder.typed("a".repeat(1024), "a".repeat(1024), 25565).host.length, 1024)
+        val tooLong = AddressBuilder.typed("example.com?x=${"a".repeat(1013)}", "example.com", 25565).host
+        assertEquals(tooLong.length, 1027)
+        assertThrows(Throwable::class.java) { HandshakeC2SP(tooLong, 25565).write(OutByteBuffer()) }
     }
 
     fun `transfer addresses`() {
