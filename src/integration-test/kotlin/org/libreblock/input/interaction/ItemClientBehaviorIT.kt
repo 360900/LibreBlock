@@ -34,10 +34,12 @@ import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.BlockPredicates
 import org.libreblock.data.registries.item.behavior.BlockTransformerBehavior
+import org.libreblock.data.registries.item.behavior.UseResultKind
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.input.interaction.InteractionSpecUtil.create
 import org.libreblock.input.interaction.InteractionSpecUtil.item
+import org.libreblock.input.interaction.InteractionSpecUtil.state
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.use.UseHandler
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -51,7 +53,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
-/** item/client-behavior statements 29.7 and 29a.8, entity/types (Fire immunity). */
+/** Item client behavior (item/client-behavior) and fire immunity (entity/types). */
 @Test(groups = ["interaction"])
 class ItemClientBehaviorIT {
     private val transformer = minecraft("block_transformer")
@@ -203,5 +205,41 @@ class ItemClientBehaviorIT {
         assertTrue(item.isFireImmune)
         session.tags = TagManager(mapOf(minecraft("damage_type") to TagList(mapOf(minecraft("is_explosion") to Tag(setOf(inFire))))).unsafeCast())
         assertFalse(item.isFireImmune)
+    }
+
+    fun `armor stand on top of a solid block stands above it`() {
+        val player = create()
+        val session = player.session
+        val position = BlockPosition(4, 64, 4)
+        session.world[position] = state(session, "end_stone")
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("armor_stand", 2)
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.count, 1)
+    }
+
+    fun `powder snow bucket places powder snow and leaves a bucket`() {
+        val player = create()
+        val session = player.session
+        val sounds = ItemUseGapsIT.Sounds().also { session.world.audio = it }
+        val position = BlockPosition(4, 64, 4)
+        session.world[position] = stone(session)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("powder_snow_bucket")
+        assertEquals(player.useOn(position, Directions.UP), UseHandler.Results.SUCCESS)
+        assertEquals(session.world[position + Directions.UP]?.block?.identifier, minecraft("powder_snow"))
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier, minecraft("bucket"))
+        assertEquals(sounds.played.map { it.sound }, listOf(minecraft("item.bucket.empty_powder_snow")))
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, player.stack("powder_snow_bucket")).kind, UseResultKind.PASS)
+    }
+
+    fun `water bucket does not replace a solid block`() {
+        val player = create()
+        val session = player.session
+        player.forceTeleport(Vec3d(0.5, 64.2, 0.5))
+        val table = state(session, "enchanting_table")
+        session.world[BlockPosition(0, 65, 1)] = table
+        session.world[BlockPosition(0, 65, 2)] = stone(session)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = player.stack("water_bucket")
+        assertEquals(session.camera.interactions.use.predictions.useItem(Hands.MAIN, player.items.inventory[EquipmentSlots.MAIN_HAND]!!).kind, UseResultKind.FAIL)
+        assertEquals(session.world[BlockPosition(0, 65, 1)], table)
     }
 }

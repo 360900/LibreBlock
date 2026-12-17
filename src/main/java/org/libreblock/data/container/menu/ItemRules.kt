@@ -165,7 +165,7 @@ object ItemRules {
 
     fun unitWeight(session: PlaySession, stack: ItemStack): Fraction? {
         if (bundle(session, stack)) return bundleWeight(session, bundleContents(session, stack))?.plus(Fraction(1, 16))
-        if (has(session, stack, BEES)) return Fraction.ONE
+        if (!(component(session, stack, BEES) as? List<*>).isNullOrEmpty()) return Fraction.ONE
         return Fraction(1, maxStackSize(stack).toLong())
     }
 

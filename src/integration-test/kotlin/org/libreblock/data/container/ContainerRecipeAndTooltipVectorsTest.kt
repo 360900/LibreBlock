@@ -493,6 +493,16 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(ContainerTooltips.imageY(0, flatTitle.size, flatTitle.size + 1 + flatBody.size), 12)
     }
 
+    fun `only non-empty bees weigh a whole item in a bundle`() {
+        val s = session()
+        val bee = mapOf("entity_data" to mapOf("id" to "minecraft:bee"), "ticks_in_hive" to 0, "min_ticks_in_hive" to 600)
+        val empty = s.item("stone", 2, ItemComponents(added = mapOf(ItemRules.BEES to emptyList<Any>())))
+        val full = s.item("stone", 1, ItemComponents(added = mapOf(ItemRules.BEES to listOf(bee))))
+        assertEquals(ItemRules.unitWeight(s, empty), ItemRules.Fraction(1, 64))
+        assertEquals(ItemRules.unitWeight(s, full), ItemRules.Fraction(1, 1))
+        assertEquals(ItemRules.bundleSpace(s, listOf(s.item("stone", 63)), empty), 1)
+    }
+
     fun `bundle slot scroll packets vectors 743 to 751`() {
         val s = session()
         val bundleItem = s.registries.item[minecraft("bundle")]!!

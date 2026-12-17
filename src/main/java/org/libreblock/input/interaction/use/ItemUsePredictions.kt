@@ -36,12 +36,12 @@ import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.blocks.flags.BlockFlags
+import org.libreblock.data.registries.blocks.placement.BlockPlacement
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Shapes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.data.registries.blocks.survival.BlockSurvival
-import org.libreblock.data.registries.blocks.types.properties.ReplaceableBlock
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.fluid.fluids.WaterFluid
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -426,7 +426,7 @@ class ItemUsePredictions(private val use: UseHandler) {
         val outcome = when {
             path == "end_crystal" -> PerItemPredictions.useEndCrystalOnBlock(stack, target.state.block.identifier.path, world[position + Directions.UP] == null, isEntityIn(PerItemPredictions.endCrystalClearanceBox(position)))
             path == "armor_stand" -> {
-                val at = if (target.state.block is ReplaceableBlock) position else position + target.direction
+                val at = BlockPlacement.Context(position, target.direction, target.position, target.inside, null, stack, 0.0f, 0.0f, player.isSneaking).let { if (it.replaceable(target.state, true)) position else position + target.direction }
                 val size = session.registries.entityType[ARMOR_STAND]
                 val half = (size?.width ?: 0.5f) / 2.0
                 val box = AABB(at.x + 0.5 - half, at.y.toDouble(), at.z + 0.5 - half, at.x + 0.5 + half, at.y + (size?.height ?: 1.975f).toDouble(), at.z + 0.5 + half)
@@ -699,7 +699,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun blockAt(position: BlockPosition) = session.world[position]
         override fun isAir(state: BlockState?) = state == null || state.block.identifier in AIRS
-        override fun isReplaceableByFluid(state: BlockState?) = state == null || state.block.base.replaceable || state.block is ReplaceableBlock || !state.isLegacySolid()
+        override fun isReplaceableByFluid(state: BlockState?) = state == null || state.block.base.replaceable || !state.isLegacySolid()
         override fun isWaterloggable(state: BlockState?) = state != null && BlockProperties.WATERLOGGED in state.properties
         override fun isWaterlogged(state: BlockState?) = state?.properties?.get(BlockProperties.WATERLOGGED) == true
         override fun fluidSourceLevel(state: BlockState?) = state?.properties?.get(BlockProperties.FLUID_LEVEL) as? Int

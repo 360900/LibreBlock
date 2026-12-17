@@ -50,6 +50,7 @@ object ItemFactories : DefaultFactory<ItemFactory<*>>(
     AppleItem.EnchantedGoldenAppleItem,
 
     BucketItem.EmptyBucketItem,
+    BucketItem.PowderSnowBucketItem,
     FilledBucketItem.Lava,
     FilledBucketItem.Water,
 

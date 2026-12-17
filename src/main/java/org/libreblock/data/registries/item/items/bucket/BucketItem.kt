@@ -16,6 +16,7 @@ package org.libreblock.data.registries.item.items.bucket
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.blocks.types.Block
 import org.libreblock.data.registries.blocks.types.pixlyzer.snow.PowderSnowBlock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -41,14 +42,16 @@ abstract class BucketItem(identifier: ResourceLocation) : Item(identifier) {
     }
 
     open class PowderSnowBucketItem(identifier: ResourceLocation = this.identifier) : BucketItem(identifier), PlaceableItem {
-        protected val block: PowderSnowBlock = this::block.inject(PowderSnowBlock)
+        protected val block: Block = this::block.inject(PowderSnowBlock.identifier)
+        override val placeSound get() = EMPTY_POWDER_SNOW
 
         override fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack) = block.states.default
 
         companion object : ItemFactory<BucketItem> {
             override val identifier = minecraft("powder_snow_bucket")
+            private val EMPTY_POWDER_SNOW = minecraft("item.bucket.empty_powder_snow")
 
-            override fun build(registries: Registries, data: JsonObject) = EmptyBucketItem()
+            override fun build(registries: Registries, data: JsonObject) = PowderSnowBucketItem()
         }
     }
 }

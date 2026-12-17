@@ -29,6 +29,7 @@ import org.libreblock.data.registries.blocks.types.properties.shape.collision.Co
 import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.predicates.PlacementComponents
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.handler.ItemInteractBlockHandler
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.registries.shapes.aabb.AABBList
@@ -40,6 +41,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 
 /** Block item placement (combat/interaction, Placing blocks). */
 interface PlaceableItem : ItemInteractBlockHandler {
+
+    val placeSound: ResourceLocation? get() = null
 
     fun canPlace(session: PlaySession, target: BlockTarget, stack: ItemStack): Boolean = true
     fun getPlacementState(session: PlaySession, target: BlockTarget, stack: ItemStack): BlockState?
@@ -83,7 +86,7 @@ interface PlaceableItem : ItemInteractBlockHandler {
             world.getBlockEntity(position)?.let { entity -> PlacementComponents.absorb(session, entity, stack) }
             for ((at, written) in BlockPlacement.reactions(level, context, placed)) world.setBlock(at, written)
         }
-        BlockSoundSet.of(session.registries, placed).place()?.let {
+        BlockSoundSet.of(session.registries, placed).let { set -> placeSound?.let { set.copy(placeSound = it) } ?: set }.place()?.let {
             val seed = world.soundSeeds.nextLong()
             world.audio?.play(it.sound, position, it.volume, it.pitch, seed = seed)
         }

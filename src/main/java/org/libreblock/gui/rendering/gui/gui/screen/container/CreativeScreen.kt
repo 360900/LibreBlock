@@ -567,11 +567,7 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
             container.creativeClick(target, swap, Container.SWAP, false)
             return
         }
-        if (drop && target != null) {
-            container.creativeClick(target, if (mods.control) 1 else 0, Container.THROW, false)
-            return
-        }
-        input.keyPress(key, repeat, focused, hovered, mods, time, selection)
+        input.keyPress(key, repeat, focused, hovered, mods, time, selection, drop = drop, pickItem = pickItem)
     }
 
     override fun onScreenChar(char: Int): Boolean {

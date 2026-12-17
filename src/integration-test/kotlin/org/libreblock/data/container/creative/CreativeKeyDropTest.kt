@@ -1,0 +1,98 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.data.container.creative
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyBinding
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.creative.CreativeTestUtil.id
+import org.libreblock.data.container.creative.CreativeTestUtil.stack
+import org.libreblock.data.container.menu.MenuSlot
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
+import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.protocol.network.network.client.test.TestNetwork
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.test.testGamemode
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertNull
+import org.testng.annotations.Test
+
+/** The drop and pick-item keys on the creative screen (inventory/containers). */
+@Test(groups = ["creative"])
+class CreativeKeyDropTest {
+
+    private fun PlaySession.drain(): Int {
+        var count = 0
+        while ((connection as TestNetwork).take() != null) count++
+        return count
+    }
+
+    private fun press(drop: Boolean, pick: Boolean, test: (CreativeScreen, PlaySession) -> Unit) {
+        val session = CreativeTestUtil.session()
+        session.player.testGamemode(Gamemodes.CREATIVE)
+        session.player.items.inventory.items[36] = session.registries.stack("stone").copy(count = 5)
+        session.withGui {
+            val bindings = context.environment.profiles.controls.bindings
+            val saved = listOf(ContainerGUIManager.DROP, ContainerGUIManager.PICK_ITEM).associateWith { bindings[it] }
+            try {
+                if (drop) bindings[ContainerGUIManager.DROP] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_X))
+                if (pick) bindings[ContainerGUIManager.PICK_ITEM] = KeyBinding(KeyActions.PRESS to setOf(KeyCodes.KEY_X))
+                CreativeInventory.selected = CreativeTabs.INVENTORY
+                val screen = CreativeScreen(this, session.player.items.inventory)
+                screen.onOpen()
+                session.drain()
+                test(screen, session)
+            } finally {
+                for ((name, binding) in saved) if (binding == null) bindings.remove(name) else bindings[name] = binding
+            }
+        }
+    }
+
+    private fun CreativeScreen.hover(slot: MenuSlot) {
+        val position = Vec2f(left + slot.x + 1, top + slot.y + 1)
+        onMouseMove(position, position)
+    }
+
+    private fun CreativeScreen.wrapping(index: Int) = container.slots.single { (it as? CreativeMenu.WrappedSlot)?.wrapped?.index == index }
+
+    fun `drop key over an empty hovered slot drops from the focused slot`() = press(drop = true, pick = false) { screen, session ->
+        screen.hover(screen.wrapping(37))
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        screen.tabOrder.focus(screen.wrapping(36))
+        screen.onKey(KeyCodes.KEY_X, KeyChangeTypes.PRESS)
+        assertEquals(session.player.items.inventory.items[36]?.count, 4)
+    }
+
+    fun `pick item takes precedence over drop on the same key`() = press(drop = true, pick = true) { screen, session ->
+        screen.hover(screen.wrapping(36))
+        screen.onKey(KeyCodes.KEY_X, KeyChangeTypes.PRESS)
+        assertEquals(session.player.items.inventory.items[36]?.count, 5)
+        assertEquals(screen.container.floating?.id, "stone")
+        assertNull(session.player.items.inventory.items[37])
+    }
+
+    fun `drop key does nothing while a stack is carried`() = press(drop = true, pick = false) { screen, session ->
+        val carried = session.registries.stack("stone").copy(count = 3)
+        screen.container.floating = carried
+        screen.hover(screen.wrapping(36))
+        screen.onKey(KeyCodes.KEY_X, KeyChangeTypes.PRESS)
+        assertEquals(session.player.items.inventory.items[36]?.count, 5)
+        assertEquals(screen.container.floating, carried)
+        assertEquals(session.drain(), 0)
+    }
+}
