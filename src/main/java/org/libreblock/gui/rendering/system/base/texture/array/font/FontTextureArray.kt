@@ -27,6 +27,8 @@ abstract class FontTextureArray(
     val resolution: Int,
     val compression: FontCompressions,
 ) : TextureArray {
+    /** The texture unit of the glyph pages */
+    abstract val index: Int
     protected var textures: List<Texture> = emptyList()
         private set
     var state: TextureArrayStates = TextureArrayStates.PREPARING

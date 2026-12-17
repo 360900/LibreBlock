@@ -13,6 +13,7 @@
 
 package org.libreblock.data.text.events.hover
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.creative.ComponentDataFormReader
@@ -21,10 +22,28 @@ import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.protocol.network.session.play.PlaySession
 
 /** A show_item hover event: the item template of protocol/item-components, made into a stack when shown (ui/chat statement 30). */
 class ItemHoverEvent(val template: Map<String, Any?>) : HoverEvent {
+    private var popper: ItemInfoPopper? = null
+
+    /** Shows the item tooltip of the stack at the pointer; nothing outside a play session or when the template makes no stack */
+    override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
+        val stack = guiRenderer.context.session?.let { stack(it) } ?: return false
+        this.popper?.let { guiRenderer.popper -= it }
+        this.popper = ItemInfoPopper(guiRenderer, absolute, stack, wrap = false).apply { show() }
+        return true
+    }
+
+    override fun onMouseLeave(guiRenderer: GUIRenderer): Boolean {
+        val popper = this.popper ?: return false
+        guiRenderer.popper -= popper
+        this.popper = null
+        return true
+    }
 
     override fun serialize(json: Boolean): JsonObject = mutableMapOf<String, Any>("action" to name).apply { for ((key, value) in template) if (value != null) this[key] = value }
 

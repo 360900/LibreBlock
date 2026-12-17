@@ -39,7 +39,7 @@ class OpenGlFontTextureArray(
     val system: OpenGlRenderSystem,
     compressed: FontCompressions,
 ) : FontTextureArray(system.context, RESOLUTION, compressed) {
-    val index = system.textureUnits.allocate()
+    override val index = system.textureUnits.allocate()
     private var handle = -1
 
     private fun resolution(pages: List<Texture>) = Integer.highestOneBit(maxOf(1, pages.maxOfOrNull { maxOf(it.size.x, it.size.y) } ?: 1) * 2 - 1).coerceAtMost(RESOLUTION)

@@ -101,11 +101,25 @@ class ObfuscatedDrawingTest {
     @Test
     fun `filtered chat input uses its own obfuscation random state and buckets`() {
         val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing))
-        val filtered = FilteredFont { fonts }; assertTrue(fonts.obfuscator !== fonts.filteredObfuscator)
+        val unfiltered = fonts.default
+        val filtered = FilteredFont { fonts }; assertTrue(fonts.obfuscator.random(unfiltered) !== fonts.obfuscator.random(filtered))
         val expected = java.util.Random(123).nextInt()
-        fonts.obfuscator.random.setSeed(123); fonts.filteredObfuscator.random.setSeed(123)
+        fonts.obfuscator.random(unfiltered).setSeed(123); fonts.obfuscator.random(filtered).setSeed(123)
         val picks = List(20) { fonts.obfuscate(filtered, 'a'.code, filtered['a'.code]!!) }.toSet()
         assertTrue(picks.none { it === fonts.missingGlyph })
-        fonts.obfuscator.random.setSeed(123); fonts.obfuscate(filtered, 'a'.code, filtered['a'.code]!!); assertEquals(expected, fonts.obfuscator.random.nextInt())
+        fonts.obfuscator.random(unfiltered).setSeed(123); fonts.obfuscate(filtered, 'a'.code, filtered['a'.code]!!); assertEquals(expected, fonts.obfuscator.random(unfiltered).nextInt())
+    }
+
+    @Test
+    fun `every font object draws from its own random`() {
+        val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing))
+        val other = Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing)
+        val first = fonts.obfuscator.random(fonts.default)
+        assertTrue(first !== fonts.obfuscator.random(other))
+        assertTrue(first === fonts.obfuscator.random(fonts.default))
+        val expected = java.util.Random(7).nextInt()
+        first.setSeed(7)
+        repeat(20) { fonts.obfuscate(other, 'a'.code, other['a'.code]!!) }
+        assertEquals(expected, first.nextInt())
     }
 }

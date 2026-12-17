@@ -20,10 +20,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
@@ -106,6 +108,12 @@ class TextDrawingTest {
     }
 
     @Test
+    fun `drawing visits at most 65536 pieces`() {
+        val text = BaseComponent((List(TextVisit.MAX_PIECES) { TextComponent("A") } + TextComponent("A")).toMutableList<ChatComponent>())
+        assertEquals(TextVisit.MAX_PIECES, draw(text).size)
+    }
+
+    @Test
     fun `italic shear`() {
         val main = draw(TextComponent("A").italic()).single()
         assertEquals(11.0f, main.start.x + main.topShift)
@@ -145,6 +153,12 @@ class TextDrawingTest {
             Quad(Vec2f(9.0f, 28.0f), Vec2f(15.0f, 29.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), false),
             Quad(Vec2f(15.0f, 28.0f), Vec2f(18.0f, 29.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), false),
         ), draw(TextComponent("ab").underline()).filter { !it.glyph })
+    }
+
+    @Test
+    fun `rectangles follow all glyphs of the text`() {
+        val quads = draw(BaseComponent(listOf(TextComponent("A").underline(), TextComponent("A"))))
+        assertEquals(listOf(true, true, false), quads.map { it.glyph })
     }
 
     @Test

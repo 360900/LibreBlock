@@ -34,7 +34,6 @@ import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.types.PostInitFontType
 import org.libreblock.gui.rendering.font.types.font.EmptyFont
 import org.libreblock.gui.rendering.font.types.font.Font
-import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.util.logging.Log
@@ -49,7 +48,6 @@ class FontManager(default: FontType? = null) {
     var missingGlyph: CodePointRenderer = MissingGlyph.create(null)
         private set
     val obfuscator = Obfuscator()
-    val filteredObfuscator = Obfuscator()
     var objects: ((ObjectComponent.ObjectSprite) -> CodePointRenderer)? = null
 
     fun getObject(sprite: ObjectComponent.ObjectSprite): CodePointRenderer = when (val glyph = objects?.invoke(sprite)) {
@@ -69,10 +67,9 @@ class FontManager(default: FontType? = null) {
 
     fun glyph(font: FontType, codePoint: Int): CodePointRenderer = font[codePoint] ?: missingGlyph
 
-    /** A random glyph of the same width for obfuscated text, or [glyph] itself for sprites and spaces */
+    /** A random glyph of the same width for obfuscated text, from the random of [font], or [glyph] itself for sprites and spaces */
     fun obfuscate(font: FontType, codePoint: Int, glyph: CodePointRenderer): CodePointRenderer {
         if (glyph.isSprite) return glyph
-        val obfuscator = if (font is FilteredFont) filteredObfuscator else obfuscator
         return obfuscator.replace(font, codePoint, glyph) ?: missingGlyph
     }
 

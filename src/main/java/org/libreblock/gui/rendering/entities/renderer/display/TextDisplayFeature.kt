@@ -17,8 +17,10 @@ package org.libreblock.gui.rendering.entities.renderer.display
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
@@ -27,6 +29,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuild
 import org.libreblock.gui.rendering.entities.feature.text.NameTagLogic
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
@@ -39,6 +42,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.sky.SkyRenderer
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import kotlin.time.Duration
@@ -85,7 +89,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     override fun update(delta: Duration) {
         super.update(delta)
         val key = this.key ?: return
-        if (unload || this.mesh == null || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) createMesh(key)
+        if (unload || this.mesh == null || key.obfuscated || fonts != renderer.renderer.context.fontRevision || waiting.any { !it.pending }) createMesh(key)
         val transform = this.transform ?: return
         val offset = DisplayRenderLogic.blockOffset(width, height)
         matrix = MMat4f(transform).apply { translateAssign(Vec3f(offset.x, offset.y, 0.0f)) }
@@ -95,8 +99,9 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         val context = renderer.renderer.context
         fonts = context.fontRevision
         val properties = properties(key.flags)
-        val info = TextRenderInfo(Vec2f(key.lineWidth.toFloat(), Float.MAX_VALUE))
-        ChatComponentRenderer.render(TextOffset(), context.font, properties, info, null, null, key.text)
+        val text = layout(key.text, key.lineWidth, context.font)
+        val info = TextRenderInfo(Vec2f.MAX)
+        ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, null, null, text)
         info.rewind()
         width = info.size.x
         height = DisplayRenderLogic.height(info.lines.size)
@@ -108,7 +113,7 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
             val (start, end) = DisplayRenderLogic.backgroundCorners(width, height)
             mesh.addQuad(start, end, DisplayRenderLogic.argb(key.background), null)
         }
-        ChatComponentRenderer.render(TextOffset(), context.font, properties, info, Alpha(mesh, key.alpha), null, key.text)
+        ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties, info, Alpha(mesh, key.alpha), null, text)
         this.mesh = mesh.bake()
     }
 
@@ -117,28 +122,18 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
         val seeThrough = seeThrough
         val context = renderer.renderer.context
         if (layer === EntityLayer.OpaqueText) context.renderer[SkyRenderer]?.prepareSolidText()
-        context.system.reset(
-            blending = true,
-            sourceRGB = BlendingFunctions.SOURCE_ALPHA,
-            destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
-            sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
-            destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
-            depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
-            depthMask = !seeThrough,
-            polygonOffset = !seeThrough,
-            polygonOffsetFactor = POLYGON_OFFSET,
-            polygonOffsetUnit = POLYGON_OFFSET,
-            faceCulling = false,
-        )
+        context.system.set(settings(seeThrough))
         val shader = renderer.renderer.features.text.shader
         shader.use()
         shader.matrix = matrix.unsafe
-        shader.tint = renderer.lightColor
-        shader.fogged = 0
+        shader.tint = if (seeThrough) ChatColors.WHITE.rgb() else renderer.lightColor
+        shader.fogged = if (seeThrough) 0 else 1
         super.draw(mesh)
     }
 
-    private data class Key(val text: ChatComponent, val lineWidth: Int, val flags: Int, val background: Int, val alpha: Int)
+    private data class Key(val text: ChatComponent, val lineWidth: Int, val flags: Int, val background: Int, val alpha: Int) {
+        val obfuscated = TextLayout.obfuscated(text)
+    }
 
     /** Replaces the alpha of every glyph and decoration with the text alpha. */
     private class Alpha(val target: CharVertexConsumer, val alpha: Int) : CharVertexConsumer {
@@ -155,7 +150,35 @@ class TextDisplayFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(rend
     companion object {
         /** A 9 pixel font line plus 1 pixel spacing: 10 pixels per line. */
         val SPACING = CharSpacing(top = 0.0f, bottom = 1.0f)
-        const val POLYGON_OFFSET = 1.0f
+        const val POLYGON_OFFSET_FACTOR = 1.0f
+        const val POLYGON_OFFSET_UNIT = 10.0f
+
+        /** The see-through or the polygon offset display mode */
+        fun settings(seeThrough: Boolean) = RenderSettings(
+            blending = true,
+            sourceRGB = BlendingFunctions.SOURCE_ALPHA,
+            destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
+            sourceAlpha = BlendingFunctions.SOURCE_ALPHA,
+            destinationAlpha = BlendingFunctions.DESTINATION_ALPHA,
+            depth = if (seeThrough) DepthFunctions.ALWAYS else DepthFunctions.GREATER_OR_EQUAL,
+            depthMask = !seeThrough,
+            polygonOffset = !seeThrough,
+            polygonOffsetFactor = POLYGON_OFFSET_FACTOR,
+            polygonOffsetUnit = POLYGON_OFFSET_UNIT,
+            faceCulling = false,
+        )
+
+        /** The lines of [text] split at [width] by the font, each in visual order, joined by line feeds. */
+        fun layout(text: ChatComponent, width: Int, fonts: FontManager): ChatComponent {
+            val language = fonts.language()?.takeUnless { it.preReload }
+            val result = BaseComponent()
+            for ((index, line) in TextLayout.split(text, width.toFloat(), fonts).withIndex()) {
+                if (index > 0) result += TextComponent("\n")
+                val pieces = line.text.parts.filterIsInstance<TextComponent>()
+                for (piece in if (language != null) TextLayout.visualOrder(pieces, language.rightToLeft) else pieces) result += piece
+            }
+            return result
+        }
 
         /** Alignment and drop shadow from the flags, white text, no per-line background. */
         fun properties(flags: Int) = TextRenderProperties(

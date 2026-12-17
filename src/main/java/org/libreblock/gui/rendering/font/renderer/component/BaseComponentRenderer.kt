@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.font.renderer.component
 
 import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
@@ -24,17 +25,31 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 object BaseComponentRenderer : ChatComponentRenderer<BaseComponent> {
 
     override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: BaseComponent): TextRenderResults {
-        for (part in text.parts) {
-            val result = ChatComponentRenderer.renderVisual(offset, fontManager, properties, info, consumer, options, part)
-            if (result == TextRenderResults.CUT_OFF) return TextRenderResults.CUT_OFF
+        if (consumer == null || info.effects != null) return renderParts(offset, fontManager, properties, info, consumer, options, text)
+        val effects = ArrayList<() -> Unit>()
+        info.effects = effects
+        val result = renderParts(offset, fontManager, properties, info, consumer, options, text)
+        info.effects = null
+        for (effect in effects) effect()
+        return result
+    }
+
+    /** Draws the styled pieces of [text], at most [TextVisit.MAX_PIECES] of them */
+    private fun renderParts(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: BaseComponent): TextRenderResults {
+        var result = TextRenderResults.OK
+        TextVisit.styled(text) {
+            if (ChatComponentRenderer.renderVisual(offset, fontManager, properties, info, consumer, options, it) != TextRenderResults.CUT_OFF) return@styled true
+            result = TextRenderResults.CUT_OFF
+            false
         }
-        return TextRenderResults.OK
+        return result
     }
 
     override fun calculatePrimitiveCount(text: BaseComponent): Int {
         var count = 0
-        for (part in text.parts) {
-            count += ChatComponentRenderer.calculatePrimitiveCount(part)
+        TextVisit.styled(text) {
+            count += ChatComponentRenderer.calculatePrimitiveCount(it)
+            true
         }
         return count
     }

@@ -328,6 +328,15 @@ class GLSLShaderCompileTest {
         assertTrue(main.indexOf("applyTexel()") in 0 until main.indexOf("if (foutColor.a < 0.1f) discard;"), main)
     }
 
+    /** GUI glyph fragments with alpha below 0.1 are discarded after texturing, other GUI quads keep theirs */
+    @Test
+    fun `gui glyphs discard alpha below 0 point 1`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/gui/gui.fsh")
+        val main = preprocess(file, assets[file].readAsString()).substringAfter("void main")
+        val discard = main.indexOf("if ( (finTextureArray & 31u) == uFontArray && foutColor.a < 0.1f) discard;")
+        assertTrue(main.indexOf("applyTexel()") in 0 until discard, main)
+    }
+
     /** rendering/first-person-light 11, rendering/entity-models 18: the arm is lit by the level light directions on its world-axis pose, like the player's own model */
     @Test
     fun `first-person arm takes the diffuse light of world entities`() {

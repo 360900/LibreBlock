@@ -187,6 +187,7 @@ class GUIRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
+        shader.fontArray = context.textures.font.index
 
         context.window::size.observeRendering(this, true) { // TODO: updateResolution changes the state of the mesh (crosshair). Don't do that, call it async
             updateResolution(Vec2f(it))

@@ -22,6 +22,9 @@ class TextRenderInfo(
     val lines: MutableList<LineRenderInfo> = mutableListOf()
     var lineIndex: Int = 0
 
+    /** The strikethrough and underline rectangles drawn after every glyph of the text, while drawing a component with several pieces */
+    var effects: MutableList<() -> Unit>? = null
+
     var size = MVec2f.EMPTY
     var cutOff = false
 

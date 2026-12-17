@@ -322,6 +322,11 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val mouse = if (active) mouse?.let { Vec2f(it.x / scale - 4.0f, it.y / scale) } else null
         var tagTooltip: ChatComponent? = null
         var hovered: TextComponent? = null
+        var pointed: TextComponent? = null
+        val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
+        fun hover(pieces: List<TextComponent>, textTop: Int) {
+            if (mouse != null) hits(pieces, mouse.x, mouse.y - textTop) { if (it.hoverEvent != null) hovered = it; if (ChatLayout.clickable(it, shift)) pointed = it }
+        }
 
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { index -> log.lines.getOrNull(log.scroll + index)?.let { Pair(index, it) } } }
         val visible = page.mapNotNull { (index, line) -> (if (active) 1.0f else ChatLayout.fade(tick - line.entry.tick)).takeIf { it > ChatLayout.VISIBLE }?.let { Triple(index, line, it) } }.reversed()
@@ -344,7 +349,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             val textTop = entryBottom - textOffset
             val textAlpha = ChatLayout.alpha(alpha, textOpacity)
             if (textAlpha > 0) canvas.element(line.content.element, line.content.indent, textTop.toFloat(), textAlpha / 255.0f)
-            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(line.content.pieces, mouse.x)?.let { hovered = it }
+            hover(line.content.pieces, textTop)
             val tag = line.entry.tag ?: continue
             canvas.fill(-4, entryTop, -2, entryBottom, HudCanvas.alpha(textAlpha, tag.indicator))
             if (mouse == null) continue
@@ -361,15 +366,15 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         if (showQueue) {
             val text = queueText(queue)
             canvas.text(text, 0, bottom + 1, HudCanvas.alpha(ChatLayout.queueAlpha(textOpacity)))
-            if (mouse != null && mouse.y >= bottom + 1 && mouse.y < bottom + 10) styleAt(visual(ChatWrapper.flatten(text)), mouse.x)?.let { hovered = it }
+            hover(visual(ChatWrapper.flatten(text)), bottom + 1)
         }
         if (restricted != null) {
             val textTop = above + entry - textOffset - 1
             canvas.text(restricted, 0, textTop, HudCanvas.alpha(ChatLayout.alpha(1.0f, textOpacity)))
-            if (mouse != null && mouse.y >= textTop && mouse.y < textTop + 9) styleAt(visual(ChatWrapper.flatten(restricted)), mouse.x)?.let { hovered = it }
+            hover(visual(ChatWrapper.flatten(restricted)), textTop)
         }
         val suggestion = if (active) this.mouse?.let { input.rowAt(it, INPUT_LEFT) } else null
-        updateCursor(hovered, suggestion != null)
+        updateCursor(pointed, suggestion != null)
         val hover = ChatLayout.hoverTooltip(hovered?.hoverEvent, ContainerGUIManager.advancedTooltips, session?.language)
         when {
             suggestion != null -> updateTooltip(input.suggestions.active?.tooltip, ChatLayout.tooltipWidth(guiRenderer.scaledSize.x.toInt()))
@@ -387,24 +392,15 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         }
     }
 
-    /** The last piece under [x] in chat-local coordinates. */
-    private fun styleAt(pieces: List<TextComponent>, x: Float): TextComponent? {
-        var pen = 0.0f
-        for (piece in pieces) {
-            val start = pen
-            val font = context.font.resolve(piece.font)
-            TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
-                val glyph = context.font.glyph(piece, codePoint, font)
-                val drawn = if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(font, codePoint, glyph) else glyph
-                pen += drawn.getAdvance(FormattingCodes.BOLD in piece.formatting)
-                true
-            }
-            if (x >= start && x < pen) return piece
-        }
-        return null
-    }
+    /** The pieces of the glyphs hit at ([x], [y]) in chat-local coordinates, [y] from the text top. */
+    private fun hits(pieces: List<TextComponent>, x: Float, y: Float, action: (TextComponent) -> Unit) = ChatLayout.hits(pieces, x, y, { piece, codePoint ->
+        val font = context.font.resolve(piece.font)
+        val glyph = context.font.glyph(piece, codePoint, font)
+        if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(font, codePoint, glyph) else glyph
+    }, action)
 
-    private fun hoveredStyle(position: Vec2f): TextComponent? {
+    /** The style of the last hit glyph a click acts on. */
+    private fun clickedStyle(position: Vec2f, shift: Boolean): TextComponent? {
         val scale = scale
         if (scale <= 0.0f) return null
         val x = position.x / scale - 4.0f
@@ -413,17 +409,12 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val entry = entryHeight
         val textOffset = HudSpec.chatTextOffset(chatProfile.lineSpacing)
         var style: TextComponent? = null
+        val accept = { it: TextComponent -> if (ChatLayout.clickable(it, shift)) style = it }
         val page = synchronized(log) { (0 until linesPerPage).mapNotNull { log.lines.getOrNull(log.scroll + it) } }
-        for (index in page.indices.reversed()) {
-            val textTop = bottom - index * entry - textOffset
-            if (y >= textTop && y < textTop + 9) styleAt(page[index].content.pieces, x)?.let { style = it }
-        }
+        for (index in page.indices.reversed()) hits(page[index].content.pieces, x, y - (bottom - index * entry - textOffset), accept)
         val queue = session?.chat?.queue?.size ?: 0
-        if (queue > 0 && (page.isNotEmpty() || restricted != null) && y >= bottom + 1 && y < bottom + 10) styleAt(visual(ChatWrapper.flatten(queueText(queue))), x)?.let { style = it }
-        restricted?.let {
-            val textTop = bottom - (page.size + 1) * entry + entry - textOffset - 1
-            if (y >= textTop && y < textTop + 9) styleAt(visual(ChatWrapper.flatten(it)), x)?.let { style = it }
-        }
+        if (queue > 0 && (page.isNotEmpty() || restricted != null)) hits(visual(ChatWrapper.flatten(queueText(queue))), x, y - bottom - 1, accept)
+        restricted?.let { hits(visual(ChatWrapper.flatten(it)), x, y - (bottom - (page.size + 1) * entry + entry - textOffset - 1), accept) }
         return style
     }
 
@@ -658,7 +649,8 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
             }
             val target = getAt(position)
             if (target?.first === input) return input.onMouseAction(target.second, button, action, count)
-            val click = ChatLayout.click(hoveredStyle(position), guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+            val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
+            val click = ChatLayout.click(clickedStyle(position, shift), shift)
             click.insertion?.let { insert(it) }
             click.event?.let {
                 click(it)

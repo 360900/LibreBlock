@@ -22,6 +22,9 @@ import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.events.hover.HoverEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.data.text.formatting.FormattingCodes
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec.ChatTag
 import kotlin.math.floor
 
@@ -44,6 +47,24 @@ object ChatLayout {
     fun queueAlpha(textOpacity: Float) = alpha(0.5f, textOpacity)
 
     fun tooltipWidth(guiWidth: Int) = maxOf(guiWidth / 2, TOOLTIP_MIN_WIDTH)
+
+    /** Calls [action] with the piece of every glyph of [pieces] hit at ([x], [y]), in drawing order. */
+    fun hits(pieces: List<TextComponent>, x: Float, y: Float, glyph: (TextComponent, Int) -> CodePointRenderer, action: (TextComponent) -> Unit) {
+        var pen = 0.0f
+        for (piece in pieces) {
+            val bold = FormattingCodes.BOLD in piece.formatting
+            val italic = FormattingCodes.ITALIC in piece.formatting
+            TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
+                val drawn = glyph(piece, codePoint)
+                if (TextLayout.hit(drawn, pen, bold, italic, piece.shadowColor != 0, x, y)) action(piece)
+                pen += drawn.getAdvance(bold)
+                true
+            }
+        }
+    }
+
+    /** The styles chat clicks act on: a click event, or with Shift also an insertion. */
+    fun clickable(style: TextComponent, shift: Boolean) = style.clickEvent != null || shift && style.insertion != null
 
     /** Page Up and Page Down scroll by lines per page minus 1 (statement 25). */
     fun pageStep(perPage: Int) = perPage - 1

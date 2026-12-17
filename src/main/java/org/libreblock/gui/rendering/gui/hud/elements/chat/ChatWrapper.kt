@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.hud.elements.chat
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.ObjectComponent
+import org.libreblock.data.text.TextCodePoints
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.FormattingCodes
@@ -92,7 +93,7 @@ object ChatWrapper {
                 index++
                 continue
             }
-            val codePoint = if (char.isHighSurrogate() && chars.getOrNull(index + 1)?.isLowSurrogate() == true) Character.toCodePoint(char, chars[index + 1]) else char.code
+            val codePoint = if (char.isHighSurrogate() && chars.getOrNull(index + 1)?.isLowSurrogate() == true) Character.toCodePoint(char, chars[index + 1]) else if (char.isSurrogate()) TextCodePoints.REPLACEMENT else char.code
             val length = Character.charCount(codePoint)
             if (char == ' ') space = index
             val width = advance.advance(codePoint, pieces[owners[index]])

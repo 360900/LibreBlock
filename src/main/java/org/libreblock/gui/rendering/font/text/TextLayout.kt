@@ -23,8 +23,13 @@ import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.BOLD_GROW
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_OFFSET
+import org.libreblock.gui.rendering.font.renderer.properties.FormattingProperties.ITALIC_SHEAR
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -32,6 +37,18 @@ import kotlin.math.max
 import kotlin.math.sin
 
 object TextLayout {
+
+    /** Whether ([x], [y]), in text pixels relative to the text top, is in the hit area of [glyph] drawn at [pen]: its quad, grown for bold, sheared for italic and extended by the shadow, or its advance over the line for a glyph that draws nothing. */
+    fun hit(glyph: CodePointRenderer, pen: Float, bold: Boolean, italic: Boolean, shadow: Boolean, x: Float, y: Float): Boolean {
+        if (glyph.isSprite) return x >= pen && x < pen + glyph.quadWidth && y >= glyph.topOffset && y < glyph.topOffset + glyph.quadHeight
+        if (glyph !is RasterizedCodePointRenderer || glyph.quadWidth <= 0.0f || glyph.quadHeight <= 0.0f) return x >= pen && x < pen + glyph.getAdvance(bold) && y >= 0.0f && y < 9.0f
+        val top = glyph.topOffset
+        val bottom = top + glyph.quadHeight
+        val grow = if (bold) BOLD_GROW else 0.0f
+        val shear = if (italic) minOf(ITALIC_OFFSET - ITALIC_SHEAR * top, ITALIC_OFFSET - ITALIC_SHEAR * bottom) else 0.0f
+        val left = pen + glyph.leftBearing + shear - grow
+        return x >= left && x < pen + glyph.getAdvance(bold) && y >= top - grow && y < bottom + grow + if (shadow) glyph.shadowOffset else 0.0f
+    }
     const val LINE_HEIGHT = 9
     const val VISIT_LIMIT = 65536
     const val ELLIPSIS = "..."

@@ -77,6 +77,13 @@ class ChatWrapperTest {
     }
 
     @Test
+    fun `lone surrogates measure as the replacement character`() {
+        val measured = mutableListOf<Int>()
+        ChatWrapper.wrap(TextComponent("\uD800a\uDC00"), 100) { codePoint, _ -> measured += codePoint; 6.0f }
+        assertEquals(listOf(0xFFFD, 'a'.code, 0xFFFD), measured)
+    }
+
+    @Test
     fun `wrap at spaces and characters`() {
         val spaced = wrap("ab cd", 20)
         assertEquals(listOf("ab", " cd"), spaced.map { it.text })

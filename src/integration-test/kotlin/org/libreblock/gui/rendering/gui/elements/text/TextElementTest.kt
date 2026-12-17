@@ -16,7 +16,17 @@ package org.libreblock.gui.rendering.gui.elements.text
 import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.events.hover.HoverEvent
+import org.libreblock.data.text.events.hover.ItemHoverEvent
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.elements.text.background.TextBackground
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -28,6 +38,51 @@ import org.testng.annotations.Test
 
 @Test(groups = ["font", "gui"])
 class TextElementTest {
+
+    private class Recording(val name: String, val log: MutableList<String>) : HoverEvent {
+        override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f) = true.also { log += "enter $name" }
+        override fun onMouseLeave(guiRenderer: GUIRenderer) = true.also { log += "leave $name" }
+    }
+
+    /** Moving from one hovered piece to the next leaves the first and enters the second. */
+    fun `hover moves leave and enter`() {
+        val log = mutableListOf<String>()
+        val text = BaseComponent(listOf(TextComponent("ee", hoverEvent = Recording("a", log)), TextComponent("ee", hoverEvent = Recording("b", log))))
+        val gui = GuiRenderTestUtil.create()
+        gui.context::window.forceSet(DummyWindow(gui.context))
+        val element = TextElement(gui, text, background = null, properties = TextRenderProperties(shadow = false))
+        element.onMouseEnter(Vec2f(2.0f, 5.0f), Vec2f(2.0f, 5.0f))
+        element.onMouseMove(Vec2f(7.0f, 5.0f), Vec2f(7.0f, 5.0f))
+        assertEquals(log, listOf("enter a", "leave a", "enter b"))
+    }
+
+    fun `pieces are hit only inside their glyph areas`() {
+        val text = BaseComponent(listOf(TextComponent("ee"), TextComponent("ee").bold()))
+        val element = TextElement(GuiRenderTestUtil.create(), text, background = null, properties = TextRenderProperties(shadow = false))
+        assertEquals(element.getTextComponentAt(Vec2f(2.0f, 5.0f))?.first?.formatting?.contains(FormattingCodes.BOLD), false)
+        val bold = element.getTextComponentAt(Vec2f(7.0f, 5.0f))!!
+        assertEquals(FormattingCodes.BOLD in bold.first.formatting, true)
+        assertEquals(bold.second, Vec2f(3.0f, 5.0f))
+        assertEquals(element.getTextComponentAt(Vec2f(2.0f, 0.5f)), null) // above the 9 pixel glyph area, inside the line spacing
+        assertEquals(element.getTextComponentAt(Vec2f(2.0f, 10.5f)), null) // below it
+        assertEquals(element.getTextComponentAt(Vec2f(20.0f, 5.0f)), null) // after the last advance
+    }
+
+    fun `item hover shows nothing outside a play session`() {
+        val gui = GuiRenderTestUtil.create()
+        val event = ItemHoverEvent(mapOf("id" to "minecraft:stone"))
+        assertEquals(event.onMouseEnter(gui, Vec2f(1.0f, 1.0f), Vec2f(1.0f, 1.0f)), false)
+        assertEquals(event.onMouseLeave(gui), false)
+    }
+
+    fun `drawing and counting stop at the piece limit`() {
+        val consumer = DummyComponentConsumer()
+        val text = BaseComponent(List(TextVisit.MAX_PIECES + 1) { TextComponent("a") }.toMutableList<ChatComponent>())
+        val element = TextElement(GuiRenderTestUtil.create(), text, background = null, properties = TextRenderProperties(font = consumer.Font(), shadow = false))
+        element.forceRender(Vec2f(), consumer, null)
+        assertEquals(consumer.chars.size, TextVisit.MAX_PIECES)
+        assertEquals(consumer.primitives, TextVisit.MAX_PIECES * 2)
+    }
 
     fun `size empty`() {
         val element = TextElement(GuiRenderTestUtil.create(), "")

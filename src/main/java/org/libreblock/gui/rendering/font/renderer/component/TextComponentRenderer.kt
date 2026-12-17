@@ -182,7 +182,9 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
             info.lines[info.lineIndex].push(text, line)
         }
         if (effects != null) {
-            consumer!!.renderEffects(effects, effectCount, properties, strikethrough, underlined, color, shadow, options)
+            val count = effectCount
+            val render = { consumer!!.renderEffects(effects, count, properties, strikethrough, underlined, color, shadow, options) }
+            info.effects?.add(render) ?: render()
         }
 
         return if (filled) TextRenderResults.CUT_OFF else TextRenderResults.OK

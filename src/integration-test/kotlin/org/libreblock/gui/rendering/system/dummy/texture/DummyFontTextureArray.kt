@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureAr
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
 class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
-    val index = context.system.textureUnits.allocate()
+    override val index = context.system.textureUnits.allocate()
 
     override fun prepare(pages: List<Texture>) {
         super.prepare(pages)

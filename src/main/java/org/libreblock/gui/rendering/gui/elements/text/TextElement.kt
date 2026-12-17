@@ -23,8 +23,10 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
-import org.libreblock.gui.rendering.font.renderer.component.TextRenderResults
+import org.libreblock.gui.rendering.font.renderer.component.TextComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.LineRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
@@ -274,7 +276,9 @@ open class TextElement(
             } else {
                 guiRenderer.requestCursor(CursorShapes.HAND)
             }
-            return (activeElement?.hoverEvent?.onMouseLeave(guiRenderer) ?: false) || (pair?.first?.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute) ?: false)
+            val left = activeElement?.hoverEvent?.onMouseLeave(guiRenderer) ?: false
+            val entered = pair?.first?.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute) ?: false
+            return left || entered
         }
         return pair?.first?.hoverEvent?.onMouseMove(guiRenderer, pair.second, absolute) ?: false
     }
@@ -310,29 +314,33 @@ open class TextElement(
         return null
     }
 
+    /** The style of the last glyph whose hit area contains [position], and [position] relative to the start of that style's piece */
     fun getTextComponentAt(position: Vec2f): Pair<TextComponent, Vec2f>? {
-        val offset = position.mutable()
         val info = this.info
         val properties = this.properties
-        val (line, yOffset) = info.getLineAt(properties.lineHeight, properties.lineSpacing, offset.y) ?: return null
-        offset.y = yOffset
-
-
-        val cutInfo = TextRenderInfo(Vec2f(offset.x, properties.lineHeight))
-        val result = ChatComponentRenderer.renderVisual(TextOffset(), context.font, properties.copy(hitTest = true), cutInfo, null, null, line.text)
-
-        val line0 = cutInfo.lines.getOrNull(0) ?: return null
-        val message = line0.text.message
-        var charToCheck = message.length
-        if (result == TextRenderResults.CUT_OFF) {
-            charToCheck++
+        val (line, y) = info.getLineAt(properties.lineHeight, properties.lineSpacing, position.y) ?: return null
+        val scale = properties.scale
+        val x = (position.x - properties.alignment.getOffset(info.size.x, line.width)) / scale
+        val top = y / scale - properties.charSpacing.top
+        val fonts = context.font
+        var hit: Pair<TextComponent, Vec2f>? = null
+        var pen = 0.0f
+        for (piece in TextVisit.styledPieces(line.text)) {
+            val start = pen
+            val font = TextComponentRenderer.getFont(properties, piece, fonts)
+            val shadow = TextComponentRenderer.getShadowColor(properties, piece, TextComponentRenderer.getColor(properties, piece)) != null
+            val bold = FormattingCodes.BOLD in piece.formatting
+            val italic = FormattingCodes.ITALIC in piece.formatting
+            val obfuscated = FormattingCodes.OBFUSCATED in piece.formatting
+            TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
+                val glyph = fonts.glyph(piece, codePoint, font)
+                val drawn = if (obfuscated) fonts.obfuscate(font, codePoint, glyph) else glyph
+                if (TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, y))
+                pen += drawn.getAdvance(bold)
+                true
+            }
         }
-        val text = line.text.getTextAt(charToCheck)
-        offset.x -= line0.width // TODO: the cut part of the last char is missing
-
-
-        offset.x += properties.alignment.getOffset(info.size.x, line.width)
-        return Pair(text, offset.unsafe)
+        return hit
     }
 
     override fun toString(): String {

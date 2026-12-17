@@ -17,18 +17,27 @@ import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
 import org.testng.annotations.Test
+import kotlin.time.Duration.Companion.seconds
 
 /** rendering/shaders-core 8 and Edge cases: opaque world text stays with the solid features, other text joins the improved transparency pass. */
 @Test(groups = ["entities", "rendering"])
 class TextDisplayFeatureTest {
 
+    private fun renderer() = create().create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>().apply { this.renderer.context.font = FontManager(DummyFontType) }
+
     private fun feature(flags: Int, background: Int, alpha: Int): TextDisplayFeature {
-        val renderer = create().create(TextDisplayEntity).unsafeCast<TextDisplayRenderer>()
-        renderer.text.set(TextComponent("Sign"), 200, flags, background, alpha)
+        val renderer = renderer()
+        renderer.text.set(TextComponent("sign"), 200, flags, background, alpha)
         return renderer.text
     }
 
@@ -53,6 +62,24 @@ class TextDisplayFeatureTest {
         val text = feature(0, 0, 0xFE)
         assertSame(text.layer, EntityLayer.Translucent)
         assertSame(text.layer.transparency, LayerTransparency.TRANSLUCENT)
+    }
+
+    private fun mesh(feature: TextDisplayFeature) = MeshedFeature::class.java.getDeclaredMethod("getMesh").apply { isAccessible = true }(feature)
+
+    /** Obfuscated glyphs are chosen again every time the text is prepared. */
+    fun `obfuscated text is rebuilt every update`() {
+        val text = renderer().text
+        text.renderer.renderer.context.font.missingGlyph.unsafeCast<TextureGlyph>().texture.renderData = DummyTextureRenderData
+        text.set(TextComponent("sign").obfuscate(), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        val first = mesh(text)
+        text.update(0.0.seconds)
+        assertNotSame(mesh(text), first)
+        text.set(TextComponent("sign"), 200, 0, 0, 0xFF)
+        text.update(0.0.seconds)
+        val plain = mesh(text)
+        text.update(0.0.seconds)
+        assertSame(mesh(text), plain)
     }
 
     fun `see-through text stays in the see-through layer`() {

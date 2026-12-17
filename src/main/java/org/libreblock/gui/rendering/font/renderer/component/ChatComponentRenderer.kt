@@ -20,6 +20,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderConstants
@@ -45,7 +46,7 @@ interface ChatComponentRenderer<T : ChatComponent> {
 
         override fun render(offset: TextOffset, fontManager: FontManager, properties: TextRenderProperties, info: TextRenderInfo, consumer: CharVertexConsumer?, options: GUIVertexOptions?, text: ChatComponent): TextRenderResults {
             val language = fontManager.language()
-            val visual = if (language == null || language.preReload) text else BidiUtil.visual(text, language.rightToLeft)
+            val visual = if (language != null && !language.preReload) BidiUtil.visual(text, language.rightToLeft) else if (text is BaseComponent) BaseComponent(TextVisit.styledPieces(text).toMutableList<ChatComponent>()) else text
             return renderVisual(offset, fontManager, properties, info, consumer, options, visual)
         }
 

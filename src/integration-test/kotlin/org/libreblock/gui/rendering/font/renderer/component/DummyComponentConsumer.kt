@@ -30,7 +30,12 @@ class DummyComponentConsumer : GuiVertexConsumer {
     val chars: MutableList<RenderedCodePoint> = mutableListOf()
     val quads: MutableList<RenderedQuad> = mutableListOf()
 
-    override fun ensureSize(primitives: Int) = Unit
+    /** The primitives requested through [ensureSize] */
+    var primitives = 0
+
+    override fun ensureSize(primitives: Int) {
+        this.primitives += primitives
+    }
     override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = Broken()
 
     override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
