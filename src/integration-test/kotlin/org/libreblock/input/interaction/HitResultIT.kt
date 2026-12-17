@@ -21,6 +21,7 @@ import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.camera.target.targets.MissTarget
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
@@ -57,6 +58,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.math.sqrt
 import kotlin.time.Duration.Companion.milliseconds
 
 /** combat/interaction, Hit result: test vectors. */
@@ -83,6 +85,62 @@ class HitResultIT {
         assertEquals(target.blockPosition, BlockPosition(0, 65, 4))
         assertEquals(target.direction, Directions.NORTH)
         assertEquals(target.position, Vec3d(0.5, eye, 4.0))
+    }
+
+    fun `tick hit uses the eye at partial tick 1`() {
+        val player = create()
+        val session = player.session
+        session.world[BlockPosition(0, 65, 5)] = stone(session)
+        player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        player.physics.setOld(Vec3d(0.5, 64.0, -7.53), player.physics.rotation)
+        session.camera.target.update()
+        assertEquals((session.camera.target.target as BlockTarget).blockPosition, BlockPosition(0, 65, 5))
+    }
+
+    fun `attack range block filter uses the eye at partial tick 1`() {
+        val player = create()
+        val session = player.session
+        val range = linkedMapOf("min_reach" to 2.0f, "max_reach" to 4.6f, "min_creative_reach" to 2.0f, "max_creative_reach" to 6.5f, "hitbox_margin" to 0.125f, "mob_factor" to 1.0f)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(InteractionSpecUtil.item(session, "stick"), components = ItemComponents(mapOf(InteractionComponents.ATTACK_RANGE to range)))
+        session.world[BlockPosition(0, 65, 5)] = stone(session)
+        player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        player.physics.setOld(Vec3d(0.5, 64.0, -7.53), player.physics.rotation)
+        session.camera.target.update()
+        val target = session.camera.target.target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(0, 65, 5))
+        assertEquals(target.distance, 4.5, 0.0)
+    }
+
+    fun `attack range close block filter uses the eye at partial tick 1`() {
+        val player = create()
+        val session = player.session
+        val range = linkedMapOf("min_reach" to 5.0f, "max_reach" to 6.0f, "min_creative_reach" to 5.0f, "max_creative_reach" to 6.5f, "hitbox_margin" to 0.125f, "mob_factor" to 1.0f)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(InteractionSpecUtil.item(session, "stick"), components = ItemComponents(mapOf(InteractionComponents.ATTACK_RANGE to range)))
+        session.world[BlockPosition(0, 65, 5)] = stone(session)
+        player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        player.physics.setOld(Vec3d(0.5, 64.0, -7.53), player.physics.rotation)
+        session.camera.target.update()
+        val target = session.camera.target.target as BlockTarget
+        assertEquals(target.blockPosition, BlockPosition(0, 65, 5))
+        assertEquals(target.distance, 4.5, 0.0)
+    }
+
+    fun `attack range entity target uses the eye at partial tick 1`() {
+        val player = create()
+        val session = player.session
+        player.hold("iron_spear")
+        val entity = session.entity(AABB(0.0, 65.0, 4.0, 1.0, 66.0, 4.4))
+        val current = Vec3d(0.5, 64.0, 0.5)
+        val old = Vec3d(0.5, 64.0, -7.53)
+        player.forceTeleport(current)
+        player.physics.setOld(old, player.physics.rotation)
+        session.camera.target.update()
+        val target = session.camera.target.result as EntityTarget
+        assertSame(target.entity, entity)
+        assertEquals(target.position, Vec3d(0.5, eye, 4.0))
+        val interpolated = Vec3d(old.x + 1.0 * (current.x - old.x), old.y + 1.0 * (current.y - old.y) + player.eyeHeight.toDouble(), old.z + 1.0 * (current.z - old.z))
+        assertEquals(target.distance, sqrt(TargetHandler.distance2(interpolated, target.position)), 0.0)
+        assertEquals(target.direction, InteractionMath.approximate(target.position - interpolated))
     }
 
     fun `entity nearer than the block but outside the entity range is a miss`() {

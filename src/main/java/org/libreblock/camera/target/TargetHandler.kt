@@ -66,10 +66,21 @@ class TargetHandler(
         private set
 
     fun update() {
-        if ((camera.entity.physics as EntityPhysics<*>?) == null) return
-        val result = pick()
+        val entity = camera.entity
+        if ((entity.physics as EntityPhysics<*>?) == null) return
+        val result = pick(eye = tickEye(entity))
         this.result = result
         target = result.takeUnless { it is MissTarget }
+    }
+
+    private fun tickEye(entity: Entity): Vec3d {
+        val old = entity.physics.oldPosition
+        val current = entity.physics.position
+        return Vec3d(
+            old.x + 1.0 * (current.x - old.x),
+            old.y + 1.0 * (current.y - old.y) + entity.eyeHeight.toDouble(),
+            old.z + 1.0 * (current.z - old.z),
+        )
     }
 
     /** The frame raycast from the camera entity's interpolated [eye] and [rotation]; input keeps the tick hit. */
@@ -320,7 +331,7 @@ class TargetHandler(
         val block = blockRay(eye, far, true)
         if (block.target is BlockTarget) {
             far = block.target.position
-            if (distance2(eye, far) < distance2(eye, near)) return filtered(block.target, eye, blockRange)
+            if (distance2(eye, far) < distance2(eye, near)) return filtered(block.target, interpolated, blockRange)
         }
         var best: Entity? = null
         var point: Vec3d? = null
@@ -336,9 +347,9 @@ class TargetHandler(
             }
         }
         if (best != null && point != null) {
-            return AttackRangeResult(EntityTarget(point, sqrt(distance2(eye, point)), InteractionMath.approximate(point - eye), best))
+            return AttackRangeResult(EntityTarget(point, sqrt(distance2(interpolated, point)), InteractionMath.approximate(point - interpolated), best))
         }
-        return filtered(block.target, eye, blockRange)
+        return filtered(block.target, interpolated, blockRange)
     }
 
     private fun filtered(target: GenericTarget, eye: Vec3d, range: Double): AttackRangeResult? {
