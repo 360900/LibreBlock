@@ -19,36 +19,32 @@ import org.libreblock.data.world.map.MapPinTypes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 class MapDecorationsAtlas(private val context: RenderContext) {
-    private val sprites = HashMap<ResourceLocation, Texture>()
     lateinit var background: Texture
         private set
     lateinit var backgroundCheckerboard: Texture
         private set
     private var loaded = false
 
+    /** Map decoration sprites come from the map_decorations atlas, without mipmaps. */
     fun load() {
         if (loaded) return
         loaded = true
         val static = context.textures.static
         background = static.create(BACKGROUND, mipmaps = false)
         backgroundCheckerboard = static.create(BACKGROUND_CHECKERBOARD, mipmaps = false)
-
         for (type in MapPinTypes.VALUES) {
-            val spriteId = type.spriteId
-            if (spriteId in sprites) continue
-            val path = minecraft("map/decorations/${type.asset}").texture()
-            sprites[spriteId] = static.create(path, mipmaps = false)
+            static.sprite(TextureAtlasType.MAP_DECORATIONS, type.spriteId, mipmaps = false)
         }
     }
 
-    fun sprite(id: ResourceLocation): Texture = sprites[id] ?: context.textures.debugTexture
+    fun sprite(id: ResourceLocation): Texture = context.textures.static.sprite(TextureAtlasType.MAP_DECORATIONS, id, mipmaps = false)
 
     fun sprite(type: MapPinTypes): Texture = sprite(type.spriteId)
 
     fun unload() {
-        sprites.clear()
         loaded = false
     }
 

@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
+import org.libreblock.gui.rendering.map.MapDecorationsAtlas
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
 import org.libreblock.gui.rendering.particle.ParticleRenderer
@@ -43,6 +44,7 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.BLOCKS
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.MAP_DECORATIONS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.ITEMS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.PARTICLES
 import org.testng.Assert.assertEquals
@@ -201,6 +203,31 @@ class AtlasOwnershipTest {
             assertEquals(image.argb(0, 0), red)
         } finally {
             renderer.unload()
+        }
+    }
+
+    /** Map decoration sprites come from the map_decorations atlas, follow pack definitions and filters and use its missing sprite. */
+    fun `map decorations use the map decorations atlas and honor pack filters`() {
+        val context = EntityRendererTestUtil.createContext()
+        val file = minecraft("textures/map/decorations/red_x.png")
+        val upper = mutableMapOf<ResourceLocation, ByteArray>()
+        context.prepare(mapOf(file to png(8, 8, red)), upper)
+        val atlas = MapDecorationsAtlas(context)
+        try {
+            atlas.load()
+            val decoration = atlas.sprite(minecraft("red_x"))
+            val missing = atlas.sprite(minecraft("absent"))
+            context.upload()
+            assertEquals(decoration.argb(0, 0), red)
+            assertSame(decoration.sprite, context.textures.atlases!![MAP_DECORATIONS]!!.sprites.getValue(minecraft("red_x")))
+            assertSame(missing.sprite, context.textures.atlases!![MAP_DECORATIONS]!!.missingSprite)
+
+            upper[MAP_DECORATIONS.definitionPath] = """{"sources":[{"type":"filter","pattern":{"path":"^red_x$"}}]}""".toByteArray()
+            context.reloadTextures()
+            assertSame(decoration.sprite, context.textures.atlases!![MAP_DECORATIONS]!!.missingSprite)
+            assertEquals(decoration.argb(0, 0), 0xFF000000.toInt())
+        } finally {
+            atlas.unload()
         }
     }
 

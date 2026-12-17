@@ -30,6 +30,7 @@ import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -118,6 +119,19 @@ class ParticleRendererTest {
         assertEquals(renderer.size, 2)
         renderer.draw()
         assertEquals(a.renders, 1); assertEquals(b.renders, 1)
+    }
+
+    fun `partial tick comes from the world render partial tick`() {
+        val renderer = create()
+        val timer = TickTimer.GAME
+        val previous = timer.frozen
+        try {
+            timer.frozen = true
+            renderer.tick()
+            assertEquals(renderer.partial, 1.0f)
+        } finally {
+            timer.frozen = previous
+        }
     }
 
     fun `discard above render group cap`() {

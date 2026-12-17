@@ -152,7 +152,7 @@ abstract class StaticTextureArray(
     fun standalone(file: ResourceLocation) = register(Standalone(file), true, PNGTextureLoader(file, standalone = true))
 
     /** Sprite [id] of [atlas], following the atlases of every resource load. */
-    fun sprite(atlas: TextureAtlasType, id: ResourceLocation) = SpriteTextureLoader(atlas, id).let { register(it, true, it) }
+    fun sprite(atlas: TextureAtlasType, id: ResourceLocation, mipmaps: Boolean = true) = SpriteTextureLoader(atlas, id).let { register(it, mipmaps, it) }
 
     /** Model texture [id], from the items atlas, else the blocks atlas, of every resource load. */
     fun model(id: ResourceLocation) = SpriteTextureLoader(null, id).let { register(it, true, it, id, ResourceLocation(id.namespace, "textures/${id.path}.png")) }

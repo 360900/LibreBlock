@@ -21,6 +21,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.blocks.MinecraftBlocks
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventHandler
@@ -254,6 +255,9 @@ class ItemPickupParticle(session: PlaySession, val item: Entity, val target: Ent
 
     /** rendering/entity-flames 4.2: the fire flag, extracted once when the animation starts. */
     val burning = EntityLight.flame(source)
+
+    /** The invisible flag, extracted once when the animation starts. */
+    val invisible = source.isInvisible
 
     /** rendering/entity-light-shadows A13.1: the light extracted once, with partial tick 1, when the animation starts. */
     val light = EntityLight.light(source, 1.0f, session.world::getLight)
@@ -513,8 +517,10 @@ class NoxiousGasCloudParticle(session: PlaySession, x: Double, y: Double, z: Dou
     }
 
     fun reachable(source: BlockPosition, x: Double, y: Double, z: Double): Boolean {
-        val state = ParticleWorld.state(session, ParticleWorld.position(x, y, z))
-        val passable = ParticleWorld.isAir(state) || ParticleWorld.isWater(ParticleWorld.fluid(state)) || ParticleWorld.collision(state).isEmpty()
+        val block = ParticleWorld.position(x, y, z)
+        val state = ParticleWorld.state(session, block)
+        val context = ShapeContext(entityBottom = block.y - 1.0, entityContext = true)
+        val passable = ParticleWorld.isAir(state) || ParticleWorld.isWater(ParticleWorld.fluid(state)) || ParticleWorld.collision(state, block, context).isEmpty()
         if (!passable) return false
         val cx = x - (source.x + 0.5)
         val cy = y - (source.y + 0.5)
@@ -643,7 +649,7 @@ object OtherParticles {
 
     private fun item(spawn: ParticleSpawn, item: String?, input: Vec3d?) = ItemPieceParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.own, input).apply {
         if (item == null) firstSprite(ParticleSprites.SULFUR_CUBE_GOO)
-        else texture = ParticleWorld.itemSprite(session, session.registries.item[minecraft(item)])
+        else texture = ParticleWorld.itemSprite(session, session.registries.item[minecraft(item)], null, spawn.engine)
     }
 
     private fun spell(spawn: ParticleSpawn, sprites: ParticleSprites) = SpellParticle(spawn.session, spawn.x, spawn.y, spawn.z, spawn.velocityX, spawn.velocityY, spawn.velocityZ, spawn.own, sprites)
@@ -673,7 +679,7 @@ object OtherParticles {
         "block_crumble" to { terrain(it)?.apply { setVelocity(0.0, 0.0, 0.0); lifetime = 1 + it.engine.nextInt(10) } },
         "dust_pillar" to { terrain(it)?.apply { setVelocity(it.engine.nextGaussian() / 30.0, it.velocityY + it.engine.nextGaussian() / 2.0, it.engine.nextGaussian() / 30.0); lifetime = 20 + it.engine.nextInt(20) } },
         "falling_dust" to { fallingDust(it) },
-        "item" to { ItemPieceParticle(it.session, it.x, it.y, it.z, it.own, it.velocity).apply { texture = (it.data as? ItemParticleData).let { data -> ParticleWorld.itemSprite(session, data?.template?.let { template -> session.registries.item[template.item] }, data?.stack) } } },
+        "item" to { ItemPieceParticle(it.session, it.x, it.y, it.z, it.own, it.velocity).apply { texture = (it.data as? ItemParticleData).let { data -> ParticleWorld.itemSprite(session, data?.template?.let { template -> session.registries.item[template.item] }, data?.stack, it.engine) } } },
         "item_slime" to { item(it, "slime_ball", null) },
         "item_cobweb" to { item(it, "cobweb", null) },
         "sulfur_cube_goo" to { item(it, null, null) },

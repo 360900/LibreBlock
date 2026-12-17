@@ -23,6 +23,7 @@ import de.bixilon.kutil.primitive.FloatUtil.rad
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
@@ -48,6 +49,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.light.CardinalLights
 import org.libreblock.gui.rendering.map.FirstPersonMapLayout
 import org.libreblock.gui.rendering.models.item.DisplayContext
+import org.libreblock.gui.rendering.models.item.ItemModels
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
@@ -126,10 +128,11 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val view = HandFog.rotation(context.camera.matrix.viewMatrix)
         val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * view
         val hands = player.hands
-        val rotation = player.physics.rotation
+        // rendering/camera rules 11 and 41: the pose of every hand turns by the view rotation at the partial tick.
+        val viewRotation = viewRotation(player, partial)
         val pose = MMat4f(HandFog.pose(view, context.camera.matrix.shaking.hand)).apply {
-            rotateXAssign(((rotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
-            rotateYAssign(((rotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
+            rotateXAssign(((viewRotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
+            rotateYAssign(((viewRotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
         }
         val light = EntityLight.light(player, partial, session.world::getLight)
 
@@ -164,9 +167,10 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
             unloadMesh(hand)
             val packedLight = EntityLight.pack(light)
             if (hand == Hands.MAIN && player.hands.shown[Hands.OFF.ordinal] == null) {
-                val base = FirstPersonMapLayout.twoHandedBase(
+                val base = twoHandedMapBase(
+                    player,
                     matrix.unsafe,
-                    player.physics.rotation.pitch,
+                    partial,
                     v,
                     a,
                     active?.hand,
@@ -266,7 +270,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         return SpearAnimation.Use(time, delay, duration("dismount_conditions"), duration("knockback_conditions"), duration("damage_conditions"))
     }
 
-    private fun swapScale(stack: ItemStack?) = if (stack != null && UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
+    private fun swapScale(stack: ItemStack?): Float = swapScale(context.models.item.models, stack)
 
     private fun drawArm(player: LocalPlayerEntity, arm: Arms, matrix: MMat4f, projection: Mat4f, light: LightLevel) {
         val skin = context.textures.skins.getSkin(player, async = true) ?: return
@@ -339,13 +343,50 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     override fun unload() = unloadMeshes()
 
+    data class ViewRotation(val yaw: Float, val pitch: Float)
+
     companion object : RendererBuilder<ArmRenderer> {
+        /** rendering/camera rules 11 and 41: the local player's view yaw and pitch at the partial tick. */
+        fun viewRotation(player: LocalPlayerEntity, partial: Float): ViewRotation {
+            val old = player.physics.oldRotation
+            val current = player.physics.rotation
+            return ViewRotation(
+                yaw = EntityRotation.interpolateYaw(partial, old.yaw, current.yaw),
+                pitch = FirstPersonMapLayout.interpolatedPitch(old.pitch, current.pitch, partial),
+            )
+        }
+
+        /** rendering/maps rules 19 and 23.2: the two-handed map tilt uses the player's interpolated pitch. */
+        fun twoHandedMapBase(
+            player: LocalPlayerEntity,
+            basePose: Mat4f,
+            partial: Float,
+            h: Float,
+            w: Float,
+            swingHand: Hands?,
+            swingType: FirstPersonMapLayout.SwingType,
+        ): FirstPersonMapLayout.TwoHandedBase = FirstPersonMapLayout.twoHandedBase(
+            basePose,
+            viewRotation(player, partial).pitch,
+            h,
+            w,
+            swingHand,
+            swingType,
+        )
+
         private val LEFT_ARM_WIDE = libreblock("left_arm_wide")
         private val RIGHT_ARM_WIDE = libreblock("right_arm_wide")
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
         private val KINETIC_WEAPON = minecraft("kinetic_weapon")
         private const val SPEAR_SWAP_SCALE = 1.95f
+
+        /** The item's model swap animation scale, falling back to legacy spears. */
+        fun swapScale(models: ItemModels?, stack: ItemStack?): Float {
+            if (stack == null) return 1.0f
+            if (models != null && models.loaded) return models.swapAnimationScale(stack)
+            return if (UseAnimations.isSpear(stack)) SPEAR_SWAP_SCALE else 1.0f
+        }
 
         /** Rule 40; only the sleeping test reads the camera entity (rendering/first-person-light 12 and 13). */
         fun shouldDraw(firstPerson: Boolean, hud: Boolean, camera: Entity, player: LocalPlayerEntity): Boolean {

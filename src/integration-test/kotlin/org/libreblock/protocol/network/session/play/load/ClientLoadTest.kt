@@ -22,6 +22,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.RenderTestUtil.setRenderingCurrent
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
 import org.libreblock.gui.rendering.chunk.LoadedMeshes
 import org.libreblock.gui.rendering.chunk.mesh.ChunkMeshes
@@ -50,17 +51,6 @@ class ClientLoadTest {
             }
         }
         error("No field $name on ${javaClass.name}")
-    }
-
-    private fun setRenderingCurrent(context: RenderContext?) {
-        val outer = Rendering::class.java
-        try {
-            outer.getDeclaredField("current").apply { isAccessible = true }.set(null, context)
-            return
-        } catch (_: NoSuchFieldException) {
-        }
-        val companion = outer.getDeclaredField("companion").apply { isAccessible = true }.get(null)
-        companion.javaClass.getDeclaredField("current").apply { isAccessible = true }.set(companion, context)
     }
 
     private fun renderer(session: PlaySession, empty: MutableSet<SectionPosition>): ChunkRenderer {

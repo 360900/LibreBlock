@@ -20,6 +20,9 @@ import org.libreblock.data.registries.blocks.flags.FluidContent
 import org.libreblock.data.registries.blocks.flags.FluidKind
 import org.libreblock.data.registries.blocks.flags.StateFlags
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.shapes.BlockShapes
+import org.libreblock.data.registries.blocks.shapes.ShapeContext
+import org.libreblock.data.registries.blocks.shapes.shapeProperties
 import org.libreblock.data.registries.blocks.state.BlockStateFlags
 import org.libreblock.gui.rendering.tint.TintedBlock
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -68,6 +71,12 @@ object ParticleWorld {
 
     fun collision(state: BlockState?): List<AABB> = boxes(state?.stateFlags?.collision)
 
+    fun collision(state: BlockState?, position: BlockPosition, context: ShapeContext): List<AABB> {
+        if (state == null) return emptyList()
+        val shape = BlockShapes[state.block.identifier]
+        return boxes(if (shape != null) shape.collision(state.shapeProperties(), position, context) else state.stateFlags?.collision)
+    }
+
     /** The collision-shape top of the column at the fractions [fx] and [fz], negative infinity where the column has no solid cell. */
     fun shapeTop(state: BlockState?, fx: Double, fz: Double): Double {
         var top = Double.NEGATIVE_INFINITY
@@ -109,15 +118,15 @@ object ParticleWorld {
     fun blockSprite(state: BlockState, position: BlockPosition): Texture? = (state.block.model ?: state.model)?.getParticleTexture(Random(0L), position)
 
     /** The item particle sprite chosen by the item model resolver (rendering/particles rule 116; rendering/items rules 3 and 6). */
-    fun itemSprite(session: PlaySession, item: Item?, stack: ItemStack? = null): Texture? {
+    fun itemSprite(session: PlaySession, item: Item?, stack: ItemStack?, random: Random): Texture? {
         val missing = Rendering.current?.textures?.debugTexture
         val models = Rendering.current?.models?.item?.models
         if (models != null && models.loaded) {
             val target = stack ?: item?.let { ItemStack(it) } ?: return missing
-            return models.resolve(target, DisplayContext.GROUND, null as ItemOwnerView?, 0).particle(Random(0L)) as? Texture ?: missing
+            return models.resolve(target, DisplayContext.GROUND, null as ItemOwnerView?, 0).particle(random) as? Texture ?: missing
         }
         val model = item?.getModel(session)
-        return (if (model is BlockRender) model.getParticleTexture(Random(0L), BlockPosition.EMPTY) else model?.particle) ?: missing
+        return (if (model is BlockRender) model.getParticleTexture(random, BlockPosition.EMPTY) else model?.particle) ?: missing
     }
 
     fun tint(state: BlockState, position: BlockPosition) = Rendering.current?.tints?.getParticleTint(state, position)
@@ -134,7 +143,7 @@ object ParticleWorld {
         for (bx in floor(min(startX, endX)).toInt()..floor(max(startX, endX)).toInt()) {
             for (by in floor(min(startY, endY)).toInt()..floor(max(startY, endY)).toInt()) {
                 for (bz in floor(min(startZ, endZ)).toInt()..floor(max(startZ, endZ)).toInt()) {
-                    for (box in collision(state(session, BlockPosition(bx, by, bz)))) {
+                    for (box in collision(state(session, BlockPosition(bx, by, bz)), BlockPosition(bx, by, bz), ShapeContext.EMPTY)) {
                         if (segment(startX - bx, startY - by, startZ - bz, endX - bx, endY - by, endZ - bz, box)) return true
                     }
                 }

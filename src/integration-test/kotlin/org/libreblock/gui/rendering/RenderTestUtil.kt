@@ -21,6 +21,16 @@ object RenderTestUtil {
     lateinit var rendering: Rendering
     lateinit var context: RenderContext
 
+    fun setRenderingCurrent(context: RenderContext?) {
+        val outer = Rendering::class.java
+        try {
+            outer.getDeclaredField("current").apply { isAccessible = true }.set(null, context)
+            return
+        } catch (_: NoSuchFieldException) {
+        }
+        val companion = outer.getDeclaredField("companion").apply { isAccessible = true }.get(null)
+        companion.javaClass.getDeclaredField("current").apply { isAccessible = true }.set(companion, context)
+    }
 
     fun Renderer.frame() {
         this.prePrepareDraw()

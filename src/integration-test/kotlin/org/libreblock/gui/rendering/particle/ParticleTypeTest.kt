@@ -557,6 +557,17 @@ class ParticleTypeTest {
         assertFalse(cloud.reachable(source, 1.5, 64.25, 0.5))
     }
 
+    fun `noxious gas cloud passability uses an entity collision context`() {
+        val (session, _) = session()
+        val water = LevelEventTestUtil.state(session, "water")
+        val scaffolding = LevelEventTestUtil.state(session, "scaffolding")
+        val cloud = create(session, "noxious_gas_cloud", 0.5, 64.5, 0.5) as NoxiousGasCloudParticle
+        val source = BlockPosition(0, 64, 0)
+        session.world[BlockPosition(1, 63, 0)] = water
+        session.world[BlockPosition(1, 64, 0)] = scaffolding
+        assertTrue(cloud.reachable(source, 1.5, 64.25, 0.5))
+    }
+
     fun `underwater ignores spawn velocity`() {
         val (session, _) = session()
         val particle = create(session, "underwater", 0.5, 64.5, 0.5, 1.0, 2.0, 3.0) as SuspendedParticle

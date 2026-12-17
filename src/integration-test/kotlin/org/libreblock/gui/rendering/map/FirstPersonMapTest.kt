@@ -17,14 +17,17 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.world.map.MapRecord
 import org.libreblock.data.world.map.MapTextureBackend
 import org.libreblock.data.world.map.MapTextureEntry
 import org.libreblock.data.world.map.WorldMaps
+import org.libreblock.gui.rendering.camera.arm.ArmRenderer
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -91,6 +94,37 @@ class FirstPersonMapTest {
         // main hand minecraft:stone with minecraft:map_id 3 -> drawn as a map
         val stoneMap = FirstPersonMapLayout.selectLayout(stoneMapStack, null)
         assertEquals(stoneMap.main, FirstPersonMapLayout.HandMode.TWO_HANDED_MAP)
+    }
+
+    @Test
+    fun `two-handed map uses ArmRenderer interpolated view pitch`() {
+        val player = createPlayer()
+        player.physics.oldRotation = EntityRotation(0.0f, 10.0f)
+        player.physics.forceSetRotation(EntityRotation(0.0f, 50.0f))
+        val base = ArmRenderer.twoHandedMapBase(
+            player,
+            Mat4f(),
+            partial = 0.5f,
+            h = 0.0f,
+            w = 0.0f,
+            swingHand = null,
+            swingType = FirstPersonMapLayout.SwingType.NONE,
+        )
+        assertEquals(base.tilt.t, 1.0f - 30.0f / 45.0f + 0.1f, 1e-6f)
+        assertEquals(ArmRenderer.viewRotation(player, 0.5f).pitch, 30.0f, 1e-6f)
+    }
+
+    @Test
+    fun `first person view rotation interpolates yaw and pitch at the partial tick`() {
+        val player = createPlayer()
+        player.physics.oldRotation = EntityRotation(350.0f, 10.0f)
+        player.physics.forceSetRotation(EntityRotation(10.0f, 30.0f))
+        val view = ArmRenderer.viewRotation(player, 0.5f)
+        assertEquals(view.yaw, 0.0f, 1e-5f)
+        assertEquals(view.pitch, 20.0f, 1e-5f)
+        val atEnd = ArmRenderer.viewRotation(player, 1.0f)
+        assertEquals(atEnd.yaw, 10.0f)
+        assertEquals(atEnd.pitch, 30.0f)
     }
 
     @Test

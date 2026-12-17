@@ -54,7 +54,6 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.collections.floats.FloatListUtil
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import java.util.*
@@ -79,7 +78,6 @@ class ParticleRenderer(
 
     val engine = ParticleEngine(random)
     private val sprites: MutableMap<ResourceLocation, Texture> = HashMap()
-    @Volatile private var lastTick = System.nanoTime()
     @Volatile private var guardians = FloatArray(0)
     private val guardianInstances = ArrayList<SkeletalInstance>()
 
@@ -94,7 +92,7 @@ class ParticleRenderer(
     val size: Int get() = engine.size
 
     /** The partial tick of the particle engine. */
-    val partial: Float get() = ((System.nanoTime() - lastTick) / (TickTimer.GAME.target * 1_000_000.0)).toFloat().coerceIn(0.0f, 1.0f)
+    val partial: Float get() = session.world.environment.partial
 
     override fun registerLayers() {
         layers.register(OpaqueLayer, shader, renderer = { mesh?.draw() }, skip = { mesh == null })
@@ -135,7 +133,6 @@ class ParticleRenderer(
     fun tick() {
         if (!session.state.ticking || !enabled || !context.state.running || !session.world.runsNormally) return
         engine.tick()
-        lastTick = System.nanoTime()
     }
 
     override val camera: Vec3d? get() = context.cameraOrNull?.view?.view?.eyePosition

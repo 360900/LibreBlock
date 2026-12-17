@@ -77,6 +77,12 @@ object FirstPersonMapLayout {
         return if (swingHand == hand || (swingHand == null && hand == Hands.MAIN)) swingProgress else 0.0f
     }
 
+    fun interpolatedPitch(previous: Float, current: Float, partial: Float) = when {
+        partial <= 0.0f -> previous
+        partial >= 1.0f -> current
+        else -> previous + partial * (current - previous)
+    }
+
     fun twoHandedTilt(pitch: Float): Tilt {
         val t = (1.0f - pitch / 45.0f + 0.1f).coerceIn(0.0f, 1.0f)
         val m = -SineTable.cos((t * PI).toDouble()) * 0.5f + 0.5f
