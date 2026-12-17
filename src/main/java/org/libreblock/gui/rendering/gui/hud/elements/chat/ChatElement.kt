@@ -48,6 +48,7 @@ import org.libreblock.data.text.events.click.SendMessageClickEvent
 import org.libreblock.data.text.events.click.SuggestChatClickEvent
 import org.libreblock.data.text.events.hover.ItemHoverEvent
 import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableScreen
@@ -102,7 +103,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     override val heldObservers = ObserverOwner.holder()
     private val profile = context.environment.profiles.gui
     private val chatProfile = profile.chat
-    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH, properties = TextRenderProperties(font = FilteredFont { guiRenderer.context.font }), auto = { chatProfile.autoSuggestions }).apply { parent = this@ChatElement }
+    private val input = NodeTextInputElement(guiRenderer, ChatNode("", allowCLI = true), maxLength = ChatText.MAX_LENGTH, background = null, properties = TextRenderProperties(font = FilteredFont { guiRenderer.context.font }), auto = { chatProfile.autoSuggestions }).apply { parent = this@ChatElement }
     private val internal = InternalChatElement(guiRenderer).apply { parent = this@ChatElement }
     private val log = ChatLog<ChatComponent, Line>(::split)
     private val history = ChatHistory(ChatHistory.Commands.DEFAULT)
@@ -391,7 +392,13 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         var pen = 0.0f
         for (piece in pieces) {
             val start = pen
-            piece.message.codePoints().forEach { pen += advance(it, piece) }
+            val font = context.font.resolve(piece.font)
+            TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
+                val glyph = context.font.glyph(piece, codePoint, font)
+                val drawn = if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(font, codePoint, glyph) else glyph
+                pen += drawn.getAdvance(FormattingCodes.BOLD in piece.formatting)
+                true
+            }
             if (x >= start && x < pen) return piece
         }
         return null
@@ -568,6 +575,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val text = ChatText.normalize(raw)
         if (text.isNotEmpty()) {
             history.add(text)
+            if (bed) history.layout()
             setInput(text)
             input.submit()
         }

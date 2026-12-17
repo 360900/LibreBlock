@@ -52,6 +52,7 @@ import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.tag.NBTTagTypes
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import java.time.Instant
@@ -92,7 +93,7 @@ class PlayInByteBuffer : InByteBuffer {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(string) }
         }
-        return ChatComponent.of(string, session.language, null, restricted = true)
+        return ChatComponent.of(string, session.languageView, null, restricted = true)
     }
 
     /** A lenient JSON text component of at most 262144 UTF-16 code units (login disconnect). */
@@ -104,7 +105,7 @@ class PlayInByteBuffer : InByteBuffer {
         if (DebugOptions.LOG_RAW_CHAT) {
             Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(string) }
         }
-        return ChatComponent.ofTree(TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(string, Any::class.java), registries = false), session.language, null, restricted = true)
+        return ChatComponent.ofTree(TextComponentDecoder.decode(Jackson.MAPPER_LENIENT.readValue(string, Any::class.java), registries = false), session.languageView, null, restricted = true)
     }
 
     fun readNbtChatComponent(maxDepth: Int = NBT_MAX_DEPTH, registryAccess: Boolean = true): ChatComponent {
@@ -122,11 +123,12 @@ class PlayInByteBuffer : InByteBuffer {
     }
 
     private fun readNbtChatComponent(nbt: Any?, registryAccess: Boolean): ChatComponent {
+        val normalized = ItemNbt.normalize(nbt)
         if (DebugOptions.LOG_RAW_CHAT) {
-            Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(nbt)) }
+            Log.log(LogMessageType.CHAT_IN, LogLevels.VERBOSE) { TextComponent(Jackson.MAPPER.writeValueAsString(normalized)) }
         }
-        if (!registryAccess) NbtComponents.validate(nbt, session.registries, registryAccess = false)
-        return ChatComponent.ofTree(TextComponentDecoder.decode(nbt, registryAccess, session.registries), session.language, null, restricted = true)
+        if (!registryAccess) NbtComponents.validate(normalized, session.registries, registryAccess = false)
+        return ChatComponent.ofTree(TextComponentDecoder.decode(normalized, registryAccess, session.registries), session.languageView, null, restricted = true)
     }
 
     fun readParticleData(): ParticleData {
@@ -380,7 +382,7 @@ class PlayInByteBuffer : InByteBuffer {
         val type = NBTTagTypes[readUnsignedByte()]
         require(type != NBTTagTypes.END) { "Empty text component" }
         val nbt = readNbtTag(type, 1, Int.MAX_VALUE, NBT_MAX_DEPTH, false).first
-        return ChatComponent.of(nbt, session.language, null, restricted = true)
+        return ChatComponent.of(ItemNbt.normalize(nbt), session.languageView, null, restricted = true)
     }
 }
 

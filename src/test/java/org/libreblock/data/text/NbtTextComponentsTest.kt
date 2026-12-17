@@ -12,8 +12,11 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.data.chat.ChatText
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.language.lang.LanguageFile
+import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -26,7 +29,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.*
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -143,7 +148,7 @@ class NbtTextComponentsTest {
         val text = "§Ka"
         assertEquals(text, LegacyComponentReader.strip(text))
         assertEquals("a", LegacyComponentReader.strip("§Ka"))
-        val parsed = ChatComponent.plain(text, null, false, VisitBudget()).texts().single()
+        val parsed = ChatComponent.plain(text, null, false).texts().single()
         assertEquals("a", parsed.message)
         assertTrue(FormattingCodes.OBFUSCATED in parsed.formatting)
     }
@@ -162,7 +167,7 @@ class NbtTextComponentsTest {
 
     @Test
     fun `unknown and trailing codes`() {
-        val parsed = ChatComponent.plain("§za§", null, false, VisitBudget()).texts().single()
+        val parsed = ChatComponent.plain("§za§", null, false).texts().single()
         assertEquals("a", parsed.message)
         assertNull(parsed.color)
         assertTrue(parsed.formatting.isEmpty())
@@ -193,15 +198,15 @@ class NbtTextComponentsTest {
         assertEquals("a§c§lb§r", decode(mapOf("text" to "a", "extra" to listOf("§c§l", "b", mapOf("text" to "§r")))).plain)
         assertEquals("§6 says hi", decode(mapOf("translate" to "%s says %s", "with" to listOf("§6", "hi"))).plain)
         assertEquals("", decode("").plain)
-        assertSame(ChatComponent.EMPTY, ChatComponent.plain("", null, false, VisitBudget()))
+        assertSame(ChatComponent.EMPTY, ChatComponent.plain("", null, false))
     }
 
     @Test
     fun `plain text extraction emits the object fallback and stops at 1048576 units`() {
         val sprite = decode(mapOf("text" to "a§c", "extra" to listOf(mapOf("object" to "atlas", "sprite" to "minecraft:block/stone"), "b")))
         assertEquals("a§c[block/stone]b", sprite.plain)
-        val long = BaseComponent(TextComponent("x".repeat(VisitBudget.MAX_PLAIN_LENGTH - 2)), decode("§cyz"), TextComponent("tail"))
-        assertEquals(VisitBudget.MAX_PLAIN_LENGTH, long.plain.length)
+        val long = BaseComponent(TextComponent("x".repeat(TextVisit.MAX_PLAIN_LENGTH - 2)), decode("§cyz"), TextComponent("tail"))
+        assertEquals(TextVisit.MAX_PLAIN_LENGTH, long.plain.length)
         assertTrue(long.plain.endsWith("x§c"))
     }
 
@@ -242,13 +247,13 @@ class NbtTextComponentsTest {
 
     @Test
     fun `empty root text uses no budget`() {
-        val component = decode(mapOf("text" to "", "extra" to List(VisitBudget.MAX_PIECES) { "a" }))
-        assertEquals(VisitBudget.MAX_PIECES, component.message.length)
+        val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES) { "a" }))
+        assertEquals(TextVisit.MAX_PIECES, component.message.length)
     }
 
     @Test
     fun `empty primitive arguments use the budget`() {
-        val template = "%1\$s".repeat(VisitBudget.MAX_PIECES)
+        val template = "%1\$s".repeat(TextVisit.MAX_PIECES)
         assertEquals("", decode(mapOf("translate" to template, "with" to listOf(""), "extra" to listOf("tail"))).message)
         assertEquals("", decode(mapOf("translate" to template, "with" to listOf(mapOf("text" to "")), "extra" to listOf("tail"))).message)
         assertEquals("tail", decode(mapOf("translate" to template, "with" to listOf(mapOf("text" to "", "color" to "red")), "extra" to listOf("tail"))).message)
@@ -261,15 +266,17 @@ class NbtTextComponentsTest {
         val sprite = assertIs<ObjectComponent>(texts[0])
         assertEquals(ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone")), sprite.sprite)
         assertEquals(minecraft("alt"), texts[1].font)
-        assertEquals("[block/stone]!", component.message)
-        assertEquals("[baz:qux@foo:bar]", decode(mapOf("atlas" to "foo:bar", "sprite" to "baz:qux")).message)
+        assertEquals("${ObjectComponent.PLACEHOLDER}!", component.message)
+        assertEquals("[block/stone]!", component.plain)
+        assertEquals(ObjectComponent.PLACEHOLDER.toString(), decode(mapOf("atlas" to "foo:bar", "sprite" to "baz:qux")).message)
+        assertEquals("[baz:qux@foo:bar]", decode(mapOf("atlas" to "foo:bar", "sprite" to "baz:qux")).plain)
     }
 
     @Test
     fun `player object fallbacks`() {
-        assertEquals("[Steve head]", decode(mapOf("player" to "Steve")).message)
-        assertEquals("[ head]", decode(mapOf("player" to "")).message)
-        assertEquals("[unknown player head]", decode(mapOf("player" to mapOf("id" to intArrayOf(0, 0, 0, 0)))).message)
+        assertEquals("[Steve head]", decode(mapOf("player" to "Steve")).plain)
+        assertEquals("[ head]", decode(mapOf("player" to "")).plain)
+        assertEquals("[unknown player head]", decode(mapOf("player" to mapOf("id" to intArrayOf(0, 0, 0, 0)))).plain)
     }
 
     @Test
@@ -362,5 +369,130 @@ class NbtTextComponentsTest {
         assertTrue(("item" to "minecraft:stone") in references)
         assertTrue(("enchantment" to "minecraft:sharpness") in references)
         assertTrue(("block" to "#minecraft:logs") in references)
+    }
+
+    private fun manager(vararg translators: Pair<String, org.libreblock.data.language.translate.Translator>) = LanguageManager(mutableMapOf(*translators))
+    private fun languageFile(data: MutableMap<String, String>) = LanguageFile("en_us", Namespaces.MINECRAFT, data)
+    private fun atlas(vararg extra: Pair<String, Any?>) = mapOf("object" to "atlas", "sprite" to "minecraft:block/stone") + extra
+    @Test
+    fun `translation decomposition follows the active language instance`() {
+        val data = mutableMapOf("key" to "English"); val manager = manager(Namespaces.MINECRAFT to languageFile(data))
+        val component = ChatComponent.ofTree(TextComponentDecoder.decode(mapOf("translate" to "key")), manager, null, true)
+        val forced = manager.forceTranslate(minecraft("key"))
+        assertEquals("English", component.message); assertEquals("English", forced.message)
+        data["key"] = "Mutated"; assertEquals("English", component.message)
+        val next = LanguageFile("de_de", Namespaces.MINECRAFT, mutableMapOf("key" to "Deutsch")); manager.translators[Namespaces.MINECRAFT] = next
+        assertEquals("Deutsch", component.message); assertEquals("Deutsch", forced.message)
+    }
+    @Test
+    fun `keybind direct visits follow rebinding and lookup is lazy`() {
+        val previous = KeybindContents.resolver
+        var lookups = 0
+        var bound = "Space"
+        KeybindContents.resolver = { name -> lookups++; if (name == "key.jump") bound else null }
+        try {
+            val component = ChatComponent.ofTree(TextComponentDecoder.decode(mapOf("keybind" to "key.jump")), manager(Namespaces.MINECRAFT to languageFile(mutableMapOf())), null, true) as BaseComponent
+            assertEquals(0, lookups)
+            assertEquals("Space", component.message); assertEquals(1, lookups)
+            assertEquals("Space", component.message); assertEquals(2, lookups)
+            bound = "Enter"
+            assertEquals("Enter", component.message); assertEquals(3, lookups)
+            assertEquals("Enter", component.message)
+        } finally { KeybindContents.resolver = previous }
+    }
+    @Test
+    fun `dynamic snapshots rebuild fresh parts and keep old parts unchanged`() {
+        val previous = KeybindContents.resolver
+        var bound = "Space"
+        KeybindContents.resolver = { if (it == "key.jump") bound else null }
+        try {
+            val manager = manager(Namespaces.MINECRAFT to languageFile(mutableMapOf()))
+            val component = ChatComponent.ofTree(TextComponentDecoder.decode(mapOf("keybind" to "key.jump", "extra" to listOf("!"))), manager, null, true) as BaseComponent
+            val before = component.parts
+            component.setFallbackColor(ChatColors.RED)
+            val colored = component.parts
+            assertNull(assertIs<TextComponent>(before.first()).color)
+            assertEquals(ChatColors.RED, assertIs<TextComponent>(colored.first()).color)
+            assertTrue(before.indices.all { before[it] !== colored[it] })
+            bound = "Enter"
+            val rebound = component.parts
+            assertEquals("Enter", rebound.first().message)
+            assertTrue(colored.indices.all { colored[it] !== rebound[it] })
+            assertEquals("!", rebound.last().message)
+        } finally { KeybindContents.resolver = previous }
+    }
+    @Test
+    fun `object contents styled placeholder and unstyled fallback`() {
+        val component = decode(atlas("fallback" to "", "extra" to listOf("!")))
+        assertIs<BaseComponent>(component)
+        val objectPart = component.texts()[0]
+        assertIs<ObjectComponent>(objectPart)
+        assertEquals("${ObjectComponent.PLACEHOLDER}!", component.message)
+        assertEquals("!", component.plain)
+        assertEquals(1, TextVisit.styledPieces(objectPart).size)
+        assertEquals(0, countPieces(objectPart))
+        val fallback = decode(atlas("fallback" to mapOf("text" to "§cback"), "extra" to listOf("!")))
+        assertEquals("§cback!", fallback.plain)
+        val many = decode(mapOf("translate" to "%1\$s".repeat(TextVisit.MAX_PIECES), "with" to listOf("")))
+        val root = BaseComponent(ObjectComponent(ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone")), "", fallbackComponent = many), TextComponent("tail"))
+        assertEquals("", root.plain)
+        val styled = decode(atlas("font" to "minecraft:alt", "extra" to listOf("!")))
+        assertNull(styled.texts()[0].font); assertEquals(minecraft("alt"), styled.texts()[1].font); assertTrue(ChatText.usesCustomFont(styled.texts()[0]))
+        val single = decode(atlas("fallback" to mapOf("text" to "x", "bold" to 1.toByte())))
+        assertEquals("x", single.plain)
+        assertEquals(1, TextVisit.styledPieces(single).size)
+        assertIs<ObjectComponent>(TextVisit.styledPieces(single).single())
+        val player = decode(mapOf("object" to "player", "hat" to false, "player" to mapOf(
+            "name" to "Steve", "id" to intArrayOf(1, 2, 3, 4), "texture" to "a:b", "cape" to "c:d", "elytra" to "e:f", "model" to "slim",
+            "properties" to listOf(mapOf("name" to "textures", "value" to "value", "signature" to "sig")),
+        ))) as ObjectComponent
+        val sprite = player.sprite as ObjectComponent.PlayerSprite
+        assertEquals("Steve", sprite.name); assertEquals(java.util.UUID((1L shl 32) or 2L, (3L shl 32) or 4L), sprite.id)
+        assertEquals(ResourceLocation.of("a:b"), sprite.texture); assertEquals(ResourceLocation.of("c:d"), sprite.cape); assertEquals(ResourceLocation.of("e:f"), sprite.elytra)
+        assertEquals(false, sprite.hat)
+        val profile = sprite.profile()
+        assertEquals(ResolvableProfilePatch(sprite.texture!!, sprite.cape, sprite.elytra, SkinModel.SLIM), ResolvableProfilePatch(profile.patch.body!!, profile.patch.cape, profile.patch.elytra, profile.patch.model!!))
+        assertEquals(listOf("textures"), profile.properties.map { it["name"] })
+    }
+    private data class ResolvableProfilePatch(val body: ResourceLocation, val cape: ResourceLocation?, val elytra: ResourceLocation?, val model: SkinModel)
+    @Test
+    fun `show_dialog rules and show_item hover without components`() {
+        val inline = TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to "hi")))) as Map<*, *>
+        assertNotNull((inline["click_event"] as Map<*, *>)["dialog"])
+        val contextFree = TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to mapOf("type" to "minecraft:notice", "title" to "hi"))), registries = false) as Map<*, *>
+        assertNotNull((contextFree["click_event"] as Map<*, *>)["dialog"])
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to "a:b")), registries = false) }
+        val bare = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone"))
+        assertEquals("x", (TextComponentDecoder.decode(bare) as Map<*, *>)["text"])
+        NbtComponents.validate(bare, null)
+        fun show(components: Map<String, Any?>) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        val components = mapOf("minecraft:custom_name" to mapOf("text" to "safe"))
+        assertEquals("x", (TextComponentDecoder.decode(show(components), registries = false) as Map<*, *>)["text"])
+        NbtComponents.validate(show(components), null)
+    }
+    @Test
+    fun `strict discriminators and field validation`() {
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a.b", "source" to "bad", "object" to "atlas", "sprite" to "minecraft:block/stone")) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("object" to "bad", "player" to "Steve")) }
+        val decoded = TextComponentDecoder.decode(mapOf("selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s")) as Map<*, *>
+        assertEquals("nbt", decoded["type"]); assertTrue("selector" !in decoded && "separator" !in decoded)
+        for (bad in listOf(listOf(1, 1, 1, 1), listOf(1.toByte(), 1.toByte(), 1.toByte(), 1.toByte()), listOf(1L, 1L, 1L, 1L))) assertThrows<IllegalArgumentException> { TextComponentDecoder.shadowColor(bad) }
+        assertTrue(TextSyntax.isNbtPath("a.")); assertTrue(TextSyntax.isNbtPath("[]")); assertTrue(TextSyntax.isNbtPath("a.b[0].c"))
+        assertFalse(TextSyntax.isNbtPath("a..b")); assertFalse(TextSyntax.isNbtPath("a.b extra"))
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("nbt" to "a..b", "storage" to "t:s")) }
+        assertEquals("!", decode(mapOf("nbt" to "a.", "storage" to "t:s", "extra" to listOf("!"))).message)
+        val profile = TextComponentDecoder.decode(mapOf("object" to "player", "player" to mapOf("name" to "Steve", "properties" to mapOf("b" to listOf("2"), "a" to listOf("1", "3"))))) as Map<*, *>
+        val properties = ((profile["player"] as Map<*, *>)["properties"] as List<*>).map { it as Map<*, *> }
+        assertEquals(listOf("a" to "1", "a" to "3", "b" to "2"), properties.map { it["name"] to it["value"] })
+    }
+    @Test
+    fun `styled message extraction stops after 65536 pieces`() {
+        val component = BaseComponent((List(TextVisit.MAX_PIECES) { TextComponent("a") } + TextComponent("b")).toMutableList())
+        assertEquals(TextVisit.MAX_PIECES, component.message.length); assertTrue(component.message.all { it == 'a' })
+    }
+    private fun countPieces(component: ChatComponent): Int {
+        var pieces = 0
+        TextVisit.plain(component) { pieces++; true }
+        return pieces
     }
 }

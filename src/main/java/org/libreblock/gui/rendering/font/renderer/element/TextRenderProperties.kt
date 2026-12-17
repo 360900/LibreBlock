@@ -33,6 +33,8 @@ data class TextRenderProperties(
     val wordWrap: Boolean = true,
     val font: FontType? = null,
     val outline: Vec2f? = null,
+    val measure: Boolean = false,
+    val hitTest: Boolean = false,
 ) {
 
     val lineHeight: Float

@@ -157,7 +157,7 @@ class DialogFlowTest {
         )
         val raw = bodyOf<DialogItemElement>(widgets).single().let { field(it, "item").get(it) }
         assertTrue(!field(raw, "decorations").getBoolean(raw))
-        assertEquals(bodyOf<SliderElement>(widgets).single().value, 0.5f)
+        assertEquals(bodyOf<SliderElement>(widgets).single().value, 0.5)
         run { DialogScreens.clear(gui) }
         val action = open("inputs" to listOf(mapOf("type" to "minecraft:text", "key" to "t", "label" to "Secret", "initial" to "hi")))
         val input = bodyOf<DialogEditBox>(action).single()
@@ -302,6 +302,11 @@ class DialogFlowTest {
             run { DialogScreens.clear(guiRenderer) }
             assertNull(guiRenderer.gui.screens.firstOrNull())
             assertTrue(network.take() == null)
+
+            run { DialogScreens.open(guiRenderer, dialog("internal")) }
+            run { DialogActions.run(top(), DialogAction.Custom(ResourceLocation.of("minecraft:internal/expand_chat_queue"), null), top().dialog.afterAction) }
+            assertEquals(kinds(guiRenderer), emptyList<String>())
+            assertNull(network.take())
         } finally {
             client.stop()
             session?.assets?.unload()

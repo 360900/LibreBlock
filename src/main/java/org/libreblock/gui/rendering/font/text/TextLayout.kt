@@ -19,6 +19,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.manager.FontManager
@@ -38,16 +39,7 @@ object TextLayout {
     data class Line(val text: BaseComponent, val wrapped: Boolean)
 
     fun pieces(text: ChatComponent): List<TextComponent> {
-        val pieces = ArrayList<TextComponent>()
-        fun visit(text: ChatComponent) {
-            if (pieces.size >= VISIT_LIMIT) return
-            when (text) {
-                is BaseComponent -> for (part in text.parts) visit(part)
-                is TextComponent -> if (glyphs(text).isNotEmpty()) pieces += text
-            }
-        }
-        visit(text)
-        return pieces
+        return TextVisit.styledPieces(text, VISIT_LIMIT).filter { glyphs(it).isNotEmpty() }
     }
 
     inline fun forEachCodePoint(text: String, action: (start: Int, end: Int, codePoint: Int) -> Boolean) {

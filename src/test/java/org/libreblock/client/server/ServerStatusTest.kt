@@ -19,6 +19,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.protocol.packets.s2c.status.StatusS2CP
+import org.libreblock.protocol.protocol.buffers.InByteBuffer
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.status.ServerStatus
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -170,5 +173,11 @@ class ServerStatusTest {
         val text = "§1\u0000127\u00001.6.4"
         val bytes = byteArrayOf(0x00, text.length.toByte()) + text.toByteArray(Charsets.UTF_16BE)
         assertNull(LegacyPing.parse(DataInputStream(ByteArrayInputStream(bytes))))
+    }
+
+    @Test
+    fun `status response json is parsed leniently`() {
+        val buffer = OutByteBuffer(); buffer.writeString("{version:{name:'Lenient',protocol:778},description:{text:'Hi'}}"); val packet = StatusS2CP(InByteBuffer(buffer.toArray()))
+        assertEquals("Lenient", packet.status.serverBrand); assertEquals(778, packet.status.protocolId); assertEquals("Hi", packet.status.motd.message)
     }
 }

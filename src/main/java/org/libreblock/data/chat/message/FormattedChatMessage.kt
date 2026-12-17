@@ -24,8 +24,8 @@ open class FormattedChatMessage(
     final override val type: ChatMessageType,
     val parameters: Map<ChatParameter, ChatComponent>,
 ) : ChatMessage {
-    final override val text: ChatComponent = type.chat.decorate(session.language, parameters).apply { setFallbackColor(ChatUtil.DEFAULT_CHAT_COLOR) }
+    final override val text: ChatComponent = type.chat.decorate(session.languageView, parameters).apply { setFallbackColor(ChatUtil.DEFAULT_CHAT_COLOR) }
 
     /** The narration decoration of the same parameters (spec ui/chat statements 4h, 5 and 43). */
-    open val narration: ChatComponent get() = (type.narration ?: type.chat).decorate(session.language, parameters)
+    open val narration: ChatComponent get() = (type.narration ?: type.chat).decorate(session.languageView, parameters)
 }

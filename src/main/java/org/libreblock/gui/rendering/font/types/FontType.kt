@@ -21,5 +21,7 @@ interface FontType {
     /** The code points this provider declares */
     val codePoints: IntSet get() = IntSets.EMPTY_SET
 
+    val missingGlyph: CodePointRenderer? get() = null
+
     operator fun get(codePoint: Int): CodePointRenderer?
 }

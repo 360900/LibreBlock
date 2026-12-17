@@ -31,45 +31,44 @@ import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.nbt.tag.NBTUtil.get
 import java.util.*
 
-// TODO: make this one immutable
 class BaseComponent : ChatComponent, Iterable<ChatComponent> {
-    val parts: MutableList<ChatComponent> = mutableListOf()
+    private val _parts: MutableList<ChatComponent> = mutableListOf()
+    private var dynamic: Dynamic<*>? = null
+    @Volatile private var frozenParts: List<ChatComponent>? = null
+    val parts: List<ChatComponent> get() = dynamic?.parts() ?: frozenParts ?: java.util.List.copyOf(_parts).also { frozenParts = it }
 
-    constructor(parts: MutableList<ChatComponent>) {
-        this.parts += parts
+    constructor(parts: List<ChatComponent>) {
+        _parts += parts
     }
 
     constructor(vararg parts: Any?) {
         for (part in parts) {
-            this.parts += part.format()
+            this += part.format()
         }
     }
 
-    constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false, budget: VisitBudget = VisitBudget()) {
+    constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false) {
         val style = style(json, parent, restricted)
+        val extraData = json["extra"].toJsonList() ?: emptyList()
+        fun extras(): List<ChatComponent> = extraData.map { ChatComponent.ofTree(it, translator, style, restricted) }
 
         when (contentType(json)) {
-            "text" -> this += ChatComponent.plain(json["text", ""]?.nullCast<String>() ?: "", style, restricted, budget)
-            "translatable" -> {
-                val key = json["translate"].toString()
-                val template = translator?.template(ResourceLocation(Namespaces.MINECRAFT, key)) ?: json["fallback"]?.nullCast<String>() ?: key
-                this += PlaceholderUtil.format(template, style, restricted, budget, *json["with"]?.let { arguments(it, translator, restricted) } ?: emptyArray())
+            "text" -> this += ChatComponent.plain(json["text", ""]?.nullCast<String>() ?: "", style, restricted)
+            "translatable" -> if (translator?.dynamic == true) {
+                val key = ResourceLocation(Namespaces.MINECRAFT, json["translate"].toString()); val fallback = json["fallback"]?.nullCast<String>(); val with = json["with"]
+                dynamic = Dynamic({ translator.identity(key) }) { _ -> flatten(PlaceholderUtil.format(translator.template(key) ?: fallback ?: json["translate"].toString(), style, restricted, *(with?.let { arguments(it, translator, restricted) } ?: emptyArray()))) + extras() }
+            } else {
+                val key = json["translate"].toString(); val template = translator?.template(ResourceLocation(Namespaces.MINECRAFT, key)) ?: json["fallback"]?.nullCast<String>() ?: key
+                this += PlaceholderUtil.format(template, style, restricted, *json["with"]?.let { arguments(it, translator, restricted) } ?: emptyArray())
             }
-
-            "keybind" -> this += PlaceholderUtil.format(KeybindContents.display(json["keybind"].toString(), translator), style, restricted, budget)
-            "selector" -> this += ChatComponent.plain(json["selector"].toString(), style, restricted, budget)
+            "keybind" -> { val name = json["keybind"].toString(); val key = ResourceLocation(Namespaces.MINECRAFT, name); val lookup = KeybindContents.lookup(name); dynamic = Dynamic({ lookup() to translator?.identity(key) }) { (binding, _) -> flatten(PlaceholderUtil.format(binding ?: translator?.template(key) ?: name, style, restricted)) + extras() } }
+            "selector" -> this += ChatComponent.plain(json["selector"].toString(), style, restricted)
             "object" -> objectSprite(json)?.let { sprite ->
-                if (!budget.take()) return@let
-                val fallback = json["fallback"]?.let { ChatComponent.ofTree(it, translator, null, restricted).message } ?: sprite.fallback
-                this += ObjectComponent(sprite, fallback, style.color, style.formatting, style.font, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion)
+                val fallback = json["fallback"]?.let { ChatComponent.ofTree(it, translator, null, restricted) }
+                this += ObjectComponent(sprite, fallback?.message ?: sprite.fallback, style.color, style.formatting, null, style.clickEvent, style.hoverEvent, style.shadowColor, style.insertion, fallback)
             }
         }
-
-        json["extra"].toJsonList()?.let {
-            for (data in it) {
-                this += ChatComponent.ofTree(data, translator, style, restricted, budget)
-            }
-        }
+        if (dynamic == null) extras().forEach { this += it }
     }
 
     override fun toJson(): Any {
@@ -137,33 +136,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             return stringBuilder.toString()
         }
 
-    override val message: String
-        get() {
-            val stringBuilder = StringBuilder()
-            for (part in parts) {
-                val message = part.message
-                if (stringBuilder.length + message.length >= VisitBudget.MAX_PLAIN_LENGTH) {
-                    stringBuilder.append(message, 0, VisitBudget.MAX_PLAIN_LENGTH - stringBuilder.length)
-                    break
-                }
-                stringBuilder.append(message)
-            }
-            return stringBuilder.toString()
-        }
-
-    override val plain: String
-        get() {
-            val builder = StringBuilder()
-            for (part in parts) {
-                val plain = part.plain
-                if (builder.length + plain.length >= VisitBudget.MAX_PLAIN_LENGTH) {
-                    builder.append(plain, 0, VisitBudget.MAX_PLAIN_LENGTH - builder.length)
-                    break
-                }
-                builder.append(plain)
-            }
-            return builder.toString()
-        }
+    override val message: String get() = TextVisit.styledText(this)
+    override val plain: String get() = TextVisit.plainText(this)
 
     override fun obfuscate(): BaseComponent {
         for (part in parts) part.obfuscate(); return this
@@ -186,7 +160,13 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     override fun setFallbackColor(color: RGBAColor): BaseComponent {
-        for (part in parts) part.setFallbackColor(color); return this
+        val dynamic = dynamic
+        if (dynamic != null) {
+            dynamic.setFallbackColor(color)
+        } else {
+            for (part in _parts) part.setFallbackColor(color)
+        }
+        return this
     }
 
     override fun toString(): String {
@@ -194,15 +174,46 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     operator fun plusAssign(component: ChatComponent) {
-        if (component.length == 0 && component.plain.isEmpty()) {
+        check(dynamic == null) { "Cannot add parts to a dynamic component" }
+        if (component === EmptyComponent) {
             return
         }
-        parts += component
+        _parts += component
+        frozenParts = null
     }
 
     operator fun plusAssign(text: Any?) {
         this += text.format()
     }
+
+    internal fun duplicateForSnapshot(): BaseComponent {
+        val source = dynamic
+        return if (source == null) copy() as BaseComponent else BaseComponent().also { it.dynamic = source.duplicate() }
+    }
+
+    internal fun trimTrailingNewlines() {
+        check(dynamic == null) { "Cannot mutate a dynamic component" }
+        val iterator = _parts.iterator()
+        while (iterator.hasNext()) {
+            val message = iterator.next().message
+            if (message.isEmptyOrNewline()) {
+                iterator.remove()
+            } else {
+                break
+            }
+        }
+        for (index in _parts.size - 1 downTo 0) {
+            val message = _parts[index].message
+            if (message.isEmptyOrNewline()) {
+                _parts.removeAt(index)
+            } else {
+                break
+            }
+        }
+        frozenParts = null
+    }
+
+    private fun String.isEmptyOrNewline(): Boolean = isEmpty() || this == "\n" || this == "\r" || this == "\n\r" || this == "\r\n"
 
     private fun <T> MutableSet<T>.addOrRemove(value: T, addOrRemove: Boolean?) {
         if (addOrRemove == null) {
@@ -251,6 +262,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     override fun trim(): ChatComponent? {
+        val dynamic = dynamic
+        if (dynamic != null) return if (dynamic.initialized && parts.isEmpty()) null else this
         return when {
             parts.isEmpty() -> null
             parts.size == 1 -> parts.first().trim()
@@ -273,6 +286,9 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
 
     companion object {
         private val CONTENTS = TextComponentDecoder.CONTENTS.toSet()
+
+        /** A component whose parts follow the active language or key binding without mutating shared old snapshots. */
+        fun dynamic(token: () -> Any?, content: () -> ChatComponent): BaseComponent = BaseComponent().also { it.dynamic = Dynamic(token) { _ -> flatten(content()) } }
 
         private fun contentType(json: Map<String, Any>): String? = json["type"]?.nullCast<String>()?.takeIf { it in CONTENTS } ?: when {
             "text" in json || "" in json -> "text"
@@ -307,8 +323,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
             return Array(list.size) {
                 when (val argument = list[it].let { node -> if (node is Map<*, *> && node.size == 1 && "" in node) node[""] else node }) {
                     is String, is Number, is Boolean -> argument
-                    is Map<*, *> -> argument.plainText() ?: PlaceholderUtil.Argument { parent, budget -> ChatComponent.ofTree(argument, translator, parent, restricted, budget) }
-                    else -> PlaceholderUtil.Argument { parent, budget -> ChatComponent.ofTree(argument, translator, parent, restricted, budget) }
+                    is Map<*, *> -> argument.plainText() ?: PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent, restricted) }
+                    else -> PlaceholderUtil.Argument { parent -> ChatComponent.ofTree(argument, translator, parent, restricted) }
                 }
             }
         }
@@ -331,7 +347,47 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 is IntArray -> UUID((raw[0].toLong() shl 32) or (raw[1].toLong() and 0xFFFFFFFFL), (raw[2].toLong() shl 32) or (raw[3].toLong() and 0xFFFFFFFFL))
                 else -> null
             }
-            return ObjectComponent.PlayerSprite(map["name"]?.toString(), id, map["texture"]?.toResourceLocation(), map["model"]?.let { it == "slim" }, json["hat"]?.toBoolean() ?: true)
+            val properties = when (val raw = map["properties"]) {
+                is List<*> -> raw.mapNotNull { property -> (property as? Map<*, *>)?.let { linkedMapOf<String, Any?>("name" to it["name"], "value" to it["value"], "signature" to it["signature"]) } }
+                is Map<*, *> -> raw.flatMap { (name, values) -> (values as? List<*>)?.map { linkedMapOf<String, Any?>("name" to name, "value" to it) } ?: emptyList() }
+                else -> emptyList()
+            }
+            return ObjectComponent.PlayerSprite(map["name"]?.toString(), id, map["texture"]?.toResourceLocation(), when (val model = map["model"]) { is Boolean -> model; "slim" -> true; "wide" -> false; else -> null }, json["hat"]?.toBoolean() ?: true, map["cape"]?.toResourceLocation(), map["elytra"]?.toResourceLocation(), properties)
+        }
+
+        private fun flatten(component: ChatComponent): List<ChatComponent> = when (component) { is EmptyComponent -> emptyList(); is BaseComponent -> component.parts.toList(); else -> listOf(component) }
+    }
+}
+
+private class Dynamic<T>(private val token: () -> T, private val build: (T) -> List<ChatComponent>) {
+    private class Snapshot<T>(val token: T, val parts: List<ChatComponent>)
+    @Volatile private var snapshot: Snapshot<T>? = null
+    @Volatile private var fallbackColor: RGBAColor? = null
+    val initialized get() = snapshot != null
+
+    fun duplicate(): Dynamic<T> = Dynamic(token, build).also { it.fallbackColor = fallbackColor }
+
+    @Synchronized
+    fun setFallbackColor(color: RGBAColor) {
+        fallbackColor = color
+        snapshot = null
+    }
+
+    fun parts(): List<ChatComponent> {
+        val current = token(); snapshot?.let { if (it.token == current) return it.parts }
+        synchronized(this) {
+            snapshot?.let { if (it.token == current) return it.parts }
+            val built = build(current)
+            val color = fallbackColor
+            val parts = built.map { part ->
+                val fresh = when (part) {
+                    is BaseComponent -> part.duplicateForSnapshot()
+                    else -> part.copy()
+                }
+                if (color != null) fresh.setFallbackColor(color)
+                fresh
+            }
+            return Snapshot(current, java.util.List.copyOf(parts)).also { snapshot = it }.parts
         }
     }
 }

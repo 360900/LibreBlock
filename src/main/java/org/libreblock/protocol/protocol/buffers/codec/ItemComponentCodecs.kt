@@ -19,6 +19,7 @@ import org.libreblock.data.predicates.AdventurePredicates
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
+import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.RegistryLookups.readHolderId
@@ -34,6 +35,9 @@ import org.libreblock.util.nbt.ItemNbt
 
 /** Network formats of item data components, by component id (protocol 778). */
 object ItemComponentCodecs {
+    const val BOOK_PAGE_LIMIT = 1024
+    const val BOOK_TITLE_LIMIT = 32
+
     /** An optional sound range is lenient: a value that fails to decode is absent. */
     private val SOUND_EVENT = Codecs.of<Map<String, Any?>>({
         val name = readResourceLocation().toString()
@@ -54,7 +58,7 @@ object ItemComponentCodecs {
     val SOUND = Codecs.of({ readHolderOr(registry(this, "sound_event")) { SOUND_EVENT.read(this) } }, { Codecs.idOr(SOUND_EVENT).write(this, it) })
 
     /** A text component: codec NBT, read into its canonical data form. */
-    val TEXT = Codecs.of<Any?>({ TextDataForm.of(ItemNbt.read(this)) }, { ItemNbt.write(this, TextDataForm.of(it)) })
+    val TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this))) }, { ItemNbt.write(this, TextDataForm.of(it)) })
 
     private fun textList(max: Int? = null) = Codecs.of<List<Any?>>({
         val count = readVarInt()
@@ -439,11 +443,15 @@ object ItemComponentCodecs {
     })
 
     private val STRING_FILTERABLE = Codecs.of<Map<String, Any?>>({
-        val raw = readString()
-        linkedMapOf("raw" to raw, "filtered" to if (readBoolean()) readString() else null)
+        val raw = readString().also { require(it.length <= BOOK_PAGE_LIMIT) { "Page too long" } }
+        val filtered = if (readBoolean()) readString().also { require(it.length <= BOOK_PAGE_LIMIT) { "Page too long" } } else null
+        linkedMapOf("raw" to raw, "filtered" to filtered)
     }, {
-        writeString(it["raw"] as String)
+        val raw = it["raw"] as String
+        require(raw.length <= BOOK_PAGE_LIMIT) { "Page too long" }
+        writeString(raw)
         val filtered = it["filtered"] as String?
+        filtered?.let { value -> require(value.length <= BOOK_PAGE_LIMIT) { "Page too long" } }
         writeBoolean(filtered != null)
         filtered?.let { value -> writeString(value) }
     })
@@ -801,8 +809,8 @@ object ItemComponentCodecs {
         "minecraft:writable_book_content" to Codecs.record("pages" to boundedList(STRING_FILTERABLE, 100)),
         "minecraft:written_book_content" to Codecs.of<Map<String, Any?>>({
             val rawTitle = readString()
-            require(rawTitle.length <= 32) { "Title too long" }
-            val filteredTitle = if (readBoolean()) readString().also { require(it.length <= 32) } else null
+            require(rawTitle.length <= BOOK_TITLE_LIMIT) { "Title too long" }
+            val filteredTitle = if (readBoolean()) readString().also { require(it.length <= BOOK_TITLE_LIMIT) } else null
             val author = readString()
             require(author.length <= 32767) { "Author too long" }
             val generation = readVarInt()

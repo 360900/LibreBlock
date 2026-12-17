@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.KeybindContents
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.bidi.VisualTextComponent
@@ -213,5 +214,12 @@ class TextLayoutTest {
         assertEquals(")א", rtl.joinToString("") { it.message })
         assertTrue((rtl.single() as VisualTextComponent).rightToLeft)
         assertEquals("abc", TextLayout.visualOrder(listOf(TextComponent("abc")), rightToLeft = true).joinToString("") { it.message })
+    }
+
+    @Test
+    fun `visit limit counts empty pieces before skipping them`() {
+        val text = BaseComponent((List<ChatComponent>(TextLayout.VISIT_LIMIT) { EmptyPiece() } + TextComponent("a")).toMutableList())
+        assertTrue(TextLayout.pieces(text).isEmpty())
+        assertEquals(0, TextLayout.width(text, fonts))
     }
 }

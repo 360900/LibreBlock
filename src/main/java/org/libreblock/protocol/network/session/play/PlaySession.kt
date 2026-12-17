@@ -49,6 +49,7 @@ import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.manager.Language
+import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.data.registries.fixer.RegistriesFixer
@@ -145,7 +146,7 @@ class PlaySession(
     val serverInfo = ServerInfo()
     val predictions get() = world.predictions
     val deferred = DeferredPackets { connection.send(it) }
-    val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, language, lookup, registryAccess = true) }
+    val dialogs = DialogRegistry { tag, lookup -> DialogCodec.decode(tag, registries, languageView, lookup, registryAccess = true) }
     val advancements = ClientAdvancements { if (connection.active) connection.send(it) }
     val telemetry = WorldTelemetrySession(
         TelemetryManager(
@@ -166,6 +167,7 @@ class PlaySession(
             events.fire(LanguageChangeEvent(this))
         }
     val languageOrNull: Translator? get() = language.takeUnless { it === UNLOADED_LANGUAGE }
+    val languageView: Translator = DynamicTranslator { language }
 
 
     val player: LocalPlayerEntity = unsafeNull()

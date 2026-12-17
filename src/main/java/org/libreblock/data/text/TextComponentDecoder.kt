@@ -45,13 +45,15 @@ object TextComponentDecoder {
     fun shadowColor(value: Any?): Int = when (value) {
         is Number -> if (value is Float || value is Double) value.toInt() else value.toLong().toInt()
         is List<*> -> {
-            if (value.size != 4 || value.any { it !is Number }) fail("Shadow color needs four floats")
+            if (value.size != 4 || value.any { it !is Float && it !is Double }) fail("Shadow color needs four floats")
             val channels = value.map { channel((it as Number).toFloat()) }
             (channels[3] shl 24) or (channels[0] shl 16) or (channels[1] shl 8) or channels[2]
         }
 
         else -> fail("Invalid shadow color $value")
     }
+
+    private class ExplicitDiscriminator(message: String, cause: Throwable? = null) : IllegalArgumentException(message, cause)
 
     private fun channel(value: Float): Int {
         val product = value * 255.0f
@@ -111,6 +113,8 @@ object TextComponentDecoder {
                     if (!present(candidate, node)) continue
                     try {
                         out.putAll(content(candidate, node, depth)); break
+                    } catch (exception: ExplicitDiscriminator) {
+                        throw exception
                     } catch (exception: Exception) {
                         error = exception
                     }
@@ -176,7 +180,7 @@ object TextComponentDecoder {
                     node["separator"]?.let { out["separator"] = component(it, depth + 1) }
                 }
 
-                "nbt" -> nbt(node, out, depth)
+                "nbt" -> if ("source" in node) try { nbt(node, out, depth) } catch (e: ExplicitDiscriminator) { throw e } catch (e: IllegalArgumentException) { throw ExplicitDiscriminator(e.message ?: "Invalid nbt component", e) } else nbt(node, out, depth)
                 "object" -> objectContent(node, out, depth)
             }
             return out
@@ -199,7 +203,7 @@ object TextComponentDecoder {
             node["separator"]?.let { separator -> runCatching { component(separator, depth + 1) }.getOrNull()?.let { out["separator"] = it } }
             val source = node["source"]
             if (source != null) {
-                if (source !is String || source !in SOURCES) fail("Unknown nbt source $source")
+                if (source !is String || source !in SOURCES) throw ExplicitDiscriminator("Unknown nbt source $source")
                 out[source] = source(source, node)
                 return
             }
@@ -225,12 +229,13 @@ object TextComponentDecoder {
         private fun objectContent(node: Map<*, *>, out: MutableMap<String, Any?>, depth: Int) {
             val kind = node["object"]
             if (kind != null) {
-                if (kind !is String || kind !in OBJECTS) fail("Unknown object type $kind")
-                objectInfo(kind, node, out)
-            } else {
-                val matched = OBJECTS.firstOrNull { candidate -> (if (candidate == "atlas") "sprite" else "player") in node && runCatching { objectInfo(candidate, node, out) }.isSuccess }
-                if (matched == null) fail("No object content matches")
+                try { if (kind !is String || kind !in OBJECTS) fail("Unknown object type $kind"); objectInfo(kind, node, out); node["fallback"]?.let { out["fallback"] = component(it, depth + 1) } } catch (e: ExplicitDiscriminator) { throw e } catch (e: IllegalArgumentException) { throw ExplicitDiscriminator(e.message ?: "Invalid object component", e) }
+                return
             }
+            val candidateOut = linkedMapOf<String, Any?>()
+            val matched = OBJECTS.firstOrNull { candidate -> (if (candidate == "atlas") "sprite" else "player") in node && runCatching { objectInfo(candidate, node, candidateOut) }.isSuccess }
+            if (matched == null) fail("No object content matches")
+            out.putAll(candidateOut)
             node["fallback"]?.let { out["fallback"] = component(it, depth + 1) }
         }
 
@@ -255,22 +260,30 @@ object TextComponentDecoder {
             map["name"]?.let { out["name"] = name(it) }
             map["id"]?.let { out["id"] = uuid(it, false) }
             map["properties"]?.let { properties ->
-                when (properties) {
-                    is Map<*, *> -> if (properties.size > 16 || properties.values.any { it !is List<*> || it.any { value -> value !is String } }) fail("Invalid profile properties")
-                    else -> {
-                        val list = list(properties)
-                        if (list.size > 16) fail("Too many profile properties")
-                        for (property in list) {
-                            val entry = property as? Map<*, *> ?: fail("Invalid profile property")
-                            if (string(entry, "name").length > 64 || string(entry, "value").length > 32767) fail("Profile property too long")
-                            entry["signature"]?.let { if (it !is String || it.length > 1024) fail("Invalid profile signature") }
-                        }
-                    }
-                }
+                val parsed = properties(properties)
+                if (parsed.isNotEmpty()) out["properties"] = parsed
             }
             for (key in arrayOf("texture", "cape", "elytra")) map[key]?.let { out[key] = identifier(it) }
             map["model"]?.let { if (it != "slim" && it != "wide") fail("Invalid model $it"); out["model"] = it }
             return out
+        }
+
+        private fun properties(value: Any?): List<Map<String, Any?>> {
+            if (value is Map<*, *>) {
+                if (value.size > 16) fail("Too many profile properties")
+                val entries = value.map { (key, values) -> val name = key as? String ?: fail("Invalid profile property name"); val list = values as? List<*> ?: fail("Invalid profile properties"); if (list.any { it !is String }) fail("Invalid profile properties"); name to list }
+                val buckets = if (entries.size <= 12) 16 else 32
+                fun bucket(name: String) = (buckets - 1) and name.fold(0) { h, c -> 31 * h + c.code }.let { it xor (it ushr 16) }
+                return entries.withIndex().sortedWith(compareBy({ bucket(it.value.first) }, { it.index })).flatMap { entry -> entry.value.second.map { linkedMapOf("name" to entry.value.first, "value" to it) } }
+            }
+            val list = list(value)
+            if (list.size > 16) fail("Too many profile properties")
+            return list.map { property ->
+                val entry = property as? Map<*, *> ?: fail("Invalid profile property"); val name = string(entry, "name"); val text = string(entry, "value")
+                if (name.length > 64 || text.length > 32767) fail("Profile property too long")
+                val signature = entry["signature"]?.let { if (it !is String || it.length > 1024) fail("Invalid profile signature") else it }
+                linkedMapOf<String, Any?>("name" to name, "value" to text).apply { if (signature != null) this["signature"] = signature }
+            }
         }
 
         private fun name(value: Any?): String {
@@ -318,7 +331,7 @@ object TextComponentDecoder {
                     val dialog = event["dialog"] ?: fail("Missing dialog")
                     out["dialog"] = when {
                         dialog is Map<*, *> -> {
-                            if (!registryAccess) DialogCodec.decode(dialog, registries ?: fail("Dialogs need registries"), registryAccess = false)
+                            if (!registryAccess) DialogCodec.decode(dialog, registries, registryAccess = false)
                             dialog
                         }
 

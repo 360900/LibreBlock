@@ -21,6 +21,9 @@ import org.libreblock.data.text.TextComponent
 class LanguageManager(
     val translators: MutableMap<String, Translator> = mutableMapOf(),
 ) : Translator {
+    override val dynamic: Boolean get() = true
+
+    override fun identity(key: ResourceLocation?): Any? = key?.let { translators[it.namespace]?.identity(it) } ?: this
 
     override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? {
         if (key == null) return null

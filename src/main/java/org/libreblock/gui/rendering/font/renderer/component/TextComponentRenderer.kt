@@ -141,7 +141,8 @@ object TextComponentRenderer : ChatComponentRenderer<TextComponent> {
             }
 
             val glyph = fontManager.glyph(text, codePoint, font)
-            val drawn = if (obfuscated && consumer != null) fontManager.obfuscate(font, codePoint, glyph) else glyph
+            val prepare = properties.hitTest || consumer != null && !properties.measure
+            val drawn = if (obfuscated && prepare) fontManager.obfuscate(font, codePoint, glyph) else glyph
             val width = drawn.getAdvance(bold) * scale
 
             val lineIndex = info.lineIndex

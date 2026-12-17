@@ -17,6 +17,7 @@ import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.LanguageUtil.rawKey
 import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import java.util.IllegalFormatException
@@ -38,16 +39,25 @@ interface Translator {
         }
     }
 
+    /** Whether the active language instance can change behind this translator. */
+    val dynamic: Boolean get() = false
+
+    /** Identity of the active language for a lookup; changes when the language instance changes. */
+    fun identity(key: ResourceLocation?): Any? = this
+
     fun forceTranslate(key: ResourceLocation?, vararg data: Any?): ChatComponent {
         return forceTranslate(key, null, false, null, *data)
     }
 
     fun forceTranslate(key: ResourceLocation?, parent: TextComponent? = null, restricted: Boolean = false, fallback: String? = null, vararg data: Any?): ChatComponent {
-        translate(key, parent, restricted, *data)?.let { return it }
-        if (fallback != null) {
-            return PlaceholderUtil.format(fallback, parent, restricted, *data)
+        if (!dynamic) {
+            translate(key, parent, restricted, *data)?.let { return it }
+            if (fallback != null) return PlaceholderUtil.format(fallback, parent, restricted, *data)
+            return LanguageUtil.getFallbackTranslation(key, parent, restricted, *data)
         }
-        return LanguageUtil.getFallbackTranslation(key, parent, restricted, *data)
+        return BaseComponent.dynamic({ identity(key) }) {
+            translate(key, parent, restricted, *data) ?: (if (fallback != null) PlaceholderUtil.format(fallback, parent, restricted, *data) else LanguageUtil.getFallbackTranslation(key, parent, restricted, *data))
+        }
     }
 
     /** The raw translation template of [key], or null when this translator does not know it. */
@@ -64,4 +74,14 @@ interface Translator {
             else -> ChatComponent.of(translatable)
         }
     }
+}
+
+/** A translator view that always delegates to the current active language instance. */
+class DynamicTranslator(private val current: () -> Translator) : Translator {
+    override val rightToLeft get() = current().rightToLeft
+    override val preReload get() = current().preReload
+    override val dynamic get() = true
+    override fun identity(key: ResourceLocation?): Any? = current().identity(key)
+    override fun template(key: ResourceLocation?): String? = current().template(key)
+    override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = current().translate(key, parent, restricted, *data)
 }

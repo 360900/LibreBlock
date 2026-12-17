@@ -17,6 +17,7 @@ package org.libreblock.data.chat
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.LegacyComponentReader
+import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -27,7 +28,7 @@ import java.util.*
 object ChatText {
     const val MAX_LENGTH = 256
     private const val PREFIX = ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX
-    private val COLOR_CODE = Regex("$PREFIX[0-9a-fk-or]", RegexOption.IGNORE_CASE)
+    private val COLOR_CODE = Regex("$PREFIX[0-9a-fA-Fk-oK-OrR]")
     private const val DEFAULT_FONT = "minecraft:default"
 
     /** The raw concatenated string, legacy codes kept. */
@@ -35,6 +36,7 @@ object ChatText {
 
     fun usesCustomFont(text: ChatComponent): Boolean = when (text) {
         is BaseComponent -> text.parts.any { usesCustomFont(it) }
+        is ObjectComponent -> true
         is TextComponent -> text.font.let { it != null && it.toString() != DEFAULT_FONT }
         else -> false
     }

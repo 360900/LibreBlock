@@ -13,6 +13,7 @@
 package org.libreblock.gui.rendering.font.renderer.code
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -23,6 +24,8 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.skin.ExpiringCache
+import org.libreblock.gui.rendering.system.base.texture.skin.PlayerSkin
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
@@ -30,15 +33,16 @@ import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureLookups
-import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
-import java.io.ByteArrayInputStream
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.minutes
 
 /** One 8 × 8 sprite glyph of an `object` text component, made of texture layers drawn over each other. */
 class ObjectCodePointRenderer(
     private val layers: List<Layer>,
+    private val loading: Boolean = false,
 ) : CodePointRenderer {
     override val advance get() = SIZE
     override val isSprite get() = true
@@ -56,8 +60,8 @@ class ObjectCodePointRenderer(
         render(position.x, y, color, scale, consumer, options)
     }
 
-    /** Whether a layer still waits for its texture; such a glyph has to be drawn again later. */
-    val pending get() = layers.any { !it.ready }
+    /** Whether a layer or skin still waits for its texture; such a glyph has to be drawn again later. */
+    val pending get() = loading || layers.any { !it.ready }
 
     private fun render(x: Float, y: Float, color: RGBAColor, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
         val start = Vec2f(x, y + topOffset * scale)
@@ -80,10 +84,14 @@ class ObjectCodePointRenderer(
         val uvEnd get() = if (texture is Texture) texture.transformUV(end) else end
     }
 
-    /** Resolves object sprites against the client's atlases (rendering/textures rule 43); unknown atlases give the missing glyph. */
+    /** Resolves object sprites against the client's atlases and skin cache; unknown atlases give the missing glyph. */
     class Provider(private val context: RenderContext) {
         private val cache: MutableMap<ObjectComponent.ObjectSprite, CodePointRenderer> = ConcurrentHashMap()
+        private val players = ExpiringCache<PlayerKey, PlayerEntry>(5.minutes, PLAYER_CACHE_SIZE)
         private var atlases: TextureAtlasRegistry? = null
+
+        private data class PlayerKey(val profile: ResolvableProfile, val hat: Boolean)
+        private class PlayerEntry(var future: CompletableFuture<PlayerSkin?>? = null, var done: Boolean = false, var glyph: CodePointRenderer = EMPTY)
 
         operator fun get(sprite: ObjectComponent.ObjectSprite): CodePointRenderer {
             val atlases = context.textures.atlases
@@ -91,20 +99,28 @@ class ObjectCodePointRenderer(
                 cache.clear()
                 this.atlases = atlases
             }
-            if (sprite is ObjectComponent.AtlasSprite && atlases == null) return EMPTY
-            return cache.getOrPut(sprite) { create(sprite, atlases) }
+            if (sprite is ObjectComponent.AtlasSprite) {
+                if (atlases == null) return EMPTY
+                return cache.getOrPut(sprite) { create(sprite, atlases) }
+            }
+            sprite as ObjectComponent.PlayerSprite
+            val skins = context.textures.skinsOrNull ?: return EMPTY
+            val profile = sprite.profile()
+            val entry = players.getOrPut(PlayerKey(profile, sprite.hat)) { PlayerEntry() }
+            val future = skins.lookup(profile, context.session?.tabList)
+            val done = future.isDone
+            if (entry.future === future && entry.done == done) return entry.glyph
+            val resolved = if (done && !future.isCompletedExceptionally && !future.isCancelled) future.getNow(null) else null
+            val texture = (resolved ?: skins.getDefault(profile))?.texture
+            entry.glyph = if (texture == null) ObjectCodePointRenderer(emptyList(), !done) else ObjectCodePointRenderer(listOfNotNull(Layer(texture, FACE_START, FACE_END), if (sprite.hat) Layer(texture, HAT_START, HAT_END) else null), !done)
+            entry.future = future
+            entry.done = done
+            return entry.glyph
         }
 
-        private fun create(sprite: ObjectComponent.ObjectSprite, atlases: TextureAtlasRegistry?): CodePointRenderer = when (sprite) {
-            is ObjectComponent.AtlasSprite -> when (val resolved = TextureLookups.resolveTextSprite(atlases!!.atlases, sprite.atlas, sprite.sprite)) {
-                is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(resolved.atlas, resolved.sprite), START, END)))
-                TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
-            }
-
-            is ObjectComponent.PlayerSprite -> {
-                val skin = texture((sprite.texture ?: ObjectComponent.defaultSkin(sprite.defaultSkin)).texture())
-                ObjectCodePointRenderer(if (skin == null) emptyList() else listOfNotNull(Layer(skin, FACE_START, FACE_END), if (sprite.hat) Layer(skin, HAT_START, HAT_END) else null))
-            }
+        private fun create(sprite: ObjectComponent.AtlasSprite, atlases: TextureAtlasRegistry): CodePointRenderer = when (val resolved = TextureLookups.resolveTextSprite(atlases.atlases, sprite.atlas, sprite.sprite)) {
+            is TextureLookups.TextSpriteResolution.Sprite -> ObjectCodePointRenderer(listOf(Layer(texture(resolved.atlas, resolved.sprite), START, END)))
+            TextureLookups.TextSpriteResolution.MissingGlyph -> MISSING
         }
 
         /** The static texture of an atlas sprite, uploaded with the next frame when it is new. */
@@ -115,14 +131,10 @@ class ObjectCodePointRenderer(
             if (!texture.uploaded) context.queue += { textures.static.load(null); textures.static.upload(null) }
             return texture
         }
-
-        private fun texture(path: ResourceLocation): DynamicTexture? {
-            val data = context.environment.assets.getOrNull(path)?.use { it.readBytes() } ?: return null
-            return context.textures.dynamic.push("text-object:$path", async = true) { ByteArrayInputStream(data).readTexture() }
-        }
     }
 
     companion object {
+        private const val PLAYER_CACHE_SIZE = 256
         const val SIZE = 8.0f
         val MISSING = EmptyCodeRenderer(MissingGlyph.ADVANCE)
         private val EMPTY = ObjectCodePointRenderer(emptyList())

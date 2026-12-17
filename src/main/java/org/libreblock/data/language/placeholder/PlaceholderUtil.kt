@@ -16,8 +16,8 @@ package org.libreblock.data.language.placeholder
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
+import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.VisitBudget
 import org.libreblock.data.text.formatting.FormattingCodes
 
 object PlaceholderUtil {
@@ -25,7 +25,7 @@ object PlaceholderUtil {
 
     /** A component argument, resolved at each placeholder that references it. */
     fun interface Argument {
-        fun build(parent: TextComponent?, budget: VisitBudget): ChatComponent
+        fun build(parent: TextComponent?): ChatComponent
     }
 
     /** Splits [template] into literal strings and argument indices, or null if the template is invalid. */
@@ -61,24 +61,20 @@ object PlaceholderUtil {
         return parts
     }
 
-    fun format(placeholder: String, parent: TextComponent? = null, restricted: Boolean = false, vararg data: Any?): ChatComponent {
-        return format(placeholder, parent, restricted, VisitBudget(), *data)
-    }
-
-    fun format(template: String, parent: TextComponent?, restricted: Boolean, budget: VisitBudget, vararg data: Any?): ChatComponent {
-        val parts = decompose(template, data.size) ?: return literal(template, parent, budget)
+    fun format(template: String, parent: TextComponent? = null, restricted: Boolean = false, vararg data: Any?): ChatComponent {
+        val parts = decompose(template, data.size) ?: return literal(template, parent)
         val component = BaseComponent()
         for (part in parts) {
             component += when (part) {
-                is String -> ChatComponent.plain(part, parent, restricted, budget)
-                else -> argument(data[part as Int], parent, restricted, budget)
+                is String -> ChatComponent.plain(part, parent, restricted)
+                else -> argument(data[part as Int], parent, restricted)
             }
         }
         return component.trim() ?: EmptyComponent
     }
 
-    private fun literal(template: String, parent: TextComponent?, budget: VisitBudget): ChatComponent {
-        if (template.isEmpty() || !budget.take()) return EmptyComponent
+    private fun literal(template: String, parent: TextComponent?): ChatComponent {
+        if (template.isEmpty()) return EmptyComponent
         val text = TextComponent(
             "",
             parent?.color,
@@ -95,17 +91,13 @@ object PlaceholderUtil {
         return text
     }
 
-    private fun argument(argument: Any?, parent: TextComponent?, restricted: Boolean, budget: VisitBudget): ChatComponent = when (argument) {
-        is Argument -> argument.build(parent, budget)
+    private fun argument(argument: Any?, parent: TextComponent?, restricted: Boolean): ChatComponent = when (argument) {
+        is Argument -> argument.build(parent)
         null, is String, is Number, is Boolean, is Char -> {
             val text = argument.toString()
-            if (text.isEmpty()) {
-                budget.take(); EmptyComponent
-            } else {
-                ChatComponent.plain(text, parent, restricted, budget)
-            }
+            if (text.isEmpty()) EmptyPiece.of(parent) else ChatComponent.plain(text, parent, restricted)
         }
 
-        else -> if (budget.take()) ChatComponent.of(argument, parent = parent, restricted = restricted) else EmptyComponent
+        else -> ChatComponent.of(argument, parent = parent, restricted = restricted)
     }
 }

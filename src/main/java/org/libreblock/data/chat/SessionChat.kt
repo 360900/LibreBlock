@@ -158,7 +158,7 @@ class SessionChat(private val session: PlaySession) {
     /** Player chat on release (statement 4). */
     private fun release(packet: SignedChatMessageS2CP, signed: SignedMessage, signature: ByteArray?, displayed: ChatComponent, secureOnly: Boolean, arrival: Instant): Boolean {
         val text = signed.body.content
-        val decorated = packet.type.chat.decorate(session.language, parameters(packet.senderName, packet.targetName, displayed))
+        val decorated = packet.type.chat.decorate(session.languageView, parameters(packet.senderName, packet.targetName, displayed))
         val trust = ChatTrust.evaluate(integrated && packet.sender == session.player.uuid, signature != null, arrival, signed.body.timestamp, decorated, text, signed.unsigned)
         val shown = !(secureOnly && trust == ChatTrust.NOT_SECURE) && !blocked(packet.sender) && signed.filter !is FullFilter && !friendOnly(packet.sender) && receivesPlayer
         if (!shown) {
@@ -166,7 +166,7 @@ class SessionChat(private val session: PlaySession) {
             return false
         }
         val filter = signed.filter
-        val content = if (filter is SemiFilter) ChatText.filtered(text, filter.bitset, session.language.forceTranslate(minecraft("chat.filtered"))) else displayed
+        val content = if (filter is SemiFilter) ChatText.filtered(text, filter.bitset, session.languageView.forceTranslate(minecraft("chat.filtered"))) else displayed
         val message = SignedChatMessage(session, text, packet.type, session.getMessageSender(packet.sender), parameters(packet.senderName, packet.targetName, content), filter, signed.body.timestamp, arrival, signature, trust)
         display(message)
         session.social.signedMessage(packet.sender, session.tabList.uuid[packet.sender]?.name ?: ChatText.raw(packet.senderName))
@@ -191,7 +191,7 @@ class SessionChat(private val session: PlaySession) {
         queue.add(delay, null) {
             if (signature != null) acknowledge(signature, false)
             if (blocked(uuid) || friendOnly(uuid) || !receivesPlayer) return@add false
-            val text = session.language.forceTranslate(minecraft("chat.validation_error"), TextComponent("").color(ChatColors.RED).italic())
+            val text = session.languageView.forceTranslate(minecraft("chat.validation_error"), TextComponent("").color(ChatColors.RED).italic())
             val message = ChatErrorMessage(session, type, parameters(sender, target, text))
             display(message)
             narrator.narrate(ChatNarrator.Kind.SYSTEM_OR_CHAT, ChatText.raw(message.narration))

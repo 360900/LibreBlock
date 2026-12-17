@@ -15,29 +15,5 @@ package org.libreblock.data.text
 
 object ChatComponentUtil {
 
-    fun BaseComponent.removeTrailingNewlines() {
-        val iterator = this.parts.iterator()
-
-        for (part in iterator) {
-            val message = part.message
-            if (message.isEmptyOrNewline()) {
-                iterator.remove()
-                continue
-            }
-            break
-        }
-
-        for (index in parts.size - 1 downTo 0) {
-            val message = parts[index].message
-            if (message.isEmptyOrNewline()) {
-                parts.removeAt(index)
-                continue
-            }
-            break
-        }
-    }
-
-    private fun String.isEmptyOrNewline(): Boolean {
-        return isEmpty() || this == "\n" || this == "\r" || this == "\n\r" || this == "\r\n"
-    }
+    fun BaseComponent.removeTrailingNewlines() = trimTrailingNewlines()
 }

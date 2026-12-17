@@ -22,7 +22,7 @@ import org.libreblock.util.nbt.tag.NBTUtil.nbtType
 object ItemNbt {
 
     fun read(buffer: InByteBuffer, maxBytes: Int = 2097152, maxDepth: Int = 512): Any? {
-        val value = buffer.readNBT(maxBytes, maxDepth)
+        val value = buffer.readNbt(maxBytes, maxDepth, accounted = true)
         require(value != null) { "Empty NBT where a value is required" }
         return normalize(value)
     }

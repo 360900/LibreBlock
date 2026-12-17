@@ -91,6 +91,7 @@ class Font(
     override fun get(codePoint: Int): CodePointRenderer = glyphs[codePoint] ?: missing
 
     override val codePoints: IntSet get() = glyphs.keys
+    override val missingGlyph: CodePointRenderer get() = missing
 
     /** The first glyph that has an advance that is not suspicious */
     fun getFiltered(codePoint: Int): CodePointRenderer = filtered[codePoint] ?: get(codePoint)

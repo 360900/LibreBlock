@@ -170,5 +170,5 @@ object LegacyComponentReader {
     }
 
     private const val COLORS = "0123456789abcdef"
-    private val STRIP = Regex("(?i)\u00A7[0-9a-fk-or]")
+    private val STRIP = Regex("\u00A7[0-9a-fA-Fk-oK-OrR]")
 }

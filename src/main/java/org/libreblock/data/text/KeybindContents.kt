@@ -14,14 +14,12 @@
 
 package org.libreblock.data.text
 
-import org.libreblock.data.language.translate.Translator
-import org.libreblock.util.KUtil.toResourceLocation
-
-/** Keybind contents (rendering/text statement 41): a known key mapping name shows its binding's key name, else the name as a translation key. */
+/** Keybind contents: a known key mapping name shows its binding's key name, else the name as a translation key. */
 object KeybindContents {
     /** The display name of the key bound to a key mapping name, null for unknown names; set by the renderer. */
     @Volatile
     var resolver: (String) -> String? = { null }
 
-    fun display(name: String, translator: Translator?): String = resolver(name) ?: translator?.template(name.toResourceLocation()) ?: name
+    /** A supplier that queries the current binding of [name] on every call. */
+    fun lookup(name: String): () -> String? = { resolver(name) }
 }

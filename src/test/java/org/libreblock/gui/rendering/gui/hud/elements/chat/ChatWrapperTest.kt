@@ -18,10 +18,14 @@ import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.commands.CommandCheck
+import org.libreblock.data.chat.ChatText
+import org.libreblock.data.text.LegacyComponentReader
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.bidi.BidiUtil
 import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.data.text.events.hover.EntityHoverEvent
@@ -111,9 +115,9 @@ class ChatWrapperTest {
     fun `an object content wraps as one glyph and stays an object`() {
         val stone = ObjectComponent(ObjectComponent.AtlasSprite(ObjectComponent.BLOCKS, minecraft("block/stone")), "[block/stone]")
         val lines = ChatWrapper.wrap(BaseComponent(TextComponent("ab"), stone, TextComponent("cd e")), 30, advance)
-        assertEquals(listOf("ab[block/stone]cd", " e"), lines.map { it.text })
+        assertEquals(listOf("ab\uFFFCcd", " e"), lines.map { it.text })
         assertTrue(lines[0].pieces[1] === stone)
-        assertEquals(listOf("ab", "[block/stone]", "cd"), lines[0].pieces.map { it.message })
+        assertEquals(listOf("ab", "\uFFFC", "cd"), lines[0].pieces.map { it.message })
     }
 
     @Test
@@ -297,5 +301,16 @@ class ChatWrapperTest {
     fun `flatten keeps non-empty pieces`() {
         val text: ChatComponent = BaseComponent(TextComponent("a"), BaseComponent(TextComponent("b"), TextComponent("")))
         assertEquals(listOf("a", "b"), ChatWrapper.flatten(text).map { it.message })
+    }
+
+    @Test
+    fun `wrapping applies the piece limit before skipping empty pieces`() {
+        val text = BaseComponent((List<ChatComponent>(TextVisit.MAX_PIECES) { EmptyPiece() } + TextComponent("tail")).toMutableList())
+        assertEquals(listOf(""), ChatWrapper.wrap(text, 100, advance).map { it.text })
+    }
+
+    @Test
+    fun `chat color stripping is ASCII case insensitive`() {
+        assertEquals("§K§z", ChatText.stripColors("§K§K§c§z§R")); assertEquals("§Ka", LegacyComponentReader.strip("§Ka")); assertEquals("a", LegacyComponentReader.strip("§Ka"))
     }
 }

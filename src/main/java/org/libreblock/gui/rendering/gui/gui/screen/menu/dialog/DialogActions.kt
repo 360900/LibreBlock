@@ -22,6 +22,7 @@ import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogNavigation.Target
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.CustomClickEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
@@ -80,7 +81,7 @@ object DialogActions {
             }
 
             is DialogAction.Custom -> {
-                session?.connection?.send(CustomClickActionC2SP(resolved.id, resolved.payload))
+                if (resolved.id !in CustomClickEvent.INTERNAL) session?.connection?.send(CustomClickActionC2SP(resolved.id, resolved.payload))
                 DialogScreens.switch(screen, target)
             }
 

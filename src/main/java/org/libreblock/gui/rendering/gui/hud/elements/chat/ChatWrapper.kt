@@ -18,6 +18,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.TextVisit
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.gui.rendering.font.text.TextLayout
 
@@ -44,9 +45,8 @@ object ChatWrapper {
     fun boldAdvance(advance: Float, style: TextComponent) = if (FormattingCodes.BOLD in style.formatting) advance + 1.0f else advance
 
     fun flatten(text: ChatComponent, pieces: MutableList<TextComponent> = mutableListOf()): List<TextComponent> {
-        when (text) {
-            is BaseComponent -> for (part in text.parts) flatten(part, pieces)
-            is TextComponent -> if (text.message.isNotEmpty()) pieces += text
+        for (piece in TextVisit.styledPieces(text, TextVisit.MAX_PIECES)) {
+            if (TextLayout.glyphs(piece).isNotEmpty()) pieces += piece
         }
         return pieces
     }

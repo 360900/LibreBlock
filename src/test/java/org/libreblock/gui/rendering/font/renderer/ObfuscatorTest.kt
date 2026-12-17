@@ -18,12 +18,15 @@ import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
+import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet
+import it.unimi.dsi.fastutil.ints.IntSet
 import org.junit.jupiter.api.Test
 import java.util.*
 import kotlin.test.assertEquals
@@ -104,5 +107,24 @@ class ObfuscatorTest {
         val (glyph, draws) = replace('z'.code, Glyph(6.0f))
         assertEquals(0, draws)
         assertNull(glyph)
+    }
+
+    @Test
+    fun `filtered font obfuscation uses its filtered width buckets`() {
+        val manager = FontManager(font); val filtered = FilteredFont { manager }; val buckets = Obfuscator().buckets(filtered)
+        assertEquals(setOf('a'.code, 'c'.code, 'd'.code), buckets[5].toSet()); assertEquals(setOf('e'.code, ' '.code), buckets[4].toSet()); assertNull(buckets[40])
+        val random = CountingRandom(); val glyph = Obfuscator(random).replace(filtered, 'a'.code, filtered['a'.code]!!)
+        assertEquals(1, random.draws)
+        assertTrue(glyph === glyphs['a'.code] || glyph === glyphs['c'.code] || glyph === glyphs['d'.code])
+    }
+    private class SingleProvider(val glyph: Glyph) : FontType {
+        override val codePoints: IntSet get() = IntOpenHashSet(intArrayOf('x'.code))
+        override fun get(codePoint: Int) = if (codePoint == 'x'.code) glyph else null
+    }
+
+    @Test
+    fun `filtered renderer rejects a suspicious replacement glyph`() {
+        val provider = SingleProvider(Glyph(40.0f)); val random = CountingRandom()
+        assertNull(Obfuscator(random).replace(provider, 'x'.code, provider.glyph)); assertEquals(1, random.draws)
     }
 }

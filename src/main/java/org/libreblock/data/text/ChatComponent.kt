@@ -135,27 +135,27 @@ interface ChatComponent {
         }
 
         /** A plain text piece: legacy codes apply within it, starting from and resetting to [parent]. Empty text emits no piece. */
-        fun plain(text: String, parent: TextComponent?, restricted: Boolean, budget: VisitBudget): ChatComponent {
-            if (text.isEmpty() || !budget.take()) return EMPTY
+        fun plain(text: String, parent: TextComponent?, restricted: Boolean): ChatComponent {
+            if (text.isEmpty()) return EMPTY
             return LegacyComponentReader.parse(parent, text, restricted).trim() ?: EMPTY
         }
 
         /** A text component tree node: strings are plain text, lists are a component followed by its siblings. */
-        fun ofTree(raw: Any?, translator: Translator?, parent: TextComponent?, restricted: Boolean, budget: VisitBudget = VisitBudget()): ChatComponent = when (raw) {
+        fun ofTree(raw: Any?, translator: Translator?, parent: TextComponent?, restricted: Boolean): ChatComponent = when (raw) {
             null -> EMPTY
-            is String -> plain(raw, parent, restricted, budget)
+            is String -> plain(raw, parent, restricted)
             is Map<*, *> -> {
-                if (raw.size == 1 && raw.containsKey("")) ofTree(raw[""], translator, parent, restricted, budget) // nbt wraps mixed list entries
-                else BaseComponent(translator, parent, raw.unsafeCast(), restricted, budget).trim() ?: EMPTY
+                if (raw.size == 1 && raw.containsKey("")) ofTree(raw[""], translator, parent, restricted) // nbt wraps mixed list entries
+                else BaseComponent(translator, parent, raw.unsafeCast(), restricted).trim() ?: EMPTY
             }
 
             is List<*> -> when (val first = raw.firstOrNull()?.let { if (it is Map<*, *> && it.size == 1 && it.containsKey("")) it[""] else it }) {
                 null -> EMPTY
-                is Map<*, *> -> ofTree(first + ("extra" to ((first["extra"] as? List<*> ?: emptyList<Any>()) + raw.subList(1, raw.size))), translator, parent, restricted, budget)
-                else -> ofTree(mapOf("text" to first.toString(), "extra" to raw.subList(1, raw.size)), translator, parent, restricted, budget)
+                is Map<*, *> -> ofTree(first + ("extra" to ((first["extra"] as? List<*> ?: emptyList<Any>()) + raw.subList(1, raw.size))), translator, parent, restricted)
+                else -> ofTree(mapOf("text" to first.toString(), "extra" to raw.subList(1, raw.size)), translator, parent, restricted)
             }
 
-            is Number, is Boolean -> plain(raw.toString(), parent, restricted, budget)
+            is Number, is Boolean -> plain(raw.toString(), parent, restricted)
             else -> of(raw, translator, parent, restricted = restricted)
         }
 

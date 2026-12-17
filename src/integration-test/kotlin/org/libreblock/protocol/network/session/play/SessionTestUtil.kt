@@ -37,6 +37,7 @@ import org.libreblock.data.entities.entities.player.tab.TabList
 import org.libreblock.data.social.SocialManager
 import org.libreblock.data.social.SocialSession
 import org.libreblock.data.language.manager.LanguageManager
+import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
@@ -68,6 +69,7 @@ object SessionTestUtil {
     private val profiles = createProfiles()
 
     private val LANGUAGE = PlaySession::language.field
+    private val LANGUAGE_VIEW = PlaySession::languageView.field
     private val ACCOUNT = PlaySession::account.field
     private val VERSION = PlaySession::version.field
     private val REGISTRIES = PlaySession::registries.field
@@ -114,6 +116,7 @@ object SessionTestUtil {
         // TODO: Init with local world
         val session = PlaySession::class.java.allocate()
         LANGUAGE.set(session, language)
+        LANGUAGE_VIEW.set(session, DynamicTranslator { session.language })
         val version = if (version == null) IT.VERSION else Versions[version] ?: throw IllegalArgumentException("Can not find version: $version")
         ACCOUNT.set(session, TestAccount)
         VERSION.set(session, version)
@@ -147,7 +150,7 @@ object SessionTestUtil {
         SECURE_CHAT.set(session, SecureChat(session))
         COOKIES.set(session, CookieStorage())
         DEFERRED.set(session, DeferredPackets { session.connection.send(it) })
-        DIALOGS.set(session, DialogRegistry { tag, lookup -> DialogCodec.decode(tag, session.registries, session.language, lookup) })
+        DIALOGS.set(session, DialogRegistry { tag, lookup -> DialogCodec.decode(tag, session.registries, session.languageView, lookup) })
         SERVER_LINKS.set(session, emptyList<ServerLink>())
         REPORT_DETAILS.set(session, emptyMap<String, String>())
         TOTEM_ACTIVATION.set(session, TotemActivation())

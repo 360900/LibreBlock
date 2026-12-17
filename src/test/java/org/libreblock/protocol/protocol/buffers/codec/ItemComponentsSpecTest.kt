@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
 
 /** Wire vectors, hash vectors and SNBT vectors of protocol/item-components. */
@@ -164,6 +165,17 @@ class ItemComponentsSpecTest {
     @Test
     fun `block predicate two presence entries`() =
         roundTrip("minecraft:can_break", "01 00 00 00 00 02 00 03 0A 00 00 03 0A 00")
+
+    @Test
+    fun `block predicate nbt is a compound and keeps arbitrary fields`() {
+        val hex = "01 00 00 01 0A 03 00 01 61 00 00 00 07 00 00 00"
+        val codec = ItemComponentCodecs["minecraft:can_break"]
+        val value = codec.read(InByteBuffer(bytes(hex))) as List<*>
+        @Suppress("UNCHECKED_CAST")
+        val predicate = value.single() as Map<String, Any?>
+        assertEquals(mapOf("a" to 7), predicate["nbt"])
+        roundTrip("minecraft:can_break", hex)
+    }
 
     @Test
     fun `custom data empty int list`() {
@@ -398,5 +410,38 @@ class ItemComponentsSpecTest {
         assertEquals(119, ItemComponentCodecs.COMPONENT_IDS["minecraft:sign_text_front"])
         assertEquals(123, ItemComponentCodecs.COMPONENT_IDS.size)
         assertEquals(ItemComponentCodecs.COMPONENT_IDS.keys, ItemComponentCodecs.CODECS.keys)
+    }
+
+    private fun text(value: Any?) = ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(OutByteBuffer().apply { writeNBTTag(value, true) }.toArray()))
+
+    @Test
+    fun `item component text follows strict text decoding`() {
+        for (bad in listOf(
+            mapOf("text" to "Hi", "color" to "RED"), mapOf("text" to "Hi", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:air")),
+            mapOf("text" to "Hi", "hover_event" to "minecraft:stone"), mapOf("text" to "Hi", "click_event" to mapOf("action" to "bogus")),
+            mapOf("text" to "Hi", "shadow_color" to listOf(1, 1, 1, 1)),
+        )) assertThrows(IllegalArgumentException::class.java) { text(bad) }
+        assertEquals("Hi", text(mapOf("text" to "Hi")))
+    }
+    @Test
+    fun `writable book pages are limited to 1024 characters`() {
+        val codec = ItemComponentCodecs["minecraft:writable_book_content"]
+        fun page(value: String, filtered: String? = null) = InByteBuffer(OutByteBuffer().apply { writeVarInt(1); writeString(value); writeBoolean(filtered != null); filtered?.let { writeString(it) } }.toArray())
+        codec.read(page("a".repeat(1024)))
+        assertThrows(IllegalArgumentException::class.java) { codec.read(page("a".repeat(1025))) }
+        assertThrows(IllegalArgumentException::class.java) { codec.read(page("ok", "b".repeat(1025))) }
+    }
+    @Test
+    fun `codec nbt uses the accounted quota and counts the root for depth`() {
+        fun deep(depth: Int): Map<String, Any> { var node: Any = emptyMap<String, Any>(); repeat(depth) { node = mapOf("a" to node) }; return node as Map<String, Any> }
+        fun bytes(value: Any?) = OutByteBuffer().apply { writeNBTTag(value, true) }.toArray()
+        ItemNbt.read(InByteBuffer(bytes(deep(511))))
+        assertThrows(Exception::class.java) { ItemNbt.read(InByteBuffer(bytes(deep(512)))) }
+        assertThrows(Exception::class.java) { ItemNbt.read(InByteBuffer(bytes("a")), maxBytes = 20) }
+        ItemNbt.read(InByteBuffer(bytes("a")), maxBytes = 38)
+    }
+    @Test
+    fun `nbt negative zero is normalized`() {
+        assertEquals(0.0f, ItemNbt.normalize(-0.0f)); assertEquals(0.0, ItemNbt.normalize(-0.0)); assertEquals(listOf(0.0f), ItemNbt.normalize(listOf(mapOf("" to -0.0f))))
     }
 }

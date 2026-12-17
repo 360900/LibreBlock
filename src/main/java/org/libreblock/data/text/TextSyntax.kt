@@ -12,9 +12,11 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.commands.arguments.BrigadierReader
+import org.libreblock.commands.arguments.CommandSyntaxError
+import org.libreblock.commands.arguments.NbtPathParser
 import org.libreblock.commands.parser.minecraft.target.TargetParser
 import org.libreblock.commands.util.CommandReader
-import org.libreblock.util.nbt.Snbt
 import java.util.*
 
 /** Command syntax checks run while decoding selector, score and nbt text components; each requires the whole string to be consumed. */
@@ -67,56 +69,13 @@ object TextSyntax {
     }
 
     fun isNbtPath(text: String): Boolean {
-        var index = 0
-        var first = true
-        while (index < text.length && text[index] != ' ') {
-            when (text[index]) {
-                '{' -> {
-                    if (!first) return false
-                    index = compound(text, index) ?: return false
-                }
-
-                '[' -> {
-                    index++
-                    if (index >= text.length) return false
-                    when {
-                        text[index] == ']' -> Unit
-                        text[index] == '{' -> index = compound(text, index) ?: return false
-                        else -> {
-                            val start = index
-                            while (index < text.length && text[index] != ']') index++
-                            if (text.substring(start, index).trim().toIntOrNull() == null) return false
-                        }
-                    }
-                    if (index >= text.length || text[index] != ']') return false
-                    index++
-                }
-
-                else -> {
-                    val start = index
-                    index = if (text[index] == '"' || text[index] == '\'') readQuoted(text, index) ?: return false else unquotedName(text, index)
-                    if (index == start || (index - start == 2 && text[start] in "\"'")) return false
-                    if (index < text.length && text[index] == '{') index = compound(text, index) ?: return false
-                }
-            }
-            first = false
-            if (index >= text.length || text[index] == ' ' || text[index] == '[' || text[index] == '{') continue
-            if (text[index] != '.') return false
-            index++
+        val reader = BrigadierReader(text)
+        return try {
+            NbtPathParser.parse(reader)
+            reader.cursor == text.length
+        } catch (_: CommandSyntaxError) {
+            false
         }
-        return index == text.length
-    }
-
-    private fun unquotedName(text: String, start: Int): Int {
-        var index = start
-        while (index < text.length && text[index] !in " \"'[].{}") index++
-        return index
-    }
-
-    private fun compound(text: String, start: Int): Int? = try {
-        Snbt.readCompound(text, start)
-    } catch (error: Exception) {
-        null
     }
 
     private fun readString(text: String, start: Int): Int? {

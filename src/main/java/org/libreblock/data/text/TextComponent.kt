@@ -36,13 +36,16 @@ open class TextComponent(
     var shadowColor: Int? = null,
     var insertion: String? = null,
 ) : ChatComponent, TextStyle {
-    override var message: String = message.toString().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX, '&')
+    protected var text: String = message.toString().replace(ProtocolDefinition.TEXT_COMPONENT_FORMATTING_PREFIX, '&')
+    override var message: String
+        get() = text
+        set(value) { text = value }
 
     /** The text with its legacy codes, when it was read from legacy text, and the style it was read in. */
     var raw: String? = null
     var rawParent: TextComponent? = null
 
-    override val plain: String get() = (raw ?: message).take(VisitBudget.MAX_PLAIN_LENGTH)
+    override val plain: String get() = (raw ?: message).take(TextVisit.MAX_PLAIN_LENGTH)
 
     override fun obfuscate(): TextComponent {
         formatting += FormattingCodes.OBFUSCATED; return this
@@ -204,4 +207,11 @@ open class TextComponent(
         if (message.isEmpty() && raw.isNullOrEmpty()) return null
         return this
     }
+}
+
+/** Explicit empty primitive argument piece: emits one empty piece and consumes visit budget. */
+class EmptyPiece(color: RGBAColor? = null, formatting: BitEnumSet<FormattingCodes> = FormattingCodes.set(), font: ResourceLocation? = null, clickEvent: ClickEvent? = null, hoverEvent: HoverEvent? = null, shadowColor: Int? = null, insertion: String? = null) : TextComponent("", color, formatting, font, clickEvent, hoverEvent, shadowColor, insertion) {
+    override fun copy(): ChatComponent = EmptyPiece(color, formatting.copy(), font, clickEvent, hoverEvent, shadowColor, insertion)
+    override fun trim(): ChatComponent? = this
+    companion object { fun of(parent: TextComponent?): EmptyPiece = EmptyPiece(parent?.color, parent?.formatting?.copy() ?: FormattingCodes.set(), parent?.font, parent?.clickEvent, parent?.hoverEvent, parent?.shadowColor, parent?.insertion) }
 }

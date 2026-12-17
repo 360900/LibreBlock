@@ -19,11 +19,15 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.util.KUtil.toResourceLocation
+import org.libreblock.util.json.Jackson
 
 /** Reads a component patch in data form (protocol/item-components) into network values; unsupported types fail. */
 object ComponentDataFormReader {
+    class UnsupportedComponent(type: ResourceLocation) : IllegalArgumentException("Unsupported component $type")
+
     private val RARITIES = listOf("common", "uncommon", "rare", "epic")
     private val INTS = setOf("max_stack_size", "max_damage", "damage", "repair_cost", "ominous_bottle_amplifier", "map_id", "enchantable", "dyed_color")
     private val UNITS = setOf("unbreakable", "glider", "intangible_projectile", "waxed")
@@ -53,12 +57,22 @@ object ComponentDataFormReader {
         return registries.statusEffect.getId(effect)
     }
 
+    private fun bool(value: Any?): Boolean = when (value) { is Boolean -> value; is Number -> value.toDouble() != 0.0; else -> false }
+    private fun filterableString(value: Any?) = if (value is Map<*, *> && ("raw" in value || "filtered" in value)) Pair(value["raw"] as String, value["filtered"] as String?) else Pair(value as String, null)
+    private fun pageText(value: Any?) = TextDataForm.of(value).also { require(Jackson.MAPPER.writeValueAsString(it).length <= 32767) { "Book page JSON too long" } }
+
     @Suppress("UNCHECKED_CAST")
     private fun read(type: ResourceLocation, value: Any, registries: Registries): Any? {
-        if (type.namespace != "minecraft") throw IllegalArgumentException("Unsupported component $type")
+        if (type.namespace != "minecraft") throw UnsupportedComponent(type)
         val path = type.path
         return when {
-            path in INTS -> (value as Number).toInt()
+            path in INTS -> (value as Number).toInt().also { number -> when (path) {
+                "max_stack_size" -> require(number in 1..99) { "Max stack size $number" }
+                "max_damage" -> require(number >= 1) { "Max damage $number" }
+                "damage", "repair_cost" -> require(number >= 0) { "Negative value $number" }
+                "ominous_bottle_amplifier" -> require(number in 0..4) { "Amplifier $number" }
+                "enchantable" -> require(number >= 1) { "Enchantable $number" }
+            } }
             path in UNITS -> Unit
             path == "custom_data" -> value
             path == "rarity" -> RARITIES.indexOf(value).also { require(it >= 0) }
@@ -72,6 +86,24 @@ object ComponentDataFormReader {
             }
             path == "suspicious_stew_effects" -> (value as List<Map<String, Any?>>).map { linkedMapOf("type_id" to effect(registries, it["id"]), "duration" to ((it["duration"] as Number?)?.toInt() ?: 160)) }
             path == "block_state" -> (value as Map<String, Any?>).map { (name, state) -> mapOf("name" to name, "value" to state.toString()) }
+            path == "writable_book_content" -> {
+                val pages = (value as? Map<*, *>)?.get("pages") as? List<*> ?: emptyList<Any>()
+                require(pages.size <= 100) { "Too many pages: ${pages.size}" }
+                linkedMapOf("pages" to pages.map { page -> val (raw, filtered) = filterableString(page); require(raw.length <= ItemComponentCodecs.BOOK_PAGE_LIMIT) { "Book page too long" }; filtered?.let { require(it.length <= ItemComponentCodecs.BOOK_PAGE_LIMIT) { "Book page too long" } }; linkedMapOf("raw" to raw, "filtered" to filtered) })
+            }
+            path == "written_book_content" -> {
+                val map = value as Map<String, Any?>
+                val (rawTitle, filteredTitle) = filterableString(map["title"])
+                require(rawTitle.length <= ItemComponentCodecs.BOOK_TITLE_LIMIT) { "Title too long" }; filteredTitle?.let { require(it.length <= ItemComponentCodecs.BOOK_TITLE_LIMIT) { "Title too long" } }
+                val author = map["author"] as String; require(author.length <= 32767) { "Author too long" }
+                val generation = (map["generation"] as? Number)?.toInt() ?: 0; require(generation in 0..3) { "Generation $generation outside 0..3" }
+                val pages = (map["pages"] as? List<*>) ?: emptyList<Any>()
+                linkedMapOf(
+                    "title" to linkedMapOf("raw" to rawTitle, "filtered" to filteredTitle), "author" to author, "generation" to generation,
+                    "pages" to pages.map { page -> val pageMap = if (page is Map<*, *> && ("raw" in page || "filtered" in page) && "text" !in page && "translate" !in page) page else null; linkedMapOf("raw" to pageText(pageMap?.get("raw") ?: page), "filtered" to pageMap?.get("filtered")?.let(::pageText)) },
+                    "resolved" to bool(map["resolved"]),
+                )
+            }
             path == "fireworks" -> {
                 val map = value as Map<String, Any?>
                 require((map["explosions"] as List<*>?).isNullOrEmpty()) { "Explosions" }
@@ -90,7 +122,7 @@ object ComponentDataFormReader {
                     "hidden_components" to ((map["hidden_components"] as List<*>?) ?: emptyList<Any>()).map { registries.dataComponentType.getId(it.toString().toResourceLocation()).also { id -> require(id >= 0) } }.distinct(),
                 )
             }
-            else -> throw IllegalArgumentException("Unsupported component $type")
+            else -> throw UnsupportedComponent(type)
         }
     }
 }

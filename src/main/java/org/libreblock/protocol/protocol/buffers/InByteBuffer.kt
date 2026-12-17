@@ -72,7 +72,7 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
     }
 
     fun readJson(): Map<String, Any> {
-        return Jackson.MAPPER.readValue(readString(), Jackson.JSON_MAP_TYPE)
+        return Jackson.MAPPER_LENIENT.readValue(readString(), Jackson.JSON_MAP_TYPE)
     }
 
     open fun readChatComponent(): ChatComponent {

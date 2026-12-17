@@ -200,7 +200,8 @@ class TextDrawingTest {
     fun `atlas object glyph`() {
         fonts.objects = { if (it is ObjectComponent.AtlasSprite && it.atlas == ObjectComponent.BLOCKS) sprite else ObjectCodePointRenderer.MISSING }
         val stone = ChatComponent.of("""{"type":"object","sprite":"minecraft:block/stone"}""")
-        assertEquals("[block/stone]", stone.message)
+        assertEquals(ObjectComponent.PLACEHOLDER.toString(), stone.message)
+        assertEquals("[block/stone]", stone.plain)
         assertEquals(8, TextLayout.width(stone, fonts))
         assertEquals(listOf(Quad(Vec2f(10.0f, 19.0f), Vec2f(18.0f, 27.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), true)), draw(stone))
         val bold = ChatComponent.of("""{"type":"object","sprite":"minecraft:block/stone","bold":true,"italic":true}""")
@@ -208,7 +209,8 @@ class TextDrawingTest {
         assertEquals(listOf(Quad(Vec2f(10.0f, 19.0f), Vec2f(18.0f, 27.0f), 0.0f, 0.0f, 0xFFFFFFFF.toInt(), true)), draw(bold))
 
         val unknown = ChatComponent.of("""{"type":"object","sprite":"minecraft:block/stone","atlas":"foo:bar"}""")
-        assertEquals("[block/stone@foo:bar]", unknown.message)
+        assertEquals(ObjectComponent.PLACEHOLDER.toString(), unknown.message)
+        assertEquals("[block/stone@foo:bar]", unknown.plain)
         assertEquals(6, TextLayout.width(unknown, fonts))
     }
 
@@ -229,9 +231,9 @@ class TextDrawingTest {
 
     @Test
     fun `player object plain text`() {
-        assertEquals("[Steve head]", ChatComponent.of("""{"type":"object","object":"player","player":{"name":"Steve"}}""").message)
-        assertEquals("[unknown player head]", ChatComponent.of("""{"type":"object","object":"player","player":{}}""").message)
-        assertEquals("x", ChatComponent.of("""{"type":"object","object":"player","player":{},"fallback":"x"}""").message)
+        assertEquals("[Steve head]", ChatComponent.of("""{"type":"object","object":"player","player":{"name":"Steve"}}""").plain)
+        assertEquals("[unknown player head]", ChatComponent.of("""{"type":"object","object":"player","player":{}}""").plain)
+        assertEquals("x", ChatComponent.of("""{"type":"object","object":"player","player":{},"fallback":"x"}""").plain)
     }
 
     @Test

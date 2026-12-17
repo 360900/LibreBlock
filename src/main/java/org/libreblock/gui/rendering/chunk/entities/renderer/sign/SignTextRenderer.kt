@@ -108,7 +108,7 @@ class SignTextRenderer(entity: SignBlockEntity, context: RenderContext) : MeshBl
         val height = if (hanging) 9 else 10
         val width = if (hanging) 60 else 90
         val piece = firstPiece(line, width, context.font) ?: return null
-        val measured = ChatComponentRenderer.render3d(context, PROPERTIES, Vec2f(width.toFloat(), height.toFloat()), Measure, piece, null)
+        val measured = ChatComponentRenderer.render3d(context, PROPERTIES.copy(measure = true), Vec2f(width.toFloat(), height.toFloat()), Measure, piece, null)
         val lineWidth = measured.size.x.toInt()
         if (lineWidth <= 0) return null
         val light = if (colors.fullBright) LightLevel.MAX.index else this.light.index

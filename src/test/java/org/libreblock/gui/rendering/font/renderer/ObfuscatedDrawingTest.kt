@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.font.renderer
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
+import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -84,5 +86,26 @@ class ObfuscatedDrawingTest {
     @Test
     fun `a space stays a space`() {
         assertEquals(setOf('-'), frames(" "))
+    }
+
+    @Test
+    fun `click hit testing obfuscates while width measurement does not`() {
+        val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'd'.code to 4.2f))), missing))
+        val component = TextComponent("a").obfuscate()
+        val hit = mutableSetOf<Float>()
+        repeat(100) { val info = TextRenderInfo(Vec2f.MAX); ChatComponentRenderer.render(TextOffset(), fonts, TextRenderProperties(hitTest = true), info, null, null, component); hit += info.size.x }
+        assertEquals(setOf(5.0f, 4.2f), hit)
+        val info = TextRenderInfo(Vec2f.MAX); ChatComponentRenderer.render(TextOffset(), fonts, TextRenderProperties(measure = true), info, null, null, component); assertEquals(5.0f, info.size.x)
+    }
+
+    @Test
+    fun `filtered chat input uses its own obfuscation random state and buckets`() {
+        val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing))
+        val filtered = FilteredFont { fonts }; assertTrue(fonts.obfuscator !== fonts.filteredObfuscator)
+        val expected = java.util.Random(123).nextInt()
+        fonts.obfuscator.random.setSeed(123); fonts.filteredObfuscator.random.setSeed(123)
+        val picks = List(20) { fonts.obfuscate(filtered, 'a'.code, filtered['a'.code]!!) }.toSet()
+        assertTrue(picks.none { it === fonts.missingGlyph })
+        fonts.obfuscator.random.setSeed(123); fonts.obfuscate(filtered, 'a'.code, filtered['a'.code]!!); assertEquals(expected, fonts.obfuscator.random.nextInt())
     }
 }
