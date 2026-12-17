@@ -19,7 +19,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.world.audio.MusicToasts
 import kotlin.math.floor
 
-/** Toast slots, animation and layouts (spec ui/screens statements 65 to 72). */
+/** Toast slots, animation and layouts. */
 object ToastSpec {
     const val SLOTS = 5
     const val SLOT_HEIGHT = 32
@@ -31,7 +31,7 @@ object ToastSpec {
 
     enum class Visibility { SHOW, HIDE }
 
-    /** Slide in and out of one toast (statement 66), all times in real milliseconds. */
+    /** Slide in and out of one toast, all times in real milliseconds. */
     class Animation {
         var start = -1L
             private set
@@ -72,7 +72,7 @@ object ToastSpec {
     fun y(slot: Int, toastHeight: Int) = slot * toastHeight
     fun slotsNeeded(height: Int) = (height + SLOT_HEIGHT - 1) / SLOT_HEIGHT
 
-    /** The topmost run of [count] free slots, null when none fits (statement 65). */
+    /** The topmost run of [count] free slots, null when none fits. */
     fun findSlots(occupied: BooleanArray, count: Int): Int? {
         for (start in 0..SLOTS - count) {
             if ((start until start + count).none { occupied[it] }) return start
@@ -96,7 +96,7 @@ object ToastSpec {
         return placed
     }
 
-    /** Sounds of one frame: each distinct sound of the toasts entering slots, then at most one visibility sound (statement 65 and 66). */
+    /** Sounds of one frame: each distinct sound of the toasts entering slots, then at most one visibility sound. */
     fun <T> sounds(entering: List<T?>, flipped: Visibility?, show: T, hide: T): List<T> = entering.filterNotNull().distinct() + listOfNotNull(
         when (flipped) {
             Visibility.SHOW -> show
@@ -110,7 +110,7 @@ object ToastSpec {
     /** The other players tutorial toast (ui/social-accessibility 1.1 and 3.10). */
     fun tutorialDuration(multiplier: Double) = floor(TUTORIAL_MS * multiplier).toLong()
 
-    /** The tutorial toast of spec other/gaps-6 statements 44 to 47. */
+    /** The tutorial toast. */
     object Tutorial {
         const val WRAP = 126
         const val LINE = 11
@@ -165,6 +165,10 @@ object ToastSpec {
 
     object Recipe {
         const val TITLE = 0xFF500050.toInt()
+        const val STATION_SCALE = 0.6f
+
+        /** Width and height of the crafting station item, the 16-pixel item at [STATION_SCALE]. */
+        const val STATION_ITEM = 16 * STATION_SCALE
 
         fun index(time: Long, multiplier: Double, count: Int) = (time / maxOf(1.0, DURATION_MS * multiplier / count)).toInt() % count
     }
@@ -200,26 +204,27 @@ object ToastSpec {
             return color
         }
 
-        /** Note tint at step [step] (statement 72). */
+        /** Note tint at step [step]. */
         fun tint(step: Int): Int {
             val k = step / STEPS % DYES.size
             return ScreenSpec.mix(dye(DYES[k]), dye(DYES[(k + 1) % DYES.size]), (step % STEPS) / STEPS.toFloat())
         }
 
-        /** The toast's slide and visible time and the note tint, in real milliseconds (statement 72, sound/music-jukebox rule 13). */
+        /** The toast's slide and visible time and the note tint, in real milliseconds. */
         class Panel {
             private var animation: Animation? = null
             private var stopped = false
             private var lastStep = 0L
+            private var duration = 0L
             var step = 0
                 private set
 
             val active get() = animation != null
 
-            /** A track started or the volume option brought the toast up: it slides in, or stays for a new full time. */
-            fun show(now: Long) {
+            /** A track started or the volume option brought the toast up: it slides in for [duration] ms, captured on display, or stays for a new full time. */
+            fun show(now: Long, duration: Long = ToastSpec.duration(1.0)) {
                 stopped = false
-                val animation = animation ?: Animation().also { animation = it }
+                val animation = animation ?: Animation().also { animation = it; this.duration = duration }
                 if (animation.start >= 0) animation.visibleSince = now
             }
 
@@ -234,7 +239,7 @@ object ToastSpec {
             }
 
             /** One frame: the tint advances only while a track plays, the toast stays [duration] ms of visible time. */
-            fun update(now: Long, duration: Long, playing: Boolean) {
+            fun update(now: Long, playing: Boolean) {
                 if (playing && now - lastStep > STEP_MS) {
                     step++
                     lastStep = now
@@ -247,10 +252,10 @@ object ToastSpec {
             fun portion(now: Long) = animation?.takeIf { it.start >= 0 }?.portion(now) ?: 0.0f
         }
 
-        /** The toast draws only with Pause Menu and Toast, outside the pause screen and while the HUD is shown (statement 72, ui/gaps C1). */
+        /** The toast draws only with Pause Menu and Toast, outside the pause screen and while the HUD is shown. */
         fun toast(option: MusicToasts, pauseScreen: Boolean, hudShown: Boolean) = option.toast && !pauseScreen && hudShown
 
-        /** The pause screen's panel (statement 23); it also draws while the HUD is hidden (ui/gaps C3). */
+        /** The pause screen's panel; it also draws while the HUD is hidden. */
         fun pause(option: MusicToasts, volume: Float, menu: Boolean) = option.pauseMenu && volume > 0.0f && menu
     }
 }

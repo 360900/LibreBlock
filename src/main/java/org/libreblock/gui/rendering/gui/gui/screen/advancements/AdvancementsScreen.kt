@@ -35,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.AbstractLayout
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -94,7 +95,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     private val wl get() = AdvancementTab.windowLeft(guiRenderer.scaledSize.x.toInt())
     private val wt get() = AdvancementTab.windowTop(guiRenderer.scaledSize.y.toInt())
     private val doneX get() = (guiRenderer.scaledSize.x.toInt() - 200) / 2
-    private val doneY get() = guiRenderer.scaledSize.y.toInt() - 33 + (33 - 20) / 2
+    private val doneY get() = ScreenSpec.HeaderFooter(guiRenderer.scaledSize.x.toInt(), guiRenderer.scaledSize.y.toInt()).footerButtonY
 
     override fun onOpen() {
         super.onOpen()

@@ -66,11 +66,18 @@ class RecipeBookCanvas(val gui: GUIRenderer, val offset: Vec2f, val consumer: Gu
     fun width(text: ChatComponent) = hud.width(text)
 
     /** A 16 × 16 item at (x, y), scaled by [itemScale] from its top-left corner. */
-    fun item(stack: ItemStack?, x: Float, y: Float, itemScale: Float = 1.0f, count: Boolean = false) {
+    fun item(stack: ItemStack?, x: Float, y: Float, itemScale: Float = 1.0f, count: Boolean = false, holder: Boolean = true, decorations: Boolean = true) {
         if (stack == null) return
         val shown = if (count || stack.count == 1) stack else stack.with(count = 1) ?: return
-        val element = RawItemElement(gui, RawItemElement.DEFAULT_SIZE * (itemScale * scale), shown, null)
+        val element = RawItemElement(gui, RawItemElement.DEFAULT_SIZE * (itemScale * scale), shown, null, decorations, holder)
         element.render(Vec2f(offset.x + x * scale, offset.y + y * scale), consumer, options)
+    }
+
+    /** The count and durability decorations of [stack] drawn at (x, y). */
+    fun decorations(stack: ItemStack?, x: Int, y: Int) {
+        if (stack == null) return
+        val element = RawItemElement(gui, RawItemElement.DEFAULT_SIZE * scale, stack, null, holder = false)
+        element.renderDecorations(Vec2f(offset.x + x * scale, offset.y + y * scale), consumer, options, cooldown = false)
     }
 
     fun item(stack: ItemStack?, x: Int, y: Int, count: Boolean = false) = item(stack, x.toFloat(), y.toFloat(), 1.0f, count)

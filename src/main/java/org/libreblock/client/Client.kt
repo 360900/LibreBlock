@@ -240,7 +240,7 @@ class Client(
         }
     }
 
-    /** Reads the notifications for the host region from the client's resources (statement 21). */
+    /** Reads the notifications for the host region from the client's resources. */
     fun reloadNotifications() {
         notifications.reload(PeriodicNotifications.list(PeriodicNotifications.load(environment.assets)))
     }
@@ -252,7 +252,7 @@ class Client(
         }
     }
 
-    /** [serverList]: a quick play join that returns to the server list (spec ui/world-options-remote statement 28). */
+    /** [serverList]: a quick play join that returns to the server list. */
     fun connect(supplier: () -> PlaySession, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) = resolve(supplier, starter, quickPlay, serverList, null)
 
     private fun resolve(supplier: () -> PlaySession, starter: (PlaySession) -> Unit, quickPlay: Boolean, serverList: Boolean, after: Connection?) {
@@ -522,7 +522,7 @@ class Client(
         return Report(DisconnectReport.save(session, error), session.serverLinks.find(ServerLink.REPORT_BUG)?.uri)
     }
 
-    /** A fatal error kind of the session this client holds goes to the main loop (spec other/gaps-9 statement 1.8.3); one of a session already left is dropped. */
+    /** A fatal error kind of the session this client holds goes to the main loop; one of a session already left is dropped. */
     private fun fatal(conn: Connection, error: Throwable) = ClientCrashes.fatalKind(error) && (!owns(conn) || ClientCrashes.forward(error))
 
     private fun errorReason(conn: Connection, session: PlaySession, error: Throwable): ChatComponent {
@@ -601,6 +601,7 @@ class Client(
                         if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
                             TitleScreen.fadeNext = true
                             TitleScreen.logoOpaqueNext = true
+                            TitleScreen.afterOnboarding = true
                             gui.gui.open(TitleScreen)
                         }
                     }
@@ -608,6 +609,7 @@ class Client(
                 }
                 if (QuickPlayJoin.run(gui, QuickPlay.requested)) return@queue
                 TitleScreen.fadeNext = true
+                TitleScreen.afterOnboarding = false
                 gui.gui.open(TitleScreen)
             }
         }

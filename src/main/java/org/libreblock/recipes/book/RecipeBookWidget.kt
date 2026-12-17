@@ -132,6 +132,7 @@ class RecipeBookWidget(
     }
 
     private fun show() {
+        filterButton = book.isFiltering(type)
         countItems()
         select()
         rebuildTabs()
@@ -234,6 +235,22 @@ class RecipeBookWidget(
         sound()
         selected = index
         relist(true)
+    }
+
+    private fun selectedShown() = tabs.indexOf(type.tabs.getOrNull(selected))
+
+    /** Selects shown tab [index] of the current tab strip. */
+    fun selectShownTab(index: Int) {
+        if (index !in tabs.indices) return
+        selectTab(type.tabs.indexOf(tabs[index]))
+    }
+
+    /** Moves the selection by [delta] shown tabs without wrapping. */
+    fun moveShownTab(delta: Int) = selectShownTab(selectedShown() + delta)
+
+    /** Moves the selection by [delta] shown tabs, wrapping. */
+    fun cycleShownTab(delta: Int) {
+        if (tabs.isNotEmpty()) selectShownTab(Math.floorMod(selectedShown() + delta, tabs.size))
     }
 
     /** Lists a page and marks shown highlights as seen. */
@@ -431,14 +448,19 @@ class RecipeBookWidget(
 
     /** Advances the cycle clock and squeezes by [ticks] game ticks of one frame. */
     fun frame(ticks: Float, control: Boolean) {
-        if (visible && !control) clock += ticks
+        if (!visible) return
+        if (!control) clock += ticks
         for (index in tabSqueeze.indices) tabSqueeze[index] = maxOf(0.0f, tabSqueeze[index] - ticks)
         for (index in buttonSqueeze.indices) buttonSqueeze[index] = maxOf(0.0f, buttonSqueeze[index] - ticks)
     }
 
     class Overlay(val collection: RecipeCollection, val entries: List<RecipeBookEntry>, val x: Int, val y: Int, val columns: Int, val rows: Int, val opener: Int) {
+        val craftable: Set<Int> = entries.filter { collection.isCraftable(it) }.map { it.id }.toSet()
+        var focus = 0
         val width get() = minOf(entries.size, columns) * RecipeBookLayout.BUTTON + 8
         val height get() = rows * RecipeBookLayout.BUTTON + 8
+
+        fun isCraftable(entry: RecipeBookEntry) = entry.id in craftable
 
         fun buttonX(index: Int) = x + 4 + RecipeBookLayout.BUTTON * (index % columns)
         fun buttonY(index: Int) = y + 5 + RecipeBookLayout.BUTTON * (index / columns)
@@ -478,5 +500,11 @@ class RecipeBookWidget(
 
         /** The overlay button sprite. */
         fun overlaySprite(type: RecipeBookTypes, craftable: Boolean, highlighted: Boolean) = "recipe_book/${if (type.furnace) "furnace_overlay" else "crafting_overlay"}${if (craftable) "" else "_disabled"}${if (highlighted) "_highlighted" else ""}"
+
+        /** The filter button sprite. */
+        fun filterSprite(type: RecipeBookTypes, filtering: Boolean, highlighted: Boolean) = "recipe_book/${if (type.furnace) "furnace_filter" else "filter"}_${if (filtering) "enabled" else "disabled"}${if (highlighted) "_highlighted" else ""}"
+
+        /** The page button sprite. */
+        fun pageSprite(forward: Boolean, highlighted: Boolean) = "recipe_book/page_${if (forward) "forward" else "backward"}${if (highlighted) "_highlighted" else ""}"
     }
 }

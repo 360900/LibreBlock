@@ -1,0 +1,365 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.recipes.book
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
+import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.creative.CreativeTestUtil
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.container.types.CraftingMenu
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.behavior.ItemBarCalculator
+import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.world.audio.AbstractAudioPlayer
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.screen.container.*
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.*
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.models.item.ItemRender
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
+import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.*
+import org.libreblock.recipes.book.RecipeBookTestUtil.sent
+import org.libreblock.test.ITUtil.allocate
+import org.testng.Assert.*
+import org.testng.annotations.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
+@Test(groups = ["recipe_book"])
+class RecipeBookFixesTest {
+    private class Sounds : AbstractAudioPlayer {
+        var played = 0
+        override fun play(sound: ResourceLocation, position: Vec3d?, volume: Float, pitch: Float, category: SoundCategories, seed: Long?) { played++ }
+        override fun stopAll() = Unit
+        override fun stop(sound: ResourceLocation) = Unit
+    }
+    private class Sink(val events: MutableList<String> = mutableListOf()) : GuiVertexConsumer {
+        val textures = mutableListOf<ShaderTexture>()
+        private fun record(tint: RGBAColor) { events += "fill:%08X".format(tint.rgba) }
+        private fun record(texture: ShaderTexture, tint: RGBAColor) {
+            textures += texture
+            record(tint)
+        }
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = record(texture, tint)
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = record(texture, tint)
+        override fun addQuad(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = record(texture, tint)
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = record(tint)
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) { events += "char" }
+    }
+    private class Model(val events: MutableList<String>? = null) : ItemRender {
+        val sizes = mutableListOf<Float>()
+        override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
+            sizes += size.x
+            events?.add("item:${size.x}")
+        }
+        override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Unit
+    }
+    private fun item(name: String, model: Model) = object : Item(minecraft(name)) {}.apply { this.model = model }
+
+    private fun gui(session: PlaySession): GUIRenderer {
+        val gui = GuiRenderTestUtil.create(Vec2f(427, 240))
+        GUIRenderer::class.java.getDeclaredField("profile").apply { isAccessible = true }.set(gui, session.profiles.gui)
+        gui.context.session = session
+        gui.context::events.forceSet(EventMaster())
+        gui.context::reloadManager.forceSet(ResourceReloadManager())
+        val renderers = RendererManager::class.java.allocate()
+        RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderers, linkedMapOf<Any, Any>())
+        gui.context::renderer.forceSet(renderers)
+        val input = InputManager(gui.context)
+        gui.context::input.forceSet(input)
+        input.init()
+        gui.context::models.forceSet(ModelLoader(gui.context))
+        gui.context::tints.forceSet(TintManager(gui.context))
+        gui.context::window.forceSet(DummyWindow(gui.context))
+        return gui
+    }
+    private fun keys(gui: GUIRenderer, key: KeyCodes, down: Boolean) {
+        gui.context.events.fire(KeyInputEvent(gui.context, key, if (down) KeyChangeTypes.PRESS else KeyChangeTypes.RELEASE))
+    }
+    private fun panel(screen: ContainerScreen<*>): RecipeBookPanel =
+        ContainerScreen::class.java.getDeclaredMethod("getRecipeBook").apply { isAccessible = true }.invoke(screen) as RecipeBookPanel
+
+    private fun png(width: Int, height: Int, color: Int): ByteArray {
+        val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, color)
+        return ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+    }
+
+    private fun loadRecipeSprites(session: PlaySession, gui: GUIRenderer, vararg sprites: String) {
+        val assets = MemoryAssetsManager()
+        val texture = png(1, 1, 0xFF00FF00.toInt())
+        for (sprite in sprites) assets.push(minecraft("textures/gui/sprites/$sprite.png"), texture)
+        session.assets += assets
+        RecipeBookSprites.register(gui)
+        gui.atlas.load()
+    }
+
+    private fun openCrafting(session: PlaySession): Pair<CraftingScreen, GUIRenderer> {
+        val gui = gui(session)
+        val menu = CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1)
+        session.player.items.containers[1] = menu
+        return Pair(CraftingScreen(gui, menu).also { it.onOpen() }, gui)
+    }
+    fun `tick show keeps the wide layout and refreshes the filter button`() {
+        val s = createSession()
+        val furnace = ContainerTestUtil.createFurnace(s)
+        val screen = FurnaceScreen(gui(s), furnace).also { it.onOpen() }
+        val panel = panel(screen)
+        val left = screen.left
+        val toggle = Pair(panel.toggleX, panel.toggleY)
+        s.player.recipeBook.settings(booleanArrayOf(false, false, true, true, false, false, false, false))
+        screen.tick()
+        assertTrue(panel.widget.visible)
+        assertTrue(panel.widget.filterButton)
+        assertEquals(screen.left, left)
+        assertEquals(Pair(panel.toggleX, panel.toggleY), toggle)
+        assertEquals(s.sent(), listOf("2F 01 01 01"))
+    }
+    fun `hidden time does not advance clock or squeeze timers`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1), 0)), false)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val widget = panel.widget
+        val sink = Sink()
+        var now = 0L
+        panel.element.clock = { now }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, false)
+        screen.tick()
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        now += 80_000_000L
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        screen.tick()
+        now += 10_000_000L
+        screen.forceRender(Vec2f.EMPTY, sink, null)
+        assertEquals(widget.clock, 0.2, 1.0e-6)
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, false)
+        screen.tick()
+        widget.tabSqueeze[1] = RecipeBookLayout.SQUEEZE
+        widget.buttonSqueeze[0] = RecipeBookLayout.SQUEEZE
+        widget.frame(10.0f, control = false)
+        assertEquals(widget.tabSqueeze[1], RecipeBookLayout.SQUEEZE)
+        assertEquals(widget.buttonSqueeze[0], RecipeBookLayout.SQUEEZE)
+    }
+    fun `keyboard navigates the tab strip`() {
+        val s = createSession()
+        val sounds = Sounds().also { s.world.audio = it }
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1, RecipeBookCategories.CRAFTING_EQUIPMENT), 0), Pair(RecipeBookTestUtil.entry(2, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS), 0)), false)
+        val (screen, gui) = openCrafting(s)
+        val widget = panel(screen).widget
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, RecipeBookTypes.CRAFTING.tabs.indexOf(RecipeBookCategories.CRAFTING_EQUIPMENT))
+        assertEquals(sounds.played, 1)
+        screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, RecipeBookTypes.CRAFTING.tabs.indexOf(RecipeBookCategories.CRAFTING_BUILDING_BLOCKS))
+        keys(gui, KeyCodes.KEY_LEFT_CONTROL, true)
+        screen.onKey(KeyCodes.KEY_1, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, 0)
+        screen.onKey(KeyCodes.KEY_9, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, RecipeBookTypes.CRAFTING.tabs.indexOf(RecipeBookCategories.CRAFTING_BUILDING_BLOCKS))
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, 0)
+        keys(gui, KeyCodes.KEY_LEFT_SHIFT, true)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(widget.selected, RecipeBookTypes.CRAFTING.tabs.indexOf(RecipeBookCategories.CRAFTING_BUILDING_BLOCKS))
+        keys(gui, KeyCodes.KEY_LEFT_SHIFT, false)
+        keys(gui, KeyCodes.KEY_LEFT_CONTROL, false)
+    }
+    fun `keyboard focuses and activates filter page and recipe buttons`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val result = org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay(s.registries.item.getId(s.registries.item[minecraft("stone")]!!))
+        val display = org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay(emptyList(), result, org.libreblock.protocol.protocol.buffers.play.EmptySlotDisplay)
+        val entries = mutableListOf(Pair(RecipeBookTestUtil.entry(1, group = 1, display = display), 0), Pair(RecipeBookTestUtil.entry(2, group = 1, display = display), 0))
+        for (id in 3..23) entries += Pair(RecipeBookTestUtil.entry(id, display = display), 0)
+        s.player.recipeBook.add(entries, true)
+        val (screen, gui) = openCrafting(s)
+        val sprites = listOf(true, false).flatMap { filtering ->
+            listOf(true, false).map { highlighted -> RecipeBookWidget.filterSprite(RecipeBookTypes.CRAFTING, filtering, highlighted) }
+        } + listOf(true, false).flatMap { forward ->
+            listOf(true, false).map { highlighted -> RecipeBookWidget.pageSprite(forward, highlighted) }
+        }
+        loadRecipeSprites(s, gui, *sprites.toTypedArray())
+        val panel = panel(screen)
+        val widget = panel.widget
+        val sink = Sink()
+        val hud = HudCanvas(gui, Vec2f.EMPTY, sink, null)
+        val canvas = ContainerSprites.Canvas(hud)
+        repeat(4) { screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS) }
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertTrue(widget.filterButton)
+        assertEquals(s.sent(), listOf("2F 00 01 01"))
+        sink.textures.clear()
+        panel.draw(canvas, 0, 0)
+        assertTrue(sink.textures.contains(RecipeBookSprites[gui, RecipeBookWidget.filterSprite(RecipeBookTypes.CRAFTING, filtering = true, highlighted = true)]!!.texture))
+        assertFalse(sink.textures.contains(RecipeBookSprites[gui, RecipeBookWidget.filterSprite(RecipeBookTypes.CRAFTING, filtering = true, highlighted = false)]!!.texture))
+        assertTrue(panel.drawTooltip(canvas, 0, 0) { _, _, _, _ -> })
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(panel.drawTooltip(canvas, 0, 0) { _, _, _, _ -> })
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertTrue(s.sent().single().startsWith("27 01 "))
+        keys(gui, KeyCodes.KEY_LEFT_CONTROL, true)
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertNotNull(widget.overlay)
+        keys(gui, KeyCodes.KEY_LEFT_CONTROL, false)
+        screen.onKey(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+        assertNull(widget.overlay)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS)
+        assertEquals(widget.page, 1)
+        sink.textures.clear()
+        panel.draw(canvas, 0, 0)
+        assertTrue(sink.textures.contains(RecipeBookSprites[gui, RecipeBookWidget.pageSprite(forward = false, highlighted = true)]!!.texture))
+        assertFalse(sink.textures.contains(RecipeBookSprites[gui, RecipeBookWidget.pageSprite(forward = false, highlighted = false)]!!.texture))
+    }
+    fun `ghost slots draw the item between the fills and decorate only results`() {
+        val s = createSession()
+        val events = mutableListOf<String>()
+        val model = Model(events)
+        val custom = item("ghost_test", model)
+        val stack = ItemStack(custom, count = 2, components = ItemComponents(added = mapOf(minecraft("max_damage") to 100, minecraft("damage") to 10)))
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).also { s.player.items.containers[1] = it }
+        val gui = gui(s)
+        val widget = RecipeBookWidget(s, menu, RecipeBookMenu.of(menu)!!, RecipeBookWidget.ToggleAnchor.CRAFTING)
+        val element = RecipeBookElement(gui, widget, largeResult = false)
+        val canvas = RecipeBookCanvas(gui, Vec2f.EMPTY, Sink(events), null)
+        s.player.recipeBook.ghost = GhostRecipe(menu.id, 0, mapOf(1 to listOf(stack)))
+        element.drawGhost(canvas) { Pair(10, 10) }
+        assertEquals(events, listOf("fill:FF000030", "item:16.0", "fill:FFFFFF30"))
+        events.clear()
+        s.player.recipeBook.ghost = GhostRecipe(menu.id, 0, mapOf(0 to listOf(stack)))
+        element.drawGhost(canvas) { Pair(10, 10) }
+        assertEquals(events.take(3), listOf("fill:FF000030", "item:16.0", "fill:FFFFFF30"))
+        val decorations = events.drop(3)
+        val bar = ItemBarCalculator.evaluate(stack, s.registries)!!
+        assertTrue(decorations.contains("fill:000000FF"), events.toString())
+        assertTrue(decorations.contains("fill:%06XFF".format(bar.color)), events.toString())
+        assertTrue(decorations.contains("char"), events.toString())
+    }
+    fun `overlay keeps its craftability snapshot and miniatures use 0_375 scale`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val stick = s.registries.item[minecraft("stick")]!!
+        val craftable = RecipeBookEntry(1, RecipeBookTestUtil.SHAPELESS, 1, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList())
+        val uncraftable = RecipeBookEntry(2, RecipeBookTestUtil.SHAPELESS, 1, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, listOf(setOf(stick)))
+        s.player.recipeBook.add(listOf(Pair(craftable, 0), Pair(uncraftable, 0)), true)
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+        val widget = RecipeBookWidget(s, menu, RecipeBookMenu.of(menu)!!, RecipeBookWidget.ToggleAnchor.CRAFTING).apply { layout(427, 240) }
+        widget.openOverlay(0, widget.buttonX(0), widget.buttonY(0))
+        val overlay = widget.overlay!!
+        assertTrue(overlay.isCraftable(craftable))
+        assertFalse(overlay.isCraftable(uncraftable))
+        s.player.items.inventory.setItem(36, ItemStack(stick))
+        widget.tick()
+        assertTrue(widget.buttons.single().isCraftable(uncraftable))
+        assertFalse(overlay.isCraftable(uncraftable))
+        val gui = gui(s)
+        val model = Model()
+        val canvas = RecipeBookCanvas(gui, Vec2f.EMPTY, Sink(), null)
+        canvas.item(ItemStack(item("mini_test", model)), 0f, 0f, 0.375f)
+        assertEquals(model.sizes.single(), 6.0f, 1.0e-4f)
+        val toastModel = Model()
+        val stack = ItemStack(item("toast_test", toastModel))
+        ToastsElement(gui).RecipeToast(org.libreblock.recipes.book.RecipeToast(stack, stack)).draw(HudCanvas(gui, Vec2f.EMPTY, Sink(), null), 0f, 0f, 0L)
+        assertEquals(toastModel.sizes, listOf(9.6f, 16.0f))
+    }
+    fun `recipe buttons draw undecorated items`() {
+        val s = createSession()
+        val events = mutableListOf<String>()
+        val model = Model(events)
+        val custom = item("button_test", model)
+        s.registries.item.add(9999, custom)
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val components = ItemComponents(added = mapOf(minecraft("max_damage") to 100, minecraft("damage") to 10))
+        val result = ItemStackSlotDisplay(ItemStackTemplate(9999, 1, components))
+        val entry = RecipeBookEntry(1, org.libreblock.protocol.protocol.buffers.play.ShapelessRecipeDisplay(emptyList(), result, org.libreblock.protocol.protocol.buffers.play.EmptySlotDisplay), null, RecipeBookCategories.CRAFTING_BUILDING_BLOCKS, emptyList())
+        s.player.recipeBook.add(listOf(Pair(entry, 0)), true)
+        val widget = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1).let { RecipeBookWidget(s, it, RecipeBookMenu.of(it)!!, RecipeBookWidget.ToggleAnchor.CRAFTING) }.apply { layout(427, 240) }
+        val gui = gui(s)
+        val element = RecipeBookElement(gui, widget, largeResult = false)
+        val consumer = Sink(events)
+        element.draw(Vec2f.EMPTY, consumer, null, -100, -100)
+        assertTrue(events.contains("item:16.0"))
+        assertTrue(events.dropWhile { !it.startsWith("item:") }.none { it.startsWith("fill:") })
+    }
+    fun `trim seeds belong to each display object`() {
+        val s = CreativeTestUtil.session()
+        val resolver = SlotDisplayResolver(s)
+        fun item(name: String) = ItemSlotDisplay(s.registries.item.getId(s.registries.item[minecraft(name)]!!))
+        fun material(name: String) = ItemStackSlotDisplay(ItemStackTemplate(s.registries.item.getId(s.registries.item[minecraft(name)]!!), 1, ItemComponents(added = mapOf(minecraft("provides_trim_material") to 1))))
+        val bases = CompositeSlotDisplay(listOf("iron_helmet", "iron_chestplate", "iron_leggings", "iron_boots", "diamond_helmet", "diamond_chestplate", "diamond_leggings", "diamond_boots").map(::item))
+        val materials = CompositeSlotDisplay(listOf("gold_ingot", "copper_ingot", "iron_ingot", "diamond").map(::material))
+        val a = SmithingTrimSlotDisplay(bases, materials, Codecs.IdOr(0, null))
+        val b = SmithingTrimSlotDisplay(bases, materials, Codecs.IdOr(0, null))
+        val first = resolver.resolve(a)
+        assertTrue(first.isNotEmpty())
+        assertEquals(resolver.resolve(a).map { it?.item to it?.components }, first.map { it?.item to it?.components })
+        assertNotEquals(resolver.resolve(b).map { it?.item to it?.components }, first.map { it?.item to it?.components })
+    }
+    fun `wide panel draws after screen widgets and before the carried item`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1), 0)), true)
+        val menu = CraftingMenu(s, ContainerTestUtil.menuType("crafting"), null, 1)
+        val screen = OrderScreen(gui(s), menu).also { it.onOpen() }
+        val events = mutableListOf<String>()
+        screen.forceRender(Vec2f.EMPTY, Sink(events), null)
+        val foreground = events.indexOf("fill:040506FF")
+        val panel = events.indexOf("fill:000000FF")
+        assertTrue(foreground >= 0 && panel > foreground, events.toString())
+    }
+    private class OrderScreen(gui: GUIRenderer, menu: CraftingMenu) : ContainerScreen<CraftingMenu>(gui, menu, 176, 166) {
+        val book = RecipeBookPanel(this, RecipeBookWidget.ToggleAnchor.CRAFTING, false)
+        override val recipeBook get() = book
+        override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+            canvas.hud.fill(0, 0, 1, 1, 0xFF010203.toInt())
+        }
+        override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+            canvas.hud.fill(0, 1, 1, 2, 0xFF040506.toInt())
+        }
+    }
+}

@@ -37,7 +37,6 @@ import org.libreblock.protocol.protocol.buffers.play.WithAnyPotionSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.WithRemainderSlotDisplay
 import org.libreblock.tags.MinecraftTagTypes
 import java.util.Random
-import java.util.WeakHashMap
 
 /** Resolves slot displays to stack lists (rule 30); a null element is an empty stack. */
 class SlotDisplayResolver(val session: PlaySession) {
@@ -112,7 +111,7 @@ class SlotDisplayResolver(val session: PlaySession) {
         val materials = resolve(display.material)
         val result = ArrayList<ItemStack?>()
         if (bases.isEmpty() || materials.isEmpty()) return result
-        val random = Random(synchronized(SEEDS) { SEEDS.getOrPut(display) { Random().nextLong() } })
+        val random = Random(display.seed)
         for (attempt in 0 until 256) {
             val base = bases[random.nextInt(bases.size)]
             val material = materials[random.nextInt(materials.size)]
@@ -141,7 +140,6 @@ class SlotDisplayResolver(val session: PlaySession) {
 
     companion object {
         const val LIMIT = 16
-        private val SEEDS = WeakHashMap<SmithingTrimSlotDisplay, Long>()
         private val POTION_CONTENTS = minecraft("potion_contents")
         private val DYED_COLOR = minecraft("dyed_color")
         private val DYE = minecraft("dye")

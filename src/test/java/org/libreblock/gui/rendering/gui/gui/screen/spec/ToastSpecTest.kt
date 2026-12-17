@@ -19,6 +19,7 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.audio.MusicToasts
+import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ToastSpec.Visibility
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -104,6 +105,11 @@ class ToastSpecTest {
         assertEquals(1, ToastSpec.Recipe.index(2000, 1.0, 3))
         assertEquals(0, ToastSpec.Recipe.index(5500, 1.0, 3))
         assertEquals(0, ToastSpec.Recipe.index(4000, 1.0, 1))
+        assertEquals(9.6f, ToastSpec.Recipe.STATION_ITEM, 1e-5f)
+        val station = RawItemElement.forItem(ToastSpec.Recipe.STATION_ITEM)
+        assertEquals(9.6f, station.x - RawItemElement.COUNT_OFFSET, 1e-5f)
+        assertEquals(9.6f, station.y - RawItemElement.COUNT_OFFSET, 1e-5f)
+        assertEquals(RawItemElement.DEFAULT_SIZE, RawItemElement.forItem(16.0f))
     }
 
     @Test
@@ -150,27 +156,27 @@ class ToastSpecTest {
     @Test
     fun `now playing toast slides in, stays its visible time and hides when the music stops`() {
         val panel = ToastSpec.NowPlaying.Panel()
-        panel.update(0, 5000, true)
+        panel.update(0, true)
         assertFalse(panel.active)
         assertEquals(0.0f, panel.portion(0))
-        panel.show(1000)
-        panel.update(1000, 5000, true)
+        panel.show(1000, 5000)
+        panel.update(1000, true)
         assertEquals(0.25f, panel.portion(1300))
-        panel.update(1600, 5000, true)
+        panel.update(1600, true)
         assertEquals(1.0f, panel.portion(1600))
-        panel.update(6599, 5000, true)
+        panel.update(6599, true)
         assertEquals(1.0f, panel.portion(6599))
-        panel.update(6600, 5000, true)
-        panel.update(6900, 5000, true)
+        panel.update(6600, true)
+        panel.update(6900, true)
         assertEquals(0.75f, panel.portion(6900))
-        panel.update(7201, 5000, true)
+        panel.update(7201, true)
         assertFalse(panel.active)
 
-        panel.show(8000)
-        panel.update(8000, 5000, true)
-        panel.update(8600, 5000, true)
+        panel.show(8000, 5000)
+        panel.update(8000, true)
+        panel.update(8600, true)
         panel.hide()
-        panel.update(9000, 5000, false)
+        panel.update(9000, false)
         assertEquals(1.0f, panel.portion(9000))
         assertEquals(0.75f, panel.portion(9300))
     }
@@ -178,12 +184,12 @@ class ToastSpecTest {
     @Test
     fun `now playing toast shown again keeps its place for a new full time`() {
         val panel = ToastSpec.NowPlaying.Panel()
-        panel.show(0)
-        panel.update(0, 5000, true)
-        panel.update(600, 5000, true)
-        panel.update(4000, 5000, true)
-        panel.show(4000)
-        panel.update(8900, 5000, true)
+        panel.show(0, 5000)
+        panel.update(0, true)
+        panel.update(600, true)
+        panel.update(4000, true)
+        panel.show(4000, 5000)
+        panel.update(8900, true)
         assertEquals(1.0f, panel.portion(8900))
         panel.destroy()
         assertFalse(panel.active)
@@ -191,15 +197,42 @@ class ToastSpecTest {
     }
 
     @Test
+    fun `now playing toast keeps the notification time it was displayed with`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.show(0, 5000)
+        panel.update(0, true)
+        panel.show(100, 1000)
+        panel.update(600, true)
+        panel.update(5599, true)
+        assertEquals(1.0f, panel.portion(5599))
+        panel.update(5600, true)
+        panel.update(5900, true)
+        assertEquals(0.75f, panel.portion(5900))
+    }
+
+    @Test
+    fun `now playing captures the notification multiplier when displayed`() {
+        val panel = ToastSpec.NowPlaying.Panel()
+        panel.show(0, ToastSpec.duration(2.0))
+        panel.update(0, true)
+        panel.update(600, true)
+        panel.update(9600, true)
+        assertEquals(1.0f, panel.portion(9600))
+        panel.update(10600, true)
+        panel.update(10900, true)
+        assertEquals(0.75f, panel.portion(10900))
+    }
+
+    @Test
     fun `note tint advances only while a track plays`() {
         val panel = ToastSpec.NowPlaying.Panel()
-        panel.update(1000, 5000, true)
+        panel.update(1000, true)
         assertEquals(1, panel.step)
-        panel.update(1025, 5000, true)
+        panel.update(1025, true)
         assertEquals(1, panel.step)
-        panel.update(1026, 5000, true)
+        panel.update(1026, true)
         assertEquals(2, panel.step)
-        panel.update(2000, 5000, false)
+        panel.update(2000, false)
         assertEquals(2, panel.step)
     }
 

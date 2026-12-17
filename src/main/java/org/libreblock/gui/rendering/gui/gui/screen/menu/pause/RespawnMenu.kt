@@ -13,10 +13,15 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.pause
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.click.OpenURLClickEvent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.ElementStates
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -25,6 +30,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Death
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.modding.event.events.PlayerDeathEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -36,7 +43,13 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     override val menuBlur get() = false
     private val hardcore = context.session?.world?.hardcore == true
     override val narrationTitle get() = tr(if (hardcore) "deathScreen.title.hardcore" else "deathScreen.title").plain
+    private val causeText = add(CauseText(guiRenderer))
     var cause: ChatComponent? = null
+        set(value) {
+            field = value
+            causeText.text = value ?: ChatComponent.EMPTY
+            move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.size.x.toInt()), Death.CAUSE_Y)
+        }
     val respawnButton = button(tr(if (hardcore) "deathScreen.spectate" else "deathScreen.respawn"), 200) { respawn() }
     val titleButton = button(tr("deathScreen.titleScreen"), 200) { toTitle() }
     private var ticks = 0
@@ -48,6 +61,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     override fun layout(width: Int, height: Int) {
         Death.respawn(width, height).let { move(respawnButton, it.x, it.y) }
         Death.titleScreen(width, height).let { move(titleButton, it.x, it.y) }
+        move(causeText, ScreenSpec.centeredLeft(width / 2, causeText.size.x.toInt()), Death.CAUSE_Y)
     }
 
     fun respawn() {
@@ -69,7 +83,6 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
     override fun drawForeground(canvas: HudCanvas) {
         val title = tr(if (hardcore) "deathScreen.title.hardcore" else "deathScreen.title")
         canvas.text(title, (2 * (Death.titleCenter(width) / 2 - canvas.width(title) / 2)).toFloat(), Death.TITLE_Y.toFloat(), scale = 2.0f)
-        cause?.let { canvas.text(it, ScreenSpec.centeredLeft(width / 2, canvas.width(it)), Death.CAUSE_Y) }
         val score = scoreText()
         canvas.text(score, ScreenSpec.centeredLeft(width / 2, canvas.width(score)), Death.SCORE_Y)
     }
@@ -89,6 +102,14 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
         if (++ticks == Death.BUTTON_DELAY) {
             respawnButton.disabled = false
             titleButton.disabled = false
+        }
+    }
+
+    /** The cause of death: hover text shows, and only an open-URL click event runs. */
+    private class CauseText(guiRenderer: GUIRenderer) : TextElement(guiRenderer, ChatComponent.EMPTY, background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)) {
+        override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
+            if (getTextComponentAt(position)?.first?.clickEvent !is OpenURLClickEvent) return true
+            return super.onMouseAction(position, button, action, count)
         }
     }
 

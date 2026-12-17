@@ -125,6 +125,8 @@ data class ItemSlotDisplay(val item: Int) : SlotDisplay
 data class ItemStackSlotDisplay(val stack: ItemStackTemplate) : SlotDisplay
 data class TagSlotDisplay(val tag: IdSet) : SlotDisplay
 data class DyedSlotDisplay(val dye: SlotDisplay, val target: SlotDisplay) : SlotDisplay
-data class SmithingTrimSlotDisplay(val base: SlotDisplay, val material: SlotDisplay, val pattern: Codecs.IdOr<*>) : SlotDisplay
+data class SmithingTrimSlotDisplay(val base: SlotDisplay, val material: SlotDisplay, val pattern: Codecs.IdOr<*>) : SlotDisplay {
+    val seed: Long = java.util.concurrent.ThreadLocalRandom.current().nextLong()
+}
 data class WithRemainderSlotDisplay(val ingredient: SlotDisplay, val remainder: SlotDisplay) : SlotDisplay
 data class CompositeSlotDisplay(val options: List<SlotDisplay>) : SlotDisplay

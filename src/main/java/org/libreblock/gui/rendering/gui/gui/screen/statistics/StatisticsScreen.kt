@@ -17,6 +17,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.statistics
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.language.LanguageUtil.translation
 import org.libreblock.data.registries.blocks.flags.BlockFlags
@@ -48,17 +49,20 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 
-/** The statistics screen (spec ui/advancements-stats statements 33 to 39). */
+/** The statistics screen. */
 class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), AbstractLayout<Element>, NarratableScreen {
     private val session = context.requireSession()
     private val registries = session.registries
@@ -96,7 +100,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private val barX get() = StatisticsLists.tabBarX(width)
     private val rowLeft get() = StatisticsLists.rowLeft(width)
     private val doneX get() = (width - 200) / 2
-    private val doneY get() = height - 33 + (33 - 20) / 2
+    private val doneY get() = ScreenSpec.HeaderFooter(width, height).footerButtonY
 
     override fun onOpen() {
         super.onOpen()
@@ -220,7 +224,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         map
     }
 
-    /** One tab's list (ui/widgets statements 73 to 76). */
+    /** One tab's list. */
     private abstract inner class StatisticsList(val entryHeight: Int, val selectable: Boolean) {
         abstract val size: Int
         var scroll = 0.0
@@ -425,6 +429,29 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (index == tab || !active(index)) return
         session.world.audio?.play2D(CLICK)
         tab = index
+    }
+
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type != KeyChangeTypes.RELEASE && tabKey(key)) return true
+        return super<AbstractLayout>.onKey(key, type)
+    }
+
+    /** Control with a digit selects that tab, Control with Tab the next active or, with Shift, the previous one. */
+    private fun tabKey(key: KeyCodes): Boolean {
+        if (!guiRenderer.isKeyDown(ModifierKeys.CONTROL)) return false
+        val count = tabNames.size
+        if (key == KeyCodes.KEY_TAB) {
+            val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
+            (1 until count).map { Math.floorMod(tab + delta * it, count) }.firstOrNull { active(it) }?.let { selectTab(it) }
+            return true
+        }
+        val digit = when (key) {
+            in KeyCodes.KEY_0..KeyCodes.KEY_9 -> key.ordinal - KeyCodes.KEY_0.ordinal
+            in KeyCodes.KEY_KP_0..KeyCodes.KEY_KP_9 -> key.ordinal - KeyCodes.KEY_KP_0.ordinal
+            else -> return false
+        }
+        selectTab(minOf(Math.floorMod(digit - 1, 10), count - 1))
+        return true
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {

@@ -58,7 +58,7 @@ import org.libreblock.util.Initializable
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/** Toasts at the top right (spec ui/screens statements 65 to 70) and the now-playing toast at the top left (statement 72). */
+/** Toasts at the top right and the now-playing toast at the top left. */
 class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedElement, Initializable, AsyncDrawable {
     abstract inner class Toast {
         abstract val width: Int
@@ -92,7 +92,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         context.narrator.toast = { title, message -> add(SystemToast(Kinds.NARRATOR, tr(title), message.firstOrNull()?.let { tr(it) })) }
         val session = context.session ?: return
         Tutorial.instance.host = TutorialHost(session, this)
-        session.world.music.toast = { track -> pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis()) else nowPlaying.hide() } }
+        session.world.music.toast = { track -> pending += { if (track != null && audio.musicToast.pauseMenu) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier)) else nowPlaying.hide() } }
         audio::musicToast.observeRendering(this, context = context) { option -> pending += { musicToast(option) } }
         session.advancements.toasts = { node -> node.advancement.display?.let { add(AdvancementToast(it.title, it.frame, icon(session, it.icon))) } }
         session.events.listen<SystemToastEvent> { system(it) }
@@ -109,10 +109,10 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun tr(key: String) = ScreenText.tr(context, key)
 
-    /** The Music Toast option changed (sound/music-jukebox rule 13). */
+    /** The Music Toast option changed. */
     private fun musicToast(option: MusicToasts) {
         if (!option.pauseMenu) return nowPlaying.destroy()
-        if (option.toast && audio.volume.master * audio.volume.music > 0.0f) nowPlaying.show(System.currentTimeMillis())
+        if (option.toast && audio.volume.master * audio.volume.music > 0.0f) nowPlaying.show(System.currentTimeMillis(), ToastSpec.duration(multiplier))
     }
 
     /** The name of the playing music track, null while none plays. */
@@ -122,7 +122,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         return tr(MusicToasts.key(file))
     }
 
-    /** The now-playing panel with its left edge at [x] and its top at 0 (statement 72). */
+    /** The now-playing panel with its left edge at [x] and its top at 0. */
     fun drawNowPlaying(canvas: ScreenCanvas, x: Float, track: ChatComponent) {
         val panel = canvas.translate(x, 0.0f)
         panel.sprite("toast/now_playing", 0, 0, ToastSpec.NowPlaying.width(canvas.width(track)), ToastSpec.NowPlaying.HEIGHT)
@@ -130,7 +130,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         panel.text(track, 30, 11, ToastSpec.NowPlaying.TEXT)
     }
 
-    /** The other players tutorial on the first remote server (ui/social-accessibility 1.1, other/gaps-6 statements 48 and 49). */
+    /** The other players tutorial on the first remote server. */
     fun firstServer(session: PlaySession) {
         val option = GameOptionsManager.options.joinedFirstServer
         if (option.value || !SocialInteractionsScreen.available(session)) return
@@ -142,7 +142,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun key(binding: ResourceLocation) = TextComponent(KeyDisplayNames.of(context, binding)).bold()
 
-    /** The toast of a tutorial step (other/gaps-6 statement 42). */
+    /** The toast of a tutorial step. */
     fun tutorial(kind: Tutorial.Toasts): TutorialToast {
         val toast = when (kind) {
             Tutorial.Toasts.MOVE -> TutorialToast(kind, "toast/movement_keys", ScreenText.tr(context, "tutorial.move.title", key(FORWARD), key(LEFT), key(BACK), key(RIGHT)), ScreenText.tr(context, "tutorial.move.description", key(JUMP)), true)
@@ -183,7 +183,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         return ItemStackUtil.of(item, 1, session, template.components)
     }
 
-    /** A new recipe toast pair (ui/recipe-book rule 31): appended to the recipe toast that is queued or on screen, sliding out included, else queued as a new toast in the shared slots (ui/screens statement 65). */
+    /** A new recipe toast pair, appended to the recipe toast that is queued or on screen, sliding out included, else queued as a new toast in the shared slots. */
     fun recipe(station: ItemStack?, result: ItemStack?) {
         val existing = (visible.map { it.toast } + queue).filterIsInstance<RecipeToast>().firstOrNull()
         if (existing != null) existing.pairs.add(station, result) else queue += RecipeToast(RecipeToastPairs(station, result))
@@ -222,7 +222,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         for ((toast, slot) in placed) visible += Visible(toast, slot)
         val audio = context.rendering.audioPlayer ?: context.session?.world?.audio
         for (sound in ToastSpec.sounds(placed.map { it.first.sound }, flipped, IN, OUT)) audio?.play2D(sound)
-        nowPlaying.update(now, if (nowPlaying.active) ToastSpec.duration(multiplier) else 0L, context.session?.world?.music?.instance != null)
+        nowPlaying.update(now, context.session?.world?.music?.instance != null)
     }
 
     override fun drawAsync() {
@@ -251,9 +251,9 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun lines(element: TextElement) = if (element.chatComponent.message.isEmpty()) 0 else element.info.lines.size
 
-    private fun item(canvas: HudCanvas, stack: ItemStack?, x: Float, y: Float) {
+    private fun item(canvas: HudCanvas, stack: ItemStack?, x: Float, y: Float, holder: Boolean = true, scale: Float = 1.0f) {
         if (stack == null) return
-        canvas.element(RawItemElement(guiRenderer, stack = stack, parent = null), x, y)
+        canvas.element(RawItemElement(guiRenderer, RawItemElement.DEFAULT_SIZE * scale, stack, null, holder = holder), x, y)
     }
 
     private fun colored(element: TextElement, color: Int) = element.apply { properties = properties.copy(fallbackColor = HudCanvas.argb(color)) }
@@ -296,8 +296,8 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
             canvas.text(ScreenText.tr(context, "recipe.toast.title"), x + 30, y + 7, ToastSpec.Recipe.TITLE, shadow = false)
             canvas.text(ScreenText.tr(context, "recipe.toast.description"), x + 30, y + 18, 0xFF000000.toInt(), shadow = false)
             val (station, result) = pairs.pair(time, multiplier)
-            if (station != null) canvas.element(RawItemElement(guiRenderer, Vec2f(16 * 0.6f, 16 * 0.6f), station, null), x + 3 * 0.6f, y + 3 * 0.6f)
-            item(canvas, result, x + 8, y + 8)
+            item(canvas, station, x + 3 * ToastSpec.Recipe.STATION_SCALE, y + 3 * ToastSpec.Recipe.STATION_SCALE, holder = false, scale = ToastSpec.Recipe.STATION_SCALE)
+            item(canvas, result, x + 8, y + 8, holder = false)
         }
     }
 
@@ -332,7 +332,7 @@ class ToastsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         }
     }
 
-    /** A tutorial toast (other/gaps-6 statements 44 to 47): untimed ones show until hidden, timed ones for [duration] ms. */
+    /** A tutorial toast: untimed ones show until hidden, timed ones for [duration] ms. */
     inner class TutorialToast(override val kind: Any?, private val icon: String, title: ChatComponent, message: ChatComponent?, private val bar: Boolean, duration: Long? = null) : Toast(), Tutorial.Toast {
         private val titleText = text(title, 3.0f, ToastSpec.Tutorial.WRAP)
         private val messageText = message?.let { text(it, 3.0f, ToastSpec.Tutorial.WRAP) }

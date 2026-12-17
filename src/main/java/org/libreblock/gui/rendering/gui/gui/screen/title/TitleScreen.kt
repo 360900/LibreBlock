@@ -69,7 +69,7 @@ import java.time.LocalDate
 import kotlin.random.asKotlinRandom
 
 /**
- * The title screen (spec ui/screens statements 13 to 20, ui/title-loading statements 1 and 5 to 12, other/gaps-5 Part 5).
+ * The title screen.
  * LibreBlock keeps Mods & Packs in the Realms slot, which multiplayer bans do not disable, and its account and download labels.
  */
 class TitleScreen(
@@ -78,6 +78,7 @@ class TitleScreen(
     versionName: String,
     private val progress: AssetsProgress? = null,
     private val access: AccountAccess = AccountAccess.of(guiRenderer.context.environmentOrNull?.profiles?.account?.selected),
+    private val clock: () -> Long = TitleSpec::millis,
 ) : SpecScreen(guiRenderer, Backgrounds.NONE) {
     override val narrationTitle get() = tr("narrator.screen.title").plain
     val singleplayer = add(TitleButtonElement(guiRenderer, tr("menu.singleplayer")) { SelectWorldScreen.open(guiRenderer) })
@@ -105,6 +106,7 @@ class TitleScreen(
     private var fadeStart = -1L
     private var fading = false
     private var logoOpaque = false
+    private var logoFades = true
 
     init {
         canPop = false
@@ -123,10 +125,12 @@ class TitleScreen(
             fading = true
             logoOpaque = logoOpaqueNext
             logoOpaqueNext = false
+            logoFades = !afterOnboarding
             fadeStart = -1L
         } else {
             fading = false
             logoOpaque = false
+            logoFades = true
         }
         Panorama.stopped = false
         relabel()
@@ -163,7 +167,7 @@ class TitleScreen(
 
     override val menuBlur get() = false
 
-    /** other/gaps-5 statements 34 and 39: read at every layout and not in between. */
+    /** Read at every layout and not in between. */
     private fun gateMultiplayer() {
         val tooltip = access.tooltip()
         multiplayer.disabled = tooltip != null
@@ -194,11 +198,11 @@ class TitleScreen(
         return Companion.loadSplashes(env?.assets ?: IntegratedAssets.DEFAULT, locale)
     }
 
-    /** Widget alpha of the fade-in of the first title screen after startup loading, held while the loading overlay hides it (statement 18). */
+    /** Widget alpha of the fade-in of the first title screen after startup loading on the monotonic [clock], held while the loading overlay hides it. */
     private fun alpha(): Float {
         if (!fading) return 1.0f
         if (guiRenderer.overlay?.hidesScreen == true) return 0.0f
-        val now = TitleSpec.millis()
+        val now = clock()
         if (fadeStart < 0) fadeStart = now
         val elapsed = now - fadeStart
         if (elapsed > Title.FADE_MS) fading = false
@@ -317,6 +321,7 @@ class TitleScreen(
     private fun inside(position: Vec2f, offset: Vec2f, size: Vec2f) = position.x >= offset.x && position.y >= offset.y && position.x <= offset.x + size.x && position.y <= offset.y + size.y
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+        val hidden = fading && guiRenderer.overlay?.hidesScreen == true
         val opacity = alpha()
         val alpha = TitleSpec.alphaFloor(opacity) / 255.0f
         val copyrightAlpha = TitleSpec.alphaCeil(opacity) / 255.0f
@@ -327,11 +332,14 @@ class TitleScreen(
         val canvas = HudCanvas(guiRenderer, offset, consumer, fadedOptions)
         val width = width
         val height = height
-        if (alpha > 0.0f) {
-            val brand = wordmark.draw(if (logoOpaque) base else canvas, width, height)
-            drawSplash(offset, consumer, fadedOptions, brand)
-            val version = Title.version(height)
-            base.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
+        val opaqueLogo = logoOpaque || !logoFades
+        if (alpha > 0.0f || (opaqueLogo && !hidden)) {
+            val brand = wordmark.draw(if (opaqueLogo) base else canvas, width, height)
+            if (alpha > 0.0f) {
+                drawSplash(offset, consumer, fadedOptions, brand)
+                val version = Title.version(height)
+                base.element(versionLabel, version.x.toFloat(), version.y.toFloat(), alpha)
+            }
         }
         accountLabel.render(offset + accountOffset, consumer, options)
         if (!loading) return
@@ -356,7 +364,7 @@ class TitleScreen(
         text.render(Vec2f(-width / 2, -8), transformed, options)
     }
 
-    /** LibreBlock's pixel cube icon and outlined wordmark, drawn where the game draws its logo (spec ui/title-loading statement 7). */
+    /** LibreBlock's pixel cube icon and outlined wordmark, drawn where the game draws its logo. */
     class Wordmark(guiRenderer: GUIRenderer) {
         private val gui = guiRenderer
         val label = TextElement(guiRenderer, Title.TITLE_TEXT, background = null, properties = TITLE)
@@ -379,13 +387,17 @@ class TitleScreen(
     companion object : GUIBuilder<LayoutedGUIElement<TitleScreen>> {
         private val SPLASH_RANDOM = java.util.Random().asKotlinRandom()
 
-        /** Fades the next title screen in; set once the startup resource loading finished (statement 5). */
+        /** Fades the next opened title screen in; set once the startup resource loading finished. */
         @Volatile
         var fadeNext = false
 
         /** Keeps the next title screen's logo opaque during its fade. */
         @Volatile
         var logoOpaqueNext = false
+
+        /** The faded-in title screen follows the accessibility onboarding screen, so its logo stays opaque. */
+        @Volatile
+        var afterOnboarding = false
         private val TEXT = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)
         private val TITLE = TextRenderProperties(charSpacing = CharSpacing.VERTICAL, scale = Title.LOGO_SCALE.toFloat(), shadow = false)
         private val TITLE_OUTLINE = TITLE.copy(forcedColor = HudCanvas.argb(Title.LOGO_OUTLINE))

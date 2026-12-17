@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.container.menu.MenuSlot
@@ -27,6 +29,7 @@ import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.recipes.book.RecipeBookLayout
@@ -42,6 +45,9 @@ class RecipeBookPanel(
     private val session get() = screen.session
     val widget = RecipeBookWidget(session, screen.container, RecipeBookMenu.of(screen.container)!!, anchor, screen.imageWidth) { click() }
     val element = RecipeBookElement(screen.guiRenderer, widget, !playerInventory)
+
+    private var gridFocus = 0
+    private val gridPosition get() = gridFocus.coerceIn(0, maxOf(0, widget.buttons.lastIndex))
 
     val visible get() = widget.visible
     val overlayOpen get() = widget.overlay != null
@@ -65,7 +71,11 @@ class RecipeBookPanel(
 
     fun onFocusChanged(prev: Any?, next: Any?) {
         if (prev === STOP_OVERLAY && next !== STOP_OVERLAY) widget.closeOverlay()
-        widget.searchFocused = next === STOP_SEARCH
+        if (next === STOP_SEARCH && prev !== STOP_SEARCH) widget.searchFocused = true
+        else if (prev === STOP_SEARCH && next !== STOP_SEARCH) widget.searchFocused = false
+        val focused = if (widget.searchFocused) STOP_SEARCH else next
+        if (screen.tabOrder.focused !== focused) screen.tabOrder.focus(focused)
+        if (focused === STOP_GRID) gridFocus = gridPosition
     }
 
     /** The toggle button; on the player inventory the press still reaches the slots, so its release is swallowed. */
@@ -75,11 +85,40 @@ class RecipeBookPanel(
         if (playerInventory) screen.input.swallowRelease = true
     }
 
-    /** Keyboard activation of a recipe book stop; only the toggle is handled here. */
+    private val shift get() = screen.guiRenderer.isKeyDown(ModifierKeys.SHIFT)
+    private fun controlDown() = screen.guiRenderer.isKeyDown(if (PlatformInfo.OS == OSTypes.MAC) ModifierKeys.SUPER else ModifierKeys.CONTROL)
+
+    /** Keyboard activation of a recipe book stop. */
     fun activateFocused(id: Any?): Boolean {
-        if (id !== STOP_TOGGLE) return false
-        if (visible && !widget.wide) return true
-        toggle()
+        when (id) {
+            STOP_TOGGLE -> {
+                if (visible && !widget.wide) return true
+                toggle()
+            }
+            STOP_FILTER -> widget.pressFilter()
+            STOP_PREV -> {
+                widget.changePage(-1)
+                if (screen.keyboardInput && widget.page == 0) screen.tabOrder.focus(STOP_NEXT)
+            }
+            STOP_NEXT -> {
+                widget.changePage(1)
+                if (screen.keyboardInput && widget.page == widget.pages - 1) screen.tabOrder.focus(STOP_PREV)
+            }
+            STOP_GRID -> {
+                val position = gridPosition
+                val collection = widget.buttons.getOrNull(position) ?: return false
+                if (controlDown()) {
+                    if (widget.shown(collection).size > 1) widget.openOverlay(position, widget.buttonX(position), widget.buttonY(position))
+                } else {
+                    widget.pressButton(position, shift)
+                }
+            }
+            STOP_OVERLAY -> {
+                val overlay = widget.overlay ?: return false
+                if (overlay.focus in overlay.entries.indices) widget.pressOverlay(overlay.focus, shift)
+            }
+            else -> return false
+        }
         return true
     }
 
@@ -87,7 +126,12 @@ class RecipeBookPanel(
 
     /** Escape on this screen: true when the book took it (overlay closed or narrow book hidden). */
     fun escape(): Boolean {
+        val overlay = widget.overlay
         val consumed = widget.escape()
+        if (overlay != null && widget.overlay == null) {
+            gridFocus = overlay.opener
+            screen.tabOrder.focus(STOP_GRID)
+        }
         if (!visible) widget.searchFocused = false
         return consumed
     }
@@ -161,10 +205,24 @@ class RecipeBookPanel(
         canvas.sprite(sprite, toggleX, toggleY, 20, 18)
     }
 
+    fun frame() = element.frame()
+
+    private fun focus(): RecipeBookElement.Focus {
+        val keyboard = screen.keyboardInput && visible
+        val focused = screen.tabOrder.focused
+        return RecipeBookElement.Focus(
+            tabs = keyboard && focused === STOP_TABS,
+            filter = keyboard && focused === STOP_FILTER,
+            prev = keyboard && focused === STOP_PREV,
+            next = keyboard && focused === STOP_NEXT,
+            grid = keyboard && focused === STOP_GRID,
+            gridIndex = gridPosition,
+            overlay = keyboard && focused === STOP_OVERLAY,
+        )
+    }
+
     fun draw(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
-        element.focusedGrid = screen.tabOrder.focused === STOP_GRID
-        element.frame()
-        element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, mouseX, mouseY)
+        element.draw(canvas.hud.offset, canvas.hud.consumer, canvas.hud.options, mouseX, mouseY, focus())
     }
 
     fun drawGhost(canvas: ContainerSprites.Canvas, left: Int, top: Int) {
@@ -175,16 +233,25 @@ class RecipeBookPanel(
     fun ghostStackFor(slot: MenuSlot): ItemStack? = element.ghostStack(slot.index)
 
     fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
-        if (toggleHovered(mouseX, mouseY)) {
+        if (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && screen.tabOrder.focused === STOP_TOGGLE)) {
             ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, titleLines = 0)
             return true
         }
         if (!visible) return false
-        element.card(mouseX, mouseY)?.let { (stack, more) ->
-            ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = more) { s, x, y -> drawItem(canvas, s, x, y) }
+        val keyboard = screen.keyboardInput
+        if (!keyboard) {
+            element.card(mouseX, mouseY)?.let { (stack, more) ->
+                ContainerTooltips.drawItemTooltip(canvas, session, stack, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = more) { s, x, y -> drawItem(canvas, s, x, y) }
+                return true
+            }
+        } else if (screen.tabOrder.focused === STOP_GRID) {
+            val position = gridPosition
+            val collection = widget.buttons.getOrNull(position) ?: return false
+            val card = element.card(collection, widget.buttonAt(mouseX, mouseY) == position) ?: return false
+            ContainerTooltips.drawItemTooltip(canvas, session, card.first, mouseX, mouseY, advanced = ContainerGUIManager.advancedTooltips, trailingLines = card.second) { s, x, y -> drawItem(canvas, s, x, y) }
             return true
         }
-        val lines = element.tooltip(mouseX, mouseY) ?: return false
+        val lines = element.tooltip(mouseX, mouseY, focus()) ?: return false
         ContainerTooltips.drawLines(canvas, lines, mouseX, mouseY, titleLines = 0)
         return true
     }
@@ -198,7 +265,22 @@ class RecipeBookPanel(
             // The toggle press still continues into slot handling with the image already moved.
             return false
         }
-        return element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
+        val previous = widget.overlay?.opener
+        val taken = element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
+        val overlay = widget.overlay
+        if (previous == null && overlay != null) {
+            gridFocus = overlay.opener
+            overlay.focus = 0
+            screen.tabOrder.focus(STOP_OVERLAY)
+        } else if (previous != null && overlay == null) {
+            gridFocus = previous
+            screen.tabOrder.focus(STOP_GRID)
+        } else if (overlay == null && visible) {
+            val position = widget.buttonAt(mouseX, mouseY)
+            if (position >= 0) gridFocus = position
+        }
+        onFocusChanged(screen.tabOrder.focused, screen.tabOrder.focused)
+        return taken
     }
 
     fun onScroll(x: Double, y: Double, dy: Double): Boolean {
@@ -210,7 +292,47 @@ class RecipeBookPanel(
 
     val searchFocused get() = visible && widget.searchFocused
 
-    fun onKey(key: KeyCodes, repeat: Boolean): Boolean = element.key(key, if (repeat) KeyChangeTypes.REPEAT else KeyChangeTypes.PRESS)
+    fun onKey(key: KeyCodes, repeat: Boolean): Boolean {
+        val type = if (repeat) KeyChangeTypes.REPEAT else KeyChangeTypes.PRESS
+        if (!visible || screen.container.spectator) return element.key(key, type)
+        val focused = screen.tabOrder.focused
+        if (!widget.searchFocused && focused === STOP_TABS) {
+            if (controlDown()) {
+                if (key == KeyCodes.KEY_TAB) {
+                    widget.cycleShownTab(if (shift) -1 else 1)
+                    return true
+                }
+                val digit = when (key) {
+                    in KeyCodes.KEY_0..KeyCodes.KEY_9 -> key.ordinal - KeyCodes.KEY_0.ordinal
+                    in KeyCodes.KEY_KP_0..KeyCodes.KEY_KP_9 -> key.ordinal - KeyCodes.KEY_KP_0.ordinal
+                    else -> null
+                }
+                if (digit != null) {
+                    if (widget.tabs.isNotEmpty()) widget.selectShownTab(minOf(Math.floorMod(digit - 1, 10), widget.tabs.size - 1))
+                    return true
+                }
+            } else if (key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN) {
+                widget.moveShownTab(if (key == KeyCodes.KEY_UP) -1 else 1)
+                return true
+            }
+        }
+        if (!widget.searchFocused && focused === STOP_OVERLAY && widget.overlay != null) {
+            val overlay = widget.overlay!!
+            val column = overlay.focus % overlay.columns
+            val moved = when (key) {
+                KeyCodes.KEY_LEFT -> (overlay.focus - 1).takeIf { column > 0 }
+                KeyCodes.KEY_RIGHT -> (overlay.focus + 1).takeIf { column < overlay.columns - 1 && overlay.focus + 1 < overlay.entries.size }
+                KeyCodes.KEY_UP -> (overlay.focus - overlay.columns).takeIf { it >= 0 }
+                KeyCodes.KEY_DOWN -> (overlay.focus + overlay.columns).takeIf { it < overlay.entries.size }
+                else -> null
+            }
+            if (moved != null) overlay.focus = moved
+            if (key == KeyCodes.KEY_LEFT || key == KeyCodes.KEY_RIGHT || key == KeyCodes.KEY_UP || key == KeyCodes.KEY_DOWN) return true
+        }
+        val handled = element.key(key, type)
+        if (handled) onFocusChanged(focused, screen.tabOrder.focused)
+        return handled
+    }
 
     fun onChar(char: Int): Boolean = element.char(char)
 

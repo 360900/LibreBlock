@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.statistics
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.data.registries.statistics.StatisticsLists
@@ -25,7 +27,10 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -111,6 +116,28 @@ class StatisticsScreenTest {
         assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, true))
         renderer.widgetInput.setType(InputType.MOUSE)
         assertEquals((0 until 3).map { screen.highlighted(it) }, listOf(false, false, false))
+    }
+
+    /** Control with Tab moves to the next active tab, with Shift back, wrapping; Control with a digit picks that tab, clamped to the last. */
+    fun `control tab and control digits select tabs`() {
+        val (renderer, screen) = create()
+        screen.receive()
+        val input = InputManager::class.java.allocate()
+        val pressed = KeyCodes.set().apply { add(KeyCodes.KEY_LEFT_CONTROL) }
+        InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, pressed)
+        renderer.context::input.forceSet(input)
+        val tab = StatisticsScreen::class.java.getDeclaredField("tab").apply { isAccessible = true }
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 1)
+        screen.onKey(KeyCodes.KEY_9, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 2)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 0)
+        pressed.add(KeyCodes.KEY_LEFT_SHIFT)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 2)
+        screen.onKey(KeyCodes.KEY_KP_2, KeyChangeTypes.PRESS)
+        assertEquals(tab.getInt(screen), 1)
     }
 
     /** The item list header narrates the column button under the mouse, never while the keyboard drives the screen. */

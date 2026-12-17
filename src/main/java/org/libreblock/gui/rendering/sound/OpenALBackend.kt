@@ -90,7 +90,7 @@ class OpenALBackend(
 
     /** Opens the preferred device, else the system default, else any; must run on the audio thread (sound/engine 12.5). */
     fun open() {
-        val candidates: List<String?> = listOf(preferred(), null) + devices()
+        val candidates: List<String?> = listOf(preferred(), null) + OpenALBackend.devices()
         for (candidate in candidates.distinct()) {
             val device = alcOpenDevice(candidate)
             if (device == MemoryUtil.NULL) continue
@@ -134,8 +134,6 @@ class OpenALBackend(
 
     private fun capabilities(): ALCCapabilities? = if (device == MemoryUtil.NULL) null else ALC.createCapabilities(device)
 
-    private fun devices(): List<String> = ALUtil.getStringList(MemoryUtil.NULL, ALC_ALL_DEVICES_SPECIFIER) ?: emptyList()
-
     private fun defaultDevice(): String? = alcGetString(MemoryUtil.NULL, ALC_DEFAULT_ALL_DEVICES_SPECIFIER)
 
     private var preload: Collection<ResourceLocation> = emptySet()
@@ -152,7 +150,7 @@ class OpenALBackend(
         val now = System.currentTimeMillis()
         if (now - lastPoll < 1000) return false
         lastPoll = now
-        val devices = devices()
+        val devices = OpenALBackend.devices()
         val preferred = preferred()
         lost = when {
             name != null && name !in devices -> true
@@ -430,6 +428,12 @@ class OpenALBackend(
             !supported || specifiers() <= 0 -> null
             directional -> ALC_TRUE
             else -> ALC_FALSE
+        }
+
+        fun devices(): List<String> = try {
+            ALUtil.getStringList(MemoryUtil.NULL, ALC_ALL_DEVICES_SPECIFIER) ?: emptyList()
+        } catch (_: Throwable) {
+            emptyList()
         }
 
         fun format(channels: Int) = when (channels) {

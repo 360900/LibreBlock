@@ -135,9 +135,13 @@ abstract class ContainerScreen<C : Container>(
     protected fun screenHeight() = guiRenderer.scaledSize.y.toInt()
 
     protected open fun updateLayout() {
-        recipeBook?.updateLayout(screenWidth(), screenHeight())
-        val bookVisible = recipeBook?.visible == true
-        left = ContainerFormulas.imageLeft(screenWidth(), imageWidth, bookVisible)
+        val book = recipeBook
+        if (book != null) {
+            book.updateLayout(screenWidth(), screenHeight())
+            left = book.widget.imageLeft
+        } else {
+            left = ContainerFormulas.imageLeft(screenWidth(), imageWidth, false)
+        }
         top = ContainerFormulas.imageTop(screenHeight(), imageHeight)
     }
 
@@ -235,6 +239,7 @@ abstract class ContainerScreen<C : Container>(
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
         updateLayout()
+        recipeBook?.frame()
         val hud = HudCanvas(guiRenderer, offset, consumer, options)
         val canvas = ContainerSprites.Canvas(hud)
         val mx = mouseX.toInt()
@@ -263,10 +268,7 @@ abstract class ContainerScreen<C : Container>(
         // 1. Active effects beside player/creative inventory (drawn before everything else)
         effect?.let { drawPlan(canvas, it.first) }
 
-        // 2. Wide recipe book panel behind/beside image
-        if (book != null && book.visible) book.draw(canvas, mx, my)
-
-        // 3. Container background and screen widgets
+        // 2. Container background and screen widgets
         drawBackground(canvas, mx, my)
         book?.drawToggle(canvas, mx, my, tabOrder.focused)
 
@@ -291,6 +293,7 @@ abstract class ContainerScreen<C : Container>(
 
         // 7. Foreground overlays (buttons, scrollbars, animations)
         drawForeground(canvas, mx, my)
+        if (book != null && book.visible) book.draw(canvas, mx, my)
 
         // 8. Carried item (above screen contents, below tooltip)
         drawCarried(canvas, mx, my)

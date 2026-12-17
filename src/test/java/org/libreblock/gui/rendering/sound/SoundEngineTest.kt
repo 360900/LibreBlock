@@ -90,7 +90,7 @@ class SoundEngineTest {
         assertEquals(listOf(0.5, 0.25, 0.0), listOf(32, 48, 64).map { output(voice.gain, it.toDouble(), voice) })
     }
 
-    /** sound/music-jukebox rule 22: a quieter disc variant narrows the range. */
+    /** A quieter disc variant narrows the range. */
     @Test
     fun `record variant volume`() {
         for ((id, gain, range) in listOf(Triple("half", 1.0f, 32.0f), Triple("fifth", 0.8f, 16.0f))) {
@@ -478,6 +478,36 @@ class SoundEngineTest {
     @Test
     fun `hrtf specifiers are not queried without the hrtf extension`() {
         assertEquals(null, hrtf(supported = false, directional = true) { throw AssertionError("queried ALC_NUM_HRTF_SPECIFIERS_SOFT") })
+    }
+
+    @Test
+    fun `click waits for an asynchronous restart`() {
+        definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("click")))) { true }
+        var running = true
+        var finish: (() -> Unit)? = null
+        val slow = object : SoundBackend by backend {
+            override val running get() = running
+            override fun restart(onRestarted: () -> Unit) {
+                running = false
+                finish = onRestarted
+            }
+        }
+        val engine = SoundEngine(definitions, slow, { 1.0f })
+        engine.restart(true)
+        assertTrue(backend.voices.isEmpty())
+        running = true
+        finish!!.invoke()
+        assertEquals(SoundInstance.CLICK, backend.voices.single().sound!!.event)
+    }
+
+    @Test
+    fun `the option change click plays once the device reopened`() {
+        definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("click")))) { true }
+        backend.async = true
+        engine.restart(true)
+        assertTrue(backend.voices.isEmpty())
+        backend.reopen()
+        assertEquals(SoundInstance.CLICK, voice().sound!!.event)
     }
 
     /** sound/engine 1.1, 1.2, 10.1 and 12.5: a pack applied by a resource reload brings its subtitle. */

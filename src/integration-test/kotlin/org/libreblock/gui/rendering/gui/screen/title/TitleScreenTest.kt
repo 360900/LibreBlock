@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.screen.title
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
@@ -30,6 +31,7 @@ import org.libreblock.data.accounts.AccountAccess
 import org.libreblock.data.accounts.AccountProperties
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
@@ -49,17 +51,19 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.title.ReloadOverlay
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
+import org.testng.annotations.AfterMethod
 import org.testng.annotations.Test
 import java.io.ByteArrayInputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
-import org.libreblock.data.text.formatting.color.RGBAColor
-import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import java.util.Locale
 import kotlin.math.abs
 
@@ -185,7 +189,7 @@ class TitleScreenTest {
         override fun getAssetsManager(path: ResourceLocation) = if (path.toString() in files) this else null
     }
 
-    /** ui/screens statements 13 and 16: the button labels come from the game language and its packs, read again after a reload; the credits label stays LibreBlock's own. */
+    /** The button labels come from the game language and its packs, read again after a reload; the credits label stays LibreBlock's own. */
     fun `buttons follow the game language and the credits label stays libreblock's`() {
         LibreBlockSIT.setup()
         IntegratedLanguage.load("en_us")
@@ -248,6 +252,142 @@ class TitleScreenTest {
         assertTrue(consumer.quads.size >= screen.buttons.size)
         assertEquals(screen.titleLabel.chatComponent.message, "LibreBlock")
         assertNotNull(screen.splash)
+    }
+
+    @AfterMethod(alwaysRun = true)
+    fun resetFade() {
+        TitleScreen.fadeNext = false
+        TitleScreen.afterOnboarding = false
+    }
+
+    /** A title screen opened after startup loading ended, as the client opens it, on [clock] or the screen's own clock. */
+    private fun opened(afterOnboarding: Boolean = false, clock: (() -> Long)? = null): TitleScreen {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val renderer = GuiRenderTestUtil.create()
+        val profiles = createProfiles()
+        renderer.context.environment = RenderEnvironment(profiles, SessionAssetsManager(AssetsManagerProperties(PackProperties(0))), null)
+        GUIRenderer::class.java.getDeclaredField("profile").apply { isAccessible = true }.set(renderer, profiles.gui)
+        renderer.context::window.forceSet(DummyWindow(renderer.context))
+        val screen = if (clock == null) TitleScreen(renderer, "Player", "26.4") else TitleScreen(renderer, "Player", "26.4", clock = clock)
+        TitleScreen.fadeNext = true
+        TitleScreen.afterOnboarding = afterOnboarding
+        screen.onOpen()
+        screen.forceSilentApply()
+        return screen
+    }
+
+    private class Recording : GuiVertexConsumer {
+        val quads: MutableList<Quad> = mutableListOf()
+
+        private fun add(x: Float, y: Float, options: GUIVertexOptions?) {
+            quads += Quad(x, y, options?.alpha ?: 1.0f)
+        }
+
+        override fun ensureSize(primitives: Int) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = add(positions[0], positions[1], options)
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(startX, startY, options)
+        override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, options)
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, options)
+    }
+
+    private data class Quad(val x: Float, val y: Float, val alpha: Float)
+
+    /** The quads of one frame, by draw index, split into the title buttons, the copyright text, the logo and the version text. */
+    private class Frame(screen: TitleScreen) {
+        val quads: List<Quad> = Recording().apply { screen.render(Vec2f.EMPTY, this, null) }.quads
+        private val width: Int = screen.width
+        private val height: Int = screen.height
+        private val placement: ScreenSpec.Title.Buttons = ScreenSpec.Title.buttons(width, height)
+        private val brand: ScreenSpec.Title.BrandLogo = ScreenSpec.Title.brandLogo(width, height, screen.titleLabel.size.x.toInt())
+
+        val buttons: List<Int> = indexes { it.y >= placement.first.y && it.y < placement.quit.y + TitleButtonElement.HEIGHT }
+        val copyright: List<Int> = indexes { it.y >= height - 12 && it.x > width / 2 }
+        val version: List<Int> = indexes { it.y >= height - 12 && it.x < width / 2 }
+        val logo: List<Int> = indexes { it.y >= brand.text.y - brand.scale && it.y < brand.text.y + screen.titleLabel.size.y + brand.scale }
+
+        private fun indexes(region: (Quad) -> Boolean): List<Int> = quads.indices.filter { region(quads[it]) }
+        fun alphas(indexes: List<Int>): Set<Float> = indexes.map { quads[it].alpha }.toSet()
+    }
+
+    /** The fade start is taken from the monotonic millisecond clock. */
+    fun `the fade starts on the monotonic clock`() {
+        val screen = opened()
+        val before = TitleSpec.millis()
+        screen.render(Vec2f.EMPTY, Recording(), null)
+        val after = TitleSpec.millis()
+        assertTrue(field(screen, "fadeStart") as Long in before..after)
+    }
+
+    /** Test vectors at 1000 and 1500 ms: version text alpha 127 (applied once), copyright alpha 128. */
+    fun `widgets, logo, version and copyright fade on the clock`() {
+        var now = 50_000L
+        val screen = opened { now }
+        val start = Frame(screen)
+        assertTrue(start.version.isEmpty() && start.logo.isEmpty() && start.copyright.isEmpty())
+
+        now = 51_000L
+        val hidden = Frame(screen)
+        assertTrue(hidden.version.isEmpty() && hidden.logo.isEmpty() && hidden.copyright.isEmpty())
+
+        now = 51_500L
+        val half = Frame(screen)
+        assertFalse(half.version.isEmpty())
+        assertFalse(half.copyright.isEmpty())
+        assertFalse(half.logo.isEmpty())
+        assertEquals(half.alphas(half.version), setOf(127 / 255.0f))
+        assertEquals(half.alphas(half.logo), setOf(127 / 255.0f))
+        assertEquals(half.alphas(half.copyright), setOf(128 / 255.0f))
+
+        now = 52_000L
+        assertEquals(Frame(screen).let { it.alphas(it.version) }, setOf(1.0f))
+        assertTrue(field(screen, "fading") as Boolean)
+        now = 52_001L
+        Frame(screen)
+        assertFalse(field(screen, "fading") as Boolean)
+
+        now = 0L
+        val done = Frame(screen)
+        assertEquals(done.alphas(done.version), setOf(1.0f))
+    }
+
+    /** Buttons and copyright text, then the logo, then the version text. */
+    fun `copyright is drawn with the widgets before the logo and the version`() {
+        var now = 0L
+        val screen = opened { now }
+        Frame(screen)
+        now = 3_000L
+        val frame = Frame(screen)
+        for (region in listOf(frame.buttons, frame.copyright, frame.logo, frame.version)) assertFalse(region.isEmpty())
+        assertTrue(frame.buttons.max() < frame.logo.min())
+        assertTrue(frame.copyright.max() < frame.logo.min())
+        assertTrue(frame.logo.max() < frame.version.min())
+    }
+
+    /** The title screen built before startup loading ended still fades in when opened after it; after the onboarding screen its logo stays opaque. */
+    fun `a title screen opened after startup fades in`() {
+        val screen = opened(afterOnboarding = true)
+        assertTrue(field(screen, "fading") as Boolean)
+        assertFalse(field(screen, "logoFades") as Boolean)
+        assertFalse(TitleScreen.fadeNext)
+    }
+
+    /** After the onboarding screen the logo is opaque while the widgets are still hidden, and not drawn while the loading overlay hides the screen. */
+    fun `the logo after onboarding is opaque but hidden under the loading overlay`() {
+        var now = 0L
+        val screen = opened(afterOnboarding = true) { now }
+        Frame(screen)
+        now = 500L
+        val frame = Frame(screen)
+        assertFalse(frame.logo.isEmpty())
+        assertEquals(frame.alphas(frame.logo), setOf(1.0f))
+        assertTrue(frame.version.isEmpty())
+
+        screen.guiRenderer.overlay = ReloadOverlay(screen.guiRenderer, false, { 0.0f }, { false }) {}
+        val covered = Frame(screen)
+        assertTrue(covered.logo.isEmpty())
+        assertTrue(covered.version.isEmpty())
+        assertTrue(covered.copyright.isEmpty())
     }
 
     fun `icon row tooltips name what they open`() {
@@ -322,7 +462,7 @@ class TitleScreenTest {
         assertEquals(screen.credits.size, Vec2f(210, 20))
     }
 
-    /** ui/title-loading statement 25 with the content top of ui/screens statement 3: min(33 + 30, 240 − 33 − 76). */
+    /** Stack top: min(33 + 30, 240 − 33 − 76). */
     fun `credits and attribution stack starts at the header and footer content top`() {
         LibreBlockSIT.setup()
         IntegratedLanguage.load("en_us")
