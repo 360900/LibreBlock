@@ -145,7 +145,7 @@ class ModelPackReloadTest {
             val state = context.models.item.models.resolve(stack, DisplayContext.GUI, session.player, 0)
             val quads = ArrayList<Quad>()
             val consumer = object : GuiVertexConsumer by DummyGuiVertexConsumer() {
-                override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+                override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
                     val sprite = (texture as Texture).sprite!!
                     assertTrue(texture.uploaded)
                     quads += Quad(tint.rgb, sprite.mipChain[0].getRGB(0, 0).rgb, positions.toList(), uv.raw.toList())

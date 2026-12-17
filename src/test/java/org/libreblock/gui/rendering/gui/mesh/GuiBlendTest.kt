@@ -107,7 +107,7 @@ class GuiBlendTest {
 
     private class Recorder : GuiVertexConsumer {
         val quads = ArrayList<Triple<GuiBlend, RGBAColor, List<Float>>>()
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             quads += Triple(GuiBlend.of(texture.shaderId), tint, listOf(startX, startY, endX, endY))
         }

@@ -15,10 +15,12 @@ package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.direction.Directions
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.breaking.mesh.BreakingMeshBuilder
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
+import org.libreblock.gui.rendering.models.util.CuboidUtil
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
@@ -66,5 +68,25 @@ class BreakingMeshOrderTest {
         assertEquals(0.5f, data[0], 1.0E-5f)
         assertEquals(3.5f, data[4 * stride], 1.0E-5f)
         assertEquals(1.5f, data[8 * stride], 1.0E-5f)
+    }
+
+    fun `decal uvs ignore the random block offset`() {
+        val context = EntityRendererTestUtil.createContext()
+        val builder = BreakingMeshBuilder(context)
+        val positions = CuboidUtil.positions(Directions.UP, Vec3f.EMPTY, Vec3f.ONE)
+        val offset = Vec3f(0.25f, -0.5f, 0.75f)
+        val uv = PackedUVArray(FloatArray(4) { PackedUV.pack(0.0f, 0.0f) })
+        builder.addQuad(offset, positions, uv, Texture, 0xFF, RGBColor(255), AmbientOcclusionUtil.EMPTY)
+        val data = (builder.bake().buffer as DummyVertexBuffer).data
+        val stride = BreakingMeshBuilder.Struct.floats
+        for (vertex in 0 until 4) {
+            val index = vertex * stride
+            assertEquals(offset.x + positions[vertex * 3], data[index], 1.0E-5f)
+            assertEquals(offset.y + positions[vertex * 3 + 1], data[index + 1], 1.0E-5f)
+            assertEquals(offset.z + positions[vertex * 3 + 2], data[index + 2], 1.0E-5f)
+            val expected = BreakingOverlayLogic.uv(Directions.UP, positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2])
+            assertEquals(expected.first, data[index + 4], 1.0E-5f)
+            assertEquals(expected.second, data[index + 5], 1.0E-5f)
+        }
     }
 }

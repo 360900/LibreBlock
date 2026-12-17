@@ -17,6 +17,7 @@ layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in float vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTint;
+layout (location = 4) in vec2 vinGlintUV;
 
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;
@@ -42,6 +43,6 @@ void main() {
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);
-    glint_set(floatBitsToUint(vinTexture), uv, vinPosition);
+    glint_set(floatBitsToUint(vinTexture), uv, vinGlintUV);
     finFlashColor = uFlashColor;
 }

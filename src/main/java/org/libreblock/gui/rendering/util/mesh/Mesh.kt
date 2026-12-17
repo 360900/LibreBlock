@@ -48,14 +48,14 @@ open class Mesh(
     }
 
     /** Frees a mesh that was never uploaded or whose upload failed. */
-    fun drop() {
+    open fun drop() {
         if (state == MeshStates.UNLOADED) return
         assert(state == MeshStates.PREPARING) { "Invalid mesh state: $state" }
         state = MeshStates.UNLOADED
         buffer.drop()
     }
 
-    fun dispose() {
+    open fun dispose() {
         when (state) {
             MeshStates.PREPARING -> drop()
             MeshStates.LOADED -> unload()

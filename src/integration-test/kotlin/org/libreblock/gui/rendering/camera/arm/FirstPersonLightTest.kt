@@ -37,14 +37,18 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.models.item.ItemLighting
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -208,6 +212,34 @@ class FirstPersonLightTest {
         assertEquals(ItemLighting.emit(packed, 0), 8388672)
         assertEquals(BlockMeshBuilder.emissive(RGBColor(0x123456), 12).rgb, 0x0C123456)
         assertEquals(BlockMeshBuilder.emissive(RGBColor(0x123456), 0).rgb, 0x123456)
+    }
+
+    fun `first person state is built during extraction and cleared when skipped`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.advancingGameTime = true
+        val session = context.requireSession()
+        session.world.loaded = true
+        val player = session.player
+        player.startInit()
+        player.forceTeleport(Vec3d(10.5, 64.0, -3.2))
+        player.pose = Poses.STANDING
+        player.lastTickTime = now() - (TickTimer.GAME.target.toDouble() * 0.4).milliseconds
+        val before = now()
+        context.extractFirstPerson()
+        val after = now()
+        val state = context.firstPerson!!
+        assertTrue(state.partial >= player.renderInfo.partial(before) - 1.0E-5f)
+        assertTrue(state.partial <= player.renderInfo.partial(after) + 1.0E-5f)
+        assertEquals(state.light, EntityLight.light(player, state.partial, session.world::getLight))
+        assertTrue(ArmRenderer.shouldDraw(state, true, true, player, player))
+        context.advancingGameTime = false
+        context.extractFirstPerson()
+        assertNull(context.firstPerson)
+        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, true, true, player, player))
+        context.advancingGameTime = true
+        session.world.loaded = false
+        context.extractFirstPerson()
+        assertNull(context.firstPerson)
     }
 
     fun `spectator draws no hand`() {

@@ -105,6 +105,18 @@ interface RenderSystem {
     var depth: DepthFunctions
     var depthMask: Boolean
 
+    /** The current pipeline state, for callers that temporarily change it and restore it afterwards. */
+    val settings: RenderSettings
+        get() = RenderSettings(
+            depthTest = this[RenderingCapabilities.DEPTH_TEST],
+            blending = this[RenderingCapabilities.BLENDING],
+            faceCulling = this[RenderingCapabilities.FACE_CULLING],
+            polygonOffset = this[RenderingCapabilities.POLYGON_OFFSET],
+            depthMask = depthMask,
+            depth = depth,
+            clearColor = clearColor,
+        )
+
     var polygonMode: PolygonModes
 
 

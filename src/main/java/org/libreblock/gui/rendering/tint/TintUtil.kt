@@ -46,6 +46,6 @@ object TintUtil {
         }
 
 
-        return RGBColor(red, green, blue)
+        return RGBColor((tint.rgb and 0xFF000000.toInt()) or (red shl 16) or (green shl 8) or blue)
     }
 }

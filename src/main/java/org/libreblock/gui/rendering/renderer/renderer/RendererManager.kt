@@ -212,6 +212,7 @@ class RendererManager(
     }
 
     private fun prepare() {
+        context.extractFirstPerson()
         prepare(list.filter { it in base })
         context.updateLevelLighting()
         prepare(list.filter { it !in base })

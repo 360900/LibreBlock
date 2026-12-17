@@ -49,5 +49,5 @@ void main() {
     run_skeletal(partTransformNormal, vinPosition);
 
     setTexture(vinUV, (skinPart == 1u || skinPart == 11u) ? uCapeLayer : uIndexLayer); // the cape and the player-textured elytra
-    glint_set(skinPart == 11u ? uWingsGlint : 0u, uCapeLayer, vec2(vinUV.x, vinUV.y * 2.0f), vinPosition);// the elytra uv of its 64x32 texture
+    glint_set(skinPart == 11u ? uWingsGlint : 0u, uCapeLayer, vec2(vinUV.x, vinUV.y * 2.0f), vec2(0.0f));// the elytra uv of its 64x32 texture
 }

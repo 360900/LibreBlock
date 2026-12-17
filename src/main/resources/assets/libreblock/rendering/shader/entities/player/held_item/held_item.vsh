@@ -17,6 +17,7 @@ layout (location = 0) in vec3 vinPosition;
 layout (location = 1) in float vinUV;
 layout (location = 2) in float vinTexture;
 layout (location = 3) in float vinTint;// light emission (0xF000000), colour (0xFFFFFF)
+layout (location = 4) in vec2 vinGlintUV;
 
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;
@@ -38,10 +39,11 @@ void main() {
     vec4 position = uMatrix * vec4(vinPosition, 1.0f);
     gl_Position = uViewProjectionMatrix * position;
     uint tint = floatBitsToUint(vinTint);
+    uint texture = floatBitsToUint(vinTexture);
     uint emission = (tint >> 24u) & 0xFu;
     uint block = max(uLight & 0xFu, emission);
     uint sky = max((uLight >> 4u) & 0xFu, emission);
-    finTintColor = getRGBColor(tint) * getLight((sky << 4u) | block);
+    finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBColor(tint) * getLight((sky << 4u) | block);
     vec3 fogPosition = position.xyz;
     finFragmentPosition = fogPosition;
     finFogSpherical = length(fogPosition);
@@ -49,5 +51,5 @@ void main() {
 
     vec2 uv = uv_unpack(floatBitsToUint(vinUV));
     setTexture(uv, vinTexture);
-    glint_set(floatBitsToUint(vinTexture), uv, vinPosition);
+    glint_set(texture, uv, vinGlintUV);
 }

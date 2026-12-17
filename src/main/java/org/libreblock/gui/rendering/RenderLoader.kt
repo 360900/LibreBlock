@@ -231,6 +231,7 @@ object RenderLoader {
     fun RenderContext.unloadPlay() {
         val cleanup = Cleanup()
         cleanup.step { renderer[GUIRenderer]?.unloadPlay() }
+        cleanup.step { clearFirstPerson() }
         cleanup.step { renderer.unregisterPlay() }
         cleanup.step { BlockEntityRenderSystem.unload(this) }
 

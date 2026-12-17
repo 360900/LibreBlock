@@ -113,9 +113,7 @@ class BlockBreakRenderer(
             val random = RANDOM.get().apply { setSeed(TerrainSeeds.seedPosition(state, position).hash) }
             val blockModel = state.model ?: state.block.model
             builder.translucent = BreakingOverlayLogic.translucent(state)
-            builder.blockOffset = randomOffset
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
-            builder.blockOffset = Vec3f.EMPTY
         }
         val consumer = Origin(builder, origin)
         for (part in crumbling) CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)

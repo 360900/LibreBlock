@@ -32,9 +32,16 @@ flat out uint finFlat;
 
 void main() {
     gl_Position = vec4(vinPosition.xy, CLIP_Z, 1.0f);
-    finTintColor = getRGBAColor(floatBitsToUint(vinTintColor));
+    uint texture = floatBitsToUint(vinTexture);
+    uint rawTint = floatBitsToUint(vinTintColor);
+    finTintColor = (texture & GLINT_OVERLAY) != 0u ? vec4(1.0f) : getRGBAColor(rawTint);
+    int specialU = int(rawTint & 0xFFFFu);
+    int specialV = int((rawTint >> 16u) & 0xFFFFu);
+    if (specialU >= 32768) specialU -= 65536;
+    if (specialV >= 32768) specialV -= 65536;
+    vec2 specialUV = (texture & GLINT_SPECIAL) != 0u ? vec2(float(specialU), float(specialV)) / 65536.0f : vec2(0.0f);
 
     setTexture(vinUV, vinTexture);
-    finFlat = floatBitsToUint(vinTexture) & 512u;
-    glint_set(floatBitsToUint(vinTexture), vinUV, vec3(vinUV.x, 1.0f - vinUV.y, 0.0f));
+    finFlat = texture & 512u;
+    glint_set(texture, vinUV, specialUV);
 }

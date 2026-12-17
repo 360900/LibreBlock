@@ -19,6 +19,8 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.glint.ItemGlint as Foil
+import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -88,11 +90,7 @@ object ItemGlint {
         return Vec2f(ru - a, rv + b)
     }
 
-    fun decalScale(context: DisplayContext): Float = when {
-        context == DisplayContext.GUI -> 0.5f
-        context.firstPerson -> 0.75f
-        else -> 1.0f
-    }
+    fun decalScale(context: DisplayContext): Float = Foil.poseFactor(context.toPosition() ?: DisplayPositions.WORLD)
 
     fun nearestDirection(nx: Float, ny: Float, nz: Float): Directions {
         var best = Directions.DOWN

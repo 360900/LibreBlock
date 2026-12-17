@@ -21,6 +21,8 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
@@ -32,10 +34,11 @@ sealed interface SpecialModel {
     /** The models this special model submits, in draw order. */
     fun submissions(): List<Submission>
 
-    /** Emits the quads in their own winding; [shade] bakes the axis shade of [CodeModelEmitter.shade] into the tint. */
-    fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean = true) {
+    /** Emits the quads in their own winding with [glint] mode bits; [shade] bakes the axis shade of [CodeModelEmitter.shade] into the tint. */
+    fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean = true, glint: Int = 0) {
+        val target = consumer.glint(glint)
         for (submission in submissions()) {
-            CodeModelEmitter.emit(textures, submission.model, matrix, consumer, submission.tint, submission.poses, submission.texture, shade)
+            CodeModelEmitter.emit(textures, submission.model, matrix, target, submission.tint, submission.poses, submission.texture, shade)
         }
     }
 
@@ -77,9 +80,9 @@ sealed interface SpecialModel {
     data class PlayerHead(val texture: ResourceLocation, val skin: ShaderTexture? = null) : SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.HUMANOID_HEAD, texture))
 
-        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean) {
-            if (skin == null) return super.emit(textures, matrix, consumer, shade)
-            CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, matrix, consumer, skin, shade = shade)
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
+            if (skin == null) return super.emit(textures, matrix, consumer, shade, glint)
+            CodeModelEmitter.emit(BlockEntityModels.HUMANOID_HEAD, matrix, consumer.glint(glint), skin, shade = shade)
         }
     }
 
@@ -129,7 +132,7 @@ sealed interface SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.copperGolem(pose, "entity/copper_golem/copper_golem"), texture))
     }
 
-    /** Shield: the untinted body, then for a base color or patterns the base layer at order 1 and the pattern layers. Glint is not drawn. */
+    /** Shield: the untinted body, then for a base color or patterns the base layer at order 1 and the pattern layers. */
     data class Shield(val base: DyeColors?, val layers: List<Pair<String, DyeColors>> = emptyList()) : SpecialModel {
         override fun submissions(): List<Submission> {
             val patterned = base != null || layers.isNotEmpty()
@@ -140,6 +143,21 @@ sealed interface SpecialModel {
                 submissions += Submission(BlockEntityModels.SHIELD, BlockEntityRenderLogic.bannerPatternSprite(pattern, "entity/shield/").texture(), tint(dye))
             }
             return submissions
+        }
+
+        /** Patterned shields draw all base layers without glint, then one separate additive glint pass of the whole shield. */
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
+            if (glint and ItemGlint.OVERLAY == 0) return super.emit(textures, matrix, consumer, shade, glint)
+            super.emit(textures, matrix, consumer, shade, 0)
+            CodeModelEmitter.emit(
+                textures,
+                BlockEntityModels.SHIELD,
+                matrix,
+                consumer.glint(glint or ItemGlint.OVERLAY),
+                tint = CodeModelEmitter.WHITE,
+                texture = sprite("entity/shield/shield_base"),
+                shade = false,
+            )
         }
     }
 

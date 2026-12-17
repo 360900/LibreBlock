@@ -17,7 +17,9 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.collections.primitive.floats.FloatList
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.glint.GlintTexture.Companion.glint
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiBlend
 import org.libreblock.gui.rendering.system.base.MeshUtil.buffer
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
@@ -27,14 +29,30 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
     val halfSize: Vec2f
     val white: ShaderTexture
 
-    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
         val color = options.finalTint(tint)
-        val texture = texture.glint(options?.glint ?: 0)
-
-        addVertex(positions[0 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[0 * Vec2f.LENGTH + 1] / halfSize.y, uv[0].u, uv[0].v, texture, color)
-        addVertex(positions[1 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[1 * Vec2f.LENGTH + 1] / halfSize.y, uv[1].u, uv[1].v, texture, color)
-        addVertex(positions[2 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[2 * Vec2f.LENGTH + 1] / halfSize.y, uv[2].u, uv[2].v, texture, color)
-        addVertex(positions[3 * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[3 * Vec2f.LENGTH + 1] / halfSize.y, uv[3].u, uv[3].v, texture, color)
+        val mode = options?.glint ?: 0
+        if (glintUV != null && mode and ItemGlint.SPECIAL != 0) {
+            val base = texture.glint(mode and ItemGlint.SPECIAL.inv())
+            for (vertex in 0 until 4) {
+                addVertex(positions[vertex * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[vertex * Vec2f.LENGTH + 1] / halfSize.y, uv[vertex].u, uv[vertex].v, base, color)
+            }
+            val overlay = GuiBlend.ADD.texture(GuiBlend.flat(texture.glint(mode or ItemGlint.OVERLAY)))
+            for (vertex in 0 until 4) {
+                addVertex(
+                    positions[vertex * Vec2f.LENGTH + 0] / halfSize.x - 1.0f,
+                    1.0f - positions[vertex * Vec2f.LENGTH + 1] / halfSize.y,
+                    uv[vertex].u, uv[vertex].v,
+                    overlay,
+                    packSpecialUV(glintUV[vertex * 2], glintUV[vertex * 2 + 1]),
+                )
+            }
+            return
+        }
+        val texture = texture.glint(mode)
+        for (vertex in 0 until 4) {
+            addVertex(positions[vertex * Vec2f.LENGTH + 0] / halfSize.x - 1.0f, 1.0f - positions[vertex * Vec2f.LENGTH + 1] / halfSize.y, uv[vertex].u, uv[vertex].v, texture, color)
+        }
     }
 
     override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
@@ -97,6 +115,13 @@ interface CachedGuiVertexConsumer : GuiVertexConsumer {
             texture.shaderId.buffer(),
             tint.rgba.buffer(),
         )
+
+        /** Packs two special foil UV components into RGBA bits as two signed 16-bit fixed-point numbers (low = u, high = v). */
+        fun packSpecialUV(u: Float, v: Float): RGBAColor {
+            val packedU = kotlin.math.round(u * 65536.0f).toInt().coerceIn(-32768, 32767)
+            val packedV = kotlin.math.round(v * 65536.0f).toInt().coerceIn(-32768, 32767)
+            return RGBAColor(((packedV and 0xFFFF) shl 16) or (packedU and 0xFFFF))
+        }
 
 
         fun GUIVertexOptions?.alpha(tint: RGBAColor) = if (this == null || alpha == 1.0f) tint else tint.with(alpha = tint.alphaf * alpha)

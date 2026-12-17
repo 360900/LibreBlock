@@ -28,7 +28,9 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.chunk.markers.GizmoLogic
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 
 /** Structure block and test instance bounding boxes, invisible block cells, test beams and error markers. */
 class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
@@ -45,16 +47,16 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         val invisible = entity is StructureBlockEntity && entity.mode == StructureBlockModes.SAVE && entity.showAir
         val key = Triple(box, offset, if (invisible) system.gameTime / 20 else 0L)
         val mesh = mesh("box", key) {
-            val builder = LineMeshBuilder(context)
+            val builder = ScreenLineMeshBuilder(context)
             val origin = Vec3f(entity.position.x - offset.x, entity.position.y - offset.y, entity.position.z - offset.z)
             for (edge in BlockEntityRenderLogic.structureEdges(origin + box.first, origin + box.second)) {
-                builder.drawLine(edge.from, edge.to, LINE_WIDTH, color(edge.color))
+                builder.addLine(edge.from, edge.to, 1.0f, color(edge.color))
             }
             if (invisible) cells(builder, origin, box)
             builder.bake()
         } ?: return
         context.system.reset(faceCulling = false)
-        context.shaders.genericColorShader.useLayered(context)
+        system.line.useGizmo(context, GizmoLogic.STROKE_WIDTH)
         mesh.draw()
     }
 
@@ -69,7 +71,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
         else -> null
     }
 
-    private fun cells(builder: LineMeshBuilder, origin: Vec3f, box: Pair<Vec3f, Vec3f>) {
+    private fun cells(builder: ScreenLineMeshBuilder, origin: Vec3f, box: Pair<Vec3f, Vec3f>) {
         val world = context.requireSession().world
         val min = Vec3f(minOf(box.first.x, box.second.x), minOf(box.first.y, box.second.y), minOf(box.first.z, box.second.z))
         val max = Vec3f(maxOf(box.first.x, box.second.x), maxOf(box.first.y, box.second.y), maxOf(box.first.z, box.second.z))
@@ -80,7 +82,7 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
             val inflation = BlockEntityRenderLogic.structureCellInflation(path)
             val cell = origin + Vec3f(x, y, z)
             for (edge in BlockEntityRenderLogic.structureEdges(cell + (0.45f - inflation), cell + (0.55f + inflation))) {
-                builder.drawLine(edge.from, edge.to, LINE_WIDTH, color(color))
+                builder.addLine(edge.from, edge.to, 1.0f, color(color))
             }
         }
     }
@@ -102,7 +104,6 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
     private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
 
     private companion object {
-        const val LINE_WIDTH = 2.5f / 128.0f
         val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
     }
 }

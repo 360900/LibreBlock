@@ -94,14 +94,6 @@ class BreakingOverlayLogicTest {
     }
 
     @Test
-    fun `decal uvs include the random block offset`() {
-        val offset = Vec3f(0.25f, -0.5f, 0.75f)
-        val positions = CuboidUtil.positions(Directions.UP, Vec3f.EMPTY, Vec3f.ONE)
-        val uvs = BreakingOverlayLogic.quad(positions, offset)
-        for (vertex in 0 until 4) assertEquals(BreakingOverlayLogic.uv(Directions.UP, positions[vertex * 3] + offset.x, positions[vertex * 3 + 1] + offset.y, positions[vertex * 3 + 2] + offset.z), Pair(uvs[vertex * 2], uvs[vertex * 2 + 1]))
-    }
-
-    @Test
     fun `flipped block entity quads match block model winding`() {
         val cube = org.libreblock.gui.rendering.chunk.entities.model.ModelCube(minecraft("entity/chest/normal"), de.bixilon.kmath.vec.vec2.i.Vec2i(64, 64), de.bixilon.kmath.vec.vec2.i.Vec2i(0, 0), Vec3f(0.0f), Vec3f(16.0f))
         for (quad in cube.quads()) {

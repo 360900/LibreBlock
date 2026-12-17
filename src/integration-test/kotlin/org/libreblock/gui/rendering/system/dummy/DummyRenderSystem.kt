@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.system.base.buffer.uniform.FloatUniformBuffe
 import org.libreblock.gui.rendering.system.base.buffer.vertex.PrimitiveTypes
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
 import org.libreblock.gui.rendering.system.base.query.QueryTypes
+import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.TextureUnits
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
@@ -70,12 +71,43 @@ class DummyRenderSystem(
 
     override fun get(capability: RenderingCapabilities) = capabilities[capability.ordinal]
 
-    override fun set(source: BlendingFunctions, destination: BlendingFunctions) = Unit
+    private var sourceRGB = BlendingFunctions.ONE
+    private var destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA
+    private var sourceAlpha = BlendingFunctions.ONE
+    private var destinationAlpha = BlendingFunctions.ZERO
+    private var polygonOffsetFactor = 0.0f
+    private var polygonOffsetUnit = 0.0f
 
-    override fun setBlendFunction(sourceRGB: BlendingFunctions, destinationRGB: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) = Unit
+    override fun set(source: BlendingFunctions, destination: BlendingFunctions) {
+        sourceRGB = source
+        destinationRGB = destination
+    }
+
+    override fun setBlendFunction(sourceRGB: BlendingFunctions, destinationRGB: BlendingFunctions, sourceAlpha: BlendingFunctions, destinationAlpha: BlendingFunctions) {
+        this.sourceRGB = sourceRGB
+        this.destinationRGB = destinationRGB
+        this.sourceAlpha = sourceAlpha
+        this.destinationAlpha = destinationAlpha
+    }
 
     override var depth: DepthFunctions = DepthFunctions.NOT_EQUAL
     override var depthMask: Boolean = true
+
+    override val settings get() = RenderSettings(
+        depthTest = this[RenderingCapabilities.DEPTH_TEST],
+        blending = this[RenderingCapabilities.BLENDING],
+        faceCulling = this[RenderingCapabilities.FACE_CULLING],
+        polygonOffset = this[RenderingCapabilities.POLYGON_OFFSET],
+        depthMask = depthMask,
+        sourceRGB = sourceRGB,
+        destinationRGB = destinationRGB,
+        sourceAlpha = sourceAlpha,
+        destinationAlpha = destinationAlpha,
+        depth = depth,
+        clearColor = clearColor,
+        polygonOffsetFactor = polygonOffsetFactor,
+        polygonOffsetUnit = polygonOffsetUnit,
+    )
     override var polygonMode: PolygonModes = PolygonModes.FILL
     override val vendorString: String = "Bixilon's hand made super gpu"
     override val maxSingleAllocationBytes: Long get() = 4L * maxTextureSize * maxTextureSize
@@ -125,7 +157,10 @@ class DummyRenderSystem(
 
     override fun getErrors(): List<RenderSystemError> = emptyList()
 
-    override fun polygonOffset(factor: Float, unit: Float) = Unit
+    override fun polygonOffset(factor: Float, unit: Float) {
+        polygonOffsetFactor = factor
+        polygonOffsetUnit = unit
+    }
 
     companion object : RenderSystemFactory {
 

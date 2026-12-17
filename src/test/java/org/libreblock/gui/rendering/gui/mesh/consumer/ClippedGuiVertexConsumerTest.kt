@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
@@ -46,7 +47,7 @@ class ClippedGuiVertexConsumerTest {
     private class Recorder : GuiVertexConsumer {
         val quads = ArrayList<List<FloatArray>>()
 
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
             quads += List(4) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v) }
         }
 
@@ -120,5 +121,38 @@ class ClippedGuiVertexConsumerTest {
         val vertices = parent.vertices()
         assertEquals(4, vertices.size)
         assertTrue(vertices.all { (near(it.x, 5.0f) || near(it.x, 10.0f)) && it.y in -0.001f..10.001f })
+    }
+
+    @Test
+    fun `cached child foil uv is cut per corner`() {
+        class Vertex(val x: Float, val y: Float, val texture: Int, val tint: Int)
+
+        val parent = Cache()
+        val child = Cache()
+        val uv = PackedUVArray().apply {
+            set(0, PackedUV(0.0f, 0.0f)); set(1, PackedUV(1.0f, 0.0f)); set(2, PackedUV(1.0f, 1.0f)); set(3, PackedUV(0.0f, 1.0f))
+        }
+        val glint = floatArrayOf(0.0f, 0.0f, 0.5f, 0.0f, 0.5f, 0.5f, 0.0f, 0.5f)
+        child.addQuad(floatArrayOf(0.0f, 0.0f, 20.0f, 0.0f, 20.0f, 10.0f, 0.0f, 10.0f), uv, texture, white, GUIVertexOptions(glint = ItemGlint.SPECIAL), glint)
+        parent.scissor(5.0f, 0.0f, 10.0f, 10.0f).add(child)
+        val data = parent.data.toArray()
+        val stride = GuiMeshBuilder.GUIMeshStruct.floats
+        val vertices = (0 until data.size / stride).map {
+            val index = it * stride
+            Vertex(data[index], data[index + 1], data[index + 4].toRawBits(), data[index + 5].toRawBits())
+        }
+        val overlay = vertices.filter { (it.texture and ItemGlint.OVERLAY) != 0 }
+        assertEquals(4, overlay.size)
+        for (vertex in overlay) {
+            val pixelX = (vertex.x + 1.0f) * 50.0f
+            val pixelY = (1.0f - vertex.y) * 50.0f
+            val u = (vertex.tint and 0xFFFF).toShort().toFloat() / 65536.0f
+            val v = ((vertex.tint ushr 16) and 0xFFFF).toShort().toFloat() / 65536.0f
+            assertTrue(near(u, pixelX / 20.0f * 0.5f), "u $u at $pixelX")
+            assertTrue(near(v, pixelY / 10.0f * 0.5f), "v $v at $pixelY")
+        }
+        val base = vertices.filter { (it.texture and ItemGlint.OVERLAY) == 0 }
+        assertEquals(4, base.size)
+        assertTrue(base.all { it.tint == white.rgba })
     }
 }

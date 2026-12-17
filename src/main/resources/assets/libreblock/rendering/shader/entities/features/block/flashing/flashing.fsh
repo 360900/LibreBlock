@@ -29,6 +29,10 @@ in vec4 finFlashColor;
 
 void main() {
     applyDefaults();
+    if ((finGlint & GLINT_OVERLAY) != 0u) {
+        glint_pass();
+        return;
+    }
     applyTint();
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
     discard_if_0(texel.a);
@@ -36,8 +40,6 @@ void main() {
     glint_alpha();
     glint_apply();
     fog_set();
-    glint_overlay();
-
     foutColor = mix(foutColor, finFlashColor, uFlashProgress);
     transparency_output();
 }

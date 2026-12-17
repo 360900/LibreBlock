@@ -55,7 +55,7 @@ void main() {
     } else {
         setTexture(uv * uTextureScale, uTextureOverride);
     }
-    glint_set(uGlint, texture, vinUV, vinPosition);
+    glint_set(uGlint, texture, vinUV, vec2(0.0f));
     finDissolveArray = uDissolve == NO_TEXTURE_OVERRIDE ? NO_TEXTURE_OVERRIDE : animation_extractArray(uDissolve);
     finDissolveLayer = float(animation_extractLayer(uDissolve));
     finDissolveUV = vinUV * uDissolveScale;

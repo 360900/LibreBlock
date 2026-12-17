@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -109,14 +108,14 @@ object BreakingOverlayLogic {
         return (0 until count).sortedByDescending { keys[it] }.toIntArray()
     }
 
-    /** Decal coordinates of a quad given as four block-space corners; the outward normal follows the block model winding. */
-    fun quad(positions: FloatArray, offset: Vec3f = Vec3f.EMPTY): FloatArray {
+    /** Decal coordinates of a quad given as four reference-space corners; the outward normal follows the block model winding. */
+    fun quad(positions: FloatArray): FloatArray {
         val ax = positions[3] - positions[0]; val ay = positions[4] - positions[1]; val az = positions[5] - positions[2]
         val bx = positions[6] - positions[0]; val by = positions[7] - positions[1]; val bz = positions[8] - positions[2]
         val direction = direction(by * az - bz * ay, bz * ax - bx * az, bx * ay - by * ax)
         val uvs = FloatArray(8)
         for (vertex in 0 until 4) {
-            val (u, v) = uv(direction, positions[vertex * 3] + offset.x, positions[vertex * 3 + 1] + offset.y, positions[vertex * 3 + 2] + offset.z)
+            val (u, v) = uv(direction, positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2])
             uvs[vertex * 2] = u
             uvs[vertex * 2 + 1] = v
         }

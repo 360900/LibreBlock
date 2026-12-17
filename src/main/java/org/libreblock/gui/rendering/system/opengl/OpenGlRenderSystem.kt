@@ -466,7 +466,7 @@ class OpenGlRenderSystem(
     private var polygonOffsetFactor: Float = 0.0f
     private var polygonOffsetUnit: Float = 0.0f
 
-    val settings get() = RenderSettings(this[RenderingCapabilities.DEPTH_TEST], this[RenderingCapabilities.BLENDING], this[RenderingCapabilities.FACE_CULLING], this[RenderingCapabilities.POLYGON_OFFSET], depthMask, sourceRGB, destinationRGB, sourceAlpha, destinationAlpha, depth, clearColor, polygonOffsetFactor, polygonOffsetUnit)
+    override val settings get() = RenderSettings(this[RenderingCapabilities.DEPTH_TEST], this[RenderingCapabilities.BLENDING], this[RenderingCapabilities.FACE_CULLING], this[RenderingCapabilities.POLYGON_OFFSET], depthMask, sourceRGB, destinationRGB, sourceAlpha, destinationAlpha, depth, clearColor, polygonOffsetFactor, polygonOffsetUnit)
 
     override fun polygonOffset(factor: Float, unit: Float) {
         if (transparency != null) return

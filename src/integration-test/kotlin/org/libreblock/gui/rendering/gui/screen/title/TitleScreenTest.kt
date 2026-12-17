@@ -84,7 +84,7 @@ class TitleScreenTest {
         val glyphs = mutableListOf<Glyph>()
         val quads = mutableListOf<Pair<Vec2f, Vec2f>>()
         override fun ensureSize(primitives: Int) = Unit
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = Unit
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Unit
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             quads += Vec2f(startX, startY) to Vec2f(endX, endY)
         }
@@ -285,7 +285,7 @@ class TitleScreenTest {
         }
 
         override fun ensureSize(primitives: Int) = Unit
-        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = add(positions[0], positions[1], options)
+        override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = add(positions[0], positions[1], options)
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(startX, startY, options)
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, options)
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = add(start.x, start.y, options)
@@ -411,7 +411,7 @@ class TitleScreenTest {
         val tints = mutableListOf<org.libreblock.data.text.formatting.color.RGBAColor>()
         val consumer = object : org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer {
             override fun ensureSize(primitives: Int) = Unit
-            override fun addQuad(positions: FloatArray, uv: org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {
+            override fun addQuad(positions: FloatArray, uv: org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?, glintUV: FloatArray?) {
                 tints += tint
             }
             override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: org.libreblock.data.text.formatting.color.RGBAColor, options: org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions?) {

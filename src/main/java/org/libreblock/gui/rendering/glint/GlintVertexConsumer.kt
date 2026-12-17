@@ -30,8 +30,8 @@ class GlintVertexConsumer(val consumer: BlockVertexConsumer, val mode: Int) : Bl
         consumer.addQuad(offset, positions, uv, texture.glint(mode), light, tint, ao)
     }
 
-    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int) {
-        consumer.addQuad(offset, positions, uv, texture.glint(mode), light, tint, ao, emission)
+    override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray?) {
+        consumer.addQuad(offset, positions, uv, texture.glint(mode), light, tint, ao, emission, glintUV)
     }
 
     companion object {

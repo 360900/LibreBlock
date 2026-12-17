@@ -26,17 +26,17 @@
 flat out uint finGlint;
 flat out uvec2 finGlintTexture;// array and layer of the texture the uv belongs to
 out vec2 finGlintUV;
-out vec3 finGlintPosition;
+out vec2 finGlintSpecialUV;
 
-void glint_set(uint mode, uint texture, vec2 uv, vec3 position) {
+void glint_set(uint mode, uint texture, vec2 uv, vec2 specialUV) {
     finGlint = mode & GLINT_MASK;
     finGlintTexture = uvec2(texture >> 27u, (texture >> 12u) & 0x7FFFu);
     finGlintUV = uv;
-    finGlintPosition = position;
+    finGlintSpecialUV = specialUV;
 }
 
-void glint_set(uint texture, vec2 uv, vec3 position) {
-    glint_set(texture, texture, uv, position);
+void glint_set(uint texture, vec2 uv, vec2 specialUV) {
+    glint_set(texture, texture, uv, specialUV);
 }
 #endif
 
@@ -57,20 +57,7 @@ uniform vec4 uColorModulator;
 flat in uint finGlint;
 flat in uvec2 finGlintTexture;
 in vec2 finGlintUV;
-in vec3 finGlintPosition;
-
-// special foil: project the unposed position along the nearest cardinal direction (down, up, north, south, west, east)
-vec2 glint_decal(vec3 position, vec3 normal, float factor) {
-    vec3 p = position / factor;
-    float best = -normal.y;
-    vec2 uv = vec2(p.x, -p.z);
-    if (normal.y > best) { best = normal.y; uv = vec2(p.x, p.z); }
-    if (-normal.z > best) { best = -normal.z; uv = vec2(-p.x, -p.y); }
-    if (normal.z > best) { best = normal.z; uv = vec2(p.x, -p.y); }
-    if (-normal.x > best) { best = -normal.x; uv = vec2(-p.z, -p.y); }
-    if (normal.x > best) { uv = vec2(p.z, -p.y); }
-    return uv * 0.0078125f;
-}
+in vec2 finGlintSpecialUV;
 
 vec4 glint_fetch(vec2 texel, uint tex, vec2 uvEnd, vec2 size) {
     vec2 uv = (mod(texel, size) + 0.5f) / size * uvEnd;
@@ -100,14 +87,7 @@ vec2 glint_source() {
 }
 
 vec2 glint_uv() {
-    vec2 uv = glint_source();
-    if ((finGlint & GLINT_SPECIAL) != 0u) {
-        #ifdef GLINT_GUI
-        uv = glint_decal(finGlintPosition, vec3(0.0f, 0.0f, 1.0f), 0.5f);
-        #else
-        uv = glint_decal(finGlintPosition, normalize(cross(dFdx(finGlintPosition), dFdy(finGlintPosition))), 1.0f);
-        #endif
-    }
+    vec2 uv = (finGlint & GLINT_SPECIAL) != 0u ? finGlintSpecialUV : glint_source();
     mat4 matrix = (finGlint & GLINT_ARMOR) != 0u ? uGlintArmorMatrix : ((finGlint & GLINT_ENTITY) != 0u ? uGlintEntityMatrix : uGlintItemMatrix);
     return (matrix * vec4(uv, 0.0f, 1.0f)).xy;
 }

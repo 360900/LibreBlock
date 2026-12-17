@@ -16,7 +16,9 @@ package org.libreblock.gui.rendering.shader.generic
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogManager
 import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic
 import org.libreblock.gui.rendering.shader.Shader
@@ -43,6 +45,16 @@ class LineShader(
     var lineWidth by uniform("uLineWidth", 2.5f)
     var viewScale by uniform("uViewScale", BlockOutlineLogic.SHRINK)
     var color by uniform("uColor", RGBAColor(0, 0, 0, 255))
+
+    /** The pixel-width gizmo line pipeline. */
+    fun useGizmo(context: RenderContext, width: Float) {
+        use()
+        viewMatrix = context.camera.matrix.viewMatrix
+        projectionMatrix = context.camera.matrix.projectionMatrix
+        screenSize = Vec2f(context.window.size)
+        lineWidth = width
+        color = ChatColors.WHITE
+    }
 
     init {
         native.defines["LAYERING"] = "${BlockOutlineLogic.LAYERING}f"

@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
+import de.bixilon.kmath.vec.vec4.f.Vec4f
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.glint.GlintShader
 import org.libreblock.gui.rendering.shader.Shader
@@ -27,5 +28,6 @@ class HeldItemShader(native: NativeShader) : Shader(native), TextureShader, Tint
     override var textures: TextureManager by textureManager()
     var projection: Mat4f by uniform("uViewProjectionMatrix", Mat4f())
     var matrix: Mat4f by uniform("uMatrix", Mat4f())
+    var colorModulator by uniform("uColorModulator", Vec4f(1.0f, 1.0f, 1.0f, 1.0f))
     override var tint by uniform("uTintColor", ChatColors.WHITE.rgb())
 }

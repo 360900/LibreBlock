@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.glint
 
 import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -21,7 +22,35 @@ import kotlin.test.assertTrue
 class GlintShaderRulesTest {
     private val glsl = javaClass.getResourceAsStream("/assets/libreblock/rendering/shader/includes/glint.glsl")!!.reader().readText()
 
-    private fun body(name: String) = Regex("""void $name\(\) \{(.*?)\n\}""", RegexOption.DOT_MATCHES_ALL).find(glsl)!!.groupValues[1]
+    private fun body(name: String) = Regex("""\b$name\(\) \{(.*?)\n\}""", RegexOption.DOT_MATCHES_ALL).find(glsl)!!.groupValues[1]
+
+    private fun shader(path: String) = javaClass.getResourceAsStream("/assets/libreblock/rendering/shader/$path")!!.reader().readText()
+
+    @Test
+    fun `special foil uv comes from the vertex attribute`() {
+        assertFalse("glint_decal" in glsl)
+        assertFalse("vec3 position" in glsl)
+        assertTrue("finGlintSpecialUV" in body("glint_uv"))
+        for (path in listOf("entities/features/block/block.vsh", "entities/features/block/flashing/flashing.vsh", "entities/player/held_item/held_item.vsh")) {
+            val source = shader(path)
+            assertTrue("vec2 vinGlintUV" in source, path)
+            assertTrue("glint_set(" in source && "vinGlintUV" in source.substringAfter("glint_set("), path)
+        }
+        for (path in listOf("entities/player/player.vsh", "skeletal/lightmap/lightmap.vsh")) {
+            val source = shader(path)
+            assertTrue("glint_set(" in source && "vec2(0.0f)" in source.substringAfter("glint_set("), path)
+        }
+        val gui = shader("gui/gui.vsh")
+        assertFalse("vinGlintUV" in gui)
+        assertTrue("rawTint" in gui && "glint_set(" in gui && "specialUV" in gui.substringAfter("glint_set("))
+    }
+
+    @Test
+    fun `separate glint pass uses its own pipeline`() {
+        val block = shader("entities/features/block/block.fsh")
+        assertTrue("GLINT_OVERLAY" in block && "glint_pass()" in block)
+        assertEquals(listOf("glint_overlay", "glint_pass").map { "finTintColor" in body(it) }, listOf(true, true))
+    }
 
     @Test
     fun `inline glint alpha and separate glint color modulator`() {

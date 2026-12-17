@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.mesh.consumer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.GuiMeshBuilder
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -50,7 +51,18 @@ class ClippedGuiVertexConsumer(
         val bottom = 1.0f - y1 / half.y
         val top = 1.0f - y0 / half.y
         for (quad in 0..data.size - QUAD * stride step QUAD * stride) {
-            var polygon = List(QUAD) { val vertex = quad + it * stride; floatArrayOf(data[vertex], data[vertex + 1], data[vertex + 2], data[vertex + 3]) }
+            val texture = data[quad + 4]
+            val textureBits = texture.toRawBits()
+            val packedFoilUV = (textureBits and ItemGlint.SPECIAL) != 0 && (textureBits and ItemGlint.OVERLAY) != 0
+            var polygon = List(QUAD) {
+                val vertex = quad + it * stride
+                if (packedFoilUV) {
+                    val tint = data[vertex + 5].toRawBits()
+                    floatArrayOf(data[vertex], data[vertex + 1], data[vertex + 2], data[vertex + 3], foilU(tint), foilV(tint))
+                } else {
+                    floatArrayOf(data[vertex], data[vertex + 1], data[vertex + 2], data[vertex + 3])
+                }
+            }
             if (polygon.all { it[0] in left..right && it[1] in bottom..top }) {
                 target.add(data, quad, QUAD * stride)
                 continue
@@ -59,26 +71,35 @@ class ClippedGuiVertexConsumer(
             for (index in 1 until polygon.size - 1 step 2) {
                 for (corner in intArrayOf(0, index, index + 1, minOf(index + 2, polygon.size - 1))) {
                     val vertex = polygon[corner]
-                    target.add(vertex[0], vertex[1], vertex[2], vertex[3], data[quad + 4], data[quad + 5])
+                    val tint = if (packedFoilUV) Float.fromBits(CachedGuiVertexConsumer.packSpecialUV(vertex[4], vertex[5]).rgba) else data[quad + 5]
+                    target.add(vertex[0], vertex[1], vertex[2], vertex[3], texture, tint)
                 }
             }
         }
     }
 
-    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) {
-        if ((positions.indices step 2).all { positions[it] in x0..x1 && positions[it + 1] in y0..y1 }) return parent.addQuad(positions, uv, texture, tint, options)
-        var polygon = List(positions.size / 2) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v) }
+    /** Low 16 bits of a packed foil UV tint as a signed fixed-point float. */
+    private fun foilU(bits: Int) = (bits and 0xFFFF).toShort().toFloat() / 65536.0f
+
+    /** High 16 bits of a packed foil UV tint as a signed fixed-point float. */
+    private fun foilV(bits: Int) = ((bits ushr 16) and 0xFFFF).toShort().toFloat() / 65536.0f
+
+    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
+        if ((positions.indices step 2).all { positions[it] in x0..x1 && positions[it + 1] in y0..y1 }) return parent.addQuad(positions, uv, texture, tint, options, glintUV)
+        var polygon = List(positions.size / 2) { floatArrayOf(positions[it * 2], positions[it * 2 + 1], uv[it].u, uv[it].v, glintUV?.get(it * 2) ?: 0.0f, glintUV?.get(it * 2 + 1) ?: 0.0f) }
         polygon = cut(cut(cut(cut(polygon, 0, x0, 1.0f), 0, x1, -1.0f), 1, y0, 1.0f), 1, y1, -1.0f)
         for (index in 1 until polygon.size - 1 step 2) {
             val corners = intArrayOf(0, index, index + 1, minOf(index + 2, polygon.size - 1))
             val clipped = FloatArray(positions.size)
             val clippedUV = PackedUVArray()
+            val clippedGlint = glintUV?.let { FloatArray(positions.size) }
             for ((corner, vertex) in corners.withIndex()) {
                 clipped[corner * 2] = polygon[vertex][0]
                 clipped[corner * 2 + 1] = polygon[vertex][1]
                 clippedUV[corner] = PackedUV(polygon[vertex][2], polygon[vertex][3])
+                if (clippedGlint != null) { clippedGlint[corner * 2] = polygon[vertex][4]; clippedGlint[corner * 2 + 1] = polygon[vertex][5] }
             }
-            parent.addQuad(clipped, clippedUV, texture, tint, options)
+            parent.addQuad(clipped, clippedUV, texture, tint, options, clippedGlint)
         }
     }
 

@@ -26,7 +26,7 @@ open class DummyGuiVertexConsumer : GuiVertexConsumer {
     override fun ensureSize(primitives: Int) = Broken()
 
     open fun addChar(start: Vec2f, end: Vec2f, index: Int): Unit = Broken()
-    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?) = Broken()
+    override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) = Broken()
 
 
     override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {

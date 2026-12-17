@@ -159,7 +159,7 @@ class GuiPortraitTest {
     fun `the trimmed armor glint pass adds its glint over the quads drawn before it`() {
         val calls = ArrayList<Array<Any?>>()
         val consumer = Proxy.newProxyInstance(GuiVertexConsumer::class.java.classLoader, arrayOf(GuiVertexConsumer::class.java)) { _, method, args ->
-            if (method.name.startsWith("addQuad") && args?.size == 5) calls += args
+            if (method.name.startsWith("addQuad") && args?.size == 6) calls += args
             null
         } as GuiVertexConsumer
         val positions = floatArrayOf(-0.5f, 1.0f, 0.0f, 0.5f, 1.0f, 0.0f, 0.5f, 0.0f, 0.0f, -0.5f, 0.0f, 0.0f)

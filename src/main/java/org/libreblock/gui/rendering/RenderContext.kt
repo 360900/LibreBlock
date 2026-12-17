@@ -15,26 +15,31 @@ package org.libreblock.gui.rendering
 
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.concurrent.queue.Queue
-import org.libreblock.client.crash.ClientCrashes
-import org.libreblock.client.resourcepack.PackService
 import de.bixilon.kutil.file.PathUtil.div
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
+import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.RenderLoader.reloadResources
-import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
+import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.font.loader.FontLoader
 import org.libreblock.gui.rendering.font.manager.FontBuild
-import org.libreblock.util.logging.Log
-import org.libreblock.util.logging.LogLevels
-import org.libreblock.util.logging.LogMessageType
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.frame.FpsCounter
 import org.libreblock.gui.rendering.framebuffer.FramebufferManager
@@ -49,9 +54,9 @@ import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.map.MapDecorationsAtlas
 import org.libreblock.gui.rendering.map.WorldMapDrawer
+import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.reload.LoadingOverlayState
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
-import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.shader.ShaderManager
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
@@ -62,17 +67,15 @@ import org.libreblock.gui.rendering.system.base.RenderSystemFactory
 import org.libreblock.gui.rendering.system.window.WindowFactory
 import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.util.ScreenshotTaker
-import org.libreblock.data.SoundCategories
-import org.libreblock.data.language.IntegratedLanguage
-import org.libreblock.data.registries.identified.Namespaces.minecraft
-import org.libreblock.gui.narrator.Narrator
-import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.input.interaction.spectator.SpectatorMenu
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.ticking
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.util.logging.Log
+import org.libreblock.util.logging.LogLevels
+import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.atomic.AtomicReference
 
 class RenderContext(
@@ -172,6 +175,29 @@ class RenderContext(
     /** Whether the loop step is advancing game time (false while recovering from an out-of-memory error). */
     @Volatile
     var advancingGameTime = true
+
+    data class FirstPersonState(val partial: Float, val light: LightLevel)
+
+    /** The local player's render state of the first-person pass, extracted once per frame at the start of world extraction. */
+    @Volatile
+    var firstPerson: FirstPersonState? = null
+        private set
+
+    fun extractFirstPerson() {
+        val session = session
+        firstPerson = if (session != null && advancingGameTime && session.world.loaded && session.load.tracker == null) {
+            val player = session.player
+            val time = now()
+            val partial = player.renderInfo.partial(time)
+            FirstPersonState(partial, EntityLight.light(player, partial, session.world::getLight))
+        } else {
+            null
+        }
+    }
+
+    fun clearFirstPerson() {
+        firstPerson = null
+    }
 
     val screenshotTaker = ScreenshotTaker(this)
     val tints = TintManager(this)
