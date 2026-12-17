@@ -22,6 +22,7 @@ import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.accessibility.AccessibilityEffects
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.gui.GUIBuilder
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
@@ -67,7 +68,10 @@ class AccessibilityMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     /** Darkness Pulsing and FOV Effects store the square of the slider position. */
     private fun quadratic(key: String, option: GameOption<Double>) = tr(key).message.let { caption ->
-        slider(caption, 0.0f, 1.0f, AccessibilityEffects.quadraticSlider(option.value.toFloat()), { OptionsSpec.percentOrOff(caption, AccessibilityEffects.quadratic(it).toDouble(), optionLabels) }) { option.set(AccessibilityEffects.quadratic(it).toDouble()) }
+        lateinit var control: SliderElement
+        control = slider(caption, 0.0, 1.0, AccessibilityEffects.quadraticSlider(option.value), { OptionsSpec.quadraticPercentOrOff(caption, it, optionLabels) }) { option.set(AccessibilityEffects.quadratic(it)) }
+        control.onRelease = { control.value = AccessibilityEffects.quadraticSlider(option.value) }
+        control
     }
 
     /** High Contrast switches the built-in pack; without that pack the button is inactive and says why (data/resource-packs rule 28). */

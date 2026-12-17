@@ -36,6 +36,7 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
@@ -99,6 +100,7 @@ class ChatSuggestionListTest {
 
             val chat = gui.gui[ChatElement].layout
             val input = chat.field(ChatElement::class.java, "input") as NodeTextInputElement
+            assertNull(input.background)
             val list = input.suggestions
             val history = chat.field(ChatElement::class.java, "history") as ChatHistory
             val open = ChatElement::class.java.getDeclaredMethod("open", Boolean::class.javaPrimitiveType).apply { isAccessible = true }
@@ -123,6 +125,13 @@ class ChatSuggestionListTest {
 
             fire { chat.onCharPress('h'.code) }
             assertEquals(input.value, "/h")
+            assertTrue(list.shown)
+
+            assertTrue(key(KeyCodes.KEY_HOME))
+            assertEquals(input._pointer, 0)
+            assertFalse(list.shown)
+            assertTrue(key(KeyCodes.KEY_END))
+            assertEquals(input._pointer, 2)
             assertTrue(list.shown)
 
             escape()

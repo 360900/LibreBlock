@@ -42,7 +42,7 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
             mode("key.attack", { toggle.attack }) { toggle.attack = it },
             mode("key.use", { toggle.use }) { toggle.use = it },
             toggle(tr("options.autoJump").message, { controls.autoJump }) { controls.autoJump = it },
-            intSlider(sprintWindow, 0, 10, controls.sprintWindow, { if (it == 0) OptionsSpec.off(sprintWindow, optionLabels) else OptionsSpec.generic(sprintWindow, it, optionLabels) }) { controls.sprintWindow = it },
+            intSlider(sprintWindow, 0, 10, controls.sprintWindow, { if (it == 0) OptionsSpec.off(sprintWindow, optionLabels) else OptionsSpec.generic(sprintWindow, it, optionLabels) }, { controls.sprintWindow }) { controls.sprintWindow = it },
             toggle(tr("options.quitShortcuts").message, { options.quitShortcuts.value }) { options.quitShortcuts.set(it) },
             toggle(tr("options.operatorItemsTab").message, { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
         )

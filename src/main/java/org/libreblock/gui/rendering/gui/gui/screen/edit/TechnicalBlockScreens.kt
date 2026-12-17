@@ -83,7 +83,7 @@ class JigsawScreen(guiRenderer: GUIRenderer, val entity: JigsawBlockEntity) : Ed
         add(selection, EditScreenSpec.jigsawSelectionPriority(width), bordered = true, tooltip = translate("jigsaw_block.selection_priority.tooltip"))
         add(placement, EditScreenSpec.jigsawPlacementPriority(width), bordered = true, tooltip = translate("jigsaw_block.placement_priority.tooltip"))
         jointButton = if (vertical) button("", EditScreenSpec.jigsawJoint(width)) { joint = if (joint == "rollable") "aligned" else "rollable"; update() }.element as ButtonElement else null
-        slider = SliderElement(guiRenderer, "", 0.0f, 1.0f, 0.0f) { levels = EditScreenSpec.jigsawLevels(it.toDouble()); update() }
+        slider = SliderElement(guiRenderer, "", 0.0, 1.0, 0.0) { levels = EditScreenSpec.jigsawLevels(it); update() }
         add(slider, EditScreenSpec.jigsawLevelsSlider(width))
         keepButton = button("", EditScreenSpec.jigsawKeep(width)) { keep = !keep; update() }.element as ButtonElement
         generate = button(translate("jigsaw_block.generate"), EditScreenSpec.jigsawGenerate(width)) { generate() }.element as ButtonElement

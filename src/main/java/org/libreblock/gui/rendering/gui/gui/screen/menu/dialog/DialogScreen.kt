@@ -165,9 +165,9 @@ class DialogScreen(guiRenderer: GUIRenderer, val dialog: Dialog, val session: Pl
 
         is DialogInputControl.NumberRange -> {
             val initial = DialogLogic.rangePosition(control, DialogLogic.rangeInitial(control)).toDouble()
-            val slider = SliderElement(guiRenderer, "", 0.0f, 1.0f, initial.toFloat(), { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it.toDouble()))).plain }) {}
+            val slider = SliderElement(guiRenderer, "", 0.0, 1.0, initial, { translate(control.labelFormat, control.label, DialogLogic.formatRange(DialogLogic.rangeValue(control, it))).plain }) {}
             slider.size = Vec2f(control.width, DialogLogic.BUTTON_HEIGHT)
-            inputs += input.key to { DialogLogic.numberValue(DialogLogic.rangeValue(control, slider.value.toDouble())) }
+            inputs += input.key to { DialogLogic.numberValue(DialogLogic.rangeValue(control, slider.value)) }
             single(slider)
         }
     }

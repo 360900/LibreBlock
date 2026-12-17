@@ -287,6 +287,9 @@ class HudSpecVectorsTest {
         assertEquals(listOf(522, 510, 498), listOf(64.0, 1024.0, 16384.0).map { 540 - HudSpec.bandwidthRateHeight(it) })
         assertEquals(30080.0 / 20.0, 1504.0)
         assertEquals(240, HudSpec.chartWindow(240, 242))
+        assertEquals(100, HudSpec.chartWindow(100, 213))
+        assertEquals(211, HudSpec.chartWindow(240, 213))
+        assertEquals(0, HudSpec.chartWindow(0, 213))
     }
 
     @Test

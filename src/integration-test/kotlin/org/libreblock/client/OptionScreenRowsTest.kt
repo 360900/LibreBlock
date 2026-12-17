@@ -25,6 +25,7 @@ import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.world.audio.MusicToasts
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -45,8 +46,10 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OnlineOptionsMen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
+import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerWarningScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -386,6 +389,80 @@ class OptionScreenRowsTest {
         assertEquals(anisotropy.textElement.properties.fallbackColor, TextRenderProperties.DEFAULT.fallbackColor)
     }
 
+    /** Pressing a cycle button with Shift held picks the previous value. */
+    fun `shift reverses cycle buttons`() = run { _ ->
+        val screen = open { ChatSettingsMenu(gui) }
+        val button = button(screen, choice("options.chat.visibility", "options.chat.visibility.full"))
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)) }
+        awaitFrames(1)
+        fire { button.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        awaitFrames(1)
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)) }
+        awaitFrames(1)
+        assertEquals(options.chatVisibility.value, 2)
+        assertTrue(rows(screen).contains(choice("options.chat.visibility", "options.chat.visibility.hidden")))
+    }
+
+    /** A quadratic slider's label uses its stored value, so a half-scale FOV effect displays 50% rather than 49%. */
+    fun `quadratic slider label keeps stored half percent`() = run { _ ->
+        options.fovEffectScale.set(0.5)
+        val screen = open { AccessibilityMenu(gui) }
+        assertTrue(rows(screen).contains(value("options.fovEffectScale", "50%")))
+    }
+
+    /** An immediately applied option slider re-syncs its handle to the stored value on release. */
+    fun `immediate option sliders snap back on release`() = run { _ ->
+        options.menuBackgroundBlurriness.set(5)
+        val screen = open { AccessibilityMenu(gui) }
+        val caption = t("options.accessibility.menu_background_blurriness")
+        val slider = screen.widgets.first { label(it).startsWith(caption) } as SliderElement
+        val at = screen.position(slider)!! + Vec2f(37.0f, 10.0f)
+        fire { screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.PRESS, 1) }
+        awaitFrames(1)
+        fire { screen.onMouseAction(at, MouseButtons.LEFT, MouseActions.RELEASE, 1) }
+        awaitFrames(1)
+        val stored = options.menuBackgroundBlurriness.value
+        assertTrue(stored in 0..10)
+        assertEquals(slider.value, (OptionsSpec.toSlider(stored, 0, 10) * 10.0f).toDouble(), 1.0e-4)
+    }
+
+    /** In adjust mode Left and Right move to the previous or next discrete option value. */
+    fun `integer option sliders step one value per arrow key`() = run { _ ->
+        options.menuBackgroundBlurriness.set(5)
+        val screen = open { AccessibilityMenu(gui) }
+        val caption = t("options.accessibility.menu_background_blurriness")
+        val slider = screen.widgets.first { label(it).startsWith(caption) } as SliderElement
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)) }
+        awaitFrames(1)
+        fire { slider.onFocusChange(true) }
+        fire { slider.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS) }
+        awaitFrames(1)
+        assertEquals(options.menuBackgroundBlurriness.value, 6)
+    }
+
+    /** Checking the box and pressing Proceed sets the skip option and saves options. */
+    fun `multiplayer warning proceed saves skip option`() = run { profiles ->
+        fire { gui.gui.push(MultiplayerWarningScreen(gui)) }
+        awaitFrames(2)
+        val warning = top<MultiplayerWarningScreen>()
+        warning.check.state = true
+        fire { warning.proceed() }
+        awaitFrames(2)
+        assertTrue(profiles.eros.server.list.skipMultiplayerWarning)
+        assertTrue(saved().contains("skipMultiplayerWarning:true"))
+        fire { gui.gui.pop() }
+    }
+
+    /** The language search query is not trimmed before matching. */
+    fun `language search does not trim the query`() = run { _ ->
+        fire { gui.gui.push(LanguageSettingsMenu(gui)) }
+        awaitFrames(2)
+        val screen = top<LanguageSettingsMenu>()
+        screen.search.value = "  English"
+        awaitFrames(1)
+        assertTrue(screen.list.entries.isEmpty())
+    }
+
     /** ui/widgets statement 40: a delayed slider shows its own value until it is written, also when another delayed slider is written first, and is re-synced after its write. */
     fun `a delayed slider keeps its value when another one is written`() = run { _ ->
         options.biomeBlendRadius.set(2)
@@ -393,7 +470,7 @@ class OptionScreenRowsTest {
         val screen = open { VideoSettingsMenu(gui) }
         val biome = screen.widgets.first { label(it).startsWith(t("options.biomeBlendRadius")) } as SliderElement
         val render = screen.widgets.first { label(it).startsWith(t("options.renderDistance")) } as SliderElement
-        fun position(value: Int, min: Int, max: Int) = min + VideoOptionsSpec.sliderPosition(value, min, max).toFloat() * (max - min)
+        fun position(value: Int, min: Int, max: Int) = min + VideoOptionsSpec.sliderPosition(value, min, max) * (max - min)
         fire { biome.value = position(5, 0, 7) }
         Thread.sleep(500)
         fire { render.value = position(20, 2, options.maxDistance) }

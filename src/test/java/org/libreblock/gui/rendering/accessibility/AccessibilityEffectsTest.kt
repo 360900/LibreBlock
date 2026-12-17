@@ -36,10 +36,10 @@ class AccessibilityEffectsTest {
 
     @Test
     fun `quadratic slider`() {
-        val stored = listOf(0.0f, 0.5f, 0.8f, 1.0f).map { AccessibilityEffects.quadratic(it) }
-        assertEquals(listOf(0.0f, 0.25f, 0.64f, 1.0f), stored.map { Math.round(it * 100.0f) / 100.0f })
+        val stored = listOf(0.0, 0.5, 0.8, 1.0).map { AccessibilityEffects.quadratic(it) }
+        assertEquals(listOf(0.0, 0.25, 0.64, 1.0), stored.map { Math.round(it * 100.0) / 100.0 })
         assertEquals(listOf(null, 25, 64, 100), listOf(0.0f, 0.25f, 0.64f, 1.0f).map { AccessibilityEffects.percent(it) })
-        assertEquals(0.8f, AccessibilityEffects.quadraticSlider(0.64f), 1.0e-6f)
+        assertEquals(0.8, AccessibilityEffects.quadraticSlider(0.64), 1.0e-6)
         assertEquals(0.25f, LightTexture.darknessOption(0.5f))
     }
 

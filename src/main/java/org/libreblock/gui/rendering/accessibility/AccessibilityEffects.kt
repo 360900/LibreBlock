@@ -21,9 +21,9 @@ import kotlin.math.sqrt
 object AccessibilityEffects {
 
     /** Darkness effect scale and FOV effects store the square of the slider position. */
-    fun quadratic(slider: Float) = slider * slider
+    fun quadratic(slider: Double) = slider * slider
 
-    fun quadraticSlider(value: Float) = sqrt(value)
+    fun quadraticSlider(value: Double) = sqrt(value)
 
     /** "Off" at 0, else the whole percent; null stands for "Off". */
     fun percent(value: Float): Int? = if (value == 0.0f) null else floor(value * 100.0f).toInt()

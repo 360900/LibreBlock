@@ -75,11 +75,12 @@ open class TextInputElement(
     var value: String
         get() = _value.toString()
         set(value) {
-            _pointer = value.length
-            if (_value.equals(value)) {
+            val clamped = if (value.length > maxLength) value.substring(0, maxLength) else value
+            _pointer = clamped.length
+            if (_value.equals(clamped)) {
                 return
             }
-            _set(value)
+            _set(clamped)
             forceApply()
         }
     private var textUpToDate = false

@@ -20,7 +20,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.floor
 
-/** Option labels, slider mapping and options screen layouts (spec ui/screens statements 34 to 51). */
+/** Option labels, slider mapping and options screen layouts. */
 object OptionsSpec {
     const val HEADER = 61
     const val ROW_WIDTH = 310
@@ -33,7 +33,7 @@ object OptionsSpec {
     const val RESET_BUTTON = 50
     private const val SLIDER_CAP = 0.99999f
 
-    /** The translations option labels are built from (statement 34: the keys are looked up), the en_us texts by default */
+    /** The translations option labels are built from (the keys are looked up), the en_us texts by default */
     fun interface Labels {
         fun tr(key: String, vararg data: Any): String
 
@@ -61,6 +61,12 @@ object OptionsSpec {
 
     /** A 0..1 option that reads off at 0 and as a percentage otherwise. */
     fun percentOrOff(caption: String, value: Double, labels: Labels = Labels.ENGLISH_LABELS) = if (value == 0.0) off(caption, labels) else percent(caption, value, labels)
+
+    /** A quadratic slider's stored value (slider squared) label. */
+    fun quadraticPercentOrOff(caption: String, slider: Double, labels: Labels = Labels.ENGLISH_LABELS): String {
+        val value = (slider * slider).coerceIn(0.0, 1.0)
+        return percentOrOff(caption, value, labels)
+    }
 
     fun fov(value: Int) = when (value) {
         70 -> generic("FOV", "Normal")
@@ -100,7 +106,7 @@ object OptionsSpec {
 
     fun decimals(value: Double, places: Int): String = BigDecimal(value.toString()).setScale(places, RoundingMode.HALF_UP).toPlainString()
 
-    /** Integer slider position of [value] in [min]..[max] (statement 36). */
+    /** Integer slider position of [value] in [min]..[max]. */
     fun toSlider(value: Int, min: Int, max: Int) = when {
         value <= min -> 0.0f
         value >= max -> 1.0f
@@ -123,7 +129,26 @@ object OptionsSpec {
         return floor(v * count).toInt().coerceIn(0, count - 1)
     }
 
-    /** Options screen corners (statement 37): FOV, Online, the ten grid buttons in order, Done. */
+    /** Previous or next discrete integer of an integer-mapped slider over [min]..[max], expressed as its raw range value. */
+    fun stepInteger(raw: Double, min: Int, max: Int, forward: Boolean): Double {
+        val current = fromSlider(((raw - min) / (max - min)).coerceIn(0.0, 1.0).toFloat(), min, max)
+        val next = (current + if (forward) 1 else -1).coerceIn(min, max)
+        return min + toSlider(next, min, max).toDouble() * (max - min)
+    }
+
+    /** Previous or next discrete enum index of an enum slider, expressed as its 0..1 slider value. */
+    fun stepEnum(raw: Double, count: Int, forward: Boolean): Double {
+        val current = fromEnumSlider(raw.coerceIn(0.0, 1.0).toFloat(), count)
+        return toEnumSlider((current + if (forward) 1 else -1).coerceIn(0, count - 1), count).toDouble()
+    }
+
+    /** The value [delta] steps from [value] in [values], wrapping; an absent value starts before the first. */
+    fun <T> cycleValue(values: List<T>, value: T, delta: Int): T {
+        val index = values.indexOf(value).let { if (it < 0) -1 else it }
+        return values[Math.floorMod(index + delta, values.size)]
+    }
+
+    /** Options screen corners: FOV, Online, the ten grid buttons in order, Done. */
     data class Options(val fov: Point, val online: Point, val grid: Point, val buttons: List<Point>, val done: Point)
 
     fun options(width: Int, height: Int): Options {
@@ -140,20 +165,20 @@ object OptionsSpec {
 
     fun optionsTitleY(height: Int) = ScreenSpec.HeaderFooter(0, height, header = HEADER).headerY(ScreenSpec.FONT_HEIGHT + 8 + ScreenSpec.BUTTON_HEIGHT)
 
-    /** Options list (statement 39). */
+    /** Options list. */
     fun rowLeft(width: Int) = width / 2 - ROW_WIDTH / 2
     fun rightColumn(width: Int) = width / 2 + 5
     fun firstRowTop(listTop: Int) = listTop + 2
     fun headerHeight(first: Boolean) = if (first) 18 else 36
 
-    /** ui/widgets statement 73: an entry is drawn, clipped to the list, when its bottom is at or below the list top and its top at or above the list bottom. */
+    /** An entry is drawn, clipped to the list, when its bottom is at or below the list top and its top at or above the list bottom. */
     fun entryDrawn(entryTop: Int, entryHeight: Int, listTop: Int, listBottom: Int) = entryTop + entryHeight >= listTop && entryTop <= listBottom
     fun listHeight(height: Int) = height - 2 * ScreenSpec.HEADER
 
-    /** ui/widgets statement 70: a list's scroll bar column starts 8 right of the row's right edge. */
+    /** A list's scroll bar column starts 8 right of the row's right edge. */
     fun scrollBarX(width: Int) = rowLeft(width) + ROW_WIDTH + 8
 
-    /** Key binds list (statement 44). */
+    /** Key binds list. */
     fun keyRowLeft(width: Int) = width / 2 - KEY_ROW_WIDTH / 2
     fun keyButtonX(width: Int) = width / 2 + 38
     fun resetButtonX(width: Int) = width / 2 + 118
@@ -161,7 +186,7 @@ object OptionsSpec {
     fun keyNameY(rowTop: Int) = rowTop + 6
     fun keyConflictStripeX(width: Int) = keyButtonX(width) - 6
 
-    /** Whether two mappings on the same key conflict (statement 44). */
+    /** Whether two mappings on the same key conflict. */
     fun conflicts(key: Any?, otherKey: Any?, unbound: Any?, defaultKey: Boolean, otherDefault: Boolean) = key != null && key != unbound && key == otherKey && !(defaultKey && otherDefault)
 
     enum class Preset { FAST, FANCY, FABULOUS, CUSTOM }
@@ -173,7 +198,7 @@ object OptionsSpec {
         val anisotropic: Int, val textureFiltering: String,
     )
 
-    /** Values the Fast, Fancy and Fabulous presets set (statement 41); Custom changes nothing. */
+    /** Values the Fast, Fancy and Fabulous presets set; Custom changes nothing. */
     fun preset(preset: Preset, badAnisotropic: Boolean = false): PresetValues? = when (preset) {
         Preset.FAST -> PresetValues(1, 8, "Threaded", 6, false, "Fast", "Decreased", 2, false, 0.75, 2, 32, false, false, false, 5, 1, "None")
         Preset.FANCY -> PresetValues(2, 16, "Semi Blocking", 12, true, "Fancy", "All", 4, true, 1.0, 5, 64, true, true, false, 10, 1, "RGSS")

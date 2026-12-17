@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -101,14 +102,16 @@ abstract class AbstractButtonElement(
     override val canFocus: Boolean
         get() = !disabled
 
-    /** Replaces the narrated title (ui/narration 15); null narrates "<label> button". */
+    /** Replaces the narrated title; null narrates "<label> button". */
     var narrationTitle: ((NarrationOutput) -> String)? = null
 
-    /** The narration of the button's tooltip, its hint (ui/narration 32). */
+    /** The narration of the button's tooltip, its hint. */
     var tooltipNarration: (() -> String?)? = null
 
-    /** Set on cycle buttons (ui/narration 16, 17). */
+    /** Set on cycle buttons. */
     var cycle: (() -> CycleNarration)? = null
+    /** Cycle buttons press backward while Shift is held; null means the same action as forward. */
+    var shiftSubmit: (() -> Unit)? = null
     var iconCycle = false
 
     override fun narrate(output: NarrationOutput, focused: Boolean) {
@@ -118,7 +121,7 @@ abstract class AbstractButtonElement(
     }
 
 
-    /** The text's width with padding, and the button height of ui/widgets statement 32 (taller only for a multi-line label) */
+    /** The text's width with padding, and the default button height (taller only for a multi-line label) */
     private val defaultSize get() = Vec2f(textElement.size.x + TEXT_PADDING * 2, maxOf(ButtonWidgets.HEIGHT.toFloat(), textElement.size.y + TEXT_PADDING * 2))
 
     init {
@@ -126,7 +129,7 @@ abstract class AbstractButtonElement(
         labelColor()
     }
 
-    /** An inactive label is grey wherever its text sets no colour of its own (ui/widgets statement 31). */
+    /** An inactive label is grey wherever its text sets no colour of its own. */
     private fun labelColor() {
         textElement.properties = textElement.properties.copy(fallbackColor = if (disabled) SliderElement.INACTIVE_LABEL else TextRenderProperties.DEFAULT.fallbackColor)
     }
@@ -191,6 +194,11 @@ abstract class AbstractButtonElement(
 
     private fun _submit() {
         WidgetSound.playClick(guiRenderer)
+        val backward = shiftSubmit
+        if (backward != null && guiRenderer.isKeyDown(ModifierKeys.SHIFT)) {
+            backward()
+            return
+        }
         submit()
     }
 

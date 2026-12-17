@@ -57,12 +57,12 @@ class CloudSettingsMenu(guiRenderer: GUIRenderer) : OptionsScreenMenu(guiRendere
         }
         this += cloudsMovementButton
 
-        maxDistanceSlider = SliderElement(guiRenderer, translate("menu.options.clouds.max_distance"), 0.0f, 200.0f, cloudProfile.maxDistance) {
-            cloudProfile.maxDistance = it
+        maxDistanceSlider = SliderElement(guiRenderer, translate("menu.options.clouds.max_distance"), 0.0, 200.0, cloudProfile.maxDistance.toDouble()) {
+            cloudProfile.maxDistance = it.toFloat()
         }
         this += maxDistanceSlider
 
-        layersSlider = SliderElement(guiRenderer, translate("menu.options.clouds.layers"), 1.0f, 3.0f, cloudProfile.layers.toFloat()) {
+        layersSlider = SliderElement(guiRenderer, translate("menu.options.clouds.layers"), 1.0, 3.0, cloudProfile.layers.toDouble()) {
             cloudProfile.layers = it.toInt()
         }
         this += layersSlider

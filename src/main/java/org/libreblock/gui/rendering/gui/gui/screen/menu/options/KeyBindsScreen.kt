@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
+import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenRelayout
@@ -45,6 +46,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
+import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
@@ -262,12 +264,15 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
     private fun rowTop(index: Int) = listTop() + ScreenRelayout.FIRST_OFFSET - scroll.toInt() + index * OptionsSpec.KEY_ROW_HEIGHT
 
     override fun layout(width: Int, height: Int) {
+        val top = listTop()
+        val bottom = listBottom(height)
+        val clip = Rect(0, top, width, bottom - top)
         for ((index, row) in rows.withIndex()) {
             if (row !is Row.Key) continue
             val y = rowTop(index)
-            val visible = y >= listTop() && y + ScreenSpec.BUTTON_HEIGHT <= listBottom(height)
-            move(row.change, OptionsSpec.keyButtonX(width), y, visible)
-            move(row.reset, OptionsSpec.resetButtonX(width), y, visible)
+            val visible = OptionsSpec.entryDrawn(y, ScreenSpec.BUTTON_HEIGHT, top, bottom)
+            move(row.change, OptionsSpec.keyButtonX(width), y, visible, clip)
+            move(row.reset, OptionsSpec.resetButtonX(width), y, visible, clip)
         }
         val footer = ScreenSpec.HeaderFooter(width, height).footerY(ScreenSpec.BUTTON_HEIGHT)
         move(resetAll, width / 2 - ScreenSpec.BUTTON_WIDTH - FOOTER_GAP / 2, footer)
@@ -286,19 +291,20 @@ class KeyBindsScreen(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer), Escape
         canvas.text(title, ScreenSpec.centeredLeft(width / 2, canvas.width(title)), ScreenSpec.HeaderFooter(width, height).headerY(ScreenSpec.FONT_HEIGHT))
         val top = listTop()
         val bottom = listBottom(height)
+        val list = ScreenCanvas(guiRenderer, canvas.offset, canvas.consumer, canvas.options).clip(0, top, width, bottom - top)
         for ((index, row) in rows.withIndex()) {
             val y = rowTop(index)
+            if (!OptionsSpec.entryDrawn(y, ScreenSpec.BUTTON_HEIGHT, top, bottom)) continue
             when (row) {
                 is Row.Category -> {
                     val text = TextComponent(tr(row.category.translationKey).message).bold().underline()
                     val textTop = y + OptionsSpec.KEY_ROW_HEIGHT - 2 - ScreenSpec.FONT_HEIGHT
-                    if (textTop >= top && textTop + ScreenSpec.FONT_HEIGHT <= bottom) canvas.text(text, ScreenSpec.centeredLeft(width / 2, canvas.width(text)), textTop)
+                    list.text(text, ScreenSpec.centeredLeft(width / 2, list.width(text)), textTop)
                 }
 
                 is Row.Key -> {
-                    if (y < top || y + ScreenSpec.BUTTON_HEIGHT > bottom) continue
-                    canvas.text(tr(row.entry.id), OptionsSpec.keyNameX(width), OptionsSpec.keyNameY(y))
-                    if ((row.change as KeyButton).tooltip != null) canvas.fill(OptionsSpec.keyConflictStripeX(width), y + 1, OptionsSpec.keyConflictStripeX(width) + 3, y + OptionsSpec.KEY_ROW_HEIGHT - 2, CONFLICT)
+                    list.text(tr(row.entry.id), OptionsSpec.keyNameX(width), OptionsSpec.keyNameY(y))
+                    if ((row.change as KeyButton).tooltip != null) list.fill(OptionsSpec.keyConflictStripeX(width), y + 1, OptionsSpec.keyConflictStripeX(width) + 3, y + OptionsSpec.KEY_ROW_HEIGHT - 2, CONFLICT)
                 }
             }
         }

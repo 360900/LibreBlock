@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.MouseSettingsMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
@@ -191,6 +192,17 @@ class ControlsScreensTest {
         fire(context) { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_K, KeyChangeTypes.RELEASE)) }
         assertFalse(down)
         fire(context) { binds.set("key.jump", "key.keyboard.space") }
+    }
+
+    fun `partially visible key bind rows stay clipped to the list`() = run { context, gui ->
+        fire(context) { gui.gui.push(KeyBindsScreen(gui)) }
+        awaitFrames(context, 2)
+        val binds = screen<KeyBindsScreen>(gui)!!
+        val jump = binds.rows.filterIsInstance<KeyBindsScreen.Row.Key>().first { it.entry.id == "key.jump" }
+        fire(context) { binds.onScroll(Vec2f(100.0f, 100.0f), Vec2f(0.0f, -3.0f)) }
+        awaitFrames(context, 1)
+        val hit = binds.getAt(Vec2f(OptionsSpec.keyButtonX(427) + 10.0f, 34.0f))?.first
+        assertSame(hit, jump.change)
     }
 
     private fun click(context: RenderContext, gui: GUIRenderer, screen: SpecScreen, element: Element) {

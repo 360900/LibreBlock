@@ -18,9 +18,9 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.elements.input.slider.SliderElement
 import org.libreblock.input.controls.MouseTurn
 import org.libreblock.input.controls.ScrollInput
-import kotlin.math.roundToInt
 
 /** Mouse Settings, a child of Controls (spec ui/screens statement 43, ui/controls statements 30 and 35). */
 class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.mouse_settings.title")) {
@@ -30,9 +30,20 @@ class MouseSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     init {
         val sensitivity = tr("options.sensitivity").message
         val wheel = tr("options.mouseWheelSensitivity").message
+        val sensitivitySlider = slider(sensitivity, 0.0, 1.0, mouse.sensitivity, { sensitivityLabel(sensitivity, it) }) { mouse.sensitivity = it }.also {
+            it.onRelease = { it.value = mouse.sensitivity.toDouble() }
+        }
+        fun wheelIndex(raw: Double) = OptionsSpec.fromSlider(((raw + 200.0) / 300.0).coerceIn(0.0, 1.0).toFloat(), -200, 100)
+        fun wheelRaw(index: Int) = -200.0 + OptionsSpec.toSlider(index.coerceIn(-200, 100), -200, 100).toDouble() * 300.0
+        lateinit var wheelSlider: SliderElement
+        wheelSlider = slider(wheel, -200.0, 100.0, wheelRaw(ScrollInput.wheelSlider(mouse.scrollSensitivity)), { OptionsSpec.generic(wheel, ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(wheelIndex(it))), optionLabels) }) {
+            mouse.scrollSensitivity = ScrollInput.wheelSensitivity(wheelIndex(it))
+        }
+        wheelSlider.discreteStep = { raw, forward -> OptionsSpec.stepInteger(raw, -200, 100, forward) }
+        wheelSlider.onRelease = { wheelSlider.value = wheelRaw(ScrollInput.wheelSlider(mouse.scrollSensitivity)) }
         small(
-            slider(sensitivity, 0.0f, 1.0f, mouse.sensitivity.toFloat(), { sensitivityLabel(sensitivity, it.toDouble()) }) { mouse.sensitivity = it.toDouble() },
-            slider(wheel, -200.0f, 100.0f, ScrollInput.wheelSlider(mouse.scrollSensitivity).toFloat(), { OptionsSpec.generic(wheel, ScrollInput.wheelLabel(ScrollInput.wheelSensitivity(it.roundToInt())), optionLabels) }) { mouse.scrollSensitivity = ScrollInput.wheelSensitivity(it.roundToInt()) },
+            sensitivitySlider,
+            wheelSlider,
             toggle(tr("options.discrete_mouse_scroll").message, { mouse.discreteScroll }) { mouse.discreteScroll = it },
             toggle(tr("options.invertMouseX").message, { mouse.invertX }) { mouse.invertX = it },
             toggle(tr("options.invertMouseY").message, { mouse.invertY }) { mouse.invertY = it },

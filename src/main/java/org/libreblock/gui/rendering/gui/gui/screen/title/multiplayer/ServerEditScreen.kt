@@ -36,7 +36,7 @@ class ServerEditScreen(
 ) : Menu(guiRenderer, WIDTH) {
     private var policy = server?.resourcePackPolicy ?: ServerData.ResourcePackPolicy.PROMPT
 
-    val name = TextBoxElement(guiRenderer, server?.name ?: ServerPinger.defaultName(), ServerPinger.defaultName(), maxLength = 32)
+    val name = TextBoxElement(guiRenderer, server?.name ?: "", ServerPinger.defaultName(), maxLength = 32)
     val address = TextBoxElement(guiRenderer, server?.ip ?: "", maxLength = 128)
     val resourcePack = ButtonElement(guiRenderer, policyText()) { policy = policy.next(); updatePolicy() }
     val done = ButtonElement(guiRenderer, tr("gui.done"), disabled = true) { save() }

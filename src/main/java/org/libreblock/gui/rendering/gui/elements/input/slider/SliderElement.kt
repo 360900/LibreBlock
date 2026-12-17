@@ -41,24 +41,31 @@ import kotlin.math.roundToInt
 class SliderElement(
     guiRenderer: GUIRenderer,
     private val label: String,
-    private val min: Float,
-    private val max: Float,
-    initialValue: Float,
-    private val format: ((Float) -> String)? = null,
-    private val onChange: (Float) -> Unit
+    private val min: Double,
+    private val max: Double,
+    initialValue: Double,
+    private val format: ((Double) -> String)? = null,
+    private val onChange: (Double) -> Unit
 ) : Element(guiRenderer), MouseCapturing, NarratableWidget {
     private val atlas get() = guiRenderer.atlas.getOrNull(ATLAS)
 
     lateinit var textElement: TextElement
     private var isHovered = false
-    /** Runs after a mouse release, after the click sound; option sliders that apply at once re-sync to their option here (ui/widgets statement 40). */
+    /** Runs after a mouse release, after the click sound; option sliders that apply at once re-sync to their option here. */
     var onRelease: (() -> Unit)? = null
+    /** A value set's previous or next value in raw units, or null for the default 1/(w-8) step. */
+    var discreteStep: ((value: Double, forward: Boolean) -> Double?)? = null
     private val model = object : SliderModel(0, 0, normalize(initialValue), { WidgetSound.playClick(guiRenderer) }) {
         override fun applyValue() = onChange(this@SliderElement.value)
         override fun updateMessage() = updateText()
         override fun release() {
             super.release()
             onRelease?.invoke()
+        }
+
+        override fun step(forward: Boolean) {
+            val next = discreteStep?.invoke(this@SliderElement.value, forward)
+            if (next != null) setValue(this@SliderElement.normalize(next.coerceIn(min, max))) else super.step(forward)
         }
     }
 
@@ -73,8 +80,8 @@ class SliderElement(
 
     override val isCapturingMouse: Boolean get() = model.dragging
 
-    var value: Float
-        get() = min + model.value.toFloat() * (max - min)
+    var value: Double
+        get() = min + model.value * (max - min)
         set(value) {
             model.width = size.x.toInt()
             model.setValue(normalize(value))
@@ -90,7 +97,7 @@ class SliderElement(
 
     override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.slider(output, textElement.chatComponent.plain, !disabled, focused, model.adjustMode)
 
-    private fun normalize(value: Float) = if (max == min) 0.0 else ((value - min) / (max - min)).toDouble()
+    private fun normalize(value: Double) = if (max == min) 0.0 else (value - min) / (max - min)
 
     private fun getDisplayText(): String {
         return format?.invoke(value) ?: "$label: ${value.roundToInt()}"

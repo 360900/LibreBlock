@@ -20,6 +20,7 @@ import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.RowNarration
@@ -49,7 +50,7 @@ import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     private val profile = guiRenderer.context.environment.profiles.eros.general
     private val languages = guiRenderer.context.environment.assets.languages().entries.sortedBy { it.key }.map { (code, info) -> Language(code, info.name, info.region) }
-    val search = add(TextBoxElement(guiRenderer, placeholder = tr("gui.language.search").message, onChangeCallback = { filter() }).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
+    val search = add(TextBoxElement(guiRenderer, hint = TextComponent(tr("gui.language.search").message, color = ChatColors.GRAY).italic(), onChangeCallback = { filter() }).apply { size = Vec2f(SEARCH_WIDTH, SEARCH_HEIGHT) })
     val list = add(LanguageList())
     private val font = relabelled(button(fontLabel()) { guiRenderer.gui.push(FontSettingsMenu(guiRenderer)) }, ::fontLabel)
     private val done = trButton("gui.done") {
@@ -74,7 +75,7 @@ class LanguageSettingsMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
     }
 
     private fun filter() {
-        val query = search.value.trim()
+        val query = search.value
         list.entries = languages.filter { it.matches(query) }
         list.scroll = list.scroll
         cacheUpToDate = false

@@ -51,7 +51,7 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
 
     private fun slider(category: SoundCategories): SliderElement {
         val caption = tr("soundCategory.${category.name.lowercase()}").message
-        return slider(caption, 0.0f, 1.0f, volume[category], { OptionsSpec.percentOrOff(caption, it.toDouble(), optionLabels) }) { volume[category] = it }
+        return slider(caption, 0.0, 1.0, volume[category].toDouble(), { OptionsSpec.percentOrOff(caption, it, optionLabels) }) { volume[category] = it.toFloat() }
     }
 
     companion object : GUIBuilder<LayoutedGUIElement<MusicSettingsMenu>> {

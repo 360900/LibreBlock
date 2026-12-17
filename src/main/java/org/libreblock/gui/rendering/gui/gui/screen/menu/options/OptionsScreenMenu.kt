@@ -27,9 +27,9 @@ abstract class OptionsScreenMenu(guiRenderer: GUIRenderer, preferredWidth: Float
 
     /** A slider over the integers `[min, max]` using the integer slider mapping of ui/options-video. */
     protected fun intSlider(label: String, min: Int, max: Int, initial: Int, apply: (Int) -> Unit): SliderElement {
-        fun value(position: Float) = OptionsSpec.sliderValue(((position - min) / (max - min)).toDouble(), min, max)
-        val start = min + OptionsSpec.sliderPosition(initial.coerceIn(min, max), min, max).toFloat() * (max - min)
-        return SliderElement(guiRenderer, label, min.toFloat(), max.toFloat(), start, { "$label: ${value(it)}" }) { apply(value(it)) }
+        fun value(position: Double) = OptionsSpec.sliderValue((position - min) / (max - min), min, max)
+        val start = min + OptionsSpec.sliderPosition(initial.coerceIn(min, max), min, max) * (max - min)
+        return SliderElement(guiRenderer, label, min.toDouble(), max.toDouble(), start, { "$label: ${value(it)}" }) { apply(value(it)) }
     }
 
     protected fun delayed(key: String, apply: () -> Unit) {

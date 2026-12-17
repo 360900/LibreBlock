@@ -48,7 +48,7 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-/** A command input with its suggestion list and usage hints (spec ui/screens statements 56 to 58); [auto] is the Command Suggestions option. */
+/** A command input with its suggestion list and usage hints; [auto] is the Command Suggestions option. */
 class NodeTextInputElement(
     guiRenderer: GUIRenderer,
     var node: CommandNode,
@@ -72,14 +72,14 @@ class NodeTextInputElement(
     private var widest = -1
     private var cachedController: CommandBoxController? = null
 
-    /** Set while a text is put in that must not bring up the list on its own (ui/chat statement 27). */
+    /** Set while a text is put in that must not bring up the list on its own. */
     var suppressed = false
 
     init {
         suggestions.onChoose = { narrate(it) }
     }
 
-    /** Speaks a chosen suggestion at once (ui/narration 54). */
+    /** Speaks a chosen suggestion at once. */
     private fun narrate(index: Int) {
         val item = suggestions.items[index]
         val narrator = guiRenderer.context.narrator
@@ -109,6 +109,24 @@ class NodeTextInputElement(
         cacheUpToDate = false
     }
 
+    /** Suggestions follow the cursor position even when the text does not change. */
+    override fun moveTo(target: Int, extend: Boolean) {
+        super.moveTo(target, extend)
+        val text = value
+        if (!usesCommandEngine(text)) return
+        kept = null
+        updateController(text, _pointer, changed = false)
+    }
+
+    /** Updates the command controller for [text] at [cursor]; returns whether the command engine handled it. */
+    private fun updateController(text: String, cursor: Int, changed: Boolean): Boolean {
+        if (!usesCommandEngine(text)) return false
+        val controller = getBoxController() ?: return false
+        controller.update(text, cursor)
+        applyController(controller, changed)
+        return true
+    }
+
     /** New suggestions for the current text; [auto] is null for ones that arrive later. */
     private fun show(items: List<SuggestionItem>, auto: Boolean?) {
         base = value
@@ -133,7 +151,7 @@ class NodeTextInputElement(
         return super.formatText(value)
     }
 
-    /** The selected suggestion's remaining text, shown after the cursor while it is at the end (ui/widgets statement 57 step 9). */
+    /** The selected suggestion's remaining text, shown after the cursor while it is at the end. */
     private fun preview(): String? {
         val active = suggestions.active ?: return null
         val text = value
@@ -147,7 +165,7 @@ class NodeTextInputElement(
         HudCanvas(guiRenderer, offset, consumer, options).text(TextComponent(preview), cursorOffset.x, cursorOffset.y, PREVIEW)
     }
 
-    /** The list geometry on a screen whose input starts at x [left] (statement 57), null while no list is shown. */
+    /** The list geometry on a screen whose input starts at x [left], null while no list is shown. */
     fun list(left: Int): ChatSpec.SuggestionList? {
         if (!suggestions.shown) return null
         val items = suggestions.items
@@ -163,7 +181,7 @@ class NodeTextInputElement(
         return ((position.y.toInt() - list.top) / ChatSpec.ROW_HEIGHT).coerceIn(0, list.rows - 1)
     }
 
-    /** Draws the suggestion list (statement 57), or the usage hints when none is shown (statement 58), in screen coordinates. */
+    /** Draws the suggestion list, or the usage hints when none is shown, in screen coordinates. */
     fun renderSuggestions(canvas: HudCanvas, left: Int) {
         val list = list(left) ?: return renderUsage(canvas, left)
         val (above, below) = ChatSpec.hiddenRows(suggestions.offset, suggestions.items.size)
@@ -204,15 +222,14 @@ class NodeTextInputElement(
     override fun onChange() {
         val text = value
         if (text != kept) kept = null
-        if (usesCommandEngine(text)) {
-            val controller = getBoxController()
-            if (controller != null) {
-                controller.update(text, caret ?: _pointer)
-                applyController(controller, true)
-                super.onChange()
-                return
-            }
+        if (!updateController(text, caret ?: _pointer, changed = true)) {
+            updateLocal(text)
         }
+        super.onChange()
+    }
+
+    /** Computes suggestions for [text] without the command engine. */
+    private fun updateLocal(text: String) {
         usageStart = 0
         try {
             val items = node.getSuggestions(CommandReader(text), createStack()).map { SuggestionItem(it.offset.coerceIn(0, text.length), text.length, it.text, it.tooltip) }
@@ -226,7 +243,6 @@ class NodeTextInputElement(
             usage = listOfNotNull(exception.message?.let { TextComponent(it).color(ChatColors.RED) })
         }
         cacheUpToDate = false
-        super.onChange()
     }
 
     fun submit() {

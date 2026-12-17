@@ -101,43 +101,55 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
         return button
     }
 
-    protected fun slider(caption: String, min: Float, max: Float, value: Float, format: (Float) -> String, set: (Float) -> Unit) = SliderElement(guiRenderer, caption, min, max, value, format, set)
+    protected fun slider(caption: String, min: Double, max: Double, value: Double, format: (Double) -> String, set: (Double) -> Unit) = SliderElement(guiRenderer, caption, min, max, value, format, set)
 
     /** An on/off button on an `options.txt` entry. */
     protected fun toggleOption(key: String, option: GameOption<Boolean>) = tr(key).message.let { caption -> toggle(caption, { option.value }) { option.set(it) } }
 
-    /** A cycle button on an `options.txt` entry (statement 35). */
-    protected fun <T> cycleOption(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement {
-        val caption = tr(key).message
+    /** A cycle button over [values]: pressing moves forward, Shift+press moves backward, wrapping around. */
+    protected fun <T> cycleButton(caption: String, values: List<T>, value: () -> T, set: (T) -> Unit, label: (T) -> String): ButtonElement {
         lateinit var button: ButtonElement
-        fun next() = values[(values.indexOf(option.value) + 1) % values.size]
-        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(option.value), optionLabels)) {
-            option.set(next())
-            button.textElement.text = OptionsSpec.generic(caption, label(option.value), optionLabels)
+        fun move(delta: Int) {
+            set(OptionsSpec.cycleValue(values, value(), delta))
+            button.textElement.text = OptionsSpec.generic(caption, label(value()), optionLabels)
         }
-        button.cycle = { CycleNarration(caption, label(option.value), label(next())) }
+        fun next() = OptionsSpec.cycleValue(values, value(), 1)
+        button = ButtonElement(guiRenderer, OptionsSpec.generic(caption, label(value()), optionLabels)) { move(1) }
+        button.shiftSubmit = { move(-1) }
+        button.cycle = { CycleNarration(caption, label(value()), label(next())) }
         return button
     }
 
+    /** A cycle button on an `options.txt` entry. */
+    protected fun <T> cycleOption(key: String, option: GameOption<T>, values: List<T>, label: (T) -> String): ButtonElement =
+        cycleButton(tr(key).message, values, { option.value }, { option.set(it) }, label)
+
     /** A 0 to 1 slider on an `options.txt` entry; [format] gets the caption and the value. */
-    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = { caption, value -> OptionsSpec.percentOrOff(caption, value, optionLabels) }) = tr(key).message.let { caption ->
-        slider(caption, 0.0f, 1.0f, option.value.toFloat(), { format(caption, it.toDouble()) }) { option.set(it.toDouble()) }
-    }
+    protected fun unitOption(key: String, option: GameOption<Double>, format: (String, Double) -> String = { caption, value -> OptionsSpec.percentOrOff(caption, value, optionLabels) }): SliderElement =
+        tr(key).message.let { caption ->
+            val control = slider(caption, 0.0, 1.0, option.value, { format(caption, it) }) { option.set(it) }
+            control.onRelease = { control.value = option.value }
+            control
+        }
 
     /** A slider over the integer steps `[min, max]` of an `options.txt` entry holding step / [divisor]. */
-    protected fun steppedOption(option: GameOption<Double>, min: Int, max: Int, divisor: Double, format: (Double) -> String) =
-        intSlider("", min, max, Math.round(option.value * divisor).toInt(), { format(it / divisor) }) { option.set(it / divisor) }
+    protected fun steppedOption(option: GameOption<Double>, min: Int, max: Int, divisor: Double, format: (Double) -> String): SliderElement =
+        intSlider("", min, max, Math.round(option.value * divisor).toInt(), { format(it / divisor) }, { Math.round(option.value * divisor).toInt() }) { option.set(it / divisor) }
 
     /** An integer slider over `[min, max]` using the integer slider mapping of ui/options-video. */
-    protected fun intSlider(caption: String, min: Int, max: Int, initial: Int, format: (Int) -> String, apply: (Int) -> Unit): SliderElement {
-        fun value(position: Float) = VideoOptionsSpec.sliderValue(((position - min) / (max - min)).toDouble(), min, max)
-        val start = min + VideoOptionsSpec.sliderPosition(initial.coerceIn(min, max), min, max).toFloat() * (max - min)
-        return SliderElement(guiRenderer, caption, min.toFloat(), max.toFloat(), start, { format(value(it)) }) { apply(value(it)) }
+    protected fun intSlider(caption: String, min: Int, max: Int, initial: Int, format: (Int) -> String, stored: (() -> Int)? = null, apply: (Int) -> Unit): SliderElement {
+        fun value(position: Double) = VideoOptionsSpec.sliderValue((position - min) / (max - min), min, max)
+        fun raw(stored: Int) = min + VideoOptionsSpec.sliderPosition(stored.coerceIn(min, max), min, max) * (max - min)
+        val start = raw(initial)
+        val slider = SliderElement(guiRenderer, caption, min.toDouble(), max.toDouble(), start, { format(value(it)) }) { apply(value(it)) }
+        slider.discreteStep = { position, forward -> OptionsSpec.stepInteger(position, min, max, forward) }
+        stored?.let { getter -> slider.onRelease = { slider.value = raw(getter()) } }
+        return slider
     }
 
     /** An integer slider on an `options.txt` entry that reads OFF at 0 (Menu Background Blur). */
     protected fun intOption(key: String, option: GameOption<Int>, min: Int, max: Int) = tr(key).message.let { caption ->
-        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, it, optionLabels) }) { option.set(it) }
+        intSlider(caption, min, max, option.value, { if (it == 0) OptionsSpec.off(caption, optionLabels) else OptionsSpec.generic(caption, it, optionLabels) }, { option.value }) { option.set(it) }
     }
 
     protected fun percent(caption: String, value: Double) = OptionsSpec.percent(caption, value, optionLabels)
@@ -148,13 +160,12 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
     /** Chat Delay: the whole label comes from the delay keys, without a caption (ui/chat test vectors). */
     protected fun chatDelayOption() = steppedOption(options.chatDelay, 0, 60, 10.0) { seconds -> ChatDelayQueue.label(seconds).let { (key, argument) -> tr(key, *listOfNotNull(argument).toTypedArray()).message } }
 
-    /** The narrator cycle button; [syncNarrator] keeps it in step with Ctrl+B (ui/social-accessibility 2.3). */
+    /** The narrator cycle button; [syncNarrator] keeps it in step with Ctrl+B. */
     protected fun narratorOption(): ButtonElement {
         val narrator = context.narrator
         fun label(mode: NarratorModes) = OptionsSpec.narrator(mode, narrator.backend.active) { tr(it).message }
-        return ButtonElement(guiRenderer, "") { narrator.change(narrator.mode.next()); syncNarrator() }.also {
+        return cycleButton(tr("options.narrator").message, NarratorModes.VALUES.toList(), { narrator.mode }, { narrator.change(it) }) { label(it) }.also {
             narratorButton = it
-            it.cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
             syncNarrator()
         }
     }

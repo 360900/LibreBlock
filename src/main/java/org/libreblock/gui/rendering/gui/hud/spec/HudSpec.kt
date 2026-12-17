@@ -1132,7 +1132,7 @@ object HudSpec {
 
     const val CHART_HEIGHT = 60
     fun chartWidth(debugWidth: Int) = min(242, debugWidth / 2)
-    fun chartWindow(samples: Int, width: Int) = max(0, samples - max(0, 240 - (width - 2)))
+    fun chartWindow(samples: Int, width: Int) = minOf(samples, 240, maxOf(0, width - 2))
 
     fun fpsSampleHeight(millis: Double): Int = Math.round(millis * 60.0 / 33.333333333333336).toInt()
     fun tpsSampleHeight(millis: Double, millisecondsPerTick: Double): Int = Math.round(millis * 60.0 / millisecondsPerTick).toInt()
