@@ -26,8 +26,8 @@ import org.libreblock.gui.rendering.tint.TintProvider
 class BoxTintSampler(val radius: Int, private val cache: BiomeTintCache? = null) : TintSampler {
 
     private fun biome(chunk: Chunk, position: BlockPosition, offset: BlockPosition): Biome? {
-        if (offset == BlockPosition.EMPTY) return chunk.world.biomes.accessor[chunk, position.inChunkPosition]
-        return chunk.neighbours.traceBiome(position.inChunkPosition, offset) ?: chunk.world.biomes[position + offset]
+        if (offset == BlockPosition.EMPTY) return chunk.world.biomes.get(chunk, position.inChunkPosition)
+        return chunk.neighbours.traceBiome(position.inChunkPosition, offset)
     }
 
     private inline fun blend(chunk: Chunk, position: BlockPosition, sample: BlockPosition, resolver: Any, crossinline color: (Biome?, BlockPosition) -> RGBColor): RGBColor {
@@ -53,7 +53,7 @@ class BoxTintSampler(val radius: Int, private val cache: BiomeTintCache? = null)
     }
 
     override fun getCustomColor(chunk: Chunk, position: BlockPosition, sampler: (Biome) -> RGBColor?): RGBColor? {
-        val biome = chunk.world.biomes.accessor[chunk, position.inChunkPosition] ?: return null
+        val biome = chunk.world.biomes.get(chunk, position.inChunkPosition) ?: return null
         return sampler(biome)
     }
 

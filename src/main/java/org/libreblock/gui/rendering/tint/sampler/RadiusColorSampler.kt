@@ -38,7 +38,7 @@ abstract class RadiusColorSampler(val radius: Int) : TintSampler {
     }
 
     protected fun sampleFluid(chunk: Chunk, position: BlockPosition, offset: BlockPosition, weight: Int, provider: TintProvider) {
-        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, offset) ?: return
+        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, offset)
 
         val color = provider.getFluidTint(biome, position + offset)
         if (color == Colors.TRUE_BLACK) return
@@ -58,7 +58,7 @@ abstract class RadiusColorSampler(val radius: Int) : TintSampler {
     protected fun sampleBlock(chunk: Chunk, state: BlockState, position: BlockPosition, offset: BlockPosition, weight: Int, provider: TintProvider) {
         val samplePos = provider.samplePosition(state, position)
         val adjustedOffset = if (samplePos == position) offset else offset + (samplePos - position)
-        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, adjustedOffset) ?: return
+        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, adjustedOffset)
 
         for (index in 0 until provider.count) {
             val color = provider.getBlockTint(state, biome, samplePos + offset, index)
@@ -86,9 +86,8 @@ abstract class RadiusColorSampler(val radius: Int) : TintSampler {
 
 
     protected fun sampleCustom(chunk: Chunk, position: BlockPosition, offset: BlockPosition, weight: Int, sampler: (Biome) -> RGBColor?) {
-        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, offset) ?: return
-
-        val color = sampler.invoke(biome) ?: return
+        val biome = chunk.neighbours.traceBiome(position.inChunkPosition, offset)
+        val color = biome?.let(sampler) ?: return
 
         sampled.add(color, weight)
     }

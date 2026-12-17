@@ -15,11 +15,20 @@ package org.libreblock.gui.rendering.tint.tints
 
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBArray
+import org.libreblock.data.text.formatting.color.RGBColor.Companion.rgb
+import org.libreblock.data.world.biome.source.PalettedBiomeArray
+import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.gui.rendering.tint.sampler.BoxTintSampler
+import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
+import org.libreblock.gui.rendering.tint.sampler.simple.SimpleTintSampler
 import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
 import org.libreblock.gui.rendering.tint.tints.grass.GrassTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.FoliageTintCalculator
 import org.libreblock.gui.rendering.tint.tints.plants.PinkPetalsTintProvider
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -57,5 +66,40 @@ class BiomeTintTest {
         val petals = PinkPetalsTintProvider(grass)
         assertEquals(petals.getBlockTint(state, null, BlockPosition(0, 64, 0), 0).rgb, 0xFFFFFF)
         assertEquals(petals.getBlockTint(state, null, BlockPosition(0, 64, 0), 1), grass.getBlockColor(null))
+    }
+
+    fun `empty sections fall back to plains in tint samplers`() {
+        val session = createSession()
+        val world = session.world
+        val plains = Biome(minecraft("plains"), 0.8f, 0.4f, waterColor = 0x3F76E4.rgb(), grassColor = 0x91BD59.rgb())
+        session.registries.biome.add(0, plains)
+        world.chunks[ChunkPosition(0, 0)] = ChunkData()
+        val chunk = world.chunks[0, 0]!!
+        val position = BlockPosition(1, 64, 1)
+
+        assertEquals(SingleTintSampler.getFluidTint(chunk, position, WaterTintProvider), 0x3F76E4.rgb())
+        assertEquals(BoxTintSampler(1).getFluidTint(chunk, position, WaterTintProvider).rgb and 0xFFFFFF, 0x3F76E4)
+        val grassState = IT.REGISTRIES.block[minecraft("grass_block")]!!.states.default
+        val result = RGBArray(1)
+        SingleTintSampler.getBlockTint(chunk, grassState, position, result, grass)
+        assertEquals(result[0], 0x91BD59.rgb())
+    }
+
+    fun `unloaded neighbour chunks sample plains`() {
+        val session = createSession()
+        val world = session.world
+        val loaded = Biome(minecraft("loaded"), 0.8f, 0.4f, waterColor = 0xFF0000.rgb())
+        val plains = Biome(minecraft("plains"), 0.8f, 0.4f, waterColor = 0x0000FF.rgb())
+        session.registries.biome.add(0, loaded)
+        session.registries.biome.add(1, plains)
+        val source = PalettedBiomeArray(Array(world.dimension.sections) { Array<Biome?>(4096) { loaded } }, world.dimension.minSection, 4)
+        world.chunks[ChunkPosition(0, 0)] = ChunkData(biomeSource = source)
+        val chunk = world.chunks[0, 0]!!
+        val position = BlockPosition(0, 64, 0)
+
+        val expected = 0x6C0092.rgb()
+        assertEquals(SimpleTintSampler(5).getFluidTint(chunk, position, WaterTintProvider), expected)
+        assertEquals(SimpleTintSampler(5).getCustomColor(chunk, position) { it.waterColor }, expected)
+        assertEquals(BoxTintSampler(1).getFluidTint(chunk, position, WaterTintProvider).rgb and 0xFFFFFF, 0x71008D)
     }
 }

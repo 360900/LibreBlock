@@ -128,8 +128,8 @@ class ChunkNeighbours(val chunk: Chunk) {
     fun traceBiome(position: BlockPosition): Biome? {
         val chunkPosition = position.chunkPosition
         val chunkDelta = (chunkPosition - chunk.position)
-        val chunk = traceChunk(chunkDelta)
-        return chunk?.world?.biomes?.accessor?.get(chunk, position.inChunkPosition)
+        val target = traceChunk(chunkDelta)
+        return target?.let { it.world.biomes.get(it, position.inChunkPosition) } ?: chunk.world.biomes[position]
     }
 
     fun traceBiome(origin: InChunkPosition, offset: BlockPosition) = traceBiome(BlockPosition.of(chunk.position, origin) + offset)

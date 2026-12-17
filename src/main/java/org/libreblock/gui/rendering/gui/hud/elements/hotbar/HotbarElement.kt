@@ -288,7 +288,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun drawBarForeground(canvas: HudCanvas) {
         if (bar != HudSpec.ContextualBar.LOCATOR) return
-        val camera = session.camera.entity
+        val camera = session.camera.entity ?: return
         val view = context.camera.view.view
         val eye = view.eyePosition
         val yaw = HudSpec.wrapDegrees(view.rotation.yaw)
@@ -327,7 +327,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         is WaypointS2CP.Data.Position -> {
             val entity = (waypoint.identity as? UUID)?.let { session.world.entities[it] }
             val info = entity?.renderInfo
-            HudSpec.positionTarget(data.position, entity?.physics?.position, info?.previousPosition, if (entity != null && frozen(entity)) 1.0f else info?.partial ?: 0.0f, entity?.eyeHeight ?: 0.0f)
+            HudSpec.positionTarget(data.position, entity?.physics?.position, info?.previousPosition, if (entity != null && frozen(entity)) 1.0f else session.world.environment.partial, entity?.eyeHeight ?: 0.0f)
         }
 
         is WaypointS2CP.Data.Chunk -> Vec3d(data.chunk.x * 16 + 8.5, eye.y.toInt() + 0.5, data.chunk.y * 16 + 8.5)

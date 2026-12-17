@@ -39,7 +39,8 @@ abstract class ColorMapTint(
         var index = 0
         for (y in 0 until size.y) {
             for (x in 0 until size.x) {
-                array[index++] = (0xFF shl 24) or (getRGB(x, y).rgb and 0xFFFFFF)
+                val color = getRGBA(x, y)
+                array[index++] = (color.alpha shl 24) or (color.red shl 16) or (color.green shl 8) or color.blue
             }
         }
         return array

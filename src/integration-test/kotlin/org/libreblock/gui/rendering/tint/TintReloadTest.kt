@@ -55,4 +55,14 @@ class TintReloadTest {
         assertEquals(tints.grass.lookup(0.5, 1.0), 0xFF445566.toInt())
         assertEquals(cache.get(this, 0, 64, 0) { 0x456 }, 0x456)
     }
+
+    fun `color maps keep the png alpha channel`() {
+        val session = SessionTestUtil.createSession()
+        val context = RenderContext::class.java.allocate()
+        context::session.forceSet(session)
+        val tints = TintManager(context)
+        val argb = 0x80112233.toInt()
+        tints.loadColorMaps(pack(argb))
+        assertEquals(tints.grass.lookup(0.5, 1.0), argb)
+    }
 }

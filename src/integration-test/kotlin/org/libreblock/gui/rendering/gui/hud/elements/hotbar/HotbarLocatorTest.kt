@@ -1,0 +1,170 @@
+/*
+ * LibreBlock
+ * Copyright (C) 2026 LibreBlock contributors
+ *
+ * This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This software is not affiliated with Mojang AB, the original developer of Minecraft.
+ */
+
+package org.libreblock.gui.rendering.gui.hud.elements.hotbar
+
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.i.Vec3i
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.entities.EntityRotation
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.formatting.color.RGBAColor
+import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.hud.HudSprites
+import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
+import org.libreblock.util.MonotonicClock
+import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import org.testng.annotations.Test
+import java.util.UUID
+import kotlin.time.TimeSource
+
+/** Locator bar camera fallback and snapped waypoint target interpolation. */
+@Test(groups = ["gui", "hud"])
+class HotbarLocatorTest {
+
+    private data class Quad(val x: Float, val y: Float, val width: Float, val height: Float)
+
+    private class Recorder : DummyGuiVertexConsumer() {
+        val quads = ArrayList<Quad>()
+
+        override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            quads += Quad(startX, startY, endX - startX, endY - startY)
+        }
+    }
+
+    private fun renderer(session: PlaySession): Pair<GUIRenderer, HotbarElement> {
+        val renderer = GuiRenderTestUtil.create(Vec2f(960.0f, 512.0f))
+        renderer.context.session = session
+        renderer.context::models.forceSet(ModelLoader(renderer.context))
+        renderer.context.camera = Camera(renderer.context)
+        HudSprites.register(renderer)
+        renderer.atlas.load()
+        return Pair(renderer, HotbarElement(renderer))
+    }
+
+    private fun spawn(session: PlaySession, name: String, uuid: UUID, previous: Vec3d, current: Vec3d): Entity {
+        val entity = session.registries.entityType[minecraft(name)]!!.build(session, current, EntityRotation.EMPTY, null, uuid)!!
+        entity.init()
+        entity.physics.setOld(previous, EntityRotation.EMPTY)
+        entity.renderInfo.tick()
+        session.world.entities.add(null, uuid, entity)
+        return entity
+    }
+
+    private fun render(hotbar: HotbarElement): List<Quad> {
+        hotbar.tick()
+        val recorder = Recorder()
+        hotbar.forceRender(Vec2f.EMPTY, recorder, null)
+        return recorder.quads
+    }
+
+    private fun assertLocator(quads: List<Quad>, data: WaypointS2CP.Data.Position, zombie: Entity, eye: Vec3d, partial: Float) {
+        val target = HudSpec.positionTarget(data.position, zombie.physics.position, zombie.renderInfo.previousPosition, partial, zombie.eyeHeight)
+        assertEquals(target.x, 10.0 + 2.0 * partial.toDouble(), 1.0e-6)
+        assertEquals(target.y, 64.0 + zombie.eyeHeight, 1.0e-6)
+        assertEquals(target.z, 11.0, 1.0e-6)
+
+        val angle = HudSpec.yawAngle(HudSpec.waypointAngle(eye.x - target.x, eye.z - target.z), 0.0f)
+        val dotX = HudSpec.locatorDotX(960, angle)
+        val top = HudSpec.contextualBarY(512)
+        val dot = quads.single { it.width == 9.0f && it.height == 9.0f }
+        assertEquals(dot.x, dotX.toFloat())
+        assertEquals(dot.y, (top - 2).toFloat())
+        val arrow = quads.single { it.width == 7.0f && it.height == 5.0f }
+        assertEquals(arrow.x, (dotX + 1).toFloat())
+        assertEquals(arrow.y, (top - 6).toFloat())
+    }
+
+    private fun withTimer(timer: TickTimer, residual: Float, block: () -> Unit) {
+        val paused = timer.paused
+        val frozen = timer.frozen
+        MonotonicClock.freeze()
+        try {
+            timer.paused = false
+            timer.frozen = false
+            val millis = TickTimer.millis()
+            timer.advance(millis - 1L, TickTimer.BASE)
+            timer.advance(millis, 1.0f / (1.0f + residual - timer.residual))
+            timer.advance(millis, TickTimer.BASE)
+            assertEquals(timer.residual, residual, 1.0E-5f)
+            block()
+        } finally {
+            MonotonicClock.unfreeze()
+            timer.frozen = frozen
+            timer.paused = paused
+        }
+    }
+
+    fun `locator bar without camera entity draws only its background`() {
+        val session = createSession()
+        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.waypoints.track(WaypointManager.Waypoint("home", ResourceLocation("minecraft", "default"), null, WaypointS2CP.Data.Position(Vec3i(10, 64, 10))))
+        val (_, hotbar) = renderer(session)
+        session.camera::entity.forceSet(DataObserver<Entity?>(null))
+
+        val quads = render(hotbar)
+        val x = HudSpec.contextualBarX(960)
+        val y = HudSpec.contextualBarY(512)
+        assertEquals(quads.count { it.x == x.toFloat() && it.y == y.toFloat() && it.width == 182.0f && it.height == 5.0f }, 1)
+        assertTrue(quads.none { it.width == 9.0f && it.height == 9.0f })
+        assertTrue(quads.none { it.width == 7.0f && it.height == 5.0f })
+    }
+
+    fun `snapped waypoint target uses the frame game-time partial tick`() {
+        val session = createSession()
+        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.lastTickTime = TimeSource.Monotonic.markNow()
+        val (renderer, hotbar) = renderer(session)
+        val uuid = UUID(1, 2)
+        val zombie = spawn(session, "zombie", uuid, Vec3d(10.0, 64.0, 11.0), Vec3d(12.0, 64.0, 11.0))
+        val data = WaypointS2CP.Data.Position(Vec3i(10, 64, 10))
+        session.waypoints.track(WaypointManager.Waypoint(uuid, ResourceLocation("minecraft", "default"), null, data))
+
+        val camera = renderer.context.camera
+        val eye = Vec3d(10.5, 63.0, 8.0)
+        val view = camera.view.view as FirstPersonView
+        view.eyePosition = eye
+        view.rotation = EntityRotation(0.0f, 0.0f)
+        camera.ticker.tick(0.0f, 1.0f)
+        camera.ticker.tick(0.0f, 1.0f)
+        camera.matrix.updateFov()
+
+        withTimer(TickTimer.GAME, 0.5f) {
+            assertEquals(session.world.environment.partial, 0.5f, 1.0E-5f)
+            assertLocator(render(hotbar), data, zombie, eye, 0.5f)
+
+            session.world.ticks.state(20.0f, true)
+            session.world.ticks.tick()
+            assertLocator(render(hotbar), data, zombie, eye, 1.0f)
+        }
+    }
+}
