@@ -22,6 +22,12 @@ import org.junit.jupiter.api.Test
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.assets.multi.PriorityAssetsManager
+import org.libreblock.assets.pack.AssetsManagerPackResources
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.language.LanguageUtil.languages
 import org.libreblock.data.language.lang.LanguageInfo
 import org.libreblock.data.registries.identified.Namespaces
@@ -65,6 +71,17 @@ class LanguageListTest {
     @Test
     fun `falls back without any list`() {
         assertEquals(mapOf(LanguageUtil.FALLBACK_LANGUAGE to LanguageUtil.ENGLISH), list(Meta(null)))
+    }
+
+    @Test
+    fun `a reloaded pack stack lists exactly the collected languages`() {
+        val base = Meta(null)
+        val vanilla = listOf(PackSources.vanilla { AssetsManagerPackResources(base) })
+        val packs = PackStackAssetsManager(base, vanilla)
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this.packs = packs; this += packs }
+        assertEquals(setOf(LanguageUtil.FALLBACK_LANGUAGE), assets.languages().keys)
+        packs.load()
+        assertEquals(emptyMap<String, LanguageInfo>(), assets.languages())
     }
 
     @Test

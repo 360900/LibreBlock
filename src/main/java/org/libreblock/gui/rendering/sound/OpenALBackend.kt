@@ -105,9 +105,7 @@ class OpenALBackend(
         if (!capabilities.OpenALC11) return false
         val attributes = BufferUtils.createIntBuffer(7)
         attributes.put(ALC_OUTPUT_LIMITER_SOFT).put(ALC_TRUE)
-        if (capabilities.ALC_SOFT_HRTF && alcGetInteger(device, ALC_NUM_HRTF_SPECIFIERS_SOFT) > 0) {
-            attributes.put(ALC_HRTF_SOFT).put(if (directional()) ALC_TRUE else ALC_FALSE).put(ALC_HRTF_ID_SOFT).put(0)
-        }
+        hrtf(capabilities.ALC_SOFT_HRTF, directional()) { alcGetInteger(device, ALC_NUM_HRTF_SPECIFIERS_SOFT) }?.let { attributes.put(ALC_HRTF_SOFT).put(it).put(ALC_HRTF_ID_SOFT).put(0) }
         attributes.put(0).flip()
         val context = alcCreateContext(device, attributes)
         if (context == MemoryUtil.NULL) return false
@@ -166,12 +164,13 @@ class OpenALBackend(
         return lost
     }
 
-    override fun restart() {
+    override fun restart(reopened: () -> Unit) {
         running = false
         queue += {
             close()
             open()
             preload(preload)
+            reopened()
         }
     }
 
@@ -422,6 +421,16 @@ class OpenALBackend(
     }
 
     companion object {
+
+        /**
+         * The `ALC_HRTF_SOFT` value requested whenever the device reports HRTF [specifiers], or null to leave it unset.
+         * Without `ALC_SOFT_HRTF` the specifier count is not a valid query, so it is never made.
+         */
+        internal fun hrtf(supported: Boolean, directional: Boolean, specifiers: () -> Int): Int? = when {
+            !supported || specifiers() <= 0 -> null
+            directional -> ALC_TRUE
+            else -> ALC_FALSE
+        }
 
         fun format(channels: Int) = when (channels) {
             1 -> AL_FORMAT_MONO16

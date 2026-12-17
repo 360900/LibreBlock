@@ -17,6 +17,12 @@ package org.libreblock.gui.rendering.gui.hud
 import de.bixilon.kutil.latch.AbstractLatch
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.pack.AssetsManagerPackResources
+import org.libreblock.assets.pack.PackSources
+import org.libreblock.assets.pack.PackStackAssetsManager
+import org.libreblock.assets.properties.manager.AssetsManagerProperties
+import org.libreblock.assets.properties.manager.pack.PackProperties
+import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import java.io.ByteArrayInputStream
@@ -28,6 +34,7 @@ import kotlin.test.assertEquals
 class WaypointStylesTest {
 
     private class MemoryAssets(private val files: Map<String, String>) : AssetsManager {
+        override val namespaces get() = files.keys.mapTo(HashSet()) { it.substringBefore(':') }
         override val loaded = true
         override fun get(path: ResourceLocation): InputStream = getOrNull(path) ?: throw FileNotFoundException(path.toString())
         override fun getOrNull(path: ResourceLocation): InputStream? = files[path.toString()]?.toByteArray()?.let { ByteArrayInputStream(it) }
@@ -50,5 +57,20 @@ class WaypointStylesTest {
         assertEquals(HudSpec.MISSING_STYLE, styles[ResourceLocation("pack", "absent")])
         assertEquals(HudSpec.Style(128.0f, 332.0f, listOf("custom")), styles[ResourceLocation("minecraft", "default")])
         assertEquals(HudSpec.BOWTIE_STYLE, styles[ResourceLocation("minecraft", "bowtie")])
+    }
+
+    @Test
+    fun `a pack reload drops loaded styles`() {
+        val files = HashMap(mapOf("pack:waypoint_style/ring.json" to """{"sprites": ["pack:old"]}"""))
+        val base = MemoryAssets(files)
+        val vanilla = listOf(PackSources.vanilla { AssetsManagerPackResources(base) })
+        val packs = PackStackAssetsManager(base, vanilla).apply { load() }
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0))).apply { this.packs = packs; this += packs }
+        val styles = WaypointStyles(assets)
+        assertEquals(listOf("pack:old"), styles[ResourceLocation("pack", "ring")].sprites)
+        files["pack:waypoint_style/ring.json"] = """{"sprites": ["pack:new"]}"""
+        assertEquals(listOf("pack:old"), styles[ResourceLocation("pack", "ring")].sprites)
+        packs.reload(vanilla)
+        assertEquals(listOf("pack:new"), styles[ResourceLocation("pack", "ring")].sprites)
     }
 }

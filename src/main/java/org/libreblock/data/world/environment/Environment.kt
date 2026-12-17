@@ -152,11 +152,13 @@ class EnvironmentSampler(private val evaluate: (EnvironmentAttribute<*>) -> Any)
     }
 
     @Synchronized
-    fun reset() = entries.clear()
-
-    @Synchronized
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> current(attribute: EnvironmentAttribute<T>): T = entry(attribute).current as T
+
+    /** The current value from the last sample of [attribute] without sampling again, or null if it was never sampled. */
+    @Synchronized
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> cached(attribute: EnvironmentAttribute<T>): T? = entries[attribute]?.current as T?
 
     @Synchronized
     @Suppress("UNCHECKED_CAST")

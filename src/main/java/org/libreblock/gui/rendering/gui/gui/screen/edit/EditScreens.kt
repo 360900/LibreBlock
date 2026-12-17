@@ -22,7 +22,6 @@ import org.libreblock.data.entities.block.test.TestBlockBlockEntity
 import org.libreblock.data.entities.block.test.TestInstanceBlockBlockEntity
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
-import org.libreblock.modding.event.events.CommandSuggestionsEvent
 import org.libreblock.modding.event.events.OpenBlockEditorEvent
 import org.libreblock.modding.event.events.OpenBookEvent
 import org.libreblock.modding.event.events.OpenSignEditorEvent
@@ -72,12 +71,6 @@ object EditScreens {
             guiRenderer.context.queue += {
                 val screen = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.element as? TestInstanceScreen
                 screen?.status(it.status, it.size)
-            }
-        }
-        events.listen<CommandSuggestionsEvent> {
-            guiRenderer.context.queue += {
-                val screen = (guiRenderer.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.element as? AbstractCommandScreen
-                screen?.onServerSuggestions(it.id, it.start, it.length, it.matches)
             }
         }
     }

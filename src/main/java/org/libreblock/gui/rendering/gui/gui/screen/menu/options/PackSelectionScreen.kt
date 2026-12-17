@@ -48,6 +48,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSprites
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
@@ -150,12 +151,13 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
 
     fun name(pack: Pack): ChatComponent = (pack.title as? PackText)?.let { tr(it.key) } ?: TextComponent(pack.title.toString())
 
-    fun description(pack: Pack): ChatComponent = (pack.description as? PackText)?.let { tr(it.key) } ?: ChatComponent.of(pack.description)
+    fun description(pack: Pack, parent: TextComponent? = null): ChatComponent = (pack.description as? PackText)?.let { ScreenText.tr(context, it.key, parent = parent) } ?: ChatComponent.of(pack.description, parent = parent)
 
-    /** The description wrapped in its gray source decoration (data/resource-packs statement 8). */
+    /** Puts the description inside its source label; the description keeps its own formatting */
     fun decorated(pack: Pack): ChatComponent {
         val source = pack.source.key ?: return description(pack)
-        return TextComponent(tr("pack.nameAndSource", description(pack), tr(source)).message, color = ChatColors.GRAY)
+        val gray = TextComponent("", color = ChatColors.GRAY)
+        return ScreenText.tr(context, "pack.nameAndSource", description(pack, gray), ScreenText.tr(context, source, parent = gray), parent = gray)
     }
 
     /** Statement 37: rereads the folder, rebuilds both lists with the current filter and releases the icons. */

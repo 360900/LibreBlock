@@ -65,40 +65,12 @@ class IndexAssetsManager(
         private set
     override val properties = AssetsManagerProperties(PackProperties(format = packFormat))
 
-    private fun readAssetsIndex(): Map<String, Any> {
-        return FileAssetsUtil.readOrNull(indexHash, FileAssetsTypes.GAME, verify = verify)?.let { ByteArrayInputStream(it).readJsonObject() } ?: downloadAssetsIndex()
-    }
-
-    private fun downloadAssetsIndex(): Map<String, Any> {
-        FileAssetsUtil.download(indexHash, FileAssetsTypes.GAME, lazy = !verify) {
-            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading assets index ($indexHash)" }
-            profile.source.mojangPackages.formatPlaceholder(
-                "fullHash" to indexHash,
-                "filename" to "$assetsVersion.json",
-            ).toURL().openStream()
-        }
-        val data = FileAssetsUtil.read(indexHash, FileAssetsTypes.GAME, verify = verify)
-
-        return Jackson.MAPPER.readValue(data, Jackson.JSON_MAP_TYPE)
-    }
-
-    fun verifyAsset(property: AssetsProperty) {
-        FileAssetsUtil.download(property.hash, property.type.type, lazy = !verify) {
-            val url = profile.source.minecraftResources.formatPlaceholder(
-                "hashPrefix" to property.hash.substring(0, 2),
-                "fullHash" to property.hash,
-            ).toURL()
-            Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading asset $url" }
-            url.openStream()
-        }
-    }
+    fun verifyAsset(property: AssetsProperty) = download(profile, property.hash, property.type.type)
 
     override fun load(latch: AbstractLatch?) {
         check(!loaded) { "Already loaded!" }
 
-        var assets = readAssetsIndex()
-
-        assets["objects"].let { assets = it.asJsonObject() }
+        val assets = objects(profile, assetsVersion, indexHash)
 
         val worker = UnconditionalWorker(pool = DefaultIOPool)
 
@@ -171,5 +143,34 @@ class IndexAssetsManager(
 
     override fun listAssets(prefix: String, suffix: String): Set<ResourceLocation> {
         return assets.keys.filterTo(linkedSetOf()) { it.path.startsWith(prefix) && it.path.endsWith(suffix) && listed.valid(it.path) }
+    }
+
+    companion object {
+
+        /** The `objects` of the asset index, read from the store or downloaded */
+        fun objects(profile: ResourcesProfile, version: String, hash: String): Map<String, Any> {
+            val index = FileAssetsUtil.readOrNull(hash, FileAssetsTypes.GAME, verify = profile.verify)?.let { ByteArrayInputStream(it).readJsonObject() } ?: run {
+                FileAssetsUtil.download(hash, FileAssetsTypes.GAME, lazy = !profile.verify) {
+                    Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading assets index ($hash)" }
+                    profile.source.mojangPackages.formatPlaceholder(
+                        "fullHash" to hash,
+                        "filename" to "$version.json",
+                    ).toURL().openStream()
+                }
+                Jackson.MAPPER.readValue(FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = profile.verify), Jackson.JSON_MAP_TYPE)
+            }
+            return index["objects"].asJsonObject()
+        }
+
+        fun download(profile: ResourcesProfile, hash: String, type: String, compress: Boolean = true) {
+            FileAssetsUtil.download(hash, type, compress = compress, lazy = !profile.verify) {
+                val url = profile.source.minecraftResources.formatPlaceholder(
+                    "hashPrefix" to hash.substring(0, 2),
+                    "fullHash" to hash,
+                ).toURL()
+                Log.log(LogMessageType.ASSETS, LogLevels.VERBOSE) { "Downloading asset $url" }
+                url.openStream()
+            }
+        }
     }
 }

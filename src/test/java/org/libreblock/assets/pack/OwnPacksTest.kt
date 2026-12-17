@@ -16,6 +16,9 @@ package org.libreblock.assets.pack
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.libreblock.assets.minecraft.index.IndexPacks
+import java.nio.file.Path
 
 class OwnPacksTest {
 
@@ -34,5 +37,86 @@ class OwnPacksTest {
             assertTrue(it.has("minecraft", "textures/gui/sprites/widget/button.png"))
             assertTrue(it.has("minecraft", "textures/gui/sprites/widget/button.png.mcmeta"))
         }
+    }
+
+    @Test
+    fun `the asset store's packs are built-in and LibreBlock's own replace them`(@TempDir dir: Path) {
+        val objects = mapOf(
+            "minecraft/resourcepacks/programmer_art.zip" to mapOf("hash" to "aa", "size" to 1),
+            "minecraft/resourcepacks/high_contrast.zip" to mapOf("hash" to "bb", "size" to 1),
+            "minecraft/resourcepacks/nested/pack.mcmeta" to mapOf("hash" to "cc", "size" to 1),
+            "minecraft/resourcepacks/readme.txt" to mapOf("hash" to "dd", "size" to 1),
+            "pack.mcmeta" to mapOf("hash" to "ee", "size" to 1),
+        )
+        assertEquals(mapOf(
+            "high_contrast.zip" to IndexPacks.StorePack.Zip("bb"),
+            "nested" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "cc")),
+            "programmer_art.zip" to IndexPacks.StorePack.Zip("aa"),
+        ), IndexPacks.packs(objects))
+
+        val store = mapOf(
+            "programmer_art.zip" to TestPacks.zip(dir.resolve("aa"), mapOf("pack.mcmeta" to TestPacks.META)),
+            "high_contrast.zip" to TestPacks.zip(dir.resolve("bb"), mapOf("pack.mcmeta" to TestPacks.META)),
+        )
+        val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
+        val repository = PackRepository(listOf(PackSources.builtIn(vanilla, listOf(PackSources.ownRoot()!!), PackDetector(SymlinkAllowList.NONE), store))).apply { refresh() }
+        assertEquals(listOf(PackSources.HIGH_CONTRAST, PackSources.PROGRAMMER_ART, PackSources.VANILLA), repository.available.keys.toList())
+        val art = repository[PackSources.PROGRAMMER_ART]!!
+        assertEquals(PackText("resourcePack.programmer_art.name"), art.title)
+        assertEquals(PackSource.BUILT_IN, art.source)
+        assertEquals(KnownPack("minecraft", PackSources.PROGRAMMER_ART, PackSources.GAME_VERSION), art.known)
+        assertEquals("Black widgets with bright outlines", repository[PackSources.HIGH_CONTRAST]!!.description)
+    }
+
+    @Test
+    fun `asset store folders are packs only with a pack mcmeta at their root`() {
+        val objects = mapOf(
+            "minecraft/resourcepacks/folder/pack.mcmeta" to mapOf("hash" to "aa", "size" to 1),
+            "minecraft/resourcepacks/folder/assets/minecraft/a.txt" to mapOf("hash" to "bb", "size" to 1),
+            "minecraft/resourcepacks/loose/assets/minecraft/pack.mcmeta" to mapOf("hash" to "cc", "size" to 1),
+            "minecraft/resourcepacks//pack.mcmeta" to mapOf("hash" to "dd", "size" to 1),
+            "minecraft/resourcepacks/pack.zip/pack.mcmeta" to mapOf("hash" to "ee", "size" to 1),
+        )
+        assertEquals(mapOf(
+            "folder" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "aa", "assets/minecraft/a.txt" to "bb")),
+            "pack.zip" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "ee")),
+        ), IndexPacks.packs(objects))
+    }
+
+    @Test
+    fun `asset store files keep the other packs when one fails and load as built-in packs`(@TempDir dir: Path) {
+        val objects = dir.resolve("objects")
+        val zip = TestPacks.zip(objects.resolve("zz"), mapOf("pack.mcmeta" to TestPacks.META, "assets/minecraft/zipped.txt" to "from zip"))
+        val contents = mapOf("meta" to TestPacks.META, "file" to "from folder")
+        val zips = mutableListOf<String>()
+        val reads = mutableListOf<String>()
+        val packs = mapOf(
+            "zipped.zip" to IndexPacks.StorePack.Zip("zz"),
+            "broken.zip" to IndexPacks.StorePack.Zip("missing"),
+            "folder" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "assets/minecraft/folder.txt" to "file")),
+            "unreadable" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "assets/minecraft/x.txt" to "missing")),
+            "escaping" to IndexPacks.StorePack.Directory(mapOf("pack.mcmeta" to "meta", "../outside.txt" to "file")),
+        )
+        val directories = dir.resolve("packs")
+        fun files() = IndexPacks.files(packs, directories, zip = { hash -> zips += hash; if (hash == "zz") zip else throw java.io.IOException("no $hash") }, read = { hash -> reads += hash; contents[hash]?.toByteArray() ?: throw java.io.IOException("no $hash") })
+
+        val files = files()
+        assertEquals(mapOf("folder" to directories.resolve("folder").toAbsolutePath().normalize(), "zipped.zip" to zip), files)
+        assertEquals("from folder", java.nio.file.Files.readString(files["folder"]!!.resolve("assets/minecraft/folder.txt")))
+        assertTrue(!java.nio.file.Files.exists(directories.resolve("outside.txt")))
+
+        // Written folder files are not read again.
+        reads.clear()
+        assertEquals(files, files())
+        assertTrue("file" !in reads)
+
+        val vanilla = PackSources.vanilla { throw UnsupportedOperationException() }
+        val repository = PackRepository(listOf(PackSources.builtIn(vanilla, emptyList(), PackDetector(SymlinkAllowList.NONE), files))).apply { refresh() }
+        assertEquals(listOf("folder", PackSources.VANILLA, "zipped"), repository.available.keys.toList())
+        val zipped = repository["zipped"]!!
+        assertEquals("zipped", zipped.title)
+        assertEquals(KnownPack("minecraft", "zipped", PackSources.GAME_VERSION), zipped.known)
+        zipped.open().use { assertEquals("from zip", String(it.read("minecraft", "zipped.txt")!!)) }
+        repository["folder"]!!.open().use { assertEquals("from folder", String(it.read("minecraft", "folder.txt")!!)) }
     }
 }

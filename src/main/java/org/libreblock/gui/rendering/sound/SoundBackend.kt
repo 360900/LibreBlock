@@ -35,7 +35,8 @@ interface SoundBackend {
     /** Whether the device was lost or the device list changed in a way that matters (sound/engine 12.5). */
     fun deviceChanged(): Boolean = false
 
-    fun restart() = Unit
+    /** Reopens the device, then runs [reopened]. */
+    fun restart(reopened: () -> Unit = {}) = Unit
 }
 
 /** One playing source; commands apply asynchronously in issue order (sound/engine 3.2). */

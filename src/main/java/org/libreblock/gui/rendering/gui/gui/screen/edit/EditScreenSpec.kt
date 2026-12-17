@@ -175,9 +175,6 @@ object EditScreenSpec {
     fun suggestionsConsume(listOpen: Boolean, key: KeyCodes) = listOpen && key in SUGGESTION_KEYS
     private val SUGGESTION_KEYS = setOf(KeyCodes.KEY_UP, KeyCodes.KEY_DOWN, KeyCodes.KEY_TAB, KeyCodes.KEY_ESCAPE)
 
-    fun suggestionStart(input: String) = if (input.startsWith('/')) 1 else 0
-    fun computesSuggestions(input: String, cursor: Int) = cursor >= suggestionStart(input)
-
     fun suggestionX(width: Int, start: Int, input: String, textWidth: (String) -> Int): Int {
         val left = width / 2 - 150
         return if (start > input.length) left else left + textWidth(input.substring(0, start))

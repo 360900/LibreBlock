@@ -200,14 +200,17 @@ object PackSources {
         }
     }
 
-    /** Built-in packs: vanilla and every pack below the given roots, later roots replacing earlier ones */
-    fun builtIn(vanilla: Pack, roots: List<Path>, detector: PackDetector) = PackSourceProvider { consumer ->
+    private fun builtInPack(name: String, path: Path): Pack? {
+        val id = name.removeSuffix(".zip")
+        return filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION))
+    }
+
+    /** Built-in packs: vanilla, the asset store's packs ([store], file name to file), then every pack below the given roots, later ones replacing earlier ones */
+    fun builtIn(vanilla: Pack, roots: List<Path>, detector: PackDetector, store: Map<String, Path> = emptyMap()) = PackSourceProvider { consumer ->
         consumer(vanilla)
+        for ((name, path) in store) builtInPack(name, path)?.let(consumer)
         for (root in roots) {
-            scan(root, detector) { name, path ->
-                val id = name.removeSuffix(".zip")
-                filePack(id, builtInTitle(id), path, PackSource.BUILT_IN, false, PackPosition.TOP, false, KnownPack("minecraft", id, GAME_VERSION))?.let(consumer)
-            }
+            scan(root, detector) { name, path -> builtInPack(name, path)?.let(consumer) }
         }
     }
 

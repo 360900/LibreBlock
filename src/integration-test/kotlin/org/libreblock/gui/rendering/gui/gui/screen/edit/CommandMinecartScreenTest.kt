@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.commands.arguments.CommandDispatcher
+import org.libreblock.commands.arguments.CommandNode26
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.vehicle.CommandBlockMinecart
@@ -35,6 +37,8 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil
 import org.libreblock.protocol.packets.c2s.play.block.MinecartCommandBlockC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -48,6 +52,7 @@ class CommandMinecartScreenTest {
         val session = SessionTestUtil.createSession()
         val renderer = GuiRenderTestUtil.create()
         renderer.context.session = session
+        session.commandDispatcher = CommandDispatcher()
         renderer::gui.forceSet(GUIManager(renderer))
         renderer::preedit.forceSet(PreeditLayer(renderer))
         val minecart = CommandBlockMinecart(session, session.registries.entityType[minecraft("command_block_minecart")]!!, EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
@@ -85,6 +90,20 @@ class CommandMinecartScreenTest {
         assertFalse(reopenAndSubmit())
         toggle(CommandMinecartScreen(renderer, minecart))
         assertTrue(reopenAndSubmit())
+    }
+
+    /** The box suggests from the command tree, without a slash. */
+    fun `command box suggests from the command tree`() = with(setup()) {
+        session.commandDispatcher = CommandDispatcher(CommandNode26.Root().apply {
+            addChild(CommandNode26.Literal("give", executable = true))
+            addChild(CommandNode26.Literal("gamemode", executable = true))
+        })
+        val screen = CommandMinecartScreen(renderer, minecart)
+        screen.forceSilentApply()
+        screen.onCharPress('g'.code)
+        assertNotNull(screen.suggestionNarration())
+        screen.onCharPress('x'.code)
+        assertNull(screen.suggestionNarration())
     }
 
     /** The command box narrates with its name, the label above it. */

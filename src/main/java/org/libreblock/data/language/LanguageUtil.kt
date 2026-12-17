@@ -84,7 +84,7 @@ object LanguageUtil {
             }
             for ((code, info) in parsed) languages.putIfAbsent(code, info)
         }
-        if (languages.isEmpty()) languages[FALLBACK_LANGUAGE] = ENGLISH
+        if (stack == null && languages.isEmpty()) languages[FALLBACK_LANGUAGE] = ENGLISH
         return languages
     }
 

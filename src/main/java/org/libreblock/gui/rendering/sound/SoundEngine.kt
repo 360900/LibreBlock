@@ -185,13 +185,6 @@ class SoundEngine(
         backend.service()
     }
 
-    /** One client tick: the credits screen's extra unpaused tick, then the regular one (sound/engine 5.1). */
-    @Synchronized
-    fun clientTick(credits: Boolean, paused: Boolean) {
-        if (credits) tick(false)
-        tick(paused)
-    }
-
     @Synchronized
     fun stop(sound: SoundInstance) {
         active[sound]?.voice?.stop()
@@ -265,9 +258,8 @@ class SoundEngine(
     fun restart(click: Boolean = false, rebuild: () -> Unit = {}) {
         stopAll()
         rebuild()
-        backend.restart()
+        backend.restart { if (click) play(SoundInstance.ui(SoundInstance.CLICK)) }
         reload()
-        if (click) play(SoundInstance.ui(SoundInstance.CLICK))
     }
 
     /**

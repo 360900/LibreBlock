@@ -61,6 +61,15 @@ data class Sound(
                 return value
             }
 
+            fun int(key: String, default: Int): Int {
+                val value = number(key, default)
+                if (value is Int || value is Short || value is Byte) return value.toInt()
+                val double = value.toDouble()
+                require(value !is Long || value in Int.MIN_VALUE..Int.MAX_VALUE) { "$key must be an integer: $value" }
+                require(double % 1.0 == 0.0 && double >= Int.MIN_VALUE && double <= Int.MAX_VALUE) { "$key must be an integer: $value" }
+                return value.toInt()
+            }
+
             fun bool(key: String): Boolean {
                 val value = data[key] ?: return false
                 require(value is Boolean) { "$key must be a Boolean: $value" }
@@ -69,7 +78,7 @@ data class Sound(
 
             val volume = number("volume", 1.0f).toFloat()
             val pitch = number("pitch", 1.0f).toFloat()
-            val weight = number("weight", 1).toInt()
+            val weight = int("weight", 1)
             require(volume > 0.0f) { "Invalid volume: $volume" }
             require(pitch > 0.0f) { "Invalid pitch: $pitch" }
             require(weight > 0) { "Invalid weight: $weight" }
@@ -81,7 +90,7 @@ data class Sound(
                 weight = weight,
                 stream = bool("stream"),
                 preload = bool("preload"),
-                attenuationDistance = number("attenuation_distance", 16).toInt(),
+                attenuationDistance = int("attenuation_distance", 16),
             )
         }
     }

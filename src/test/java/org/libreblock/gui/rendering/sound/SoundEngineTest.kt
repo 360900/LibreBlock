@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.TickableSoundInstance
@@ -68,6 +69,8 @@ class SoundEngineTest {
     }
 
     private fun assertClose(expected: Double, actual: Double) = assertTrue(abs(expected - actual) < 1.0E-6, "Expected $expected, got $actual")
+
+    private fun hrtf(supported: Boolean, directional: Boolean, specifiers: () -> Int) = OpenALBackend.hrtf(supported, directional, specifiers)
 
     @Test
     fun `linear attenuation over distance`() {
@@ -294,11 +297,14 @@ class SoundEngineTest {
 
     @Test
     fun `credits tick counts`() {
-        engine.clientTick(credits = true, paused = false)
+        val music = MusicManager({ null }, { null }, { 1.0f })
+        music.credits = true
+        music.clientTick(false, engine::tick)
         assertEquals(2, engine.tick)
-        engine.clientTick(credits = true, paused = true)
+        music.clientTick(true, engine::tick)
         assertEquals(3, engine.tick)
-        engine.clientTick(credits = false, paused = false)
+        music.credits = false
+        music.clientTick(false, engine::tick)
         assertEquals(4, engine.tick)
     }
 
@@ -452,11 +458,26 @@ class SoundEngineTest {
         definitions.add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("click")))) { true }
         val instance = positioned()
         engine.play(instance)
+        backend.async = true
         engine.restart(true)
         assertEquals(1, backend.restarts)
         assertFalse(engine.isActive(instance))
+        assertEquals(instance.sound, voice().sound!!.event)
+        backend.reopen()
         assertEquals(SoundInstance.CLICK, voice().sound!!.event)
         assertEquals(0.25f, voice().gain)
+    }
+
+    @Test
+    fun `hrtf is set explicitly whenever the device reports specifiers`() {
+        assertEquals(1, hrtf(supported = true, directional = true) { 2 })
+        assertEquals(0, hrtf(supported = true, directional = false) { 2 })
+        assertEquals(null, hrtf(supported = true, directional = true) { 0 })
+    }
+
+    @Test
+    fun `hrtf specifiers are not queried without the hrtf extension`() {
+        assertEquals(null, hrtf(supported = false, directional = true) { throw AssertionError("queried ALC_NUM_HRTF_SPECIFIERS_SOFT") })
     }
 
     /** sound/engine 1.1, 1.2, 10.1 and 12.5: a pack applied by a resource reload brings its subtitle. */

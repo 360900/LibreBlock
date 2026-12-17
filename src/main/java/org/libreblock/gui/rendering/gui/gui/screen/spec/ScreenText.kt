@@ -38,17 +38,17 @@ object ScreenText {
     var revision = 0
         private set
 
-    fun tr(context: RenderContext?, key: String, vararg data: Any?): ChatComponent {
-        return trOrNull(context, key, *data) ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), null, false, key, *data)
+    fun tr(context: RenderContext?, key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent {
+        return trOrNull(context, key, *data, parent = parent) ?: IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key), parent, false, key, *data)
     }
 
-    fun trOrNull(context: RenderContext?, key: String, vararg data: Any?): ChatComponent? {
+    fun trOrNull(context: RenderContext?, key: String, vararg data: Any?, parent: TextComponent? = null): ChatComponent? {
         val language = try {
             context?.session?.language
         } catch (_: UninitializedPropertyAccessException) {
             null
         } ?: context?.environmentOrNull?.let { client(it.assets, it.profiles.eros.general.language) }
-        return language?.translate(minecraft(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), null, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), null, false, *data)
+        return language?.translate(minecraft(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(libreblock(key), parent, false, *data) ?: IntegratedLanguage.LANGUAGE.translate(minecraft(key), parent, false, *data)
     }
 
     /** [key] in the client language of the last [client] load, for text made away from a screen (server list status, disconnect reasons). */

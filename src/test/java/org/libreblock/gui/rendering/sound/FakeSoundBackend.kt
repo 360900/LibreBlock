@@ -42,8 +42,20 @@ class FakeSoundBackend(var staticLimit: Int = 25, var streamingLimit: Int = 5) :
 
     override fun listener(position: Vec3d, forward: Vec3f, up: Vec3f) = Unit
 
-    override fun restart() {
+    /** Whether a restart waits for [reopen], as the audio thread does. */
+    var async = false
+    private var reopened: () -> Unit = {}
+
+    override fun restart(reopened: () -> Unit) {
         restarts++
+        if (!async) return reopened()
+        running = false
+        this.reopened = reopened
+    }
+
+    fun reopen() {
+        running = true
+        reopened()
     }
 
     class Voice(val stream: Boolean) : SoundVoice {

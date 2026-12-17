@@ -77,12 +77,18 @@ class MusicManager(
         delay = nextDelay(situational())
     }
 
-    @Synchronized
-    fun tick() {
-        repeat(if (credits) 2 else 1) { tickOnce() }
+    /** One client tick: the credits screen's extra manager tick and unpaused [engine] tick, then the regular ones. */
+    fun clientTick(paused: Boolean, engine: (paused: Boolean) -> Unit) {
+        if (credits) {
+            tick()
+            engine(false)
+        }
+        tick()
+        engine(paused)
     }
 
-    private fun tickOnce() {
+    @Synchronized
+    fun tick() {
         val v = volume()
         val instance = instance
         if (instance != null && gain != v) {
@@ -108,7 +114,7 @@ class MusicManager(
         if (instance != null && track != null) {
             if (music.replaceCurrentMusic && music.sound != track.sound) {
                 audio()?.stop(instance)
-                delay = random.nextInt(music.minDelay / 2 + 1)
+                delay = if (music.minDelay / 2 == 0) 0 else random.nextInt(music.minDelay / 2 + 1)
             }
             if (audio()?.isActive(instance) != true) {
                 clear()
@@ -153,12 +159,12 @@ class MusicManager(
         instance = null
     }
 
-    /** Stops the current track (rule 73). */
-    fun stopTrack() {
+    /** Stops the current track and waits for [music], the situational music by default. */
+    fun stopTrack(music: MusicTrack? = situational()) {
         instance?.let { audio()?.stop(it) }
         clear()
         toast(null)
-        delay = nextDelay(situational()) + 100
+        delay = nextDelay(music) + 100
     }
 
     /** The master or music volume option changed (rule 74). */
@@ -209,12 +215,13 @@ class MusicManager(
         /** Creative music needs both instant build and may fly, so not spectators (rule 1). */
         fun creative(abilities: Abilities) = abilities.infiniteMaterials && abilities.allowFly
 
-        fun situational(session: PlaySession): MusicTrack? {
+        /** The situational music of [session], with [background] read from the camera's attribute probe by default. */
+        fun situational(session: PlaySession, background: BackgroundMusic = session.world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f]): MusicTrack? {
             val player = session.player
             val world = session.world
             return select(
                 if (world.music.credits) CREDITS else null, true, world.name == DimensionEnvironment.END, session.bossbarManager.bossbars.values.any { it.flags.dragonBar },
-                world.environment[EnvironmentAttributes.BACKGROUND_MUSIC, 1.0f], player.underWater, creative(player.abilities),
+                background, player.underWater, creative(player.abilities),
             )
         }
     }

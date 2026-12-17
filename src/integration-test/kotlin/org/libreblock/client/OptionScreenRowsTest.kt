@@ -55,11 +55,13 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
+import org.libreblock.client.resourcepack.PackService
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -294,6 +296,34 @@ class OptionScreenRowsTest {
         press(screen, on("options.allowServerListing", true))
         assertFalse(profiles.session.playerListing)
         assertTrue(saved().containsAll(listOf("allowServerListing:false", "inGameNotification:false", "realmsNotifications:true")))
+    }
+
+    fun `leaving video settings with changed textures runs a full pack reload`() = run { _ ->
+        val root = Files.createTempDirectory("video-packs")
+        val previous = PackService.folder
+        val listeners = PackService.reloadListeners.toList()
+        val reloads = AtomicInteger()
+        try {
+            PackService.folder = root
+            PackService.refresh()
+            PackService.reloadListeners.clear()
+            PackService.reloadListeners += { reloads.incrementAndGet() }
+            open { VideoSettingsMenu(gui) }
+            Files.createDirectories(root.resolve("Fresh"))
+            Files.writeString(root.resolve("Fresh/pack.mcmeta"), """{"pack":{"description":"fresh","min_format":104,"max_format":104}}""")
+            options.mipmapLevels.set(if (options.mipmapLevels.value == 0) 1 else 0)
+            fire { gui.gui.pop() }
+            val start = TimeSource.Monotonic.markNow()
+            while (reloads.get() == 0 && start.elapsedNow() < 30.seconds) Thread.sleep(20)
+            assertEquals(reloads.get(), 1)
+            assertTrue("file/Fresh" in PackService.repository.available)
+        } finally {
+            PackService.reloadListeners.clear()
+            PackService.reloadListeners += listeners
+            PackService.folder = previous
+            PackService.refresh()
+            root.toFile().deleteRecursively()
+        }
     }
 
     fun `video settings from the title open GUI settings but disable world actions`() = run { _ ->

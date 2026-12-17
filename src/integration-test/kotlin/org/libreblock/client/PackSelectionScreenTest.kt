@@ -17,12 +17,21 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackMetadata
+import org.libreblock.assets.pack.PackPosition
+import org.libreblock.assets.pack.PackSource
+import org.libreblock.assets.pack.PackSources
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.hover.TextHoverEvent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.FileDropEvent
@@ -420,6 +429,24 @@ class PackSelectionScreenTest {
         assertEquals(screen.model.available.focused?.pack?.id, "file/Alpha")
         assertFalse(screen.model.available.focused in screen.model.available.rows)
         await { screen.countdown.value == 0 }
+    }
+
+    fun `the source decoration keeps the description styles and events`() = run { context, gui ->
+        val screen = open(context, gui)
+        val description = mapOf("text" to "Shiny", "color" to "red", "hoverEvent" to mapOf("action" to "show_text", "value" to "tip"), "extra" to listOf("plain"))
+        val pack = Pack("shiny", "shiny", PackSource.BUILT_IN, false, PackPosition.TOP, false, null, PackMetadata(description, PackSources.VANILLA_METADATA.range)) { throw UnsupportedOperationException() }
+        fun flat(component: ChatComponent): List<TextComponent> = when (component) {
+            is BaseComponent -> component.parts.flatMap { flat(it) }
+            is TextComponent -> listOf(component)
+            else -> emptyList()
+        }
+        val parts = flat(screen.decorated(pack))
+        val shiny = parts.single { it.message == "Shiny" }
+        assertEquals(shiny.color, ChatColors.RED)
+        assertTrue(shiny.hoverEvent is TextHoverEvent)
+        assertEquals(parts.single { it.message == "plain" }.color, ChatColors.RED)
+        assertEquals(parts.single { it.message == "built-in" }.color, ChatColors.GRAY)
+        assertEquals(parts.single { it.message == " (" }.color, ChatColors.GRAY)
     }
 
     private fun window(context: RenderContext, gui: GUIRenderer, point: Vec2f): Vec2f {

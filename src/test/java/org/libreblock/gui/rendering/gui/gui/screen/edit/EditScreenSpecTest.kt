@@ -252,14 +252,6 @@ class EditScreenSpecTest {
     }
 
     @Test
-    fun `command suggestion threshold follows the leading slash`() {
-        assertTrue(EditScreenSpec.computesSuggestions("", 0))
-        assertTrue(EditScreenSpec.computesSuggestions("say hi", 0))
-        assertFalse(EditScreenSpec.computesSuggestions("/say hi", 0))
-        assertTrue(EditScreenSpec.computesSuggestions("/say hi", 1))
-    }
-
-    @Test
     fun `tab falls through to focus cycling while suggestions are hidden`() {
         assertFalse(EditScreenSpec.suggestionsConsume(false, KeyCodes.KEY_TAB))
         assertTrue(EditScreenSpec.suggestionsConsume(true, KeyCodes.KEY_TAB))

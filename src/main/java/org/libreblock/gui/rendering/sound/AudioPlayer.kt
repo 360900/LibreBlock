@@ -66,10 +66,6 @@ class AudioPlayer(
     private var loaded: AssetsManager? = null
     private val reloading = AtomicBoolean(false)
 
-    /** Whether the credits screen is open; it runs an extra engine tick (sound/engine 5.1). */
-    @Volatile
-    var credits = false
-
     @Volatile
     private var running = true
     private val reloadListener = ::reload
@@ -168,14 +164,13 @@ class AudioPlayer(
         backend.preload(definitions.preload())
     }
 
-    override fun tick(paused: Boolean) = engine.clientTick(credits, paused)
+    override fun tick(paused: Boolean) = engine.tick(paused)
 
     /** A client tick without a ticking session: the music player, then the engine (sound/engine 5.1). */
     fun clientTick(paused: Boolean = false) {
         if (!initialized || rendering.context.assetsProgress?.finished == false) return
         refresh()
-        music.tick()
-        tick(paused)
+        music.clientTick(paused, ::tick)
     }
 
     fun pause() = engine.pause()

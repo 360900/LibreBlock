@@ -100,6 +100,24 @@ class SoundManagerTest {
     }
 
     @Test
+    fun `fractional or out of range integers reject the whole file`() {
+        for (key in listOf("weight", "attenuation_distance")) {
+            for (value in listOf<Number>(1.5, 2.5f, -0.5, 3_000_000_000L, 1e10)) {
+                val manager = manager(mapOf("before" to event("ok"), "e" to event(mapOf("name" to "a", key to value))))
+                assertNull(manager[minecraft("before")], "$key $value")
+            }
+        }
+    }
+
+    @Test
+    fun `integral numbers are integers`() {
+        val manager = manager(mapOf("e" to event(mapOf("name" to "a", "weight" to 3.0, "attenuation_distance" to 24L))))
+        val sound = manager[e]!!.sounds.single()
+        assertEquals(24, sound.attenuationDistance)
+        assertEquals(3, sound.weight)
+    }
+
+    @Test
     fun `attenuation distance is not validated`() {
         val manager = manager(mapOf("e" to event(mapOf("name" to "a", "attenuation_distance" to -8))))
         assertEquals(-8, manager[e]!!.sounds.single().attenuationDistance)

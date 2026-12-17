@@ -15,6 +15,7 @@
 package org.libreblock.gui.rendering.gui.hud
 
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.session.packRevision
 import org.libreblock.assets.util.InputStreamUtil.readJsonObject
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -25,7 +26,16 @@ import java.util.concurrent.ConcurrentHashMap
  * gives the missing style; without a file the built-in styles apply.
  */
 class WaypointStyles(private val assets: AssetsManager) {
-    private val styles: MutableMap<ResourceLocation, HudSpec.Style> = ConcurrentHashMap()
+    @Volatile
+    private var cache = Pair<Any, MutableMap<ResourceLocation, HudSpec.Style>>(assets.packRevision, ConcurrentHashMap())
+
+    /** The styles read so far, started over after the packs changed */
+    private val styles: MutableMap<ResourceLocation, HudSpec.Style>
+        get() {
+            val revision = assets.packRevision
+            cache.let { if (it.first === revision) return it.second }
+            return ConcurrentHashMap<ResourceLocation, HudSpec.Style>().also { cache = Pair(revision, it) }
+        }
 
     operator fun get(id: ResourceLocation): HudSpec.Style = styles.getOrPut(id) { load(id) }
 

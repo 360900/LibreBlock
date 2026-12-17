@@ -18,17 +18,21 @@ import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.file
 import org.libreblock.assets.util.AssetsOptions
+import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileOptions
 import org.libreblock.terminal.RunConfiguration
+import kotlin.io.path.div
 
 class StorageArgument : OptionGroup(), AppliedArgument {
     val home by option("--home").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(RunConfiguration.home.toFile())
     val assets by option("--assets").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(AssetsOptions.path.toFile())
     val profiles by option("--profiles", "--config").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(ProfileOptions.path.toFile())
+    val resourcePacks by option("--resource-packs").file(mustExist = false, canBeFile = false)
 
     override fun apply() {
         RunConfiguration.home = home.toPath()
         AssetsOptions.path = assets.toPath()
         ProfileOptions.path = profiles.toPath()
+        PackService.folder = resourcePacks?.toPath() ?: (RunConfiguration.home / "resourcepacks")
     }
 }

@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.session
 
+import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.multi.PriorityAssetsManager
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
@@ -25,3 +26,6 @@ class SessionAssetsManager(
     /** True for the built-in fallback environment before the first resource reload. */
     var preReload: Boolean = false
 }
+
+/** An identity that is replaced whenever these assets' packs are reloaded, so caches can tell they are stale */
+val AssetsManager.packRevision: Any get() = (this as? SessionAssetsManager)?.packs?.revision ?: this
