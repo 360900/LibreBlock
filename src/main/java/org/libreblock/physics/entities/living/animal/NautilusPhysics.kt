@@ -74,22 +74,20 @@ class NautilusPhysics(entity: AbstractNautilus) : LivingEntityPhysics<AbstractNa
     }
 
     override fun travel(input: MovementInput) {
-        if (entity.health <= 0.0) return
         val passenger = entity.primaryPassenger as? PlayerEntity
         if (passenger == null) {
             airSpeed = 0.02f
             return super.travel(input)
+        }
+        if (!entity.clientControlled) {
+            velocity.clear()
+            return
         }
 
         val targetYaw = passenger.physics.rotation.yaw
         val targetPitch = passenger.physics.rotation.pitch * 0.5f
         val newYaw = rotation.yaw + EntityAngles.wrap(targetYaw - rotation.yaw) * 0.5f
         setRiddenRotation(newYaw, targetPitch)
-
-        if (!entity.clientControlled) {
-            velocity.clear()
-            return
-        }
 
         val riddenInput = computeRiddenInput(passenger)
         val riddenSpeed = getRiddenSpeed()

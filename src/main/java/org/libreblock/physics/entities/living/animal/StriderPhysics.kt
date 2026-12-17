@@ -28,26 +28,22 @@ class StriderPhysics(entity: Strider) : LivingEntityPhysics<Strider>(entity) {
     }
 
     override fun travel(input: MovementInput) {
-        if (entity.health <= 0.0) return
-
         val primary = entity.primaryPassenger
         if (primary !is PlayerEntity) {
             airSpeed = 0.02f
             super.travel(input)
-            return
-        }
-
-        setRiddenRotation(primary.physics.rotation.yaw, primary.physics.rotation.pitch * 0.5f)
-
-        if (entity.clientControlled) {
-            val speed = getRiddenSpeed()
-            movementSpeed = speed
-            airSpeed = speed * 0.1f
-            super.travel(MovementInput(forwards = 1.0f))
-            entity.steering.tickBoost()
         } else {
-            velocity.clear()
+            if (entity.clientControlled) {
+                setRiddenRotation(primary.physics.rotation.yaw, primary.physics.rotation.pitch * 0.5f)
+                val speed = getRiddenSpeed()
+                movementSpeed = speed
+                airSpeed = speed * 0.1f
+                super.travel(MovementInput(forwards = 1.0f))
+            } else {
+                velocity.clear()
+            }
+            checkBlockCollisions()
         }
-        checkBlockCollisions()
+        if (entity.attachment.passengers.isNotEmpty()) entity.steering.tickBoost()
     }
 }

@@ -93,17 +93,15 @@ abstract class AbstractHorsePhysics<E : AbstractHorse>(entity: E) : LivingEntity
     }
 
     override fun travel(input: MovementInput) {
-        if (entity.health <= 0.0) return
         val passenger = entity.primaryPassenger as? PlayerEntity
         if (passenger == null) {
             airSpeed = 0.02f
             return super.travel(input)
         }
 
-        tickRiddenRotation(passenger)
-        val riddenInput = computeRiddenInput(passenger)
-
         if (entity.clientControlled) {
+            tickRiddenRotation(passenger)
+            val riddenInput = computeRiddenInput(passenger)
             val riddenSpeed = getRiddenSpeed(passenger)
             movementSpeed = riddenSpeed
             airSpeed = riddenSpeed * 0.1f

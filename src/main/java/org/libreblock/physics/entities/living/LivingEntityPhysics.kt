@@ -22,6 +22,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.properties.FluidWalker
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.fluid.FluidHolder
 import org.libreblock.data.registries.effects.movement.MovementEffect
@@ -148,6 +149,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
 
     open fun travel(input: MovementInput) {
         if (!entity.clientControlled && this !is LocalPlayerPhysics) {
+            if (VehicleEquipment.mount(entity)) velocity.clear()
             return
         }
         if (entity.effects[MovementEffect.SlowFalling] != null || entity.effects[MovementEffect.Levitation] != null) {

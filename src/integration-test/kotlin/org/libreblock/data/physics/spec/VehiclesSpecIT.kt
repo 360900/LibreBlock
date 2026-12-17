@@ -71,7 +71,9 @@ import org.libreblock.data.world.time.WorldTime
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
+import org.libreblock.physics.entities.living.LivingEntityPhysics
 import org.libreblock.physics.entities.vehicle.boat.BoatPhysics
+import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -98,6 +100,7 @@ import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.Random
+import java.util.UUID
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class VehiclesSpecIT {
@@ -1163,6 +1166,195 @@ class VehiclesSpecIT {
         }).handle(session)
         assertVec(cart.physics().position, 5.0, 64.0, 5.0, 0.0)
         assertTrue(session.packets().filterIsInstance<MoveVehicleC2SP>().isEmpty())
+    }
+
+    private fun LivingEntity.travel() {
+        (physics() as LivingEntityPhysics<*>).travel(MovementInput())
+    }
+
+    fun `non-authoritative mounts ignore remote rider rotation and clear velocity`() {
+        val session = world()
+        val rider = session.spawnRemotePlayer()
+        rider.forceRotate(EntityRotation(90.0f, -30.0f))
+
+        fun assertUnrotatedAndStopped(mount: LivingEntity) {
+            mount.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
+            mount.travel()
+            assertEquals(mount.physics().rotation.yaw, 0.0f)
+            assertEquals(mount.physics().rotation.pitch, 0.0f)
+            assertEquals(mount.physics().oldRotation.yaw, 0.0f)
+            assertEquals(mount.bodyYaw, 0.0f)
+            assertEquals(mount.physics().headYaw, 0.0f)
+            assertVec(mount.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+        }
+
+        val horse = session.spawnEntity("horse", Vec3d(0.0, 64.0, 0.0), id = 140) as Horse
+        horse.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        rider.attachment.vehicle = horse
+        assertFalse(horse.clientControlled)
+        assertUnrotatedAndStopped(horse)
+
+        rider.equipment[EquipmentSlots.MAIN_HAND] = session.itemStack("carrot_on_a_stick")
+        val pig = session.spawnEntity("pig", Vec3d(0.0, 64.0, 0.0), id = 141) as Pig
+        pig.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        rider.attachment.vehicle = pig
+        assertFalse(pig.clientControlled)
+        assertUnrotatedAndStopped(pig)
+
+        rider.equipment[EquipmentSlots.MAIN_HAND] = session.itemStack("warped_fungus_on_a_stick")
+        val strider = session.spawnEntity("strider", Vec3d(0.0, 64.0, 0.0), id = 142) as Strider
+        strider.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        rider.attachment.vehicle = strider
+        assertFalse(strider.clientControlled)
+        assertUnrotatedAndStopped(strider)
+
+        rider.equipment[EquipmentSlots.MAIN_HAND] = null
+        val ghast = session.spawnEntity("happy_ghast", Vec3d(0.0, 64.0, 0.0), id = 143) as HappyGhast
+        ghast.equipment[EquipmentSlots.BODY] = session.harnessStack()
+        ghast.staysStill = false
+        rider.attachment.vehicle = ghast
+        assertFalse(ghast.clientControlled)
+        assertUnrotatedAndStopped(ghast)
+
+        val nautilus = session.spawnEntity("nautilus", Vec3d(0.0, 64.0, 0.0), id = 144) as Nautilus
+        nautilus.loadOwner(UUID(0L, 0L))
+        nautilus.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        rider.attachment.vehicle = nautilus
+        assertFalse(nautilus.clientControlled)
+        assertUnrotatedAndStopped(nautilus)
+    }
+
+    fun `dead and unridden mounts zero velocity in travel`() {
+        val session = world()
+        for ((name, id) in listOf("horse" to 150, "pig" to 151, "strider" to 152, "happy_ghast" to 153, "nautilus" to 154)) {
+            val unridden = session.spawnEntity(name, Vec3d(0.0, 64.0, 0.0), id = id) as LivingEntity
+            unridden.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
+            unridden.travel()
+            assertVec(unridden.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+
+            val dead = session.spawnEntity(name, Vec3d(0.0, 64.0, 0.0), id = id + 10) as LivingEntity
+            dead.handleEvent(3)
+            assertEquals(dead.health, 0.0)
+            dead.physics().velocity.put(Vec3d(1.0, 2.0, 3.0))
+            dead.travel()
+            assertVec(dead.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+        }
+    }
+
+    fun `pig and strider boost advances while ridden without local control`() {
+        val session = world()
+        val player = session.spawn()
+        val pig = session.spawnEntity("pig", Vec3d(0.0, 64.0, 0.0), id = 160) as Pig
+        pig.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        player.attachment.vehicle = pig
+        pig.data[Pig.BOOST_TIME_DATA] = 200
+        assertNull(pig.primaryPassenger)
+        pig.forceTick()
+        assertEquals(pig.steering.boostTime, 1)
+        pig.steering.boostTime = 200
+        pig.forceTick()
+        pig.forceTick()
+        assertFalse(pig.steering.boosting)
+        assertEquals(pig.boostTime, 0)
+
+        val strider = session.spawnEntity("strider", Vec3d(0.0, 64.0, 0.0), id = 161) as Strider
+        strider.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        player.attachment.vehicle = strider
+        strider.data[Strider.TIME_TO_BOOST_DATA] = 200
+        assertNull(strider.primaryPassenger)
+        strider.forceTick()
+        assertEquals(strider.steering.boostTime, 1)
+
+        val remote = session.spawnRemotePlayer(260)
+        remote.equipment[EquipmentSlots.MAIN_HAND] = session.itemStack("carrot_on_a_stick")
+        val pig2 = session.spawnEntity("pig", Vec3d(0.0, 64.0, 0.0), id = 162) as Pig
+        pig2.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        pig2.data[Pig.BOOST_TIME_DATA] = 200
+        remote.attachment.vehicle = pig2
+        assertFalse(pig2.clientControlled)
+        pig2.forceTick()
+        assertEquals(pig2.steering.boostTime, 1)
+
+        remote.equipment[EquipmentSlots.MAIN_HAND] = session.itemStack("warped_fungus_on_a_stick")
+        val strider2 = session.spawnEntity("strider", Vec3d(0.0, 64.0, 0.0), id = 163) as Strider
+        strider2.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        strider2.data[Strider.TIME_TO_BOOST_DATA] = 200
+        remote.attachment.vehicle = strider2
+        assertFalse(strider2.clientControlled)
+        strider2.forceTick()
+        assertEquals(strider2.steering.boostTime, 1)
+    }
+
+    fun `camel stand up and input require local control`() {
+        val session = world()
+        session.world.time = WorldTime(age = 200L)
+        val player = session.spawn(yaw = 0.0f, pitch = 0.0f)
+        player.physics().input.forwards = 1.0f
+
+        val camel = session.spawnEntity("camel", Vec3d(0.0, 64.0, 0.0), id = 164) as Camel
+        camel.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        camel.lastPoseTick = -100L
+        camel.data[Entity.POSE_DATA] = Poses.SITTING
+        player.attachment.vehicle = camel
+        assertTrue(camel.clientControlled)
+
+        camel.physics().travel(MovementInput())
+        assertFalse(camel.isCamelSitting)
+        assertEquals(camel.lastPoseTick, 200L)
+        assertEquals(camel.pose, Poses.STANDING)
+
+        session.world.time = WorldTime(age = 300L)
+        camel.physics().velocity.clear()
+        camel.physics().onGround = true
+        camel.physics().travel(MovementInput())
+        assertTrue(camel.physics().velocity.z > 0.0)
+
+        val remote = session.spawnRemotePlayer(261)
+        remote.forceRotate(EntityRotation(90.0f, 0.0f))
+        remote.physics().input.forwards = 1.0f
+        val sitting = session.spawnEntity("camel", Vec3d(0.0, 64.0, 0.0), id = 165) as Camel
+        sitting.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        sitting.lastPoseTick = -100L
+        sitting.data[Entity.POSE_DATA] = Poses.SITTING
+        remote.attachment.vehicle = sitting
+        assertFalse(sitting.clientControlled)
+        sitting.physics().travel(MovementInput())
+        assertTrue(sitting.isCamelSitting)
+        assertEquals(sitting.lastPoseTick, -100L)
+        assertEquals(sitting.pose, Poses.SITTING)
+
+        val standing = session.spawnEntity("camel", Vec3d(0.0, 64.0, 0.0), id = 166) as Camel
+        standing.equipment[EquipmentSlots.SADDLE] = session.saddleStack()
+        standing.lastPoseTick = 0L
+        standing.physics().onGround = true
+        standing.physics().velocity.clear()
+        remote.attachment.vehicle = standing
+        assertFalse(standing.clientControlled)
+        standing.physics().travel(MovementInput())
+        assertEquals(standing.physics().rotation.yaw, 0.0f)
+        assertVec(standing.physics().velocity.unsafe, 0.0, 0.0, 0.0, 0.0)
+        assertVec(standing.physics().position, 0.0, 64.0, 0.0, 0.0)
+    }
+
+    fun `minecart ticks keep pitch and reduce angles modulo 360`() {
+        val session = world()
+        val cart = session.spawnEntity("minecart", Vec3d(0.0, 64.0, 0.0), id = 170) as Minecart
+        cart.physics().forceSetRotation(EntityRotation(400.0f, 120.0f))
+        cart.forceTick()
+        assertEquals(cart.physics().rotation.yaw, 40.0f)
+        assertEquals(cart.physics().rotation.pitch, 120.0f)
+        cart.physics().forceSetRotation(EntityRotation(-400.0f, -120.0f))
+        cart.forceTick()
+        assertEquals(cart.physics().rotation.yaw, -40.0f)
+        assertEquals(cart.physics().rotation.pitch, -120.0f)
+
+        val expSession = world()
+        expSession.features = setOf(MINECART_IMPROVEMENTS)
+        val expCart = expSession.spawnEntity("minecart", Vec3d(0.0, 64.0, 0.0), id = 171) as Minecart
+        expSession.sendMinecartSteps(171, AbstractMinecart.TrackStep(Vec3d(1.0, 64.0, 0.0), Vec3d.EMPTY, -135.0f, 135.0f, 0.0f))
+        expCart.forceTick()
+        assertEquals(expCart.physics().rotation.yaw, -135.0f, 1.0E-4f)
+        assertEquals(expCart.physics().rotation.pitch, 135.0f, 1.0E-4f)
     }
 
     private companion object {

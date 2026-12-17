@@ -82,7 +82,15 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
         val step = trackStep(1.0f) ?: return
         physics.forceTeleport(step.position)
         setVelocity(step.velocity)
-        physics.setRotation(step.yaw, step.pitch)
+        applyRotation(step.yaw, step.pitch)
+    }
+
+    private fun applyRotation(yaw: Float, pitch: Float) {
+        val current = physics.rotation
+        physics.forceSetRotation(EntityRotation(
+            if (yaw.isFinite()) yaw else current.yaw,
+            if (pitch.isFinite()) pitch else current.pitch,
+        ))
     }
 
     /** The track curve at [partial] while steps are running, else null (entity/interpolation-tracking 27b and 27d, rendering/entity-models 126). */
@@ -119,7 +127,7 @@ abstract class AbstractMinecart(session: PlaySession, entityType: EntityType, da
             tickTrack()
         } else if (interpolator?.interpolating != true) {
             physics.forceTeleport(physics.position)
-            physics.setRotation(physics.rotation.yaw, physics.rotation.pitch)
+            applyRotation(physics.rotation.yaw % 360.0f, physics.rotation.pitch % 360.0f)
         }
         super.tick()
         if (physics.submersion[LavaFluid] > 0.0 && !isFireImmune) ignite(Entity.LAVA_IGNITION)
