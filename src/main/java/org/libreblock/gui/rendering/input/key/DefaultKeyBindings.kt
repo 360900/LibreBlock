@@ -19,9 +19,11 @@ import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.KeyBindsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.VideoSettingsMenu
 import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.util.MonotonicClock
 
@@ -29,6 +31,9 @@ object DefaultKeyBindings {
     val SCREENSHOT = libreblock("take_screenshot")
     val FULLSCREEN = libreblock("toggle_fullscreen")
     val FRIENDS = libreblock("friends")
+
+    /** Dispatched on press before the open screen handles the key. */
+    val HOTKEYS = setOf(SCREENSHOT, FULLSCREEN)
 
     /** The global keys LibreBlock has; friends is listed but does nothing because the client has no friends service. */
     val GLOBAL = listOf("key.fullscreen", "key.screenshot", "key.friends")
@@ -64,8 +69,7 @@ object DefaultKeyBindings {
             KeyActions.PRESS to setOf(KeyCodes.KEY_F11),
             ignoreConsumer = true,
         )) {
-            if (!canTriggerGlobal(context)) return@register
-            toggleFullscreen(window)
+            if (canTriggerGlobal(context)) toggleFullscreen(context)
         }
 
         bindings.register(FRIENDS, KeyBinding(
@@ -74,9 +78,40 @@ object DefaultKeyBindings {
         )) {}
     }
 
-    /** F11 (other/client-lifecycle-telemetry 31): flips the window's fullscreen state and the saved option, without any chat feedback. */
-    fun toggleFullscreen(window: Window) {
-        window.fullscreen = !window.fullscreen
+    /** F11 on [context]: requests the flipped state for the next frame and refreshes open video settings screens. */
+    fun toggleFullscreen(context: RenderContext) {
+        context.requestedFullscreen = toggleFullscreen(context.window, context.requestedFullscreen)
+        refreshVideoSettings(context)
+    }
+
+    /** F11: flips the requested fullscreen state and the saved option, without any chat feedback; [applyFullscreen] changes the window. */
+    fun toggleFullscreen(window: Window, requested: Boolean?): Boolean {
+        val next = !(requested ?: window.fullscreen)
+        GameOptionsManager.options.fullscreen.set(next)
+        return next
+    }
+
+    /** Applies [requested] to the window; a failed change reverts the option to the actual state and returns false. */
+    fun applyFullscreen(window: Window, requested: Boolean): Boolean {
+        window.fullscreen = requested
+        if (window.fullscreen == requested) return true
         GameOptionsManager.options.fullscreen.set(window.fullscreen)
+        return false
+    }
+
+    /** Applies the state F11 requested, at the start of a frame. */
+    fun applyFullscreen(context: RenderContext) {
+        val requested = context.requestedFullscreen ?: return
+        context.requestedFullscreen = null
+        if (!applyFullscreen(context.window, requested)) refreshVideoSettings(context)
+    }
+
+    /** Refreshes every open video settings screen, also one under a child screen. */
+    fun refreshVideoSettings(screens: List<GUIElement>) {
+        for (screen in screens.toList()) ((screen as? LayoutedGUIElement<*>)?.layout as? VideoSettingsMenu)?.refresh()
+    }
+
+    private fun refreshVideoSettings(context: RenderContext) {
+        context.renderer[GUIRenderer]?.gui?.elementOrder?.let { refreshVideoSettings(it) }
     }
 }

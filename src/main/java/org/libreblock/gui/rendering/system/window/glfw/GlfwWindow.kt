@@ -264,7 +264,7 @@ class GlfwWindow(
             field = value
         }
 
-    override fun init(profile: RenderingProfile) {
+    override fun init(profile: RenderingProfile, initialSize: Vec2i) {
         initLatch.await() // wait for async glfw init
         glfwDefaultWindowHints()
         if (context.profile.advanced.preferQuads) {
@@ -300,6 +300,8 @@ class GlfwWindow(
         }
 
 
+        _size = initialSize
+        size = initialSize
         windowedSize = WindowStartup.clampSize(size.x, size.y)
         window = glfwCreateWindow(size.x, size.y, RunConfiguration.APPLICATION_NAME, MemoryUtil.NULL, MemoryUtil.NULL)
         if (window == MemoryUtil.NULL) {
@@ -319,7 +321,7 @@ class GlfwWindow(
             val scaled = scalePosition(size)
             glfwSetWindowSize(window, scaled.x, scaled.y)
         }
-        super.init(profile)
+        super.init(profile, initialSize)
 
         val primaryMonitor = glfwGetPrimaryMonitor()
         if (primaryMonitor != MemoryUtil.NULL) {

@@ -220,7 +220,8 @@ class BindingsManager(
         }
     }
 
-    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false) {
+    /** Dispatches [code] to the bindings, restricted to [only] when given and leaving out [except]. */
+    fun onKey(code: KeyCodes, pressed: Boolean, handler: InputHandler?, time: ValueTimeMark, repeat: Boolean = false, only: Set<ResourceLocation>? = null, except: Set<ResourceLocation> = emptySet()) {
         // Find all satisfied bindings that use this key and track their key counts
         // This part of the code is to make sure that combination keys take priority over single keys AND combination keys that include other combination keys.
         // It can have problems in a schenario if a third combination that has more keys but includes another combination exists. But who in their right name bother with that... 
@@ -234,6 +235,7 @@ class BindingsManager(
         if (pressed) {
             // Check which bindings are satisfied
             for ((name, state) in bindings) {
+                if (only != null && name !in only || name in except) continue
                 if (handler != null && !state.binding.ignoreConsumer) continue
                 if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) continue
                 
@@ -274,6 +276,7 @@ class BindingsManager(
         }
         
         for ((name, state) in bindings) {
+            if (only != null && name !in only || name in except) continue
             if (handler != null && !state.binding.ignoreConsumer) {
                 continue
             }

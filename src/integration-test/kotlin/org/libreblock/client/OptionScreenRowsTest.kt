@@ -53,6 +53,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.Multiplayer
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.client.resourcepack.PackService
@@ -145,6 +146,34 @@ class OptionScreenRowsTest {
         fire { options.preferredGraphicsBackend.set("opengl") }
         awaitFrames(2)
         assertEquals(scroll(screen), 0.0)
+    }
+
+    fun `f11 refreshes video settings under a child screen and a failed change rolls it back`() = run { _ ->
+        val window = context.window as DummyWindow
+        fire { window.fullscreen = false; options.fullscreen.set(false) }
+        val screen = open { VideoSettingsMenu(gui) }
+        val button = button(screen, on("options.fullscreen", false))
+        open { GUISettingsMenu(gui) }
+
+        fire { DefaultKeyBindings.toggleFullscreen(context) }
+        assertTrue(options.fullscreen.value)
+        assertEquals(label(button), on("options.fullscreen", true))
+        awaitFrames(2)
+        assertTrue(window.fullscreen)
+
+        window.fullscreenFails = true
+        try {
+            fire { DefaultKeyBindings.toggleFullscreen(context) }
+            assertFalse(options.fullscreen.value)
+            assertEquals(label(button), on("options.fullscreen", false))
+            awaitFrames(2)
+            assertTrue(window.fullscreen)
+            assertTrue(options.fullscreen.value)
+            assertEquals(label(button), on("options.fullscreen", true))
+        } finally {
+            window.fullscreenFails = false
+            fire { window.fullscreen = false; options.fullscreen.set(false) }
+        }
     }
 
     fun `key binds save options when another screen covers them`() = run { _ ->

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.system.window
 
 import de.bixilon.kutil.os.OSTypes
 import org.junit.jupiter.api.Test
+import org.libreblock.client.server.ServerData
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import kotlin.test.assertEquals
@@ -41,6 +42,16 @@ class WindowLifecycleTest {
     }
 
     @Test
+    fun `window title classifies the connection`() {
+        assertEquals(WindowTitle.ConnectionType.SINGLEPLAYER, WindowTitle.connection(local = true, published = false, server = null))
+        assertEquals(WindowTitle.ConnectionType.LAN, WindowTitle.connection(local = true, published = true, server = null))
+        assertEquals(WindowTitle.ConnectionType.REALMS, WindowTitle.connection(local = false, published = false, server = ServerData("Realm", "realm.example", ServerData.Kinds.REALM)))
+        assertEquals(WindowTitle.ConnectionType.LAN, WindowTitle.connection(local = false, published = false, server = ServerData("LAN", "192.168.0.2:25565", ServerData.Kinds.LAN)))
+        assertEquals(WindowTitle.ConnectionType.OTHER, WindowTitle.connection(local = false, published = false, server = ServerData("Server", "example.org")))
+        assertEquals(WindowTitle.ConnectionType.OTHER, WindowTitle.connection(local = false, published = false, server = null))
+    }
+
+    @Test
     fun `window title name carries the modified marker and the version`() {
         assertEquals("LibreBlock* 26.4", WindowTitle.name(true, "26.4", "LibreBlock"))
         assertEquals("LibreBlock 26.4", WindowTitle.name(false, "26.4", "LibreBlock"))
@@ -55,7 +66,8 @@ class WindowLifecycleTest {
         // Within 20 ms grace window (lastSelectionMs > nowMs - 20)
         assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1019L))
         assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1020L))
-        assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1019L, isMouse = true))
+        assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1019L, isMouse = true))
+        assertTrue(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = true, lastSelectionMs = 1000L, nowMs = 1020L, isMouse = true))
 
         // Mouse-bound hotkeys blocked while overlay is open
         assertFalse(GlobalHotkeyGuard.canTrigger(f3Down = false, controlsScreenOpen = false, lastSelectionMs = 0L, nowMs = 100L, isMouse = true, overlayOpen = true))

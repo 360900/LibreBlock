@@ -19,18 +19,36 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
-/** other/client-lifecycle-telemetry 31: F11 flips the window's fullscreen state and the fullscreen option. */
+/** F11 flips the requested fullscreen state and the option; the window changes when the next frame applies it. */
 @Test(groups = ["input"])
 class FullscreenToggleTest {
 
-    fun `f11 flips the window and the option`() {
+    fun `f11 flips the option and the window follows on apply`() {
         val window = DummyWindow()
         val option = GameOptionsManager.options.fullscreen
         option.set(false)
-        DefaultKeyBindings.toggleFullscreen(window)
-        assertTrue(window.fullscreen)
+        val requested = DefaultKeyBindings.toggleFullscreen(window, null)
+        assertTrue(requested)
         assertTrue(option.value)
-        DefaultKeyBindings.toggleFullscreen(window)
+        assertFalse(window.fullscreen)
+        assertFalse(DefaultKeyBindings.toggleFullscreen(window, requested))
+        assertFalse(option.value)
+        assertTrue(DefaultKeyBindings.applyFullscreen(window, true))
+        assertTrue(window.fullscreen)
+        assertFalse(DefaultKeyBindings.toggleFullscreen(window, null))
+        assertTrue(DefaultKeyBindings.applyFullscreen(window, false))
+        assertFalse(window.fullscreen)
+        assertFalse(option.value)
+    }
+
+    fun `a failed fullscreen change reverts the option to the window state`() {
+        val window = DummyWindow()
+        window.fullscreenFails = true
+        val option = GameOptionsManager.options.fullscreen
+        option.set(false)
+        val requested = DefaultKeyBindings.toggleFullscreen(window, null)
+        assertTrue(option.value)
+        assertFalse(DefaultKeyBindings.applyFullscreen(window, requested))
         assertFalse(window.fullscreen)
         assertFalse(option.value)
     }

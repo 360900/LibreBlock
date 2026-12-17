@@ -182,6 +182,14 @@ class OptionsSpecVideoTest {
     }
 
     @Test
+    fun `launch fullscreen flag or option, not after an unclean startup`() {
+        assertFalse(OptionsSpec.startsFullscreen(launch = false, option = false, clean = true))
+        assertTrue(OptionsSpec.startsFullscreen(launch = true, option = false, clean = true))
+        assertTrue(OptionsSpec.startsFullscreen(launch = false, option = true, clean = true))
+        assertFalse(OptionsSpec.startsFullscreen(launch = true, option = false, clean = false))
+    }
+
+    @Test
     fun `backend order and present modes`() {
         assertEquals(listOf("vulkan", "opengl"), OptionsSpec.backendOrder("default"))
         assertEquals(listOf("opengl", "vulkan"), OptionsSpec.backendOrder("opengl"))

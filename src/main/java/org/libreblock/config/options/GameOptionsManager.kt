@@ -47,6 +47,10 @@ object GameOptionsManager : ObserverOwner {
 
     /** Only the real client reads and writes `options.txt`; tests and tools leave it alone. */
     var enabled = false
+
+    /** Whether the previous run finished its startup; false forces windowed mode. */
+    var cleanStartup = true
+        private set
     @Volatile
     var options = GameOptions()
         private set
@@ -128,7 +132,7 @@ object GameOptionsManager : ObserverOwner {
         this.onSave = onSave
         val next = GameOptions(RunConfiguration.home / FILE)
         next.load()
-        next.beginStartup()
+        cleanStartup = next.beginStartup()
         attach(profiles, next)
     }
 

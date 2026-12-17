@@ -19,7 +19,9 @@ import com.github.ajalt.clikt.parameters.groups.provideDelegate
 import org.libreblock.gui.rendering.RenderingOptions
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RenderingArgumentTest {
@@ -35,6 +37,9 @@ class RenderingArgumentTest {
     fun reset() {
         RenderingOptions.glErrors = false
         RenderingOptions.programCache = true
+        RenderingOptions.width = null
+        RenderingOptions.height = null
+        RenderingOptions.fullscreen = false
     }
 
     @Test
@@ -49,5 +54,17 @@ class RenderingArgumentTest {
         apply("--debug-gl-errors", "--no-program-cache")
         assertTrue(RenderingOptions.glErrors)
         assertFalse(RenderingOptions.programCache)
+    }
+
+    @Test
+    fun `launch window geometry and fullscreen flag`() {
+        apply()
+        assertNull(RenderingOptions.width)
+        assertNull(RenderingOptions.height)
+        assertFalse(RenderingOptions.fullscreen)
+        apply("--width", "1280", "--height", "720", "--fullscreen")
+        assertEquals(1280, RenderingOptions.width)
+        assertEquals(720, RenderingOptions.height)
+        assertTrue(RenderingOptions.fullscreen)
     }
 }

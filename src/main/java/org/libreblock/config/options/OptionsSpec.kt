@@ -149,6 +149,9 @@ object OptionsSpec {
         return Pair(maxOf(320, if (override) overrideWidth else width), maxOf(240, if (override) overrideHeight else height))
     }
 
+    /** The launch fullscreen flag or the fullscreen option, both dropped after a startup that did not finish cleanly. */
+    fun startsFullscreen(launch: Boolean, option: Boolean, clean: Boolean) = clean && (launch || option)
+
     fun backendOrder(preferred: String) = if (preferred == "opengl") listOf("opengl", "vulkan") else listOf("vulkan", "opengl")
 
     /** Present modes requested for [vsync], first supported wins. */

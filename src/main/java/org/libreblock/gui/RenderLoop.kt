@@ -27,6 +27,7 @@ import de.bixilon.kutil.profiler.stack.StackedProfiler
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.profiler.stack.StackedSegment
 import de.bixilon.kutil.time.TimeUtil.sleep
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.RenderConstants
 import org.libreblock.gui.rendering.RenderContext
@@ -35,9 +36,14 @@ import org.libreblock.gui.rendering.RenderingStates
 import org.libreblock.gui.rendering.events.WindowCloseEvent
 import org.libreblock.gui.rendering.frame.FrameLimiter
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.GUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.OutOfMemoryScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessageScreen
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.profiling.SlowFrames
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.window.EventPolling
@@ -60,10 +66,8 @@ class RenderLoop(
 ) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
     private val limiter = FrameLimiter()
-    private var titleSession: PlaySession? = null
+    private var titleKey: TitleKey? = null
     private var baseTitle: String? = null
-    private var titleModified = false
-    private var titlePublished = false
     private var recovering = false
     private val slowFrames = SlowFrames()
 
@@ -87,15 +91,15 @@ class RenderLoop(
         val session = context.session
         val modified = context.environmentOrNull?.profiles?.session?.fakeBrand != true
         val manager = session?.let { SingleplayerSessions.manager(it) }
-        val published = manager?.published == true
-        if (session !== titleSession || modified != titleModified || published != titlePublished || baseTitle == null) {
-            titleSession = session
-            titleModified = modified
-            titlePublished = published
-            val connection = session?.let { if (manager == null) WindowTitle.ConnectionType.OTHER else if (published) WindowTitle.ConnectionType.LAN else WindowTitle.ConnectionType.SINGLEPLAYER }
-            baseTitle = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.formatPlain(minecraft(it)) }
+        val connection = session?.let { WindowTitle.connection(manager != null, manager?.published == true, it.server) }
+        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull()
+        val key = TitleKey(session, modified, connection, session?.language, screen)
+        var title = baseTitle
+        if (title == null || key != titleKey) {
+            titleKey = key
+            title = WindowTitle.format(connection, WindowTitle.name(modified, AssetsVersionProperties.latest?.name ?: Versions.AUTOMATIC.name)) { session!!.language.formatPlain(minecraft(it)) }
+            baseTitle = title
         }
-        var title = baseTitle!!
         if (RenderConstants.SHOW_FPS_IN_WINDOW_TITLE) title += " | FPS: ${context.renderStats.smoothAvgFPS.rounded10}"
         if (context.window.title != title) context.window.title = title
     }
@@ -131,6 +135,7 @@ class RenderLoop(
         }
         val limit = limit().also { context.framerateLimit = it }
 
+        DefaultKeyBindings.applyFullscreen(context)
         context.profiler("begin") { context.window.begin() }
 
         context.profiler("framebuffer update") {
@@ -216,6 +221,12 @@ class RenderLoop(
         }
     }
 
+    /** Everything the window title depends on; the screen is compared by identity so a screen change refreshes it. */
+    private class TitleKey(val session: PlaySession?, val modified: Boolean, val connection: WindowTitle.ConnectionType?, val language: Translator?, val screen: GUIElement?) {
+        override fun equals(other: Any?) = other is TitleKey && other.session === session && other.modified == modified && other.connection == connection && other.language === language && other.screen === screen
+        override fun hashCode() = System.identityHashCode(session)
+    }
+
     companion object {
 
         /** Whether [error] reaching the main loop starts the recovery: only the first out-of-memory error does. */
@@ -275,6 +286,24 @@ class RenderLoop(
         }
     }
 
+    /** Shows the saving screen for one frame while the session is left; an ordinary drawing error only skips the frame. */
+    private fun showSaving() {
+        val gui = context.renderer[GUIRenderer] ?: return
+        gui.gui.clear()
+        gui.gui.push(WorldMessageScreen(gui, ScreenText.tr(context, PauseMenu.SAVING)))
+        try {
+            context.window.begin()
+            context.framebuffer.update()
+            context.framebuffer.clear()
+            context.system.framebuffer = null
+            context.system.clear(IntegratedBufferTypes.COLOR_BUFFER, IntegratedBufferTypes.DEPTH_BUFFER)
+            context.renderer.draw()
+            context.window.end()
+        } catch (error: Exception) {
+            Log.log(LogMessageType.RENDERING, LogLevels.WARN) { error }
+        }
+    }
+
     /** Statement 1.1 of spec other/gaps-9: a reported error keeps its report, anything else is an `Unexpected error`. */
     private fun crash(error: Throwable) {
         if (!ClientCrashes.enabled) throw error
@@ -292,6 +321,7 @@ class RenderLoop(
                 client?.leavePlay(title = false) ?: session?.terminate()
                 if (context.session != null) catchAll { context.rendering.detachSession() }
                 ClientCrashes.dropForwarded()
+                showSaving()
             },
             gc = System::gc,
             open = {

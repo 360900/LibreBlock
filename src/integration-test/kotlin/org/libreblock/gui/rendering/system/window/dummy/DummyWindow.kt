@@ -34,7 +34,12 @@ class DummyWindow(private val context: RenderContext? = null) : Window {
     override var maxSize: Vec2i = Vec2i.EMPTY
     override var visible: Boolean = false
     override var resizable: Boolean = true
+    /** When true, fullscreen changes fail and the window keeps its state. */
+    var fullscreenFails = false
     override var fullscreen: Boolean = false
+        set(value) {
+            if (!fullscreenFails) field = value
+        }
     override var swapInterval: Int = 1
     override var cursorMode: CursorModes = CursorModes.NORMAL
     override var cursorShape: CursorShapes = CursorShapes.ARROW

@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.system.window
 
+import org.libreblock.client.server.ServerData
 import org.libreblock.terminal.RunConfiguration
 
 object WindowTitle {
@@ -25,6 +26,13 @@ object WindowTitle {
 
     /** The program name, `*` when the client brand reports a modified client (any brand but vanilla), a space and the version name (other/client-lifecycle-telemetry statement 28). */
     fun name(modified: Boolean, version: String, name: String = RunConfiguration.APPLICATION_NAME) = name + (if (modified) "*" else "") + " " + version
+
+    fun connection(local: Boolean, published: Boolean, server: ServerData?) = when {
+        local && !published -> ConnectionType.SINGLEPLAYER
+        server?.isRealm == true -> ConnectionType.REALMS
+        local || server?.isLan == true -> ConnectionType.LAN
+        else -> ConnectionType.OTHER
+    }
 
     fun format(
         connection: ConnectionType? = null,

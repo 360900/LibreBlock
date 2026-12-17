@@ -161,6 +161,9 @@ class RenderContext(
         if (next) audio?.pause() else audio?.resume()
     }
 
+    /** Fullscreen state asked by F11, applied at the start of the next frame. */
+    var requestedFullscreen: Boolean? = null
+
     /** False while the work of a reload asked from [reloadManager] is outstanding. */
     @Volatile
     var reloadDone = true

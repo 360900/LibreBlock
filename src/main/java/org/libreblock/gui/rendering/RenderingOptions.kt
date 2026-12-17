@@ -22,4 +22,8 @@ object RenderingOptions {
     var glErrors = false
     /** Keeps driver binaries of the shader programs between runs and the programs of the last join, to warm them before the next */
     var programCache = true
+    /** Initial windowed size of the launch arguments, null for the default */
+    var width: Int? = null
+    var height: Int? = null
+    var fullscreen = false
 }

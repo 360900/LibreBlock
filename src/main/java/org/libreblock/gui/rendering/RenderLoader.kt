@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.options.OptionsSpec
 import de.bixilon.kutil.exception.ExceptionUtil.ignoreAll
@@ -69,11 +70,10 @@ object RenderLoader {
         val stopwatch = Stopwatch()
         renderer.registerBase()
 
-        window.init(environment.profiles.rendering)
-        GameOptionsManager.options.let { options ->
-            if (options.overrideWidth.value > 0 && options.overrideHeight.value > 0) window.size = OptionsSpec.windowSize(window.size.x, window.size.y, options.overrideWidth.value, options.overrideHeight.value).let { Vec2i(it.first, it.second) }
-            if (GameOptionsManager.enabled && options.fullscreen.value) window.fullscreen = true
-        }
+        val options = GameOptionsManager.options
+        val size = OptionsSpec.windowSize(RenderingOptions.width ?: Window.DEFAULT_WINDOW_SIZE.x, RenderingOptions.height ?: Window.DEFAULT_WINDOW_SIZE.y, options.overrideWidth.value, options.overrideHeight.value)
+        window.init(environment.profiles.rendering, Vec2i(size.first, size.second))
+        if (OptionsSpec.startsFullscreen(RenderingOptions.fullscreen, GameOptionsManager.enabled && options.fullscreen.value, GameOptionsManager.cleanStartup)) window.fullscreen = true
         ignoreAll { window.setDefaultIcon(environment.assets) }
 
 

@@ -149,7 +149,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         refresh(source)
     }
 
-    private fun refresh(source: Any? = null) {
+    fun refresh(source: Any? = null) {
         refreshing = true
         try {
             for ((element, update) in refreshers) if (element !== source) update()

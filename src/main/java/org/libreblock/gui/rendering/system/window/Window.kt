@@ -60,7 +60,8 @@ interface Window : ObserverOwner {
     /** The windowing library's platform name, null when unknown. */
     val platform: String? get() = null
 
-    fun init(profile: RenderingProfile) {
+    /** Creates the window with [initialSize], already resolved from the launch arguments and the size overrides. */
+    fun init(profile: RenderingProfile, initialSize: Vec2i = DEFAULT_WINDOW_SIZE) {
         resizable = true
         profile.advanced::swapInterval.observeRendering(this, true) { swapInterval = it }
 
@@ -68,7 +69,7 @@ interface Window : ObserverOwner {
         if (!RenderingOptions.cursorCatch) {
             cursorMode = CursorModes.DISABLED
         }
-        size = DEFAULT_WINDOW_SIZE
+        size = initialSize
         minSize = DEFAULT_MINIMUM_WINDOW_SIZE
         maxSize = DEFAULT_MAXIMUM_WINDOW_SIZE
     }

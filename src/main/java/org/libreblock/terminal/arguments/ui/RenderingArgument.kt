@@ -18,6 +18,7 @@ import com.github.ajalt.clikt.parameters.options.deprecated
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.choice
+import com.github.ajalt.clikt.parameters.types.int
 import org.libreblock.gui.rendering.RenderingOptions
 import org.libreblock.gui.rendering.system.base.RenderSystemFactory
 import org.libreblock.gui.rendering.system.window.WindowFactory
@@ -37,6 +38,9 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
     val debugGpuMemoryLeaks by option("--debug-gpu-memory-leaks").flag(default = RenderingOptions.debugGpuMemoryLeaks)
     val debugGlErrors by option("--debug-gl-errors").flag(default = RenderingOptions.glErrors)
     val noProgramCache by option("--no-program-cache").flag(default = !RenderingOptions.programCache)
+    val width by option("--width").int()
+    val height by option("--height").int()
+    val fullscreen by option("--fullscreen").flag()
 
 
     override fun apply() {
@@ -50,6 +54,9 @@ class RenderingArgument : OptionGroup(), AppliedArgument {
         RenderingOptions.debugGpuMemoryLeaks = debugGpuMemoryLeaks
         RenderingOptions.glErrors = debugGlErrors
         RenderingOptions.programCache = !noProgramCache
+        RenderingOptions.width = width
+        RenderingOptions.height = height
+        RenderingOptions.fullscreen = fullscreen
     }
 
     companion object {

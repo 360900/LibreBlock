@@ -31,6 +31,7 @@ import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.frame.LostFocusPause
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugOverlayToggle
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
@@ -148,6 +149,8 @@ class InputManager(
         input()
         val handler = this.handler.handler
         if (handler == null && MouseButtons[code] != null) widgetInput()?.onMouseButton()
+        // The global hotkeys run before the screen sees the key, so a focused text field can not swallow them.
+        if (change == KeyChangeTypes.PRESS) bindings.onKey(code, true, null, now(), only = DefaultKeyBindings.HOTKEYS)
         val consumed = this.handler.onKey(code, change)
 
         val pressed = when (change) {
@@ -168,7 +171,7 @@ class InputManager(
             this.pressed -= code
         }
 
-        bindings.onKey(code, pressed, handler, time)
+        bindings.onKey(code, pressed, handler, time, except = DefaultKeyBindings.HOTKEYS)
 
         debugOverlay.modifierKey = bindings.debugModifierKey()
         debugOverlay.toggleKey = bindings.debugOverlayKey()
