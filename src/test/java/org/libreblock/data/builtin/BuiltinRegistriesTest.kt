@@ -271,7 +271,16 @@ class BuiltinRegistriesTest {
         check("minecraft:block_entity_data", 49) { writeVarInt(it); writeByte(10); writeByte(0) }
         check("minecraft:attribute_modifiers", 40) { writeVarInt(1); writeVarInt(it); writeString("minecraft:a"); writeDouble(1.0); writeVarInt(0); writeVarInt(0); writeVarInt(0) }
 
-        fun predicate(type: Int) = ItemComponentCodecs.PARTIAL_PREDICATE.read(InByteBuffer(OutByteBuffer().apply { writeBoolean(true); writeVarInt(type); writeByte(10); writeByte(0) }.toArray()))["type"]
+        fun predicate(type: Int) = ItemComponentCodecs.PARTIAL_PREDICATE.read(InByteBuffer(OutByteBuffer().apply {
+            writeBoolean(true)
+            writeVarInt(type)
+            if (type == 14) {
+                writeNBTTag("minecraft:plains", true)
+            } else {
+                writeByte(10)
+                writeByte(0)
+            }
+        }.toArray()))["type"]
         assertEquals(14, predicate(14))
         assertFails { predicate(15) }
     }

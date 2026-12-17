@@ -16,10 +16,14 @@ package org.libreblock.protocol.protocol.buffers.codec
 import de.bixilon.kutil.buffer.bytes.`in`.ByteBufferUnderflowException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.container.creative.ComponentDataFormReader
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.util.nbt.ItemNbt
@@ -381,6 +385,8 @@ class ItemComponentsSpecTest {
                 "0A 08 00 04 74 65 78 74 00 02 48 69 09 00 0C 73 68 61 64 6F 77 5F 63 6F 6C 6F 72 05 00 00 00 03 3E 80 00 00 3F 80 00 00 00 00 00 00 00",
             )))
         }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.color(listOf(1, 2, 3)) }
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "x", "shadow_color" to listOf(1, 2, 3, 4))) }
     }
 
     @Test
@@ -592,8 +598,139 @@ class ItemComponentsSpecTest {
         assertThrows(Exception::class.java) { ItemNbt.read(InByteBuffer(bytes("a")), maxBytes = 20) }
         ItemNbt.read(InByteBuffer(bytes("a")), maxBytes = 38)
     }
+
     @Test
     fun `nbt negative zero is normalized`() {
-        assertEquals(0.0f, ItemNbt.normalize(-0.0f)); assertEquals(0.0, ItemNbt.normalize(-0.0)); assertEquals(listOf(0.0f), ItemNbt.normalize(listOf(mapOf("" to -0.0f))))
+        assertEquals(0.0f, ItemNbt.normalize(-0.0f))
+        assertEquals(0.0, ItemNbt.normalize(-0.0))
+        assertEquals(listOf(0.0f), ItemNbt.normalize(listOf(mapOf("" to -0.0f))))
+    }
+
+    /** A can_break list with one predicate holding one direct partial predicate of [type] with [tag], read back to the predicate value. */
+    private fun predicateValue(tag: Any?, type: Int = 0): Any? {
+        val bytes = OutByteBuffer().apply {
+            writeVarInt(1)
+            repeat(3) { writeBoolean(false) }
+            writeVarInt(0)
+            writeVarInt(1)
+            writeBoolean(true)
+            writeVarInt(type)
+            writeNBTTag(tag, true)
+        }.toArray()
+        val predicate = (ItemComponentCodecs["minecraft:can_break"].read(InByteBuffer(bytes)) as List<*>).single() as Map<*, *>
+        return ((predicate["predicates"] as List<*>).single() as Map<*, *>)["value"]
+    }
+
+    private fun hoverComponents(components: Map<String, Any>): Map<*, *> {
+        val text = TextDataForm.of(mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))) as Map<*, *>
+        return (text["hover_event"] as Map<*, *>)["components"] as Map<*, *>
+    }
+
+    @Test
+    fun `nbt and predicate data forms are canonicalized`() {
+        val codec = ItemComponentCodecs["minecraft:map_decorations"]
+        val decorations = codec.read(InByteBuffer(nbtBytes(mapOf("k" to mapOf("type" to "minecraft:x", "x" to 3, "z" to 0, "rotation" to 0))))) as Map<*, *>
+        assertEquals(mapOf("type" to "minecraft:x", "x" to 3.0, "z" to 0.0, "rotation" to 0.0f), decorations["k"])
+        codec.write(OutByteBuffer(), decorations)
+        val stickState = ItemComponentCodecs["minecraft:debug_stick_state"]
+        assertEquals(mapOf("minecraft:oak_log" to "axis"), stickState.read(InByteBuffer(nbtBytes(mapOf("minecraft:oak_log" to "axis")))))
+        assertThrows(IllegalArgumentException::class.java) { stickState.read(InByteBuffer(nbtBytes(mapOf("minecraft:oak_log" to "bogus")))) }
+        assertEquals(listOf("minecraft:a", "minecraft:b"), ItemComponentCodecs["minecraft:recipes"].read(InByteBuffer(nbtBytes(listOf("minecraft:a", "minecraft:b")))))
+        assertEquals(mapOf("damage" to 3), predicateValue(mapOf("damage" to mapOf("min" to 3, "max" to 3))))
+        assertEquals("{a:1b}", predicateValue(mapOf("a" to 1.toByte()), 4))
+        assertThrows(IllegalArgumentException::class.java) { predicateValue(mapOf("damage" to mapOf("min" to 5, "max" to 2))) }
+        assertEquals(BuiltinRegistries["data_component_predicate_type"].entries.map { it.toString() }, DataFormCodec.PREDICATE_TYPES)
+    }
+
+    @Test
+    fun `nested component patches use the shared schema`() {
+        val components = hoverComponents(mapOf(
+            "minecraft:debug_stick_state" to mapOf("oak_log" to "axis"),
+            "minecraft:custom_model_data" to mapOf("colors" to listOf(listOf(0.0f, 1.0f, 0.5f))),
+            "minecraft:profile" to mapOf("name" to "Steve", "texture" to "stone"),
+            "minecraft:creative_slot_lock" to emptyMap<String, Any>(),
+            "minecraft:consumable" to mapOf("consume_seconds" to 1.6f, "animation" to "eat"),
+            "minecraft:equippable" to mapOf("slot" to "mainhand"),
+        ))
+        assertEquals(mapOf("minecraft:oak_log" to "axis"), components["minecraft:debug_stick_state"])
+        assertEquals(mapOf("colors" to listOf(0xFF00FF7F.toInt())), components["minecraft:custom_model_data"])
+        assertEquals(mapOf("name" to "Steve", "texture" to "minecraft:stone"), components["minecraft:profile"])
+        assertFalse(components.containsKey("minecraft:creative_slot_lock"))
+        assertEquals(emptyMap<String, Any>(), components["minecraft:consumable"])
+        assertEquals(mapOf("slot" to "mainhand"), components["minecraft:equippable"])
+        for (bad in listOf(
+            mapOf("minecraft:debug_stick_state" to mapOf("minecraft:oak_log" to "bogus")),
+            mapOf("minecraft:lock" to mapOf("components" to mapOf("minecraft:debug_stick_state" to mapOf("minecraft:oak_log" to "bogus")))),
+            mapOf("minecraft:custom_model_data" to mapOf("colors" to listOf(listOf(0.0f, 1.0f, 0.5f, 1.0f)))),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) { hoverComponents(bad) }
+        }
+    }
+
+    @Test
+    fun `inline dialogs and text hovers follow their data forms`() {
+        val inline = mapOf("type" to "notice", "title" to mapOf("text" to "T", "bold" to 1.toByte()), "pause" to 1.toByte(), "unknown" to 1)
+        val raw = mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to inline))
+        val dialog = ((TextDataForm.of(raw) as Map<*, *>)["click_event"] as Map<*, *>)["dialog"]
+        assertEquals(mapOf("type" to "minecraft:notice", "title" to mapOf("text" to "T", "bold" to true)), dialog)
+        val again = TextDataForm.of(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to dialog)))
+        assertEquals(ItemComponentHash.hash(TextDataForm.of(raw)), ItemComponentHash.hash(again))
+        val show = mapOf("action" to "show_item", "id" to "minecraft:stone", "count" to 1, "components" to mapOf("minecraft:dyed_color" to listOf(0.5f, 0.25f, 1.0f)))
+        val expected = mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:dyed_color" to 0xFF7F3FFF.toInt()))
+        assertEquals(mapOf("text" to "x", "hover_event" to expected), TextDataForm.of(mapOf("text" to "x", "hover_event" to show)))
+        rejects("minecraft:custom_name", "0A 08 00 04 74 65 78 74 00 01 78 08 00 0B 68 6F 76 65 72 5F 65 76 65 6E 74 00 0F 6D 69 6E 65 63 72 61 66 74 3A 73 74 6F 6E 65 00")
+        assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to "bad id"))) }
+        val reference = TextDataForm.of(mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to "x"))) as Map<*, *>
+        assertEquals("minecraft:x", (reference["click_event"] as Map<*, *>)["dialog"])
+    }
+
+    @Test
+    fun `dispense behaviors reuse the synced schema`() {
+        val volume = mapOf("type" to "minecraft:uniform", "min_inclusive" to 2.0f, "max_exclusive" to 1.0f)
+        val behavior = mapOf("type" to "minecraft:shoot_projectile", "offset" to listOf(0, 0, 0), "scale" to 1, "uncertainty" to 0.0f, "power" to 1.0f)
+        assertEquals(listOf(behavior + mapOf("offset" to listOf(0.0, 0.0, 0.0), "scale" to 1.0)), DataFormCodec.dispenseBehavior(listOf(behavior)))
+        val sound = mapOf("sound" to mapOf("sound" to "minecraft:a", "volume" to volume, "pitch" to 1.0f))
+        assertThrows(IllegalArgumentException::class.java) { DataFormCodec.dispenseBehavior(listOf(behavior + sound)) }
+    }
+
+    @Test
+    fun `dispense behavior floats are canonical with positive zero`() {
+        val pitch = mapOf("type" to "minecraft:uniform", "min_inclusive" to -0.0, "max_exclusive" to 2)
+        val behavior = mapOf(
+            "type" to "shoot_projectile", "offset" to listOf(-0.0, 1, 0.5f), "scale" to -0.0f, "uncertainty" to -0.0, "power" to 2,
+            "sound" to mapOf("sound" to "minecraft:a", "volume" to -0.0f, "pitch" to pitch),
+        )
+        val expected = listOf(mapOf(
+            "type" to "minecraft:shoot_projectile", "offset" to listOf(0.0, 1.0, 0.5), "scale" to 0.0, "uncertainty" to 0.0f, "power" to 2.0f,
+            "sound" to mapOf("sound" to "minecraft:a", "volume" to 0.0f, "pitch" to mapOf("type" to "minecraft:uniform", "min_inclusive" to 0.0f, "max_exclusive" to 2.0f)),
+        ))
+        val canonical = DataFormCodec.dispenseBehavior(listOf(behavior))
+        assertEquals(expected, canonical)
+        val fields = (canonical as List<*>).single() as Map<*, *>
+        assertEquals(0, (fields["uncertainty"] as Float).toRawBits())
+        assertEquals(0L, (fields["scale"] as Double).toRawBits())
+        assertEquals(0, ((fields["sound"] as Map<*, *>)["volume"] as Float).toRawBits())
+        assertEquals(0L, ((fields["offset"] as List<*>)[0] as Double).toRawBits())
+        assertEquals(ItemComponentHash.hash(expected), ItemComponentHash.hash(canonical))
+    }
+
+    @Test
+    fun `sparse variant names must be known`() {
+        fun read(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
+        assertEquals(99, read("minecraft:rabbit/variant", "evil"))
+        assertEquals(1281, read("minecraft:tropical_fish/pattern", "minecraft:clayfish"))
+        assertThrows(IllegalArgumentException::class.java) { read("minecraft:rabbit/variant", "toast") }
+        assertThrows(IllegalArgumentException::class.java) { read("minecraft:tropical_fish/pattern", "nemo") }
+        assertEquals(HashNode.StringNode("evil"), ComponentDataForm.of(ResourceLocation.of("minecraft:rabbit/variant"), 99, null))
+    }
+
+    @Test
+    fun `data forms without registries keep registry names`() {
+        val components = mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 2), "minecraft:block_transformer" to "minecraft:axe")
+        val hover = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        assertEquals(hover, TextDataForm.of(hover))
+        val dialog = mapOf("type" to "notice", "title" to "T", "body" to mapOf("type" to "item", "item" to mapOf("id" to "minecraft:stone", "components" to components)))
+        val body = mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to components))
+        assertEquals(mapOf("type" to "minecraft:notice", "title" to "T", "body" to listOf(body)), DataFormCodec.dialogDataForm(dialog))
     }
 }

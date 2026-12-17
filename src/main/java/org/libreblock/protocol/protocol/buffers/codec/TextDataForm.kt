@@ -13,30 +13,29 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
-import org.libreblock.data.dialog.DialogCodec
-import org.libreblock.data.registries.identified.ResourceLocationUtil
+import org.libreblock.data.registries.registries.Registries
 
 /** The canonical data form of a text component; plain text with no style and no siblings is a string node. */
 object TextDataForm {
 
-    fun of(value: Any?): Any? {
+    fun of(value: Any?, registries: Registries? = null): Any? {
         if (value is String) return value
         if (value is List<*>) {
             require(value.isNotEmpty()) { "Empty text component list" }
-            if (value.size == 1) return of(value[0])
-            val head = LinkedHashMap<Any?, Any?>(of(value[0]).let { if (it is String) mapOf("text" to it) else it as Map<*, *> })
+            if (value.size == 1) return of(value[0], registries)
+            val head = LinkedHashMap<Any?, Any?>(of(value[0], registries).let { if (it is String) mapOf("text" to it) else it as Map<*, *> })
             head["extra"] = (head["extra"] as List<*>?).orEmpty() + value.drop(1)
-            return of(head)
+            return of(head, registries)
         }
         val map = value as Map<*, *>
-        val content = content(map)
+        val content = content(map, registries)
         val extra = map["extra"] as List<*>?
         require(extra == null || extra.isNotEmpty()) { "Empty extra" }
-        val style = style(map)
+        val style = style(map, registries)
         if (content is Plain && style.isEmpty() && extra.isNullOrEmpty()) return content.text
         val out = linkedMapOf<String, Any?>()
         out.putAll(content.fields)
-        if (!extra.isNullOrEmpty()) out["extra"] = extra.map { of(it) }
+        if (!extra.isNullOrEmpty()) out["extra"] = extra.map { of(it, registries) }
         out.putAll(style)
         return out
     }
@@ -49,7 +48,7 @@ object TextDataForm {
         override val fields: Map<String, Any?> get() = mapOf("text" to text)
     }
 
-    private fun content(map: Map<*, *>): Content {
+    private fun content(map: Map<*, *>, registries: Registries?): Content {
         val type = map["type"] as String?
         return when (type) {
             "text" -> Plain(map["text"] as String)
@@ -57,7 +56,7 @@ object TextDataForm {
                 val fields = linkedMapOf<String, Any?>("translate" to map["translate"])
                 (map["fallback"] as? String)?.let { fields["fallback"] = it }
                 val with = map["with"] as List<*>?
-                if (!with.isNullOrEmpty()) fields["with"] = with.map { argument(it) }
+                if (!with.isNullOrEmpty()) fields["with"] = with.map { argument(it, registries) }
                 Fields(fields)
             }
 
@@ -65,20 +64,20 @@ object TextDataForm {
             "score" -> Fields(mapOf("score" to score(map["score"])))
             "selector" -> {
                 val fields = linkedMapOf<String, Any?>("selector" to map["selector"])
-                (map["separator"] as Any?)?.let { fields["separator"] = of(it) }
+                (map["separator"] as Any?)?.let { fields["separator"] = of(it, registries) }
                 Fields(fields)
             }
 
-            "nbt" -> nbt(map)
-            "object" -> objectContent(map)
+            "nbt" -> nbt(map, registries)
+            "object" -> objectContent(map, registries)
             null -> when {
                 map.containsKey("text") -> Plain(map["text"] as String)
-                map.containsKey("translate") -> content(map + ("type" to "translatable"))
-                map.containsKey("keybind") -> content(map + ("type" to "keybind"))
-                map.containsKey("score") -> content(map + ("type" to "score"))
-                map.containsKey("selector") -> content(map + ("type" to "selector"))
-                map.containsKey("nbt") -> content(map + ("type" to "nbt"))
-                map.containsKey("atlas") || map.containsKey("player") || map.containsKey("sprite") -> content(map + ("type" to "object"))
+                map.containsKey("translate") -> content(map + ("type" to "translatable"), registries)
+                map.containsKey("keybind") -> content(map + ("type" to "keybind"), registries)
+                map.containsKey("score") -> content(map + ("type" to "score"), registries)
+                map.containsKey("selector") -> content(map + ("type" to "selector"), registries)
+                map.containsKey("nbt") -> content(map + ("type" to "nbt"), registries)
+                map.containsKey("atlas") || map.containsKey("player") || map.containsKey("sprite") -> content(map + ("type" to "object"), registries)
                 else -> Fields(emptyMap())
             }
 
@@ -88,21 +87,25 @@ object TextDataForm {
 
     private data class Fields(override val fields: Map<String, Any?>) : Content
 
-    private fun argument(value: Any?): Any? = when (value) { is Map<*, *> -> of(value); is Boolean -> if (value) 1.toByte() else 0.toByte(); else -> value }
+    private fun argument(value: Any?, registries: Registries?): Any? = when (value) {
+        is Map<*, *> -> of(value, registries)
+        is Boolean -> if (value) 1.toByte() else 0.toByte()
+        else -> value
+    }
 
     private fun score(value: Any?): Any? {
         val map = value as Map<*, *>
         return linkedMapOf("name" to map["name"], "objective" to map["objective"])
     }
 
-    private fun nbt(map: Map<*, *>): Content {
+    private fun nbt(map: Map<*, *>, registries: Registries?): Content {
         val fields = linkedMapOf<String, Any?>("nbt" to map["nbt"] as String)
         val interpret = map.bool("interpret") ?: false
         val plain = map.bool("plain") ?: false
         require(!(interpret && plain)) { "NBT content both interpreted and plain" }
         if (interpret) fields["interpret"] = true
         if (plain) fields["plain"] = true
-        map["separator"]?.let { runCatching { of(it) }.getOrNull() }?.let { fields["separator"] = it }
+        map["separator"]?.let { runCatching { of(it, registries) }.getOrNull() }?.let { fields["separator"] = it }
         val source = when (val name = map["source"]) {
             null -> SOURCES.firstOrNull { map.containsKey(it) } ?: throw IllegalArgumentException("NBT content without a source")
             in SOURCES -> name as String
@@ -114,7 +117,7 @@ object TextDataForm {
 
     private val SOURCES = listOf("entity", "block", "storage")
 
-    private fun objectContent(map: Map<*, *>): Content {
+    private fun objectContent(map: Map<*, *>, registries: Registries?): Content {
         val fields = linkedMapOf<String, Any?>()
         val form = when (val name = map["object"]) {
             null -> if (map.containsKey("sprite")) "atlas" else "player"
@@ -128,7 +131,7 @@ object TextDataForm {
             fields["player"] = requireNotNull(map["player"]) { "Player object without player" }
             if (map.containsKey("hat") && requireNotNull(map.bool("hat")) { "Illegal hat" } == false) fields["hat"] = 0.toByte()
         }
-        (map["fallback"] as Any?)?.let { fields["fallback"] = of(it) }
+        (map["fallback"] as Any?)?.let { fields["fallback"] = of(it, registries) }
         return Fields(fields)
     }
 
@@ -145,12 +148,13 @@ object TextDataForm {
         return "#%06X".format(number)
     }
 
-    /** A color float list (protocol/item-components): three floats with alpha 1.0, or four. */
+    /** A color float list (protocol/item-components): exactly three floats, with alpha 1.0. */
     fun color(floats: List<*>): Int {
-        require(floats.size == 3 || floats.size == 4) { "Color needs three or four floats" }
-        val channels = floats.map { it as Float }
-        return color(channels[0], channels[1], channels[2], channels.getOrElse(3) { 1.0f })
+        require(floats.size == 3) { "Color needs three floats" }
+        return color(floatChannel(floats[0]), floatChannel(floats[1]), floatChannel(floats[2]))
     }
+
+    private fun floatChannel(value: Any?): Float = value as? Float ?: throw IllegalArgumentException("Color channel must be a float: $value")
 
     private fun color(red: Float, green: Float, blue: Float, alpha: Float = 1.0f): Int {
         fun channel(value: Float): Int {
@@ -178,7 +182,7 @@ object TextDataForm {
         else -> null
     }
 
-    private fun style(map: Map<*, *>): Map<String, Any?> {
+    private fun style(map: Map<*, *>, registries: Registries?): Map<String, Any?> {
         val out = linkedMapOf<String, Any?>()
         (map["color"] as String?)?.let { out["color"] = color(it) }
         when (val shadow = map["shadow_color"]) {
@@ -186,7 +190,7 @@ object TextDataForm {
             is Int -> out["shadow_color"] = shadow
             is List<*> -> {
                 require(shadow.size == 4) { "Shadow color needs four floats" }
-                out["shadow_color"] = color(shadow[0] as Float, shadow[1] as Float, shadow[2] as Float, shadow[3] as Float)
+                out["shadow_color"] = color(floatChannel(shadow[0]), floatChannel(shadow[1]), floatChannel(shadow[2]), floatChannel(shadow[3]))
             }
 
             is Byte, is Short, is Long -> out["shadow_color"] = (shadow as Number).toInt()
@@ -195,8 +199,10 @@ object TextDataForm {
         for (key in listOf("bold", "italic", "underlined", "strikethrough", "obfuscated")) {
             if (map.containsKey(key)) out[key] = requireNotNull(map.bool(key)) { "Illegal $key" }
         }
-        (map["click_event"] as Map<*, *>?)?.let { event ->
-            val action = event["action"] as String
+        if (map.containsKey("click_event")) {
+            val event = map["click_event"] as? Map<*, *> ?: throw IllegalArgumentException("Invalid click event")
+            val action = event["action"] as? String ?: throw IllegalArgumentException("Invalid click action")
+            val canonical = LinkedHashMap<Any?, Any?>(event)
             when (action) {
                 "open_file" -> throw IllegalArgumentException("open_file is never allowed")
                 "open_url" -> {
@@ -210,27 +216,37 @@ object TextDataForm {
                 }
 
                 "show_dialog" -> {
-                    val dialog = requireNotNull(event["dialog"]) { "show_dialog without dialog" }
-                    if (dialog is Map<*, *>) DialogCodec.decode(dialog, null, lookup = DialogCodec.ANY, registryAccess = true)
-                    else {
-                        val id = ResourceLocationUtil.identifier(dialog as? String ?: throw IllegalArgumentException("Invalid dialog $dialog"))
-                        require(id.path.isNotEmpty()) { "Invalid dialog $dialog" }
+                    val dialog = event["dialog"] ?: throw IllegalArgumentException("show_dialog without dialog")
+                    canonical["dialog"] = when (dialog) {
+                        is String -> DataFormCodec.identifier(dialog)
+                        is Map<*, *> -> DataFormCodec.dialogDataForm(dialog, registries)
+                        else -> throw IllegalArgumentException("Invalid dialog $dialog")
                     }
                 }
+
                 "change_page" -> require((event["page"] as Number).toInt() >= 1) { "Illegal page" }
                 "copy_to_clipboard" -> event["value"] as String
-                "custom" -> event["id"] as String
+                "custom" -> canonical["id"] = DataFormCodec.identifier(event["id"])
                 else -> throw IllegalArgumentException("Unknown click action $action")
             }
-            out["click_event"] = event
+            out["click_event"] = canonical
         }
-        (map["hover_event"] as Map<*, *>?)?.let { event ->
+        if (map.containsKey("hover_event")) {
+            val event = map["hover_event"] as? Map<*, *> ?: throw IllegalArgumentException("Invalid hover event")
             out["hover_event"] = when (event["action"] as String) {
-                "show_text" -> event + ("value" to of(event["value"]))
+                "show_text" -> event + ("value" to of(event["value"], registries))
                 "show_item" -> {
-                    event["id"] as String
-                    event["count"]?.let { require((it as Number).toInt() in 1..99) { "Illegal hover count" } }
-                    event
+                    val id = DataFormCodec.identifier(event["id"])
+                    require(id != "minecraft:air") { "show_item can not show air" }
+                    val count = event["count"]?.let { (it as Number).toInt() } ?: 1
+                    require(count in 1..99) { "Illegal hover count $count" }
+                    val item = linkedMapOf<String, Any?>("action" to "show_item", "id" to id)
+                    if (count != 1) item["count"] = count
+                    event["components"]?.let { raw ->
+                        val components = DataFormCodec.patch(raw, registries)
+                        if (components.isNotEmpty()) item["components"] = components
+                    }
+                    item
                 }
 
                 "show_entity" -> event.also { requireNotNull(event["id"] as String?) { "show_entity without id" }; requireNotNull(event["uuid"]) { "show_entity without uuid" } }

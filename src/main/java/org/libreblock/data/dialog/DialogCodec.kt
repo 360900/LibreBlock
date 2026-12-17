@@ -69,7 +69,7 @@ object DialogCodec {
         val canCloseWithEscape = boolean(node, "can_close_with_escape", true)
 
         val kind = when (type.toString()) {
-            "minecraft:notice" -> DialogType.Notice(node["action"]?.let { button(it) } ?: DialogButton(ChatComponent.of("gui.ok".i18n()), null, null, DEFAULT_BUTTON_WIDTH))
+            "minecraft:notice" -> DialogType.Notice(node["action"]?.let { button(it) } ?: defaultNoticeAction())
             "minecraft:confirmation" -> DialogType.Confirmation(button(node["yes"] ?: fail("Missing yes button")), button(node["no"] ?: fail("Missing no button")))
             "minecraft:server_links" -> DialogType.ServerLinks(node["exit_action"]?.let { button(it) }, int(node, "columns", 2, 1, Int.MAX_VALUE), int(node, "button_width", DEFAULT_BUTTON_WIDTH, 1, 1024))
             "minecraft:dialog_list" -> {
@@ -339,6 +339,110 @@ object DialogCodec {
     private fun skip(kind: String, type: String): Nothing? {
         Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Skipping unknown dialog $kind type: $type" }
         return null
+    }
+
+    private fun defaultNoticeAction() = DialogButton(ChatComponent.of("gui.ok".i18n()), null, null, DEFAULT_BUTTON_WIDTH)
+
+    /**
+     * The data form of a decoded [dialog]: fields at their decoding default are left out. [text] gives a text component's data form and
+     * [components] an item component patch's.
+     */
+    fun encode(dialog: Dialog, text: (ChatComponent) -> Any?, components: (Any?) -> Map<String, Any?>): Map<String, Any?> = Encoder(text, components).dialog(dialog)
+
+    private class Encoder(private val textForm: (ChatComponent) -> Any?, private val patchForm: (Any?) -> Map<String, Any?>) {
+        private fun form(vararg entries: Pair<String, Any?>) = entries.filter { it.second != null }.toMap(LinkedHashMap())
+        private fun <T> T.unless(default: T): T? = takeUnless { it == default }
+        private fun text(component: ChatComponent?) = component?.let(textForm)
+
+        private fun message(body: DialogBody.PlainMessage) = form("contents" to text(body.contents), "width" to body.width.unless(DEFAULT_MESSAGE_WIDTH))
+
+        private fun holder(holder: DialogHolder): Any = when (holder) {
+            is DialogHolder.Reference -> holder.id.toString()
+            is DialogHolder.Inline -> dialog(holder.dialog)
+        }
+
+        private fun action(action: DialogAction) = when (action) {
+            is DialogAction.ChangePage -> form("type" to "minecraft:change_page", "page" to action.page)
+            is DialogAction.CopyToClipboard -> form("type" to "minecraft:copy_to_clipboard", "value" to action.value)
+            is DialogAction.Custom -> form("type" to "minecraft:custom", "id" to action.id.toString(), "payload" to action.payload)
+            is DialogAction.DynamicCustom -> form("type" to "minecraft:dynamic/custom", "id" to action.id.toString(), "additions" to action.additions)
+            is DialogAction.DynamicRunCommand -> form("type" to "minecraft:dynamic/run_command", "template" to action.template.source)
+            is DialogAction.OpenURL -> form("type" to "minecraft:open_url", "url" to action.url.toString())
+            is DialogAction.RunCommand -> form("type" to "minecraft:run_command", "command" to action.command)
+            is DialogAction.SuggestCommand -> form("type" to "minecraft:suggest_command", "command" to action.command)
+            is DialogAction.ShowDialog -> form("type" to "minecraft:show_dialog", "dialog" to holder(action.dialog))
+        }
+
+        private fun button(button: DialogButton?) = button?.let {
+            form("label" to text(it.label), "action" to it.action?.let(::action), "tooltip" to text(it.tooltip), "width" to it.width.unless(DEFAULT_BUTTON_WIDTH))
+        }
+
+        private fun body(body: DialogBody) = when (body) {
+            is DialogBody.PlainMessage -> form("type" to "minecraft:plain_message") + message(body)
+            is DialogBody.Item -> form(
+                "type" to "minecraft:item",
+                "item" to form("id" to body.item.toString(), "count" to body.count.unless(1), "components" to body.components?.let(patchForm)?.unless(emptyMap())),
+                "description" to body.description?.let(::message),
+                "height" to body.height.unless(16),
+                "show_decorations" to body.showDecorations.unless(true),
+                "show_tooltip" to body.showTooltip.unless(true),
+                "width" to body.width.unless(16),
+            )
+        }
+
+        private fun option(option: DialogOption): Any = if (!option.initial && option.display == null && option.id.isNotEmpty()) option.id
+        else form("id" to option.id, "display" to text(option.display), "initial" to option.initial.unless(false))
+
+        private fun input(input: DialogInput) = form("key" to input.key) + when (val control = input.control) {
+            is DialogInputControl.Toggle -> form(
+                "type" to "minecraft:boolean", "label" to text(control.label), "initial" to control.initial.unless(false),
+                "on_false" to control.onFalse.unless("false"), "on_true" to control.onTrue.unless("true"),
+            )
+            is DialogInputControl.Text -> form(
+                "type" to "minecraft:text", "label" to text(control.label), "initial" to control.initial.unless(""),
+                "label_visible" to control.labelVisible.unless(true), "max_length" to control.maxLength.unless(32),
+                "multiline" to control.multiline?.let { form("height" to it.height, "max_lines" to it.maxLines) }, "width" to control.width.unless(DEFAULT_INPUT_WIDTH),
+            )
+            is DialogInputControl.SingleOption -> form(
+                "type" to "minecraft:single_option", "label" to text(control.label), "options" to control.options.map(::option),
+                "label_visible" to control.labelVisible.unless(true), "width" to control.width.unless(DEFAULT_INPUT_WIDTH),
+            )
+            is DialogInputControl.NumberRange -> form(
+                "type" to "minecraft:number_range", "end" to control.end, "label" to text(control.label), "start" to control.start, "initial" to control.initial,
+                "label_format" to control.labelFormat.unless("options.generic_value"), "step" to control.step, "width" to control.width.unless(DEFAULT_INPUT_WIDTH),
+            )
+        }
+
+        private fun type(type: DialogType) = when (type) {
+            is DialogType.Notice -> form("type" to "minecraft:notice", "action" to button(type.action).unless(button(defaultNoticeAction())))
+            is DialogType.Confirmation -> form("type" to "minecraft:confirmation", "yes" to button(type.yes), "no" to button(type.no))
+            is DialogType.MultiAction -> form("type" to "minecraft:multi_action", "actions" to type.actions.map(::button), "columns" to type.columns.unless(2), "exit_action" to button(type.exit))
+            is DialogType.ServerLinks -> form(
+                "type" to "minecraft:server_links", "button_width" to type.buttonWidth.unless(DEFAULT_BUTTON_WIDTH), "columns" to type.columns.unless(2), "exit_action" to button(type.exit),
+            )
+            is DialogType.DialogList -> form(
+                "type" to "minecraft:dialog_list",
+                "dialogs" to when (val set = type.dialogs) {
+                    is DialogSet.Tag -> "#${set.id}"
+                    is DialogSet.Direct -> set.dialogs.map(::holder).let { it.singleOrNull() ?: it }
+                },
+                "button_width" to type.buttonWidth.unless(DEFAULT_BUTTON_WIDTH), "columns" to type.columns.unless(2), "exit_action" to button(type.exit),
+            )
+        }
+
+        fun dialog(dialog: Dialog): Map<String, Any?> {
+            val specific = type(dialog.type)
+            val common = form(
+                "title" to text(dialog.title),
+                "external_title" to text(dialog.externalTitle),
+                "after_action" to AFTER_ACTIONS.entries.first { it.value == dialog.afterAction }.key.unless("close"),
+                "pause" to dialog.pause.unless(true),
+                "can_close_with_escape" to dialog.canCloseWithEscape.unless(true),
+                "body" to dialog.body.map(::body).unless(emptyList()),
+                "inputs" to dialog.inputs.map(::input).unless(emptyList()),
+            )
+            return form("type" to specific["type"]) + common + specific
+        }
     }
 
     private fun fail(message: String): Nothing = throw IllegalArgumentException(message)

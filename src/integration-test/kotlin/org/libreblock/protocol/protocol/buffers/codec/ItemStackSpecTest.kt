@@ -21,7 +21,9 @@ import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.entities.damage.DamageType
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.NettyClient
@@ -31,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.writeHashedSlot
@@ -488,10 +491,149 @@ class ItemStackSpecTest {
         assertFails { form("minecraft:profile", profile) }
     }
 
+    private fun added(type: String, value: Any, registries: Registries? = session.registries) =
+        ComponentDataFormReader.patch(mapOf(type to value), registries).added[ResourceLocation.of(type)]
+
+    private fun entry(node: HashNode?, key: String) = (node as HashNode.MapNode).entries.firstOrNull { (it.first as HashNode.StringNode).value == key }?.second
+
+    private fun strings(node: HashNode?) = (node as HashNode.MapNode).entries.associate { (key, value) -> (key as HashNode.StringNode).value to (value as HashNode.StringNode).value }
+
+    private fun hashedProperties(profile: Any?) = (entry(form("minecraft:profile", profile), "properties") as HashNode.ListNode).elements.map { strings(it).let { property -> property["name"] to property["value"] } }
+
+    private val registrySession by lazy {
+        newSession().also {
+            it.registries.putSynced(minecraft("enchantment"), listOf(minecraft("unbreaking") to null, minecraft("sharpness") to null))
+            it.registries.putSynced(minecraft("block_transformer"), listOf(minecraft("shovel") to null, minecraft("axe") to null))
+        }
+    }
+
     @Test
-    fun `dyed color data form float list`() {
-        val patch = ComponentDataFormReader.patch(mapOf("minecraft:dyed_color" to listOf(0.5f, 0.25f, 1.0f)), session.registries)
-        assertEquals(patch.added[ResourceLocation.of("minecraft:dyed_color")], 0xFF7F3FFF.toInt())
+    fun `data form colors and enchantable`() {
+        assertEquals(added("minecraft:dyed_color", listOf(0.5f, 0.25f, 1.0f)), 0xFF7F3FFF.toInt())
+        val custom = added("minecraft:custom_model_data", mapOf("colors" to listOf(listOf(0.0f, 1.0f, 0.5f))))
+        assertEquals(form("minecraft:custom_model_data", custom), node("colors" to HashNode.ListNode(listOf(HashNode.IntNode(0xFF00FF7F.toInt())))))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:custom_model_data", mapOf("colors" to listOf(listOf(0.0f, 1.0f, 0.5f, 1.0f)))) }
+        assertEquals(added("minecraft:enchantable", mapOf("value" to 4)), 4)
+        assertEquals(form("minecraft:enchantable", 4), node("value" to 4))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:enchantable", 4) }
+    }
+
+    @Test
+    fun `data form profile properties are regrouped`() {
+        val byMap = added("minecraft:profile", mapOf("name" to "Steve", "properties" to linkedMapOf("b" to listOf("1"), "a" to listOf("2"))))
+        assertEquals(hashedProperties(byMap), listOf("a" to "2", "b" to "1"))
+        val list = listOf(mapOf("name" to "a", "value" to "1"), mapOf("name" to "b", "value" to "2"), mapOf("name" to "a", "value" to "3"))
+        assertEquals(hashedProperties(added("minecraft:profile", mapOf("properties" to list))), listOf("a" to "1", "a" to "3", "b" to "2"))
+        val mapForm = linkedMapOf("complete" to false, "name" to null, "uuid" to null, "properties" to linkedMapOf("b" to listOf("1"), "a" to listOf("2")))
+        assertEquals(hashedProperties(mapForm), listOf("a" to "2", "b" to "1"))
+    }
+
+    @Test
+    fun `data form profile property limits`() {
+        // The property-map form checks only its name count on read; the produced properties fail on re-encode and hash.
+        for (properties in listOf(mapOf("x".repeat(65) to listOf("v")), mapOf("a" to listOf("v".repeat(32768))), mapOf("a" to (1..17).map(Int::toString)))) {
+            val profile = added("minecraft:profile", mapOf("properties" to properties))
+            assertFails { form("minecraft:profile", profile) }
+            assertFails { ItemComponentCodecs.RESOLVABLE_PROFILE.write(OutByteBuffer(), profile as Map<String, Any?>) }
+        }
+        val empty = added("minecraft:profile", mapOf("properties" to mapOf("x".repeat(65) to emptyList<String>())))
+        assertEquals(form("minecraft:profile", empty), HashNode.MapNode(emptyList()))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:profile", mapOf("properties" to (1..17).associate { "n$it" to listOf("v") })) }
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:profile", mapOf("properties" to listOf(mapOf("name" to "x".repeat(65), "value" to "v")))) }
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:profile", mapOf("name" to "a b")) }
+    }
+
+    @Test
+    fun `data form profile skin identifiers`() {
+        val skin = added("minecraft:profile", mapOf("name" to "Steve", "texture" to "a:b", "cape" to "stone", "elytra" to "minecraft:e_wing")) as Map<*, *>
+        assertEquals(listOf(skin["body"], skin["cape"], skin["elytra"]), listOf("a:b", "minecraft:stone", "minecraft:e_wing"))
+        val hashed = strings(form("minecraft:profile", skin))
+        assertEquals(listOf(hashed["texture"], hashed["cape"], hashed["elytra"]), listOf("a:b", "minecraft:stone", "minecraft:e_wing"))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:profile", mapOf("texture" to "bad id")) }
+        assertFails { form("minecraft:profile", skin + ("body" to "bad id")) }
+    }
+
+    @Test
+    fun `data form nbt components and item predicates`() {
+        val lock = added("minecraft:lock", mapOf("components" to mapOf("minecraft:debug_stick_state" to mapOf("oak_log" to "axis"))))
+        assertEquals((entry(form("minecraft:lock", lock), "components") as HashNode.MapNode).entries.first().second, node("minecraft:oak_log" to "axis"))
+        val badLock = mapOf("components" to mapOf("minecraft:debug_stick_state" to mapOf("minecraft:oak_log" to "bogus")))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:lock", badLock) }
+        assertFails { form("minecraft:lock", badLock) }
+        val decoration = mapOf("type" to "minecraft:x", "x" to 3.0, "z" to 0.0, "rotation" to 0.0f)
+        assertEquals(form("minecraft:map_decorations", mapOf("k" to decoration)), node("k" to HashNode.of(decoration)))
+        assertEquals(form("minecraft:recipes", listOf("minecraft:a")), HashNode.of(listOf("minecraft:a")))
+        assertEquals(form("minecraft:dispense_behavior", "minecraft:armor_stand"), HashNode.StringNode("minecraft:armor_stand"))
+        val predicate = mapOf("items" to "minecraft:stone", "count" to mapOf("min" to 2, "max" to 5), "components" to emptyMap<String, Any>(), "predicates" to emptyMap<String, Any>())
+        val empty = HashNode.MapNode(emptyList())
+        assertEquals(form("minecraft:lock", predicate), node("items" to "minecraft:stone", "count" to node("min" to 2, "max" to 5), "components" to empty, "predicates" to empty))
+
+        fun damage(min: Int, max: Int) = listOf(linkedMapOf<String, Any?>(
+            "blocks" to null, "state" to null, "nbt" to null, "components" to emptyList<Any>(),
+            "predicates" to listOf(linkedMapOf("direct" to true, "type" to 0, "value" to mapOf("damage" to mapOf("min" to min, "max" to max)))),
+        ))
+        assertEquals(form("minecraft:can_break", damage(3, 3)), node("predicates" to node("minecraft:damage" to node("damage" to 3))))
+        assertFails { form("minecraft:can_break", damage(5, 2)) }
+    }
+
+    @Test
+    fun `repeated presence predicates are kept`() {
+        val empty = emptyMap<String, Any>()
+        val lock = added("minecraft:lock", mapOf("components" to mapOf("minecraft:creative_slot_lock" to empty), "predicates" to linkedMapOf("minecraft:custom_name" to empty, "custom_name" to empty)))
+        assertEquals(entry(form("minecraft:lock", lock), "components"), HashNode.MapNode(emptyList()))
+        val predicates = entry(form("minecraft:lock", lock), "predicates") as HashNode.MapNode
+        assertEquals(predicates.entries.map { (it.first as HashNode.StringNode).value }, listOf("minecraft:custom_name", "minecraft:custom_name"))
+        assertEquals(DataFormCodec.patch(mapOf("minecraft:lock" to lock)), mapOf("minecraft:lock" to lock))
+        assertEquals(DataFormCodec.patch(mapOf("minecraft:creative_slot_lock" to empty)), empty)
+    }
+
+    @Test
+    fun `repeated presence predicates re-encode as one compound key`() {
+        val empty = emptyMap<String, Any>()
+        fun lock(vararg keys: String) = added("minecraft:lock", mapOf("components" to mapOf("minecraft:can_break" to mapOf("predicates" to keys.associateWith { empty }))))
+        val repeated = lock("minecraft:custom_name", "custom_name")
+        val single = lock("minecraft:custom_name")
+        val canBreak = ((repeated as Map<*, *>)["components"] as Map<*, *>)["minecraft:can_break"] as Map<*, *>
+        assertEquals((canBreak["predicates"] as Map<*, *>).entries.map { it.key }, listOf("minecraft:custom_name", "minecraft:custom_name"))
+        assertNotEquals(ItemComponentHash.hash(repeated), ItemComponentHash.hash(single))
+
+        val codec = ItemComponentCodecs["minecraft:lock"]
+        val out = OutByteBuffer()
+        codec.write(out, repeated)
+        val read = codec.read(org.libreblock.protocol.protocol.buffers.InByteBuffer(out.toArray()))
+        assertEquals(read, single)
+        val again = OutByteBuffer()
+        codec.write(again, read)
+        assertEquals(again.toArray(), out.toArray())
+    }
+
+    @Test
+    fun `debug stick state follows session block properties`() {
+        val session = newSession()
+        session.registries.block.add(null, TestBlocks.TestBlock(minecraft("oak_log")))
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:debug_stick_state", mapOf("minecraft:oak_log" to "axis"), session.registries) }
+        assertTrue(ItemComponentCodecs.blockHasProperty(null, "minecraft:oak_log", "axis"))
+    }
+
+    @Test
+    fun `reader without registries keeps unresolved names`() {
+        assertEquals(added("minecraft:enchantments", mapOf("sharpness" to 2), null), mapOf("minecraft:sharpness" to 2))
+        assertEquals(added("minecraft:block_transformer", "minecraft:axe", null), "minecraft:axe")
+        assertEquals(DataFormCodec.patch(mapOf("minecraft:enchantments" to mapOf("sharpness" to 2))), mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 2)))
+        assertEquals(added("minecraft:enchantments", mapOf("minecraft:sharpness" to 2), registrySession.registries), mapOf(1 to 2))
+    }
+
+    @Test
+    fun `text and dialog data forms keep names through session registries`() {
+        val components = mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 2), "minecraft:block_transformer" to "minecraft:axe")
+        val hover = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        assertEquals(TextDataForm.of(hover, registrySession.registries), hover)
+        val dialog = mapOf("type" to "notice", "title" to "T", "body" to mapOf("type" to "item", "item" to mapOf("id" to "minecraft:stone", "components" to components)))
+        val body = mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to components))
+        val expected = mapOf("type" to "minecraft:notice", "title" to "T", "body" to listOf(body))
+        assertEquals(DataFormCodec.dialogDataForm(dialog, registrySession.registries), expected)
+        val click = mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to dialog))
+        assertEquals(TextDataForm.of(click, registrySession.registries), mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to expected)))
     }
 
     private fun effect(type: Int, amplifier: Int, duration: Int) = linkedMapOf(

@@ -16,6 +16,7 @@ package org.libreblock.data.container.stack
 import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.builtin.ItemDefaultsTable
+import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
@@ -33,9 +34,9 @@ import org.libreblock.tags.TagManager
 /**
  * Binds a default component in its data form (spec `data/item-defaults`) to the network value a received patch is compared with:
  * ids against [registries], tags against [tags]. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
- * which no received value equals.
+ * which no received value equals. With [keepNames], a name that neither the session nor a built-in table can resolve is kept as its string.
  */
-class DefaultComponentReader(private val registries: Registries?, private val tags: TagManager? = null) {
+class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false) {
 
     fun read(type: String, value: Any?): Any? = when (type) {
         "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost", "minecraft:ominous_bottle_amplifier", "minecraft:map_id", "minecraft:dyed_color" -> int(value)
@@ -50,7 +51,7 @@ class DefaultComponentReader(private val registries: Registries?, private val ta
         "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> value as String
         "minecraft:rarity" -> index(RARITIES, value)
         "minecraft:dye", "minecraft:base_color", "minecraft:cushion/color" -> index(ComponentDataForm.DYE_COLORS, value)
-        "minecraft:enchantments", "minecraft:stored_enchantments" -> map(value).entries.associateTo(LinkedHashMap()) { (name, level) -> id("enchantment", name) to int(level) }
+        "minecraft:enchantments", "minecraft:stored_enchantments" -> map(value).entries.associateTo(LinkedHashMap()) { (name, level) -> ref("enchantment", name) to int(level) }
         "minecraft:use_effects" -> map(value).let { linkedMapOf("can_sprint" to bool(it["can_sprint"], false), "interact_vibrations" to bool(it["interact_vibrations"], true), "speed_multiplier" to float(it["speed_multiplier"], 0.2f)) }
         "minecraft:attribute_modifiers" -> list(value).map { modifier(map(it)) }
         "minecraft:tooltip_display" -> map(value).let { map ->
@@ -71,8 +72,8 @@ class DefaultComponentReader(private val registries: Registries?, private val ta
             )
         }
         "minecraft:weapon" -> map(value).let { linkedMapOf("item_damage_per_attack" to int(it["item_damage_per_attack"] ?: 1), "disable_blocking_for_seconds" to float(it["disable_blocking_for_seconds"], 0.0f)) }
-        "minecraft:block_transformer", "minecraft:damage_type", "minecraft:provides_pottery_pattern", "minecraft:chicken/variant" -> id(SYNCED_IDS.getValue(type), value)
-        "minecraft:jukebox_playable", "minecraft:instrument", "minecraft:provides_trim_material" -> Codecs.IdOr(id(SYNCED_IDS.getValue(type), value), null)
+        "minecraft:block_transformer", "minecraft:damage_type", "minecraft:provides_pottery_pattern", "minecraft:chicken/variant" -> ref(SYNCED_IDS.getValue(type), value)
+        "minecraft:jukebox_playable", "minecraft:instrument", "minecraft:provides_trim_material" -> holder(SYNCED_IDS.getValue(type), value)
         "minecraft:kinetic_weapon" -> map(value).let { map ->
             linkedMapOf(
                 "contact_cooldown_ticks" to int(map["contact_cooldown_ticks"] ?: 10),
@@ -223,8 +224,11 @@ class DefaultComponentReader(private val registries: Registries?, private val ta
 
     private fun template(value: Any?): ItemStackTemplate {
         val map = if (value is String) mapOf("id" to value) else map(value)
-        require((map["components"] as Map<*, *>?).isNullOrEmpty()) { "Template components" }
-        return ItemStackTemplate(id("item", map["id"]), int(map["count"] ?: 1), ItemComponents.EMPTY)
+        val patch = (map["components"] as? Map<*, *>)?.let { raw ->
+            @Suppress("UNCHECKED_CAST")
+            ComponentDataFormReader.patch(raw.mapKeys { it.key.toString() } as Map<String, Any>, this)
+        } ?: ItemComponents.EMPTY
+        return ItemStackTemplate(id("item", map["id"]), int(map["count"] ?: 1), patch)
     }
 
     private fun sound(value: Any?): Codecs.IdOr<Map<String, Any?>> = when (value) {
@@ -252,6 +256,16 @@ class DefaultComponentReader(private val registries: Registries?, private val ta
         val entry = ResourceLocation.of(name as String)
         return if (registries == null) builtin(registry, entry) else session(registries, registry, entry)
     }
+
+    /** The id of [name], or with [keepNames] its canonical name when no session or built-in registry [registry] exists to resolve it. */
+    fun ref(registry: String, name: Any?): Any {
+        val id = id(registry, name)
+        val unresolvable = registry != "item" && registry != "block" && BuiltinRegistries.find(registry)?.registry == null && registries?.synced?.get(minecraft(registry)) == null
+        return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(name as String).toString() else id
+    }
+
+    /** A holder by name: its id, or the kept name as the holder value. */
+    fun holder(registry: String, name: Any?): Codecs.IdOr<Any?> = ref(registry, name).let { if (it is Int) Codecs.IdOr(it, null) else Codecs.IdOr(-1, it) }
 
     private fun builtin(registry: String, entry: ResourceLocation): Int = when (registry) {
         "item" -> ItemDefaultsTable[entry]?.id ?: -1

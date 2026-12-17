@@ -13,11 +13,13 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import org.libreblock.data.builtin.BlockStateTable
+import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.builtin.ItemDefaultsTable
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
-import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.nbt.Snbt
 import java.util.UUID
@@ -26,15 +28,19 @@ import java.util.UUID
 object ComponentDataForm {
     private val NO_DATA_FORM = setOf("minecraft:creative_slot_lock", "minecraft:additional_trade_cost", "minecraft:map_post_processing")
 
-    fun of(type: ResourceLocation, value: Any?, registries: Registries): HashNode? {
+    fun hasDataForm(type: String): Boolean = type !in NO_DATA_FORM
+
+    fun of(type: ResourceLocation, value: Any?, registries: Registries?): HashNode? {
         if (type.toString() in NO_DATA_FORM) return null
         @Suppress("UNCHECKED_CAST")
         val map = value as? Map<String, Any?> ?: emptyMap()
         return when (type.toString()) {
             "minecraft:unbreakable", "minecraft:glider", "minecraft:intangible_projectile", "minecraft:waxed" -> HashNode.MapNode(emptyList())
-            "minecraft:custom_data", "minecraft:bucket_entity_data", "minecraft:map_decorations", "minecraft:recipes",
-            "minecraft:lock", "minecraft:debug_stick_state",
-            -> HashNode.of(value)
+            "minecraft:custom_data", "minecraft:bucket_entity_data" -> HashNode.of(value)
+            "minecraft:map_decorations" -> HashNode.of(DataFormCodec.mapDecorations(value))
+            "minecraft:recipes" -> HashNode.of(DataFormCodec.recipes(value))
+            "minecraft:lock" -> HashNode.of(DataFormCodec.itemPredicate(value, registries))
+            "minecraft:debug_stick_state" -> HashNode.of(DataFormCodec.debugStickState(value, registries))
             "minecraft:block_state" -> HashNode.MapNode((value as List<Map<String, Any?>>).map {
                 HashNode.StringNode(it["name"] as String) to HashNode.of(it["value"])
             })
@@ -51,7 +57,7 @@ object ComponentDataForm {
             "minecraft:damage", "minecraft:repair_cost" -> HashNode.of(value).also { require((value as Int) >= 0) { "Negative value $value" } }
             "minecraft:map_id" -> HashNode.of(value)
             "minecraft:ominous_bottle_amplifier" -> HashNode.of(value).also { require((value as Int) in 0..4) { "Amplifier $value" } }
-            "minecraft:enchantable" -> HashNode.of(value).also { require((value as Int) >= 1) { "Enchantable $value" } }
+            "minecraft:enchantable" -> nodeMap("value" to HashNode.of(value)).also { require((value as Int) >= 1) { "Enchantable $value" } }
 
             "minecraft:minimum_attack_charge" -> HashNode.of(value).also { range(value as Float, 0.0f, 1.0f) }
             "minecraft:potion_duration_scale" -> HashNode.of(value).also { range(value as Float, 0.0f, Float.MAX_VALUE) }
@@ -60,7 +66,7 @@ object ComponentDataForm {
                 record(value, "can_sprint" to false, "interact_vibrations" to true, "speed_multiplier" to 0.2f)
             }
             "minecraft:custom_name", "minecraft:item_name" -> text(value)
-            "minecraft:damage_type" -> name(registries, "damage_type", value as Int)
+            "minecraft:damage_type" -> name(registries, "damage_type", value)
             "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> str(value)
             "minecraft:lore" -> list(value) { text(it) }.also { require((it as HashNode.ListNode).elements.size <= 256) { "Too much lore" } }
             "minecraft:rarity" -> enumNode(listOf("common", "uncommon", "rare", "epic"), value as Int)
@@ -103,8 +109,8 @@ object ComponentDataForm {
                 val type = enumNode(listOf("none", "whack", "stab"), map["type"] as Int)
                 nodeMap("type" to type.takeIf { it.value != "whack" }, "duration" to HashNode.of(duration).takeIf { duration != 6 })
             }
-            "minecraft:block_transformer" -> name(registries, "block_transformer", value as Int)
-            "minecraft:dispense_behavior" -> HashNode.of(value)
+            "minecraft:block_transformer" -> name(registries, "block_transformer", value)
+            "minecraft:dispense_behavior" -> HashNode.of(DataFormCodec.dispenseBehavior(value))
             "minecraft:villager_food" -> nodeMap("nutrition" to HashNode.of(value)).also { require((value as Int) >= 1) { "Villager food $value" } }
             "minecraft:dye", "minecraft:base_color", "minecraft:wolf/collar", "minecraft:cat/collar",
             "minecraft:sheep/color", "minecraft:shulker/color", "minecraft:tropical_fish/base_color",
@@ -140,7 +146,7 @@ object ComponentDataForm {
             "minecraft:painting/variant" -> holder(value, registries, "painting_variant")
             "minecraft:provides_trim_material" -> holder(value, registries, "trim_material")
             "minecraft:provides_banner_patterns" -> holderSet(value, registries, "banner_pattern")
-            "minecraft:lodestone_tracker" -> lodestone(value, registries)
+            "minecraft:lodestone_tracker" -> lodestone(value)
             "minecraft:firework_explosion" -> fireworkExplosion(value)
             "minecraft:fireworks" -> fireworks(value)
             "minecraft:profile" -> profile(value)
@@ -179,7 +185,7 @@ object ComponentDataForm {
                 "villager/variant" -> "villager_type"
                 "provides_pottery_pattern" -> "decorated_pot_pattern"
                 else -> type.path.replace('/', '_')
-            }, value as Int)
+            }, value)
             "minecraft:fox/variant", "minecraft:salmon/size", "minecraft:parrot/variant",
             "minecraft:mooshroom/variant", "minecraft:horse/variant", "minecraft:llama/variant",
             "minecraft:axolotl/variant", "minecraft:tropical_fish/pattern", "minecraft:rabbit/variant",
@@ -189,7 +195,7 @@ object ComponentDataForm {
     }
 
     /** Game-own float range in the total order: negative zero is below zero, not-a-number is above infinity. */
-    private fun range(value: Float, min: Float, max: Float, inclusiveMin: Boolean = true, inclusiveMax: Boolean = true) {
+    internal fun range(value: Float, min: Float, max: Float, inclusiveMin: Boolean = true, inclusiveMax: Boolean = true) {
         require(!value.isNaN()) { "Not-a-number in a range" }
         val low = if (inclusiveMin) java.lang.Float.compare(value, min) >= 0 else java.lang.Float.compare(value, min) > 0
         val high = if (inclusiveMax) java.lang.Float.compare(value, max) <= 0 else java.lang.Float.compare(value, max) < 0
@@ -200,16 +206,19 @@ object ComponentDataForm {
 
     private fun str(value: Any?) = HashNode.StringNode(value as String)
 
-    private fun name(registries: Registries, registry: String, id: Int): HashNode =
+    private fun name(registries: Registries?, registry: String, id: Any?): HashNode =
         HashNode.StringNode(registryName(registries, registry, id))
 
-    private fun registryName(registries: Registries, registry: String, id: Int): String {
+    /** The name of [id] in [registry]: the session's synced entries, then its registry, then the built-in tables; a name kept by the reader is itself. */
+    private fun registryName(registries: Registries?, registry: String, id: Any?): String {
+        if (id !is Int) return id as String
         val name = ResourceLocation.of(if (':' in registry) registry else "minecraft:$registry")
-        val found = registries.syncedRegistry(name)?.getOrNull(id)
+        val found = registries?.synced?.get(name)?.getOrNull(id)?.first ?: registries?.syncedRegistry(name)?.getOrNull(id)
+            ?: BuiltinRegistries.find(registry)?.takeIf { it.registry != null }?.get(id)
+            ?: if (registry == "item") ItemDefaultsTable[id]?.identifier else if (registry == "block") BlockStateTable[id]?.identifier else null
         return when (found) {
-            is ResourceLocation -> found.toString()
+            null -> id.toString()
             is Identified -> found.identifier.toString()
-            null -> registries.synced[name]?.getOrNull(id)?.first?.toString() ?: id.toString()
             else -> found.toString()
         }
     }
@@ -238,7 +247,7 @@ object ComponentDataForm {
 
     private fun text(value: Any?): HashNode = HashNode.of(TextDataForm.of(value))
 
-    private fun sound(value: Any?, registries: Registries): HashNode {
+    private fun sound(value: Any?, registries: Registries?): HashNode {
         val sound = value as Codecs.IdOr<*>
         if (sound.id >= 0) return HashNode.StringNode(registryName(registries, "sound_event", sound.id))
         @Suppress("UNCHECKED_CAST")
@@ -249,7 +258,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun holderSet(value: Any?, registries: Registries, registry: String): HashNode {
+    private fun holderSet(value: Any?, registries: Registries?, registry: String): HashNode {
         val set = value as Codecs.IdSet
         val tag = set.tag
         if (tag != null) return HashNode.StringNode("#$tag")
@@ -258,9 +267,9 @@ object ComponentDataForm {
         return HashNode.ListNode(ids.map { HashNode.StringNode(registryName(registries, registry, it)) })
     }
 
-    private fun holder(value: Any?, registries: Registries, registry: String): HashNode {
+    private fun holder(value: Any?, registries: Registries?, registry: String): HashNode {
         val holder = value as Codecs.IdOr<*>
-        if (holder.id >= 0) return HashNode.StringNode(registryName(registries, registry, holder.id))
+        if (holder.id >= 0 || holder.value is String) return HashNode.StringNode(registryName(registries, registry, holder.value ?: holder.id))
         @Suppress("UNCHECKED_CAST")
         val inline = holder.value as Map<String, Any?>
         return when (registry) {
@@ -282,16 +291,25 @@ object ComponentDataForm {
         }
     }
 
-    private fun variantNode(type: ResourceLocation, id: Int): HashNode = HashNode.StringNode(when (type.path) {
-        "tropical_fish/pattern" -> mapOf(
-            0 to "kob", 256 to "sunstreak", 512 to "snooper", 768 to "dasher", 1024 to "brinely", 1280 to "spotty",
-            1 to "flopper", 257 to "stripey", 513 to "glitter", 769 to "blockfish", 1025 to "betty", 1281 to "clayfish",
-        )[id] ?: "kob"
-        "rabbit/variant" -> mapOf(0 to "brown", 1 to "white", 2 to "black", 3 to "white_splotched", 4 to "gold", 5 to "salt", 99 to "evil")[id] ?: "brown"
-        else -> variantNames(type).getOrElse(id) { "" }
-    })
+    private val FISH_PATTERNS = mapOf(
+        0 to "kob", 256 to "sunstreak", 512 to "snooper", 768 to "dasher", 1024 to "brinely", 1280 to "spotty",
+        1 to "flopper", 257 to "stripey", 513 to "glitter", 769 to "blockfish", 1025 to "betty", 1281 to "clayfish",
+    )
+    private val RABBIT_VARIANTS = mapOf(0 to "brown", 1 to "white", 2 to "black", 3 to "white_splotched", 4 to "gold", 5 to "salt", 99 to "evil")
 
-    private fun template(value: Any?, registries: Registries): HashNode {
+    /** Id to name of the variants with sparse ids, tropical_fish/pattern and rabbit/variant; the first entry is the fallback of an unknown id. */
+    internal fun sparseVariants(type: ResourceLocation): Map<Int, String> = when (type.path) {
+        "tropical_fish/pattern" -> FISH_PATTERNS
+        "rabbit/variant" -> RABBIT_VARIANTS
+        else -> emptyMap()
+    }
+
+    private fun variantNode(type: ResourceLocation, id: Int): HashNode {
+        val sparse = sparseVariants(type)
+        return HashNode.StringNode(if (sparse.isNotEmpty()) sparse[id] ?: sparse.values.first() else variantNames(type).getOrElse(id) { "" })
+    }
+
+    private fun template(value: Any?, registries: Registries?): HashNode {
         val template = value as ItemStackTemplate
         require(template.count in 1..99) { "Template count ${template.count}" }
         val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "item", template.item)))
@@ -301,7 +319,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    fun patch(components: ItemComponents, registries: Registries): HashNode {
+    fun patch(components: ItemComponents, registries: Registries?): HashNode {
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         for ((type, value) in components.added) {
             entries += HashNode.StringNode(type.toString()) to (of(type, value, registries) ?: continue)
@@ -313,22 +331,22 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun enchantments(value: Any?, registries: Registries): HashNode {
+    private fun enchantments(value: Any?, registries: Registries?): HashNode {
         @Suppress("UNCHECKED_CAST")
-        val map = value as Map<Int, Int>
+        val map = value as Map<Any, Int>
         return HashNode.MapNode(map.map { (id, level) ->
             require(level in 1..255) { "Enchantment level $level" }
             HashNode.StringNode(registryName(registries, "enchantment", id)) to HashNode.of(level)
         })
     }
 
-    private fun blockPredicates(value: Any?, registries: Registries): HashNode {
+    private fun blockPredicates(value: Any?, registries: Registries?): HashNode {
         @Suppress("UNCHECKED_CAST")
         val list = value as List<Map<String, Any?>>
         return if (list.size == 1) blockPredicate(list[0], registries) else HashNode.ListNode(list.map { blockPredicate(it, registries) })
     }
 
-    private fun blockPredicate(value: Map<String, Any?>, registries: Registries): HashNode {
+    private fun blockPredicate(value: Map<String, Any?>, registries: Registries?): HashNode {
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val blocks = value["blocks"] as Codecs.IdSet?
         if (blocks != null) entries += HashNode.StringNode("blocks") to holderSet(blocks, registries, "block")
@@ -368,15 +386,19 @@ object ComponentDataForm {
             val mapped = predicates.map { predicate ->
                 val direct = predicate["direct"] as Boolean
                 val type = predicate["type"] as Int
-                val key = if (direct) registryName(registries, "data_component_predicate_type", type) else registryName(registries, "data_component_type", type)
-                HashNode.StringNode(key) to HashNode.of(predicate["value"])
+                if (direct) {
+                    val name = DataFormCodec.PREDICATE_TYPES.getOrNull(type) ?: throw IllegalArgumentException("Unknown partial predicate type $type")
+                    HashNode.StringNode(name) to HashNode.of(DataFormCodec.partialPredicate(name, predicate["value"], registries))
+                } else {
+                    HashNode.StringNode(registryName(registries, "data_component_type", type)) to HashNode.MapNode(emptyList())
+                }
             }
             entries += HashNode.StringNode("predicates") to HashNode.MapNode(mapped)
         }
         return HashNode.MapNode(entries)
     }
 
-    private fun attributeModifiers(value: Any?, registries: Registries): HashNode = list(value) { modifier ->
+    private fun attributeModifiers(value: Any?, registries: Registries?): HashNode = list(value) { modifier ->
         @Suppress("UNCHECKED_CAST")
         val map = modifier as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
@@ -396,7 +418,7 @@ object ComponentDataForm {
         HashNode.MapNode(entries)
     }
 
-    private fun tooltipDisplay(value: Any?, registries: Registries): HashNode {
+    private fun tooltipDisplay(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         if (!(map["split_lines"] as Boolean)) entries += HashNode.StringNode("split_lines") to HashNode.of(false)
@@ -409,7 +431,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun tool(value: Any?, registries: Registries): HashNode {
+    private fun tool(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         @Suppress("UNCHECKED_CAST")
@@ -430,7 +452,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun equippable(value: Any?, registries: Registries): HashNode {
+    private fun equippable(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         @Suppress("UNCHECKED_CAST")
@@ -449,7 +471,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun piercingWeapon(value: Any?, registries: Registries): HashNode {
+    private fun piercingWeapon(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         if (!(map["deals_knockback"] as Boolean)) entries += HashNode.StringNode("deals_knockback") to HashNode.of(false)
@@ -459,7 +481,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun kineticWeapon(value: Any?, registries: Registries): HashNode {
+    private fun kineticWeapon(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val cooldown = map["contact_cooldown_ticks"] as Int
@@ -490,7 +512,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun blocksAttacks(value: Any?, registries: Registries): HashNode {
+    private fun blocksAttacks(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val delay = map["block_delay_seconds"] as Float
@@ -530,7 +552,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun consumable(value: Any?, registries: Registries): HashNode {
+    private fun consumable(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val seconds = map["consume_seconds"] as Float
@@ -546,7 +568,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun deathProtection(value: Any?, registries: Registries): HashNode {
+    private fun deathProtection(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         @Suppress("UNCHECKED_CAST")
         val effects = map["death_effects"] as List<Map<String, Any?>>
@@ -555,10 +577,10 @@ object ComponentDataForm {
         ))
     }
 
-    private fun consumeEffects(value: List<Map<String, Any?>>, registries: Registries): HashNode =
+    private fun consumeEffects(value: List<Map<String, Any?>>, registries: Registries?): HashNode =
         HashNode.ListNode(value.map { consumeEffect(it, registries) })
 
-    private fun consumeEffect(value: Map<String, Any?>, registries: Registries): HashNode {
+    private fun consumeEffect(value: Map<String, Any?>, registries: Registries?): HashNode {
         val type = value["type"] as Int
         val name = listOf("apply_effects", "remove_effects", "clear_all_effects", "teleport_randomly", "play_sound")[type]
         val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("type") to HashNode.StringNode(name))
@@ -587,17 +609,11 @@ object ComponentDataForm {
     }
 
     private fun customModelData(value: Any?): HashNode {
-        @Suppress("UNCHECKED_CAST")
-        val map = value as Map<String, Any?>
-        val entries = mutableListOf<Pair<HashNode, HashNode>>()
-        for ((key, default) in listOf("floats" to emptyList<Any>(), "flags" to emptyList<Any>(), "strings" to emptyList<Any>(), "colors" to emptyList<Any>())) {
-            val child = map[key]
-            if (child != null && !ItemDefaultsEquals(child, default)) entries += HashNode.StringNode(key) to HashNode.of(child)
-        }
-        return HashNode.MapNode(entries)
+        val lists = DataFormCodec.customModelData(value).filterValues { it.isNotEmpty() }
+        return HashNode.MapNode(lists.map { (key, list) -> HashNode.StringNode(key) to HashNode.of(list) })
     }
 
-    private fun potionContents(value: Any?, registries: Registries): HashNode {
+    private fun potionContents(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         (map["potion_id"] as Int?)?.let { entries += HashNode.StringNode("potion") to HashNode.StringNode(registryName(registries, "potion", it)) }
@@ -610,7 +626,7 @@ object ComponentDataForm {
     }
 
     /** Potion effect (protocol/item-components, data form rules): the id, then the details, with `show_icon` always written. */
-    private fun potionEffect(value: Map<String, Any?>, registries: Registries): HashNode {
+    private fun potionEffect(value: Map<String, Any?>, registries: Registries?): HashNode {
         @Suppress("UNCHECKED_CAST")
         val details = effectDetails(value["details"] as Map<String, Any?>)
         return HashNode.MapNode(listOf(HashNode.StringNode("id") to HashNode.StringNode(registryName(registries, "mob_effect", value["type_id"] as Int))) + details.entries)
@@ -649,7 +665,7 @@ object ComponentDataForm {
         return nodeMap("raw" to HashNode.of(map["raw"]), "filtered" to map["filtered"]?.let { HashNode.of(it) })
     }
 
-    private fun entityData(value: Any?, registries: Registries, typeKey: String): HashNode {
+    private fun entityData(value: Any?, registries: Registries?, typeKey: String): HashNode {
         @Suppress("UNCHECKED_CAST")
         val map = value as Map<String, Any?>
         @Suppress("UNCHECKED_CAST")
@@ -658,7 +674,7 @@ object ComponentDataForm {
         return HashNode.of(data)
     }
 
-    private fun lodestone(value: Any?, registries: Registries): HashNode {
+    private fun lodestone(value: Any?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         if (map["has_global_position"] as Boolean) {
@@ -708,32 +724,27 @@ object ComponentDataForm {
         val complete = map["complete"] as Boolean
         if (complete) {
             entries += HashNode.StringNode("id") to uuid(map["uuid"] as UUID)
-            val name = map["name"] as String
-            require(name.length <= 16 && name.all { it.code in 33..126 }) { "Illegal profile name" }
+            val name = DataFormCodec.profileName(map["name"])
             entries += HashNode.StringNode("name") to HashNode.StringNode(name)
         } else {
             (map["name"] as String?)?.let {
-                require(it.length <= 16 && it.all { it.code in 33..126 }) { "Illegal profile name" }
-                entries += HashNode.StringNode("name") to HashNode.of(it)
+                entries += HashNode.StringNode("name") to HashNode.StringNode(DataFormCodec.profileName(it))
             }
             (map["uuid"] as UUID?)?.let { entries += HashNode.StringNode("id") to uuid(it) }
         }
-        @Suppress("UNCHECKED_CAST")
-        val properties = map["properties"] as List<Map<String, Any?>>
+        val properties = DataFormCodec.checkProfileProperties(DataFormCodec.profileProperties(map["properties"] ?: emptyList<Any>()))
         if (properties.isNotEmpty()) {
-            require(properties.size <= 16) { "Too many profile properties" }
             entries += HashNode.StringNode("properties") to HashNode.ListNode(properties.map { property ->
                 val propertyEntries = mutableListOf<Pair<HashNode, HashNode>>()
-                require((property["name"] as String).length <= 64 && (property["value"] as String).length <= 32767 && ((property["signature"] as String?)?.length ?: 0) <= 1024) { "Profile property too long" }
                 propertyEntries += HashNode.StringNode("name") to HashNode.of(property["name"])
                 propertyEntries += HashNode.StringNode("value") to HashNode.of(property["value"])
                 (property["signature"] as String?)?.let { propertyEntries += HashNode.StringNode("signature") to HashNode.of(it) }
                 HashNode.MapNode(propertyEntries)
             })
         }
-        (map["body"] as String?)?.let { entries += HashNode.StringNode("texture") to HashNode.of(it) }
-        (map["cape"] as String?)?.let { entries += HashNode.StringNode("cape") to HashNode.of(it) }
-        (map["elytra"] as String?)?.let { entries += HashNode.StringNode("elytra") to HashNode.of(it) }
+        (map["body"] as String?)?.let { entries += HashNode.StringNode("texture") to HashNode.StringNode(DataFormCodec.identifier(it)) }
+        (map["cape"] as String?)?.let { entries += HashNode.StringNode("cape") to HashNode.StringNode(DataFormCodec.identifier(it)) }
+        (map["elytra"] as String?)?.let { entries += HashNode.StringNode("elytra") to HashNode.StringNode(DataFormCodec.identifier(it)) }
         (map["model"] as Boolean?)?.let { entries += HashNode.StringNode("model") to HashNode.StringNode(if (it) "slim" else "wide") }
         return HashNode.MapNode(entries)
     }
@@ -745,7 +756,7 @@ object ComponentDataForm {
         value.leastSignificantBits.toInt(),
     ))
 
-    private fun potDecorations(value: Any?, registries: Registries): HashNode {
+    private fun potDecorations(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         for (key in listOf("back", "left", "right", "front")) {
@@ -754,7 +765,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun container(value: Any?, registries: Registries): HashNode {
+    private fun container(value: Any?, registries: Registries?): HashNode {
         @Suppress("UNCHECKED_CAST")
         val slots = value as List<ItemStackTemplate?>
         val entries = slots.mapIndexedNotNull { index, template ->
@@ -766,7 +777,7 @@ object ComponentDataForm {
         return HashNode.ListNode(entries)
     }
 
-    private fun bees(value: Any?, registries: Registries): HashNode = list(value) { bee ->
+    private fun bees(value: Any?, registries: Registries?): HashNode = list(value) { bee ->
         @Suppress("UNCHECKED_CAST")
         val map = bee as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
@@ -797,7 +808,7 @@ object ComponentDataForm {
 
     val DYE_COLORS = listOf("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black")
 
-    private fun variantNames(type: ResourceLocation): List<String> = when (type.path) {
+    internal fun variantNames(type: ResourceLocation): List<String> = when (type.path) {
         "fox/variant" -> listOf("red", "snow")
         "salmon/size" -> listOf("small", "medium", "large")
         "parrot/variant" -> listOf("red_blue", "blue", "green", "yellow_blue", "gray")

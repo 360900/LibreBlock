@@ -13,11 +13,14 @@
 
 package org.libreblock.protocol.protocol.buffers.codec
 
+import org.libreblock.data.builtin.BlockStateTable
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.predicates.AdventurePredicates
+import org.libreblock.data.registries.blocks.state.manager.PropertyStateManager
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.data.text.TextComponentDecoder
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
@@ -59,7 +62,13 @@ object ItemComponentCodecs {
     val SOUND = Codecs.of({ readHolderOr(registry(this, "sound_event")) { SOUND_EVENT.read(this) } }, { Codecs.idOr(SOUND_EVENT).write(this, it) })
 
     /** A text component: codec NBT, read into its canonical data form. */
-    val TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this))) }, { ItemNbt.write(this, TextDataForm.of(it)) })
+    val TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this)), registries) }, { ItemNbt.write(this, TextDataForm.of(it, registries)) })
+
+    private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
+    private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries
+
+    /** Codec NBT read into and written from its canonical data form. */
+    private fun nbtForm(form: (Any?, Registries?) -> Any?) = Codecs.of<Any?>({ form(ItemNbt.read(this), registries) }, { ItemNbt.write(this, form(it, registries)) })
 
     private fun textList(max: Int? = null) = Codecs.of<List<Any?>>({
         val count = readVarInt()
@@ -93,8 +102,6 @@ object ItemComponentCodecs {
     private fun sparse(vararg ids: Int) = Codecs.of({ readVarInt().let { if (it in ids) it else ids[0] } }, { writeVarInt(it) })
 
     private val DYE = enum(16)
-
-    private fun nbt(component: String) = Codecs.of<Any?>({ ComponentNbtCodec.decode(this, component, ItemNbt.read(this)) }, { ItemNbt.write(this, it) })
 
     /** A registry id that must exist in the built-in, session or synchronized registry [name], when the session has one. */
     private fun known(buffer: InByteBuffer, name: String, id: Int): Boolean {
@@ -173,12 +180,27 @@ object ItemComponentCodecs {
     val PARTIAL_PREDICATE = Codecs.of<Map<String, Any?>>({
         val direct = readBoolean()
         val type = (if (direct) PREDICATE_TYPE else COMPONENT_TYPE).read(this)
-        linkedMapOf("direct" to direct, "type" to type, "value" to ComponentNbtCodec.partial(this, direct, type, ItemNbt.read(this)))
+        linkedMapOf("direct" to direct, "type" to type, "value" to predicateValue(direct, type, ItemNbt.read(this), registries))
     }, {
         writeBoolean(it["direct"] as Boolean)
         writeVarInt(it["type"] as Int)
-        ItemNbt.write(this, it["value"])
+        ItemNbt.write(this, predicateValue(it["direct"] as Boolean, it["type"] as Int, it["value"], registries))
     })
+
+    private fun predicateValue(direct: Boolean, type: Int, value: Any?, registries: Registries?): Any? {
+        if (!direct) return DataFormCodec.presence(value)
+        val name = DataFormCodec.PREDICATE_TYPES.getOrNull(type) ?: throw IllegalArgumentException("Unknown partial predicate type $type")
+        return DataFormCodec.partialPredicate(name, value, registries)
+    }
+
+    /** Whether [block] has a block state property [property]; session registries win over the built-in table. */
+    fun blockHasProperty(registries: Registries?, block: String, property: String): Boolean {
+        val id = ResourceLocation.of(block)
+        val type = registries?.block?.get(id) ?: return BlockStateTable[id]?.schema?.properties?.any { it.name == property } == true
+        val manager = type.states as? PropertyStateManager
+        if (manager != null) return manager.properties.keys.any { it.name == property }
+        return type.properties?.get(property) != null || type.states.default.properties.keys.any { it.name == property }
+    }
 
     private val BLOCK_SET = holderSet("block")
 
@@ -354,7 +376,7 @@ object ItemComponentCodecs {
             values.values.flatten()
         }
     }, {
-        require(it.size <= 16) { "Too many profile properties: ${it.size}" }
+        DataFormCodec.checkProfileProperties(it)
         writeVarInt(it.size)
         it.forEach { property -> PROFILE_PROPERTY.write(this, property) }
     })
@@ -376,6 +398,8 @@ object ItemComponentCodecs {
         "properties" to PROPERTIES,
     )
 
+    private val SKIN_IDENTIFIER = Codecs.of<String>({ DataFormCodec.identifier(readString()) }, { writeString(DataFormCodec.identifier(it)) })
+
     /** A resolvable profile: complete or partial, then the optional skin. */
     val RESOLVABLE_PROFILE = Codecs.of<Map<String, Any?>>({
         val complete = readBoolean()
@@ -385,9 +409,9 @@ object ItemComponentCodecs {
         } else {
             result.putAll(PARTIAL_PROFILE.read(this))
         }
-        result["body"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
-        result["cape"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
-        result["elytra"] = Codecs.optional(Codecs.IDENTIFIER).read(this)
+        result["body"] = Codecs.optional(SKIN_IDENTIFIER).read(this)
+        result["cape"] = Codecs.optional(SKIN_IDENTIFIER).read(this)
+        result["elytra"] = Codecs.optional(SKIN_IDENTIFIER).read(this)
         result["model"] = Codecs.optional(Codecs.BOOLEAN).read(this)
         result
     }, {
@@ -400,9 +424,9 @@ object ItemComponentCodecs {
             @Suppress("UNCHECKED_CAST")
             PARTIAL_PROFILE.write(this, mapOf("name" to it["name"], "uuid" to it["uuid"], "properties" to it["properties"]))
         }
-        Codecs.optional(Codecs.IDENTIFIER).write(this, it["body"] as String?)
-        Codecs.optional(Codecs.IDENTIFIER).write(this, it["cape"] as String?)
-        Codecs.optional(Codecs.IDENTIFIER).write(this, it["elytra"] as String?)
+        Codecs.optional(SKIN_IDENTIFIER).write(this, it["body"] as String?)
+        Codecs.optional(SKIN_IDENTIFIER).write(this, it["cape"] as String?)
+        Codecs.optional(SKIN_IDENTIFIER).write(this, it["elytra"] as String?)
         Codecs.optional(Codecs.BOOLEAN).write(this, it["model"] as Boolean?)
     })
 
@@ -819,12 +843,12 @@ object ItemComponentCodecs {
         "minecraft:additional_trade_cost" to Codecs.VAR_INT,
         "minecraft:block_transformer" to synced("block_transformer"),
         "minecraft:villager_food" to Codecs.VAR_INT,
-        "minecraft:dispense_behavior" to nbt("minecraft:dispense_behavior"),
+        "minecraft:dispense_behavior" to nbtForm { value, _ -> DataFormCodec.dispenseBehavior(value) },
         "minecraft:stored_enchantments" to ENCHANTMENTS,
         "minecraft:dye" to DYE,
         "minecraft:dyed_color" to Codecs.INT,
         "minecraft:map_id" to Codecs.VAR_INT,
-        "minecraft:map_decorations" to nbt("minecraft:map_decorations"),
+        "minecraft:map_decorations" to nbtForm { value, _ -> DataFormCodec.mapDecorations(value) },
         "minecraft:map_post_processing" to enum(2),
         "minecraft:charged_projectiles" to boundedList(ITEM_STACK_TEMPLATE, 1024),
         "minecraft:bundle_contents" to Codecs.list(ITEM_STACK_TEMPLATE),
@@ -873,7 +897,7 @@ object ItemComponentCodecs {
             "material" to idOr("trim_material", TRIM_MATERIAL),
             "pattern" to idOr("trim_pattern", TRIM_PATTERN),
         ),
-        "minecraft:debug_stick_state" to nbt("minecraft:debug_stick_state"),
+        "minecraft:debug_stick_state" to nbtForm(DataFormCodec::debugStickState),
         "minecraft:entity_data" to Codecs.of<Map<String, Any?>>({
             val type = ENTITY_TYPE.read(this)
             val data = ItemNbt.readCompound(this)
@@ -896,7 +920,7 @@ object ItemComponentCodecs {
         "minecraft:ominous_bottle_amplifier" to Codecs.VAR_INT,
         "minecraft:jukebox_playable" to idOr("jukebox_song", JUKEBOX_SONG),
         "minecraft:provides_banner_patterns" to holderSet("banner_pattern"),
-        "minecraft:recipes" to nbt("minecraft:recipes"),
+        "minecraft:recipes" to nbtForm { value, _ -> DataFormCodec.recipes(value) },
         "minecraft:lodestone_tracker" to LODESTONE_TRACKER,
         "minecraft:firework_explosion" to FIREWORK_EXPLOSION,
         "minecraft:fireworks" to Codecs.record(
@@ -917,8 +941,8 @@ object ItemComponentCodecs {
             "value" to Codecs.STRING,
         )),
         "minecraft:bees" to Codecs.list(BEE),
-        "minecraft:lock" to nbt("minecraft:lock"),
-        "minecraft:container_loot" to nbt("minecraft:container_loot"),
+        "minecraft:lock" to nbtForm(DataFormCodec::itemPredicate),
+        "minecraft:container_loot" to nbtForm { value, _ -> DataFormCodec.containerLoot(value) },
         "minecraft:break_sound" to SOUND,
         "minecraft:sulfur_cube_content" to ITEM_STACK_TEMPLATE,
         "minecraft:compostable" to Codecs.record("layers" to RESOLVABLE_INT),
