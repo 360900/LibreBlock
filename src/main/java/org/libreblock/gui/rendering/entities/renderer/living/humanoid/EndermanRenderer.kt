@@ -49,7 +49,7 @@ class EndermanRenderer(renderer: EntitiesRenderer, entity: Enderman) : LivingMod
     override fun submit(state: LivingRenderState, base: MMat4f) {
         EndermanAnimation.animate(pose, state, entity.carriedBlock != null, entity.isScreaming)
         submitBase(BODY.name, BODY.mesh, pose, base)
-        submit(EYES.name, EYES.mesh, pose, base, tint = ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
+        submit(EYES.name, EYES.mesh, pose, base, tint = ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX, order = 1)
         val carried = entity.carriedBlock
         block.state = carried
         if (carried != null) block.transform = MMat4f(base).apply { EndermanAnimation.carried(this) }

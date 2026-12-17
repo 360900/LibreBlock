@@ -87,7 +87,7 @@ class VillagerRenderer(renderer: EntitiesRenderer, entity: Villager) : LivingMod
         if (state.invisible) return
         for (overlay in VillagerOverlays.overlays("villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {
             val textured = OVERLAYS[overlay] ?: continue
-            submit(textured.name, textured.mesh, pose, base)
+            submit(textured.name, textured.mesh, pose, base, order = overlay.order)
         }
     }
 
@@ -146,7 +146,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         if (state.invisible) return
         for (overlay in VillagerOverlays.overlays("zombie_villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {
             val textured = OVERLAYS[overlay] ?: continue
-            submit(textured.name, textured.mesh, pose, base)
+            submit(textured.name, textured.mesh, pose, base, order = overlay.order)
         }
     }
 

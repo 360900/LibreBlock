@@ -33,6 +33,14 @@ interface EntityLayer : RenderLayer {
         override val priority: Int get() = 1440
     }
 
+    /** Translucent models of the order buckets below 0: before the shadows and every other translucent entity drawable of bucket 0, in ascending bucket. */
+    object TranslucentBelow : EntityLayer {
+        override val settings = TranslucentLayer.settings.copy(faceCulling = false)
+        override val priority: Int get() = TranslucentLayer.priority - 3
+        override val transparency get() = LayerTransparency.TRANSLUCENT
+        override val sort get() = EntitySortOrders.FURTHEST_FIRST
+    }
+
     /** rendering/entity-light-shadows B11 and B12: after all opaque entities, before translucent entities and terrain; no depth write, back faces culled. */
     object Shadow : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(depthMask = false)
@@ -64,6 +72,6 @@ interface EntityLayer : RenderLayer {
     }
 
     companion object {
-        val LAYERS by lazy { arrayOf(Opaque, OpaqueText, Shadow, Translucent, SeeThrough) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
+        val LAYERS by lazy { arrayOf(Opaque, OpaqueText, TranslucentBelow, Shadow, Translucent, SeeThrough) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
     }
 }

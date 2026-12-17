@@ -100,7 +100,7 @@ object Wings {
             val stack = renderer.entity.equipment[EquipmentSlots.CHEST]
             val asset = asset(stack) ?: return emptyList()
             val use = if (baby) BABY else ADULT
-            val draws = MountEquipment.draws(stack, use, renderer.entity.session.registries, asset)
+            val draws = MountEquipment.draws(stack, use, renderer.entity.session.registries, asset, start = 0)
             if (draws.isEmpty()) return emptyList()
             val pose = poses.getOrPut(use.model) { ModelPose(use.mesh) }
             pose.reset()

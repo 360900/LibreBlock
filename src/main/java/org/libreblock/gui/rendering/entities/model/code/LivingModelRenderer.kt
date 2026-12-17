@@ -82,11 +82,11 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
      * Behavior 14: submits the base model; ghost entities draw translucent at alpha 38 (colour 654311423), and an entity invisible to the
      * local player draws nothing but still submits its outline while it appears glowing.
      */
-    fun submitBase(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = state.light) {
+    fun submitBase(name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor = ChatColors.WHITE.rgb(), translucent: Boolean = false, light: LightLevel = state.light, order: Int = 0) {
         when (EntityRenderLogic.baseMode(state.invisible, state.ghost, state.glowing)) {
             null -> return
-            ModelDrawFeature.Mode.OUTLINE -> submit(name, definition, pose, matrix, tint, false, light, mode = ModelDrawFeature.Mode.OUTLINE)
-            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f, overlay = packedOverlay)
+            ModelDrawFeature.Mode.OUTLINE -> submit(name, definition, pose, matrix, tint, false, light, mode = ModelDrawFeature.Mode.OUTLINE, order = order)
+            else -> submit(name, definition, pose, matrix, tint, translucent || state.ghost, light, if (state.ghost) GHOST_ALPHA else 1.0f, overlay = packedOverlay, order = order)
         }
     }
 
@@ -96,9 +96,9 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
      */
     fun submit(
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
-        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true, swirl: Vec2f? = null,
+        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true, swirl: Vec2f? = null, order: Int = 0,
     ) {
-        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl)
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl, order = order)
         val feature = if (translucent && !draw.separate) this.translucent else opaque
         feature.submit(draw)
     }

@@ -113,7 +113,7 @@ class WitherRenderer(renderer: EntitiesRenderer, entity: WitherBoss) : LivingMod
         val maxHp = entity.attributes[MinecraftAttributes.MAX_HEALTH]
         if (maxHp > 0.0 && entity.health <= maxHp * 0.5) {
             val offset = WitherModel.armorUvOffset(state.age)
-            submit(ARMOR.name, ARMOR.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(ARMOR, offset[0], offset[1]))
+            submit(ARMOR.name, ARMOR.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(ARMOR, offset[0], offset[1]), order = 1)
         }
     }
 

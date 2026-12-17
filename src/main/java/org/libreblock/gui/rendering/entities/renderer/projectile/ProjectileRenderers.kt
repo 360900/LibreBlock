@@ -117,7 +117,7 @@ class ShulkerBulletRenderer(renderer: EntitiesRenderer, entity: ShulkerBullet) :
         pose["main"].pitch = rad(entity.renderInfo.rotation.pitch)
         val matrix = MMat4f(base).apply { transform(this, age) }
         submit(MODEL.name, MODEL.mesh, pose, matrix)
-        submit(MODEL.name, MODEL.mesh, pose, matrix.apply { scaleAssign(Vec3f(1.5f)) }, translucent = true, alpha = LivingModelRenderer.GHOST_ALPHA)
+        submit(MODEL.name, MODEL.mesh, pose, matrix.apply { scaleAssign(Vec3f(1.5f)) }, translucent = true, alpha = LivingModelRenderer.GHOST_ALPHA, order = 1)
     }
 
     companion object {

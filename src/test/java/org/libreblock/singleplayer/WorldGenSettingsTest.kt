@@ -108,6 +108,20 @@ class WorldGenSettingsTest {
     }
 
     @Test
+    fun `one invalid game rule entry prefills no game rules`() {
+        level()
+        worldGen(mapOf("seed" to 1L, "dimensions" to vanilla))
+        gameRules(mapOf("minecraft:keep_inventory" to 1.toByte(), "minecraft:max_entity_cramming" to "many"))
+        assertEquals(emptyMap(), recreate().gameRules)
+        gameRules(mapOf("minecraft:keep_inventory" to 1.toByte(), "minecraft:spawn_radius" to 10L))
+        assertEquals(emptyMap(), recreate().gameRules)
+        gameRules(mapOf("minecraft:keep_inventory" to 1.toByte(), "minecraft:fall_damage" to mapOf("value" to 1.toByte())))
+        assertEquals(emptyMap(), recreate().gameRules)
+        gameRules(mapOf("minecraft:keep_inventory" to 1.toByte()))
+        assertEquals(mapOf<String, Any>("minecraft:keep_inventory" to 1.toByte()), recreate().gameRules)
+    }
+
+    @Test
     fun `re-create fails without valid world generation settings`() {
         level()
         assertFailsWith<IOException> { recreate() }

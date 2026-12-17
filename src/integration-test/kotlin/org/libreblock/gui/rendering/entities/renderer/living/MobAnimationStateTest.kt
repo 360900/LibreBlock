@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities.renderer.living
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -58,6 +59,10 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.model.code.ModelEntityRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.animal.SnifferAnimation
@@ -251,6 +256,43 @@ class MobAnimationStateTest {
             minecraft("damage") to 50,
         )))
         assertTrue(wolf.draws(0.0f).any { it.name == WolfRenderer.CRACK_HIGH.name })
+    }
+
+    /** A name tag sits in bucket 0 and the wolf collar in bucket 1: every bucket 0 drawable of a layer runs before the collar, and only buckets with draws are collected. */
+    fun `wolf collar draws in order bucket 1 after the bucket 0 name tags`() {
+        val renderer = EntityRendererTestUtil.create()
+        renderer.registerWolfVariant()
+        val wolf = renderer.create(Wolf) as LivingModelRenderer<Wolf>
+        wolf.entity.loadOwner(UUID(1, 2))
+        wolf.draws(0.0f)
+        val collar = WolfRenderer.COLLAR[false].name
+        assertEquals(wolf.opaque.buckets.map { it.order }, listOf(0, 1))
+        assertEquals(wolf.opaque.draws(1).map { it.name }, listOf(collar))
+        assertEquals(wolf.opaque.draws.last().name, collar)
+        assertTrue(collar !in wolf.opaque.draws(0).map { it.name })
+        assertEquals(wolf.opaque.buckets.map { it.layer }, listOf(EntityLayer.Opaque, EntityLayer.Opaque))
+        assertTrue(wolf.translucent.buckets.isEmpty())
+
+        val tag = object : FeatureDrawable {
+            override val layer get() = EntityLayer.Translucent
+            override val priority get() = BillboardTextFeature.PRIORITY
+            override val sort get() = BillboardTextFeature.PRIORITY
+            override val distance2 get() = 0.0
+            override fun draw() = Unit
+        }
+        val (base, ring) = wolf.opaque.buckets
+        assertEquals(listOf(ring, tag, base).sorted(), listOf(base, tag, ring))
+
+        val drawer = EntityDrawer(renderer)
+        wolf.opaque.collect(drawer)
+        wolf.translucent.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer.size, 2)
+
+        wolf.entity.loadOwner(null)
+        wolf.draws(0.0f)
+        assertEquals(wolf.opaque.buckets.map { it.order }, listOf(0))
+        assertTrue(wolf.opaque.draws(1).isEmpty())
     }
 
     fun `panda renderer zeroes the roll amount for a baby`() {

@@ -34,6 +34,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.tags.entity.MinecraftEntityTags.isIn
 
@@ -73,19 +74,26 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
 
     companion object {
         /**
-         * The title, taken once when the mount-screen packet builds the screen (gaps-10 statements 26 and 27): the custom name without click events, else the translated type name,
-         * between the prefix and suffix of the mount's team and in its colour where a part sets none.
+         * The title, taken once when the mount-screen packet builds the screen: the custom name without click events, else the translated type name,
+         * between the prefix and suffix of the mount's team and in its colour where a part sets none, with the mount's show_entity hover and its UUID as insertion.
          */
         fun title(session: PlaySession, mount: Entity): ChatComponent {
             val id = mount.type.identifier
-            val name = mount.customName?.let { withoutClick(it) } ?: session.language.forceTranslate(minecraft("entity.${id.namespace}.${id.path}"))
-            val formatting = mount.uuid?.let { session.scoreboard.getTeam(it.toString()) }?.formatting ?: return name
-            return BaseComponent(listOfNotNull(formatting.prefix?.copy(), name, formatting.suffix?.copy()).toMutableList()).apply { formatting.color?.let { setFallbackColor(it) } }
+            val name = mount.customName?.let { restyle(it) { part -> part.clickEvent = null } } ?: session.language.forceTranslate(minecraft("entity.${id.namespace}.${id.path}"))
+            val uuid = mount.uuid
+            val hover = uuid?.let { EntityHoverEvent(it, id, name.copy()) }
+            val formatting = uuid?.let { session.scoreboard.getTeam(it.toString()) }?.formatting
+            val decorated = formatting?.let { BaseComponent(listOfNotNull(it.prefix?.copy(), name, it.suffix?.copy()).toMutableList()).apply { it.color?.let { color -> setFallbackColor(color) } } } ?: name
+            if (uuid == null) return decorated
+            return restyle(decorated) { part ->
+                if (part.hoverEvent == null) part.hoverEvent = hover
+                if (part.insertion == null) part.insertion = uuid.toString()
+            }
         }
 
-        private fun withoutClick(text: ChatComponent): ChatComponent = when (text) {
-            is BaseComponent -> BaseComponent(text.parts.mapTo(ArrayList()) { withoutClick(it) })
-            is TextComponent -> (text.copy() as TextComponent).apply { clickEvent = null }
+        private fun restyle(text: ChatComponent, change: (TextComponent) -> Unit): ChatComponent = when (text) {
+            is BaseComponent -> BaseComponent(text.parts.mapTo(ArrayList()) { restyle(it, change) })
+            is TextComponent -> (text.copy() as TextComponent).apply(change)
             else -> text.copy()
         }
     }

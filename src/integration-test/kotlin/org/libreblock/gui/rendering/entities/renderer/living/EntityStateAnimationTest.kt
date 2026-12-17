@@ -63,16 +63,20 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.setInvisible
 import org.libreblock.gui.rendering.entities.OverlayTexture
+import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.model.code.KeyframeAnimation
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.HappyGhastRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.ShulkerRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.monster.SlimeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.monster.SulfurCubeRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.player.MannequinRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
@@ -257,6 +261,34 @@ class EntityStateAnimationTest {
         assertEquals(hidden.draws.size, 0)
         val glowing = render(Slime) { it.setInvisible(true); it.data[Entity.FLAGS_DATA] = 0x20 or 0x40 }
         assertEquals(glowing.draws.map { it.mode }, listOf(ModelDrawFeature.Mode.OUTLINE, ModelDrawFeature.Mode.OUTLINE))
+    }
+
+    /** The slime outer layer draws in translucent bucket 1, after the bucket 0 name tags; the sulfur cube inner cube in bucket minus 1, before the bucket 0 shadows. */
+    fun `translucent layers of other order buckets`() {
+        val slime = render(Slime)
+        assertEquals(slime.translucent.buckets.map { it.order }, listOf(1))
+        assertEquals(slime.translucent.draws(1).map { it.name }, listOf(SlimeRenderer.OUTER.name))
+        assertTrue(slime.translucent.draws(0).isEmpty())
+        val outer = slime.translucent.buckets.single()
+        assertEquals(outer.layer, EntityLayer.Translucent)
+        val tag = object : FeatureDrawable {
+            override val layer get() = EntityLayer.Translucent
+            override val priority get() = BillboardTextFeature.PRIORITY + 1
+            override val sort get() = BillboardTextFeature.PRIORITY + 1
+            override val distance2 get() = 0.0
+            override fun draw() = Unit
+        }
+        assertTrue(outer > tag)
+
+        val cube = render(SulfurCube)
+        assertEquals(cube.translucent.buckets.map { it.order }, listOf(-1, 0))
+        assertEquals(cube.translucent.draws(-1).map { it.name }, listOf(SulfurCubeRenderer.INNER.adult.name))
+        assertEquals(cube.translucent.draws(0).map { it.name }, listOf(SulfurCubeRenderer.OUTER.adult.name))
+        assertEquals(cube.translucent.buckets.map { it.layer }, listOf(EntityLayer.TranslucentBelow, EntityLayer.Translucent))
+        assertTrue(EntityLayer.TranslucentBelow.priority < EntityLayer.Shadow.priority)
+        assertTrue(EntityLayer.Shadow.priority < EntityLayer.Translucent.priority)
+        val layers = EntityLayer.LAYERS.toList()
+        assertTrue(layers.indexOf(EntityLayer.TranslucentBelow) in 0 until layers.indexOf(EntityLayer.Shadow))
     }
 
     /** Magma slices use the interpolated squish. */

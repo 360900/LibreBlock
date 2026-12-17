@@ -19,13 +19,19 @@ import org.libreblock.gui.rendering.renderer.drawable.Drawable
 interface FeatureDrawable : Drawable, Comparable<FeatureDrawable> {
     val layer: EntityLayer get() = EntityLayer.Opaque
     val priority: Int get() = 0
+
+    /** The order bucket: drawables of a layer run in ascending bucket, then by [priority] and [sort]. */
+    val order: Int get() = 0
     val sort: Int // sorting purposes
     val distance2: Double
 
     fun prepare() = Unit
 
     override fun compareTo(other: FeatureDrawable): Int {
-        var compare = priority.compareTo(other.priority)
+        var compare = order.compareTo(other.order)
+        if (compare != 0) return compare
+
+        compare = priority.compareTo(other.priority)
         if (compare != 0) return compare
 
         compare = sort.compareTo(other.sort)

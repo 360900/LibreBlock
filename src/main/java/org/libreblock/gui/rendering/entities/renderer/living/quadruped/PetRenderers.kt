@@ -97,7 +97,7 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
         if (!state.baby && !state.invisible) armor(pose, base)
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
-            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay)
+            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay, order = 1)
         }
     }
 
@@ -105,9 +105,10 @@ class WolfRenderer(renderer: EntitiesRenderer, entity: Wolf) : QuadrupedRenderer
     private fun armor(pose: ModelPose, base: MMat4f) {
         val stack = entity.equipment[EquipmentSlots.BODY] ?: return
         val asset = HumanoidArmor.equippable(stack)?.asset ?: return
-        for (draw in MountEquipment.draws(stack, ARMOR, entity.session.registries, asset)) submit(draw, ARMOR.mesh, pose, base)
+        val draws = MountEquipment.draws(stack, ARMOR, entity.session.registries, asset)
+        for (draw in draws) submit(draw, ARMOR.mesh, pose, base)
         val crack = crack(stack) ?: return
-        submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), ChatColors.WHITE.rgb())
+        submit(crack.name, crack.mesh, pose, layer(base, MountEquipment.Z_OFFSET), ChatColors.WHITE.rgb(), order = draws.lastOrNull()?.order?.plus(1) ?: 1)
     }
 
     companion object {
@@ -177,7 +178,7 @@ class CatRenderer(renderer: EntitiesRenderer, entity: Cat) : QuadrupedRenderer<C
         submitBase(model.name, model.mesh, pose, base)
         if (entity.isTamed && !state.invisible) {
             val collar = COLLAR[state.baby]
-            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay)
+            submit(collar.name, collar.mesh, pose, base, entity.collarColor, overlay = layerOverlay, order = 1)
         }
     }
 
@@ -278,7 +279,7 @@ class IronGolemRenderer(renderer: EntitiesRenderer, entity: IronGolem) : LivingM
             PetAnimations.IronGolem.Crackiness.HIGH -> CRACK_HIGH
             PetAnimations.IronGolem.Crackiness.NONE -> null
         }
-        if (crack != null) submit(crack.name, crack.mesh, pose, base)
+        if (crack != null) submit(crack.name, crack.mesh, pose, base, order = 1)
         flower.state = if (flowerTicks > 0) entity.session.registries.block[POPPY]?.states?.default else null
         if (flowerTicks > 0) flower.transform = MMat4f(base).apply { HeldItems.part(this, pose["right_arm"]); PetAnimations.IronGolem.flowerTransform(this) }
     }

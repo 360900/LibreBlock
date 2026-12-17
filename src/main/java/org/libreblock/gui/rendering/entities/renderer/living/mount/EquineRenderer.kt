@@ -47,17 +47,18 @@ class EquineRenderer<E : AbstractHorse>(renderer: EntitiesRenderer, entity: E, p
         val texture = type.texture(entity, state.baby)
         submitBase(texture.name, texture.mesh, pose, base)
         val markings = type.markings(entity, state.baby)
-        if (markings != null && !state.invisible) submit(markings.name, markings.mesh, pose, base, translucent = true)
+        if (markings != null && !state.invisible) submit(markings.name, markings.mesh, pose, base, translucent = true, order = 1)
         if (!equipment(state.baby)) return
+        val start = if (type === HORSE_TYPE) 2 else 0
         val armorUse = type.armor
         if (armorUse != null && armor != null) {
             val stack = entity.equipment[EquipmentSlots.BODY]
-            val draws = MountEquipment.draws(stack, armorUse, entity.session.registries, HumanoidArmor.equippable(stack)?.asset)
+            val draws = MountEquipment.draws(stack, armorUse, entity.session.registries, HumanoidArmor.equippable(stack)?.asset, start)
             if (draws.isNotEmpty()) animate(armor, state, Form.ADULT)
             for (draw in draws) submit(draw, armorUse.mesh, armor, base)
         }
         val stack = entity.equipment[EquipmentSlots.SADDLE] ?: return
-        val draws = MountEquipment.draws(stack, type.saddle, entity.session.registries)
+        val draws = MountEquipment.draws(stack, type.saddle, entity.session.registries, start = start)
         if (draws.isEmpty()) return
         animate(saddle, state, Form.ADULT)
         saddleLines(saddle, entity.attachment.passengers.isNotEmpty())

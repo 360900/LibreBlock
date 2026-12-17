@@ -39,7 +39,14 @@ object VillagerOverlays {
     enum class Hat { NONE, PARTIAL, FULL }
 
     /** One overlay texture below textures/entity and whether it uses the no-hat model. */
-    data class Overlay(val texture: String, val noHat: Boolean = false)
+    data class Overlay(val texture: String, val noHat: Boolean = false) {
+        /** The order bucket: the type overlay 1, the profession overlay 2, the profession level overlay 3. */
+        val order get() = when {
+            "/profession_level/" in texture -> 3
+            "/profession/" in texture -> 2
+            else -> 1
+        }
+    }
 
     /** A hat source that knows no metadata: every texture is hat none. */
     val UNKNOWN_HAT: (String) -> Hat = { Hat.NONE }

@@ -32,6 +32,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenURLClickEvent
+import org.libreblock.data.text.events.hover.EntityHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -93,6 +94,26 @@ class MountTitleTest {
         val parts = MountMenu.title(s, mule).texts()
         assertEquals(parts.joinToString("") { it.message }, "[A] ${s.translated("mule")} *")
         assertEquals(parts.map { it.color }, listOf(ChatColors.RED, ChatColors.RED, ChatColors.BLUE))
+    }
+
+    fun `the show_entity hover and the UUID insertion`() {
+        val s = createSession()
+        val horse = Horse(s, s.type("horse"), EntityData(s), Vec3d.EMPTY, EntityRotation.EMPTY)
+        val uuid = UUID(3, 4)
+        s.world.entities.add(8, uuid, horse)
+        val team = Team("b", TeamFormatting(TextComponent("b"), TextComponent("[B] "), null, ChatColors.RED.rgb()))
+        s.scoreboard.teams["b"] = team
+        s.scoreboard.join(team, uuid.toString())
+        val parts = MountMenu.title(s, horse).texts()
+        assertEquals(parts.joinToString("") { it.message }, "[B] ${s.translated("horse")}")
+        for (part in parts) {
+            val hover = part.hoverEvent as EntityHoverEvent
+            assertEquals(hover.uuid, uuid)
+            assertEquals(hover.type, minecraft("horse"))
+            assertEquals(hover.name.message, s.translated("horse"))
+            assertNull(hover.name.texts().single().color)
+            assertEquals(part.insertion, uuid.toString())
+        }
     }
 
     fun `the title is taken once`() {

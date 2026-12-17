@@ -61,9 +61,9 @@ object MountEquipment {
 
     /**
      * One submission: a layer ([player] layers take the player texture override when one is given) with its inline [glint] mode, the trim
-     * ([trim], a [decal] passes at equal depth only) or the trimmed armor glint pass ([ItemGlint.OVERLAY], never outlined).
+     * ([trim], a [decal] passes at equal depth only) or the trimmed armor glint pass ([ItemGlint.OVERLAY], never outlined), drawn in order bucket [order].
      */
-    class Draw(val name: ResourceLocation, val tint: RGBColor, val player: Boolean = false, val glint: Int = 0, val trim: TrimTexture? = null, val decal: Boolean = false, val outline: Boolean = true)
+    class Draw(val name: ResourceLocation, val tint: RGBColor, val player: Boolean = false, val glint: Int = 0, val trim: TrimTexture? = null, val decal: Boolean = false, val outline: Boolean = true, val order: Int = 1)
 
     private val loaded: MutableMap<ResourceLocation, Map<String, List<Layer>>> = ConcurrentHashMap()
     private val overrides: MutableMap<ResourceLocation, List<EquipmentLayers.TrimOverride>> = ConcurrentHashMap()
@@ -136,29 +136,29 @@ object MountEquipment {
         return EquipmentLayers.Trim(SyncedData.identifier(registries, PATTERNS, trim["pattern"]) ?: INLINE, asset, SyncedData.identifier(registries, MATERIALS, trim["material"]) ?: INLINE, palette, decal)
     }
 
-    /** The submissions of [asset] for [type] on [model] in order (behavior 155 steps 2 to 7): the drawn layers, then the trim and its glint pass. */
-    fun draws(asset: ResourceLocation?, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null): List<Draw> {
+    /** The submissions of [asset] for [type] on [model] in order: the drawn layers, then the trim and its glint pass, from order [start] up. */
+    fun draws(asset: ResourceLocation?, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null, start: Int = 1): List<Draw> {
         val layers = loaded[asset ?: return emptyList()]?.get(type) ?: return emptyList()
-        return draws(layers, overrides[asset].orEmpty(), type, model, dye, foil, trim)
+        return draws(layers, overrides[asset].orEmpty(), type, model, dye, foil, trim, start)
     }
 
-    fun draws(layers: List<Layer>, overrides: List<EquipmentLayers.TrimOverride>, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null): List<Draw> {
+    fun draws(layers: List<Layer>, overrides: List<EquipmentLayers.TrimOverride>, type: String, model: String, dye: Int = 0, foil: Boolean = false, trim: EquipmentLayers.Trim? = null, start: Int = 1): List<Draw> {
         if (layers.isEmpty()) return emptyList()
-        val plan = EquipmentLayers.resolve(EquipmentLayers.Asset(mapOf(type to layers.map { it.layer }), overrides), type, if (dye == 0) null else dye and 0xFFFFFF, foil, trim)
+        val plan = EquipmentLayers.resolve(EquipmentLayers.Asset(mapOf(type to layers.map { it.layer }), overrides), type, if (dye == 0) null else dye and 0xFFFFFF, foil, trim, startOrder = start)
         val first = layers.first().texture
         return plan.submissions.map {
             when (it.kind) {
-                EquipmentLayers.PassKind.LAYER -> Draw(name(model, type, it.layer!!.texture), RGBColor(it.color and 0xFFFFFF), it.layer.usePlayerTexture, if (it.glint) GLINT else 0)
-                EquipmentLayers.PassKind.TRIM, EquipmentLayers.PassKind.TRIM_DECAL -> Draw(name(model, type, first), WHITE, trim = TrimTexture(it.texture!!, it.palette, texture(type, first).texture()), decal = it.kind == EquipmentLayers.PassKind.TRIM_DECAL)
-                EquipmentLayers.PassKind.TRIM_GLINT -> Draw(name(model, type, first), WHITE, glint = GLINT or ItemGlint.OVERLAY, outline = false)
+                EquipmentLayers.PassKind.LAYER -> Draw(name(model, type, it.layer!!.texture), RGBColor(it.color and 0xFFFFFF), it.layer.usePlayerTexture, if (it.glint) GLINT else 0, order = it.order)
+                EquipmentLayers.PassKind.TRIM, EquipmentLayers.PassKind.TRIM_DECAL -> Draw(name(model, type, first), WHITE, trim = TrimTexture(it.texture!!, it.palette, texture(type, first).texture()), decal = it.kind == EquipmentLayers.PassKind.TRIM_DECAL, order = it.order)
+                EquipmentLayers.PassKind.TRIM_GLINT -> Draw(name(model, type, first), WHITE, glint = GLINT or ItemGlint.OVERLAY, outline = false, order = it.order)
             }
         }
     }
 
-    /** The submissions of [stack] on [use]: its dye, its foil and, with [registries], its trim. */
-    fun draws(stack: ItemStack?, use: Use, registries: Registries? = null, asset: ResourceLocation? = asset(stack)): List<Draw> {
+    /** The submissions of [stack] on [use] from order [start] up: its dye, its foil and, with [registries], its trim. */
+    fun draws(stack: ItemStack?, use: Use, registries: Registries? = null, asset: ResourceLocation? = asset(stack), start: Int = 1): List<Draw> {
         if (stack == null) return emptyList()
-        return draws(asset, use.type, use.model, dye(stack), ItemGlint.hasFoil(stack), registries?.let { trim(stack, it) })
+        return draws(asset, use.type, use.model, dye(stack), ItemGlint.hasFoil(stack), registries?.let { trim(stack, it) }, start)
     }
 
     /**
@@ -167,7 +167,7 @@ object MountEquipment {
      */
     fun LivingModelRenderer<*>.submit(draw: Draw, mesh: BlockEntityModel, pose: ModelPose?, base: MMat4f, translucent: Boolean = state.ghost) {
         val texture = draw.trim?.let { renderer.trims.override(it) ?: return }
-        submit(draw.name, mesh, pose, layer(base, Z_OFFSET), tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline)
+        submit(draw.name, mesh, pose, layer(base, Z_OFFSET), tint = draw.tint, translucent = translucent, glint = draw.glint, texture = texture, decal = draw.decal, outline = draw.outline, order = draw.order)
     }
 
     private val PATTERNS = minecraft("trim_pattern")

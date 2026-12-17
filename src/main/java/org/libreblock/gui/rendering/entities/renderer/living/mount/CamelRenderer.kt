@@ -160,7 +160,7 @@ class CamelRenderer<E : Camel>(renderer: EntitiesRenderer, entity: E, private va
         animate(pose, state)
         submitBase(model.name, model.mesh, pose, base)
         if (state.baby) return
-        val draws = MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], type.saddle, entity.session.registries)
+        val draws = MountEquipment.draws(entity.equipment[EquipmentSlots.SADDLE], type.saddle, entity.session.registries, start = 0)
         if (draws.isEmpty()) return
         animate(saddle, state)
         saddle["reins"].visible = entity.attachment.passengers.isNotEmpty()

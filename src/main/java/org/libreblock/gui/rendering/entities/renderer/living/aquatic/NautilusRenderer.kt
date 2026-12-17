@@ -131,7 +131,7 @@ class NautilusRenderer<E : AbstractNautilus>(renderer: EntitiesRenderer, entity:
         submitBase(model.name, model.mesh, pose, base)
         if (state.baby) return
         for ((stack, use) in listOf(armor to BODY, entity.equipment[EquipmentSlots.SADDLE] to SADDLE)) {
-            val draws = MountEquipment.draws(stack, use, entity.session.registries)
+            val draws = MountEquipment.draws(stack, use, entity.session.registries, start = 0)
             if (draws.isEmpty()) continue
             val layer = pose(use.mesh, state)
             for (draw in draws) submit(draw, use.mesh, layer, base)

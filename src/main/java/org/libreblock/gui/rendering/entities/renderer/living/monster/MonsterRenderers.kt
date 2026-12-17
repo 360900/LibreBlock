@@ -108,7 +108,7 @@ class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModel
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (entity.isCharged) {
             val offset = MonsterAnimation.creeperSwirlOffset(state.age)
-            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(CHARGED, offset, offset))
+            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(CHARGED, offset, offset), order = 1)
         }
     }
 
@@ -187,8 +187,8 @@ class SlimeRenderer(renderer: EntitiesRenderer, entity: Slime) : LivingModelRend
     override fun submit(state: LivingRenderState, base: MMat4f) {
         submitBase(INNER.name, INNER.mesh, null, base)
         when {
-            !state.invisible -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true)
-            state.glowing -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true, mode = ModelDrawFeature.Mode.OUTLINE)
+            !state.invisible -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true, order = 1)
+            state.glowing -> submit(OUTER.name, OUTER.mesh, null, base, translucent = true, mode = ModelDrawFeature.Mode.OUTLINE, order = 1)
         }
     }
 
@@ -271,7 +271,7 @@ class SulfurCubeRenderer(renderer: EntitiesRenderer, entity: SulfurCube) : Livin
                 translateAssign(Vec3f(-0.5f, -0.518f, -0.5f))
             }
         } else if (skull == null && !state.invisible) {
-            submit(inner.name, inner.mesh, null, base, translucent = true, overlay = overlay)
+            submit(inner.name, inner.mesh, null, base, translucent = true, overlay = overlay, order = -1)
         }
         val pose = outerPoses[outer]
         submitBase(outer.name, outer.mesh, pose, base, translucent = true)
@@ -350,7 +350,7 @@ class HappyGhastRenderer(renderer: EntitiesRenderer, entity: HappyGhast) : Livin
                 pitch = if (ridden) 0.0f else -0.7854f
                 y = if (ridden) 14.0f else 9.0f
             }
-            for (draw in MountEquipment.draws(stack, harness, entity.session.registries, asset)) submit(draw, harness.mesh, hPose, base)
+            for (draw in MountEquipment.draws(stack, harness, entity.session.registries, asset, start = 0)) submit(draw, harness.mesh, hPose, base)
         }
         if (entity.isLeashHolder && stack != null && entity.session.tags[MinecraftTagTypes.ITEM]?.isIn(HARNESSES, stack.item) == true) {
             val ropes = ROPES[state.baby]
@@ -493,7 +493,7 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
         for ((layer, alpha) in MonsterAnimation.wardenLayers(state.age, entity.tendril(state.partial), entity.heart(state.partial))) {
             if (alpha <= 0.00001f) continue
             val m = LAYERS.getValue(layer)
-            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX, alpha = alpha, overlay = layerOverlay)
+            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX, alpha = alpha, overlay = layerOverlay, order = 1)
         }
     }
 
@@ -530,8 +530,8 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
         }
         animate(basePose); animate(eyesPose); animate(windPose)
         submit(BASE.name, BASE.mesh, basePose, matrix, translucent = true)
-        submit(EYES.name, EYES.mesh, eyesPose, matrix, light = LightLevel.MAX)
-        submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(age), 0.0f))
+        submit(EYES.name, EYES.mesh, eyesPose, matrix, light = LightLevel.MAX, order = 1)
+        submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(age), 0.0f), order = 1)
     }
 
     companion object {
@@ -560,7 +560,7 @@ class CreakingRenderer(renderer: EntitiesRenderer, entity: Creaking) : LivingMod
         MonsterKeyframes.CREAKING_DEATH.apply(pose, entity.death, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (eyesGlow(entity.isActive, entity.isTearingDown, entity.eyesGlowing)) {
-            submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
+            submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX, order = 1)
         }
     }
 

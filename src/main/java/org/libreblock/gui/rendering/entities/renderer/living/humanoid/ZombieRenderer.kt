@@ -71,7 +71,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         val outer = (if (state.baby) skin.babyOuter else skin.outer) ?: return
-        if (!state.invisible) submit(outer.name, outer.mesh, pose, base)
+        if (!state.invisible) submit(outer.name, outer.mesh, pose, base, order = 1)
     }
 
     private fun animate(pose: ModelPose, state: LivingRenderState) {

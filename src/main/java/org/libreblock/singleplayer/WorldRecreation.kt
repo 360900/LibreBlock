@@ -70,9 +70,18 @@ data class WorldRecreation(
             )
         }
 
-        /** The `data` compound of `game_rules.dat`, gzip only, empty when missing or unreadable (spec other/gaps-12 statement 17.3). */
+        /**
+         * The `data` compound of `game_rules.dat`, gzip only. A missing, unreadable or invalid file prefills no rules: one entry whose key is not
+         * a string or whose value is neither a byte (boolean rule) nor an int invalidates the whole file.
+         */
         private fun gameRules(save: Path): Map<String, Any> = try {
-            (WorldFiles.read(save.resolve(GAME_RULES))["data"] as? Map<*, *>).orEmpty().entries.mapNotNull { (key, value) -> if (key is String && (value is Byte || value is Int)) key to value else null }.toMap()
+            val data = WorldFiles.read(save.resolve(GAME_RULES))["data"] as? Map<*, *> ?: emptyMap<Any, Any>()
+            val rules = LinkedHashMap<String, Any>(data.size)
+            for ((key, value) in data) {
+                if (key !is String || (value !is Byte && value !is Int)) return emptyMap()
+                rules[key] = value
+            }
+            rules
         } catch (_: Exception) {
             emptyMap()
         }

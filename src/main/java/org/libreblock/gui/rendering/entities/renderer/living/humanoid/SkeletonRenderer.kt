@@ -55,7 +55,7 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
         held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, 1.0f) }
         armor.submit(this, base, pose, state.baby)
         val clothing = skin.clothing ?: return
-        if (!state.invisible) submit(clothing.name, clothing.mesh, pose, base)
+        if (!state.invisible) submit(clothing.name, clothing.mesh, pose, base, order = 1)
     }
 
     /** The base model and the optional clothing layer of one skeleton type. */

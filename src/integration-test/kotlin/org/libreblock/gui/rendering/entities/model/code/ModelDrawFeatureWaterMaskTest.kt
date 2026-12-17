@@ -47,7 +47,7 @@ import org.testng.annotations.Test
 class ModelDrawFeatureWaterMaskTest {
     private val name = libreblock("boat_water_patch_test")
 
-    private fun setup(): Triple<ModelDrawFeature, DummyRenderSystem, RenderContext> {
+    private fun setup(): Triple<ModelDrawFeature.Bucket, DummyRenderSystem, RenderContext> {
         val entities = EntityRendererTestUtil.create()
         val context = entities.context
         context::thread.forceSet(Thread.currentThread())
@@ -63,7 +63,7 @@ class ModelDrawFeatureWaterMaskTest {
         val feature = ModelDrawFeature(renderer)
         feature.submit(ModelDrawFeature.Draw(name, BoatRenderer.PATCH.mesh, emptyMap(), MMat4f().unsafe, ChatColors.WHITE.rgb(), LightLevel.MAX, mode = ModelDrawFeature.Mode.DEPTH))
         feature.commit()
-        return Triple(feature, dummy, context)
+        return Triple(feature.buckets.single(), dummy, context)
     }
 
     fun `depth draw hides water without a water mask target and skips the main pass with one`() {
