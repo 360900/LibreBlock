@@ -57,4 +57,17 @@ class SocialInteractionsLayoutTest {
         assertEquals("friends/tab_focused", SocialInteractionsScreen.tabSprite(selected = true, highlighted = true))
         assertEquals("friends/tab_highlighted", SocialInteractionsScreen.tabSprite(selected = false, highlighted = true))
     }
+
+    @Test
+    fun `tab underline colors`() {
+        assertEquals(0xFFFFFFFF.toInt(), SocialInteractionsScreen.underlineColor(selected = true))
+        assertEquals(0xFFA0A0A0.toInt(), SocialInteractionsScreen.underlineColor(selected = false))
+    }
+
+    @Test
+    fun `title prefers the local motd then the remote server name`() {
+        assertEquals(Pair("gui.player_interactions.title.full", "World"), SocialInteractionsScreen.titleParts(true, "World", "Remote"))
+        assertEquals(Pair("gui.player_interactions.title.full", "Remote"), SocialInteractionsScreen.titleParts(false, "World", "Remote"))
+        assertEquals(Pair("gui.player_interactions.title", ""), SocialInteractionsScreen.titleParts(false, null, null))
+    }
 }

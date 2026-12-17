@@ -13,6 +13,7 @@
 
 package org.libreblock.config.options
 
+import org.libreblock.config.StaticConfiguration
 import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
@@ -26,9 +27,11 @@ class OptionKeysTest {
     fun `every mapped line exists in the options file`() {
         val ids = GameOptions.KEYS.map { it.first }.toSet()
         for (id in OptionKeys.BINDINGS.keys) assertTrue(id in ids, id)
+        for ((id, _) in GameOptions.KEYS) assertTrue(id in OptionKeys.BINDINGS, id)
         assertEquals("key.forward", OptionKeys.id(libreblock("move_forward")))
         assertEquals("key.hotbar.9", OptionKeys.id(libreblock("hotbar_slot_9")))
         assertEquals("key.debug.modifier", OptionKeys.id(libreblock("debug_modifier")))
+        if (StaticConfiguration.DEBUG_MODE) assertEquals("key.debug.environmentAttributeOptions", OptionKeys.id(libreblock("debug_environment_attributes"))) else assertNull(OptionKeys.id(libreblock("debug_environment_attributes")))
     }
 
     @Test

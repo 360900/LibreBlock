@@ -77,4 +77,21 @@ class SocialChatFilterTest {
         assertEquals(fired, 2)
         session.profiles.gui.chat.hideMatchedNames = true
     }
+
+    fun `account blocked system chat is dropped only in online mode`() {
+        val session = session()
+        var fired = 0
+        session.events.listen<ChatMessageEvent> { fired++ }
+        val alice = UUID(0L, 9L)
+        session.tabList.seen["Alice"] = alice
+        session.social.manager.accountBlocked = { it == alice }
+        val hex = "77 ${text("<Alice> hello")} 00"
+
+        readVector(session, hex, ::ChatMessageS2CP).handle(session)
+        assertEquals(fired, 1)
+        session.onlineMode = true
+        readVector(session, hex, ::ChatMessageS2CP).handle(session)
+        assertEquals(fired, 1)
+        assertEquals(0, session.social.manager.muted.size)
+    }
 }

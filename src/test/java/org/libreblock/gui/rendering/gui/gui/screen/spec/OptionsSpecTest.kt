@@ -14,8 +14,10 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import de.bixilon.kutil.os.OSTypes
 import org.junit.jupiter.api.Test
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.gui.rendering.gui.gui.screen.menu.options.ControlsSettingsMenu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec.Point
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -156,6 +158,13 @@ class OptionsSpecTest {
         assertFalse(OptionsSpec.conflicts("key.w", "key.w", "unbound", true, true))
         assertFalse(OptionsSpec.conflicts("unbound", "unbound", "unbound", false, false))
         assertFalse(OptionsSpec.conflicts("key.w", "key.s", "unbound", false, false))
+    }
+
+    @Test
+    fun `control click row is mac only`() {
+        assertTrue(ControlsSettingsMenu.showsCtrlClick(OSTypes.MAC))
+        assertFalse(ControlsSettingsMenu.showsCtrlClick(OSTypes.LINUX))
+        assertFalse(ControlsSettingsMenu.showsCtrlClick(OSTypes.WINDOWS))
     }
 
     @Test

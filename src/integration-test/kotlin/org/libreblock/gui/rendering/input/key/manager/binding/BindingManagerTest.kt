@@ -248,4 +248,35 @@ class BindingManagerTest {
         input.simulate(KeyCodes.KEY_1, KeyChangeTypes.REPEAT)
         assertEquals(actions, 2)
     }
+
+    fun `narrator hotkey repeat cycles while a screen is open`() {
+        val input = create()
+        var cycles = 0
+        var screenCycles = 0
+        input.bindings.register(dummy, KeyBinding(mapOf(KeyActions.MODIFIER to setOf(KeyCodes.KEY_LEFT_CONTROL), KeyActions.PRESS to setOf(KeyCodes.KEY_B)), ignoreConsumer = true)) { if (it) cycles++ }
+        input.bindings.register(dummy.prefix("screen"), KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_B)))) { if (it) screenCycles++ }
+        input.handler.handler = InputTestUtil.Handler
+        input.simulate(KeyCodes.KEY_LEFT_CONTROL, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.PRESS)
+        input.simulate(KeyCodes.KEY_B, KeyChangeTypes.REPEAT)
+        assertEquals(cycles, 2)
+        assertEquals(screenCycles, 0)
+    }
+
+    fun `screen ignoring keys without a modifier do not repeat`() {
+        for (handler in listOf(null, InputTestUtil.Handler)) {
+            val input = create()
+            var fullscreen = 0
+            var back = 0
+            input.bindings.register(dummy.prefix("fullscreen"), KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_F11)), ignoreConsumer = true)) { if (it) fullscreen++ }
+            input.bindings.register(dummy.prefix("back"), KeyBinding(mapOf(KeyActions.PRESS to setOf(KeyCodes.KEY_ESCAPE)), ignoreConsumer = true)) { if (it) back++ }
+            input.handler.handler = handler
+            input.simulate(KeyCodes.KEY_F11, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_F11, KeyChangeTypes.REPEAT)
+            input.simulate(KeyCodes.KEY_ESCAPE, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_ESCAPE, KeyChangeTypes.REPEAT)
+            assertEquals(fullscreen, 1)
+            assertEquals(back, 1)
+        }
+    }
 }

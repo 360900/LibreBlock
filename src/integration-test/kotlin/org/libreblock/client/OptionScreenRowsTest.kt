@@ -349,10 +349,10 @@ class OptionScreenRowsTest {
     fun `video rows expose supported features and preserve unsupported options`() = run { profiles ->
         val screen = open { VideoSettingsMenu(gui) }
         val rows = rows(screen)
-        for (key in listOf("options.graphicsApi", "options.preferDXGIPresent.experimental", "options.macFullscreenMenuVisibility")) {
-            assertFalse(rows.any { it.startsWith(t(key)) }, key)
-        }
-        assertEquals(rows.indexOf(t("options.video.quality.header")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 1)
+        assertTrue(rows.any { it.startsWith(t("options.graphicsApi")) })
+        assertFalse(rows.any { it.startsWith(t("options.preferDXGIPresent.experimental")) })
+        assertFalse(rows.any { it.startsWith(t("options.macFullscreenMenuVisibility")) })
+        assertEquals(rows.indexOf(t("options.video.quality.header")), rows.indexOfFirst { it.startsWith(t("options.gamma")) } + 2)
         val preferences = rows.indexOf(t("options.video.preferences.header"))
         assertEquals(rows.subList(preferences - 2, preferences), listOf(on("options.improvedFog", true), on("options.improvedTransparency", false)))
         assertEquals(rows.subList(preferences + 1, preferences + 4), listOf(on("options.autosaveIndicator", true), on("options.vignette", true), choice("options.attackIndicator", "options.attack.crosshair")))

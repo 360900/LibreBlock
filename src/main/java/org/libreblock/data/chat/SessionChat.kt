@@ -216,10 +216,11 @@ class SessionChat(private val session: PlaySession) {
         narrator.narrate(ChatNarrator.Kind.SYSTEM, ChatText.raw(message.text))
     }
 
-    /** System chat with the overlay flag, or the action bar packet with [narrate] off (statement 37). */
-    fun overlay(text: ChatComponent, narrate: Boolean) {
+    /** System chat with the overlay flag, or the action bar packet with [narrate] off; [now] speaks immediately on the interrupting system channel. */
+    fun overlay(text: ChatComponent, narrate: Boolean, now: Boolean = false) {
         display(SimpleChatMessage(text, session.registries.messageType[DefaultMessageTypes.GAME]!!))
-        if (narrate) narrator.narrate(ChatNarrator.Kind.SYSTEM, ChatText.raw(text))
+        if (!narrate) return
+        if (now) narrator.narrateNow(ChatText.raw(text)) else narrator.narrate(ChatNarrator.Kind.SYSTEM, ChatText.raw(text))
     }
 
     /** Delete chat (statement 15). */

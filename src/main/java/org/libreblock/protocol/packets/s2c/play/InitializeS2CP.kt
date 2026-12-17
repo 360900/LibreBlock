@@ -128,6 +128,7 @@ class InitializeS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         session.world.border.reset()
         playerEntity.physics().moveToFreeStandingY()
 
+        session.onlineMode = onlineMode
         session.secureChat.login(onlineMode, enforcesSecureChat)
         session.telemetry.onPlayerInfo(gamemode, isHardcore, MonotonicClock.millis)
 

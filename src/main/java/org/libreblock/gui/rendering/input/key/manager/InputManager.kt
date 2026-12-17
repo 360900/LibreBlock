@@ -16,9 +16,13 @@ package org.libreblock.gui.rendering.input.key.manager
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.cast.CastUtil.unsafeNull
 import de.bixilon.kutil.enums.BitEnumSet
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
@@ -47,6 +51,7 @@ class InputManager(
     val context: RenderContext,
 ) {
     private var time = now()
+    private var ctrlRightClick = false
     lateinit var cameraInput: CameraInput
     val bindings = BindingsManager(this)
     val handler = InputHandlerManager(this)
@@ -126,7 +131,18 @@ class InputManager(
         cameraInput.move(delta)
     }
 
+    private fun mouseButton(code: KeyCodes, change: KeyChangeTypes): KeyCodes {
+        if (code != KeyCodes.MOUSE_BUTTON_LEFT) return code
+        val right = when (change) {
+            KeyChangeTypes.PRESS -> OptionsSpec.ctrlClickEmulatesRightClick(GameOptionsManager.options.ctrlClickEmulatesRightClick.value, PlatformInfo.OS == OSTypes.MAC, isKeyDown(ModifierKeys.CONTROL)).also { ctrlRightClick = it }
+            KeyChangeTypes.RELEASE -> ctrlRightClick.also { ctrlRightClick = false }
+            KeyChangeTypes.REPEAT -> false
+        }
+        return if (right) KeyCodes.MOUSE_BUTTON_RIGHT else code
+    }
+
     private fun onKey(code: KeyCodes, change: KeyChangeTypes) {
+        val code = mouseButton(code, change)
         if (overlayShown && change == KeyChangeTypes.PRESS && MouseButtons[code] != null) return
         lastKeyCode = code
         input()
@@ -138,7 +154,7 @@ class InputManager(
             KeyChangeTypes.PRESS -> true
             KeyChangeTypes.RELEASE -> false
             KeyChangeTypes.REPEAT -> {
-                if (handler == null) bindings.onKey(code, true, null, now(), repeat = true)
+                bindings.onKey(code, true, handler, now(), repeat = true)
                 return
             }
         }

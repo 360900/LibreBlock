@@ -127,7 +127,7 @@ class DebugOverlayToggle(
 }
 
 /** Debug chords of spec ui/debug-overlay, Behavior 6. */
-class DebugShortcuts(private val context: RenderContext) {
+class DebugShortcuts(private val context: RenderContext, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val session = context.requireSession()
     val crash = DebugCrashHold()
     @Volatile var capture: ProfilingCapture? = null
@@ -142,8 +142,13 @@ class DebugShortcuts(private val context: RenderContext) {
 
     /** Registers the debug chords. The environment attribute options chord belongs to development builds only, so F3 + 5 is not handled at all. */
     fun register() {
+        context.input.bindings.register(BindingsManager.DEBUG_CRASH, KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.CHANGE to setOf(KeyCodes.KEY_C))) { pressed ->
+            if (pressed && context.input.isDebugModifierDown()) {
+                crash.press(now())
+                context.input.markDebugUsed()
+            }
+        }
         chord("debug_copy_location", KeyCodes.KEY_C) {
-            crash.press(now())
             if (blocked()) return@chord
             val physics = session.player.physics
             val position = physics.position
@@ -326,7 +331,7 @@ class DebugShortcuts(private val context: RenderContext) {
 
     private fun blocked() = context.reducedDebugInfo
 
-    private fun now() = System.nanoTime() / 1_000_000
+    private fun now() = clock()
 
     private fun chord(name: String, key: KeyCodes, ignoreConsumer: Boolean = false, action: () -> Unit) {
         context.input.bindings.register(libreblock(name), KeyBinding(KeyActions.MODIFIER to setOf(KeyCodes.KEY_F3), KeyActions.PRESS to setOf(key), ignoreConsumer = ignoreConsumer)) {
@@ -337,12 +342,13 @@ class DebugShortcuts(private val context: RenderContext) {
 
     fun tick() {
         val input = context.input
-        if (!input.isDebugModifierDown() || !input.isKeyDown(KeyCodes.KEY_C)) {
+        val crashKey = context.environment.profiles.controls.bindings[BindingsManager.DEBUG_CRASH]?.action?.get(KeyActions.CHANGE)?.firstOrNull()
+        if (!input.isDebugModifierDown() || crashKey == null || !input.isKeyDown(crashKey)) {
             crash.release()
             return
         }
         when (val action = crash.tick(now())) {
-            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, KeyCodes.KEY_C))
+            DebugCrashHold.Action.Warning -> feedback("debug.crash.message", KeyDisplayNames.of(context, BindingsManager.DEBUG_MODIFIER), KeyDisplayNames.of(context, crashKey))
             is DebugCrashHold.Action.Countdown -> feedback("debug.crash.warning", action.seconds, warning = true)
             DebugCrashHold.Action.Crash -> {
                 if (input.isKeyDown(ModifierKeys.CONTROL)) UnsafeUtil.hardCrash()

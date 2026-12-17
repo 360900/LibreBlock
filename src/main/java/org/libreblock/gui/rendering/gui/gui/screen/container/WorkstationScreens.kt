@@ -18,6 +18,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.options.OptionKeys
 import org.libreblock.data.Trade
 import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.container.ContainerClicks
@@ -1235,7 +1236,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     }
 
     override fun onScreenKey(key: KeyCodes, repeat: Boolean, mods: ContainerInput.Modifiers): Boolean {
-        if (key == KeyCodes.KEY_R && !repeat && container.selected in container.offers.indices) {
+        if (!repeat && OptionKeys.matches(guiRenderer.context.environment.profiles.controls, "key.repeatRecipeOrTrade", key) && container.selected in container.offers.indices) {
             container.selectTrade(container.selected)
             return true
         }

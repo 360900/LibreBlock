@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
@@ -24,8 +26,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
 /**
- * The Controls screen (spec ui/screens statement 43, ui/controls statement 80): Mouse Settings and Key Binds open new child screens that return here (spec ui/gaps A3);
- * in keyboard mode the Mouse Settings button takes initial focus (spec ui/gaps A6). Control Click as Right Click (Mac) is left out until the client emulates that click.
+ * The Controls screen: Mouse Settings and Key Binds open new child screens that return here;
+ * in keyboard mode the Mouse Settings button takes initial focus.
  */
 class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "controls.title")) {
     private val controls = guiRenderer.context.environment.profiles.controls
@@ -44,8 +46,15 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
             toggle(tr("options.autoJump").message, { controls.autoJump }) { controls.autoJump = it },
             intSlider(sprintWindow, 0, 10, controls.sprintWindow, { if (it == 0) OptionsSpec.off(sprintWindow, optionLabels) else OptionsSpec.generic(sprintWindow, it, optionLabels) }, { controls.sprintWindow }) { controls.sprintWindow = it },
             toggle(tr("options.quitShortcuts").message, { options.quitShortcuts.value }) { options.quitShortcuts.set(it) },
+            *(if (showsCtrlClick(PlatformInfo.OS)) arrayOf(toggle(tr("options.ctrlClickEmulatesRightClick").message, { options.ctrlClickEmulatesRightClick.value }) { options.ctrlClickEmulatesRightClick.set(it) }) else emptyArray()),
             toggle(tr("options.operatorItemsTab").message, { controls.interaction.operatorItemsTab }) { controls.interaction.operatorItemsTab = it },
         )
+    }
+
+    companion object : GUIBuilder<LayoutedGUIElement<ControlsSettingsMenu>> {
+        fun showsCtrlClick(os: OSTypes) = os == OSTypes.MAC
+
+        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(ControlsSettingsMenu(guiRenderer))
     }
 
     /** A toggle-capable binding's mode, "Toggle" or "Hold" (ui/controls statement 37). */
@@ -61,7 +70,4 @@ class ControlsSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRend
         return button
     }
 
-    companion object : GUIBuilder<LayoutedGUIElement<ControlsSettingsMenu>> {
-        override fun build(guiRenderer: GUIRenderer) = LayoutedGUIElement(ControlsSettingsMenu(guiRenderer))
-    }
 }

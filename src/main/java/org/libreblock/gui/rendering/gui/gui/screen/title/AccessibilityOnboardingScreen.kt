@@ -27,6 +27,7 @@ import org.libreblock.data.text.events.click.ClickEvent
 import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarratorSync
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -56,14 +57,14 @@ import org.libreblock.protocol.network.session.play.tick.TickUtil
  * The accessibility onboarding screen of spec other/gaps-6 statements 22 to 29, shown once per run at startup while the onboarding option is on.
  * LibreBlock draws its own wordmark in the logo slot and no edition banner.
  */
-class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: () -> Unit) : SpecScreen(guiRenderer), EscapeHandler {
+class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: () -> Unit) : SpecScreen(guiRenderer), EscapeHandler, NarratorSync {
     private val narrator = context.narrator
     private val speaks = narrator.backend.active
     private val fades = Fades()
     private val prompt = Prompt()
     private val wordmark = TitleScreen.Wordmark(guiRenderer)
     private val panel = add(TextPanel(IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("accessibility.onboarding.screen.title"))))
-    private val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
+    val narratorButton = button("", ScreenSpec.BUTTON_WIDTH) { narrator.change(narrator.mode.next()); syncNarrator() }.apply {
         disabled = !speaks
         previousStep = { narrator.change(narrator.mode.previous()); syncNarrator() }
         cycle = { CycleNarration(tr("options.narrator").message, label(narrator.mode), label(narrator.mode.next())) }
@@ -85,7 +86,7 @@ class AccessibilityOnboardingScreen(guiRenderer: GUIRenderer, private val next: 
 
     override val animated get() = true
 
-    private fun syncNarrator() {
+    override fun syncNarrator() {
         narratorButton.textElement.text = narratorLabel()
     }
 

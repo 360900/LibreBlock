@@ -58,6 +58,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
 import org.libreblock.data.scoreboard.ScoreboardManager
+import org.libreblock.data.social.SocialManager
 import org.libreblock.data.social.SocialSession
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.debug.DebugSamples
@@ -131,8 +132,10 @@ class PlaySession(
     val world = World(this)
     /** The connection's own random source (other/gaps-7 statement 24.3). */
     val random = java.util.Random()
+    @Volatile
+    var onlineMode = false
     val tabList = TabList()
-    val social = SocialSession()
+    val social = SocialSession(SocialManager.CLIENT, { onlineMode })
     val scoreboard = ScoreboardManager(this)
     val bossbarManager = BossbarManager()
     val waypoints = WaypointManager()

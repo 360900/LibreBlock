@@ -74,13 +74,13 @@ object RenderLoader {
             if (options.overrideWidth.value > 0 && options.overrideHeight.value > 0) window.size = OptionsSpec.windowSize(window.size.x, window.size.y, options.overrideWidth.value, options.overrideHeight.value).let { Vec2i(it.first, it.second) }
             if (GameOptionsManager.enabled && options.fullscreen.value) window.fullscreen = true
         }
-        GameOptionsManager.afterWindow()
         ignoreAll { window.setDefaultIcon(environment.assets) }
 
 
         Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { "Creating context (after ${stopwatch.lab().format()})..." }
 
         system.init()
+        GameOptionsManager.afterWindow(anisotropyQuirk = system.anisotropyQuirk)
         system.reset()
         window.maxSize = Vec2i(system.maxTextureSize, system.maxTextureSize)
 

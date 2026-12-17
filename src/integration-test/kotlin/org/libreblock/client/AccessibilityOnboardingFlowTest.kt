@@ -20,6 +20,7 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces
@@ -29,6 +30,10 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.ClickEvent
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
+import org.libreblock.gui.narrator.NarratorHotkey
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -160,7 +165,42 @@ class AccessibilityOnboardingFlowTest {
         }
     }
 
-    /** other/gaps-6 statement 28 and ui/screens statement 50: after the language screen reloads the resources, the onboarding buttons read their labels again. */
+    /** The narrator hotkey syncs the onboarding screen's cycle button too. */
+    fun `narrator hotkey syncs the onboarding button`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        IntegratedLanguage.load("en_us")
+        val client = Client(createProfiles())
+        val option = GameOptionsManager.options.onboardAccessibility
+        val previous = option.value
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!
+            var mode = NarratorModes.OFF
+            val backend = object : NarratorBackend {
+                override val active = true
+                override fun say(text: String, interrupt: Boolean, volume: Float) = Unit
+                override fun clear() = Unit
+            }
+            val narrator = Narrator(backend, { mode }, { mode = it }, { 1.0f })
+            RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, narrator)
+            option.set(true)
+            context.rendering.runOnRenderThread { AccessibilityOnboardingScreen.openOrNext(gui) { gui.gui.open(TitleScreen) } }
+            val screen = gui.gui.screens.single() as AccessibilityOnboardingScreen
+            val before = screen.narratorButton.textElement.chatComponent.message
+            context.rendering.runOnRenderThread { NarratorHotkey.press(gui) }
+            assertEquals(mode, NarratorModes.ALL)
+            val after = screen.narratorButton.textElement.chatComponent.message
+            assertTrue(after != before)
+            assertTrue(after.contains(ScreenText.tr(context, "options.narrator.all").message))
+        } finally {
+            option.set(previous)
+            client.stop()
+        }
+    }
+
+    /** After the language screen reloads the resources, the onboarding buttons read their labels again. */
     fun `buttons read their labels again after a reload`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -189,7 +229,7 @@ class AccessibilityOnboardingFlowTest {
         }
     }
 
-    /** other/gaps-6 statement 24.1: a panel line wrapped at 366 px stays one line, centred by its whole width, on a GUI narrower than the panel. */
+    /** A panel line wrapped at 366 px stays one line, centred by its whole width, on a GUI narrower than the panel. */
     fun `panel lines are not wrapped again at the gui width`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

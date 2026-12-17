@@ -35,7 +35,7 @@ import org.libreblock.util.system.SystemUtil
 class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialList.Entry, private val changed: () -> Unit) : Menu(guiRenderer, WIDTH) {
     private val session = context.requireSession()
     private val social = session.social
-    private val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
+    val status = TextElement(guiRenderer, "", background = null, properties = TextRenderProperties(HorizontalAlignments.CENTER))
     private val mute = ButtonElement(guiRenderer, text(if (social.manager.isMuted(entry.uuid)) "gui.player_options.unmute" else "gui.player_options.mute")) { toggleMute() }
 
     init {
@@ -57,6 +57,11 @@ class PlayerOptionsScreen(guiRenderer: GUIRenderer, private val entry: SocialLis
     }
 
     private fun text(key: String, vararg data: Any?): ChatComponent = session.language.forceTranslate(minecraft(key), *data)
+
+    override fun tick() {
+        super.tick()
+        update()
+    }
 
     private fun update() {
         val muted = social.manager.isMuted(entry.uuid)

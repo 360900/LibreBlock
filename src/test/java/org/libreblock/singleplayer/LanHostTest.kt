@@ -122,5 +122,6 @@ class LanHostTest {
         assertEquals(12, 125 * 10 / 100)
         assertEquals(50, ServerConfig.entityRange(0.5))
         assertEquals(0, 50 * 1 / 100)
+        assertEquals(99, ServerConfig.entityRange(0.999))
     }
 }

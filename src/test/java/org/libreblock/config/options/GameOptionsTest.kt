@@ -100,11 +100,12 @@ class GameOptionsTest {
         assertEquals("weatherRadius:10", lines[42])
         assertEquals("autoJump:false", lines[43])
         assertEquals("musicFrequency:\"DEFAULT\"", lines[115])
+        val keyCount = GameOptions.KEYS.size
         assertEquals("key_key.attack:key.mouse.left", lines[116])
         assertEquals("key_key.debug.improvedTransparency:key.keyboard.x", lines[116 + 63 - 1])
-        assertEquals("soundCategory_master:1.0", lines[116 + 63])
+        assertEquals("soundCategory_master:1.0", lines[116 + keyCount])
         assertEquals("modelPart_hat:true", lines.last())
-        assertEquals(116 + 63 + 11 + 7, lines.size)
+        assertEquals(116 + keyCount + 11 + 7, lines.size)
         val saved = saved(options())
         assertEquals("\"fancy\"", saved["graphicsPreset"])
         assertEquals("0.4375", saved["chatHeightUnfocused"])
@@ -260,6 +261,7 @@ class GameOptionsTest {
         assertEquals(32, options().renderDistance.max)
         assertEquals(16, GameOptions(maxHeap = 999_999_999L).renderDistance.max)
         assertEquals(12, GameOptions(maxHeap = 999_999_999L).apply { load(listOf("renderDistance:20")) }.renderDistance.value)
+        assertEquals(5, options().simulationDistance.min)
     }
 
     @Test

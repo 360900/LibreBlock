@@ -14,6 +14,8 @@
 package org.libreblock.gui.rendering.gui.gui.screen.menu.options
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.FullscreenResolutionOption
 import org.libreblock.config.options.GameOption
@@ -37,7 +39,7 @@ import kotlin.math.sign
 
 /**
  * Video Settings (spec ui/screens statement 40, ui/options-video): the rows of every option whose feature LibreBlock has, bound to `options.txt`.
- * Graphics API, Prefer DXGI and the Mac fullscreen menu are left out until their features exist; LibreBlock's own screens and toggles sit at the end.
+ * LibreBlock's own screens and toggles sit at the end.
  */
 class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.videoTitle")) {
     private val rendering = guiRenderer.context.profile
@@ -65,6 +67,9 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             toggle("options.fullscreen", options.fullscreen) { window.fullscreen = it; options.fullscreen.set(window.fullscreen) },
             toggle("options.exclusiveFullscreen", options.exclusiveFullscreen) { options.exclusiveFullscreen.set(it); window.refreshFullscreen() },
             tr("options.gamma").message.let { caption -> slider(caption, 0.0, 1.0, options.gamma.value, { OptionsSpec.brightness(it, optionLabels) }) { changed(null) { options.gamma.set(it) } } },
+            cycle("options.graphicsApi", options.preferredGraphicsBackend, listOf("default", "opengl", "vulkan")) { tr("options.graphicsApi.${if (it == "vulkan") "vulkanNonExperimental" else it}").message },
+            *(if (PlatformInfo.OS == OSTypes.WINDOWS) arrayOf(toggle("options.preferDXGIPresent.experimental", options.preferDXGIPresent)) else emptyArray()),
+            *(if (PlatformInfo.OS == OSTypes.MAC) arrayOf(toggle("options.macFullscreenMenuVisibility", options.macFullscreenMenuVisibility)) else emptyArray()),
         )
         header(tr("options.video.quality.header"))
         big(preset())
@@ -72,7 +77,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
             mapped("options.biomeBlendRadius", 0, 7, { options.biomeBlendRadius.value }, { options.biomeBlendRadius.set(it) }, true) { ScreenText.trOrNull(context, OptionsSpec.biomeBlendKey(it))?.message ?: "${2 * it + 1}x${2 * it + 1}" },
             mapped("options.renderDistance", 2, options.maxDistance, { options.renderDistance.value }, { options.renderDistance.set(it) }, true, label = ::chunks),
             cycle("options.prioritizeChunkUpdates", options.prioritizeChunkUpdates, listOf(0, 1, 2)) { tr("options.prioritizeChunkUpdates.${CHUNK_BUILDER[it]}").message },
-            mapped("options.simulationDistance", 5, options.maxDistance, { options.simulationDistance.value }, { options.simulationDistance.set(it) }, true, label = ::chunks),
+            mapped("options.simulationDistance", options.simulationDistance.min, options.maxDistance, { options.simulationDistance.value }, { options.simulationDistance.set(it) }, true, label = ::chunks),
             toggle("options.ao", options.ao),
             cycle("options.renderClouds", options.renderClouds, listOf("false", "fast", "true")) { if (it == "false") "OFF" else tr(if (it == "fast") "options.clouds.fast" else "options.clouds.fancy").message },
             cycle("options.particles", options.particles, listOf(0, 1, 2)) { tr("options.particles.${PARTICLES[it]}").message },

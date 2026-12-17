@@ -87,6 +87,9 @@ abstract class Screen(
         if (context.session == null) cacheUpToDate = false
     }
 
+    /** Whether the screen below this one is drawn behind its menu blur. */
+    open val drawParentBehind: Boolean get() = false
+
     /** Draws what the screen shows behind its menu blur, before the blur pass; called while the screen is the top one. */
     open fun drawBehindBlur() = Unit
 

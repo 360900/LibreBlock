@@ -14,12 +14,16 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.client.crash.ClientCrashes
+import org.libreblock.client.crash.ReportedException
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
+import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
 import org.libreblock.gui.rendering.sky.SkyRenderer
@@ -32,6 +36,7 @@ import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotSame
@@ -263,6 +268,53 @@ class RenderingSessionTest {
         assertTrue(runCatching { context.input.cameraInput }.isFailure)
         rendering.attachSession(session)
         assertNotSame(context.camera, camera)
+    }
+
+    fun `F3 and C start, release and fire the debug crash hold`() {
+        val context = RenderTestUtil.context
+        var now = 10_000L
+        val shortcuts = DebugShortcuts(context, clock = { now })
+        val input = context.input
+        val reduced = context.environment.profiles.gui.hud.reducedDebugInfo
+        val crashes = ClientCrashes.enabled
+        shortcuts.register()
+        context.environment.profiles.gui.hud.reducedDebugInfo = true
+        ClientCrashes.enabled = false
+        try {
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+            assertTrue(shortcuts.crash.suppressing(now + 101))
+            now += 101
+            assertTrue(shortcuts.crashSuppressing())
+
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+            shortcuts.tick()
+            now += 20_000
+            assertNull(runCatching { shortcuts.tick() }.exceptionOrNull())
+
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+            now += 101
+            assertTrue(shortcuts.crashSuppressing())
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            shortcuts.tick()
+            now += 20_000
+            assertNull(runCatching { shortcuts.tick() }.exceptionOrNull())
+
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.PRESS)
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.PRESS)
+            now += 101
+            assertTrue(shortcuts.crashSuppressing())
+            now += 10_001
+            val error = runCatching { shortcuts.tick() }.exceptionOrNull()
+            assertTrue(error is ReportedException)
+            assertEquals((error as ReportedException).report.title, "Manually triggered debug crash")
+        } finally {
+            ClientCrashes.enabled = crashes
+            input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
+            input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
+            context.environment.profiles.gui.hud.reducedDebugInfo = reduced
+        }
     }
 
     /** A world load failing at any step throws its own error, the undo of the half prepared session raises none (a skeletal manager or camera not created yet), the session, ticking until it is released, no longer reads the camera, and the next attach works. */

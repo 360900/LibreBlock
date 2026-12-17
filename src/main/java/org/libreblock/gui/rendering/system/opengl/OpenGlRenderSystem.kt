@@ -279,6 +279,7 @@ class OpenGlRenderSystem(
     override val maxTextureSize: Int by lazy { gl { glGetInteger(GL_MAX_TEXTURE_SIZE) } }
     override var maxAnisotropy = 1.0f
         private set
+    override val anisotropyQuirk: Boolean get() = maxAnisotropy <= 1.0f || (this::vendor.isInitialized && DriverHacks.ANISOTROPY_QUIRK in vendor.hacks)
     private var terrainSampler = -1
     private var terrainAnisotropy = 1.0f
 

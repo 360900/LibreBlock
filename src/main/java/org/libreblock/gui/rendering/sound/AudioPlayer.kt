@@ -21,6 +21,7 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import org.libreblock.assets.AssetsManager
 import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -68,6 +69,8 @@ class AudioPlayer(
 
     @Volatile
     private var running = true
+    @Volatile
+    private var loading = false
     private val reloadListener = ::reload
 
     init {
@@ -77,7 +80,14 @@ class AudioPlayer(
         }
         engine.musicToast = { music.volumeChanged(profile.volume.master * profile.volume.music) }
         profile::directional.observe(this, false) { engine.restart(true) }
-        profile::device.observe(this, false) { engine.restart(true) }
+        profile::device.observe(this, false) { value ->
+            if (loading) return@observe
+            if (value.isNotEmpty() && OptionsSpec.resolveAudioDevice(value, OpenALBackend.devices()) != value) {
+                profile.device = ""
+                return@observe
+            }
+            engine.restart(true)
+        }
         profile::enabled.observe(this, false) { if (!it) engine.stopAll() }
         profile::musicFrequency.observe(this, true) { music.changeFrequency(it) }
 
@@ -105,8 +115,15 @@ class AudioPlayer(
 
     fun init(latch: AbstractLatch) {
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "Loading OpenAL..." }
-        backend.open()
-        load()
+        loading = true
+        try {
+            backend.open()
+            val stored = profile.device
+            if (stored.isNotEmpty() && OptionsSpec.resolveAudioDevice(stored, OpenALBackend.devices()) != stored) profile.device = ""
+            load()
+        } finally {
+            loading = false
+        }
         Log.log(LogMessageType.AUDIO, LogLevels.INFO) { "OpenAL loaded!" }
         latch.dec()
     }

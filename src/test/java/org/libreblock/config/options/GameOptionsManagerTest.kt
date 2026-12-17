@@ -755,4 +755,24 @@ class GameOptionsManagerTest {
         assertEquals(TextureFiltering.ANISOTROPIC, profiles.rendering.textures.filtering)
         assertEquals(2, profiles.rendering.textures.anisotropy)
     }
+
+    @Test
+    fun `fabulous preset falls back to rgss when the gpu has anisotropy quirks`() {
+        val options = attach("graphicsPreset:\"fabulous\"")
+        options.applyPreset(anisotropyQuirk = true)
+        assertEquals(TextureFiltering.RGSS, profiles.rendering.textures.filtering)
+        assertEquals(2, profiles.rendering.textures.anisotropy)
+    }
+
+    @Test
+    fun `restart is required after changing the startup graphics backend or dxgi preference`() {
+        val options = attach("preferredGraphicsBackend:\"opengl\"", "preferDXGIPresent:true")
+        assertFalse(GameOptionsManager.restartRequired())
+        options.preferredGraphicsBackend.set("default")
+        assertTrue(GameOptionsManager.restartRequired())
+        options.preferredGraphicsBackend.set("opengl")
+        assertFalse(GameOptionsManager.restartRequired())
+        options.preferDXGIPresent.set(false)
+        assertTrue(GameOptionsManager.restartRequired())
+    }
 }

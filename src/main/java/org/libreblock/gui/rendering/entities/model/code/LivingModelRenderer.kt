@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -27,6 +28,7 @@ import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
@@ -62,12 +64,13 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
         val partial = ((time - entity.lastTickTime) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
-        state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped())
+        val session = renderer.context.requireSession()
+        state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(), session.player.gamemode == Gamemodes.SPECTATOR, renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES))
         extract(state)
         portrait?.let { state.portrait(it) }
         state.light = light
         state.shaking = isShaking()
-        state.ghost = state.invisible && isVisibleTo(renderer.context.requireSession().camera.entity)
+        state.ghost = state.invisible && isVisibleTo(session.camera.entity)
         val placement = state.placement(flip)
         val base = MMat4f(matrix).apply { offset(state, this); this *= EntityRenderLogic.placement(placement, { rotations(it, placement) }, ::scale) }
         submit(state, base)

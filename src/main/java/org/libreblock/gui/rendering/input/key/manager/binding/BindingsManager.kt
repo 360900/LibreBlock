@@ -234,7 +234,8 @@ class BindingsManager(
         if (pressed) {
             // Check which bindings are satisfied
             for ((name, state) in bindings) {
-                if (if (repeat) state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null else handler != null && !state.binding.ignoreConsumer) continue
+                if (handler != null && !state.binding.ignoreConsumer) continue
+                if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) continue
                 
                 val binding = state.binding
                 val modifierKeys = binding.action[KeyActions.MODIFIER] ?: emptySet()
@@ -273,7 +274,10 @@ class BindingsManager(
         }
         
         for ((name, state) in bindings) {
-            if (if (repeat) state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null else handler != null && !state.binding.ignoreConsumer) {
+            if (handler != null && !state.binding.ignoreConsumer) {
+                continue
+            }
+            if (repeat && state.binding.ignoreConsumer && state.binding.action[KeyActions.MODIFIER] == null) {
                 continue
             }
             
@@ -397,5 +401,8 @@ class BindingsManager(
         private val TOGGLE_CAPABLE = arrayOf(ATTACK, USE, SNEAK, SPRINT)
         val DEBUG_OVERLAY = libreblock("toggle_debug_hud")
         val DEBUG_MODIFIER = libreblock("debug_modifier")
+        val DEBUG_CRASH = libreblock("debug_crash")
+        val SPECTATOR_OUTLINES = libreblock("spectator_outlines")
+        val REPEAT_RECIPE_OR_TRADE = libreblock("repeat_recipe_or_trade")
     }
 }

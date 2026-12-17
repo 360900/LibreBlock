@@ -16,6 +16,7 @@ package org.libreblock.config.options
 
 import de.bixilon.kutil.os.OSTypes
 import de.bixilon.kutil.os.PlatformInfo
+import org.libreblock.config.StaticConfiguration
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -92,7 +93,7 @@ class GameOptions(
     val renderClouds = add(CloudsOption("renderClouds", "true"), true)
     val cloudRange = int("cloudRange", 128, 2, 128, true)
     val renderDistance = int("renderDistance", 12, 2, maxDistance, true)
-    val simulationDistance = int("simulationDistance", 12, 5, maxDistance, true)
+    val simulationDistance = int("simulationDistance", 12, OptionsSpec.simulationMinDistance(), maxDistance, true)
     val screenEffectScale = unit("screenEffectScale", 1.0)
     val soundDevice = add(StringOption("soundDevice", ""))
     val vignette = bool("vignette", true)
@@ -332,6 +333,6 @@ class GameOptions(
             "key.debug.dumpDynamicTextures" to "key.keyboard.s", "key.debug.reloadResourcePacks" to "key.keyboard.t", "key.debug.profiling" to "key.keyboard.l",
             "key.debug.copyLocation" to "key.keyboard.c", "key.debug.dumpVersion" to "key.keyboard.v", "key.debug.profilingChart" to "key.keyboard.1", "key.debug.fpsCharts" to "key.keyboard.2",
             "key.debug.networkCharts" to "key.keyboard.3", "key.debug.lightmapTexture" to "key.keyboard.4", "key.debug.improvedTransparency" to "key.keyboard.x",
-        )
+        ) + (if (StaticConfiguration.DEBUG_MODE) listOf("key.debug.environmentAttributeOptions" to "key.keyboard.5") else emptyList())
     }
 }

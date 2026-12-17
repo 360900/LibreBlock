@@ -190,6 +190,19 @@ class OptionsSpecVideoTest {
     }
 
     @Test
+    fun `audio device validation, control click and simulation lower bound`() {
+        assertEquals("Speakers", OptionsSpec.resolveAudioDevice("Speakers", listOf("Speakers")))
+        assertEquals("", OptionsSpec.resolveAudioDevice("Gone", listOf("Speakers")))
+        assertEquals("", OptionsSpec.resolveAudioDevice("", emptyList()))
+        assertTrue(OptionsSpec.ctrlClickEmulatesRightClick(true, mac = true, controlDown = true))
+        assertFalse(OptionsSpec.ctrlClickEmulatesRightClick(true, mac = false, controlDown = true))
+        assertFalse(OptionsSpec.ctrlClickEmulatesRightClick(false, mac = true, controlDown = true))
+        assertEquals(2, OptionsSpec.simulationMinDistance(true))
+        assertEquals(5, OptionsSpec.simulationMinDistance(false))
+        assertEquals(5, GameOptions().simulationDistance.min)
+    }
+
+    @Test
     fun `presets follow the table`() {
         val fast = OptionsSpec.preset(GameOptions.FAST)!!
         assertEquals(8, fast.renderDistance)

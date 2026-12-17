@@ -30,6 +30,9 @@ enum class DriverHacks {
      * Will only work and AMD and NVIDIA. Disabled by default.
      */
     USE_QUADS_OVER_TRIANGLE,
+
+    /** The device mishandles anisotropic filtering; Fabulous uses RGSS instead. */
+    ANISOTROPY_QUIRK,
     ;
 
 

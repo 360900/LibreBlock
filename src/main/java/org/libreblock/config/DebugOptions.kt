@@ -22,6 +22,7 @@ object DebugOptions {
     const val LIGHT_DEBUG_MODE = false
 
     const val LOG_RAW_CHAT = false
+    const val LOW_SIMULATION_DISTANCE = false
 
     const val FORCE_CHEST_ANIMATION = false
     const val EMPTY_BUFFERS = false

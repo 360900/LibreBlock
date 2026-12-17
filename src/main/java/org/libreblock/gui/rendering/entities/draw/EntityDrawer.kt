@@ -15,7 +15,9 @@ package org.libreblock.gui.rendering.entities.draw
 
 import de.bixilon.kutil.concurrent.lock.Lock
 import de.bixilon.kutil.concurrent.lock.LockUtil.locked
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
@@ -70,11 +72,13 @@ class EntityDrawer(
      */
     fun outlines(): List<Pair<OutlinedFeature.Outline, Int>> {
         val scoreboard = renderer.session.scoreboard
+        val localSpectator = renderer.session.player.gamemode == Gamemodes.SPECTATOR
+        val outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES)
         val outlines = ArrayList<Pair<OutlinedFeature.Outline, Int>>()
         for (features in this.layers.values) {
             for (feature in features) {
                 if (feature !is OutlinedFeature || feature !is EntityRenderFeature) continue
-                val color = EntityOutline.color(feature.renderer.entity, scoreboard)
+                val color = EntityOutline.color(feature.renderer.entity, scoreboard, localSpectator, outlinesKeyHeld)
                 if (color != 0) for (instance in feature.outlineInstances) outlines += instance to color
             }
         }

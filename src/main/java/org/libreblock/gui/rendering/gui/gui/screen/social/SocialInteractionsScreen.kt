@@ -60,6 +60,7 @@ import org.libreblock.singleplayer.SingleplayerSessions
 
 /** The All, Muted and Blocked player lists in their 220 wide frame (ui/social-accessibility 1.1 to 1.7). */
 class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val backgroundScreen: Screen? = null) : SpecScreen(guiRenderer) {
+    override val drawParentBehind get() = backgroundScreen != null
     private val session = context.requireSession()
     private val social = session.social
     private val manager = social.manager
@@ -350,10 +351,9 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             val left = ScrollingLabel.textLeft(1, width - 1, width / 2, textWidth, ScrollingLabel.clock())
             val clip = if (textWidth > width - 2) canvas.clip(1, top, width - 2, TAB_HEIGHT - top) else canvas
             clip.text(label, left, ScrollingLabel.textTop(top, TAB_HEIGHT))
-            if (!selected) return
             val underline = minOf(textWidth, width - 4)
             val x = (width - underline) / 2
-            canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, HudCanvas.WHITE)
+            canvas.fill(x, TAB_HEIGHT - 2, x + underline, TAB_HEIGHT - 1, underlineColor(selected))
         }
 
         override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.tab(output, label().plain, "", null, tab.ordinal, Tabs.entries.size, null, focused, false)
@@ -420,6 +420,8 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             else -> "tab"
         }
 
+        fun underlineColor(selected: Boolean) = if (selected) HudCanvas.WHITE else 0xFFA0A0A0.toInt()
+
         /** Tab content height H − 65: header 21, margin −2, frame border 8, tab bar 20, spacing 8 and bottom margin 10. */
         fun contentHeight(height: Int) = height - HEADER - TOP_MARGIN - BORDER - TAB_HEIGHT - SPACING - BOTTOM_MARGIN
 
@@ -446,13 +448,18 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
             )
         }
 
-        fun title(session: PlaySession): ChatComponent {
-            val name = session.account.sessions.entries.firstOrNull { it.value === session }?.key?.name
-            val language = session.language
-            return if (name != null) language.forceTranslate(minecraft("gui.player_interactions.title.full"), name) else language.forceTranslate(minecraft("gui.player_interactions.title"), "")
+        fun titleParts(localServer: Boolean, localMotd: String?, remoteName: String?): Pair<String, String> {
+            val name = if (localServer) localMotd else remoteName
+            return if (name != null) "gui.player_interactions.title.full" to name else "gui.player_interactions.title" to ""
         }
 
-        /** On a multiplayer server: remote, or a published hosted world (spec ui/lan-host statement 3a). */
+        fun title(session: PlaySession): ChatComponent {
+            val manager = SingleplayerSessions.manager(session)
+            val (key, argument) = titleParts(manager != null, manager?.worldName, session.server?.name)
+            return session.language.forceTranslate(minecraft(key), argument)
+        }
+
+        /** On a multiplayer server: remote, or a published hosted world. */
         fun available(session: PlaySession) = SingleplayerSessions.multiplayer(session)
 
         fun open(guiRenderer: GUIRenderer, keybind: Boolean) {

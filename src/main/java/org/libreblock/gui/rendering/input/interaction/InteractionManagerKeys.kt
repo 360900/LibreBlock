@@ -25,6 +25,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
+import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.system.window.CursorModes
 import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.input.controls.ScrollInput
@@ -57,6 +58,12 @@ class InteractionManagerKeys(
     private fun registerSpectatorHotbar() {
         input.bindings.register(SPECTATOR_HOTBAR, KeyBinding(
             KeyActions.PRESS to setOf(KeyCodes.MOUSE_BUTTON_MIDDLE),
+        )) {}
+        input.bindings.register(BindingsManager.SPECTATOR_OUTLINES, KeyBinding(
+            KeyActions.CHANGE to setOf(KeyCodes.UNKNOWN),
+        )) {}
+        input.bindings.register(BindingsManager.REPEAT_RECIPE_OR_TRADE, KeyBinding(
+            KeyActions.PRESS to setOf(KeyCodes.KEY_R),
         )) {}
     }
 
@@ -118,7 +125,7 @@ class InteractionManagerKeys(
         }
         player.items.creative.saveHotbar(index, SavedHotbars.DEFAULT)
         val text = CreativeTooltip.translate(session, CreativeInventory.HOTBAR_SAVED, CreativeScreen.keyName(session, CreativeScreen.LOAD_ACTIVATOR), CreativeScreen.keyName(session, CreativeScreen.hotbarKey(index)))
-        session.chat.overlay(text, true)
+        session.chat.overlay(text, true, now = true)
         return true
     }
 

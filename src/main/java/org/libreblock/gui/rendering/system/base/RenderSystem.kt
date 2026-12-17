@@ -117,6 +117,9 @@ interface RenderSystem {
     /** Largest anisotropy the device filters with, 1 without anisotropic filtering */
     val maxAnisotropy: Float get() = 1.0f
 
+    /** Whether the device is known to mishandle anisotropic filtering. */
+    val anisotropyQuirk: Boolean get() = false
+
     /** Binds the terrain sampler of rendering/terrain rule 28 (clamp to edge, linear filtering between linear mipmaps, [anisotropy] samples) to the texture [units], or unbinds it when [anisotropy] is null */
     fun terrainSampler(units: Collection<Int>, anisotropy: Float?) = Unit
 

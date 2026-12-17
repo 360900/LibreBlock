@@ -17,8 +17,14 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.data.SoundCategories
+import org.libreblock.data.chat.ChatNarrator
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.chat.message.ChatMessage
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -141,5 +147,27 @@ class RemainingGameEventsTest {
         assertTrue(audio.played.isEmpty())
         assertTrue(particles.spawns.isEmpty())
         assertFalse(shared.draws.isNotEmpty())
+    }
+
+    fun `event 5 hints post client messages and queued narration`() = setup(PlayPacketTestUtil.session()).run {
+        val messages = mutableListOf<ChatMessage>()
+        val spoken = mutableListOf<Pair<String, Boolean>>()
+        session.chat.attach(onMessage = { messages += it })
+        session.profiles.gui.chat.narrator = NarratorModes.ALL
+        session.chat.narrator.speaker = ChatNarrator.Speaker { text, interrupt, _ -> spoken += text to interrupt }
+        session.language = object : Translator {
+            override fun template(key: ResourceLocation?) = mapOf(
+                "demo.help.movement" to "move",
+                "demo.help.jump" to "jump",
+                "demo.help.inventory" to "inventory",
+                "demo.day.6" to "screenshot",
+            )[key?.path]
+
+            override fun translate(key: ResourceLocation?, parent: TextComponent?, restricted: Boolean, vararg data: Any?): ChatComponent? = null
+        }
+        for (value in listOf(101f, 102f, 103f, 104f)) event(5, value)
+        assertEquals(messages.map { it.text.plain }, listOf("move", "jump", "inventory", "screenshot"))
+        assertEquals(spoken.map { it.first }, messages.map { it.text.plain })
+        assertTrue(spoken.none { it.second })
     }
 }

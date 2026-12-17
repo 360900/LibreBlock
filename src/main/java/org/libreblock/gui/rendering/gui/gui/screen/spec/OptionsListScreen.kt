@@ -25,6 +25,7 @@ import org.libreblock.gui.narrator.NarratableEntry
 import org.libreblock.gui.narrator.NarratableWidget
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationSelector
+import org.libreblock.gui.narrator.NarratorSync
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
@@ -38,7 +39,7 @@ import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 
 /** An option sub-screen (spec ui/screens statements 38 and 39): title header, scrolling options list whose rows are clipped to it (ui/widgets statement 73), Done footer. Keep class with the list resize step (spec ui/gaps A4, A5). */
-abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: ChatComponent) : SpecScreen(guiRenderer) {
+abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: ChatComponent) : SpecScreen(guiRenderer), NarratorSync {
     sealed interface Row {
         val elements: List<Element>
     }
@@ -172,7 +173,7 @@ abstract class OptionsListScreen(guiRenderer: GUIRenderer, private val title: Ch
 
     private fun onOff(on: Boolean) = tr(if (on) "options.on" else "options.off").message
 
-    fun syncNarrator() {
+    override fun syncNarrator() {
         val narrator = context.narrator
         narratorButton?.textElement?.text = OptionsSpec.generic(tr("options.narrator").message, OptionsSpec.narrator(narrator.mode, narrator.backend.active) { tr(it).message }, optionLabels)
     }

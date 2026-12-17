@@ -114,7 +114,6 @@ vec2 glint_uv() {
 
 void glint_alpha() {
     if (finGlint == 0u || (finGlint & GLINT_OVERLAY) != 0u) return;
-    if (foutColor.a < 0.1f) discard;
     foutColor.a = max(foutColor.a, uGlintStrength);
 }
 
@@ -137,15 +136,15 @@ float glint_fade() {
 
 void glint_overlay() {
     if ((finGlint & GLINT_OVERLAY) == 0u) return;
-    vec4 texel = glint_texel(glint_uv());
+    vec4 texel = glint_texel(glint_uv()) * finTintColor;
     if (texel.a < 0.1f) return;
     vec3 src = glint_fade() * texel.rgb;
     foutColor.rgb += src * src;
 }
 
-// the separate glint pass (rule 7), drawn with the glint blending: source colour times source plus destination
+// the separate glint pass, drawn with the glint blending: source colour times source plus destination
 void glint_pass() {
-    vec4 texel = glint_texel(glint_uv()) * uColorModulator;
+    vec4 texel = glint_texel(glint_uv()) * uColorModulator * finTintColor;
     if (texel.a < 0.1f) discard;
     foutColor = vec4(glint_fade() * texel.rgb, texel.a);
 }

@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
+import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.shader.ShaderManager
@@ -67,6 +68,7 @@ object EntityRendererTestUtil {
         context::shaders.forceSet(ShaderManager(context))
         context::session.forceSet(session)
         context.requireSession()::player.forceSet(LocalPlayerEntity(TestAccount, session, SignatureKeyManagement(session, session.account)))
+        context::input.forceSet(InputManager(context))
         context::camera.forceSet(Camera(context))
         context::light.forceSet(RenderLight(context))
         context::skeletal.forceSet(SkeletalManager(context))

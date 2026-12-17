@@ -25,9 +25,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.mods.RestartRequiredScreen
-import org.lwjgl.openal.ALUtil
-import org.lwjgl.openal.EnumerateAllExt.ALC_ALL_DEVICES_SPECIFIER
-import org.lwjgl.system.MemoryUtil
+import org.libreblock.gui.rendering.sound.OpenALBackend
 
 /** Music and Sounds (spec ui/screens statement 42); LibreBlock adds its Vanilla Sounds toggle at the end. */
 class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.sounds.title")) {
@@ -37,7 +35,7 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     init {
         big(slider(SoundCategories.MASTER))
         small(*SoundCategories.entries.filter { it != SoundCategories.MASTER }.map { slider(it) }.toTypedArray())
-        big(cycleOption("options.audioDevice", options.soundDevice, devices(options.soundDevice.value)) { if (it.isEmpty()) tr("options.audioDevice.default").message else GameOptionsSpec.audioDeviceLabel(it) })
+        big(cycleOption("options.audioDevice", options.soundDevice, devices()) { if (it.isEmpty()) tr("options.audioDevice.default").message else GameOptionsSpec.audioDeviceLabel(it) })
         small(toggleOption("options.showSubtitles", options.showSubtitles), toggleOption("options.directionalAudio", options.directionalAudio))
         small(
             cycleOption("options.music_frequency", options.musicFrequency, FREQUENCIES) { tr("options.music_frequency.${it.lowercase()}").message },
@@ -57,15 +55,8 @@ class MusicSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
     companion object : GUIBuilder<LayoutedGUIElement<MusicSettingsMenu>> {
         private val FREQUENCIES = listOf("DEFAULT", "FREQUENT", "CONSTANT")
 
-        /** System Default, then the output devices; the stored device stays listed while it is away. */
-        fun devices(stored: String): List<String> {
-            val found = try {
-                ALUtil.getStringList(MemoryUtil.NULL, ALC_ALL_DEVICES_SPECIFIER) ?: emptyList()
-            } catch (error: Throwable) {
-                emptyList()
-            }
-            return (listOf("", stored) + found).distinct()
-        }
+        /** System Default, then the output devices. */
+        fun devices(): List<String> = (listOf("") + OpenALBackend.devices()).distinct()
 
         override fun build(guiRenderer: GUIRenderer): LayoutedGUIElement<MusicSettingsMenu> {
             return LayoutedGUIElement(MusicSettingsMenu(guiRenderer))

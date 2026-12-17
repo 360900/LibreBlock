@@ -14,6 +14,7 @@
 
 package org.libreblock.config.options
 
+import org.libreblock.config.DebugOptions
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
@@ -34,6 +35,8 @@ object OptionsSpec {
     const val AUDIO_DEVICE_PREFIX = "OpenAL Soft on "
 
     fun maxDistance(maxHeap: Long) = if (maxHeap >= LARGE_HEAP) 32 else 16
+
+    fun simulationMinDistance(lowSimulationDistance: Boolean = DebugOptions.LOW_SIMULATION_DISTANCE) = if (lowSimulationDistance) 2 else 5
 
     /** Slider position of integer [value] in `[min, max]`. */
     fun sliderPosition(value: Int, min: Int, max: Int): Double = when (value) {
@@ -152,6 +155,9 @@ object OptionsSpec {
     fun presentModes(vsync: Boolean) = if (vsync) listOf("FIFO") else listOf("IMMEDIATE", "MAILBOX", "FIFO")
 
     fun audioDeviceLabel(name: String) = name.removePrefix(AUDIO_DEVICE_PREFIX)
+    fun resolveAudioDevice(stored: String, available: Collection<String>) = if (stored.isEmpty() || stored in available) stored else ""
+
+    fun ctrlClickEmulatesRightClick(option: Boolean, mac: Boolean, controlDown: Boolean) = option && mac && controlDown
 
     fun skinMask(cape: Boolean, jacket: Boolean, leftSleeve: Boolean, rightSleeve: Boolean, leftPants: Boolean, rightPants: Boolean, hat: Boolean): Int {
         var mask = 0

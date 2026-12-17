@@ -28,9 +28,10 @@ import org.libreblock.util.MonotonicClock
 object DefaultKeyBindings {
     val SCREENSHOT = libreblock("take_screenshot")
     val FULLSCREEN = libreblock("toggle_fullscreen")
+    val FRIENDS = libreblock("friends")
 
-    /** The global keys LibreBlock has (ui/controls statement 56); friends needs a friends service the client lacks. */
-    val GLOBAL = listOf("key.fullscreen", "key.screenshot")
+    /** The global keys LibreBlock has; friends is listed but does nothing because the client has no friends service. */
+    val GLOBAL = listOf("key.fullscreen", "key.screenshot", "key.friends")
 
     private fun canTriggerGlobal(context: RenderContext): Boolean {
         val top = context.renderer[GUIRenderer]?.gui?.elementOrder?.firstOrNull()
@@ -66,6 +67,11 @@ object DefaultKeyBindings {
             if (!canTriggerGlobal(context)) return@register
             toggleFullscreen(window)
         }
+
+        bindings.register(FRIENDS, KeyBinding(
+            KeyActions.PRESS to setOf(KeyCodes.KEY_O),
+            ignoreConsumer = true,
+        )) {}
     }
 
     /** F11 (other/client-lifecycle-telemetry 31): flips the window's fullscreen state and the saved option, without any chat feedback. */

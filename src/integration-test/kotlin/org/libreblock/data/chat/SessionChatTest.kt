@@ -164,6 +164,16 @@ class SessionChatTest {
         }
     }
 
+    fun `immediate overlay speech interrupts`() {
+        setup(NarratorModes.SYSTEM) {
+            val calls = mutableListOf<Pair<String, Boolean>>()
+            session.chat.narrator.speaker = ChatNarrator.Speaker { text, interrupt, _ -> calls += text to interrupt }
+            session.chat.overlay(TextComponent("Mount"), true, now = true)
+            assertEquals(shown.single().text.message, "Mount")
+            assertEquals(calls, listOf("Mount" to true))
+        }
+    }
+
     fun `disguised chat is shown at once with delay 0`() = setup {
         read(session, "${text("hello")} 02 ${text("Server")} 00", ::UnsignedChatMessageS2CP).handle(session)
         assertEquals(shown.single().text.message, "<Server> hello")

@@ -290,7 +290,7 @@ class GUIManager(
     val pauseMenu get() = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is PauseMenu
     val winScreen get() = (elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is CreditsRollScreen
 
-    /** Escape on these screens pauses the game instead of closing them (ui/controls statement 17 step 3). */
+    /** Escape on these screens pauses the game instead of closing them. */
     private fun GUIElement.pausesOnEscape(): Boolean {
         val screen = (this as? LayoutedGUIElement<*>)?.layout
         return screen is GameModeSwitcherScreen || (screen is PauseMenu && !screen.showMenu)
@@ -304,7 +304,7 @@ class GUIManager(
         push(PauseMenu(guiRenderer, ScreenSpec.pauseShowsMenu(SingleplayerSessions.pausable(session), context.input.isDebugModifierDown())))
     }
 
-    /** A pause request of focus loss (other/gaps-6 statement 3): cancels item use and opens the pause screen only when no screen is open. */
+    /** A pause request of focus loss: cancels item use and opens the pause screen only when no screen is open. */
     fun pauseRequest() {
         val session = context.session ?: return
         session.camera.interactions.use.cancel()
@@ -313,7 +313,7 @@ class GUIManager(
 
     private val GUIElement.screen: Any get() = (this as? LayoutedGUIElement<*>)?.layout ?: this
 
-    /** Closes the open screen to no screen when it may not stay inside a nether portal (other/gaps-6 statement 4). */
+    /** Closes the open screen to no screen when it may not stay inside a nether portal. */
     fun closeInPortal() {
         dropPreservedChat()
         val screen = elementOrder.firstOrNull()?.screen ?: return
@@ -322,14 +322,14 @@ class GUIManager(
         clear()
     }
 
-    /** The interruption check of other/gaps-6 statement 5. */
+    /** The interruption check. */
     fun interruptible(): Boolean {
         val top = elementOrder.firstOrNull()
         val closes = top?.canPop == true && (top.screen as? EscapeHandler)?.closesOnEscape != false
         return ScreenInterruption.interruptible(top?.screen, closes, context.rendering.client?.state == ClientStates.QUITTING)
     }
 
-    /** F3 + F6 (other/gaps-6 statement 6.1). */
+    /** F3 + F6. */
     fun debugOptions() {
         if ((elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is DebugOptionsScreen) return pop()
         if (!interruptible()) return
@@ -337,7 +337,7 @@ class GUIManager(
         open(DebugOptionsScreen)
     }
 
-    /** Runs the open screen's Escape close action with every effect it has (other/gaps-6 statement 6.1). */
+    /** Runs the open screen's Escape close action with every effect it has. */
     fun closeAsEscape() {
         val top = elementOrder.firstOrNull() ?: return
         when (val screen = top.screen) {

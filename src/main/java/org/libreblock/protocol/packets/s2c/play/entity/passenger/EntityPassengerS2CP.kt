@@ -61,7 +61,7 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             physics.forceSetHeadYaw(yaw)
         }
         val key = KeyDisplayNames.of(session, BindingsManager.SNEAK)
-        session.chat.overlay(CreativeTooltip.translate(session, if (vehicle is Cushion) "mount.sit" else "mount.onboard", key), true)
+        session.chat.overlay(CreativeTooltip.translate(session, if (vehicle is Cushion) "mount.sit" else "mount.onboard", key), true, now = true)
     }
 
     override fun log(reducedLog: Boolean) {

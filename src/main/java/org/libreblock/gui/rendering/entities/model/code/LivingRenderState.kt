@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.Mob
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Avatar
 import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -65,7 +66,7 @@ class LivingRenderState {
 
     val swingLeft get() = swingArm == Arms.LEFT
 
-    fun extract(entity: LivingEntity, partial: Float, walkPosition: Float, walkSpeed: Float, flipped: Boolean) {
+    fun extract(entity: LivingEntity, partial: Float, walkPosition: Float, walkSpeed: Float, flipped: Boolean, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false) {
         this.partial = partial
         age = entity.age + partial
         val rotation = entity.renderInfo.rotation
@@ -91,7 +92,7 @@ class LivingRenderState {
             headPitch = -headPitch
         }
         invisible = entity.isInvisible
-        glowing = entity.hasGlowingEffect
+        glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
         val pose = entity.pose
         crouching = pose == Poses.SNEAKING
         sleeping = pose == Poses.SLEEPING

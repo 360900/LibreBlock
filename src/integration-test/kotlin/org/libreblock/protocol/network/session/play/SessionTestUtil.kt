@@ -141,7 +141,7 @@ object SessionTestUtil {
         SERVER_INFO.set(session, ServerInfo())
         TELEMETRY.set(session, WorldTelemetrySession(TelemetryManager()))
         TAB_LIST.set(session, TabList())
-        SOCIAL.set(session, SocialSession(SocialManager()))
+        SOCIAL.set(session, SocialSession(SocialManager(), { session.onlineMode }))
         WAYPOINTS.set(session, WaypointManager())
         DEBUG_SAMPLES.set(session, DebugSamples())
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())

@@ -13,6 +13,9 @@
 
 package org.libreblock.gui.narrator
 
+import de.bixilon.kutil.os.OSTypes
+import org.libreblock.config.key.KeyActions
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -85,6 +88,13 @@ class NarratorTest {
     }
 
     @Test
+    fun `hotkey uses command on mac and control elsewhere`() {
+        assertEquals<Set<KeyCodes>?>(setOf(KeyCodes.KEY_LEFT_CONTROL), NarratorHotkey.binding(OSTypes.LINUX).action[KeyActions.MODIFIER])
+        assertEquals<Set<KeyCodes>?>(setOf(KeyCodes.KEY_LEFT_SUPER), NarratorHotkey.binding(OSTypes.MAC).action[KeyActions.MODIFIER])
+        assertEquals<Set<KeyCodes>?>(setOf(KeyCodes.KEY_B), NarratorHotkey.binding(OSTypes.MAC).action[KeyActions.PRESS])
+    }
+
+    @Test
     fun `hotkey from off`() {
         val (narrator, backend) = narrator(NarratorModes.OFF)
         narrator.translator = { key, _ -> mapOf("options.narrator" to "Narrator", "options.narrator.all" to "Narrates All")[key] ?: key }
@@ -125,6 +135,13 @@ class NarratorTest {
         narrator.clear()
         narrator.clearPending()
         assertEquals(listOf("!prompt", "clear"), backend.log)
+    }
+
+    @Test
+    fun `hotkey uses command on apple platforms`() {
+        assertEquals(KeyCodes.KEY_LEFT_CONTROL, NarratorHotkey.binding(OSTypes.LINUX).action[KeyActions.MODIFIER]!!.single())
+        assertEquals(KeyCodes.KEY_LEFT_SUPER, NarratorHotkey.binding(OSTypes.MAC).action[KeyActions.MODIFIER]!!.single())
+        assertEquals(KeyCodes.KEY_B, NarratorHotkey.binding(OSTypes.MAC).action[KeyActions.PRESS]!!.single())
     }
 
     @Test

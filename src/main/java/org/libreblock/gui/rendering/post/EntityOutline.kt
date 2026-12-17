@@ -17,6 +17,7 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.scoreboard.ScoreboardManager
 import org.libreblock.data.scoreboard.team.Team
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 
 object EntityOutline {
     const val WHITE = 0xFFFFFF
@@ -29,8 +30,9 @@ object EntityOutline {
         return 0xFF000000.toInt() or ((team?.formatting?.color?.rgb ?: WHITE) and 0xFFFFFF)
     }
 
-    fun color(entity: Entity, scoreboard: ScoreboardManager): Int {
-        if (!entity.hasGlowingEffect) return 0
+    fun color(entity: Entity, scoreboard: ScoreboardManager, localSpectator: Boolean = false, outlinesKeyHeld: Boolean = false): Int {
+        val glowing = EntityRenderLogic.appearsGlowing(entity.hasGlowingEffect, entity is PlayerEntity, localSpectator, outlinesKeyHeld)
+        if (!glowing) return 0
         val team = if (entity is PlayerEntity) entity.additional.team ?: scoreboard.getTeam(entity.additional.name) else entity.uuid?.let { scoreboard.getTeam(it.toString()) }
         return color(true, team)
     }

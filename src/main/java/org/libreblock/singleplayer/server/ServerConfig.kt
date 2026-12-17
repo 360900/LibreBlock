@@ -112,7 +112,7 @@ data class ServerConfig(
         private val RANDOM = SecureRandom()
 
         /** Spec ui/lan-host statement 59: the host's tracking range is trunc(scaling × base range); the server takes the scaling as a percentage. */
-        fun entityRange(scaling: Double) = Math.round(scaling * 100).toInt().coerceIn(10, 1000)
+        fun entityRange(scaling: Double) = Math.floor(scaling * 100).toInt().coerceIn(10, 1000)
 
         fun secret(): String = String(CharArray(SECRET_LENGTH) { ALPHABET[RANDOM.nextInt(ALPHABET.length)] })
 
