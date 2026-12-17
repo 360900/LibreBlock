@@ -18,6 +18,8 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.TickableSoundInstance
@@ -36,13 +38,14 @@ class SoundEngine(
     val definitions: SoundManager,
     var backend: SoundBackend,
     private val option: (SoundCategories) -> Float,
-    private val captions: SoundCaptions<ResourceLocation>? = null,
+    private val captions: SoundCaptions<ChatComponent>? = null,
     private val subtitles: () -> Boolean = { false },
     private val time: () -> Long = System::currentTimeMillis,
     private val enabled: () -> Boolean = { true },
     private val events: () -> List<ResourceLocation> = { emptyList() },
     private val warn: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.WARN, it) },
     private val detail: (String) -> Unit = { Log.log(LogMessageType.AUDIO, LogLevels.VERBOSE, it) },
+    private val translate: (ResourceLocation) -> ChatComponent = { TextComponent(it.path) },
 ) {
     private class Channel(val variant: ResolvedSound, val voice: SoundVoice, val removeAt: Int)
 
@@ -138,7 +141,7 @@ class SoundEngine(
         if (!subtitles()) return
         val subtitle = definitions.subtitle(sound.sound) ?: return
         val range = if (sound.relative || sound.attenuation == SoundAttenuation.NONE) Double.POSITIVE_INFINITY else (maxOf(volume, 1.0f) * variant.attenuationDistance).toDouble()
-        captions.play(subtitle, sound.position, range, sound.looping, time())
+        captions.play(translate(subtitle), sound.position, range, sound.looping, time())
     }
 
     @Synchronized

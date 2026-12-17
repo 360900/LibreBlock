@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
@@ -36,7 +37,7 @@ import kotlin.test.assertTrue
 class SoundEngineTest {
     private val sound = minecraft("test.sound")
     private val options = EnumMap<SoundCategories, Float>(SoundCategories::class.java).apply { for (category in SoundCategories.VALUES) put(category, 1.0f) }
-    private val captions = SoundCaptions<ResourceLocation>()
+    private val captions = SoundCaptions<ChatComponent>()
     private var subtitles = true
     private var time = 0L
     private val backend = FakeSoundBackend()
@@ -157,7 +158,7 @@ class SoundEngineTest {
         options[SoundCategories.MASTER] = 0.0f
         assertEquals(StartResult.NOT_STARTED, engine.play(positioned()))
         assertTrue(backend.voices.isEmpty())
-        assertEquals(ResourceLocation.of("subtitles.test"), captions.captions.single().text)
+        assertEquals("subtitles.test", captions.captions.single().text.message)
     }
 
     @Test
@@ -525,7 +526,7 @@ class SoundEngineTest {
         engine.play(positioned(minecraft("loud")))
         engine.play(positioned(minecraft("half")))
         assertEquals(voices + 2, backend.voices.size)
-        assertEquals(listOf(ResourceLocation.of("subtitles.loud")), captions.captions.map { it.text })
+        assertEquals(listOf("subtitles.loud"), captions.captions.map { it.text.message })
     }
 
     @Test

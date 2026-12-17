@@ -24,7 +24,9 @@ import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.builtin.BuiltinRegistries
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.PendingAudio
@@ -58,9 +60,9 @@ class AudioPlayer(
     private val queue = Queue()
     private val session get() = rendering.context.session
     val definitions = SoundManager()
-    val captions = SoundCaptions<ResourceLocation>()
+    val captions = SoundCaptions<ChatComponent>()
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
-    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries })
+    val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(it) })
     val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume)
     var initialized = false
         private set

@@ -13,11 +13,20 @@
 
 package org.libreblock.data.builtin
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.SoundCategories
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
+import org.libreblock.gui.rendering.sound.FakeSoundBackend
+import org.libreblock.gui.rendering.sound.SoundEngine
 import org.libreblock.gui.rendering.sound.SoundManager
+import java.util.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -75,6 +84,22 @@ class SoundSubtitlesTest {
         assertEquals(listOf("subtitles.item.bucket.empty", "subtitles.item.bucket.fill", "subtitles.item.bucket.fill_fish"), keys("item.bucket.empty_lava", "item.bucket.fill_lava", "item.bucket.fill_fish"))
         assertEquals(listOf("subtitles.ambient.sound", null, null, null), keys("ambient.cave", "ambient.underwater.loop", "music.menu", "music_disc.13"))
         assertEquals(listOf(null, "subtitles.ui.loom.take_result", "subtitles.weather.rain"), keys("ui.button.click", "ui.loom.take_result", "weather.rain.above"))
+    }
+
+    @Test
+    fun `captions merge by translated subtitle text`() {
+        IntegratedLanguage.load("en_us")
+        val events = listOf("block.wooden_door.open", "block.iron_door.close", "entity.arrow.hit", "item.crossbow.hit")
+        val definitions = SoundManager().apply {
+            add("minecraft", events.associateWith { mapOf("subtitle" to SoundSubtitles[it], "sounds" to listOf("a")) }) { true }
+        }
+        val captions = SoundCaptions<ChatComponent>()
+        val engine = SoundEngine(definitions, FakeSoundBackend(), { 1.0f }, captions, { true }, translate = { IntegratedLanguage.LANGUAGE.forceTranslate(it) })
+        for ((index, event) in events.withIndex()) {
+            engine.play(SoundInstance.positioned(minecraft(event), SoundCategories.BLOCK, 1.0f, 1.0f, Random(0), Vec3d((index + 1).toDouble(), 0.0, 0.0)))
+        }
+        assertEquals(listOf("Door moves", "Arrow hits"), captions.captions.map { it.text.message })
+        assertEquals(listOf(listOf(1.0, 2.0), listOf(3.0, 4.0)), captions.captions.map { caption -> caption.locations.map { it.location.x } })
     }
 
     @Test

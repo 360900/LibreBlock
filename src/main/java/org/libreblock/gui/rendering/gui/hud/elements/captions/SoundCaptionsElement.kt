@@ -55,7 +55,7 @@ class SoundCaptionsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Lay
         if (drawn.isEmpty()) return
 
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        val texts = drawn.map { session.language.forceTranslate(it.first.text) }
+        val texts = drawn.map { it.first.text }
         val left = TextComponent("<")
         val right = TextComponent(">")
         val leftWidth = canvas.width(left)
