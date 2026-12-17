@@ -103,6 +103,13 @@ class ServerEntryElement(
         cacheUpToDate = false
     }
 
+    /** Lets go of the uploaded icon; the next update uploads it again. */
+    fun release() {
+        if (icon == null) return
+        icon = null
+        favicon.texture = null
+    }
+
     override var size: Vec2f
         get() = super.size
         set(value) {

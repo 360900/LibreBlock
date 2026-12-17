@@ -20,11 +20,13 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.directory.DirectoryAssetsManager
 import org.libreblock.assets.session.SessionAssetsManager
 import org.libreblock.client.DisconnectMessages
+import org.libreblock.client.server.LANServerListener
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPingState
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.accounts.types.offline.OfflineAccount
 import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.language.IntegratedLanguage
@@ -33,6 +35,9 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.gui.narrator.Narrator
+import org.libreblock.gui.narrator.NarratorBackend
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
@@ -42,6 +47,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.AbstractButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
+import org.libreblock.gui.rendering.gui.elements.primitive.DynamicImageElement
 import org.libreblock.gui.rendering.gui.elements.primitive.SkinHeadElement
 import org.libreblock.gui.rendering.gui.elements.layout.ScrollListElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
@@ -57,6 +63,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
@@ -69,6 +76,9 @@ import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.ServerLink
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.DeferredPackets
+import org.libreblock.protocol.packets.c2s.C2SPacket
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
 import org.libreblock.protocol.packets.s2c.common.ServerLinksS2CP
 import org.testng.Assert.assertEquals
@@ -126,7 +136,7 @@ class MultiplayerScreenTest {
 
     private fun labels(menu: Menu) = menuElements(menu).filter { it !is SwitchElement }.mapNotNull { label(it) }
 
-    /** ui/multiplayer-realms 2.3 to 3.4: the safety warning, server list, add and direct connection screens use the client language; the warning text and a new entry's name stay LibreBlock's own, the game's name its publisher and brand. */
+    /** The safety warning, server list, add and direct connection screens use the client language; the warning text and a new entry's name stay LibreBlock's own, the game's name its publisher and brand. */
     fun `server screens show the client language`() = withRendering(german()) { guiRenderer, context ->
         val warning = MultiplayerWarningScreen(guiRenderer)
         guiRenderer.gui.push(warning)
@@ -144,7 +154,8 @@ class MultiplayerScreenTest {
         ServerEditScreen.open(guiRenderer)
         val edit = top<ServerEditScreen>(guiRenderer)!!
         assertEquals(labels(edit), listOf("de:manageServer.add.title", "de:manageServer.enterName", "de:manageServer.enterIp", "de:manageServer.resourcePack: de:manageServer.resourcePack.prompt", "de:gui.done", "de:gui.cancel"))
-        assertEquals(edit.name.value, "LibreBlock Server")
+        assertEquals(edit.name.value, "")
+        assertEquals(edit.name.placeholder, "LibreBlock Server")
         render(context)
 
         DirectConnectScreen.open(guiRenderer, screen.servers) {}
@@ -153,7 +164,7 @@ class MultiplayerScreenTest {
         render(context)
     }
 
-    /** ui/screens 50: a changed language reloads resources; the server list, kept between openings, shows the new language when opened again. */
+    /** A changed language reloads resources; the server list, kept between openings, shows the new language when opened again. */
     fun `the server list follows a language chosen while it was closed`() = withRendering(german()) { guiRenderer, context ->
         val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
         guiRenderer.gui.push(screen)
@@ -171,7 +182,7 @@ class MultiplayerScreenTest {
         render(context)
     }
 
-    /** ui/multiplayer-realms 7.3 and 7.6: the code of conduct and reconfiguring screens use the client language. */
+    /** The code of conduct and reconfiguring screens use the client language. */
     fun `session screens show the client language`() = withRendering(german()) { guiRenderer, context ->
         val session = createSession()
         CodeOfConductScreen.open(guiRenderer, session, "Be nice")
@@ -186,7 +197,7 @@ class MultiplayerScreenTest {
         render(context)
     }
 
-    /** ui/multiplayer-realms 7.7: the disconnected screen's title and reason use the client language. */
+    /** The disconnected screen's title and reason use the client language. */
     fun `disconnect texts show the client language`() = withRendering(german()) { guiRenderer, context ->
         val title = DisconnectMessages.title(transfer = false, configured = true, context = context)
         val reason = DisconnectMessages.reason(null, context)
@@ -265,7 +276,7 @@ class MultiplayerScreenTest {
         assertEquals(delete.position(delete.noButton), Vec2f(yes.x + 154, yes.y))
     }
 
-    /** ui/multiplayer-realms 5.1: the message of the day wraps to at most 2 lines, 9 px apart, the first glyph top at content y + 12. */
+    /** The message of the day wraps to at most 2 lines, 9 px apart, the first glyph top at content y + 12. */
     fun `a two line message of the day shows both lines`() = withRendering(environment()) { guiRenderer, context ->
         val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
         guiRenderer.gui.push(screen)
@@ -315,6 +326,44 @@ class MultiplayerScreenTest {
         assertEquals(favicon.state, DynamicTextureState.LOADED)
         assertFalse(entry.cacheUpToDate)
         assertTrue(held.isNotEmpty())
+    }
+
+    /** Leaving the list for another screen lets go of the uploaded icons, coming back uploads them again. */
+    fun `leaving the server list releases uploaded icons`() = withRendering(environment()) { guiRenderer, _ ->
+        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", it) }.toByteArray()
+        val servers = servers("Local").apply { visible.first().icon = png; save() }
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers)
+        guiRenderer.gui.push(screen)
+        val field = ServerEntryElement::class.java.getDeclaredField("favicon").apply { isAccessible = true }
+        fun icon() = (field.get(screen.entries.first()) as DynamicImageElement).texture
+        assertTrue(icon()!!.identifier.toString().startsWith("favicon:"))
+        val entry = screen.entries.first()
+
+        screen.addButton.submit()
+        assertNull(field.get(entry).let { (it as DynamicImageElement).texture })
+        guiRenderer.gui.pop()
+        assertTrue(icon()!!.identifier.toString().startsWith("favicon:"))
+    }
+
+    /** A newly found LAN world in view is announced once on the queued system channel. */
+    fun `newly found lan worlds are narrated`() = withRendering(environment()) { guiRenderer, context ->
+        val spoken = ArrayList<Pair<String, Boolean>>()
+        val backend = object : NarratorBackend {
+            override val active get() = true
+            override fun say(text: String, interrupt: Boolean, volume: Float) { spoken += text to interrupt }
+            override fun clear() = Unit
+        }
+        RenderContext::class.java.getDeclaredField("_narrator").apply { isAccessible = true }.set(context, Narrator(backend, { NarratorModes.ALL }))
+        val screen = MultiplayerScreen(guiRenderer, autoPing = false, servers = servers("Local"))
+        guiRenderer.gui.push(screen)
+        val lan = MultiplayerScreen::class.java.getDeclaredField("lan").apply { isAccessible = true }.get(screen) as LANServerListener
+        lan.add("192.168.1.5", "[MOTD]Alice - World[/MOTD][AD]25565[/AD]")
+        screen.tick()
+        assertEquals(spoken, listOf(ScreenText.tr(context, "multiplayer.lan.server_found", "Alice - World").plain to false))
+        lan.add("192.168.1.5", "[MOTD]Alice - World[/MOTD][AD]25565[/AD]")
+        lan.add("192.168.1.6", "[MOTD]Bob[/MOTD][AD]25565[/AD]")
+        screen.tick()
+        assertEquals(spoken.map { it.first }, listOf("Alice - World", "Bob").map { ScreenText.tr(context, "multiplayer.lan.server_found", it).plain })
     }
 
     fun `a default skin head pushed while the texture array grows is drawn once loaded`() = withRendering(environment()) { guiRenderer, context ->
@@ -423,6 +472,8 @@ class MultiplayerScreenTest {
         val profile = guiRenderer.environment.profiles.eros.server.list
         MultiplayerWarningScreen.openMultiplayer(guiRenderer)
         val warning = top<MultiplayerWarningScreen>(guiRenderer)!!
+        val check = SwitchElement::class.java.getDeclaredField("textElement").apply { isAccessible = true }.get(warning.check) as TextElement
+        assertEquals((check.chatComponent as TextComponent).color, RGBColor(0xE0E0E0).rgba())
         warning.check.state = true
         warning.proceed()
         assertTrue(profile.skipMultiplayerWarning)
@@ -517,7 +568,7 @@ class MultiplayerScreenTest {
         render(context)
     }
 
-    /** ui/multiplayer-realms 7.3: Escape does nothing; Acknowledge sends the acceptance and returns to the parent screen, so a later prompt does not fall back to it. */
+    /** Escape does nothing; Acknowledge sends the acceptance and returns to the parent screen, so a later prompt does not fall back to it. */
     fun `acknowledging the code of conduct returns to the parent screen`() = withRendering(environment()) { guiRenderer, _ ->
         val session = createSession()
         val parent = ReconfigureScreen(guiRenderer, session)
@@ -531,6 +582,44 @@ class MultiplayerScreenTest {
         session.assertPacket(AcceptCodeOfConductC2SP::class.java)
         assertSame(top<ReconfigureScreen>(guiRenderer), parent)
         assertEquals(guiRenderer.gui.elementOrder.size, 1)
+    }
+
+    /** The code of conduct ticks the reconfiguring screen below it. */
+    fun `the code of conduct ticks its parent screen`() = withRendering(environment()) { guiRenderer, _ ->
+        val parent = ReconfigureScreen(guiRenderer, createSession())
+        guiRenderer.gui.push(parent)
+        CodeOfConductScreen.open(guiRenderer, parent.session, "Be nice")
+        val conduct = top<CodeOfConductScreen>(guiRenderer)!!
+        repeat(ReconfigureScreen.DISCONNECT_DELAY) { conduct.tick() }
+        assertFalse(menuButtons(parent).single().disabled)
+    }
+
+    /** The code of conduct ticks a connecting or reconfiguring screen below it only while that screen is still there. */
+    fun `the code of conduct stops ticking a removed parent screen`() = withRendering(environment()) { guiRenderer, _ ->
+        for (connecting in listOf(true, false)) {
+            guiRenderer.gui.clear()
+            val session = createSession()
+            val sent = ArrayList<C2SPacket>()
+            var stalled = true
+            PlaySession::class.java.getDeclaredField("deferred").apply { isAccessible = true }.set(session, DeferredPackets({ stalled }) { sent += it })
+            val parent = if (connecting) ConnectScreen(guiRenderer, session) else ReconfigureScreen(guiRenderer, session)
+            guiRenderer.gui.push(parent)
+            CodeOfConductScreen.open(guiRenderer, session, "Be nice")
+            val conduct = top<CodeOfConductScreen>(guiRenderer)!!
+
+            session.deferred.send(AcceptCodeOfConductC2SP())
+            stalled = false
+            conduct.tick()
+            assertEquals(sent.size, 1, "parent ticked, connecting=$connecting")
+
+            guiRenderer.gui.rearrange { stack -> stack.removeAll { (it as? LayoutedGUIElement<*>)?.layout === parent } }
+            stalled = true
+            session.deferred.send(AcceptCodeOfConductC2SP())
+            stalled = false
+            conduct.tick()
+            assertEquals(sent.size, 1, "removed parent not ticked, connecting=$connecting")
+            assertEquals(session.deferred.size, 1)
+        }
     }
 
     fun `server links warning and link options`() = withRendering(environment()) { guiRenderer, context ->

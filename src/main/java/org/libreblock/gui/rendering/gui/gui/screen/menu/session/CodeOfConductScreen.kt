@@ -18,6 +18,7 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.checkbox.SwitchElement
@@ -25,6 +26,7 @@ import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.configuration.AcceptCodeOfConductC2SP
@@ -49,6 +51,20 @@ class CodeOfConductScreen(
         this += TextElement(guiRenderer, TextComponent(codeOfConduct), background = null)
         this += check
         add(acknowledge, disconnect)
+    }
+
+    /** Keeps a connecting or reconfiguring screen directly below this one ticking, as long as it is still there. */
+    override fun tick() {
+        below()?.tick()
+        super.tick()
+    }
+
+    private fun below(): Element? {
+        val order = guiRenderer.gui.elementOrder
+        val index = order.indexOfFirst { (it as? LayoutedGUIElement<*>)?.layout === this }
+        if (index < 0) return null
+        val layout = (order.getOrNull(index + 1) as? LayoutedGUIElement<*>)?.layout
+        return layout?.takeIf { it is ConnectScreen || it is ReconfigureScreen } as? Element
     }
 
     private fun text(key: String): ChatComponent = ScreenText.tr(context, key)

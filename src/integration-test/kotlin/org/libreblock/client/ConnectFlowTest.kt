@@ -220,7 +220,7 @@ class ConnectFlowTest {
         assertSame(context.window, window)
     }
 
-    /** ui/screens 28: Cancel returns to the parent, unless another join has already taken its place. */
+    /** Cancel returns to the parent, unless another join has already taken its place. */
     fun `cancelling during the final attach leaves the parent screen`() = cancelAtCommit(replace = false)
 
     fun `cancelling during the final attach cannot complete or dismiss the next join`() = cancelAtCommit(replace = true)
@@ -308,7 +308,7 @@ class ConnectFlowTest {
         assertNull(client.context.session)
     }
 
-    /** ui/screens 28 and ui/multiplayer-realms 7.7: a failure after configuration shows the disconnect screen. */
+    /** A failure after configuration shows the disconnect screen. */
     fun `a failed final attach does not signal a world frame`() = withClient { client, gui ->
         val context = client.context
         val session = createPlaySession()
@@ -365,7 +365,7 @@ class ConnectFlowTest {
         awaitScreen<DisconnectedScreen>(gui)
     }
 
-    /** ui/multiplayer-realms 7.5: start_configuration can arrive while the renderer is still preparing the first world. */
+    /** start_configuration can arrive while the renderer is still preparing the first world. */
     fun `attaching closes the connection screen beneath reconfiguration`() = withClient { client, gui ->
         val session = createPlaySession().networked(ServerData("First", "localhost"))
         client.connect(session, starter = {})
@@ -573,7 +573,7 @@ class ConnectFlowTest {
         assertSame(client.environment, replacement)
     }
 
-    /** ui/screens 29: buttons belong to the disconnect that supplied them, including LibreBlock's Reconnect. */
+    /** Buttons belong to the disconnect that supplied them, including LibreBlock's Reconnect. */
     fun `old retry and Back buttons cannot replace a new connection`() = withClient { client, gui ->
         val calls = AtomicInteger()
         client.connect({ calls.incrementAndGet(); throw ConnectException("first") })
@@ -694,7 +694,7 @@ class ConnectFlowTest {
         assertEquals(disconnected.titleText.message, ScreenText.tr(client.context, "quickplay.error.title").message)
     }
 
-    /** ui/multiplayer-realms 7.7: reporting may outlive a connection, but its bug link and report directory must not. */
+    /** Reporting may outlive a connection, but its bug link and report directory must not. */
     fun `a report finishing after cancellation cannot supply buttons to the next disconnect`() = withClient { client, gui ->
         val first = createPlaySession().networked()
         val next = createPlaySession()
@@ -794,7 +794,7 @@ class ConnectFlowTest {
         assertFalse(session.assets.loaded)
     }
 
-    /** ui/screens 28: a failed attach rolls back and releases the claimed session when the loop stops before its commit task. */
+    /** A failed attach rolls back and releases the claimed session when the loop stops before its commit task. */
     fun `a loop stop before commit rolls back the claimed session`() = withClient { client, _ ->
         val context = client.context
         val held = CompletableFuture<AbstractLatch>()
@@ -827,12 +827,15 @@ class ConnectFlowTest {
         assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
     }
 
-    /** The next session inherits the entry, cookies and the insecure-server toast state; only its ordinary disconnect clears the packs. */
+    /** The next session inherits the entry, cookies, seen players and the insecure-server toast state; only its ordinary disconnect clears the packs. */
     fun `a play transfer keeps the server pack until the new connection disconnects`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val key = minecraft("test")
         first.cookies[key] = byteArrayOf(42)
         first.secureChat.toastShown = true
+        val alex = UUID.randomUUID()
+        first.tabList.seen["Alex"] = alex
+        first.social.seen[alex] = "Alex"
         val pack = testPack(Files.createTempDirectory("play-transfer"))
         val created = CompletableFuture<PlaySession>()
         val kept = CompletableFuture<ActivationState?>()
@@ -857,6 +860,8 @@ class ConnectFlowTest {
             assertSame(next.server, first.server)
             assertEquals(next.cookies[key], byteArrayOf(42))
             assertTrue(next.secureChat.toastShown)
+            assertEquals(next.tabList.seen, mapOf("Alex" to alex))
+            assertEquals(next.social.seen, mapOf(alex to "Alex"))
             assertEquals((next.connection as NetworkConnection).transferPort, 25566)
             assertEquals(screen<DisconnectedScreen>(gui)!!.titleText.message, ScreenText.tr(client.context, "connect.failed.transfer").message)
             awaitPacks()
@@ -871,7 +876,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** ui/multiplayer-realms 7.2, data/resource-packs 53-54: a configuration transfer unloads A's packs, even if B is already connecting. */
+    /** A configuration transfer unloads A's packs, even if B is already connecting. */
     fun `a configuration transfer unloading packs cannot recover against the next connection`() = withClient { client, gui ->
         withChoicePack { pack, options ->
             val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
@@ -912,7 +917,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 53-54: the next starter waits until the old pack leave and its bind were applied. */
+    /** The next starter waits until the old pack leave and its bind were applied. */
     fun `a blocked reload delays the replacement starter until packs are bound`() = withClient { client, gui ->
         withChoicePack { pack, _ ->
             val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
@@ -951,7 +956,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 41: a recovery abort belongs to the connection whose packs are bound. */
+    /** A recovery abort belongs to the connection whose packs are bound. */
     fun `a pack abort cannot cancel a new supplier but still leaves the bound connection`() = withClient { client, gui ->
         val first = createPlaySession()
         val next = createPlaySession()
@@ -982,7 +987,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 41: failed recovery after disconnect still returns to the title. */
+    /** Failed recovery after disconnect still returns to the title. */
     fun `failed recovery after disconnect returns to title`() = withClient { client, gui ->
         withChoicePack { _, _ ->
             val failure: () -> Unit = { throw IllegalStateException("reload failed") }
@@ -1024,7 +1029,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 52-54: old play packet tasks must not rebind the manager or change the replacement connection. */
+    /** Old play packet tasks must not rebind the manager or change the replacement connection. */
     fun `old resource pack packets cannot rebind or affect a new connection`() = withClient { _, _ ->
         awaitPacks()
         val pack = testPack(Files.createTempDirectory("pack-owner"))
@@ -1074,7 +1079,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 49 to 54: a prompt and progress toast end with their connection and their callbacks are fenced. */
+    /** A prompt and progress toast end with their connection and their callbacks are fenced. */
     fun `pack prompt and download toast do not survive leave and old progress cannot dismiss a replacement`() = withClient { client, gui ->
         awaitPacks()
         val a = createPlaySession().apply { server = ServerData("A", "127.0.0.1").apply { resourcePackPolicy = ServerData.ResourcePackPolicy.PROMPT } }
@@ -1113,7 +1118,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 40-42: stop fences pack ownership before blocking on the renderer, so an old reload cannot apply or clear options. */
+    /** Stop fences pack ownership before blocking on the renderer, so an old reload cannot apply or clear options. */
     fun `stop fences packs before blocking on the renderer`() = withClient { client, _ ->
         withChoicePack { _, options ->
             val reloadEntered = CountDownLatch(1)
@@ -1174,7 +1179,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 37: a stopped client's reload snapshot cannot restart notifications. */
+    /** A stopped client's reload snapshot cannot restart notifications. */
     fun `a blocked reload listener cannot restart notifications after stop`() {
         val previousLocale = Locale.getDefault()
         Locale.setDefault(Locale.KOREA)
@@ -1233,7 +1238,7 @@ class ConnectFlowTest {
         }
     }
 
-    /** data/resource-packs 40 to 42: an old client's failing reload cannot abort or toast a second client. */
+    /** An old client's failing reload cannot abort or toast a second client. */
     fun `an old failing reload cannot abort or toast a second client`() {
         val blocked = CountDownLatch(1)
         val resume = CountDownLatch(1)
@@ -1479,6 +1484,47 @@ class ConnectFlowTest {
         }
     }
 
+    /** A join while the connecting screen shows is ignored, and a session handed to the ignored join is ended. */
+    fun `a join while connecting is ignored`() = withClient { client, gui ->
+        val first = createPlaySession()
+        client.connect(first, starter = {})
+        awaitScreen<ConnectScreen>(gui)
+        var supplied = false
+        client.connect({ supplied = true; createPlaySession() }, starter = {})
+        val dropped = createPlaySession()
+        var started = false
+        client.connect(dropped, starter = { started = true })
+        assertFalse(supplied)
+        assertFalse(started)
+        assertTrue(dropped.closed)
+        assertEquals(dropped.state, PlaySessionStates.DISCONNECTED)
+        assertFalse(first.closed)
+        assertSame(client.session, first)
+        awaitFrames(client.context, 2)
+        assertSame(screen<ConnectScreen>(gui)?.session, first)
+    }
+
+    /** With multiplayer disallowed the disconnected screen leads to the title screen. */
+    fun `a disconnect with multiplayer disallowed returns to the title screen`() = withClient { client, gui ->
+        val disabled = ClientOptions.disableMultiplayer
+        ClientOptions.disableMultiplayer = true
+        try {
+            val session = createPlaySession().networked(ServerData("Server", "127.0.0.1"))
+            client.connect(session, starter = {})
+            session.state = PlaySessionStates.DISCONNECTED
+            awaitScreen<DisconnectedScreen>(gui)
+            val disconnected = screen<DisconnectedScreen>(gui)!!
+            assertEquals(disconnected.back.textElement.chatComponent.message, ScreenText.tr(client.context, "gui.toTitle").message)
+            disconnected.back.submit()
+            awaitState(client, ClientStates.TITLE)
+            awaitFrames(client.context, 2)
+            assertNotNull(screen<TitleScreen>(gui))
+            assertNull(screen<MultiplayerScreen>(gui))
+        } finally {
+            ClientOptions.disableMultiplayer = disabled
+        }
+    }
+
     fun `a refused connection shows the disconnect screen`() = withClient { client, guiRenderer ->
         val context = client.context
 
@@ -1653,7 +1699,7 @@ class ConnectFlowTest {
 
     private val Thread.parked get() = state != Thread.State.RUNNABLE && state != Thread.State.NEW
 
-    /** Stop at transfer validation by default (protocol/cookies-transfers-links 2). */
+    /** Stop at transfer validation by default. */
     private fun transfer(session: PlaySession, port: Int = 65536) {
         val out = PlayOutByteBuffer(session)
         out.writeString("127.0.0.1")

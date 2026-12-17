@@ -270,13 +270,19 @@ class Client(
 
     fun connect(session: PlaySession, retry: (() -> Unit)? = null, starter: (PlaySession) -> Unit = { it.connect() }, quickPlay: Boolean = false, serverList: Boolean = false) {
         val conn = Connection(quickPlay, serverList, retry)
-        begin(conn)
+        if (!begin(conn)) {
+            // Ignored while another connection is in progress: the caller's session goes unused.
+            ignoreAll { session.terminate() }
+            ignoreAll { session.releaseAssets() }
+            return
+        }
         connect(conn, session, starter)
     }
 
     /** Makes [conn] current; with [after], only while that one still is. */
     private fun begin(conn: Connection, after: Connection? = null): Boolean = synchronized(lock) {
         if (after != null && (current !== after || state == ClientStates.QUITTING)) return false
+        if (after == null && state == ClientStates.CONNECTING && current?.session != null) return false
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(current?.session == null) { "A session is already connecting" }
         current = conn
@@ -434,7 +440,7 @@ class Client(
         if (session.error != null || session.transferring || session.state.disconnected && session.state != PlaySessionStates.DISCONNECTED) return
         val conn = synchronized(lock) {
             current?.takeIf { it.session === session } ?: Connection().also {
-                begin(it)
+                check(begin(it)) { "A session is already connecting" }
                 it.session = session
             }
         }
@@ -468,6 +474,8 @@ class Client(
             val replacement = PlaySession(connection, session.account, session.version, session.profiles, session.cookies.copy())
             replacement.server = session.server
             replacement.secureChat.toastShown = session.secureChat.toastShown
+            replacement.tabList.seen += session.tabList.seen
+            replacement.social.seen += session.social.seen
             connect(next, replacement) { it.connect() }
         } catch (error: Throwable) {
             fail(next, error, transfer = true, server = session.server != null)
@@ -488,7 +496,7 @@ class Client(
             if (current !== conn || state == ClientStates.QUITTING) return
             state = ClientStates.DISCONNECTED
         }
-        val toList = server && !conn.toTitle
+        val toList = server && !conn.toTitle && AccountAccess.of(profiles.account.selected).tooltip() == null
         context.queue += screen@{
             val gui = gui() ?: return@screen
             if (current !== conn || state != ClientStates.DISCONNECTED || (gui.gui.elementOrder.firstOrNull() as? LayoutedGUIElement<*>)?.layout is OutOfMemoryScreen) return@screen
@@ -520,7 +528,7 @@ class Client(
             return runCatching { session.language.forceTranslate(minecraft(chat.reason), data = *chat.arguments) }.getOrElse { ChatComponent.of(chat.reason) }
         }
         val connection = session.connection as? NetworkConnection
-        return if (conn.connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else DisconnectMessages.connectFailed(error, connection?.address?.toString(), connection?.address?.hostname, context = context)
+        return if (conn.connected || error is PacketHandleException) DisconnectMessages.reason(error, context) else connection?.let { DisconnectMessages.connectFailed(error, it.address, context) } ?: DisconnectMessages.connectFailed(error, context = context)
     }
 
     private fun cancel(conn: Connection, server: Boolean) {

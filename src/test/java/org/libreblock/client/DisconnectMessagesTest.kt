@@ -23,6 +23,7 @@ import io.netty.handler.codec.DecoderException
 import io.netty.handler.timeout.ReadTimeoutException
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import java.io.EOFException
 import java.net.ConnectException
@@ -63,6 +64,13 @@ class DisconnectMessagesTest {
     fun `connect failures strip the address`() {
         assertEquals("Connection refused: ", DisconnectMessages.connectFailed(RuntimeException("wrapper", ConnectException("Connection refused: /127.0.0.1:25700")), "/127.0.0.1:25700").message)
         assertEquals("Can't resolve that server address", DisconnectMessages.connectFailed(UnknownHostException("example.invalid")).message)
+    }
+
+    @Test
+    fun `connect failures strip the resolved address on the default port`() {
+        assertEquals("Connection refused: ", DisconnectMessages.connectFailed(ConnectException("Connection refused: /127.0.0.1:25565"), ServerAddress("127.0.0.1")).message)
+        assertEquals("Connection refused: ", DisconnectMessages.connectFailed(ConnectException("Connection refused: localhost/127.0.0.1:25565"), ServerAddress("localhost")).message)
+        assertEquals("timed out: ", DisconnectMessages.connectFailed(ConnectException("timed out: example.org:25700"), ServerAddress("example.org", 25700)).message)
     }
 
     @Test

@@ -16,6 +16,7 @@ package org.libreblock.client
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.protocol.address.ServerAddress
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.protocol.ProtocolDefinition
 import io.netty.handler.timeout.ReadTimeoutException
@@ -41,12 +42,19 @@ object DisconnectMessages {
     )
 
     /** The reason when resolving or opening the connection failed, without the server address. */
-    fun connectFailed(error: Throwable, vararg addresses: String?, context: RenderContext? = null): ChatComponent {
+    fun connectFailed(error: Throwable, vararg addresses: String?, context: RenderContext? = null) = connectFailed(error, context) { message -> addresses.fold(message) { it, address -> if (address.isNullOrEmpty()) it else it.replace(address, "") } }
+
+    /** [connectFailed] without `host:port`, the resolved `host/ip:port` or the host of [address]. */
+    fun connectFailed(error: Throwable, address: ServerAddress, context: RenderContext? = null): ChatComponent {
+        val host = Regex.escape(address.hostname)
+        val pattern = Regex("(?:$host)?/\\S*?:${address.port}|$host:${address.port}|$host")
+        return connectFailed(error, context) { it.replace(pattern, "") }
+    }
+
+    private fun connectFailed(error: Throwable, context: RenderContext?, strip: (String) -> String): ChatComponent {
         val cause = error.cause ?: error
         if (cause is UnknownHostException || error is UnknownHostException) return context.translate("disconnect.genericReason", context.translate("disconnect.unknownHost"))
-        var message = cause.message ?: cause.toString()
-        for (address in addresses) if (!address.isNullOrEmpty()) message = message.replace(address, "")
-        return context.translate("disconnect.genericReason", message)
+        return context.translate("disconnect.genericReason", strip(cause.message ?: cause.toString()))
     }
 
     private fun cause(error: Throwable?) = generateSequence(error) { it.cause }.firstOrNull { it is PacketHandleException || it is ReadTimeoutException || it is SocketTimeoutException || it is TimeoutException || it is EOFException || it is ClosedChannelException } ?: error

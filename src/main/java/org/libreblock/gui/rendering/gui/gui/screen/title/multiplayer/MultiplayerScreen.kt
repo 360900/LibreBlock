@@ -20,6 +20,7 @@ import org.libreblock.client.server.ServerList
 import org.libreblock.client.server.ServerPingState
 import org.libreblock.client.server.ServerPinger
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.gui.narrator.NarratorChannels
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -114,6 +115,7 @@ class MultiplayerScreen(
     private fun leave() {
         lan.stop()
         pinger.cancel()
+        for (entry in entries) (entry as? ServerEntryElement)?.release()
     }
 
     /** Starts over like a new screen: reloads `servers.dat`, resets the pings and restarts LAN discovery. */
@@ -156,8 +158,17 @@ class MultiplayerScreen(
     override fun tick() {
         super.tick()
         pinger.tick()
-        if (lan.dirty) rebuild() else pingVisible()
+        if (lan.dirty) found() else pingVisible()
         updateButtons()
+    }
+
+    private fun found() {
+        val known = entries.mapNotNullTo(HashSet()) { (it as? LANEntryElement)?.server }
+        rebuild()
+        for ((index, entry) in entries.withIndex()) {
+            if (entry !is LANEntryElement || entry.server in known || !list.isVisible(index)) continue
+            context.narrator.say(NarratorChannels.SYSTEM_QUEUED, ScreenText.tr(context, "multiplayer.lan.server_found", entry.server.motd).plain)
+        }
     }
 
     fun select(entry: ServerListEntry) = setSelected(entry)

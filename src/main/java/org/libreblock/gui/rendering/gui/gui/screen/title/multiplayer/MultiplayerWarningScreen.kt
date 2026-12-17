@@ -14,9 +14,11 @@
 package org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
@@ -29,7 +31,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 /** The multiplayer safety warning shown before the server list (spec ui/multiplayer-realms section 2.3). */
 class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 * 150.0f + 8.0f, columnMargin = 8.0f) {
     private val profile = guiRenderer.environment.profiles.eros.server.list
-    val check = SwitchElement(guiRenderer, tr("multiplayerWarning.check"), parent = null) {}
+    val check = SwitchElement(guiRenderer, TextComponent(tr("multiplayerWarning.check").message).color(CHECK_COLOR), parent = null) {}
 
     /** The bold header, a line feed and the warning text (ui/narration 49). */
     override val narrationTitle get() = tr("multiplayerWarning.header").plain + "\n" + message().plain
@@ -47,13 +49,17 @@ class MultiplayerWarningScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, 2 *
     private fun message() = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("multiplayerWarning.message"))
 
     fun proceed() {
-        if (check.state) profile.skipMultiplayerWarning = true
+        if (check.state) {
+            profile.skipMultiplayerWarning = true
+            GameOptionsManager.save()
+        }
         guiRenderer.gui.pop()
         MultiplayerScreen.open(guiRenderer)
     }
 
     companion object {
         private const val PADDING = 12.0f
+        val CHECK_COLOR = RGBColor(0xE0E0E0)
 
         /** Opens the server list, behind the safety warning unless it was skipped. */
         fun openMultiplayer(guiRenderer: GUIRenderer) {
