@@ -79,7 +79,7 @@ class ReloadAnimationTest {
     fun `unloading a session keeps base animations a reload added or removed`() {
         for (animated in listOf(false, true)) with(manager()) {
             select(sprite(16, animated))
-            val base = static.create(file)
+            val base = static.sprite(TextureAtlasType.ITEMS, id)
             static.load(null)
             static.upload(null)
             select(sprite(16, !animated))
@@ -95,7 +95,7 @@ class ReloadAnimationTest {
             static.load(null)
             static.upload(null)
             select(sprite(16, true))
-            val particle = static.create(file)
+            val particle = static.sprite(TextureAtlasType.ITEMS, id)
             static.create(minecraft("textures/anchor.png"), loader = MemoryLoader { RGBA8Buffer(Vec2i(16)) })
             static.load(null)
             static.upload(null)

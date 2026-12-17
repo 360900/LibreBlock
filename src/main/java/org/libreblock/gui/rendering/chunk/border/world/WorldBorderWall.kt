@@ -17,6 +17,8 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.world.border.WorldBorder
 import org.libreblock.data.world.border.WorldBorderState
+import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.gui.rendering.textures.atlas.MipmapGenerator
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
@@ -60,6 +62,10 @@ object WorldBorderWall {
     }
 
     fun scroll(millis: Long) = (millis % SCROLL_PERIOD).toFloat() / SCROLL_PERIOD.toFloat()
+
+    fun farDepth(range: Double, cloudRange: Int) = maxOf(4.0 * range, cloudRange * ChunkSize.SECTION_WIDTH_X.toDouble()).toFloat()
+
+    fun maxMipLevel(width: Int, height: Int) = MipmapGenerator.level(width, height, MAX_MIP_LEVEL)
 
     fun source(tint: Int, alpha: Float, texel: FloatArray) = floatArrayOf(
         texel[0] * ((tint shr 16 and 0xFF) / 255.0f),

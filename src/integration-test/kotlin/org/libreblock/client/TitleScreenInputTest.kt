@@ -296,7 +296,22 @@ class TitleScreenInputTest {
         Files.writeString(meta, """{"gui":{"scaling":{"type":"tile","width":16,"height":18}}}""")
         fire(context) { gui.reloadAtlas() }
         awaitFrames(context, 2)
-        assertStretched()
+        val tile = drawScreen()
+        assertEquals(tile.size, 20)
+        assertEquals(
+            tile.take(4),
+            listOf(
+                RenderedQuad(Vec2f(10, 10), Vec2f(26, 28)),
+                RenderedQuad(Vec2f(10, 28), Vec2f(26, 30)),
+                RenderedQuad(Vec2f(26, 10), Vec2f(42, 28)),
+                RenderedQuad(Vec2f(26, 28), Vec2f(42, 30)),
+            ),
+        )
+        assertEquals(tile.takeLast(2), listOf(RenderedQuad(Vec2f(154, 10), Vec2f(160, 28)), RenderedQuad(Vec2f(154, 28), Vec2f(160, 30))))
+        assertEquals(drawContainer(), tile)
+        consumer.quads.clear()
+        ContainerSprites.Canvas(canvas.hud).sprite("widget/button", 16, 16, 0, 0, 10, 10, 40, 20)
+        assertEquals(consumer.quads.toList(), listOf(RenderedQuad(Vec2f(10, 10), Vec2f(26, 26))))
 
         Files.writeString(meta, """{"gui":{"scaling":{"type":"nine_slice","width":200,"border":3}}}""")
         fire(context) { gui.reloadAtlas() }

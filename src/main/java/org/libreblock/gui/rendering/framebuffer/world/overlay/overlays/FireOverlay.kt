@@ -28,8 +28,10 @@ import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayManager.Companion.OVERLAY_Z
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.integrated.SimpleTextureMeshBuilder
 
@@ -39,7 +41,7 @@ class FireOverlay(
     private val config = context.environment.profiles.rendering.overlay.fire
     private val player = context.requireSession().player
     private val shader = context.shaders.genericTexture2dShader
-    private var texture: Texture = context.textures.static.create(TEXTURE)
+    private var texture: Texture = context.textures.static.create(TEXTURE, loader = SpriteTextureLoader(TextureAtlasType.BLOCKS, SPRITE))
     private val lava = context.requireSession().registries.fluid[LavaFluid]
     override val render: Boolean
         get() {
@@ -92,7 +94,8 @@ class FireOverlay(
     }
 
     companion object : OverlayFactory<FireOverlay> {
-        private val TEXTURE = minecraft("block/fire_1").texture()
+        private val SPRITE = minecraft("block/fire_1")
+        private val TEXTURE = SPRITE.texture()
 
         val TINT = RGBAColor(255, 255, 255, HudSpec.FIRE_TINT ushr 24)
         private val FIRE_UV = arrayOf(Vec2f(1.0f, 1.0f), Vec2f(1.0f, 0.0f), Vec2f(0.0f, 0.0f), Vec2f(0.0f, 1.0f))

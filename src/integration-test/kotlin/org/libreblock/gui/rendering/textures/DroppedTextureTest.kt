@@ -16,6 +16,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.properties.manager.AssetsManagerProperties
 import org.libreblock.assets.properties.manager.pack.PackProperties
 import org.libreblock.assets.session.SessionAssetsManager
@@ -32,6 +33,8 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer.RenderedQuad
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerSprites
 import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
@@ -51,6 +54,8 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.config.profile.profiles.rendering.textures.TextureFiltering
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -153,6 +158,32 @@ class DroppedTextureTest {
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             quads++
         }
+    }
+
+    fun `custom tooltip sprites are resolved from the gui atlas`() {
+        val gui = GuiRenderTestUtil.create()
+        val context = gui.context
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        assets += MemoryAssetsManager().apply {
+            push(minecraft("textures/gui/sprites/tooltip/custom_background.png"), png(8, 8, red))
+            push(minecraft("textures/gui/sprites/tooltip/custom_frame.png"), png(8, 8, blue))
+            push(minecraft("atlases/gui.json"), """{"sources":[{"type":"single","resource":"gui/sprites/tooltip/custom_background","sprite":"tooltip/custom_background"},{"type":"single","resource":"gui/sprites/tooltip/custom_frame","sprite":"tooltip/custom_frame"}]}""")
+        }
+        context::queue.forceSet(Queue(runner = Runnable::run))
+        context.environment = RenderEnvironment(createProfiles(), assets, null)
+        context.profile = context.environment.profiles.rendering
+        context.textures.loadDefaultTextures()
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
+        context.textures.atlases = TextureAtlasRegistry.build(context.environment.assets, 4, TextureFiltering.NONE, 2, 16384)
+        val sprite = ContainerSprites[gui, "tooltip/custom_background"]
+        assertNotNull(sprite)
+        assertSame(sprite, ContainerSprites[gui, "tooltip/custom_background"])
+        context.queue.work()
+        assertTrue(sprite!!.texture.uploaded)
+        val consumer = DummyComponentConsumer()
+        ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, consumer, null)).sprite("tooltip/custom_background", 10, 10, 20, 20)
+        assertEquals(consumer.quads, listOf(RenderedQuad(Vec2f(10, 10), Vec2f(30, 30))))
     }
 
     fun `dropped container texture is skipped by the container canvas`() {

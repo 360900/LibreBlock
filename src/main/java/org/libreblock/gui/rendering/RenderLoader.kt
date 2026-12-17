@@ -109,7 +109,7 @@ object RenderLoader {
 
     private fun RenderContext.buildAtlases(): TextureAtlasRegistry {
         val config = profile.textures
-        return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, Long.MAX_VALUE))
+        return TextureAtlasRegistry.build(environment.assets, config.mipmaps, config.filtering, config.anisotropy, AtlasStitcher.computeMaxAtlasSide(system.maxTextureSize, system.maxSingleAllocationBytes))
     }
 
     /** The texture step of a resource reload: the atlases and the static texture arrays are built again with the current mipmap levels, texture filtering and anisotropy (rendering/textures rules 2 and 21). */

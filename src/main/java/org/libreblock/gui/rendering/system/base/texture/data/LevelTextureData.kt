@@ -15,9 +15,9 @@ package org.libreblock.gui.rendering.system.base.texture.data
 
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 
-class LevelTextureData(val levels: Array<TextureBuffer>) : TextureData(levels[0]) {
+class LevelTextureData(val levels: Array<out TextureBuffer>) : TextureData(levels[0]) {
 
     override fun collect() = levels
 
-    override fun copy() = LevelTextureData(Array(levels.size) { levels[it].copy() })
+    override fun copy() = LevelTextureData(Array<TextureBuffer>(levels.size) { levels[it].copy() })
 }

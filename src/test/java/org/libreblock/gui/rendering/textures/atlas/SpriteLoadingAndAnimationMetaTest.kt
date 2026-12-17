@@ -175,6 +175,27 @@ class SpriteLoadingAndAnimationMetaTest {
     }
 
     @Test
+    fun `non-positive frame time drops only that entry`() {
+        val pack = InMemoryPack().apply {
+            put(minecraft("textures/zero.png"), encodePng(16, 32) { _, _ -> 0xFFFFFFFF.toInt() })
+            putText(minecraft("textures/zero.png.mcmeta"), """{"animation":{"frames":[{"index":0,"time":0},{"index":1,"time":-2},0,1]}}""")
+        }
+        val sprite = SpriteLoader.loadSprite(PendingSprite.File(minecraft("zero"), minecraft("textures/zero.png")), pack, false)!!
+        assertEquals(listOf(AnimationFrameEntry(0, 1), AnimationFrameEntry(1, 1)), sprite.animation!!.entries)
+    }
+
+    @Test
+    fun `missing paletted texture is skipped`() {
+        val pending = PendingSprite.Paletted(
+            minecraft("trim"),
+            minecraft("textures/missing.png"),
+            minecraft("textures/palettes/key.png"),
+            minecraft("textures/palettes/target.png"),
+        )
+        assertNull(SpriteLoader.loadSprite(pending, InMemoryPack(), false))
+    }
+
+    @Test
     fun `frame objects and bare indices with frametime`() {
         val pack = InMemoryPack().apply {
             put(minecraft("textures/mixed.png"), encodePng(16, 64) { _, _ -> 0xFFFFFFFF.toInt() })

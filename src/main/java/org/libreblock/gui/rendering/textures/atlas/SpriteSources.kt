@@ -181,7 +181,7 @@ object AtlasDefinitionParser {
 
     /** Collects concatenated sources for [atlas] from packs bottom-to-top (rule 3), after [base]. */
     fun collectSources(assets: AssetsManager, atlas: TextureAtlasType, base: List<SpriteSource> = emptyList()): List<SpriteSource> {
-        val result = base.toMutableList()
+        val result = if (TextureAssetAccess.blocksBelow(assets, atlas.definitionPath)) mutableListOf() else base.toMutableList()
         for (bytes in TextureAssetAccess.getStackedBytes(assets, atlas.definitionPath)) {
             parse(bytes)?.let { result += it }
         }

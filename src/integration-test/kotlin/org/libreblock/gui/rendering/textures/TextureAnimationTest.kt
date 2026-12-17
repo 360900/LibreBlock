@@ -24,10 +24,13 @@ import org.libreblock.gui.rendering.textures.atlas.AnimationSectionMeta
 import org.libreblock.gui.rendering.textures.atlas.BuiltTextureAtlas
 import org.libreblock.gui.rendering.textures.atlas.LoadedSprite
 import org.libreblock.gui.rendering.textures.atlas.SpriteLoader
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.textures.atlas.SpriteMetadata
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -47,7 +50,12 @@ class TextureAnimationTest {
         return TextureAnimation(Texture(DummyTextureLoader), atlas[id], levels) to levels
     }
 
-    private fun TextureAnimation.steps(count: Int) = (0 until count).count { step() }
+    private fun TextureAnimation.advance(): Boolean {
+        state.step()
+        return sync()
+    }
+
+    private fun TextureAnimation.steps(count: Int) = (0 until count).count { advance() }
 
     fun `first frame is drawn on creation`() {
         val (animation, levels) = create()
@@ -87,8 +95,31 @@ class TextureAnimationTest {
     fun `non interpolating sprite redraws only on cell change`() {
         val (animation, _) = create(interpolate = false)
         assertEquals(animation.steps(9), 0)
-        assertTrue(animation.step())
-        assertFalse(animation.step())
+        assertTrue(animation.advance())
+        assertFalse(animation.advance())
         assertEquals(animation.steps(59), 2)
+    }
+
+    fun `unrequested atlas animations step with the frame tick gate`() {
+        val sheet = RGBA8Buffer(Vec2i(1, 2)).apply {
+            setRGBA(0, 0, 0, 0, 0, 255)
+            setRGBA(0, 1, 255, 0, 0, 255)
+        }
+        val meta = AnimationSectionMeta(frames = listOf(AnimationSectionMeta.RawFrame(0, 1), AnimationSectionMeta.RawFrame(1, 1)))
+        val animation = SpriteLoader.resolveAnimation(id, 1, 2, 1, 1, meta)
+        val loaded = LoadedSprite(id, minecraft("textures/block/test.png"), sheet, 1, 1, SpriteMetadata(animation = meta), animation)
+        val atlas = BuiltTextureAtlas.buildFromLoaded(TextureAtlasType.ITEMS, listOf(SpriteLoader.createMissingSprite(), loaded), composite = false)
+        val context = EntityRendererTestUtil.createContext()
+        context.textures.atlases = TextureAtlasRegistry(mapOf(TextureAtlasType.ITEMS to atlas))
+        val animator = context.textures.static.animator
+        animator.draw()
+        Thread.sleep(60)
+        animator.draw()
+        assertEquals(atlas[id]!!.animationState!!.entryIndex, 1)
+    }
+
+    fun `copied atlas sprite shares its animation state`() {
+        val (animation, _) = create()
+        assertSame(animation.sprite.animationState, animation.sprite.copy().animationState)
     }
 }

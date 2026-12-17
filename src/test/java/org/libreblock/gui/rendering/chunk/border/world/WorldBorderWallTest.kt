@@ -14,12 +14,19 @@
 package org.libreblock.gui.rendering.chunk.border.world
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.field
+import de.bixilon.kutil.unsafe.UnsafeUtil
 import org.junit.jupiter.api.Test
+import org.libreblock.data.world.World
 import org.libreblock.data.world.border.WorldBorder
+import org.libreblock.data.world.environment.WorldEnvironment
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderWall.EAST
 import org.libreblock.gui.rendering.chunk.border.world.WorldBorderWall.SOUTH
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
 import org.libreblock.gui.rendering.system.base.DepthFunctions
+import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.tick.SessionTicker
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -75,6 +82,12 @@ class WorldBorderWallTest {
         assertEquals(0x40FF80, WorldBorderWall.tint(border.state))
         border.lerpSize(1000.0, 800.0, 10)
         assertEquals(0xFF3030, WorldBorderWall.tint(border.state))
+    }
+
+    @Test
+    fun `height follows render distance and cloud range`() {
+        assertEquals(256.0f, WorldBorderWall.farDepth(64.0, 2))
+        assertEquals(128.0f, WorldBorderWall.farDepth(16.0, 8))
     }
 
     @Test
@@ -148,6 +161,46 @@ class WorldBorderWallTest {
         assertEquals(0.5f, WorldBorderWall.scroll(4500L))
         assertEquals(-0.5f, WorldBorderWall.scroll(-1500L))
         assertEquals(0.0f, WorldBorderWall.scroll(3000L))
+    }
+
+    @Test
+    fun `height follows the cloud range option and mip level follows trailing zero bits`() {
+        assertEquals(1024.0f, WorldBorderWall.farDepth(256.0, 10))
+        assertEquals(1600.0f, WorldBorderWall.farDepth(256.0, 100))
+        assertEquals(3, WorldBorderWall.maxMipLevel(24, 24))
+        assertEquals(4, WorldBorderWall.maxMipLevel(256, 128))
+        assertEquals(0, WorldBorderWall.maxMipLevel(15, 16))
+    }
+
+    @Test
+    fun `wall uses the world partial tick`() {
+        val session = UnsafeUtil.UNSAFE.allocateInstance(PlaySession::class.java) as PlaySession
+        val world = UnsafeUtil.UNSAFE.allocateInstance(World::class.java) as World
+        PlaySession::world.field.set(session, world)
+        World::session.field.set(world, session)
+        PlaySession::ticker.field.set(session, UnsafeUtil.UNSAFE.allocateInstance(SessionTicker::class.java) as SessionTicker)
+        World::environment.field.set(world, WorldEnvironment(world))
+        val renderer = UnsafeUtil.UNSAFE.allocateInstance(WorldBorderRenderer::class.java) as WorldBorderRenderer
+        WorldBorderRenderer::class.java.getDeclaredField("session").apply { isAccessible = true }.set(renderer, session)
+
+        val timer = TickTimer.GAME
+        val lastField = TickTimer::class.java.getDeclaredField("last").apply { isAccessible = true }
+        val residualField = TickTimer::class.java.getDeclaredField("residual").apply { isAccessible = true }
+        val previousLast = lastField.getLong(timer)
+        val previousResidual = residualField.getFloat(timer)
+        val partial = WorldBorderRenderer::class.java.getDeclaredMethod("getPartial").apply { isAccessible = true }
+        try {
+            timer.frozen = true
+            assertEquals(1.0f, partial.invoke(renderer) as Float)
+            timer.frozen = false
+            lastField.setLong(timer, TickTimer.millis())
+            residualField.setFloat(timer, 0.25f)
+            assertEquals(0.25f, partial.invoke(renderer) as Float, 0.05f)
+        } finally {
+            timer.frozen = false
+            lastField.setLong(timer, previousLast)
+            residualField.setFloat(timer, previousResidual)
+        }
     }
 
     @Test

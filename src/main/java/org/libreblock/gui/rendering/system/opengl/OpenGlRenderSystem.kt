@@ -277,6 +277,7 @@ class OpenGlRenderSystem(
     override lateinit var vendorString: String
         private set
     override val maxTextureSize: Int by lazy { gl { glGetInteger(GL_MAX_TEXTURE_SIZE) } }
+    override val maxSingleAllocationBytes = Long.MAX_VALUE // OpenGL reports no single allocation limit
     override var maxAnisotropy = 1.0f
         private set
     override val anisotropyQuirk: Boolean get() = maxAnisotropy <= 1.0f || (this::vendor.isInitialized && DriverHacks.ANISOTROPY_QUIRK in vendor.hacks)

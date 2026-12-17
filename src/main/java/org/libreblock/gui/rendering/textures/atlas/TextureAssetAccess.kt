@@ -88,6 +88,9 @@ object TextureAssetAccess {
         topDown
     }
 
+    fun blocksBelow(assets: AssetsManager, path: ResourceLocation): Boolean =
+        assets.useLayers { layers -> layers.any { it.blocksLower(path) } }
+
     data class ResourceWithMeta(
         val data: ByteArray,
         val meta: ByteArray?,

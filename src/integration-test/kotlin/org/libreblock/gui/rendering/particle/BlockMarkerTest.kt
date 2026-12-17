@@ -48,6 +48,7 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -105,7 +106,7 @@ class BlockMarkerTest {
 
     private fun assertSprite(context: RenderContext, texture: Texture, id: String, atlas: TextureAtlasType, transparency: TextureTransparencies) {
         assertEquals(texture.sprite?.id, ResourceLocation.of(id))
-        assertEquals(context.textures.atlases!!.type(texture.sprite!!.file), atlas)
+        assertSame(context.textures.atlases!![atlas]!!.sprites.getValue(texture.sprite!!.id), texture.sprite)
         assertEquals(texture.transparency, transparency)
     }
 
@@ -135,7 +136,7 @@ class BlockMarkerTest {
     }
 
     fun `sulfur cube goo item pieces use the particles atlas`() {
-        assertEquals(context().textures.atlases!!.type(minecraft("textures/particle/sulfur_cube_goo.png")), TextureAtlasType.PARTICLES)
+        assertTrue(minecraft("sulfur_cube_goo") in context().textures.atlases!![TextureAtlasType.PARTICLES]!!)
     }
 
     fun `item particles take the item model sprite, never the particles atlas (other corrections-1 statement 21)`() {

@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.gui.rendering.RenderUtil.fixUVEnd
 import org.libreblock.gui.rendering.RenderUtil.fixUVStart
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
@@ -27,7 +28,7 @@ class AtlasTexture(
 ) {
     private val pixel = Vec2f(1.0f) / size
     val buffer = RGBA8Buffer(size)
-    val texture = Texture(MemoryLoader { buffer }, 0)
+    val texture = Texture(MemoryLoader { buffer }, 0, TextureSampler.GUI)
 
     fun request(size: Vec2i): Vec2i? = null
 

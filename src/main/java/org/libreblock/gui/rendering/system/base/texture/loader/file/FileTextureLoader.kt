@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 import org.libreblock.gui.rendering.textures.atlas.TextureMetadataParser
 import java.io.FileNotFoundException
 
-abstract class FileTextureLoader(val file: ResourceLocation, val standalone: Boolean = false) : TextureLoader {
+abstract class FileTextureLoader(val file: ResourceLocation) : TextureLoader {
 
     protected abstract fun read(data: ByteArray): TextureBuffer
 

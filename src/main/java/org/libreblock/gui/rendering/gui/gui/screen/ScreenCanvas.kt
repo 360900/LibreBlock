@@ -27,7 +27,6 @@ import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
-import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
 /** Draws screen sprites (stretched or nine-sliced as ui/widgets statement 26), textures, fills, text and items at GUI pixel positions relative to (x, y). */
@@ -61,10 +60,10 @@ class ScreenCanvas(
     fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
         if (width <= 0 || height <= 0) return
         val sprite = ScreenSprites[gui, path] ?: return
-        val slice = sprite.scaling as? GuiSpriteScaling.NineSlice
-        val w = slice?.width ?: 1
-        val h = slice?.height ?: 1
-        for (p in (slice ?: GuiSpriteScaling.Stretch).pieces(x, y, width, height, w, h)) {
+        val scaling = sprite.scaling
+        val w = scaling.width
+        val h = scaling.height
+        for (p in scaling.pieces(x, y, width, height, w, h)) {
             region(sprite, w.toFloat(), h.toFloat(), p.u0.toFloat(), p.v0.toFloat(), p.u1.toFloat(), p.v1.toFloat(), p.x.toFloat(), p.y.toFloat(), p.width.toFloat(), p.height.toFloat(), color)
         }
     }

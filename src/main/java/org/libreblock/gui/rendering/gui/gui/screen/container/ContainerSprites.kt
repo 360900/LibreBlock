@@ -14,6 +14,8 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.libreblock
@@ -25,6 +27,9 @@ import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
+import java.util.WeakHashMap
 
 /** The sprites and backgrounds of container screens, with the nine-slice scaling of their sprite metadata. */
 object ContainerSprites {
@@ -136,7 +141,39 @@ object ContainerSprites {
         gui.atlas.load(ATLAS, data)
     }
 
-    operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
+    private class Cache {
+        var atlases: TextureAtlasRegistry? = null
+        var initialized = false
+        val elements: MutableMap<String, AtlasElement?> = HashMap()
+    }
+
+    private val cache = WeakHashMap<GUIRenderer, Cache>()
+
+    operator fun get(gui: GUIRenderer, path: String): AtlasElement? {
+        gui.atlas.getOrNull(ATLAS)?.get(path)?.let { return it }
+        val context = gui.context
+        val atlases = context.textures.atlases
+        synchronized(cache) {
+            val entry = cache.getOrPut(gui) { Cache() }
+            if (!entry.initialized || entry.atlases !== atlases) {
+                entry.initialized = true
+                entry.atlases = atlases
+                entry.elements.clear()
+            }
+            if (entry.elements.containsKey(path)) return entry.elements[path]
+            val id = ResourceLocation.of(path)
+            val sprite = atlases?.get(TextureAtlasType.GUI)?.sprites?.get(id)
+            if (sprite == null) {
+                entry.elements[path] = null
+                return null
+            }
+            val texture = context.textures.static.sprite(TextureAtlasType.GUI, id)
+            val element = AtlasElement(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2i(sprite.width, sprite.height), null, null, GuiSpriteScaling.of(sprite.metadata.gui.scaling))
+            entry.elements[path] = element
+            if (!texture.uploaded) context.queue += { context.textures.static.load(null); context.textures.static.upload(null) }
+            return element
+        }
+    }
 
     /** Draws sprites of this atlas onto a [HudCanvas]. */
     class Canvas(val hud: HudCanvas) {
@@ -146,11 +183,11 @@ object ContainerSprites {
         fun sprite(path: String, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
             if (width <= 0 || height <= 0) return
             val sprite = ContainerSprites[gui, path] ?: return
-            val slice = sprite.scaling as? GuiSpriteScaling.NineSlice
-            val w = (slice?.width ?: 1).toFloat()
-            val h = (slice?.height ?: 1).toFloat()
-            for (p in (slice ?: GuiSpriteScaling.Stretch).pieces(x, y, width, height, w.toInt(), h.toInt())) {
-                quad(sprite, p.x.toFloat(), p.y.toFloat(), (p.x + p.width).toFloat(), (p.y + p.height).toFloat(), p.u0 / w, p.v0 / h, p.u1 / w, p.v1 / h, color)
+            val scaling = sprite.scaling
+            val w = scaling.width
+            val h = scaling.height
+            for (p in scaling.pieces(x, y, width, height, w, h)) {
+                quad(sprite, p.x.toFloat(), p.y.toFloat(), (p.x + p.width).toFloat(), (p.y + p.height).toFloat(), p.u0.toFloat() / w, p.v0.toFloat() / h, p.u1.toFloat() / w, p.v1.toFloat() / h, color)
             }
         }
 
@@ -158,7 +195,31 @@ object ContainerSprites {
         fun sprite(path: String, spriteWidth: Int, spriteHeight: Int, u: Int, v: Int, x: Int, y: Int, width: Int, height: Int, color: Int = HudCanvas.WHITE) {
             if (width <= 0 || height <= 0) return
             val sprite = ContainerSprites[gui, path] ?: return
-            quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), u.toFloat() / spriteWidth, v.toFloat() / spriteHeight, (u + width).toFloat() / spriteWidth, (v + height).toFloat() / spriteHeight, color)
+            val scaling = sprite.scaling
+            if (scaling is GuiSpriteScaling.Stretch) {
+                quad(sprite, x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat(), u.toFloat() / spriteWidth, v.toFloat() / spriteHeight, (u + width).toFloat() / spriteWidth, (v + height).toFloat() / spriteHeight, color)
+                return
+            }
+            val w = scaling.width
+            val h = scaling.height
+            val naturalWidth = if (scaling is GuiSpriteScaling.NineSlice) scaling.width else spriteWidth
+            val naturalHeight = if (scaling is GuiSpriteScaling.NineSlice) scaling.height else spriteHeight
+            val right = (x + width).toFloat()
+            val bottom = (y + height).toFloat()
+            for (p in scaling.pieces(x - u, y - v, naturalWidth, naturalHeight, w, h)) {
+                val px0 = maxOf(p.x.toFloat(), x.toFloat())
+                val py0 = maxOf(p.y.toFloat(), y.toFloat())
+                val px1 = minOf((p.x + p.width).toFloat(), right)
+                val py1 = minOf((p.y + p.height).toFloat(), bottom)
+                if (px0 >= px1 || py0 >= py1) continue
+                val du = (p.u1 - p.u0).toFloat() / p.width.toFloat()
+                val dv = (p.v1 - p.v0).toFloat() / p.height.toFloat()
+                val u0 = p.u0 + (px0 - p.x) * du
+                val v0 = p.v0 + (py0 - p.y) * dv
+                val u1 = p.u0 + (px1 - p.x) * du
+                val v1 = p.v0 + (py1 - p.y) * dv
+                quad(sprite, px0, py0, px1, py1, u0 / w, v0 / h, u1 / w, v1 / h, color)
+            }
         }
 
         /** Draws one step of a draw plan; items, effect icons and map images are drawn by the screen. */
@@ -194,6 +255,7 @@ object ContainerSprites {
         }
 
         private fun quad(sprite: AtlasElement, x0: Float, y0: Float, x1: Float, y1: Float, u0: Float, v0: Float, u1: Float, v1: Float, color: Int) {
+            if (!sprite.texture.uploaded) return
             val start = sprite.uvStart
             val size = sprite.uvEnd - start
             val scale = hud.scale

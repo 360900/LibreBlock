@@ -84,22 +84,16 @@ class WorldBorderShape(
         }
 
         if (crossMin >= crossMax - EPSILON) return maxDistance
-        val outsideCross = crossMin < minCross - EPSILON || crossMax > maxCross + EPSILON
+        if (crossMax <= minCross || crossMin >= maxCross) return maxDistance
 
         var distance = maxDistance
         if (distance > 0.0) {
-            if (outsideCross && otherMax <= minAxis + EPSILON) {
-                distance = minOf(distance, maxOf(0.0, minAxis - otherMax))
-            }
-            if (otherMax <= maxAxis + EPSILON) {
-                distance = minOf(distance, maxOf(0.0, maxAxis - otherMax))
+            if (otherMax <= maxAxis && otherMax + maxDistance > maxAxis) {
+                distance = minOf(distance, (maxAxis - otherMax).coerceIn(0.0, maxDistance))
             }
         } else {
-            if (outsideCross && otherMin >= maxAxis - EPSILON) {
-                distance = maxOf(distance, minOf(0.0, maxAxis - otherMin))
-            }
-            if (otherMin >= minAxis - EPSILON) {
-                distance = maxOf(distance, minOf(0.0, minAxis - otherMin))
+            if (minAxis <= otherMin && otherMin + maxDistance < minAxis) {
+                distance = maxOf(distance, (minAxis - otherMin).coerceIn(maxDistance, 0.0))
             }
         }
         return distance

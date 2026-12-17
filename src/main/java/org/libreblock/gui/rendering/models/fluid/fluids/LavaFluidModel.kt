@@ -19,14 +19,17 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 
 class LavaFluidModel : FluidModel {
     override var still: Texture = unsafeNull()
     override var flowing: Texture = unsafeNull()
 
     override fun load(context: RenderContext) {
-        still = context.textures.static.create(context.models.block.fixTexturePath(STILL).texture())
-        flowing = context.textures.static.create(context.models.block.fixTexturePath(FLOWING).texture())
+        val stillId = context.models.block.fixTexturePath(STILL)
+        still = context.textures.static.sprite(TextureAtlasType.BLOCKS, stillId, file = stillId.texture())
+        val flowingId = context.models.block.fixTexturePath(FLOWING)
+        flowing = context.textures.static.sprite(TextureAtlasType.BLOCKS, flowingId, file = flowingId.texture())
     }
 
     companion object {

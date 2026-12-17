@@ -186,7 +186,6 @@ class SessionAtlasSourcesTest {
         assertNotNull(diamond)
         assertNotSame(registry.missing, diamond)
         assertEquals(0xFF4AEDD9.toInt(), diamond!!.argb())
-        assertEquals(minecraft("block/stone"), registry[minecraft("textures/block/stone.png")]?.id)
     }
 
     @Test

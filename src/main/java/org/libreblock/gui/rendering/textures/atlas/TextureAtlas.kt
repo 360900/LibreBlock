@@ -33,6 +33,7 @@ data class AtlasSprite(
     val transparency: SpriteTransparency,
     val animation: SpriteAnimationSpec?,
     val mipChain: Array<RGBA8Buffer>,
+    val animationState: SpriteAnimationState? = animation?.let(::SpriteAnimationState),
 ) {
     val u0: Float = (x + padding).toFloat() / atlasWidth.toFloat()
     val u1: Float = (x + padding + width).toFloat() / atlasWidth.toFloat()
@@ -68,7 +69,7 @@ class BuiltTextureAtlas(
         var redrawn = 0
         for (entry in animatedSprites) {
             if (entry.state.step()) {
-                entry.redraw(levels)
+                if (levels.isNotEmpty()) entry.redraw(levels)
                 redrawn++
             }
         }
@@ -162,7 +163,7 @@ class BuiltTextureAtlas(
                 )
                 placedToSprite[placed] = atlasSprite
                 if (s.animation != null) {
-                    val entry = AnimatedAtlasEntry(atlasSprite, SpriteAnimationState(s.animation))
+                    val entry = AnimatedAtlasEntry(atlasSprite, atlasSprite.animationState!!)
                     if (composite) entry.redraw(atlasLevels)
                     animated += entry
                 } else if (composite) {

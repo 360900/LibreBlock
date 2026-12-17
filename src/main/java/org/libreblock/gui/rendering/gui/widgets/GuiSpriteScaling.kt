@@ -19,14 +19,20 @@ import org.libreblock.gui.rendering.textures.atlas.GuiScaling
 data class SpritePiece(val x: Int, val y: Int, val width: Int, val height: Int, val u0: Int, val v0: Int, val u1: Int, val v1: Int)
 
 sealed interface GuiSpriteScaling {
+    val width: Int
+    val height: Int
+
     fun pieces(x: Int, y: Int, width: Int, height: Int, spriteWidth: Int, spriteHeight: Int): List<SpritePiece>
 
     data object Stretch : GuiSpriteScaling {
+        override val width get() = 1
+        override val height get() = 1
+
         override fun pieces(x: Int, y: Int, width: Int, height: Int, spriteWidth: Int, spriteHeight: Int) =
             listOf(SpritePiece(x, y, width, height, 0, 0, spriteWidth, spriteHeight))
     }
 
-    data class Tile(val width: Int, val height: Int) : GuiSpriteScaling {
+    data class Tile(override val width: Int, override val height: Int) : GuiSpriteScaling {
         override fun pieces(x: Int, y: Int, width: Int, height: Int, spriteWidth: Int, spriteHeight: Int): List<SpritePiece> {
             val pieces: MutableList<SpritePiece> = mutableListOf()
             tile(pieces, x, y, width, height, 0, 0, this.width, this.height)
@@ -34,7 +40,7 @@ sealed interface GuiSpriteScaling {
         }
     }
 
-    data class NineSlice(val width: Int, val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean = false) : GuiSpriteScaling {
+    data class NineSlice(override val width: Int, override val height: Int, val left: Int, val top: Int, val right: Int, val bottom: Int, val stretchInner: Boolean = false) : GuiSpriteScaling {
         init {
             require(left < width - right && top < height - bottom) { "Nine slice borders too large" }
         }
@@ -67,12 +73,12 @@ sealed interface GuiSpriteScaling {
             copy(pieces, x, y, l, t, 0, 0)
             inner(pieces, x + l, y, cw, t, l, 0, sw, t)
             copy(pieces, x + width - r, y, r, t, w - r, 0)
-            inner(pieces, x, y + t, l, ch, 0, t, l, sh)
-            inner(pieces, x + l, y + t, cw, ch, l, t, sw, sh)
-            inner(pieces, x + width - r, y + t, r, ch, w - r, t, r, sh)
             copy(pieces, x, y + height - b, l, b, 0, h - b)
             inner(pieces, x + l, y + height - b, cw, b, l, h - b, sw, b)
             copy(pieces, x + width - r, y + height - b, r, b, w - r, h - b)
+            inner(pieces, x, y + t, l, ch, 0, t, l, sh)
+            inner(pieces, x + l, y + t, cw, ch, l, t, sw, sh)
+            inner(pieces, x + width - r, y + t, r, ch, w - r, t, r, sh)
             return pieces
         }
 
@@ -96,16 +102,16 @@ sealed interface GuiSpriteScaling {
 
         internal fun tile(pieces: MutableList<SpritePiece>, x: Int, y: Int, width: Int, height: Int, u: Int, v: Int, tileWidth: Int, tileHeight: Int) {
             if (width <= 0 || height <= 0 || tileWidth <= 0 || tileHeight <= 0) return
-            var ty = 0
-            while (ty < height) {
-                val th = minOf(tileHeight, height - ty)
-                var tx = 0
-                while (tx < width) {
-                    val tw = minOf(tileWidth, width - tx)
+            var tx = 0
+            while (tx < width) {
+                val tw = minOf(tileWidth, width - tx)
+                var ty = 0
+                while (ty < height) {
+                    val th = minOf(tileHeight, height - ty)
                     pieces += SpritePiece(x + tx, y + ty, tw, th, u, v, u + tw, v + th)
-                    tx += tileWidth
+                    ty += tileHeight
                 }
-                ty += tileHeight
+                tx += tileWidth
             }
         }
 

@@ -41,6 +41,20 @@ class WidgetControlsTest {
         assertEquals(listOf(Pair(0, 0), Pair(2, 0), Pair(0, 2), Pair(2, 2)), pieces.map { Pair(it.x, it.y) })
     }
 
+    @Test
+    fun `nine slice and tile piece drawing order`() {
+        val nine = GuiSpriteScaling.NineSlice(200, 20, 3, 3, 3, 3).pieces(0, 0, 100, 10, 200, 20)
+        assertEquals(
+            listOf(listOf(0, 0, 3, 3), listOf(3, 0, 94, 3), listOf(97, 0, 3, 3), listOf(0, 7, 3, 3), listOf(3, 7, 94, 3), listOf(97, 7, 3, 3), listOf(0, 3, 3, 4), listOf(3, 3, 94, 4), listOf(97, 3, 3, 4)),
+            nine.map { listOf(it.x, it.y, it.width, it.height) },
+        )
+        val tile = GuiSpriteScaling.Tile(16, 16).pieces(0, 0, 40, 20, 16, 16)
+        assertEquals(
+            listOf(listOf(0, 0, 16, 16), listOf(0, 16, 16, 4), listOf(16, 0, 16, 16), listOf(16, 16, 16, 4), listOf(32, 0, 8, 16), listOf(32, 16, 8, 4)),
+            tile.map { listOf(it.x, it.y, it.width, it.height) },
+        )
+    }
+
     private fun scaling(json: String?) = GuiSpriteScaling.of(TextureMetadataParser.parseForSprite(json?.toByteArray(), true).gui.scaling)
 
     @Test

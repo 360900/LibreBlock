@@ -66,12 +66,14 @@ class MissingTextureAndLookupTest {
     }
 
     @Test
-    fun `files map to their sprites`() {
+    fun `sprite lookups use source ids`() {
         val registry = registry()
-        assertEquals(minecraft("block/stone"), registry[minecraft("textures/block/stone.png")]?.id)
-        assertEquals(minecraft("widget/button"), registry[minecraft("textures/gui/sprites/widget/button.png")]?.id)
-        assertNotNull(registry[minecraft("textures/trims/items/helmet_trim_amethyst.png")])
-        assertNull(registry[minecraft("textures/trims/items/helmet_trim_copper.png")])
+        val blocks = registry[TextureAtlasType.BLOCKS]!!
+        val items = registry[TextureAtlasType.ITEMS]!!
+        assertNotNull(blocks[minecraft("block/stone")])
+        assertNotNull(registry[TextureAtlasType.GUI]!![minecraft("widget/button")])
+        assertNotNull(items[minecraft("trims/items/helmet_trim_amethyst")])
+        assertNull(items.sprites[minecraft("trims/items/helmet_trim_copper")])
         assertEquals(minecraft("textures/missingno.png"), registry.missing?.file)
     }
 

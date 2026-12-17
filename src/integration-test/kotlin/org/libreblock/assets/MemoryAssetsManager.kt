@@ -53,4 +53,8 @@ class MemoryAssetsManager : AssetsManager {
     fun push(path: ResourceLocation, data: String) {
         push(path, data.encodeNetwork())
     }
+
+    fun remove(path: ResourceLocation) {
+        entries.remove(path)
+    }
 }

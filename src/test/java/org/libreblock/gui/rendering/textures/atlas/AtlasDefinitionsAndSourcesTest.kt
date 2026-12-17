@@ -104,6 +104,9 @@ class AtlasDefinitionsAndSourcesTest {
         val filteredStack = PriorityAssetsManager(filteredHigh, low)
         val filteredSources = AtlasDefinitionParser.collectSources(filteredStack, TextureAtlasType.BLOCKS)
         assertEquals(listOf(SpriteSource.Single(minecraft("b"), null)), filteredSources)
+
+        val hiding = InMemoryPack(filter = { it.path == "atlases/blocks.json" })
+        assertTrue(AtlasDefinitionParser.collectSources(hiding, TextureAtlasType.BLOCKS, TextureAtlasType.BLOCKS.vanillaSources).isEmpty())
     }
 
     @Test

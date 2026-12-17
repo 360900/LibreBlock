@@ -191,9 +191,18 @@ object SpriteLoader {
 
     private fun loadPalettedSprite(pending: PendingSprite.Paletted, assets: AssetsManager): LoadedSprite? {
         return try {
-            val baseBytes = TextureAssetAccess.getTopBytes(assets, pending.baseFile) ?: return null
-            val keyBytes = TextureAssetAccess.getTopBytes(assets, pending.keyPaletteFile) ?: return null
-            val targetBytes = TextureAssetAccess.getTopBytes(assets, pending.targetPaletteFile) ?: return null
+            val baseBytes = TextureAssetAccess.getTopBytes(assets, pending.baseFile) ?: run {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted base texture: ${pending.baseFile}" }
+                return null
+            }
+            val keyBytes = TextureAssetAccess.getTopBytes(assets, pending.keyPaletteFile) ?: run {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted key palette: ${pending.keyPaletteFile}" }
+                return null
+            }
+            val targetBytes = TextureAssetAccess.getTopBytes(assets, pending.targetPaletteFile) ?: run {
+                Log.log(LogMessageType.LOADING, LogLevels.WARN) { "Missing paletted target palette: ${pending.targetPaletteFile}" }
+                return null
+            }
             val base = TextureAssetAccess.decodePngRgba(baseBytes)
             val key = TextureAssetAccess.decodePngRgba(keyBytes)
             val target = TextureAssetAccess.decodePngRgba(targetBytes)

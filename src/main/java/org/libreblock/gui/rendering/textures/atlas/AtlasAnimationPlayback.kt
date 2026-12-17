@@ -123,6 +123,8 @@ class SpriteAnimationState(val spec: SpriteAnimationSpec) {
         private set
     var subTick: Int = 0
         private set
+    var revision: Long = 0
+        private set
 
     val currentEntry: AnimationFrameEntry get() = spec.entries[entryIndex]
     val nextEntry: AnimationFrameEntry get() = spec.entries[(entryIndex + 1) % spec.entries.size]
@@ -144,7 +146,9 @@ class SpriteAnimationState(val spec: SpriteAnimationSpec) {
             entryIndex = (entryIndex + 1) % spec.entries.size
             subTick = 0
         }
-        return if (spec.interpolate) true else (currentCell != prevCell)
+        val changed = if (spec.interpolate) true else (currentCell != prevCell)
+        if (changed) revision++
+        return changed
     }
 
     companion object {

@@ -104,11 +104,7 @@ open class AtlasImageElement(
     }
 
     private fun renderScaled(offset: Vec2f, sprite: AtlasElement, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        val spriteSize = when (val scaling = sprite.scaling) {
-            is GuiSpriteScaling.NineSlice -> Vec2f(scaling.width, scaling.height)
-            is GuiSpriteScaling.Tile -> Vec2f(scaling.width, scaling.height)
-            else -> Vec2f(sprite.size)
-        }
+        val spriteSize = Vec2f(sprite.scaling.width, sprite.scaling.height)
         val uvSize = sprite.uvEnd - sprite.uvStart
         for (piece in sprite.scaling.pieces(0, 0, size.x.toInt(), size.y.toInt(), spriteSize.x.toInt(), spriteSize.y.toInt())) {
             val start = offset + Vec2f(piece.x, piece.y)

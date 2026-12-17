@@ -44,10 +44,14 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         previous = now
         val session = context.session
         if (!gate.onFrame(delta, session == null || session.world.runsNormally) || !enabled) return
+        var redrawn = 0
+        for (atlas in context.textures.atlases?.atlases?.values ?: emptyList()) redrawn += atlas.stepAnimations()
+        if (redrawn == 0) return
         val static = context.textures.static
         synchronized(this) {
             for (animation in animations) {
-                if (animation.step() && animation.texture.uploaded) static.update(animation.texture)
+                if (!animation.sync()) continue
+                if (animation.texture.uploaded) static.update(animation.texture)
             }
         }
     }

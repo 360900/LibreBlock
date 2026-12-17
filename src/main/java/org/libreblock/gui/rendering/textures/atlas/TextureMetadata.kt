@@ -179,7 +179,7 @@ object TextureMetadataParser {
                         if (!idxNode.isIntegralNumber || idxNode.intValue() < 0) {
                             throw IllegalArgumentException("Invalid frame index: $idxNode")
                         }
-                        val time = optPositiveInt(elem, "time")
+                        val time = elem.get("time")?.let { int(it, "time", Int.MIN_VALUE) }
                         list += AnimationSectionMeta.RawFrame(idxNode.intValue(), time)
                     }
                     else -> throw IllegalArgumentException("Invalid frame entry: $elem")

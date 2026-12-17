@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
+import java.util.IdentityHashMap
 
 abstract class StaticTextureArray(
     val context: RenderContext,
@@ -149,17 +150,23 @@ abstract class StaticTextureArray(
     open fun create(name: ResourceLocation, mipmaps: Boolean = true, loader: TextureLoader = PNGTextureLoader(name)) = register(name, mipmaps, loader)
 
     /** The image at [file] itself, never an atlas sprite loaded from it. */
-    fun standalone(file: ResourceLocation) = register(Standalone(file), true, PNGTextureLoader(file, standalone = true))
+    fun standalone(file: ResourceLocation) = register(Standalone(file), true, PNGTextureLoader(file))
 
-    /** Sprite [id] of [atlas], following the atlases of every resource load. */
-    fun sprite(atlas: TextureAtlasType, id: ResourceLocation, mipmaps: Boolean = true) = SpriteTextureLoader(atlas, id).let { register(it, mipmaps, it) }
+    /** Sprite [id] of [atlas], following the atlases of every resource load; [file] also makes it reachable by that file id. */
+    fun sprite(atlas: TextureAtlasType, id: ResourceLocation, mipmaps: Boolean = true, file: ResourceLocation? = null) =
+        SpriteTextureLoader(atlas, id).let { register(it, mipmaps, it, if (file == null) emptyList() else listOf(file)) }
 
     /** Model texture [id], from the items atlas, else the blocks atlas, of every resource load. */
-    fun model(id: ResourceLocation) = SpriteTextureLoader(null, id).let { register(it, true, it, id, ResourceLocation(id.namespace, "textures/${id.path}.png")) }
+    fun model(id: ResourceLocation) = SpriteTextureLoader(null, id).let { register(it, true, it, listOf(id, ResourceLocation(id.namespace, "textures/${id.path}.png"))) }
 
-    private fun register(key: Any, mipmaps: Boolean, loader: TextureLoader, vararg files: ResourceLocation): Texture {
+    private fun register(key: Any, mipmaps: Boolean, loader: TextureLoader, files: List<ResourceLocation> = emptyList()): Texture {
         lock.lock()
-        named[key]?.let { lock.unlock(); return it }
+        val existing = named[key]
+        if (existing != null) {
+            for (file in files) models[file] = existing
+            lock.unlock()
+            return existing
+        }
         val texture = Texture(loader, if (mipmaps) this.mipmaps else 0)
         named[key] = texture
         for (file in files) models[file] = texture
@@ -184,7 +191,13 @@ abstract class StaticTextureArray(
             if (texture.state != TextureStates.DECLARED) continue
 
             latch.inc()
-            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { texture.load(context); latch.dec() }
+            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) {
+                try {
+                    texture.load(context)
+                } finally {
+                    latch.dec()
+                }
+            }
         }
     }
 
@@ -294,17 +307,37 @@ abstract class StaticTextureArray(
     /** A resource reload: every uploaded or waiting texture is loaded again, from the current atlases and with [mipmaps] levels, and placed into a layer of the resolution it now needs; one too large for any array is dropped. */
     fun rebuild(mipmaps: Int) {
         if (state != TextureArrayStates.UPLOADED) return
+        val previousMipmaps = this.mipmaps
         this.mipmaps = mipmaps
         val uploaded = uploaded().toSet()
         val textures = uploaded + lock.locked { pending.filter { it.state != TextureStates.DECLARED } }
+        val snapshots = IdentityHashMap<Texture, Texture.Snapshot>(textures.size)
+        for (texture in textures) snapshots[texture] = texture.snapshot()
         // Until the new layers are uploaded, a step would write frames that do not match the layer.
         animator.remove(textures)
         val latch = SimpleLatch(0)
+        var failure: Throwable? = null
         for (texture in textures) {
+            val strict = texture.state == TextureStates.LOADED
             latch.inc()
-            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) { try { texture.prepare(context) } finally { latch.dec() } }
+            DefaultThreadPool += ThreadPoolRunnable(ThreadPool.Priorities.HIGH) {
+                try {
+                    texture.prepare(context, strict)
+                } catch (error: Throwable) {
+                    synchronized(textures) { if (failure == null) failure = error }
+                } finally {
+                    latch.dec()
+                }
+            }
         }
         latch.await()
+        val error = failure
+        if (error != null) {
+            for (texture in textures) texture.restore(snapshots.getValue(texture))
+            this.mipmaps = previousMipmaps
+            for (texture in textures) if (texture.uploaded) texture.animation?.let(animator::add)
+            throw error
+        }
         val (fits, oversized) = uploaded.filter { it.state == TextureStates.LOADED }.partition { TextureArrayLayout.resolution(it.size) > 0 }
         unload(oversized)
         lock.locked { pending += oversized }

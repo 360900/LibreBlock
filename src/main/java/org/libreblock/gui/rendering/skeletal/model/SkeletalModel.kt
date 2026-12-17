@@ -44,7 +44,12 @@ data class SkeletalModel(
             val file = name.texture()
             if (file in skip) continue
 
-            val texture = context.textures.static.create(file)
+            val type = context.textures.atlases?.spriteAtlas(name)
+            val texture = if (type != null) {
+                context.textures.static.sprite(type, name, file = file)
+            } else {
+                context.textures.static.create(file)
+            }
             this.loadedTextures[name] = SkeletalTextureInstance(properties, texture)
         }
     }

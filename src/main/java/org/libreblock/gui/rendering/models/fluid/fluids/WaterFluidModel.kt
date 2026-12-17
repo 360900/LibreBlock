@@ -19,6 +19,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.models.fluid.FluidModel
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.tint.TintProvider
 import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
 
@@ -30,9 +31,12 @@ class WaterFluidModel : FluidModel {
     override var overlay: Texture? = null
 
     override fun load(context: RenderContext) {
-        still = context.textures.static.create(context.models.block.fixTexturePath(STILL).texture())
-        flowing = context.textures.static.create(context.models.block.fixTexturePath(FLOWING).texture())
-        overlay = context.textures.static.create(context.models.block.fixTexturePath(OVERLAY).texture())
+        val stillId = context.models.block.fixTexturePath(STILL)
+        still = context.textures.static.sprite(TextureAtlasType.BLOCKS, stillId, file = stillId.texture())
+        val flowingId = context.models.block.fixTexturePath(FLOWING)
+        flowing = context.textures.static.sprite(TextureAtlasType.BLOCKS, flowingId, file = flowingId.texture())
+        val overlayId = context.models.block.fixTexturePath(OVERLAY)
+        overlay = context.textures.static.sprite(TextureAtlasType.BLOCKS, overlayId, file = overlayId.texture())
     }
 
     companion object {

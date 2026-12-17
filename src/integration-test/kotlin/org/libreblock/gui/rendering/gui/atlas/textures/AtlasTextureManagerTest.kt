@@ -23,6 +23,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.atlas.RawAtlasElement
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
@@ -72,6 +73,7 @@ class AtlasTextureManagerTest {
 
     fun `copy simple texture to atlas texture`() {
         val texture = AtlasTexture(Vec2i(16, 16))
+        assertEquals(texture.texture.sampler, TextureSampler.GUI)
         val source = createTexture(Vec2i(4, 4))
         texture.put(Vec2i(1, 1), source, Vec2i(1, 1), Vec2i(3, 3))
 

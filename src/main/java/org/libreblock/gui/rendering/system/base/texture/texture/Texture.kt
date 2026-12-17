@@ -36,7 +36,6 @@ import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 import org.libreblock.gui.rendering.textures.atlas.MipmapGenerator
 import org.libreblock.gui.rendering.textures.atlas.MipmapStrategy
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
-import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
 import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -48,6 +47,7 @@ import java.io.FileNotFoundException
 class Texture(
     val loader: TextureLoader,
     val mipmaps: Int = 1,
+    initialSampler: TextureSampler = TextureSampler.SPRITE,
 ) : ShaderTexture {
     var state = TextureStates.DECLARED
     private var _size: Vec2i? = null
@@ -55,7 +55,7 @@ class Texture(
     var sprite: AtlasSprite? = null
         private set
     var animation: TextureAnimation? = null
-    var sampler = TextureSampler.SPRITE
+    var sampler = initialSampler
         private set
     override var transparency: TextureTransparencies = unsafeNull()
 
@@ -80,30 +80,53 @@ class Texture(
         animation?.let(context.textures.static.animator::add)
     }
 
+    class Snapshot internal constructor(
+        val state: TextureStates,
+        val size: Vec2i?,
+        val sprite: AtlasSprite?,
+        val animation: TextureAnimation?,
+        val sampler: TextureSampler,
+        val transparency: TextureTransparencies?,
+        val data: TextureData?,
+    )
+
+    fun snapshot() = Snapshot(state, _size, sprite, animation, sampler, transparency, data)
+
+    fun restore(snapshot: Snapshot) {
+        state = snapshot.state
+        _size = snapshot.size
+        sprite = snapshot.sprite
+        animation = snapshot.animation
+        sampler = snapshot.sampler
+        transparency = snapshot.transparency ?: unsafeNull()
+        data = snapshot.data ?: unsafeNull()
+    }
+
     /** Loads the texture again, from the current atlases and with the array's current mipmap levels; registering the animation is up to the caller. */
     @Synchronized
-    fun prepare(context: RenderContext) {
-        state = TextureStates.DECLARED
-        animation = null
-        val (sprite, atlas) = when (val loader = loader) {
-            is SpriteTextureLoader -> loader.sprite(context) to loader.atlas
-            is FileTextureLoader -> {
-                val registry = if (loader.standalone) null else context.textures.atlases
-                registry?.get(loader.file) to registry?.type(loader.file)
+    fun prepare(context: RenderContext, strict: Boolean = false) {
+        val previous = snapshot()
+        try {
+            state = TextureStates.DECLARED
+            animation = null
+            val (sprite, atlas) = when (val loader = loader) {
+                is SpriteTextureLoader -> loader.sprite(context) to loader.atlas
+                else -> null to null
             }
-            else -> null to null
+            this.sprite = sprite
+            if (sprite != null) {
+                sampler = if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
+                load(context, sprite)
+            } else {
+                val result = tryRead(context, strict)
+                if (loader is FileTextureLoader) sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
+                load(context, result?.buffer ?: MissingTexture.createImage())
+            }
+            state = TextureStates.LOADED
+        } catch (error: Throwable) {
+            restore(previous)
+            throw error
         }
-        this.sprite = sprite
-        if (sprite != null) {
-            sampler = if (atlas == TextureAtlasType.GUI) TextureSampler.GUI else TextureSampler.SPRITE
-            load(context, sprite)
-        } else {
-            val result = tryRead(context)
-            if (loader is FileTextureLoader) sampler = result?.let { TextureSampler.of(it.texture) } ?: TextureSampler.STANDALONE
-            load(context, result?.buffer ?: MissingTexture.createImage())
-        }
-
-        state = TextureStates.LOADED
     }
 
     /** Leaves the texture without layer, data or animation until it is prepared again; its animation has to be removed from the animator first. */
@@ -118,12 +141,11 @@ class Texture(
     private fun load(context: RenderContext, sprite: AtlasSprite) {
         this._size = Vec2i(sprite.width, sprite.height)
         this.transparency = sprite.transparency.toLegacy()
-        val levels = context.textures.static.mipmaps
         if (sprite.animation == null) {
-            this.data = LevelTextureData(SpriteLevels.fit(sprite.mipChain, levels))
+            this.data = LevelTextureData(sprite.mipChain)
             return
         }
-        val frames = Array<TextureBuffer>(levels + 1) { RGBA8Buffer(Vec2i(sprite.width shr it, sprite.height shr it)) }.takeWhile { it.size.x > 0 && it.size.y > 0 }.toTypedArray()
+        val frames = Array<TextureBuffer>(sprite.mipChain.size) { RGBA8Buffer(Vec2i(sprite.width shr it, sprite.height shr it)) }.takeWhile { it.size.x > 0 && it.size.y > 0 }.toTypedArray()
         this.data = LevelTextureData(frames)
         this.animation = TextureAnimation(this, sprite, frames)
     }
@@ -137,14 +159,19 @@ class Texture(
             return
         }
         val image = buffer as RGBA8Buffer
-        val chain = if (loader.file == WORLD_BORDER) SpriteLevels.fit(MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO), context.textures.static.mipmaps) else arrayOf<TextureBuffer>(image)
+        val chain: Array<out TextureBuffer> = if (loader.file == WORLD_BORDER) {
+            MipmapGenerator.generate(loader.file, image, MipmapGenerator.level(image.size.x, image.size.y, 4), MipmapStrategy.AUTO)
+        } else {
+            arrayOf(image)
+        }
         this.data = LevelTextureData(chain)
     }
 
-    private fun tryRead(context: RenderContext): TextureLoaderResult? {
+    private fun tryRead(context: RenderContext, strict: Boolean): TextureLoaderResult? {
         try {
             return loader.load(context)
         } catch (error: Throwable) {
+            if (strict && loader is FileTextureLoader && error !is FileNotFoundException) throw error
             Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not load texture ${loader}: $error" }
             if (error !is FileNotFoundException) {
                 Log.log(LogMessageType.RENDERING, LogLevels.VERBOSE) { error }

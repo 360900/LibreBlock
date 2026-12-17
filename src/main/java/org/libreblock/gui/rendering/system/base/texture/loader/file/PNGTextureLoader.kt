@@ -17,7 +17,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.textures.atlas.TextureAssetAccess
 
-class PNGTextureLoader(file: ResourceLocation, standalone: Boolean = false) : FileTextureLoader(file, standalone) {
+class PNGTextureLoader(file: ResourceLocation) : FileTextureLoader(file) {
 
     override fun read(data: ByteArray): TextureBuffer = TextureAssetAccess.decodePngRgba(data)
 }

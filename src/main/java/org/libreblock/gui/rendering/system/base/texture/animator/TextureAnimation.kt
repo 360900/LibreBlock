@@ -26,15 +26,16 @@ class TextureAnimation(
     val sprite: AtlasSprite,
     val levels: Array<TextureBuffer>,
 ) {
-    val state = SpriteAnimationState(sprite.animation!!)
+    val state: SpriteAnimationState = sprite.animationState ?: SpriteAnimationState(sprite.animation!!)
+    private var drawnRevision = -1L
 
     init {
         draw()
     }
 
-    /** One animation step; true when the frame was redrawn. */
-    fun step(): Boolean {
-        if (!state.step()) return false
+    /** Redraws the texture's frames if the shared sprite state advanced since the last draw. */
+    fun sync(): Boolean {
+        if (state.revision == drawnRevision) return false
         draw()
         return true
     }
@@ -45,5 +46,6 @@ class TextureAnimation(
         val next = state.nextCell
         AtlasBlitter.blitInterpolated(levels, sprite.mipChain, 0, 0, sprite.width, sprite.height, 0, current % spec.columns, current / spec.columns, next % spec.columns, next / spec.columns, state.interpolationFactor)
         SpriteLevels.refill(levels, sprite.mipChain.size)
+        drawnRevision = state.revision
     }
 }

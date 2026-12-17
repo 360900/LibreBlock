@@ -131,7 +131,7 @@ class ModelRetryTest {
             assertNotSame(texture, previous, "reused the previous session's texture after $end")
             assertSame(texture, textures[file])
             assertTrue(texture in textures.uploaded())
-            assertSame(texture.sprite, context.textures.atlases!![file]!!)
+            assertSame(texture.sprite, context.textures.atlases!!.model(libreblock("block/retry"))!!)
             assertTrue(face.uv.raw.all { it.isFinite() })
 
             joined.releaseAssets()

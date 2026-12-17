@@ -37,6 +37,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadMeshBuilder
@@ -63,7 +64,7 @@ class FlameRegister(private val renderer: EntitiesRenderer) : FeatureRegister {
     private data class Entry(val matrix: Mat4f, val tint: RGBColor, val count: Int)
 
     override fun init() {
-        sprites = EntityFlames.SPRITES.map { renderer.context.textures.static.create(it.texture()) }
+        sprites = EntityFlames.SPRITES.map { renderer.context.textures.static.sprite(TextureAtlasType.BLOCKS, it, file = it.texture()) }
     }
 
     override fun postInit() {

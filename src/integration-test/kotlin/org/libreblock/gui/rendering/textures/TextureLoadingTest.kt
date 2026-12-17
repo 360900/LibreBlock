@@ -16,6 +16,7 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.AssetsManager
+import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.assets.pack.AssetsManagerPackResources
 import org.libreblock.assets.pack.Pack as ResourcePack
 import org.libreblock.assets.pack.PackMetadata
@@ -33,10 +34,13 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.RenderLoader.reloadTextures
 import org.libreblock.gui.rendering.shader.Shader
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.RenderSystem
 import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.loader.SpriteTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.loader.file.PNGTextureLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
@@ -44,6 +48,7 @@ import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
@@ -90,6 +95,8 @@ class TextureLoadingTest {
             minecraft("textures/misc/blurred.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
             minecraft("textures/misc/clamped.png") to png(4, 4, 0xFFFFFFFF.toInt()),
             minecraft("textures/misc/clamped.png.mcmeta") to """{"texture":{"blur":false,"clamp":true}}""".toByteArray(),
+            minecraft("textures/misc/forcefield.png") to png(24, 24, 0xFFFFFFFF.toInt()),
+            minecraft("textures/misc/forcefield.png.mcmeta") to """{"texture":{"mipmap_strategy":"mean","alpha_cutoff_bias":0.5}}""".toByteArray(),
             minecraft("textures/gui/sprites/widget/plain.png") to png(20, 4, 0xFFFFFFFF.toInt()),
             minecraft("textures/gui/sprites/widget/plain.png.mcmeta") to """{"texture":{"blur":true}}""".toByteArray(),
         ))
@@ -101,6 +108,7 @@ class TextureLoadingTest {
         context::system.forceSet(DummyRenderSystem(context))
         context::textures.forceSet(DummyTextureManager(context))
         context.environment = RenderEnvironment(SelectedProfiles::class.java.allocate(), assets, null)
+        context::profile.forceSet(createProfiles().rendering)
         if (atlases) context.textures.atlases = TextureAtlasRegistry.build(assets, 4, TextureFiltering.NONE, 2, 16384)
         return context
     }
@@ -143,36 +151,92 @@ class TextureLoadingTest {
 
     fun `atlas sprites ignore blur and clamp, gui sprites clamp`() {
         val context = context(true)
-        assertEquals(load(context, "textures/block/stone.png").sampler, TextureSampler.SPRITE)
-        val gui = load(context, "textures/gui/sprites/widget/plain.png")
+        val stone = Texture(SpriteTextureLoader(TextureAtlasType.BLOCKS, minecraft("block/stone"))).apply { load(context) }
+        assertEquals(stone.sampler, TextureSampler.SPRITE)
+        val gui = Texture(SpriteTextureLoader(TextureAtlasType.GUI, minecraft("widget/plain"))).apply { load(context) }
         assertEquals(gui.sprite?.id, minecraft("widget/plain"))
         assertEquals(gui.sampler, TextureSampler.GUI)
+        assertEquals(load(context, "textures/gui/sprites/widget/plain.png").sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.REPEAT))
     }
 
-    fun `atlas texture comes from its sprite`() {
+    fun `standalone file ids load the exact file while sprite ids load atlas sprites`() {
         val context = context(true)
-        val stone = load(context, "textures/block/stone.png")
+        context.textures.static.load(null)
+        context.textures.static.upload(null)
+        context.textures.static.rebuild(4)
+        val gui = Texture(SpriteTextureLoader(TextureAtlasType.GUI, minecraft("widget/plain"))).apply { load(context) }
+        assertEquals(gui.data.collect().size, 1)
+        val stoneFile = load(context, "textures/block/stone.png")
+        assertNull(stoneFile.sprite)
+        assertEquals(stoneFile.size, Vec2i(16, 16))
+        assertEquals(stoneFile.argb(3, 3), 0xFF7F7F7F.toInt())
+        assertEquals(stoneFile.sampler, TextureSampler.STANDALONE)
+        val lampFile = load(context, "textures/block/lamp.png")
+        assertNull(lampFile.sprite)
+        assertNull(lampFile.animation)
+        assertEquals(lampFile.size, Vec2i(16, 32))
+        val stone = Texture(SpriteTextureLoader(TextureAtlasType.BLOCKS, minecraft("block/stone"))).apply { load(context) }
         assertEquals(stone.sprite?.id, minecraft("block/stone"))
         assertEquals(stone.argb(3, 3), 0xFF7F7F7F.toInt())
-        val lamp = load(context, "textures/block/lamp.png")
+        assertEquals(stone.data.collect().size, 5)
+        val lamp = Texture(SpriteTextureLoader(TextureAtlasType.BLOCKS, minecraft("block/lamp"))).apply { load(context) }
         assertNotNull(lamp.animation)
-        assertEquals(lamp.size.y, 16)
+        assertEquals(lamp.size, Vec2i(16, 16))
         assertEquals(context.textures.static.animator.size, 1)
+    }
+
+    fun `atlas maximum side is limited by the single allocation size`() {
+        val context = context(true)
+        val system = context.system
+        context::system.forceSet(object : RenderSystem by system {
+            override val maxSingleAllocationBytes: Long = 4L * 16 * 16
+        })
+        assertThrows(IllegalStateException::class.java) { context.reloadTextures() }
+    }
+
+    fun `world border mip chain follows trailing zero bits and ignores metadata`() {
+        val texture = load(context(true), "textures/misc/forcefield.png")
+        assertEquals(texture.size, Vec2i(24, 24))
+        assertEquals(texture.data.collect().map { it.size.x }, listOf(24, 12, 6, 3))
+    }
+
+    fun `reload fails on invalid already loaded standalone texture and uses missing image when absent`() {
+        val assets = SessionAssetsManager(AssetsManagerProperties(PackProperties(0)))
+        val pack = MemoryAssetsManager()
+        val file = minecraft("textures/entity/reload.png")
+        val meta = minecraft("textures/entity/reload.png.mcmeta")
+        pack.push(file, png(4, 4, 0xFFFFFFFF.toInt()))
+        assets += pack
+        val context = context(assets, false)
+        val static = context.textures.static
+        val texture = static.create(file)
+        static.load(null)
+        static.upload(null)
+        assertTrue(texture.uploaded)
+        pack.push(meta, """{"texture":{"clamp":1}}""")
+        assertThrows(IllegalArgumentException::class.java) { static.rebuild(0) }
+        assertTrue(texture.uploaded)
+        assertEquals(texture.size, Vec2i(4, 4))
+        assertThrows(IllegalArgumentException::class.java) { static.rebuild(0) }
+        pack.remove(meta)
+        pack.remove(file)
+        static.rebuild(0)
+        assertEquals(texture.size, Vec2i(16, 16))
+        assertEquals(texture.argb(8, 0), 0xFFF800F8.toInt())
     }
 
     fun `rebuild reloads every uploaded texture from the current atlases with the new mipmap levels`() {
         val context = context(true)
-        context::profile.forceSet(createProfiles().rendering)
         val static = context.textures.static
-        val stone = static.create(minecraft("textures/block/stone.png"))
-        val lamp = static.create(minecraft("textures/block/lamp.png"))
+        val stone = static.model(minecraft("block/stone"))
+        val lamp = static.model(minecraft("block/lamp"))
         static.load(null)
         static.upload(null)
         val animation = lamp.animation!!
         val sprite = stone.sprite!!
-        assertEquals(stone.data.collect().size, 1)
+        assertEquals(stone.data.collect().size, 5)
 
-        context.textures.atlases = TextureAtlasRegistry.build(context.environment.assets, 4, TextureFiltering.NONE, 2, 16384)
+        context.textures.atlases = TextureAtlasRegistry.build(context.environment.assets, 2, TextureFiltering.NONE, 2, 16384)
         static.rebuild(2)
 
         assertEquals(static.mipmaps, 2)
@@ -186,7 +250,7 @@ class TextureLoadingTest {
     private fun Texture.checkPixels(width: Int, height: Int, top: Int, bottom: Int = top) {
         assertEquals(size, Vec2i(width, height))
         val levels = data.collect()
-        assertEquals(levels.size, 5)
+        assertEquals(levels.size, 1)
         for ((level, image) in levels.withIndex()) {
             assertEquals(image.size, Vec2i(width shr level, height shr level))
             for (y in 0 until image.size.y) for (x in 0 until image.size.x) {
@@ -200,6 +264,9 @@ class TextureLoadingTest {
         val sheet = minecraft("textures/particle/angry.png")
         val small = minecraft("textures/particle/bubble.png")
         val large = minecraft("textures/particle/bubble_white.png")
+        val sheetSprite = minecraft("angry")
+        val smallSprite = minecraft("bubble")
+        val largeSprite = minecraft("bubble_white")
         val green = 0xFF00FF00.toInt()
         val blue = 0xFF0000FF.toInt()
         private val files = Pack(mapOf(
@@ -221,14 +288,13 @@ class TextureLoadingTest {
             assets += stack
             assets.load()
             val context = context(assets, true)
-            context::profile.forceSet(createProfiles().rendering)
             val static = context.textures.static
             static.load(null)
             static.upload(null)
             static.rebuild(4)
-            static.create(small)
-            if (large) static.create(this.large)
-            static.create(sheet)
+            static.sprite(TextureAtlasType.PARTICLES, smallSprite)
+            if (large) static.sprite(TextureAtlasType.PARTICLES, largeSprite)
+            static.sprite(TextureAtlasType.PARTICLES, sheetSprite)
             static.load(null)
             static.upload(null)
             return context
@@ -246,12 +312,12 @@ class TextureLoadingTest {
     fun `a reload that grows a sprite moves it to a fitting layer like a cold start`() = with(ParticlePacks()) {
         val live = cold(false)
         val static = live.textures.static
-        val particle = static[sheet]!!
+        val particle = static.sprite(TextureAtlasType.PARTICLES, sheetSprite)
         val frameId = particle.shaderId
-        val smallId = static[small]!!.shaderId
-        val largeId = static[large]!!.shaderId
+        val smallId = static.sprite(TextureAtlasType.PARTICLES, smallSprite).shaderId
+        val largeId = static.sprite(TextureAtlasType.PARTICLES, largeSprite).shaderId
         val units = static.arrayIndices().toSet()
-        val full = cold(true).textures.static[sheet]!!
+        val full = cold(true).textures.static.sprite(TextureAtlasType.PARTICLES, sheetSprite)
         assertNull(full.animation)
         assertEquals(full.transformV(1.0f), 1.0f)
         assertEquals(full.transformU(1.0f), 0.5f)
@@ -272,12 +338,13 @@ class TextureLoadingTest {
             assertEquals(particle.transformU(1.0f), 1.0f)
             assertEquals(particle.transformV(1.0f), 1.0f)
             particle.checkPixels(16, 16, green)
-            assertTrue(particle.animation!!.step())
+            assertTrue(particle.animation!!.state.step())
+            assertTrue(particle.animation!!.sync())
             particle.checkPixels(16, 16, blue)
 
             assertEquals(static.arrayIndices().toSet(), units)
-            assertEquals(static[small]!!.shaderId, smallId)
-            assertEquals(static[large]!!.shaderId, largeId)
+            assertEquals(static.sprite(TextureAtlasType.PARTICLES, smallSprite).shaderId, smallId)
+            assertEquals(static.sprite(TextureAtlasType.PARTICLES, largeSprite).shaderId, largeId)
         }
         static.unloadSession()
         assertEquals(static.animator.size, 0)
@@ -289,7 +356,7 @@ class TextureLoadingTest {
         val static = live.textures.static
         val units = live.system.textureUnits
         val initial = units.used
-        val frame = static[sheet]!!
+        val frame = static.sprite(TextureAtlasType.PARTICLES, sheetSprite)
         val id = frame.shaderId
         val native = DummyNativeShader(live)
         live.textures.use(object : Shader(native), TextureShader {

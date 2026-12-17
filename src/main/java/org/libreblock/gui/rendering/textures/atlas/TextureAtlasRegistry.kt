@@ -20,33 +20,23 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 
-/** The twelve sprite atlases of one resource load, with the texture file each sprite came from. */
+/** The twelve sprite atlases of one resource load. */
 class TextureAtlasRegistry(val atlases: Map<TextureAtlasType, BuiltTextureAtlas>) {
-    private val types: MutableMap<ResourceLocation, TextureAtlasType> = HashMap()
-    private val files: Map<ResourceLocation, AtlasSprite> = buildMap {
-        for (type in LOOKUP_ORDER) {
-            val atlas = atlases[type] ?: continue
-            for ((id, sprite) in atlas.sprites) {
-                if (id == MissingTexture.ID) continue
-                if (putIfAbsent(sprite.file, sprite) == null) types[sprite.file] = type
-            }
-        }
-    }
-
     val missing: AtlasSprite? get() = atlases[TextureAtlasType.BLOCKS]?.missingSprite
 
     operator fun get(type: TextureAtlasType): BuiltTextureAtlas? = atlases[type]
-
-    /** The sprite loaded from the texture [file] (`ns:textures/<path>.png`), items and blocks atlases first. */
-    operator fun get(file: ResourceLocation): AtlasSprite? = files[file]
-
-    /** The atlas the sprite of [get] belongs to. */
-    fun type(file: ResourceLocation): TextureAtlasType? = types[file]
 
     /** Rule 42: the sprite a block or item model texture [id] names, null for the blocks atlas missing sprite. */
     fun model(id: ResourceLocation): AtlasSprite? {
         if (id == MissingTexture.ID) return null
         return atlases[TextureAtlasType.ITEMS]?.sprites?.get(id) ?: atlases[TextureAtlasType.BLOCKS]?.sprites?.get(id)
+    }
+
+
+    /** The atlas holding the sprite [id], in model lookup order. */
+    fun spriteAtlas(id: ResourceLocation): TextureAtlasType? {
+        for (type in LOOKUP_ORDER) if (atlases[type]?.sprites?.containsKey(id) == true) return type
+        return null
     }
 
     companion object {

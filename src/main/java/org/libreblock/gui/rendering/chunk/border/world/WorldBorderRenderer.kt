@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import de.bixilon.kutil.latch.AbstractLatch
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.ChunkSize
@@ -34,7 +33,6 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class WorldBorderRenderer(
     override val context: RenderContext,
@@ -47,10 +45,7 @@ class WorldBorderRenderer(
     private var geometry: WorldBorderWall.Geometry? = null
     private var meshes: Array<Mesh>? = null
 
-    @Volatile
-    private var tick = now()
-
-    private val partial: Float get() = ((now() - tick) / TickTimer.GAME.interval).toFloat().coerceIn(0.0f, 1.0f)
+    private val partial: Float get() = session.world.environment.partial
 
     override fun registerLayers() {
         layers.register(WorldBorderLayer, shader, this::draw)
@@ -58,7 +53,6 @@ class WorldBorderRenderer(
 
     override fun init(latch: AbstractLatch) {
         texture = context.textures.static.create(TEXTURE)
-        session.ticker += { tick = now() }
     }
 
     override fun postInit(latch: AbstractLatch) {
@@ -68,7 +62,7 @@ class WorldBorderRenderer(
 
     private fun rebuild(camera: Vec3d, range: Double, partial: Float): Array<Mesh> {
         meshes?.forEach { it.unload() }
-        val far = maxOf(4.0 * range, CLOUD_RANGE * ChunkSize.SECTION_WIDTH_X.toDouble()).toFloat()
+        val far = WorldBorderWall.farDepth(range, context.profile.sky.clouds.range)
         val geometry = WorldBorderWall.Geometry(border, camera, range, far, partial)
         val meshes = Array(4) { WorldBorderMeshBuilder(context, geometry, it).bake().apply { load() } }
         this.geometry = geometry
@@ -80,7 +74,7 @@ class WorldBorderRenderer(
         if (texture.state != TextureStates.LOADED) return
         val camera = context.camera.view.view.eyePosition
         val range = session.world.view.viewDistance * ChunkSize.SECTION_WIDTH_X.toDouble()
-        val partial = this.partial
+        val partial = session.world.environment.partial
         val alpha = WorldBorderWall.alpha(border, camera.x, camera.z, range, partial)
         if (alpha <= 0.0f) return
 
@@ -94,7 +88,7 @@ class WorldBorderRenderer(
         shader.texture = texture.shaderId
         shader.uvEnd = texture.renderData.transformUV(Vec2f(1.0f, 1.0f))
         shader.textureSize = Vec2f(texture.size.x.toFloat(), texture.size.y.toFloat())
-        shader.maxLevel = minOf(WorldBorderWall.MAX_MIP_LEVEL, texture.mipmaps, 31 - minOf(texture.size.x, texture.size.y).countLeadingZeroBits())
+        shader.maxLevel = WorldBorderWall.maxMipLevel(texture.size.x, texture.size.y)
 
         for (side in WorldBorderWall.sides(border, camera.x, camera.z, range, partial)) {
             meshes[side].draw()
@@ -122,8 +116,6 @@ class WorldBorderRenderer(
     }
 
     companion object : RendererBuilder<WorldBorderRenderer> {
-        const val CLOUD_RANGE = 128
-
         private val TEXTURE = minecraft("misc/forcefield").texture()
 
         override fun build(context: RenderContext) = WorldBorderRenderer(context)

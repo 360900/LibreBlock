@@ -23,6 +23,7 @@ import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout.Companion.MAX_RESOLUTION
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.TextureTestUtil.argb
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
@@ -41,7 +42,9 @@ class TextureArrayReloadTest {
     private val blue = 0xFF0000FF.toInt()
     private val tall = MAX_RESOLUTION + 16
     private val icon = minecraft("textures/block/icon.png")
+    private val iconId = minecraft("block/icon")
     private val sheet = minecraft("textures/block/sheet.png")
+    private val sheetId = minecraft("block/sheet")
 
     private fun context(upper: MutableMap<ResourceLocation, ByteArray>) = EntityRendererTestUtil.createContext().apply { prepare(mapOf(), upper) }
 
@@ -102,7 +105,7 @@ class TextureArrayReloadTest {
         val context = context(upper)
         val static = context.textures.static
         context.upload()
-        val texture = static.create(sheet)
+        val texture = static.model(sheetId)
         static.load(null)
         assertNotNull(texture.animation)
         assertEquals(static.animator.size, 1)
@@ -125,7 +128,7 @@ class TextureArrayReloadTest {
         val context = context(upper)
         val static = context.textures.static
         context.upload()
-        val texture = static.create(sheet)
+        val texture = static.model(sheetId)
         context.upload()
         texture.dropped()
         assertEquals(static.animator.size, 0)
@@ -153,13 +156,14 @@ class TextureArrayReloadTest {
         entities.features.shadow.init()
         val unmipped = static.create(plain, mipmaps = false)
         val file = static.create(other)
-        val sprite = static.create(icon)
+        val sprite = static.model(iconId)
+        val guiSprite = static.sprite(TextureAtlasType.GUI, minecraft("widget/button"))
         context.upload()
-        val shadow = (static.uploaded() - base).single { it !== unmipped && it !== file && it !== sprite }
+        val shadow = (static.uploaded() - base).single { it !== unmipped && it !== file && it !== sprite && it !== guiSprite }
 
         context.reloadTextures()
         assertTrue(static.mipmaps > 0)
-        for (texture in listOf(shadow, unmipped, file)) assertEquals(texture.data.collect().size, 1, texture.toString())
+        for (texture in listOf(shadow, unmipped, file, guiSprite)) assertEquals(texture.data.collect().size, 1, texture.toString())
         assertEquals(sprite.data.collect().size, static.mipmaps + 1)
     }
 }

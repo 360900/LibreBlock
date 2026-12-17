@@ -110,6 +110,7 @@ interface RenderSystem {
 
     val vendorString: String
     val maxTextureSize: Int get() = 16384
+    val maxSingleAllocationBytes: Long
     val textureUnits: TextureUnits
     val version: String
     val gpuType: String

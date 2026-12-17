@@ -22,12 +22,17 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.text.ObjectComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderLoader.reloadTextures
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.feature.flame.FlameRegister
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.map.MapDecorationsAtlas
 import org.libreblock.gui.rendering.models.block.BlockModel
 import org.libreblock.gui.rendering.models.block.state.apply.SingleBlockStateApply
+import org.libreblock.gui.rendering.models.fluid.fluids.LavaFluidModel
+import org.libreblock.gui.rendering.models.fluid.fluids.WaterFluidModel
 import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.particle.ParticleSprites
 import org.libreblock.gui.rendering.particle.ParticleTestUtil
@@ -43,6 +48,7 @@ import org.libreblock.gui.rendering.textures.TextureTestUtil.draw
 import org.libreblock.gui.rendering.textures.TextureTestUtil.png
 import org.libreblock.gui.rendering.textures.TextureTestUtil.prepare
 import org.libreblock.gui.rendering.textures.TextureTestUtil.upload
+import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.BLOCKS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.MAP_DECORATIONS
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType.ITEMS
@@ -281,8 +287,8 @@ class AtlasOwnershipTest {
         checkAlias()
     }
 
-    /** rendering/textures rules 41 and 51 to 53: a file whose sprite a filter drops falls back to the standalone image without the old sprite. */
-    fun `file fallback clears the old sprite and its subrectangle transparency`() {
+    /** A standalone file id stays its own image, ignores animation metadata and keeps blur. */
+    fun `standalone file keeps its subrectangle transparency and ignores animation`() {
         val context = EntityRendererTestUtil.createContext()
         val file = minecraft("textures/block/sheet.png")
         val upper = mutableMapOf<ResourceLocation, ByteArray>()
@@ -292,15 +298,16 @@ class AtlasOwnershipTest {
         ), upper)
         val texture = context.textures.static.create(file)
         context.upload()
-        assertNotNull(texture.animation)
+        assertNull(texture.animation)
+        assertNull(texture.sprite)
+        assertEquals(texture.sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.REPEAT))
         assertEquals(texture.getTransparency(0f, 0f, 0.5f, 0.5f), TextureTransparencies.OPAQUE)
-        upper[BLOCKS.definitionPath] = """{"sources":[{"type":"filter","pattern":{"path":"^block/sheet$"}}]}""".toByteArray()
         upper[file] = png(8, 16, red, 0x800000FF.toInt())
         upper[minecraft("textures/block/sheet.png.mcmeta")] = """{"texture":{"blur":true}}""".toByteArray()
         context.reloadTextures()
         assertEquals(texture.size, Vec2i(8, 16))
         assertEquals(texture.sampler, TextureSampler(linear = true, addressing = TextureSampler.Addressing.REPEAT))
-        assertNull(texture.animation, "the standalone fallback is not animated")
+        assertNull(texture.animation)
         assertEquals(texture.getTransparency(0f, 0f, 0.5f, 0.5f), TextureTransparencies.TRANSLUCENT)
         assertNull(texture.sprite)
     }
@@ -312,7 +319,7 @@ class AtlasOwnershipTest {
         val meta = minecraft("textures/item/sheet.png.mcmeta")
         val upper = mutableMapOf(BLOCKS.definitionPath to """{"sources":[{"type":"single","resource":"item/sheet","sprite":"block/alias"}]}""".toByteArray())
         context.prepare(mapOf(file to png(8, 16, red, blue), meta to """{"animation":{"frames":[0,0]}}""".toByteArray()), upper)
-        val winner = context.textures.static.create(file)
+        val winner = context.textures.static.model(minecraft("item/sheet"))
         context.upload()
         val provider = ObjectCodePointRenderer.Provider(context)
         val id = ObjectComponent.AtlasSprite(BLOCKS.atlasId, minecraft("block/alias"))
@@ -346,14 +353,14 @@ class AtlasOwnershipTest {
         assertSame(provider[id.copy(atlas = minecraft("unknown"))], ObjectCodePointRenderer.MISSING)
     }
 
-    /** rendering/textures rule 2: a glyph loaded but not yet uploaded at a reload is loaded again from the new atlases. */
+    /** A glyph loaded but not yet uploaded at a reload is loaded again from the new atlases. */
     fun `reload between glyph load and queued upload uses the new first frame`() {
         val context = EntityRendererTestUtil.createContext()
         val file = minecraft("textures/item/sheet.png")
         val meta = minecraft("textures/item/sheet.png.mcmeta")
         val upper = mutableMapOf<ResourceLocation, ByteArray>()
         context.prepare(mapOf(file to png(8, 16, red, blue), meta to """{"animation":{"frames":[0,0]}}""".toByteArray()), upper)
-        val named = context.textures.static.create(file)
+        val named = context.textures.static.model(minecraft("item/sheet"))
         val id = ObjectComponent.AtlasSprite(ITEMS.atlasId, minecraft("item/sheet"))
         val glyph = ObjectCodePointRenderer.Provider(context)[id]
         context.textures.static.load(null)
@@ -368,4 +375,74 @@ class AtlasOwnershipTest {
             assertSame(texture.sprite, context.textures.atlases!![ITEMS]!![id.sprite])
         }
     }
+
+    fun `flame register uses the animated blocks atlas fire sprites`() {
+        val entities = EntityRendererTestUtil.create()
+        val context = entities.context
+        val upper = mutableMapOf(
+            minecraft("textures/block/fire_0.png") to png(16, 32, red, blue),
+            minecraft("textures/block/fire_0.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+            minecraft("textures/block/fire_1.png") to png(16, 32, blue, red),
+            minecraft("textures/block/fire_1.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+        )
+        context.prepare(mapOf(), upper)
+        entities.features.flame.init()
+        context.upload()
+        val sprites = FlameRegister::class.java.getDeclaredField("sprites").apply { isAccessible = true }.get(entities.features.flame) as List<*>
+        assertEquals(sprites.size, 2)
+        val blocks = context.textures.atlases!![BLOCKS]!!
+        for ((index, texture) in sprites.withIndex()) {
+            texture as Texture
+            val id = minecraft("block/fire_$index")
+            assertSame(texture.sprite, blocks.sprites.getValue(id))
+            assertNotNull(texture.animation)
+        }
+    }
+
+    fun `fluid models use animated blocks atlas sprites`() {
+        val context = EntityRendererTestUtil.createContext()
+        val upper = mutableMapOf(
+            minecraft("textures/block/water_still.png") to png(16, 32, red, blue),
+            minecraft("textures/block/water_still.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+            minecraft("textures/block/water_flow.png") to png(16, 32, blue, red),
+            minecraft("textures/block/water_flow.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+            minecraft("textures/block/water_overlay.png") to png(16, 16, blue),
+            minecraft("textures/block/lava_still.png") to png(16, 32, red, blue),
+            minecraft("textures/block/lava_still.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+            minecraft("textures/block/lava_flow.png") to png(16, 32, blue, red),
+            minecraft("textures/block/lava_flow.png.mcmeta") to """{"animation":{}}""".toByteArray(),
+        )
+        context.prepare(mapOf(), upper)
+        val water = WaterFluidModel().apply { load(context) }
+        val lava = LavaFluidModel().apply { load(context) }
+        context.upload()
+        val blocks = context.textures.atlases!![BLOCKS]!!
+        for ((texture, id) in listOf(
+            water.still to minecraft("block/water_still"),
+            water.flowing to minecraft("block/water_flow"),
+            water.overlay!! to minecraft("block/water_overlay"),
+            lava.still to minecraft("block/lava_still"),
+            lava.flowing to minecraft("block/lava_flow"),
+        )) {
+            assertSame(texture.sprite, blocks.sprites.getValue(id))
+        }
+        assertNotNull(water.still.animation)
+        assertNotNull(water.flowing.animation)
+        assertNull(water.overlay!!.animation)
+        assertNotNull(lava.still.animation)
+        assertNotNull(lava.flowing.animation)
+    }
+
+    fun `skeletal block entity textures come from their atlases`() {
+        val context = EntityRendererTestUtil.createContext()
+        context.prepare(mapOf(minecraft("textures/entity/chest/normal.png") to png(64, 64, red)), mutableMapOf())
+        val model = SkeletalModelBuilder.build(BlockEntityModels.CHEST_SINGLE)
+        model.load(context, emptySet())
+        context.upload()
+        val name = minecraft("entity/chest/normal")
+        val texture = model.loadedTextures.getValue(name).texture as Texture
+        assertSame(texture.sprite, context.textures.atlases!![TextureAtlasType.CHESTS]!!.sprites.getValue(name))
+        assertSame(context.textures.static[minecraft("textures/entity/chest/normal.png")], texture)
+    }
+
 }

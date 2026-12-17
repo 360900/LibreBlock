@@ -78,6 +78,7 @@ class DummyRenderSystem(
     override var depthMask: Boolean = true
     override var polygonMode: PolygonModes = PolygonModes.FILL
     override val vendorString: String = "Bixilon's hand made super gpu"
+    override val maxSingleAllocationBytes: Long get() = 4L * maxTextureSize * maxTextureSize
     override val version: String = "dummy"
     override val gpuType: String = "dummy"
     override var clearColor = Colors.TRANSPARENT

@@ -22,7 +22,7 @@ open class TextureData(
 ) {
     val size: Vec2i get() = buffer.size
 
-    open fun collect(): Array<TextureBuffer> = arrayOf(buffer)
+    open fun collect(): Array<out TextureBuffer> = arrayOf(buffer)
 
 
     open fun copy() = TextureData(buffer.copy())

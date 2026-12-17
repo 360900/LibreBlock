@@ -70,6 +70,33 @@ class WorldBorderCollisionTest {
     }
 
     @Test
+    fun `entities leaving the border are stopped on every side`() {
+        val border = WorldBorder()
+        border.setSize(20.0) // edges ±10
+        val west = AABB(-9.8, 64.0, -0.3, -9.2, 65.8, 0.3)
+        assertEquals(-0.2, border.shape.calculateMaxDistance(west, Vec3d.EMPTY, -1.0, Axes.X), 1.0E-12)
+        val east = AABB(9.2, 64.0, -0.3, 9.8, 65.8, 0.3)
+        assertEquals(0.2, border.shape.calculateMaxDistance(east, Vec3d.EMPTY, 1.0, Axes.X), 1.0E-12)
+        val north = AABB(-0.3, 64.0, -9.8, 0.3, 65.8, -9.2)
+        assertEquals(-0.2, border.shape.calculateMaxDistance(north, Vec3d.EMPTY, -1.0, Axes.Z), 1.0E-12)
+        val south = AABB(-0.3, 64.0, 9.2, 0.3, 65.8, 9.8)
+        assertEquals(0.2, border.shape.calculateMaxDistance(south, Vec3d.EMPTY, 1.0, Axes.Z), 1.0E-12)
+    }
+
+    @Test
+    fun `off-axis box slides along an outside face without phantom stops`() {
+        val border = WorldBorder()
+        border.setSize(20.0) // edges ±10
+        val east = AABB(10.6, 64.0, 9.4, 11.2, 65.8, 9.8)
+        assertEquals(1.0, border.shape.calculateMaxDistance(east, Vec3d.EMPTY, 1.0, Axes.Z), 1.0E-12)
+        val corner = AABB(-11.2, 64.0, -11.2, -10.6, 65.8, -10.6)
+        assertEquals(1.0, border.shape.calculateMaxDistance(corner, Vec3d.EMPTY, 1.0, Axes.X), 1.0E-12)
+        assertEquals(1.0, border.shape.calculateMaxDistance(corner, Vec3d.EMPTY, 1.0, Axes.Z), 1.0E-12)
+        val poking = AABB(9.7, 64.0, 10.6, 10.3, 65.8, 11.2)
+        assertEquals(1.0, border.shape.calculateMaxDistance(poking, Vec3d.EMPTY, 1.0, Axes.X), 1.0E-12)
+    }
+
+    @Test
     fun `overlap requires positive volume`() {
         val border = WorldBorder()
         border.setSize(20.0) // edges ±10
