@@ -20,6 +20,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.monster.Enderman
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
@@ -186,6 +187,7 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
             entity.id?.let { pierced += it }
         }
         if (critical) random.nextInt(damage / 2 + 2)
+        (owner as? LivingEntity)?.lastHurtMob = entity
         val burning = entity.burningTime
         if (showsFire) {
             entity.ignite(BURNING_HIT)

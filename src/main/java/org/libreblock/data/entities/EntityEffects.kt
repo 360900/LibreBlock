@@ -94,8 +94,8 @@ object EntityEffects {
     fun Entity.blockData(state: BlockState?): ParticleData? = session.registries.particleType[BLOCK]?.let { BlockParticleData(state, it) }
 
     /** A sound following the entity. */
-    fun Entity.followingSound(id: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = soundSource) {
-        session.world.audio?.play(EntityFollowingSound(id, category, volume, pitch, this, Random(session.world.random.nextLong())))
+    fun Entity.followingSound(id: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = soundSource, checkSilent: Boolean = true) {
+        session.world.audio?.play(EntityFollowingSound(id, category, volume, pitch, this, Random(session.world.random.nextLong()), checkSilent))
     }
 
     /** Unit view vector for a pitch and yaw in degrees (physics/vehicles 8a). */

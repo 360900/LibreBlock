@@ -234,6 +234,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     var damageCooldown = 0
     var dead = false
     var lastHurt = 0.0f
+    var lastHurtMob: Entity? = null
     private var _lastDamageSource: DamageSource? = null
     var lastDamageTime = 0L
     val lastDamageSource: DamageSource?

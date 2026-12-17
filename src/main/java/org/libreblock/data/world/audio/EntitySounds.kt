@@ -39,12 +39,12 @@ val Entity.speed: Float get() = physics.velocity.let { sqrt(it.x * it.x + it.y *
 val Entity.underWater: Boolean get() = if (this is LocalPlayerEntity) physics().wasEyeInWater else physics.submersion.eye is WaterFluid
 
 /** A sound following an entity (sound/engine 6.3). */
-class EntityFollowingSound(sound: ResourceLocation, category: SoundCategories, volume: Float, pitch: Float, val entity: Entity, random: Random) : TickableSoundInstance(sound, category, random, volume, pitch) {
+class EntityFollowingSound(sound: ResourceLocation, category: SoundCategories, volume: Float, pitch: Float, val entity: Entity, random: Random, private val checkSilent: Boolean = true) : TickableSoundInstance(sound, category, random, volume, pitch) {
     init {
         follow(entity.physics.position)
     }
 
-    override fun canPlay() = !entity.isSilent
+    override fun canPlay() = !checkSilent || !entity.isSilent
 
     override fun tick() {
         if (entity.removed) return stop()

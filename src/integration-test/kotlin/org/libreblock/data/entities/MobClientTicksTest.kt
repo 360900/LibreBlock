@@ -15,6 +15,7 @@ package org.libreblock.data.entities
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.camera.target.TargetHandler
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -53,6 +54,7 @@ import org.libreblock.data.entities.entities.decoration.Painting
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.monster.Creeper
 import org.libreblock.data.entities.entities.monster.Guardian
+import org.libreblock.data.entities.entities.monster.Phantom
 import org.libreblock.data.entities.entities.monster.Shulker
 import org.libreblock.data.entities.entities.monster.Slime
 import org.libreblock.data.entities.entities.monster.Vex
@@ -81,6 +83,7 @@ import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.world.WorldTestUtil.fill
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
@@ -721,6 +724,38 @@ class MobClientTicksTest {
         arrow.tick()
         assertEquals(arrow.physics.position.x, 4.0, 1.0E-9)
         assertFalse(arrow.removed)
+    }
+
+    fun `arrow records the owner last hurt mob`() {
+        val (session, _) = session()
+        val owner = spawn<LivingEntity>(session, "pig", Vec3d(-5.0, 0.0, 0.0), 3)
+        val target = spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
+        arrow.owner = owner
+        arrow.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+        assertNull(owner.lastHurtMob)
+        arrow.tick()
+        assertEquals(owner.lastHurtMob, target)
+    }
+
+    fun `phantom flap sound ignores the silent flag`() {
+        val (session, _) = session()
+        val phantom = spawn<Phantom>(session, "phantom")
+        phantom.set("ENTITY_SILENT", true)
+        phantom.force("random", Fixed())
+        var age = 0
+        while (!(phantom.flap(age) > 0.0f && phantom.flap(age + 1) <= 0.0f)) age++
+        phantom.age = age
+        phantom.tick()
+        val audio = session.world.audio as LevelEventTestUtil.Audio
+        val sound = audio.started.filterIsInstance<EntityFollowingSound>().single()
+        assertEquals(sound.sound, minecraft("entity.phantom.flap"))
+        assertEquals(sound.category, SoundCategories.HOSTILE)
+        assertEquals(sound.entity, phantom)
+        val expected = 0.95f + 0.5f * 0.05f
+        assertEquals(sound.volume, expected)
+        assertEquals(sound.pitch, expected)
+        assertTrue(sound.canPlay())
     }
 
     fun `trident deals damage once`() {

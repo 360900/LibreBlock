@@ -67,7 +67,7 @@ class Phantom(session: PlaySession, entityType: EntityType, data: EntityData, po
     override fun tick() {
         super.tick()
         val animation = flap(age)
-        if (animation > 0.0f && flap(age + 1) <= 0.0f) followingSound(FLAP, 0.95f + random.nextFloat() * 0.05f, 0.95f + random.nextFloat() * 0.05f, SoundCategories.HOSTILE)
+        if (animation > 0.0f && flap(age + 1) <= 0.0f) followingSound(FLAP, 0.95f + random.nextFloat() * 0.05f, 0.95f + random.nextFloat() * 0.05f, SoundCategories.HOSTILE, checkSilent = false)
         val size = dimensions
         val width = size.x * 1.48f
         val yaw = physics.rotation.yaw * VanillaMath.DEGREES_TO_RADIANS
