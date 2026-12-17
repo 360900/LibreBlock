@@ -74,8 +74,16 @@ class PackList {
         val height = rowHeight(index)
         val inset = PackScreenSpec.ROW_INSET
         if (!keyboard && top(index) + inset >= PackScreenSpec.LIST_TOP && top(index) + height - inset <= bottom) return
+        reveal(row)
+    }
+
+    /** Scrolls a row inside the 2-pixel margins. */
+    fun reveal(row: Row) {
+        val index = rows.indexOf(row)
+        if (index < 0) return
+        val inset = PackScreenSpec.ROW_INSET
         if (top(index) < PackScreenSpec.LIST_TOP + inset) scrollTo(scroll + top(index) - PackScreenSpec.LIST_TOP - inset)
-        if (top(index) + height > bottom - inset) scrollTo(scroll + top(index) + height - bottom + inset)
+        if (top(index) + rowHeight(index) > bottom - inset) scrollTo(scroll + top(index) + rowHeight(index) - bottom + inset)
     }
 
     fun contains(x: Int, y: Int) = x >= left && x < left + PackScreenSpec.LIST_WIDTH && y >= PackScreenSpec.LIST_TOP && y < bottom

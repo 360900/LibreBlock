@@ -17,11 +17,14 @@ package org.libreblock.client
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
+import org.libreblock.assets.pack.FormatRange
 import org.libreblock.assets.pack.Pack
+import org.libreblock.assets.pack.PackFormat
 import org.libreblock.assets.pack.PackMetadata
 import org.libreblock.assets.pack.PackPosition
 import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
+import org.libreblock.client.resourcepack.PackFolderWatcher
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -37,6 +40,7 @@ import org.libreblock.gui.rendering.events.input.CharInputEvent
 import org.libreblock.gui.rendering.events.input.FileDropEvent
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.events.input.MouseMoveEvent
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.OptionsMenu
@@ -48,9 +52,11 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.PackList
 import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenModel
 import org.libreblock.gui.rendering.gui.gui.screen.spec.PackScreenSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.InputType
+import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
@@ -449,6 +455,68 @@ class PackSelectionScreenTest {
         assertEquals(parts.single { it.message == " (" }.color, ChatColors.GRAY)
     }
 
+    fun `the pointing hand follows scrolling and refreshes`() = run { context, gui ->
+        for (index in 1..7) pack("Pack $index")
+        val screen = open(context, gui)
+        assertEquals(screen.model.available.packs, 10)
+        val point = Vec2f(7, 99)
+        fire(context) { context.events.fire(MouseMoveEvent(context, window(context, gui, point), Vec2f.EMPTY)) }
+        awaitFrames(context, 1)
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+        fire(context) { screen.onScroll(point, Vec2f(0.0f, -1.0f)) }
+        awaitFrames(context, 1)
+        assertEquals(screen.model.available.scroll, 18.0)
+        assertEquals(context.window.cursorShape, CursorShapes.HAND)
+        Files.list(folder).use { entries -> entries.toList() }.forEach { it.toFile().deleteRecursively() }
+        fire(context) { screen.refresh() }
+        awaitFrames(context, 1)
+        assertEquals(screen.model.available.packs, 0)
+        assertEquals(context.window.cursorShape, CursorShapes.ARROW)
+    }
+
+    fun `a relayout scrolls the selected row inside its margins`() = run { context, gui ->
+        for (index in 1..7) pack("Pack $index")
+        val screen = open(context, gui)
+        val list = screen.model.available
+        fire(context) {
+            list.selected = list.rows[1]
+            list.scrollTo(16.0)
+        }
+        assertEquals(list.top(1), 48)
+        fire(context) { context.window.size = Vec2i(856, 480) }
+        awaitFrames(context, 2)
+        assertEquals(gui.scaledSize, Vec2f(428, 240))
+        assertEquals(list.scroll, 13.0)
+        assertEquals(list.top(1), 51)
+    }
+
+    fun `leaving makes the parent current before the watcher stops`() = run { context, gui ->
+        val parent = WatcherProbe(gui)
+        fire(context) { gui.gui.push(parent) }
+        awaitFrames(context, 2)
+        val screen = PackSelectionScreen(gui)
+        parent.screen = screen
+        fire(context) { gui.gui.push(screen) }
+        awaitFrames(context, 2)
+        assertTrue(watcher(screen).watching)
+        click(context, gui, screen.position(screen.done)!! + Vec2f(5, 5))
+        assertSame(screen<WatcherProbe>(gui), parent)
+        assertEquals(parent.watching, true)
+        assertFalse(watcher(screen).watching)
+    }
+
+    private class WatcherProbe(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer) {
+        var screen: PackSelectionScreen? = null
+        var watching: Boolean? = null
+
+        override fun layout(width: Int, height: Int) = Unit
+
+        override fun onOpen() {
+            super.onOpen()
+            screen?.let { watching = watcher(it).watching }
+        }
+    }
+
     private fun window(context: RenderContext, gui: GUIRenderer, point: Vec2f): Vec2f {
         val size = Vec2f(context.window.size)
         return Vec2f((point.x + 0.25f) * size.x / gui.scaledSize.x, (point.y + 0.25f) * size.y / gui.scaledSize.y)
@@ -497,4 +565,8 @@ class PackSelectionScreenTest {
     }
 
     private fun text(context: RenderContext, key: String) = ScreenText.tr(context, key).message
+
+    private companion object {
+        fun watcher(screen: PackSelectionScreen) = PackSelectionScreen::class.java.getDeclaredField("watcher").apply { isAccessible = true }.get(screen) as PackFolderWatcher
+    }
 }

@@ -125,6 +125,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     private var navigation: Pair<KeyCodes, Boolean>? = null
     private var listCursor = false
     private var lastY = 0.0f
+    private var leaving = false
     override val keepsState get() = true
     override val narrationTitle get() = title.message
 
@@ -142,6 +143,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         selected.cacheUpToDate = false
         done.disabled = model.selected.rows.isEmpty()
         cacheUpToDate = false
+        updateCursor()
     }
 
     private fun searched() {
@@ -228,8 +230,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     override fun relayoutKeep() {
         super.relayoutKeep()
         for (list in arrayOf(model.available, model.selected)) {
-            val row = list.selected
-            if (row != null) list.select(row, false)
+            list.selected?.let { list.reveal(it) }
             list.clamp()
         }
         changed()
@@ -245,14 +246,16 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         releaseIcons()
         model.columns.apply()
         target.commit()
+        leaving = true
         close()
+        watcher.close()
     }
 
     override fun onEscape() = leave()
 
     override fun onClose() {
         super.onClose()
-        watcher.close()
+        if (!leaving) watcher.close()
         releaseIcons()
         if (listCursor) guiRenderer.requestCursor(CursorShapes.ARROW)
     }
@@ -279,11 +282,15 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
             list.drag(position.y.toDouble(), (position.y - lastY).toDouble())
         }
         lastY = position.y
+        changed()
+        return super.onMouseMove(position, absolute)
+    }
+
+    private fun updateCursor() {
+        val position = guiRenderer.currentMousePosition
         val shape = listAt(position)?.cursor(position)
         if (shape != null || listCursor) guiRenderer.requestCursor(shape ?: CursorShapes.ARROW)
         listCursor = shape != null
-        changed()
-        return super.onMouseMove(position, absolute)
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
@@ -353,6 +360,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
             state.wheel(scrollOffset.y.toDouble())
             cacheUpToDate = false
+            updateCursor()
             return true
         }
 

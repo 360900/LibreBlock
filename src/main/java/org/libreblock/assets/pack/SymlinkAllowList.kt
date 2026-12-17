@@ -13,6 +13,8 @@
 
 package org.libreblock.assets.pack
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -20,6 +22,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.isSymbolicLink
@@ -76,6 +79,25 @@ class SymlinkNotAllowedException(val link: Path, val target: Path) : Exception("
 /** Decides which folder entries are packs; returns the path to open, or null */
 class PackDetector(private val allowList: SymlinkAllowList) {
 
+    /**
+     * On Windows a reparse point that is not a symbolic link, such as a junction, a socket or a cloud placeholder.
+     * The JDK reports some of them as regular files or folders, so the raw reparse point attribute is read as well.
+     */
+    private fun reparsePoint(path: Path): Boolean {
+        if (PlatformInfo.OS != OSTypes.WINDOWS) return false
+        val attributes = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (attributes.isSymbolicLink) return false
+        if (attributes.isOther) return true
+        val raw = try {
+            Files.getAttribute(path, "dos:attributes", LinkOption.NOFOLLOW_LINKS) as? Int
+        } catch (error: UnsupportedOperationException) {
+            null
+        } catch (error: IllegalArgumentException) {
+            null
+        } ?: return false
+        return raw and FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+
     /** The pack test in the order of spec ui/pack-selection statement 30: a folder's links are checked before its metadata file */
     @Throws(SymlinkNotAllowedException::class)
     fun detectOrThrow(entry: Path): Path? {
@@ -84,12 +106,15 @@ class PackDetector(private val allowList: SymlinkAllowList) {
         if (entry.isSymbolicLink()) {
             val target = Files.readSymbolicLink(entry)
             if (!allowList.allows(target)) throw SymlinkNotAllowedException(entry, target)
-            path = entry.resolveSibling(target)
+            path = target
             if (path.isSymbolicLink()) return null
+        } else if (reparsePoint(entry)) {
+            throw SymlinkNotAllowedException(entry, entry)
         }
         if (path.isDirectory(LinkOption.NOFOLLOW_LINKS)) {
             Files.walk(path).use { stream ->
                 for (file in stream) {
+                    if (reparsePoint(file)) throw SymlinkNotAllowedException(file, file)
                     if (!file.isSymbolicLink()) continue
                     val target = Files.readSymbolicLink(file)
                     if (!allowList.allows(target)) throw SymlinkNotAllowedException(file, target)
@@ -109,5 +134,10 @@ class PackDetector(private val allowList: SymlinkAllowList) {
     } catch (error: Exception) {
         Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not check pack $entry: $error" }
         null
+    }
+
+    private companion object {
+        /** The Win32 `FILE_ATTRIBUTE_REPARSE_POINT` bit */
+        const val FILE_ATTRIBUTE_REPARSE_POINT = 0x400
     }
 }

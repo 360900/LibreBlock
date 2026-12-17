@@ -13,14 +13,25 @@
 
 package org.libreblock.assets.pack
 
+import de.bixilon.kutil.os.OSTypes
+import de.bixilon.kutil.os.PlatformInfo
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
+import java.net.StandardProtocolFamily
+import java.net.UnixDomainSocketAddress
+import java.nio.channels.ServerSocketChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import kotlin.io.path.div
 
 class SymlinkAllowListTest {
@@ -91,6 +102,50 @@ class SymlinkAllowListTest {
         assertEquals(pack, detector().detect(pack))
         Files.createSymbolicLink(pack / "link", root / "elsewhere")
         assertNull(detector().detect(pack))
+    }
+
+    @Test
+    fun `a relative link target is used as stored, not against the link folder`() {
+        TestPacks.zip(root / "opt" / "a.zip", mapOf("pack.mcmeta" to TestPacks.META))
+        val folder = Files.createDirectories(root / "packs")
+        val stored = Path.of("").toAbsolutePath().relativize(root / "opt" / "a.zip")
+        Files.createSymbolicLink(folder / "p", stored)
+        assertEquals(stored, PackDetector(SymlinkAllowList.parse(listOf("[regex].*a\\.zip"))).detect(folder / "p"))
+    }
+
+    /** A Unix domain socket file: a special file elsewhere, a reparse point that is not a link on Windows; null where the JDK can not create one */
+    private fun socket(path: Path): Path? = try {
+        ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { it.bind(UnixDomainSocketAddress.of(path)) }
+        path
+    } catch (error: UnsupportedOperationException) {
+        null
+    } catch (error: IOException) {
+        null
+    }
+
+    private fun packWithSocket(): Pair<Path, Path> {
+        val pack = Files.createDirectories(root / "packs" / "dir")
+        Files.writeString(pack / "pack.mcmeta", "{}")
+        val socket = socket(pack / "s")
+        assumeTrue(socket != null, "Unix domain sockets are not available")
+        return Pair(pack, socket!!)
+    }
+
+    @Test
+    fun `special files are no links outside Windows`() {
+        assumeFalse(PlatformInfo.OS == OSTypes.WINDOWS)
+        val (pack, socket) = packWithSocket()
+        assertTrue(Files.readAttributes(socket, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS).isOther)
+        assertEquals(pack, PackDetector(SymlinkAllowList.NONE).detectOrThrow(pack))
+        assertNull(PackDetector(SymlinkAllowList.NONE).detectOrThrow(socket))
+    }
+
+    @Test
+    fun `non-link reparse points warn on Windows`() {
+        assumeTrue(PlatformInfo.OS == OSTypes.WINDOWS)
+        val (pack, socket) = packWithSocket()
+        assertThrows(SymlinkNotAllowedException::class.java) { PackDetector(SymlinkAllowList.NONE).detectOrThrow(pack) }
+        assertThrows(SymlinkNotAllowedException::class.java) { PackDetector(SymlinkAllowList.NONE).detectOrThrow(socket) }
     }
 
     @Test
