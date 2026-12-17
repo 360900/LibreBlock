@@ -78,6 +78,30 @@ class ItemTooltipGeneratorTest {
     }
 
     @Test
+    fun `written book title and author use the unicode blank test`() {
+        val book = TestItem("written_book")
+        fun stack(title: String) = ItemStack(
+            book,
+            components = ItemComponents(
+                added = mapOf(
+                    minecraft("written_book_content") to mapOf(
+                        "title" to mapOf("raw" to title),
+                        "author" to title,
+                        "generation" to 0,
+                        "pages" to emptyList<Any>(),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(ItemTooltipGenerator.hoverName(stack("\u00A0"), ItemTooltipGenerator.TooltipContext()).message, "item.minecraft.written_book")
+        assertEquals(ItemTooltipGenerator.hoverName(stack("\u3000"), ItemTooltipGenerator.TooltipContext()).message, "item.minecraft.written_book")
+        assertTrue(ItemTooltipGenerator.generate(stack("\u00A0"), ItemTooltipGenerator.TooltipContext()).none { it.message.startsWith("book.byAuthor") })
+        assertEquals(ItemTooltipGenerator.hoverName(stack("\u0085"), ItemTooltipGenerator.TooltipContext()).message, "\u0085")
+        assertEquals("book.byAuthor(\u0085)", ItemTooltipGenerator.generate(stack("\u0085"), ItemTooltipGenerator.TooltipContext())[1].message)
+        assertEquals(ItemTooltipGenerator.hoverName(stack("\u2028"), ItemTooltipGenerator.TooltipContext()).message, "item.minecraft.written_book")
+    }
+
+    @Test
     fun `test vector diamond sword with custom name sharpness and player vs null player`() {
         val sword = TestItem(
             "diamond_sword",

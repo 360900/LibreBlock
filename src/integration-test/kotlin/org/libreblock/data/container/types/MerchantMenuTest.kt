@@ -20,16 +20,19 @@ import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.ContainerTestUtil
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
-import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.container.creative.CreativeTestUtil
 import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import org.libreblock.gui.rendering.gui.gui.screen.container.MerchantScreen
 import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.TextComponent
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
+import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
@@ -199,5 +202,35 @@ class MerchantMenuTest {
         assertEquals(menu.experience, 10)
         assertSame(menu.active, offer)
         assertEquals(menu.futureXp, 3)
+    }
+
+    fun `merchant title uses merchant title key with level name`() {
+        val s = createSession().also { it.language = CreativeTestUtil.language }
+        val menu = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), TextComponent("Bob"), 6)
+        val offers = listOf(menu.offer(1, "bread"))
+        menu.update(offers, 1, 0, true, false)
+        assertEquals(MerchantScreen.title(menu).message, "Bob, Novice")
+        menu.update(offers, 2, 0, true, false)
+        assertEquals(MerchantScreen.title(menu).message, "Bob, Apprentice")
+        menu.update(offers, 5, 0, true, false)
+        assertEquals(MerchantScreen.title(menu).message, "Bob, Master")
+        menu.update(offers, 6, 0, true, false)
+        assertEquals(MerchantScreen.title(menu).message, "Bob")
+        menu.update(offers, 1, 0, false, false)
+        assertEquals(MerchantScreen.title(menu).message, "Bob")
+        val untitled = MerchantMenu(s, ContainerTestUtil.menuType("merchant"), null, 7)
+        untitled.update(listOf(untitled.offer(1, "bread")), 1, 0, true, false)
+        assertEquals(MerchantScreen.title(untitled).message, "Villager, Novice")
+    }
+
+    fun `derived result is a copy of the offer output`() {
+        val menu = menu()
+        val offer = menu.offer(1, "bread")
+        menu.update(listOf(offer), 1, 0, true, false)
+        menu.setItem(0, menu.stack("emerald"))
+        assertNotNull(menu[2])
+        assertNotSame(menu[2], offer.output)
+        assertEquals(menu[2]!!.item, offer.output!!.item)
+        assertEquals(menu[2]!!.count, offer.output!!.count)
     }
 }

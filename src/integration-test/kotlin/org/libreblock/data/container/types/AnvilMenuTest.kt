@@ -300,6 +300,27 @@ class AnvilMenuTest {
         assertEquals(menu.cost, 1)
     }
 
+    fun `blank names use unicode categories and separators`() {
+        for (name in listOf("\u00A0", "\u3000", "\u2028", "\u2029", "\u0009", "\u001C", "\u00A0\u3000", "")) {
+            val menu = anvil()
+            menu.put(menu.sword("custom_name" to "Blade"), name = name)
+            assertNull(menu.result!!.customName, "name=${name.codePoints().toArray().toList()}")
+            assertEquals(menu.result!!.int("repair_cost"), 0)
+            assertEquals(menu.cost, 1)
+        }
+        val menu = anvil()
+        menu.put(menu.sword("custom_name" to "Blade"), name = "\u0085")
+        assertEquals(menu.result!!.customName, "\u0085")
+        assertEquals(menu.cost, 1)
+        fun book(menu: AnvilMenu, title: String) = menu.stack("written_book", 1, "written_book_content" to mapOf("title" to mapOf("raw" to title), "author" to "a", "generation" to 0, "pages" to emptyList<Any>(), "resolved" to false))
+        for (title in listOf("\u00A0", "\u3000", "\u2028")) {
+            val test = anvil()
+            test.put(book(test, title), name = "\u0085")
+            assertEquals(test.result!!.customName, "\u0085")
+            assertEquals(test.cost, 1)
+        }
+    }
+
     fun `no rename with the name unset`() {
         val menu = anvil()
         menu.put(menu.sword(), name = null)

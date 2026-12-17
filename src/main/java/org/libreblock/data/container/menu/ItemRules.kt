@@ -16,6 +16,7 @@ package org.libreblock.data.container.menu
 
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.creative.CreativeTabOutput
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
@@ -28,7 +29,6 @@ import org.libreblock.tags.MinecraftTagTypes
 /** Item tests used by slot restrictions, quick moves and the bundle override (spec inventory/containers). */
 object ItemRules {
     private val EQUIPMENT_SLOTS = listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle")
-    private val POTION_INPUTS = setOf(minecraft("potion"), minecraft("splash_potion"), minecraft("lingering_potion"), minecraft("glass_bottle"))
     val EQUIPPABLE = minecraft("equippable")
     val COOKING_FUEL = minecraft("cooking_fuel")
     val BREWING_FUEL = minecraft("brewing_fuel")
@@ -42,6 +42,9 @@ object ItemRules {
     val ENCHANTMENTS = minecraft("enchantments")
     val STORED_ENCHANTMENTS = minecraft("stored_enchantments")
     val MAX_DAMAGE = minecraft("max_damage")
+    val DAMAGE = minecraft("damage")
+    val UNBREAKABLE = minecraft("unbreakable")
+    val BREWING_POTION_INPUTS = minecraft("brewing_potion_inputs")
     val BUCKET = minecraft("bucket")
     val PAPER = minecraft("paper")
     val MAP = minecraft("map")
@@ -57,20 +60,22 @@ object ItemRules {
 
     fun sameItem(a: ItemStack?, b: ItemStack?) = a != null && b != null && a.item == b.item
 
-    /** The stack's `minecraft:max_stack_size` over its item's default (spec `data/item-defaults` statements 3 and 6). */
+    /** The stack's `minecraft:max_stack_size` over its item's default. */
     fun maxStackSize(stack: ItemStack): Int = ItemData.maxStackSize(stack)
 
     /** The value of a component on [stack]: the added value, nothing when removed, else the item's default. */
     fun component(session: PlaySession, stack: ItemStack, type: ResourceLocation): Any? {
-        stack.components.added[type]?.let { return it }
-        if (type in stack.components.added || type in stack.components.removed) return null
-        return session.registries.misc.getComponents(stack.item)[type.toString()]
+        if (type in stack.components.added) return stack.components.added[type]
+        if (type in stack.components.removed) return null
+        session.registries.misc.getComponents(stack.item)[type.toString()]?.let { return it }
+        return ItemDefaults.of(stack.item, session.registries)[type]
     }
 
     fun has(session: PlaySession, stack: ItemStack, type: ResourceLocation): Boolean {
         if (type in stack.components.added) return true
         if (type in stack.components.removed) return false
-        return type.toString() in session.registries.misc.getComponents(stack.item)
+        if (type.toString() in session.registries.misc.getComponents(stack.item)) return true
+        return type in ItemDefaults.of(stack.item, session.registries)
     }
 
     /** The equipment slot name of the equippable component (feet, legs, chest, head, offhand, body, saddle, mainhand), or null. */
@@ -97,12 +102,23 @@ object ItemRules {
     fun cookingFuel(session: PlaySession, stack: ItemStack) = has(session, stack, COOKING_FUEL)
     fun brewingFuel(session: PlaySession, stack: ItemStack) = has(session, stack, BREWING_FUEL)
 
-    /** The brewing input test; the spec does not list its items, these are the bottles the stand brews. */
-    fun potionInput(stack: ItemStack) = stack.item.identifier in POTION_INPUTS
+    /** The brewing bottle filter: items in the minecraft:brewing_potion_inputs item tag. */
+    fun potionInput(session: PlaySession, stack: ItemStack) = inTag(session, BREWING_POTION_INPUTS, stack)
 
     fun enabled(session: PlaySession, stack: ItemStack) = CreativeTabOutput.VANILLA in session.features
 
-    fun damageable(session: PlaySession, stack: ItemStack) = (component(session, stack, MAX_DAMAGE) as? Number)?.toInt()?.let { it > 0 } ?: false
+    /** Damageable: has max_damage and damage and lacks unbreakable (inventory/anvil Terms, item/client-behavior). */
+    fun damageable(session: PlaySession, stack: ItemStack) = has(session, stack, MAX_DAMAGE) && has(session, stack, DAMAGE) && !has(session, stack, UNBREAKABLE)
+
+    /** The smithing template kind path segment (netherite_upgrade or armor_trim), or null when [stack] is not a smithing template. */
+    fun smithingTemplateKind(stack: ItemStack?): String? {
+        val path = stack?.item?.identifier?.path ?: return null
+        return when {
+            path == "netherite_upgrade_smithing_template" -> "netherite_upgrade"
+            path.endsWith("_armor_trim_smithing_template") -> "armor_trim"
+            else -> null
+        }
+    }
 
     fun enchanted(session: PlaySession, stack: ItemStack) = stack.enchanting.enchantments.isNotEmpty() || (component(session, stack, ENCHANTMENTS) as? Map<*, *>)?.isNotEmpty() == true || (component(session, stack, STORED_ENCHANTMENTS) as? Map<*, *>)?.isNotEmpty() == true
 
@@ -131,13 +147,13 @@ object ItemRules {
         else -> emptyList()
     }
 
-    /** The bundle with [contents] in the component's wire form, item stack templates, so the changed slot hashes (Changed slots and the click packet, rule 1). */
+    /** The bundle with [contents] in the component's wire form, item stack templates, so the changed slot hashes. */
     fun withBundleContents(session: PlaySession, stack: ItemStack, contents: List<ItemStack>): ItemStack {
         val templates = contents.map { ItemStackTemplate(session.registries.item.getId(it.item), it.count, it.components) }
         return stack.copy(components = stack.components.copy(added = stack.components.added + (BUNDLE_CONTENTS to templates)))
     }
 
-    /** Bundle weight as an exact fraction (tooltip rule 6); null when the arithmetic overflows. */
+    /** Bundle weight as an exact fraction; null when the arithmetic overflows. */
     fun bundleWeight(session: PlaySession, contents: List<ItemStack>): Fraction? {
         var weight = Fraction.ZERO
         for (stack in contents) {
@@ -153,7 +169,7 @@ object ItemRules {
         return Fraction(1, maxStackSize(stack).toLong())
     }
 
-    /** How many items of [stack] fit into a bundle holding [contents] (bundle rules 2 and 6). */
+    /** How many items of [stack] fit into a bundle holding [contents]. */
     fun bundleSpace(session: PlaySession, contents: List<ItemStack>, stack: ItemStack): Int {
         if (!fitsInsideContainer(stack)) return 0
         val weight = bundleWeight(session, contents) ?: return 0

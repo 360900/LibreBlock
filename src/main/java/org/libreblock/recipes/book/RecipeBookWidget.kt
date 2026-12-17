@@ -17,6 +17,8 @@ import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.container.types.PlayerInventory
+import org.libreblock.gui.rendering.gui.gui.screen.container.recipe.RecipeBookCanvas
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.recipe.CraftingRecipeC2SP
 import org.libreblock.protocol.packets.c2s.play.recipe.DisplayedRecipeC2SP
@@ -24,7 +26,7 @@ import org.libreblock.protocol.packets.c2s.play.recipe.RecipeBookC2SP
 import java.util.Locale
 
 /**
- * The state and behaviour of one screen's recipe book (spec ui/recipe-book, rules 11 to 35), without drawing.
+ * The state and behaviour of one screen's recipe book, without drawing.
  *
  * Positions are absolute GUI pixels.
  */
@@ -53,7 +55,7 @@ class RecipeBookWidget(
     var panelY = 0
         private set
 
-    /** Whether the container image sits beside the book; only changed by layout (rule 33). */
+    /** Whether the container image sits beside the book; only changed by layout. */
     var shifted = false
         private set
     var imageLeft = 0
@@ -98,7 +100,11 @@ class RecipeBookWidget(
     private var revision = book.revision
     private var changes = -1
     private var index: Pair<Int, RecipeSearchIndex>? = null
-    var searchIndexBuilder: ((List<RecipeCollection>) -> RecipeSearchIndex)? = null
+    private var language = session.language
+    private val searchIndexBuilder: (List<RecipeCollection>) -> RecipeSearchIndex = { collections ->
+        val resolver = SlotDisplayResolver(session)
+        RecipeSearchIndex(collections, { resolver.resolve(it.display.result) }, { stack -> RecipeBookCanvas.lines(stack, session).map { it.message } })
+    }
 
     init {
         book.ghost = null
@@ -110,7 +116,7 @@ class RecipeBookWidget(
 
     val cycle get() = (clock / 30.0).toInt()
 
-    /** Lays the widget out for a screen of [width] × [height] (rules 11 and 34). */
+    /** Lays the widget out for a screen of [width] × [height]. */
     fun layout(width: Int, height: Int) {
         this.width = width
         this.height = height
@@ -141,7 +147,7 @@ class RecipeBookWidget(
         session.connection.send(RecipeBookC2SP(RecipeBookC2SP.RecipeBooks.entries[type.ordinal], book.isOpen(type), book.isFiltering(type)))
     }
 
-    /** The toggle button (inventory/containers Recipe book rule 2). */
+    /** The toggle button. */
     fun pressToggle() {
         book.setOpen(type, !visible)
         visible = !visible
@@ -156,8 +162,12 @@ class RecipeBookWidget(
         sendSettings()
     }
 
-    /** Once per client tick: the visibility check (rule 33), the inventory counter (rule 19) and refreshes (rule 14). */
+    /** Once per client tick: the visibility check, the inventory counter and refreshes. */
     fun tick() {
+        if (session.language !== language) {
+            language = session.language
+            invalidateSearch()
+        }
         if (visible != book.isOpen(type)) {
             setVisible(book.isOpen(type))
             sendSettings()
@@ -170,7 +180,7 @@ class RecipeBookWidget(
         poll()
     }
 
-    /** Takes a refresh of the store (rule 14). */
+    /** Takes a refresh of the store. */
     fun poll() {
         val revision = book.revision
         if (revision == this.revision) return
@@ -181,7 +191,7 @@ class RecipeBookWidget(
         relist(false)
     }
 
-    /** Rebuilds the available item counts (rule 19). */
+    /** Rebuilds the available item counts. */
     fun countItems() {
         items.clear()
         val inventory = session.player.items.inventory
@@ -194,7 +204,7 @@ class RecipeBookWidget(
         }
     }
 
-    /** Selection and craftability of this book's collections (rule 20). */
+    /** Selection and craftability of this book's collections. */
     fun select() {
         for (category in type.categories) {
             for (collection in book.collections[category] ?: continue) collection.update(items, type, menu.width, menu.height)
@@ -218,7 +228,7 @@ class RecipeBookWidget(
         }
     }
 
-    /** Selects tab [index] of the book type's tabs (rule 13). */
+    /** Selects tab [index] of the book type's tabs. */
     fun selectTab(index: Int) {
         if (index == selected || type.tabs[index] !in tabs) return
         sound()
@@ -226,7 +236,7 @@ class RecipeBookWidget(
         relist(true)
     }
 
-    /** Lists a page (rule 22) and marks shown highlights as seen (rule 26). */
+    /** Lists a page and marks shown highlights as seen. */
     fun relist(reset: Boolean, filtering: Boolean = book.isFiltering(type)) {
         if (selected < 0) return
         listFiltering = filtering
@@ -259,27 +269,28 @@ class RecipeBookWidget(
         showPage()
     }
 
-    private fun searchIndex(): RecipeSearchIndex? {
-        val builder = searchIndexBuilder ?: return null
+    private fun searchIndex(): RecipeSearchIndex {
         index?.takeIf { it.first == book.revision }?.let { return it.second }
-        return builder(book.all).also { index = Pair(book.revision, it) }
+        return searchIndexBuilder(book.all).also { index = Pair(book.revision, it) }
     }
 
-    /** Drops the search index so the next search rebuilds it (rule 23: language change). */
+    /** Drops the search index so the next search rebuilds it. */
     fun invalidateSearch() {
         index = null
+        if (visible && search.isNotEmpty() && selected >= 0) relist(false)
     }
 
-    /** Typing in the search box (rule 24). */
+    /** Typing in the search box. */
     fun setSearch(text: String) {
         search = text.take(MAX_SEARCH)
         val lower = search.lowercase(Locale.ROOT)
+        ResourceReloadManager.applyPirateSpeak(session, lower)
         if (lower == lastSearch) return
         lastSearch = lower
         relist(false)
     }
 
-    /** The filter button (rule 25). */
+    /** The filter button. */
     fun pressFilter() {
         filterButton = !filterButton
         book.setFiltering(type, !book.isFiltering(type))
@@ -287,7 +298,7 @@ class RecipeBookWidget(
         relist(false, filterButton)
     }
 
-    /** The entries a button shows and the one it currently displays (inventory/containers Recipe book rule 7). */
+    /** The entries a button shows and the one it currently displays. */
     fun shown(collection: RecipeCollection) = collection.shown(listFiltering)
 
     fun current(collection: RecipeCollection): RecipeBookEntry? {
@@ -296,7 +307,7 @@ class RecipeBookWidget(
         return shown[cycle % shown.size]
     }
 
-    /** The stack a button displays from its current entry's [results] (inventory/containers Recipe book rule 7). */
+    /** The stack a button displays from its current entry's [results]. */
     fun <T> displayed(collection: RecipeCollection, results: (RecipeBookEntry) -> List<T>): T? {
         val shown = shown(collection)
         if (shown.isEmpty()) return null
@@ -305,20 +316,20 @@ class RecipeBookWidget(
         return stacks[(cycle / shown.size) % stacks.size]
     }
 
-    /** A button's tooltip stack and its trailing line key; null while the displayed stack is empty (inventory/containers Recipe book rule 7). */
+    /** A button's tooltip stack and its trailing line key; null while the displayed stack is empty. */
     fun <T : Any> card(collection: RecipeCollection, hovered: Boolean, results: (RecipeBookEntry) -> List<T?>): Pair<T, String?>? {
         val stack = displayed(collection, results) ?: return null
         if (shown(collection).size <= 1) return Pair(stack, null)
         return Pair(stack, if (hovered) MORE_RECIPES else MORE_RECIPES_KEYBOARD)
     }
 
-    /** The ghost stack shown in menu slot [slot] at the current cycle, or null (inventory/containers Recipe book rule 10). */
+    /** The ghost stack shown in menu slot [slot] at the current cycle, or null. */
     fun ghostStack(slot: Int): ItemStack? {
         val stacks = ghost?.slots?.get(slot)?.takeIf { it.isNotEmpty() } ?: return null
         return stacks[cycle % stacks.size]
     }
 
-    /** The ghost slots in draw order, from each slot's item position (inventory/containers Recipe book rule 10). */
+    /** The ghost slots in draw order, from each slot's item position. */
     fun ghostDraws(largeResult: Boolean, position: (Int) -> Pair<Int, Int>?): List<GhostDraw> {
         val ghost = ghost ?: return emptyList()
         return ghost.slots.mapNotNull { (slot, stacks) ->
@@ -330,7 +341,7 @@ class RecipeBookWidget(
         }
     }
 
-    /** A place request (rule 35); [collection] judges craftability. */
+    /** A place request; [collection] judges craftability. */
     fun place(entry: RecipeBookEntry, collection: RecipeCollection, shift: Boolean) {
         if (!collection.isCraftable(entry) && lastPlaced == entry.id) return
         lastPlaced = entry.id
@@ -361,7 +372,7 @@ class RecipeBookWidget(
         overlay = null
     }
 
-    /** A press while the overlay is open: a left press on overlay button [index] places it, any other press closes the overlay (inventory/containers Recipe book rule 8). */
+    /** A press while the overlay is open: a left press on overlay button [index] places it, any other press closes the overlay. */
     fun pressOverlayAt(index: Int, left: Boolean, shift: Boolean) {
         val overlay = overlay ?: return
         if (left && index in overlay.entries.indices) pressOverlay(index, shift) else closeOverlay()
@@ -395,7 +406,7 @@ class RecipeBookWidget(
         return true
     }
 
-    /** Escape (inventory/containers click rule 17): closes the overlay at any width, else hides a narrow book (rule 18); true when consumed. */
+    /** Escape: closes the overlay at any width, else hides a narrow book; true when consumed. */
     fun escape(): Boolean {
         if (!visible || spectator) return false
         if (overlay != null) {
@@ -407,7 +418,7 @@ class RecipeBookWidget(
         return true
     }
 
-    /** A click on a menu slot (rules 19 and 40). */
+    /** A click on a menu slot. */
     fun slotClicked(slot: Int) {
         if (!menu.isCraftingSlot(slot)) return
         book.ghost = null
@@ -456,7 +467,7 @@ class RecipeBookWidget(
         const val GHOST_UNDER = 0x30FF0000
         const val GHOST_OVER = 0x30FFFFFF
 
-        /** The filter button tooltip (inventory/containers Recipe book rule 3). */
+        /** The filter button tooltip. */
         fun filterTooltip(type: RecipeBookTypes, filtering: Boolean) = when {
             !filtering -> "gui.recipebook.toggleRecipes.all"
             type == RecipeBookTypes.CRAFTING -> "gui.recipebook.toggleRecipes.craftable"
@@ -465,7 +476,7 @@ class RecipeBookWidget(
             else -> "gui.recipebook.toggleRecipes.smokable"
         }
 
-        /** The overlay button sprite (inventory/containers Recipe book rule 8). */
+        /** The overlay button sprite. */
         fun overlaySprite(type: RecipeBookTypes, craftable: Boolean, highlighted: Boolean) = "recipe_book/${if (type.furnace) "furnace_overlay" else "crafting_overlay"}${if (craftable) "" else "_disabled"}${if (highlighted) "_highlighted" else ""}"
     }
 }

@@ -66,23 +66,31 @@ class RecipeBookPanel(
         widget.searchFocused = next === STOP_SEARCH
     }
 
-    /** The toggle button (rule 2); on the player inventory the press still reaches the slots, so its release is swallowed (click rule 4). */
+    /** The toggle button; on the player inventory the press still reaches the slots, so its release is swallowed. */
     fun toggle() {
         widget.pressToggle()
         if (!visible) widget.searchFocused = false
         if (playerInventory) screen.input.swallowRelease = true
     }
 
+    /** Keyboard activation of a recipe book stop; only the toggle is handled here. */
+    fun activateFocused(id: Any?): Boolean {
+        if (id !== STOP_TOGGLE) return false
+        if (visible && !widget.wide) return true
+        toggle()
+        return true
+    }
+
     fun closeOverlay() = widget.closeOverlay()
 
-    /** Escape on this screen (click rule 17): true when the book took it (overlay closed or narrow book hidden). */
+    /** Escape on this screen: true when the book took it (overlay closed or narrow book hidden). */
     fun escape(): Boolean {
         val consumed = widget.escape()
         if (!visible) widget.searchFocused = false
         return consumed
     }
 
-    /** A click on menu slot [slot]: a crafting slot forgets the last placed recipe and the ghost (rules 8 and 10). */
+    /** A click on menu slot [slot]: a crafting slot forgets the last placed recipe and the ghost. */
     fun slotClicked(slot: Int) = widget.slotClicked(slot)
 
     fun tick() = widget.tick()
@@ -95,7 +103,7 @@ class RecipeBookPanel(
 
     private fun toggleHovered(x: Int, y: Int) = element.toggleHovered(x, y)
 
-    /** The narration candidate of one of the panel's stops (ui/narration 33, 37), or null when [id] is not one. */
+    /** The narration candidate of one of the panel's stops, or null when [id] is not one. */
     fun narratable(id: Any, rank: Int, focused: Boolean, keyboard: Boolean, mouseX: Int, mouseY: Int): NarratableEntry? {
         val language = session.language
         return when (id) {
@@ -148,7 +156,8 @@ class RecipeBookPanel(
         val mouseY = y.toInt()
         if (button == 0 && toggleHovered(mouseX, mouseY) && !(visible && !widget.wide)) {
             toggle()
-            return !playerInventory
+            // The toggle press still continues into slot handling with the image already moved.
+            return false
         }
         return element.press(mouseX, mouseY, BUTTONS.getOrNull(button) ?: return false, count)
     }

@@ -67,7 +67,7 @@ class FurnaceMenu(session: PlaySession, type: ContainerType, title: ChatComponen
 /** brewing_stand: three bottles, the ingredient, the fuel and four data slots. */
 class BrewingStandMenu(session: PlaySession, type: ContainerType, title: ChatComponent?, id: Int) : Container(session, type, title, id, 4) {
     init {
-        for ((index, position) in BOTTLES.withIndex()) own(index, position.first, position.second, SlotSection.RESULT, "container/slot/potion", 1) { ItemRules.potionInput(it) }.narrationName = "narration.slot.name.potion"
+        for ((index, position) in BOTTLES.withIndex()) own(index, position.first, position.second, SlotSection.RESULT, "container/slot/potion", 1) { ItemRules.potionInput(session, it) }.narrationName = "narration.slot.name.potion"
         own(3, 79, 17, SlotSection.INPUT) { ingredient(it) }.narrationName = "narration.slot.name.ingredient"
         own(4, 17, 17, SlotSection.FUEL, "container/slot/brewing_fuel") { ItemRules.brewingFuel(session, it) }.narrationName = "narration.slot.name.fuel"
         playerBlock(8, 84)
@@ -86,7 +86,7 @@ class BrewingStandMenu(session: PlaySession, type: ContainerType, title: ChatCom
             }
 
             ingredient(stack) -> move(index, 3, 4, false)
-            ItemRules.potionInput(stack) -> move(index, 0, 3, false)
+            ItemRules.potionInput(session, stack) -> move(index, 0, 3, false)
             index in 5 until 32 -> move(index, 32, 41, false)
             index in 32 until 41 -> move(index, 5, 32, false)
             else -> move(index, 5, 41, false)

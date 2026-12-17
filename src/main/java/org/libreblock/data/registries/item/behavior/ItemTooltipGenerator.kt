@@ -14,6 +14,7 @@
 package org.libreblock.data.registries.item.behavior
 
 import org.libreblock.data.Rarities
+import org.libreblock.data.container.menu.ItemRules
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.language.translate.Translator
@@ -27,6 +28,7 @@ import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.registries.synced.SyncedTooltips
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ChatComponentUtil
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
@@ -436,14 +438,14 @@ object ItemTooltipGenerator {
             return
         }
 
-        if (path == "netherite_upgrade_smithing_template" || path.endsWith("_armor_trim_smithing_template")) {
-            val kind = if (path == "netherite_upgrade_smithing_template") "netherite_upgrade" else "armor_trim"
+        val templateKind = ItemRules.smithingTemplateKind(stack)
+        if (templateKind != null) {
             lines += styled(ctx.translate("item.minecraft.smithing_template"), ChatColors.GRAY)
             lines += TextComponent("")
             lines += styled(ctx.translate("item.minecraft.smithing_template.applies_to"), ChatColors.GRAY)
-            lines.add(BaseComponent(TextComponent(" "), styled(ctx.translate("item.minecraft.smithing_template.$kind.applies_to"), ChatColors.BLUE)))
+            lines.add(BaseComponent(TextComponent(" "), styled(ctx.translate("item.minecraft.smithing_template.$templateKind.applies_to"), ChatColors.BLUE)))
             lines += styled(ctx.translate("item.minecraft.smithing_template.ingredients"), ChatColors.GRAY)
-            lines.add(BaseComponent(TextComponent(" "), styled(ctx.translate("item.minecraft.smithing_template.$kind.ingredients"), ChatColors.BLUE)))
+            lines.add(BaseComponent(TextComponent(" "), styled(ctx.translate("item.minecraft.smithing_template.$templateKind.ingredients"), ChatColors.BLUE)))
         }
     }
 
@@ -1191,7 +1193,7 @@ object ItemTooltipGenerator {
     }
 
     /** Blank: every unit is in Zs, Zl or Zp, U+0009 to U+000D or U+001C to U+001F (inventory/anvil, Terms). */
-    private fun isJavaBlank(s: String) = s.isBlank()
+    private fun isJavaBlank(s: String) = ChatComponentUtil.isBlank(s)
 
     private fun dyeName(raw: Any?): String? = when (raw) {
         is Number -> DYE_NAMES.getOrNull(raw.toInt())

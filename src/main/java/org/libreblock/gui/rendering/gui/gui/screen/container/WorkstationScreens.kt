@@ -726,9 +726,13 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
         return false
     }
 
-    override fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? {
+    protected override fun emptySlotTooltip(slot: MenuSlot): List<ChatComponent>? {
+        if (slot.stack != null) return null
         if (slot.index == 0) return listOf(session.language.tr("container.upgrade.missing_template_tooltip"))
-        return null
+        if (slot.index != 1 && slot.index != 2) return null
+        val kind = ItemRules.smithingTemplateKind(container.slots.getOrNull(0)?.stack) ?: return null
+        val key = if (slot.index == 1) "base_slot_description" else "additions_slot_description"
+        return listOf(session.language.tr("item.minecraft.smithing_template.$kind.$key"))
     }
 
     companion object {
@@ -1155,10 +1159,7 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     override fun drawLabels(canvas: ContainerSprites.Canvas) {
         super.drawLabels(canvas)
         val hud = canvas.hud
-        val baseTitle = container.title ?: session.language.tr("entity.minecraft.villager")
-        val title = if (container.level in 1..5 && container.showProgress) {
-            BaseComponent(baseTitle, TextComponent(" - "), session.language.tr("merchant.level.${container.level}"))
-        } else baseTitle
+        val title = title(container)
         hud.text(title, left + 187 - hud.width(title) / 2, top + 6, LABEL_COLOR, shadow = false)
         val trades = session.language.tr("merchant.trades")
         hud.text(trades, left + 53 - hud.width(trades) / 2, top + 6, LABEL_COLOR, shadow = false)
@@ -1247,6 +1248,14 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
         private val TRADES_STOP = Any()
         private const val BAR_X = 136
         private const val BAR_Y = 16
+
+        /** The merchant title: the base title, with the level name through merchant.title when the level is 1 to 5 and the bar is shown. */
+        fun title(menu: MerchantMenu): ChatComponent {
+            val language = menu.session.language
+            val base = menu.title ?: language.tr("entity.minecraft.villager")
+            if (menu.level !in 1..5 || !menu.showProgress) return base
+            return language.tr("merchant.title", base, language.tr("merchant.level.${menu.level}"))
+        }
 
         /** The Tab stops (Keyboard Tab order): the trade list (rank 3, its first button), then the slot groups. */
         fun tabStops(order: TabOrder, menu: MerchantMenu) {

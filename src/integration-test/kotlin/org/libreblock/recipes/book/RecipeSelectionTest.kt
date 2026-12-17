@@ -62,8 +62,9 @@ class RecipeSelectionTest {
 
     fun `enchanted and named stacks do not count`() {
         val enchanted = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("enchantments") to mapOf(1 to 1))))
+        val stored = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("stored_enchantments") to mapOf(1 to 1))))
         val named = ItemStack(session.item("stick"), components = ItemComponents(mapOf(minecraft("custom_name") to "x")))
-        assertFalse(craftable(listOf(setOf("stick")), items(enchanted, named)))
+        assertFalse(craftable(listOf(setOf("stick")), items(enchanted, stored, named)))
     }
 
     fun `stack size is capped`() {

@@ -31,6 +31,7 @@ import org.libreblock.data.registries.item.behavior.ItemTooltipGenerator
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.text.ChatComponentUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.play.block.AnvilItemNameC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -231,7 +232,7 @@ class AnvilMenu(session: PlaySession, type: ContainerType, title: ChatComponent?
             }
         }
         val name = name
-        if (name != null && !name.isBlank()) {
+        if (name != null && !ChatComponentUtil.isBlank(name)) {
             if (name != hoverText(input)) {
                 rename = 1
                 price++

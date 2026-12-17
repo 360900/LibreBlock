@@ -70,17 +70,20 @@ class SlotDisplayResolver(val session: PlaySession) {
 
     private fun fuels(): List<ItemStack?> {
         val registry = session.registries.item
-        val groups = LinkedHashMap<Int, MutableList<Item>>()
+        val groups = ArrayList<Pair<Any?, MutableList<Item>>>()
         for (id in 0 until registry.size) {
             val item = registry.getOrNull(id) ?: continue
-            val time = session.registries.misc.getFuelTime(item)
-            if (time <= 0) continue
-            groups.getOrPut(time) { ArrayList() } += item
+            val fuel = ItemDefaults.of(item, session.registries)[COOKING_FUEL] ?: continue
+            val group = groups.firstOrNull { ItemDefaults.equals(it.first, fuel) }
+            if (group != null) group.second += item else groups += Pair(fuel, arrayListOf(item))
         }
-        return groups.values.flatten().map { stack(it, 1, ItemComponents.EMPTY) }
+        return groups.flatMap { it.second }.map { stack(it, 1, ItemComponents.EMPTY) }
     }
 
-    private fun potions(): List<Int> = emptyList()
+    private fun potions(): List<Int> {
+        val registry = session.registries.potion
+        return (0 until registry.size).filter { registry.getOrNull(it) != null }
+    }
 
     private fun dyed(display: DyedSlotDisplay): List<ItemStack?> {
         val dyes = resolve(display.dye)
@@ -97,9 +100,11 @@ class SlotDisplayResolver(val session: PlaySession) {
     }
 
     private fun dyeColor(stack: ItemStack?): DyeColors {
-        val path = stack?.item?.identifier?.path ?: return DyeColors.WHITE
-        if (!path.endsWith("_dye")) return DyeColors.WHITE
-        return DyeColors.entries.find { it.name.lowercase() == path.removeSuffix("_dye") } ?: DyeColors.WHITE
+        return when (val raw = stack?.component(DYE)) {
+            is Number -> DyeColors.VALUES.getOrNull(raw.toInt()) ?: DyeColors.WHITE
+            is String -> DyeColors.VALUES.firstOrNull { it.name.equals(raw.removePrefix("minecraft:"), ignoreCase = true) } ?: DyeColors.WHITE
+            else -> DyeColors.WHITE
+        }
     }
 
     private fun trims(display: SmithingTrimSlotDisplay): List<ItemStack?> {
@@ -139,6 +144,8 @@ class SlotDisplayResolver(val session: PlaySession) {
         private val SEEDS = WeakHashMap<SmithingTrimSlotDisplay, Long>()
         private val POTION_CONTENTS = minecraft("potion_contents")
         private val DYED_COLOR = minecraft("dyed_color")
+        private val DYE = minecraft("dye")
+        private val COOKING_FUEL = minecraft("cooking_fuel")
         private val TRIM = minecraft("trim")
         private val PROVIDES_TRIM_MATERIAL = minecraft("provides_trim_material")
     }

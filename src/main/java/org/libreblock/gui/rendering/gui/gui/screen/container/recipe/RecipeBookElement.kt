@@ -38,7 +38,6 @@ import org.libreblock.recipes.book.RecipeBookEntry
 import org.libreblock.recipes.book.RecipeBookLayout
 import org.libreblock.recipes.book.RecipeBookWidget
 import org.libreblock.recipes.book.RecipeCollection
-import org.libreblock.recipes.book.RecipeSearchIndex
 import org.libreblock.recipes.book.SlotDisplayResolver
 import java.util.IdentityHashMap
 import kotlin.time.TimeSource
@@ -50,19 +49,12 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
     private val resolved = IdentityHashMap<SlotDisplay, List<ItemStack?>>()
     private var lastFrame = TimeSource.Monotonic.markNow()
     private var swallowChar = false
-    private var language = session.language
     val searchBox = ContainerEditBox(81, 14, RecipeBookWidget.MAX_SEARCH, GlyphWidths { gui.context.font.default[it]?.advance?.toInt() ?: 0 }).apply {
         model.bordered = true
         model.listener = { widget.setSearch(it) }
         model.compositions = gui.preedit
     }
     private var ignoringText = false
-
-    init {
-        widget.searchIndexBuilder = { collections ->
-            RecipeSearchIndex(collections, { results(it) }, { stack -> RecipeBookCanvas.lines(stack, session).map { it.message } })
-        }
-    }
 
     private val type get() = widget.type
     private val shift get() = gui.isKeyDown(ModifierKeys.SHIFT)
@@ -80,10 +72,6 @@ class RecipeBookElement(val gui: GUIRenderer, val widget: RecipeBookWidget, priv
         val now = TimeSource.Monotonic.markNow()
         val ticks = ((now - lastFrame).inWholeMicroseconds / 50_000.0).toFloat()
         lastFrame = now
-        if (session.language !== language) {
-            language = session.language
-            widget.invalidateSearch()
-        }
         widget.poll()
         widget.frame(ticks, gui.isKeyDown(ModifierKeys.CONTROL))
     }

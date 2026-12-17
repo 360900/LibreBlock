@@ -15,5 +15,22 @@ package org.libreblock.data.text
 
 object ChatComponentUtil {
 
+    /**
+     * Whether [text] has no visible characters: it is empty or every UTF-16 unit is a space, line or paragraph
+     * separator, one of the control characters U+0009 to U+000D, or one of U+001C to U+001F.
+     * Other characters, including U+0085, are not blank.
+     */
+    fun isBlank(text: String): Boolean {
+        for (c in text) {
+            val code = c.code
+            if (code in 0x09..0x0D || code in 0x1C..0x1F) continue
+            when (Character.getType(c)) {
+                Character.SPACE_SEPARATOR.toInt(), Character.LINE_SEPARATOR.toInt(), Character.PARAGRAPH_SEPARATOR.toInt() -> continue
+                else -> return false
+            }
+        }
+        return true
+    }
+
     fun BaseComponent.removeTrailingNewlines() = trimTrailingNewlines()
 }

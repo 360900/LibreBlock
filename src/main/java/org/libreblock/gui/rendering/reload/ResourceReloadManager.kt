@@ -16,6 +16,10 @@ package org.libreblock.gui.rendering.reload
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReport
 import org.libreblock.client.crash.ReportedException
+import org.libreblock.client.resourcepack.PackService
+import org.libreblock.config.options.GameOptionsManager
+import org.libreblock.data.language.LanguageUtil.languages
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP.ResourcePackStates
 import java.util.Locale
 import java.util.UUID
@@ -251,5 +255,19 @@ class ResourceReloadManager(
         }
 
         fun isPirateSpeakTrigger(query: String): Boolean = query.lowercase(Locale.ROOT) == "excitedze"
+
+        /** Switches to [PIRATE_LANG] when [query] is the pirate-speak trigger, the language is available and not already selected. */
+        fun applyPirateSpeak(session: PlaySession, query: String): Boolean {
+            if (!isPirateSpeakTrigger(query)) return false
+            val code = PIRATE_LANG
+            val profile = session.profiles.eros.general
+            if (profile.language.equals(code, ignoreCase = true)) return false
+            val available = runCatching { session.assets.languages().keys }.getOrDefault(emptySet())
+            if (code !in available) return false
+            profile.language = code
+            GameOptionsManager.save()
+            PackService.run { PackService.reloads.reload() }
+            return true
+        }
     }
 }

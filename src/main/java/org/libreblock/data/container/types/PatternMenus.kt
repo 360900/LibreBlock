@@ -114,8 +114,8 @@ class LoomMenu(session: PlaySession, type: ContainerType, title: ChatComponent?,
             index == 3 -> move(index, 4, 40, true)
             index < 3 -> move(index, 4, 40, false)
             ItemRules.banner(stack) -> move(index, 0, 1, false)
-            ItemRules.has(session, stack, ItemRules.DYE) -> move(index, 1, 2, false)
-            ItemRules.has(session, stack, ItemRules.PROVIDES_BANNER_PATTERNS) -> move(index, 2, 3, false)
+            dye(stack) -> move(index, 1, 2, false)
+            pattern(stack) -> move(index, 2, 3, false)
             index in 4 until 31 -> move(index, 31, 40, false)
             else -> move(index, 4, 31, false)
         }
@@ -196,7 +196,7 @@ class MerchantMenu(session: PlaySession, type: ContainerType, title: ChatCompone
     }
 
     private fun setResult(stack: ItemStack?, xp: Int) {
-        items[2] = stack
+        items[2] = stack?.copyStack()
         futureXp = xp
     }
 

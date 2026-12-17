@@ -77,6 +77,12 @@ data class ItemStack(
     @Deprecated("final", level = DeprecationLevel.ERROR)
     fun copy(): Unit = Broken()
 
+    /** An independent copy of this stack, including its transient rendering and bundle state. */
+    fun copyStack(): ItemStack = copy(item, count, display, durability, enchanting, hide, nbt, components).also {
+        it.popTime = popTime
+        it.bundleSelectedIndex = bundleSelectedIndex
+    }
+
     @Deprecated("final", level = DeprecationLevel.ERROR)
     fun with(): Unit = Broken()
 
