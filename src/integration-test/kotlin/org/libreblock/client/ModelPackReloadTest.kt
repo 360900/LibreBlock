@@ -46,6 +46,8 @@ import org.libreblock.gui.rendering.models.item.FlatItemRender
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.item.special.SpecialItemRender
 import org.libreblock.gui.rendering.models.loader.legacy.ModelChooser
+import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.reload.ResourceReloadManager.ReloadReason
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
@@ -265,6 +267,15 @@ class ModelPackReloadTest {
             PackService.repository.select(base)
             PackService.reloads.reload()
             assertEquals(scene.sample(), cold)
+        }
+    }
+
+    fun `a reload clears live particles`() = run { client, _, _ ->
+        client.play(base) { scene ->
+            val particle = object : BillboardParticle(scene.session, 0.0, 0.0, 0.0) {}
+            scene.context.renderer[ParticleRenderer]!!.engine.add(particle)
+            PackService.reloads.reload()
+            assertTrue(particle.removed)
         }
     }
 

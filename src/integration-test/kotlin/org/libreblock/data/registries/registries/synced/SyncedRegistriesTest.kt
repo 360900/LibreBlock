@@ -610,6 +610,14 @@ class SyncedRegistriesTest {
         assertEquals(listOf(sound["volume"], sound["pitch"]), listOf(1.5f, 0.5f))
     }
 
+    fun `provider block states fall back to the default state for malformed properties`() {
+        val provider = rl("worldgen/block_state_provider")
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to "axis=x")), mapOf("id" to "minecraft:oak_log"))
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to listOf("x"))), mapOf("id" to "minecraft:oak_log"))
+        val simple = SyncedSchemas.decode(provider, mapOf("type" to "minecraft:simple", "state" to mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to 1, "unknown" to "x")))) as Map<*, *>
+        assertEquals((simple["state"] as Map<*, *>)["properties"], mapOf("unknown" to "x"))
+    }
+
     fun `environment attributes validate non-syncable entries and timeline schemas`() {
         val biome = mapOf(
             "has_precipitation" to true, "temperature" to 0.8f, "downfall" to 0.4f, "effects" to mapOf("water_color" to 0x3f76e4),

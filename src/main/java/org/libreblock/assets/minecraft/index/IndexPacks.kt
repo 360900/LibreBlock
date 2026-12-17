@@ -42,8 +42,11 @@ object IndexPacks {
         data class Directory(val files: Map<String, String>) : StorePack
     }
 
+    /** The packs and the root `pack.mcmeta` hash of an index */
+    private class Listing(val index: String, val packs: Map<String, StorePack>, val root: String?)
+
     @Volatile
-    private var cache: Pair<String, Map<String, StorePack>>? = null
+    private var cache: Listing? = null
 
     /** File name to pack of every pack directly in [ROOT] of an index's [objects]: `.zip` files and folders holding a `pack.mcmeta` */
     fun packs(objects: Map<String, Any>): Map<String, StorePack> {
@@ -104,17 +107,35 @@ object IndexPacks {
         return base
     }
 
-    /** File name to file of the asset store's packs for the latest assets version; empty without index assets or when the index can not be read */
-    fun files(profile: ResourcesProfile): Map<String, Path> {
-        if (profile.assets.disableIndexAssets) return emptyMap()
-        val property = AssetsVersionProperties.latest?.let { AssetsVersionProperties[it] } ?: return emptyMap()
-        val packs = try {
-            cache?.takeIf { it.first == property.indexHash }?.second ?: packs(IndexAssetsManager.objects(profile, property.indexVersion, property.indexHash)).also { cache = Pair(property.indexHash, it) }
+    private fun listing(profile: ResourcesProfile): Listing? {
+        if (profile.assets.disableIndexAssets) return null
+        val property = AssetsVersionProperties.latest?.let { AssetsVersionProperties[it] } ?: return null
+        return try {
+            cache?.takeIf { it.index == property.indexHash } ?: IndexAssetsManager.objects(profile, property.indexVersion, property.indexHash).let { objects ->
+                Listing(property.indexHash, packs(objects), (objects[META] as? Map<*, *>)?.get("hash")?.toString())
+            }.also { cache = it }
         } catch (error: Exception) {
             Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the asset store's pack list: $error" }
-            return emptyMap()
+            null
         }
-        return files(packs, AssetsOptions.path / "resourcepacks" / property.indexHash, zip = { hash ->
+    }
+
+    /** The asset store's root `pack.mcmeta` for the latest assets version; null when it is missing or can not be read */
+    fun root(profile: ResourcesProfile): ByteArray? {
+        val hash = listing(profile)?.root ?: return null
+        return try {
+            IndexAssetsManager.download(profile, hash, FileAssetsTypes.GAME)
+            FileAssetsUtil.read(hash, FileAssetsTypes.GAME, verify = profile.verify)
+        } catch (error: Exception) {
+            Log.log(LogMessageType.ASSETS, LogLevels.WARN) { "Can not read the asset store's pack.mcmeta: $error" }
+            null
+        }
+    }
+
+    /** File name to file of the asset store's packs for the latest assets version; empty without index assets or when the index can not be read */
+    fun files(profile: ResourcesProfile): Map<String, Path> {
+        val listing = listing(profile) ?: return emptyMap()
+        return files(listing.packs, AssetsOptions.path / "resourcepacks" / listing.index, zip = { hash ->
             IndexAssetsManager.download(profile, hash, FileAssetsTypes.GAME, compress = false)
             PathUtil.getAssetsPath(hash, FileAssetsTypes.GAME)
         }, read = { hash ->

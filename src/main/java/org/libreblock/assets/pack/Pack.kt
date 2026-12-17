@@ -184,7 +184,7 @@ object PackSources {
     }
 
     /** The vanilla pack; its contents are supplied by the assets loader */
-    fun vanilla(opener: () -> PackResources) = Pack(VANILLA, PackText("resourcePack.vanilla.name"), PackSource.BUILT_IN, true, PackPosition.BOTTOM, false, KnownPack("minecraft", "core", GAME_VERSION), VANILLA_METADATA, opener)
+    fun vanilla(metadata: PackMetadata = VANILLA_METADATA, opener: () -> PackResources) = Pack(VANILLA, PackText("resourcePack.vanilla.name"), PackSource.BUILT_IN, true, PackPosition.BOTTOM, false, KnownPack("minecraft", "core", GAME_VERSION), metadata, opener)
 
     fun scan(folder: Path, detector: PackDetector, consumer: (String, Path) -> Unit) {
         if (!folder.isDirectory()) return

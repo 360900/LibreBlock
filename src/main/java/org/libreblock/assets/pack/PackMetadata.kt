@@ -157,6 +157,17 @@ class PackMetadata(
             null
         }
 
+        /** The vanilla pack's metadata: each section of [data] that is missing or fails to parse comes from [builtIn], as do all of them when [data] fails; the description is always LibreBlock's own */
+        fun vanilla(data: ByteArray?, builtIn: PackMetadata): PackMetadata {
+            val root = data?.let { optional("root") { parseRoot(it) } } ?: return builtIn
+            val range = root["pack"]?.let { optional("pack") { readPack(it).second } } ?: builtIn.range
+            val features = root["features"]?.let { optional("features") { readFeatures(it) } } ?: builtIn.features
+            val overlays = root["overlays"]?.let { optional("overlays") { readOverlays(it) } } ?: builtIn.overlays
+            val filter = root["filter"]?.let { optional("filter") { readFilter(it) } } ?: builtIn.filter
+            val languages = root["language"]?.let { optional("language") { readLanguages(it) } } ?: builtIn.languages
+            return PackMetadata(builtIn.description, range, overlays, features, filter, languages)
+        }
+
         /** Returns null when the pack must not be listed */
         fun read(data: ByteArray?, name: String = "pack", type: PackType = PackType.RESOURCES): PackMetadata? {
             if (data == null) return null

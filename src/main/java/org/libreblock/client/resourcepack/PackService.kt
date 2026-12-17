@@ -15,6 +15,7 @@ package org.libreblock.client.resourcepack
 
 import org.libreblock.assets.pack.Pack
 import org.libreblock.assets.pack.PackDetector
+import org.libreblock.assets.pack.PackMetadata
 import org.libreblock.assets.pack.PackOptions
 import org.libreblock.assets.pack.PackReloads
 import org.libreblock.assets.pack.PackRepository
@@ -60,6 +61,9 @@ object PackService {
     /** Finds the packs shipped in the asset store for a resources profile, by file name */
     var store: (ResourcesProfile) -> Map<String, Path> = { emptyMap() }
 
+    /** Reads the asset store's root `pack.mcmeta` for a resources profile */
+    var storeRoot: (ResourcesProfile) -> ByteArray? = { null }
+
     @Volatile
     private var storeProfile: ResourcesProfile? = null
     val downloads: Path get() = RunConfiguration.home / "downloads"
@@ -75,10 +79,10 @@ object PackService {
     private var thread: Thread? = null
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "PackService").apply { isDaemon = true; thread = this } }
 
-    private val VANILLA = PackSources.vanilla { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
+    private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(profile?.let(storeRoot), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
     val server = ServerPackSource()
     val repository = PackRepository(listOf(
-        PackSourceProvider { consumer -> PackSources.builtIn(VANILLA, builtInRoots, detector, storeProfile?.let(store) ?: emptyMap()).discover(consumer) },
+        PackSourceProvider { consumer -> storeProfile.let { PackSources.builtIn(vanilla(it), builtInRoots, detector, it?.let(store) ?: emptyMap()) }.discover(consumer) },
         server,
         PackSourceProvider { consumer -> PackSources.folder(folder, detector).discover(consumer) },
     ))

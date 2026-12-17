@@ -195,6 +195,7 @@ object LibreBlock {
         preBoot(args)
         PackService.builtInRoots = listOfNotNull(PackSources.ownRoot())
         PackService.store = IndexPacks::files
+        PackService.storeRoot = IndexPacks::root
 
         Log.log(LogMessageType.OTHER, LogLevels.VERBOSE) { "Booting..." }
         boot()

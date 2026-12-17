@@ -184,4 +184,28 @@ class PackMetadataTest {
         assertEquals(emptyMap<String, LanguageInfo>(), read(""""min_format": 104, "max_format": 104""", """, "language": {"ab_cd": {"region": "", "name": "N"}}""")!!.languages)
         assertEquals(emptyMap<String, LanguageInfo>(), read(""""min_format": 104, "max_format": 104""", """, "language": {"abcdefghijklmnopq": {"region": "R", "name": "N"}}""")!!.languages)
     }
+
+    @Test
+    fun `vanilla sections fall back to the built-in pack section`() {
+        val builtIn = PackSources.VANILLA_METADATA
+        fun vanilla(json: String?) = PackMetadata.vanilla(json?.toByteArray(), builtIn)
+        assertEquals(builtIn, vanilla(null))
+        assertEquals(builtIn, vanilla("[]"))
+
+        val languages = vanilla("""{"language": {"ab_cd": {"region": "R", "name": "N"}}, "filter": {"block": [{"path": "^x/"}]}, "overlays": {"entries": [{"directory": "o", "min_format": 104, "max_format": 104}]}}""")
+        assertEquals(builtIn.description, languages.description)
+        assertEquals(builtIn.range, languages.range)
+        assertEquals(mapOf("ab_cd" to LanguageInfo("R", "N")), languages.languages)
+        assertTrue(languages.filter!!.coversPath("x/a.png"))
+        assertEquals(listOf("o"), languages.activeOverlays())
+
+        val pack = vanilla("""{"pack": {"description": "own", "min_format": 100, "max_format": 101}}""")
+        assertEquals(builtIn.description, pack.description)
+        assertEquals(FormatRange(PackFormat(100, 0), PackFormat(101, open)), pack.range)
+
+        val broken = vanilla("""{"pack": {"description": "own", "pack_format": 104}, "filter": {"block": [{"path": "("}]}}""")
+        assertEquals(builtIn.description, broken.description)
+        assertEquals(builtIn.range, broken.range)
+        assertNull(broken.filter)
+    }
 }

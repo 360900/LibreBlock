@@ -643,14 +643,8 @@ object SyncedSchemas {
         val id = identifier(map["id"] ?: throw IllegalArgumentException("Missing block id: $map"), "block state id")
         references.element(BLOCK, id)
         val out = linkedMapOf<String, Any?>("id" to id)
-        map["properties"]?.let { properties ->
-            val props = properties as? Map<*, *> ?: throw IllegalArgumentException("Invalid block state properties")
-            val result = LinkedHashMap<String, Any?>()
-            for ((key, value) in props) {
-                require(key is String && value is String) { "Invalid block state property $key=$value" }
-                result[key] = value
-            }
-            out["properties"] = result
+        (map["properties"] as? Map<*, *>)?.let { properties ->
+            out["properties"] = properties.entries.filter { it.key is String && it.value is String }.associateTo(LinkedHashMap()) { it.key as String to it.value }
         }
         return out
     }

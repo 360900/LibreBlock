@@ -46,10 +46,12 @@ class CloudRenderer(
     override val layers = LayerSettings()
     private val shader = context.system.shader.create(libreblock("sky/clouds")) { CloudShader(it) }
     private val profile = context.environment.profiles.rendering.sky.clouds
-    private var texture: CloudGrid.CloudTexture? = null
+    var texture: CloudGrid.CloudTexture? = null
+        private set
 
     private var key: Key? = null
-    private var mesh: Mesh? = null
+    var mesh: Mesh? = null
+        private set
     private var pending: MeshBuilder? = null
     private var unload: Mesh? = null
     private var origin = CloudGrid.Origin(0, 0, 0.0f, 0.0f)
@@ -71,9 +73,18 @@ class CloudRenderer(
         })
     }
 
-    override fun asyncInit(latch: AbstractLatch) {
-        val buffer = context.environment.assets.getOrNull(minecraft("environment/clouds").texture())?.readTexture() ?: return
-        texture = CloudGrid.CloudTexture(buffer.size.x, buffer.size.y) { x, z -> buffer.getA(x, z) }
+    override fun asyncInit(latch: AbstractLatch) = loadTexture()
+
+    /** Drops the mesh and any mesh still being built, then reads the cloud texture again; the next frame builds the mesh from it, or none without a texture. Runs on the render thread. */
+    fun reload() {
+        unload()
+        key = null
+        loadTexture()
+    }
+
+    private fun loadTexture() {
+        val buffer = context.environment.assets.getOrNull(minecraft("environment/clouds").texture())?.readTexture()
+        texture = buffer?.let { CloudGrid.CloudTexture(it.size.x, it.size.y) { x, z -> it.getA(x, z) } }
     }
 
     override fun postInit(latch: AbstractLatch) {
