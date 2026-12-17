@@ -170,6 +170,7 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
     }
 
     override val registries get() = context.session?.registries
+    override val tags get() = context.session?.tags
     override val cameraPresent get() = context.session != null
     override val localPlayerPresent get() = context.session != null
     override val shiftDown get() = context.input.isKeyDown(ModifierKeys.SHIFT)

@@ -351,7 +351,7 @@ class SectionMeshManager(private val renderer: ChunkRenderer) : SectionGraph.Sou
         while (true) pending += propagation.poll() ?: break
         if (rebuilding || rebuilt != null) deferred += pending
         val graph = graph ?: return released.clear()
-        for (column in released) graph.release(column)
+        for (column in released) for (position in graph.release(column)) TransientBlocks.of(renderer.context).remove(position, compileStart(position))
         released.clear()
         for (position in pending) graph.propagate(position)
         graph.run(this::onAdded)

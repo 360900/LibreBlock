@@ -71,12 +71,13 @@ class DialogEditBox(
         set(value) {
             field = value
             if (!value) input.hideCursor() else input.showCursor()
+            input.onFocusChange(value)
             cacheUpToDate = false
         }
 
     val value: String get() = input.value
     override val canFocus get() = true
-    override val capturesTextInput get() = focused
+    override val capturesTextInput get() = input.capturesTextInput
 
     override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.editBox(output, name.plain, value)
 
@@ -119,7 +120,7 @@ class DialogEditBox(
         background.render(offset + Vec2f(1, 1), consumer, options)
         if (multiline) {
             val clipped = consumer.scissor(offset.x + 1, offset.y + 1, offset.x + width - 1, offset.y + height - 1)
-            input.render(offset + textOffset + Vec2f(0.0f, -(scrollbar?.amount ?: 0.0).toFloat()), clipped, options)
+            input.render(offset + textOffset + Vec2f(0.0f, -scroll), clipped, options)
             scrollbar?.takeIf { it.canScroll }?.let { bar ->
                 ScreenSprites[guiRenderer, "widget/scroller_background"]?.let {
                     AtlasImageElement(guiRenderer, it, Vec2f(ScrollArea.BAR_WIDTH.toFloat(), height.toFloat())).render(offset + Vec2f(width.toFloat(), 0.0f), consumer, options)
@@ -137,6 +138,8 @@ class DialogEditBox(
     }
 
     private val textOffset get() = if (multiline) Vec2f(PADDING, PADDING) else Vec2f(PADDING, (height - 8) / 2)
+
+    private val scroll get() = (scrollbar?.amount ?: 0.0).toFloat()
 
     override fun tick() {
         if (focused) input.tick()
@@ -197,6 +200,11 @@ class DialogEditBox(
             if (multiline) textElement.properties = textElement.properties.copy(wordWrap = true)
             parent = this@DialogEditBox
         }
+
+        override val hasEditMode get() = !multiline
+
+        /** The text is drawn shifted up by the scroll amount; the popup is anchored at the unscrolled cursor, without that shift. */
+        override fun registerPreedit(offset: Vec2f) = super.registerPreedit(offset + Vec2f(0.0f, scroll))
 
         private fun ranges(): List<IntRange> {
             val text = value

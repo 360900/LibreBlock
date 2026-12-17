@@ -66,8 +66,10 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
         if (!resize) focus(boxes[0])
     }
 
+    /** A focused sign line is always in edit mode, also after Up or Down arrow navigation. */
     override fun onFocus(previous: Widget?, widget: Widget?) {
         (previous?.element as? EditTextInput)?.moveToEnd()
+        (widget?.element as? EditTextInput)?.enterEditMode()
     }
 
     private fun changed() {

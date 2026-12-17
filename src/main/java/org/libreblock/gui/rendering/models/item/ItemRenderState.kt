@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.tags.TagManager
 
 enum class GlintKind { NONE, STANDARD, SPECIAL }
 
@@ -101,6 +102,7 @@ interface ItemOwnerView {
 /** What resolution needs from the client besides the stack, the owner and the level. */
 interface ItemModelEnvironment {
     val registries: Registries? get() = null
+    val tags: TagManager? get() = null
     val missing: BakedItemModel
     val cameraPresent: Boolean get() = false
     val localPlayerPresent: Boolean get() = false

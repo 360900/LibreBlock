@@ -13,16 +13,20 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import org.libreblock.data.container.stack.DefaultComponentReader
+import org.libreblock.data.container.stack.ItemDefaults
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.registries.effects.potion.Potions
 import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
+import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
+import org.libreblock.tags.TagManager
 import org.libreblock.util.nbt.Snbt
 import java.util.*
 
@@ -57,7 +61,7 @@ object ItemComponentPredicates {
     }
 
     /** Statement 26: matching reads the stack's effective components. */
-    fun matches(predicate: ResourceLocation, value: Any?, presence: Boolean, stack: ItemStack, registries: Registries?): Boolean {
+    fun matches(predicate: ResourceLocation, value: Any?, presence: Boolean, stack: ItemStack, registries: Registries?, tags: TagManager? = null): Boolean {
         if (presence) return ItemStackComponents.has(stack, predicate, false, registries)
         if (predicate.path == "custom_data") return partial(value, ItemStackComponents.get(stack, predicate, registries) ?: emptyMap<String, Any>())
         val component = when (predicate.path) {
@@ -71,10 +75,10 @@ object ItemComponentPredicates {
                 intBounds(map?.get("durability"), (ItemStackComponents.maxDamage(stack) ?: 0) - damage) && intBounds(map?.get("damage"), damage)
             }
 
-            "enchantments", "stored_enchantments" -> enchantments(value as? List<*> ?: return false, component as? Map<*, *> ?: return false, registries)
-            "potion_contents" -> potion(map ?: return false, component as? Map<*, *> ?: return false, registries)
-            "container" -> collection(map?.get("items"), (component as? List<*> ?: return false).filterNotNull()) { test, element -> item(test, element, registries) }
-            "bundle_contents" -> collection(map?.get("items"), component as? List<*> ?: return false) { test, element -> item(test, element, registries) }
+            "enchantments", "stored_enchantments" -> enchantments(value as? List<*> ?: return false, component as? Map<*, *> ?: return false, registries, tags)
+            "potion_contents" -> potion(map ?: return false, component as? Map<*, *> ?: return false, registries, tags)
+            "container" -> collection(map?.get("items"), (component as? List<*> ?: return false).filterNotNull()) { test, element -> item(test, element, registries, tags) }
+            "bundle_contents" -> collection(map?.get("items"), component as? List<*> ?: return false) { test, element -> item(test, element, registries, tags) }
             "firework_explosion" -> explosion(map ?: return false, component as? Map<*, *> ?: return false)
             "fireworks" -> {
                 val fireworks = component as? Map<*, *> ?: return false
@@ -84,14 +88,14 @@ object ItemComponentPredicates {
 
             "writable_book_content" -> collection(map?.get("pages"), (component as? Map<*, *>)?.get("pages") as? List<*> ?: emptyList<Any>()) { test, page -> (page as? Map<*, *>)?.get("raw") == test }
             "written_book_content" -> writtenBook(map ?: return false, component as? Map<*, *> ?: return false)
-            "attribute_modifiers" -> collection(map?.get("modifiers"), component as? List<*> ?: return false) { test, modifier -> modifier(test as? Map<*, *> ?: return@collection false, modifier as? Map<*, *> ?: return@collection false, registries) }
+            "attribute_modifiers" -> collection(map?.get("modifiers"), component as? List<*> ?: return false) { test, modifier -> modifier(test as? Map<*, *> ?: return@collection false, modifier as? Map<*, *> ?: return@collection false, registries, tags) }
             "trim" -> {
                 val trim = component as? Map<*, *> ?: return false
-                (map?.get("material") == null || member(map["material"], trim["material"], registries, "trim_material")) && (map?.get("pattern") == null || member(map["pattern"], trim["pattern"], registries, "trim_pattern"))
+                (map?.get("material") == null || member(map["material"], trim["material"], registries, "trim_material", tags)) && (map?.get("pattern") == null || member(map["pattern"], trim["pattern"], registries, "trim_pattern", tags))
             }
 
-            "jukebox_playable" -> map?.get("song") == null || member(map["song"], component, registries, "jukebox_song")
-            "villager/variant" -> member(value, component, registries, "villager_type")
+            "jukebox_playable" -> map?.get("song") == null || member(map["song"], component, registries, "jukebox_song", tags)
+            "villager/variant" -> member(value, component, registries, "villager_type", tags)
             else -> false
         }
     }
@@ -134,58 +138,72 @@ object ItemComponentPredicates {
         else -> null
     }
 
-    /** Statement 27.2: an id or a list of ids holds exactly those elements; an inline value is never a member. Tags are not resolved here. */
-    fun member(set: Any?, element: Any?, registries: Registries?, registry: String): Boolean {
-        val name = name(element, registries?.registries?.get(minecraft(registry))) ?: return false
+    /** An id or a list of ids holds exactly those elements, a tag the elements in it; an inline value is never a member. */
+    fun member(set: Any?, element: Any?, registries: Registries?, registry: String, tags: TagManager? = null): Boolean {
+        val source = registries?.registries?.get(minecraft(registry))
+        val name = name(element, source) ?: return false
         return when (set) {
-            is String -> !set.startsWith("#") && ResourceLocation.of(set) == name
+            is String -> if (set.startsWith("#")) tagged(tags, minecraft(registry), ResourceLocation.of(set.substring(1)), name, source) else ResourceLocation.of(set) == name
             is List<*> -> set.any { it is String && ResourceLocation.of(it) == name }
             else -> false
         }
     }
 
-    private fun enchantments(entries: List<*>, levels: Map<*, *>, registries: Registries?): Boolean = entries.all { entry ->
+    private fun tagged(tags: TagManager?, type: ResourceLocation, tag: ResourceLocation, name: ResourceLocation, source: AbstractRegistry<*>?): Boolean {
+        tags?.tag(type, tag)?.let { entries -> return entries.any { (it as? Identified)?.identifier == name } }
+        return tags?.ids?.get(type)?.get(tag)?.any { name(it, source) == name } == true
+    }
+
+    private fun enchantments(entries: List<*>, levels: Map<*, *>, registries: Registries?, tags: TagManager?): Boolean = entries.all { entry ->
         val entry = entry as? Map<*, *> ?: return@all false
         val filter = entry["enchantments"]
         val bounds = entry["levels"]
         when {
-            filter != null -> levels.any { (enchantment, level) -> member(filter, enchantment, registries, "enchantment") && (level as Number).toInt() >= 1 && intBounds(bounds, level.toInt()) }
+            filter != null -> levels.any { (enchantment, level) -> member(filter, enchantment, registries, "enchantment", tags) && (level as Number).toInt() >= 1 && intBounds(bounds, level.toInt()) }
             bounds != null -> levels.values.any { intBounds(bounds, (it as Number).toInt()) }
             else -> levels.isNotEmpty()
         }
     }
 
-    private fun potion(predicate: Map<*, *>, contents: Map<*, *>, registries: Registries?): Boolean {
-        predicate["potions"]?.let { if (!member(it, contents["potion_id"] ?: return false, registries, "potion")) return false }
-        val effects = contents["custom_effects"] as? List<*> ?: emptyList<Any>()
-        return collection(predicate["effects"], effects) { test, effect -> effect(test as? Map<*, *> ?: return@collection false, effect as? Map<*, *> ?: return@collection false, registries) }
+    /** The potion's own effects, then the custom ones. */
+    private fun potion(predicate: Map<*, *>, contents: Map<*, *>, registries: Registries?, tags: TagManager?): Boolean {
+        predicate["potions"]?.let { if (!member(it, contents["potion_id"] ?: return false, registries, "potion", tags)) return false }
+        return collection(predicate["effects"], Potions.effects(contents, registries)) { test, effect -> effect(test as? Map<*, *> ?: return@collection false, effect) }
     }
 
-    private fun effect(map: Map<*, *>, effect: Map<*, *>, registries: Registries?): Boolean {
-        val details = effect["details"] as? Map<*, *> ?: return false
-        val id = name(effect["type_id"], registries?.registries?.get(minecraft("mob_effect"))) ?: return false
-        val wanted = map.entries.firstOrNull { ResourceLocation.of(it.key.toString()) == id }?.value as? Map<*, *> ?: return false
-        return intBounds(wanted["amplifier"], (details["amplifier"] as Number).toInt()) && intBounds(wanted["duration"], (details["duration"] as Number).toInt()) &&
-            (wanted["ambient"] == null || wanted["ambient"] == details["ambient"]) && (wanted["visible"] == null || wanted["visible"] == details["show_particles"])
+    private fun effect(map: Map<*, *>, effect: Potions.Effect): Boolean {
+        val wanted = map.entries.firstOrNull { ResourceLocation.of(it.key.toString()) == effect.effect }?.value as? Map<*, *> ?: return false
+        return intBounds(wanted["amplifier"], effect.amplifier) && intBounds(wanted["duration"], effect.duration) &&
+            (wanted["ambient"] == null || wanted["ambient"] == effect.ambient) && (wanted["visible"] == null || wanted["visible"] == effect.showParticles)
     }
 
     /** Statement 27.4 over an element of a container or bundle. */
-    private fun item(test: Any?, element: Any?, registries: Registries?): Boolean {
+    private fun item(test: Any?, element: Any?, registries: Registries?, tags: TagManager?): Boolean {
         val test = test as? Map<*, *> ?: return false
         val stack = when (element) {
             is ItemStack -> element
             is ItemStackTemplate -> registries?.item?.getOrNull(element.item)?.let { ItemStack(it, element.count, components = element.components) }
             else -> null
         } ?: return false
-        test["items"]?.let { if (!member(it, stack.item, registries, "item")) return false }
+        test["items"]?.let { if (!member(it, stack.item, registries, "item", tags)) return false }
         if (!intBounds(test["count"], stack.count)) return false
         (test["components"] as? Map<*, *>)?.let { components ->
-            for ((id, value) in components) if (ItemStackComponents.get(stack, ResourceLocation.of(id.toString()), registries)?.let { it == value } != true) return false
+            val reader = DefaultComponentReader(registries, tags)
+            for ((id, value) in components) {
+                val type = ResourceLocation.of(id.toString())
+                val actual = ItemStackComponents.get(stack, type, registries) ?: return false
+                val wanted = try {
+                    reader.read(type.toString(), value)
+                } catch (_: Exception) {
+                    return false
+                }
+                if (!ItemDefaults.equals(wanted, actual)) return false
+            }
         }
         (test["predicates"] as? Map<*, *>)?.let { predicates ->
             for ((id, value) in predicates) {
                 val parsed = parse(ResourceLocation.of(id.toString()), value)
-                if (!matches(parsed.predicate, parsed.value, parsed.presence, stack, registries)) return false
+                if (!matches(parsed.predicate, parsed.value, parsed.presence, stack, registries, tags)) return false
             }
         }
         return true
@@ -203,17 +221,18 @@ object ItemComponentPredicates {
         predicate["title"]?.let { if ((book["title"] as? Map<*, *>)?.get("raw") != it) return false }
         if (!intBounds(predicate["generation"], (book["generation"] as? Number)?.toInt() ?: 0)) return false
         predicate["resolved"]?.let { if (book["resolved"] != it) return false }
-        return collection(predicate["pages"], book["pages"] as? List<*> ?: emptyList<Any>()) { test, page -> text((page as? Map<*, *>)?.get("raw")) == text(test) }
+        return collection(predicate["pages"], book["pages"] as? List<*> ?: emptyList<Any>()) { test, page -> text((page as? Map<*, *>)?.get("raw") ?: return@collection false) == text(test) }
     }
 
-    private fun text(value: Any?) = when (value) {
-        null -> null
-        is ChatComponent -> value.legacy
-        else -> ChatComponent.of(value).legacy
+    /** Text components compare structurally, by their canonical data form. */
+    private fun text(value: Any?) = try {
+        TextDataForm.of(value)
+    } catch (_: Exception) {
+        null
     }
 
-    private fun modifier(predicate: Map<*, *>, modifier: Map<*, *>, registries: Registries?): Boolean {
-        predicate["attribute"]?.let { if (!member(it, modifier["attribute"], registries, "attribute")) return false }
+    private fun modifier(predicate: Map<*, *>, modifier: Map<*, *>, registries: Registries?, tags: TagManager?): Boolean {
+        predicate["attribute"]?.let { if (!member(it, modifier["attribute"], registries, "attribute", tags)) return false }
         predicate["id"]?.let { if (ResourceLocation.of(it.toString()) != ResourceLocation.of(modifier["id"].toString())) return false }
         if (!doubleBounds(predicate["amount"], (modifier["amount"] as Number).toDouble())) return false
         predicate["operation"]?.let { if (OPERATIONS.getOrNull((modifier["operation"] as Number).toInt()) != it) return false }

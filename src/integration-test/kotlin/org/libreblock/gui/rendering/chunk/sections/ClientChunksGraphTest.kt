@@ -169,7 +169,8 @@ class ClientChunksGraphTest {
         for (y in -4..19) assertTrue(SectionPosition(-2, y, -1) in graph == (y - 4 in -2..2))
 
         source.unloaded.clear()
-        graph.release(ChunkPosition(1, 0))
+        assertTrue(SectionPosition(1, 4, 0) in graph.release(ChunkPosition(1, 0)))
+        assertEquals(graph.release(ChunkPosition(1, 0)), emptyList<SectionPosition>())
         graph.run()
         assertEquals(graph.waitingColumns, emptySet<ChunkPosition>())
         assertEquals(source.meshes[SectionPosition(1, 4, 0)], FaceVisibility.ALL)

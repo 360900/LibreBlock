@@ -154,9 +154,9 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
         val previous = focused
         if (previous === widget) return
         focused = widget
-        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark(); it.textInput(false) }
+        (previous?.element as? TextInputElement)?.let { it.hideCursor(); it.unmark(); it.onFocusChange(false) }
         (previous?.element as? PageButtonElement)?.isFocused = false
-        (widget?.element as? TextInputElement)?.let { it.showCursor(); it.textInput(true) }
+        (widget?.element as? TextInputElement)?.let { it.showCursor(); it.onFocusChange(true) }
         (widget?.element as? PageButtonElement)?.isFocused = true
         onFocus(previous, widget)
         cacheUpToDate = false
@@ -343,7 +343,7 @@ abstract class EditScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Narra
                 return true
             }
 
-            element is TextInputElement && !(confirm && !(element is EditTextInput && element.multiline)) && key != KeyCodes.KEY_PAGE_UP && key != KeyCodes.KEY_PAGE_DOWN -> {
+            element is TextInputElement && !(confirm && element.editMode && !(element is EditTextInput && element.multiline)) && key != KeyCodes.KEY_PAGE_UP && key != KeyCodes.KEY_PAGE_DOWN -> {
                 element.onKey(key, type)
                 cacheUpToDate = false
                 return true

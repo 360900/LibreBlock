@@ -20,9 +20,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.json
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
+import org.libreblock.tags.Tag
+import org.libreblock.tags.TagList
+import org.libreblock.tags.TagManager
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -111,6 +115,38 @@ class ItemComponentPredicatesTest {
     fun `written book title is the raw title`() {
         val book = mapOf("title" to mapOf("raw" to "A", "filtered" to "B"), "author" to "x", "generation" to 0, "pages" to emptyList<Any>(), "resolved" to false)
         assertTrue(matches("minecraft:written_book_content", """{"title":"A"}""", stack("written_book", components = mapOf(minecraft("written_book_content") to book))))
+    }
+
+    @Test
+    fun `tags hold their elements`() {
+        val sword = stack("diamond_sword")
+        val tags = TagManager(mapOf(minecraft("item") to TagList<RegistryItem>(mapOf(minecraft("swords") to Tag<RegistryItem>(listOf(sword.item))))))
+        val chest = stack("chest", components = mapOf(minecraft("container") to listOf(sword)))
+        val condition = condition("minecraft:container", """{"items":{"contains":[{"items":"#minecraft:swords"}]}}""")
+        assertTrue(ItemComponentPredicates.matches(condition.predicate, condition.value, false, chest, null, tags))
+        assertFalse(ItemComponentPredicates.matches(condition.predicate, condition.value, false, chest, null, TagManager()))
+    }
+
+    @Test
+    fun `potion effects include the potion's own effects`() {
+        val potion = stack("potion", components = mapOf(ItemStackComponents.POTION_CONTENTS to mapOf("potion_id" to minecraft("swiftness"), "custom_effects" to emptyList<Any>())))
+        assertTrue(matches("minecraft:potion_contents", """{"potions":"minecraft:swiftness","effects":{"contains":[{"minecraft:speed":{"amplifier":0,"duration":3600}}]}}""", potion))
+        assertFalse(matches("minecraft:potion_contents", """{"effects":{"contains":[{"minecraft:speed":{"amplifier":1}}]}}""", potion))
+    }
+
+    @Test
+    fun `item components compare in data form`() {
+        val chest = stack("chest", components = mapOf(minecraft("container") to listOf(stack("diamond_sword", components = mapOf(minecraft("unbreakable") to Unit)))))
+        assertTrue(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:unbreakable":{}}}]}}""", chest))
+        assertFalse(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:max_stack_size":16}}]}}""", chest))
+    }
+
+    @Test
+    fun `written book pages compare structurally`() {
+        val book = mapOf("title" to mapOf("raw" to "A", "filtered" to null), "author" to "x", "generation" to 0, "pages" to listOf(mapOf("raw" to "a", "filtered" to null)), "resolved" to false)
+        val stack = stack("written_book", components = mapOf(minecraft("written_book_content") to book))
+        assertTrue(matches("minecraft:written_book_content", """{"pages":{"contains":[{"text":"a"}]}}""", stack))
+        assertFalse(matches("minecraft:written_book_content", """{"pages":{"contains":[{"text":"a","insertion":"b"}]}}""", stack))
     }
 
     private fun chest(path: String, fallback: String, month: Int, day: Int): Any? {

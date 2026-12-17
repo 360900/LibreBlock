@@ -77,9 +77,11 @@ class SectionGraph(
         nodes[position]?.let { queue += it }
     }
 
-    /** Re-queues every section waiting for [column]. */
-    fun release(column: ChunkPosition) {
-        waiting.remove(column)?.let { queue += it }
+    /** Re-queues every section waiting for [column]; returns those sections. */
+    fun release(column: ChunkPosition): List<SectionPosition> {
+        val nodes = waiting.remove(column) ?: return emptyList()
+        queue += nodes
+        return nodes.map { it.position }
     }
 
     fun run(added: (SectionPosition) -> Unit = {}) {

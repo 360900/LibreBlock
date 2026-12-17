@@ -20,6 +20,8 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
@@ -32,13 +34,14 @@ import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.modding.event.events.TransientBlockEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.MonotonicClock
+import java.util.*
 
 /** Draws the transient blocks like moving piston blocks, without distance, frustum or section tests (spec other/gaps-8 statements 32 and 33). */
 class TransientBlockRenderer(override val context: RenderContext) : WorldRenderer, AsyncRenderer {
     override val layers = LayerSettings()
     private val blocks = TransientBlocks.of(context)
     private val system by lazy { BlockEntityRenderSystem.of(context).apply { load() } }
-    private val meshes = HashMap<Pair<BlockState, Biome?>, Mesh?>()
+    private val meshes = HashMap<Triple<BlockState, Biome?, BlockPosition>, Mesh?>()
 
     override fun init(latch: AbstractLatch) {
         context.events.listen<TransientBlockEvent> { blocks.add(it.position, it.state, it.arrival) }
@@ -53,26 +56,27 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
         blocks.drain(MonotonicClock.millis) { world.biomes[it] }
     }
 
-    private fun mesh(state: BlockState, biome: Biome?, position: BlockPosition): Mesh? = meshes.getOrPut(Pair(state, biome)) {
+    /** Built like a moving piston block: tinted and seeded at its position, no neighbour culls a face. */
+    private fun mesh(state: BlockState, biome: Biome?, position: BlockPosition): Mesh? = meshes.getOrPut(Triple(state, biome, position)) {
         val model = state.block.model ?: state.model ?: return@getOrPut null
         val builder = BlockMeshBuilder(context)
-        model.render(builder, state, context.tints.getMovingBlockTint(state, position, biome), null, null)
+        model.render(builder, state, context.tints.getMovingBlockTint(state, position, biome), null, null, Random(TerrainSeeds.seedPosition(state, position).hash))
         builder.bake().apply { load() }
     }
 
     private fun draw() {
         val entries = blocks.frame(MonotonicClock.millis)
-        val used = HashSet<Pair<BlockState, Biome?>>()
+        val used = HashSet<Triple<BlockState, Biome?, BlockPosition>>()
         if (entries.isNotEmpty()) {
             val shader = system.block
             shader.use()
             for (entry in entries) {
                 val state = entry.state ?: continue
-                used += Pair(state, entry.biome)
+                used += Triple(state, entry.biome, entry.position)
                 val mesh = mesh(state, entry.biome, entry.position) ?: continue
-                context.system.reset(faceCulling = false, blending = false)
+                context.system.set(BlockEntityRenderLogic.pistonSettings(state.block.model ?: state.model))
                 shader.matrix = MMat4f().apply { translateAssign(system.camera(entry.position)) }.unsafe
-                shader.tint = system.color(system.light(entry.position))
+                shader.tint = system.color(BlockEntityRenderLogic.pistonLight(entry.position, system::light))
                 mesh.draw()
             }
         }

@@ -112,7 +112,7 @@ class RenderLoop(
         while (context.state == RenderingStates.PAUSED) {
             sleep(20.milliseconds)
             EventPolling.poll(context.window)
-            context.queue.work()
+            if (!recovering) context.queue.work()
         }
 
         val frameStart = System.nanoTime()
@@ -164,7 +164,7 @@ class RenderLoop(
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }
 
         // handle opengl context tasks, but limit it per frame
-        context.profiler("queue") { context.queue.workTimeLimited(RenderConstants.MAXIMUM_QUEUE_TIME_PER_FRAME) }
+        if (!recovering) context.profiler("queue") { context.queue.workTimeLimited(RenderConstants.MAXIMUM_QUEUE_TIME_PER_FRAME) }
         context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
 
         context.renderStats.endDraw()

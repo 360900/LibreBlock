@@ -136,6 +136,7 @@ open class EditTextInput(
             val adjusted = Vec2f(cursorOffset.x, cursorOffset.y - scrollLine * lineHeight)
             cursor.render(offset + adjusted, consumer, options)
         }
+        registerPreedit(offset)
         val trackHeight = visibleLines * lineHeight
         val barX = offset.x + prefMaxSize.x + 4.0f
         ColorElement(guiRenderer, Vec2f(6.0f, trackHeight), EditScreen.argb(0xFF000000.toInt())).render(Vec2f(barX, offset.y), consumer, options)
@@ -244,7 +245,7 @@ open class EditTextInput(
     }
 
     override fun onCharPress(char: Int): Boolean {
-        if (!editable) return true
+        if (!editable || !editMode) return true
         val guard = typed
         if (guard != null && (char > 0xFFFF || !guard(value, _pointer, char.toChar()))) return true
         insert(String(Character.toChars(char)))
@@ -275,7 +276,7 @@ open class EditTextInput(
     }
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
-        if (type == KeyChangeTypes.RELEASE) return super.onKey(key, type)
+        if (type == KeyChangeTypes.RELEASE || !editMode) return super.onKey(key, type)
         val ctrl = guiRenderer.isKeyDown(ModifierKeys.shortcut())
         val shift = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
         val prev = _pointer
@@ -350,6 +351,8 @@ open class EditTextInput(
     }
 
     override val canFocus get() = true
+
+    override val hasEditMode get() = !multiline
 
     /** Named boxes narrate the edit box title; the specs give sign lines and the book page no name, so those narrate their text alone. */
     override fun narrate(output: NarrationOutput, focused: Boolean) {

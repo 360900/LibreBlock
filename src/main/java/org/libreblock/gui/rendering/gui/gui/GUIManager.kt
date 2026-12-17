@@ -82,6 +82,16 @@ class GUIManager(
     private val transient: MutableSet<GUIElement> = mutableSetOf()
     private var orderLock = ReentrantRWLock()
     var elementOrder: MutableList<GUIElement> = mutableListOf()
+
+    /** A copy of [elementOrder] taken under its lock, safe to read from any thread. */
+    fun elementOrderSnapshot(): List<GUIElement> {
+        orderLock.acquire()
+        try {
+            return elementOrder.toList()
+        } finally {
+            orderLock.release()
+        }
+    }
     private val context = guiRenderer.context
     private val ticks = FrameTicks()
 

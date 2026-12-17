@@ -30,9 +30,11 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -44,6 +46,14 @@ class OutOfMemoryRecoveryTest {
         recover(context, guiRenderer) { client.connect({ createPlaySession() }, starter = { throw OutOfMemoryError("joining") }) }
         assertNull(client.session)
         assertEquals(client.state, ClientStates.TITLE)
+    }
+
+    fun `queued main-thread tasks never run after the recovery`() = client { client, context, guiRenderer ->
+        recover(context, guiRenderer) { client.connect({ createPlaySession() }, starter = { throw OutOfMemoryError("joining") }) }
+        val ran = AtomicBoolean(false)
+        context.queue += { ran.set(true) }
+        awaitFrames(context, 4)
+        assertFalse(ran.get())
     }
 
     fun `out of memory while playing recovers to the out-of-memory screen`() = client { client, context, guiRenderer ->
@@ -95,11 +105,10 @@ class OutOfMemoryRecoveryTest {
         assertEquals(order.size, 1)
     }
 
-    // The render thread owns the element order.
+    // The recovered loop never runs queued tasks, so the order is copied under the GUI's order lock.
     private fun elementOrder(context: RenderContext, guiRenderer: GUIRenderer): List<GUIElement> {
-        var order: List<GUIElement>? = null
-        check(context.rendering.runOnRenderThread { order = guiRenderer.gui.elementOrder.toList() }) { "The render loop stopped" }
-        return order!!
+        check(context.state.active) { "The render loop stopped" }
+        return guiRenderer.gui.elementOrderSnapshot()
     }
 
     private fun createPlaySession(): PlaySession {

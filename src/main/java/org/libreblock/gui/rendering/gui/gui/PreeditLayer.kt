@@ -22,6 +22,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.screen.ScreenCanvas
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
@@ -34,6 +35,9 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
     override var stored: Composition? = null
         private set
     override val screenOpen get() = guiRenderer.gui.elementOrder.isNotEmpty()
+
+    @Volatile
+    private var pending: Registration? = null
 
     @Volatile
     private var registration: Registration? = null
@@ -49,9 +53,10 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
         top.element.onComposition(composition)
     }
 
-    /** Statement 13: a box drawing its composition anchors the popup at its cursor; the last registration wins. */
+    /** A box drawing its composition this frame anchors the popup at its cursor; the last registration of the frame wins, so the box redraws every frame. */
     fun register(holder: CompositionHolder, x: Float, y: Float) {
-        registration = Registration(holder, x.toInt(), y.toInt(), guiRenderer.gui.elementOrder.firstOrNull())
+        GuiAnimation.mark()
+        pending = Registration(holder, x.toInt(), y.toInt(), guiRenderer.gui.elementOrder.firstOrNull())
     }
 
     private fun current(): Pair<Registration, Composition>? {
@@ -62,7 +67,10 @@ class PreeditLayer(private val guiRenderer: GUIRenderer) : CompositionSource {
         return Pair(registration, registration.holder.composition ?: return null)
     }
 
+    /** Takes the frame's registration, after the screen and HUD drew. */
     fun drawAsync() {
+        registration = pending
+        pending = null
         if (current() == null) return
         element.element.cacheUpToDate = false
         element.prepareAsync()

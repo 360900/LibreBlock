@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.gui.widgets.FieldView
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
@@ -52,7 +53,7 @@ open class TextInputElement(
     value: String = "",
     val maxLength: Int = EditBoxModel.DEFAULT_MAX_LENGTH,
     val cursorStyles: TextCursorStyles = TextCursorStyles.CLICKED,
-    var editable: Boolean = true,
+    editable: Boolean = true,
     var onChangeCallback: () -> Unit = {},
     val background: RGBAColor? = RenderConstants.TEXT_BACKGROUND_COLOR,
     properties: TextRenderProperties = TextRenderProperties.DEFAULT,
@@ -72,7 +73,28 @@ open class TextInputElement(
     protected val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, RenderConstants.TEXT_BACKGROUND_COLOR)
     protected var cursorOffset: Vec2f = Vec2f.EMPTY
     val _value = StringBuffer(256)
-    override val capturesTextInput: Boolean get() = editable
+    /** Only a focused, editable box in edit mode takes typed text. */
+    override val capturesTextInput: Boolean get() = focused && editable && editMode
+
+    /** Setting the flag while focused hands text input over. */
+    var editable = editable
+        set(value) {
+            field = value
+            if (focused) textInput(value && editMode)
+        }
+
+    /** A box may refuse to lose focus. */
+    var canLoseFocus = true
+    var focused = false
+        private set
+
+    /** Off while focused by arrow navigation until a click or selection key; switching it while focused and editable gains or loses text input. */
+    var editMode = true
+        private set(value) {
+            val changed = field != value
+            field = value
+            if (changed && focused && editable) textInput(value)
+        }
     var value: String
         get() = _value.toString()
         set(value) {
@@ -125,6 +147,11 @@ open class TextInputElement(
         if (!cursorHidden && blink && view?.cursorOnScreen != false) {
             cursor.render(offset + cursorOffset, consumer, options)
         }
+        registerPreedit(offset)
+    }
+
+    /** A box holding a composition anchors this frame's popup at its cursor, [offset] being the unscrolled text origin. */
+    protected open fun registerPreedit(offset: Vec2f) {
         if (preedit.composition != null) guiRenderer.preedit.register(preedit, offset.x + cursorOffset.x, offset.y + cursorOffset.y)
     }
 
@@ -140,7 +167,32 @@ open class TextInputElement(
         if (source.screenOpen) onComposition(if (gains) source.stored else null)
     }
 
-    override fun onFocusChange(focused: Boolean) = textInput(focused)
+    /** Switches edit mode on, as a click or a selection key does. */
+    fun enterEditMode() {
+        editMode = true
+    }
+
+    /** Single-line boxes; multi-line boxes have no edit mode and gain text input on focus, lose it on unfocus. */
+    protected open val hasEditMode: Boolean get() = true
+
+    /** A focus or unfocus request: arrow navigation focuses a single-line box outside edit mode; a box that cannot lose focus ignores the unfocus. */
+    override fun onFocusChange(focused: Boolean) {
+        if (!focused && !canLoseFocus) return
+        if (!hasEditMode) {
+            this.focused = focused
+            textInput(focused)
+            return
+        }
+        if (!focused) {
+            this.focused = false
+            editMode = true
+            if (editable) textInput(false)
+            return
+        }
+        if (!this.focused) editMode = guiRenderer.widgetInput.inputType != InputType.KEYBOARD_ARROW
+        this.focused = true
+        if (editable) textInput(editMode)
+    }
 
     fun hideCursor() {
         cursorHidden = true
@@ -288,7 +340,7 @@ open class TextInputElement(
     }
 
     override fun onCharPress(char: Int): Boolean {
-        if (!editable || !EditText.allowed(char)) {
+        if (!editable || !editMode || !EditText.allowed(char)) {
             return true
         }
         insert(String(Character.toChars(char)))
@@ -318,6 +370,11 @@ open class TextInputElement(
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type == KeyChangeTypes.RELEASE) {
             return false
+        }
+        if (!editMode) {
+            if (key != KeyCodes.KEY_ENTER && key != KeyCodes.KEY_KP_ENTER && key != KeyCodes.KEY_SPACE) return false
+            editMode = true
+            return true
         }
         val controlDown = guiRenderer.isKeyDown(ModifierKeys.shortcut())
         val shiftDown = guiRenderer.isKeyDown(ModifierKeys.SHIFT)
@@ -398,6 +455,7 @@ open class TextInputElement(
             dragging = false
             return true
         }
+        editMode = true
         val index = indexAt(position)
         if (count >= 2) selectWord(index) else moveTo(index, guiRenderer.isKeyDown(ModifierKeys.SHIFT))
         dragging = true

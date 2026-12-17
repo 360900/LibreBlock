@@ -72,6 +72,9 @@ class NodeTextInputElement(
     private var widest = -1
     private var cachedController: CommandBoxController? = null
 
+    /** The chat box gets no focus requests: it takes typed text whenever it is editable, for as long as the chat is open. */
+    override val capturesTextInput: Boolean get() = editable
+
     /** Set while a text is put in that must not bring up the list on its own. */
     var suppressed = false
 
