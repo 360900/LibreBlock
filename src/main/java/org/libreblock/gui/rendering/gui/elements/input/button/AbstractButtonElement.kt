@@ -32,9 +32,9 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.ButtonWidgets
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 abstract class AbstractButtonElement(
@@ -182,23 +182,24 @@ abstract class AbstractButtonElement(
         return true
     }
 
-    /** A cycle button moves back on a positive vertical wheel amount and forward on a negative one, without the click sound. */
+    /** A cycle button moves back on a positive vertical wheel amount and forward on a negative one, without the click sound; it takes the wheel even while inactive. */
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
-        if (cycle == null || disabled) return false
+        if (cycle == null) return false
+        if (disabled) return true
         if (scrollOffset.y > 0.0f) previous() else if (scrollOffset.y < 0.0f) submit()
         return true
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
+        guiRenderer.requestCursor(this) { CursorRequestTracker.buttonCursor(hovered, !disabled) }
 
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
-        guiRenderer.requestCursor(CursorShapes.ARROW)
+        guiRenderer.releaseCursor(this)
 
         return true
     }

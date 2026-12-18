@@ -34,7 +34,7 @@ import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
 import org.libreblock.gui.rendering.gui.widgets.SliderModel
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
-import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.roundToInt
 
@@ -137,12 +137,7 @@ class SliderElement(
     }
 
     private fun updateCursor() {
-        if (!isHovered && !model.dragging) return guiRenderer.requestCursor(CursorShapes.ARROW)
-        guiRenderer.requestCursor(when {
-            model.dragging -> CursorShapes.HORIZONTAL_RESIZE
-            !disabled -> CursorShapes.HAND
-            else -> CursorShapes.NOT_ALLOWED
-        })
+        if (isHovered) guiRenderer.requestCursor(this) { CursorRequestTracker.sliderCursor(isHovered, !disabled, model.dragging) } else guiRenderer.releaseCursor(this)
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {

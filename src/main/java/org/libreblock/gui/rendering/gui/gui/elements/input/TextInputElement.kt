@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.EditText
 import org.libreblock.gui.rendering.gui.widgets.Composition
@@ -43,7 +44,6 @@ import org.libreblock.gui.rendering.gui.widgets.CompositionHolder
 import org.libreblock.gui.rendering.gui.widgets.FieldView
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.InputType
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
 import kotlin.math.floor
@@ -414,12 +414,12 @@ open class TextInputElement(
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
-        guiRenderer.requestCursor(if (editable) CursorShapes.IBEAM else CursorShapes.NOT_ALLOWED)
+        guiRenderer.requestCursor(this) { CursorRequestTracker.editBoxCursor(true, editable) }
         return true
     }
 
     override fun onMouseLeave(): Boolean {
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         return true
     }
 

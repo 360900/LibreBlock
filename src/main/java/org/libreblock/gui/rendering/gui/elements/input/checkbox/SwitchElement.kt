@@ -34,7 +34,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.CheckboxLayout
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetSound
-import org.libreblock.gui.rendering.system.window.CursorShapes
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 
 /** A checkbox: the 17 × 17 box sprite followed by its label (ui/widgets statement 38) */
@@ -125,7 +125,7 @@ open class SwitchElement(
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         if (lines > 2 && tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
-        guiRenderer.requestCursor(if (disabled) CursorShapes.NOT_ALLOWED else CursorShapes.HAND)
+        guiRenderer.requestCursor(this) { CursorRequestTracker.buttonCursor(hovered, !disabled) }
         return true
     }
 
@@ -133,7 +133,7 @@ open class SwitchElement(
         hovered = false
         popper?.let { guiRenderer.popper -= it }
         popper = null
-        guiRenderer.requestCursor(CursorShapes.ARROW)
+        guiRenderer.releaseCursor(this)
         return true
     }
 

@@ -332,7 +332,7 @@ class SelectWorldScreen(
         private fun setHand(hand: Boolean) {
             if (hand == this.hand) return
             this.hand = hand
-            guiRenderer.requestCursor(if (hand) CursorShapes.HAND else CursorShapes.ARROW)
+            guiRenderer.requestCursor(this, if (hand) CursorShapes.HAND else null)
         }
 
         private fun setTooltip(text: ChatComponent?, position: Vec2f, absolute: Vec2f) {

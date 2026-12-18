@@ -43,7 +43,6 @@ import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.gui.widgets.EditBoxModel
 import org.libreblock.gui.rendering.gui.widgets.GlyphWidths
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.util.system.SystemUtil
 
@@ -187,14 +186,14 @@ open class TextBoxElement(
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        guiRenderer.requestCursor(CursorRequestTracker.editBoxCursor(true, model.editable)!!)
+        guiRenderer.requestCursor(this) { CursorRequestTracker.editBoxCursor(hovered, model.editable) }
         cacheUpToDate = false
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
-        guiRenderer.requestCursor(CursorShapes.ARROW)
+        guiRenderer.releaseCursor(this)
         cacheUpToDate = false
         return true
     }

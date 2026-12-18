@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GuiBlend
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
 import org.libreblock.gui.rendering.gui.widgets.WidgetKeys
 import org.libreblock.gui.rendering.input.InputHandler
@@ -98,6 +99,8 @@ class GUIRenderer(
     var currentMousePosition: Vec2f by observed(Vec2f.EMPTY)
         private set
     val widgetInput = WidgetInputTracker()
+    private var cursorState: CursorState? = null
+    private val cursor: CursorState get() = cursorState ?: CursorState().also { cursorState = it }
 
     /** The resource reload overlay drawn above every screen while it is active. */
     @Volatile
@@ -195,7 +198,7 @@ class GUIRenderer(
 
         context.window::systemScale.observeRendering(this) { updateResolution(systemScale = it) }
         profile::scale.observeRendering(this) { updateResolution(scale = it) }
-        profile::allowCursorChanges.observeRendering(this) { if (!it) context.window.resetCursor() }
+        profile::allowCursorChanges.observeRendering(this) { updateCursor() }
         profile::forceUnicodeFont.observeRendering(this) { updateResolution() }
         profile::japaneseGlyphVariants.observeRendering(this) { updateResolution() }
 
@@ -354,6 +357,7 @@ class GUIRenderer(
         if (this.resolutionUpdate) {
             this.resolutionUpdate = false
         }
+        updateCursor()
     }
 
     override fun unload() {
@@ -368,8 +372,46 @@ class GUIRenderer(
         return Vec2f(x.toFloat(), y.toFloat())
     }
 
-    fun requestCursor(shape: CursorShapes) {
-        context.window.cursorShape = if (profile.allowCursorChanges) shape else CursorShapes.ARROW
+    /**
+     * Sets the cursor shape [owner] asks for while it stays hovered; null withdraws it.
+     * The shape is evaluated every frame, and a fresh request counts as the latest one of the frame.
+     */
+    fun requestCursor(owner: Any, shape: () -> CursorShapes?) {
+        val cursor = cursor
+        synchronized(cursor) {
+            cursor.requests.remove(owner)
+            cursor.requests[owner] = shape
+        }
+    }
+
+    fun requestCursor(owner: Any, shape: CursorShapes?) {
+        if (shape == null) releaseCursor(owner) else requestCursor(owner) { shape }
+    }
+
+    fun releaseCursor(owner: Any) {
+        val cursor = cursor
+        synchronized(cursor) {
+            cursor.requests.remove(owner)
+            cursor.clickableText.remove(owner)
+        }
+    }
+
+    /** Clickable text of [owner] is under the mouse; it wins over every widget request. */
+    fun requestClickableText(owner: Any, hovered: Boolean) {
+        val cursor = cursor
+        synchronized(cursor) { if (hovered) cursor.clickableText += owner else cursor.clickableText -= owner }
+    }
+
+    /** Collects this frame's cursor requests and sets the window cursor once. */
+    fun updateCursor() {
+        val cursor = cursor
+        val shape = synchronized(cursor) {
+            cursor.tracker.beginFrame()
+            for (request in cursor.requests.values) cursor.tracker.request(request())
+            if (cursor.clickableText.isNotEmpty()) cursor.tracker.requestClickableText()
+            cursor.tracker.finishFrame(profile.allowCursorChanges)
+        }
+        if (context.window.cursorShape != shape) context.window.cursorShape = shape
     }
 
     private fun updateCursorVisibility() {
@@ -384,6 +426,12 @@ class GUIRenderer(
 
     fun isKeyDown(modifier: ModifierKeys): Boolean {
         return context.input.isKeyDown(modifier)
+    }
+
+    private class CursorState {
+        val tracker = CursorRequestTracker()
+        val requests = LinkedHashMap<Any, () -> CursorShapes?>()
+        val clickableText = LinkedHashSet<Any>()
     }
 
     companion object : RendererBuilder<GUIRenderer> {

@@ -251,9 +251,15 @@ class TitleScreen(
         val hovered = inside(position, accountOffset, accountLabel.size)
         if (hovered != accountHovered) {
             accountHovered = hovered
-            if (hovered) guiRenderer.requestCursor(CursorShapes.HAND) else if (activeElement == null) guiRenderer.requestCursor(CursorShapes.ARROW)
+            guiRenderer.requestCursor(this, if (hovered) CursorShapes.HAND else null)
         }
         return result
+    }
+
+    override fun onMouseLeave(): Boolean {
+        accountHovered = false
+        guiRenderer.releaseCursor(this)
+        return super.onMouseLeave()
     }
 
     override fun onMouseAction(position: Vec2f, button: MouseButtons, action: MouseActions, count: Int): Boolean {
@@ -288,14 +294,14 @@ class TitleScreen(
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             hovered = true
-            guiRenderer.requestCursor(CursorShapes.HAND)
+            guiRenderer.requestCursor(this, CursorShapes.HAND)
             cacheUpToDate = false
             return true
         }
 
         override fun onMouseLeave(): Boolean {
             hovered = false
-            if (activeElement == null || activeElement === this) guiRenderer.requestCursor(CursorShapes.ARROW)
+            guiRenderer.releaseCursor(this)
             cacheUpToDate = false
             return true
         }

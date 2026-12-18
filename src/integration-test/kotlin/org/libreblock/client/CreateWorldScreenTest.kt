@@ -124,8 +124,10 @@ class CreateWorldScreenTest {
         assertEquals(pos(screen, screen.cancelButton), Vec2f(217, 214))
         assertEquals(pos(screen, screen.name), Vec2f(109, 48))
         fire { screen.tabs[1].onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY) }
+        awaitFrames(2)
         assertEquals(context.window.cursorShape, CursorShapes.HAND)
         fire { screen.tabs[1].onMouseLeave() }
+        awaitFrames(2)
         assertEquals(context.window.cursorShape, CursorShapes.ARROW)
         assertEquals(screen.name.size, Vec2f(208, 20))
         assertEquals(pos(screen, screen.gameMode), Vec2f(108, 76))

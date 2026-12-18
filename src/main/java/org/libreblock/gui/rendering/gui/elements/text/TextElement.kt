@@ -45,7 +45,6 @@ import org.libreblock.gui.rendering.gui.mesh.GuiAnimation
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollingLabel
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.horizontal
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.offset
 import org.libreblock.gui.rendering.util.vec.vec4.Vec4fUtil.spaceSize
@@ -308,9 +307,7 @@ open class TextElement private constructor(
         val pair = getTextComponentAt(position) ?: return false
         activeElement = pair.first
         pair.first.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute)
-        if (pair.first.clickEvent != null) {
-            guiRenderer.requestCursor(CursorShapes.HAND)
-        }
+        guiRenderer.requestClickableText(this, pair.first.clickEvent != null)
         return true
     }
 
@@ -320,11 +317,7 @@ open class TextElement private constructor(
         if (activeElement != pair?.first) {
             val activeElement = activeElement
             this.activeElement = pair?.first
-            if (pair?.first?.clickEvent == null) {
-                context.window.resetCursor()
-            } else {
-                guiRenderer.requestCursor(CursorShapes.HAND)
-            }
+            guiRenderer.requestClickableText(this, pair?.first?.clickEvent != null)
             val left = activeElement?.hoverEvent?.onMouseLeave(guiRenderer) ?: false
             val entered = pair?.first?.hoverEvent?.onMouseEnter(guiRenderer, pair.second, absolute) ?: false
             return left || entered
@@ -335,9 +328,7 @@ open class TextElement private constructor(
     override fun onMouseLeave(): Boolean {
         val activeElement = activeElement ?: return false
         this.activeElement = null
-        if (activeElement.clickEvent != null) {
-            context.window.resetCursor()
-        }
+        guiRenderer.requestClickableText(this, false)
         activeElement.hoverEvent?.onMouseLeave(guiRenderer) ?: return false
         return true
     }
@@ -345,6 +336,7 @@ open class TextElement private constructor(
     override fun onHide() {
         activeElement?.hoverEvent?.onMouseLeave(guiRenderer) // ToDo: This should not be here (if if should be anywhere)
         activeElement = null
+        guiRenderer.requestClickableText(this, false)
     }
 
     private fun TextRenderInfo.getLineAt(lineHeight: Float, lineSpacing: Float, offset: Float): Pair<LineRenderInfo, Float>? {

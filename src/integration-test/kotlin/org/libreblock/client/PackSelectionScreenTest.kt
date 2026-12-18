@@ -464,12 +464,12 @@ class PackSelectionScreenTest {
         awaitFrames(context, 1)
         assertEquals(context.window.cursorShape, CursorShapes.ARROW)
         fire(context) { screen.onScroll(point, Vec2f(0.0f, -1.0f)) }
-        awaitFrames(context, 1)
+        awaitFrames(context, 2)
         assertEquals(screen.model.available.scroll, 18.0)
         assertEquals(context.window.cursorShape, CursorShapes.HAND)
         Files.list(folder).use { entries -> entries.toList() }.forEach { it.toFile().deleteRecursively() }
         fire(context) { screen.refresh() }
-        awaitFrames(context, 1)
+        awaitFrames(context, 2)
         assertEquals(screen.model.available.packs, 0)
         assertEquals(context.window.cursorShape, CursorShapes.ARROW)
     }

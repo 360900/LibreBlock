@@ -190,7 +190,7 @@ abstract class ContainerScreen<C : Container>(
         super.onClose()
         if (closed) return
         closed = true
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         if (lastHoveredBundle >= 0) {
             ContainerClicks.deselectBundle(container, lastHoveredBundle)
             lastHoveredBundle = -1
@@ -561,7 +561,7 @@ abstract class ContainerScreen<C : Container>(
 
     private fun updateCursor() {
         val shape = requestedCursor()
-        guiRenderer.requestCursor(shape ?: CursorShapes.ARROW)
+        guiRenderer.requestCursor(this, shape)
     }
 
     protected fun slotAt(x: Double, y: Double): MenuSlot? = slotUnder(container.slots, left, top, x, y)

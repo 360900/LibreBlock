@@ -91,13 +91,13 @@ class ModsPacksEntryElement(
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
-        guiRenderer.requestCursor(CursorShapes.HAND)
+        guiRenderer.requestCursor(this, CursorShapes.HAND)
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         return true
     }
 

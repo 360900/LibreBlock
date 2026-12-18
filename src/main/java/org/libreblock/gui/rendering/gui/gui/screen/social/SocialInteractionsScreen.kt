@@ -155,7 +155,6 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
                 continue
             }
             val name = update.name ?: continue
-            if (uuid == session.player.uuid) continue
             changed = SocialList.join(shown, uuid, name, tab, manager.isMuted(uuid) || social.isAccountBlocked(uuid), query) or changed
         }
         if (changed) refresh()
@@ -371,14 +370,14 @@ class SocialInteractionsScreen(guiRenderer: GUIRenderer, override val background
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             hovered = true
-            guiRenderer.requestCursor(CursorShapes.HAND)
+            guiRenderer.requestCursor(this, CursorShapes.HAND)
             cacheUpToDate = false
             return true
         }
 
         override fun onMouseLeave(): Boolean {
             hovered = false
-            guiRenderer.requestCursor(CursorShapes.ARROW)
+            guiRenderer.releaseCursor(this)
             cacheUpToDate = false
             return true
         }

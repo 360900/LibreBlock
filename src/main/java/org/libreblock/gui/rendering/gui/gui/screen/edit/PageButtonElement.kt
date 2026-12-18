@@ -76,14 +76,14 @@ class PageButtonElement(guiRenderer: GUIRenderer, val forward: Boolean, val soun
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         refresh()
-        guiRenderer.requestCursor(CursorShapes.HAND)
+        guiRenderer.requestCursor(this, CursorShapes.HAND)
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
         refresh()
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         return true
     }
 

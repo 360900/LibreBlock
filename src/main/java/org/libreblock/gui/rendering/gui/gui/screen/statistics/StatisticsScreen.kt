@@ -78,9 +78,11 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     private var initialized = false
     @Volatile
     private var received = false
+    private enum class Focus { NONE, BAR, LIST, DONE }
+
     private var lists: List<StatisticsList>? = null
     private var tab = 0
-    private var barFocused = false
+    private var focus = Focus.NONE
     private var mouse: Vec2f? = null
     private var absolute = Vec2f.EMPTY
     private var tooltip: Popper? = null
@@ -113,7 +115,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     override fun onClose() {
         super.onClose()
         hideTooltip()
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         counter.listener = null
     }
 
@@ -121,7 +123,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (!received || lists != null) return
         lists = listOf(GeneralList(), ItemsList(), MobsList())
         tab = 0
-        barFocused = true
+        focus = Focus.BAR
     }
 
     private fun active(index: Int) = index == 0 || lists?.get(index)?.size?.let { it > 0 } == true
@@ -132,6 +134,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     override fun narratables(): List<NarratableEntry> {
         val mouse = mouse?.takeIf { !guiRenderer.widgetInput.inputType.isKeyboard }
         val hoveredTab = mouse?.let { tabAt(it.x, it.y) }
+        val barFocused = focus == Focus.BAR
         val entries = ArrayList<NarratableEntry>()
         entries += NarratableEntry(tabNames, barFocused, hoveredTab != null) { output ->
             val index = WidgetNarration.narratedRow(output.trigger, hoveredTab, tab) ?: return@NarratableEntry
@@ -139,13 +142,13 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         }
         lists?.get(tab)?.let { list ->
             val hovered = mouse?.let { list.indexAt(it.x, it.y) }
-            entries += NarratableEntry(list, list.focused, hovered != null) { output ->
+            entries += NarratableEntry(list, focus == Focus.LIST, hovered != null) { output ->
                 val index = WidgetNarration.narratedRow(output.trigger, hovered, list.selected.takeIf { it >= 0 }) ?: return@NarratableEntry
                 list.narrate(output, index)
             }
         }
         val doneHovered = mouse != null && mouse.x >= doneX && mouse.y >= doneY && mouse.x < doneX + done.size.x && mouse.y < doneY + done.size.y
-        entries += NarratableEntry.widget(done, false, doneHovered, 1)
+        entries += NarratableEntry.widget(done, focus == Focus.DONE, doneHovered, 1)
         return entries
     }
 
@@ -187,7 +190,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
     }
 
     /** The hovered tab under mouse input, the selected tab of the focused bar under keyboard input. */
-    private fun highlighted(index: Int) = guiRenderer.widgetInput.isHighlighted(mouse?.let { tabAt(it.x, it.y) } == index, barFocused && index == tab)
+    private fun highlighted(index: Int) = guiRenderer.widgetInput.isHighlighted(mouse?.let { tabAt(it.x, it.y) } == index, focus == Focus.BAR && index == tab)
 
     private fun drawTab(canvas: ScreenCanvas, index: Int) {
         val x = barX + index * tabWidth
@@ -232,7 +235,7 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
                 field = value.coerceIn(0.0, max.toDouble())
             }
         var selected = -1
-        var focused = false
+        val focused get() = focus == Focus.LIST
         var dragging = false
         val top = 24
         val bottom get() = height - 33
@@ -275,9 +278,16 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
                 return true
             }
             val index = indexAt(x, y)
-            focused = index != null && selectable
-            if (index == null) return false
-            if (selectable) selected = index
+            if (index == null) {
+                if (focus == Focus.LIST) focus = Focus.NONE
+                return false
+            }
+            if (selectable) {
+                focus = Focus.LIST
+                selected = index
+            } else {
+                focus = Focus.NONE
+            }
             return true
         }
 
@@ -433,12 +443,75 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
 
     override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
         if (type != KeyChangeTypes.RELEASE && tabKey(key)) return true
+        if (type == KeyChangeTypes.RELEASE) return super<AbstractLayout>.onKey(key, type)
+        val list = lists?.get(tab)
+        when (focus) {
+            Focus.DONE -> {
+                when (key) {
+                    KeyCodes.KEY_UP -> {
+                        focus = if (list != null) Focus.LIST else Focus.BAR
+                        return true
+                    }
+                    KeyCodes.KEY_TAB -> {
+                        cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+                        return true
+                    }
+                    else -> return done.onKey(key, type)
+                }
+            }
+            Focus.BAR -> {
+                when (key) {
+                    KeyCodes.KEY_TAB -> {
+                        cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+                        return true
+                    }
+                    KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> {
+                        val delta = if (key == KeyCodes.KEY_LEFT) -1 else 1
+                        val count = tabNames.size
+                        (1..count).map { Math.floorMod(tab + delta * it, count) }.firstOrNull { active(it) }?.let { selectTab(it) }
+                        return true
+                    }
+                    KeyCodes.KEY_DOWN -> {
+                        focus = if (list != null) Focus.LIST else Focus.DONE
+                        return true
+                    }
+                    KeyCodes.KEY_ENTER, KeyCodes.KEY_SPACE, KeyCodes.KEY_KP_ENTER -> {
+                        selectTab(tab)
+                        return true
+                    }
+                    else -> Unit
+                }
+            }
+            Focus.LIST -> {
+                if (list != null) {
+                    if (key == KeyCodes.KEY_TAB) {
+                        cycleFocus(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+                        return true
+                    }
+                    if (key == KeyCodes.KEY_UP) {
+                        focus = Focus.BAR
+                        return true
+                    }
+                }
+            }
+            Focus.NONE -> Unit
+        }
         return super<AbstractLayout>.onKey(key, type)
+    }
+
+    private fun cycleFocus(backwards: Boolean) {
+        val order = if (lists != null) listOf(Focus.BAR, Focus.LIST, Focus.DONE) else listOf(Focus.BAR, Focus.DONE)
+        val index = order.indexOf(focus)
+        focus = if (index < 0) {
+            if (backwards) order.last() else order.first()
+        } else {
+            order[Math.floorMod(index + if (backwards) -1 else 1, order.size)]
+        }
     }
 
     /** Control with a digit selects that tab, Control with Tab the next active or, with Shift, the previous one. */
     private fun tabKey(key: KeyCodes): Boolean {
-        if (!guiRenderer.isKeyDown(ModifierKeys.CONTROL)) return false
+        if (!guiRenderer.isKeyDown(ModifierKeys.shortcut())) return false
         val count = tabNames.size
         if (key == KeyCodes.KEY_TAB) {
             val delta = if (guiRenderer.isKeyDown(ModifierKeys.SHIFT)) -1 else 1
@@ -478,16 +551,17 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         mouse = position
         this.absolute = absolute
         val tab = tabAt(position.x, position.y)
-        guiRenderer.requestCursor(when {
-            tab == null || tab == this.tab -> CursorShapes.ARROW
+        guiRenderer.requestCursor(this, when {
+            tab == null || tab == this.tab -> null
             active(tab) -> CursorShapes.HAND
-            else -> CursorShapes.ARROW
+            else -> null
         })
     }
 
     override fun onMouseLeave(): Boolean {
         mouse = null
         hideTooltip()
+        guiRenderer.releaseCursor(this)
         return super<AbstractLayout>.onMouseLeave()
     }
 
@@ -517,14 +591,13 @@ class StatisticsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstract
         if (action == MouseActions.RELEASE) list?.dragging = false
         if (action == MouseActions.PRESS && button == MouseButtons.LEFT) {
             tabAt(position.x, position.y)?.let {
-                barFocused = true
-                lists?.forEach { list -> list.focused = false }
+                focus = Focus.BAR
                 selectTab(it)
                 updateTooltip()
                 return true
             }
             if (list?.press(position.x, position.y) == true) {
-                barFocused = false
+                if (focus == Focus.BAR || focus == Focus.DONE) focus = Focus.NONE
                 updateTooltip()
                 return true
             }

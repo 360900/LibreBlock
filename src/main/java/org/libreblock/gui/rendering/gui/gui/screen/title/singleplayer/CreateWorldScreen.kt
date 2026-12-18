@@ -422,14 +422,14 @@ class CreateWorldScreen(
 
         override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
             hovered = true
-            guiRenderer.requestCursor(CursorShapes.HAND)
+            guiRenderer.requestCursor(this, CursorShapes.HAND)
             cacheUpToDate = false
             return true
         }
 
         override fun onMouseLeave(): Boolean {
             hovered = false
-            guiRenderer.requestCursor(CursorShapes.ARROW)
+            guiRenderer.releaseCursor(this)
             cacheUpToDate = false
             return true
         }

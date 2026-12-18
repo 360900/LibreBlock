@@ -49,7 +49,6 @@ import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
-import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityNbtC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ChangeGameModeC2SP
@@ -392,7 +391,7 @@ class DebugShortcuts(
     private fun feedback(key: String, vararg data: Any?, warning: Boolean = false) = with(DebugKeyBindings) { session.debugFeedback(key, warning, *data) }
 
     private fun message(text: Any, warning: Boolean = false) {
-        session.events.fire(ChatMessageEvent(session, DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning)))
+        session.chat.client(DebugChatMessage(ChatComponent.of(text, translator = session.languageView), warning))
     }
 
     private companion object {

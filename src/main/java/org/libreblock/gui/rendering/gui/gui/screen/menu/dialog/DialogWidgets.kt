@@ -250,14 +250,14 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
         hovered = true
         popper.show(tooltip, this, position, absolute)
-        guiRenderer.requestCursor(CursorShapes.HAND)
+        guiRenderer.requestCursor(this, CursorShapes.HAND)
         return true
     }
 
     override fun onMouseLeave(): Boolean {
         hovered = false
         popper.hide()
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         return true
     }
 

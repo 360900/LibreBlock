@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
+import org.libreblock.gui.rendering.system.window.Window
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.test.ITUtil.allocate
@@ -119,14 +120,64 @@ class WidgetInputTest {
         val renderer = renderer()
         val box = Input(renderer)
         box.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        assertSame(renderer.context.window.cursorShape, CursorShapes.ARROW)
+        renderer.updateCursor()
         assertSame(renderer.context.window.cursorShape, CursorShapes.IBEAM)
         box.editable = false
-        box.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        renderer.updateCursor()
         assertSame(renderer.context.window.cursorShape, CursorShapes.NOT_ALLOWED)
+        box.onMouseLeave()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.NOT_ALLOWED)
+        renderer.updateCursor()
+        assertSame(renderer.context.window.cursorShape, CursorShapes.ARROW)
 
         val off = renderer(allowCursorChanges = false)
         Input(off).onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        off.updateCursor()
         assertSame(off.context.window.cursorShape, CursorShapes.ARROW)
+    }
+
+    fun `the cursor is set once per frame from the requests standing in that frame`() {
+        val renderer = renderer()
+        val window = renderer.context.window
+        val shapes = ArrayList<CursorShapes>()
+        renderer.context::window.forceSet(object : Window by window {
+            override var cursorShape: CursorShapes
+                get() = window.cursorShape
+                set(value) {
+                    shapes += value
+                    window.cursorShape = value
+                }
+        })
+        val button = ButtonElement(renderer, "button") {}
+        val other = ButtonElement(renderer, "other") {}
+        button.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        button.onMouseLeave()
+        button.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        assertEquals(shapes, emptyList<CursorShapes>())
+        renderer.updateCursor()
+        assertEquals(shapes, listOf(CursorShapes.HAND))
+        renderer.updateCursor()
+        assertEquals(shapes, listOf(CursorShapes.HAND))
+
+        button.disabled = true
+        renderer.updateCursor()
+        assertEquals(shapes, listOf(CursorShapes.HAND, CursorShapes.NOT_ALLOWED))
+        other.onMouseEnter(Vec2f.EMPTY, Vec2f.EMPTY)
+        renderer.updateCursor()
+        assertEquals(shapes.last(), CursorShapes.HAND)
+        renderer.requestClickableText(this, true)
+        other.disabled = true
+        renderer.updateCursor()
+        assertEquals(shapes.last(), CursorShapes.HAND)
+        renderer.requestClickableText(this, false)
+        renderer.updateCursor()
+        assertEquals(shapes.last(), CursorShapes.NOT_ALLOWED)
+
+        other.onMouseLeave()
+        button.onMouseLeave()
+        renderer.updateCursor()
+        assertEquals(shapes.last(), CursorShapes.ARROW)
     }
 
     fun `the edit shortcut modifier is command on mac`() {
@@ -244,7 +295,14 @@ class WidgetInputTest {
         assertTrue(button.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 0.0f)))
         assertEquals(index, 0)
         button.disabled = true
+        assertTrue(button.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 1.0f)))
+        assertEquals(index, 0)
+        assertTrue(button.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -1.0f)))
+        assertEquals(index, 0)
+        button.cycle = null
         assertFalse(button.onScroll(Vec2f.EMPTY, Vec2f(0.0f, 1.0f)))
+        button.disabled = false
+        assertFalse(button.onScroll(Vec2f.EMPTY, Vec2f(0.0f, -1.0f)))
         assertEquals(index, 0)
     }
 

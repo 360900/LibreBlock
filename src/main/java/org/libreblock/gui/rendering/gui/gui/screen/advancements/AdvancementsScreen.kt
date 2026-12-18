@@ -105,7 +105,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
     override fun onClose() {
         super.onClose()
         hideTooltip()
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         state.close()
         if (session.connection.active) session.connection.send(AdvancementCloseTabC2SP())
     }
@@ -267,6 +267,7 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     override fun onMouseLeave(): Boolean {
         hideTooltip()
+        guiRenderer.releaseCursor(this)
         return super<AbstractLayout>.onMouseLeave()
     }
 
@@ -282,12 +283,12 @@ class AdvancementsScreen(guiRenderer: GUIRenderer) : Screen(guiRenderer), Abstra
 
     private fun updateCursor(hoveredTab: AdvancementTab?) {
         val scrolling = synchronized(advancements) { active?.cursor() }
-        guiRenderer.requestCursor(when {
+        guiRenderer.requestCursor(this, when {
             scrolling == AdvancementTab.Cursor.RESIZE_ALL -> CursorShapes.RESIZE_ALL
             scrolling == AdvancementTab.Cursor.RESIZE_HORIZONTAL -> CursorShapes.HORIZONTAL_RESIZE
             scrolling == AdvancementTab.Cursor.RESIZE_VERTICAL -> CursorShapes.VERTICAL_RESIZE
             hoveredTab != null && hoveredTab !== active -> CursorShapes.HAND
-            else -> CursorShapes.ARROW
+            else -> null
         })
     }
 

@@ -19,6 +19,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.entities.entities.player.additional.AdditionalDataUpdate
 import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.social.SocialList
@@ -34,6 +35,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.social.PlayerOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
+import org.libreblock.modding.event.events.TabListEntryChangeEvent
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
@@ -96,7 +98,11 @@ class SocialScreensTest {
             awaitFrames(context, 1)
             context.rendering.runOnRenderThread { SocialInteractionsScreen.open(gui, false) }
             awaitFrames(context, 1)
-            assertTrue(((gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as SocialInteractionsScreen).drawParentBehind)
+            val social = (gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as SocialInteractionsScreen
+            assertTrue(social.drawParentBehind)
+            session.events.fire(TabListEntryChangeEvent(session, mapOf(session.player.uuid to AdditionalDataUpdate(name = "Self"))))
+            awaitFrames(context, 2)
+            assertEquals((SocialInteractionsScreen::class.java.getDeclaredField("shown").apply { isAccessible = true }.get(social) as List<*>).map { (it as SocialList.Entry).uuid }, listOf(session.player.uuid))
         } finally {
             client.stop()
         }

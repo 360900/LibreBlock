@@ -36,7 +36,6 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
-import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import kotlin.math.floor
 
@@ -151,7 +150,7 @@ class ScrollListElement(guiRenderer: GUIRenderer, val rowHeight: Float, private 
         val over = position != null && syncBar().isOverBar(position.x.toDouble(), position.y.toDouble())
         if (over == overBar && grab == null) return
         overBar = over
-        guiRenderer.requestCursor(bar.cursor(position?.x?.toDouble() ?: -1.0, position?.y?.toDouble() ?: -1.0) ?: CursorShapes.ARROW)
+        guiRenderer.requestCursor(this, bar.cursor(position?.x?.toDouble() ?: -1.0, position?.y?.toDouble() ?: -1.0))
     }
 
     override fun getAt(position: Vec2f): Pair<Element, Vec2f>? {

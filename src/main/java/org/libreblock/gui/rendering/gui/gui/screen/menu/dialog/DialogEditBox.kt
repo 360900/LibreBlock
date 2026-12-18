@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.CursorRequestTracker
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.gui.rendering.system.window.CursorShapes
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
@@ -172,7 +173,7 @@ class DialogEditBox(
         hovered = true
         mouse = absolute
         cacheUpToDate = false
-        if (!multiline || focused || input.value.isNotEmpty()) guiRenderer.requestCursor(CursorShapes.IBEAM)
+        guiRenderer.requestCursor(this) { if (multiline) CursorRequestTracker.multiLineEditBoxCursor(hovered, focused, input.value.isEmpty()) else CursorShapes.IBEAM }
         hover = position
         if (pii) tooltip.show(warning, this, position, absolute)
         return true
@@ -182,7 +183,7 @@ class DialogEditBox(
         hovered = false
         cacheUpToDate = false
         tooltip.hide()
-        context.window.resetCursor()
+        guiRenderer.releaseCursor(this)
         return true
     }
 

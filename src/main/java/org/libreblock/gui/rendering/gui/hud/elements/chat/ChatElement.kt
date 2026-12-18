@@ -411,7 +411,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
         val hand = list || style != null && (style.clickEvent != null || guiRenderer.isKeyDown(ModifierKeys.SHIFT) && style.insertion != null)
         if (hand == this.hand) return
         this.hand = hand
-        guiRenderer.requestCursor(if (hand) CursorShapes.HAND else CursorShapes.ARROW)
+        guiRenderer.requestCursor(this, if (hand) CursorShapes.HAND else null)
     }
 
     /** Shows [content], a text or the item of a show_item event (statement 30), as the tooltip. */

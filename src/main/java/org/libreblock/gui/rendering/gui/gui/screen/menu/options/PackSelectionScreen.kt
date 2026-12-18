@@ -257,7 +257,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
         super.onClose()
         if (!leaving) watcher.close()
         releaseIcons()
-        if (listCursor) guiRenderer.requestCursor(CursorShapes.ARROW)
+        if (listCursor) guiRenderer.releaseCursor(this)
     }
 
     private fun listAt(position: Vec2f) = arrayOf(selected, available).firstOrNull { it.state.contains(position.x.toInt(), position.y.toInt()) }
@@ -289,7 +289,7 @@ class PackSelectionScreen(guiRenderer: GUIRenderer, private val target: Target =
     private fun updateCursor() {
         val position = guiRenderer.currentMousePosition
         val shape = listAt(position)?.cursor(position)
-        if (shape != null || listCursor) guiRenderer.requestCursor(shape ?: CursorShapes.ARROW)
+        if (shape != null || listCursor) guiRenderer.requestCursor(this, shape)
         listCursor = shape != null
     }
 

@@ -20,6 +20,8 @@ import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.client.crash.CrashReportSection
 import org.libreblock.client.crash.ReportedException
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
+import org.libreblock.data.chat.ChatNarrator
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.tutorial.Tutorial
 import org.libreblock.data.world.environment.EnvColor
@@ -318,6 +320,27 @@ class RenderingSessionTest {
             input.simulate(KeyCodes.KEY_C, KeyChangeTypes.RELEASE)
             input.simulate(KeyCodes.KEY_F3, KeyChangeTypes.RELEASE)
             context.environment.profiles.gui.hud.reducedDebugInfo = reduced
+        }
+    }
+
+    fun `a failed profiling archive is queued system speech`() {
+        val session = RenderTestUtil.context.session!!
+        val shortcuts = DebugShortcuts(RenderTestUtil.context)
+        val crashes = ClientCrashes.enabled
+        val mode = session.profiles.gui.chat.narrator
+        val speaker = session.chat.narrator.speaker
+        val spoken = mutableListOf<Pair<String, Boolean>>()
+        ClientCrashes.enabled = false
+        session.profiles.gui.chat.narrator = NarratorModes.SYSTEM
+        session.chat.narrator.speaker = ChatNarrator.Speaker { text, interrupt, _ -> spoken += text to interrupt }
+        try {
+            DebugShortcuts::class.java.getDeclaredMethod("profilingFailed", Throwable::class.java).apply { isAccessible = true }.invoke(shortcuts, IllegalStateException("full"))
+            assertEquals(spoken.map { it.second }, listOf(false))
+            assertTrue(spoken.single().first.endsWith("Failed to save profiling archive: java.lang.IllegalStateException: full"))
+        } finally {
+            ClientCrashes.enabled = crashes
+            session.profiles.gui.chat.narrator = mode
+            session.chat.narrator.speaker = speaker
         }
     }
 
