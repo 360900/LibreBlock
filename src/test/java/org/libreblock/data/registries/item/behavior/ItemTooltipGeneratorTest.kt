@@ -18,6 +18,10 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.blocks.types.Block
+import org.libreblock.data.registries.identified.Identified
+import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.item.items.block.BlockItem
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -39,6 +43,13 @@ class ItemTooltipGeneratorTest {
                 defaults
             }
         }
+    }
+
+    private class TestBlockItem(id: String) : BlockItem<Block>(minecraft(id)) {
+        override val _block: Identified get() = object : Identified {
+            override val identifier = this@TestBlockItem.identifier
+        }
+        override val translationKey: ResourceLocation get() = minecraft("block.minecraft.${identifier.path}")
     }
 
     private fun firstText(c: ChatComponent): TextComponent = when (c) {
@@ -322,7 +333,7 @@ class ItemTooltipGeneratorTest {
         val stoneLines = ItemTooltipGenerator.generate(hiddenStone, ItemTooltipGenerator.TooltipContext(creative = false, gamemasterPermission = false))
         assertTrue(stoneLines.isEmpty())
 
-        val cmdBlock = TestItem("command_block")
+        val cmdBlock = TestBlockItem("command_block")
         val hiddenCmd = ItemStack(
             cmdBlock,
             components = ItemComponents(
@@ -342,6 +353,17 @@ class ItemTooltipGeneratorTest {
         assertFalse(isBold(opLines[1]))
         assertEquals("item.op_warning.line3", opLines[2].message)
         assertEquals(ChatColors.RED, colorOf(opLines[2]))
+    }
+
+    @Test
+    fun `op warning covers any block item naming an op restricted block entity`() {
+        val data = mapOf(minecraft("block_entity_data") to mapOf("id" to "minecraft:command_block"))
+        val chest = ItemStack(TestBlockItem("chest"), components = ItemComponents(added = data))
+        val lines = ItemTooltipGenerator.generate(chest, ItemTooltipGenerator.TooltipContext(gamemasterPermission = true))
+        assertEquals(listOf("item.op_warning.line1", "item.op_warning.line2", "item.op_warning.line3"), lines.takeLast(3).map { it.message })
+
+        val stick = ItemStack(TestItem("stick"), components = ItemComponents(added = data))
+        assertTrue(ItemTooltipGenerator.generate(stick, ItemTooltipGenerator.TooltipContext(gamemasterPermission = true)).none { it.message.contains("item.op_warning") })
     }
 
     @Test

@@ -147,6 +147,7 @@ interface ItemUseCallbacks {
     fun setEquipment(slot: EquipmentSlots, stack: ItemStack?)
     fun swingMainHandDefault()
     fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories = SoundCategories.PLAYER)
+    fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories)
     fun spawnConsumeParticle(particle: ConsumeParticle)
     fun updateFood(food: Int, saturation: Float)
     fun addEffect(effect: LocalStatusEffect)
@@ -164,7 +165,6 @@ object ItemUseLifecycle {
     private val BURP_SOUND = minecraft("entity.player.burp")
     private val BAD_OMEN = minecraft("bad_omen")
     private val PLAYER_ENTITY = minecraft("player")
-    private val BINDING_CURSE = "minecraft:binding_curse"
     private val PLAYER_USABLE_SLOTS = setOf(
         EquipmentSlots.MAIN_HAND,
         EquipmentSlots.OFF_HAND,
@@ -356,8 +356,7 @@ object ItemUseLifecycle {
 
         val equipped = callbacks.getEquipment(equippable.slot)
         if (equipped != null) {
-            val blocksArmorChange = !callbacks.infiniteMaterials &&
-                ItemData.enchantment(equipped, BINDING_CURSE, callbacks.registries) > 0
+            val blocksArmorChange = !callbacks.infiniteMaterials && PerItemPredictions.preventsArmorChange(equipped, callbacks.registries)
             if (blocksArmorChange || ItemData.sameItemAndComponents(equipped, stack)) {
                 return ItemUseOutcome.FAIL
             }

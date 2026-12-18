@@ -14,7 +14,9 @@
 package org.libreblock.data.registries.item.behavior
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -32,6 +34,15 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ItemUseLifecycleTest {
+    companion object {
+        /** Item defaults of food, potions and consumables resolve their sounds and effects through the bundled builtin registries. */
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        }
+    }
+
     private class TestItem(id: String, defaults: Map<String, Any?> = emptyMap()) : Item(minecraft(id)) {
         init {
             this.defaults = defaults
@@ -56,6 +67,7 @@ class ItemUseLifecycleTest {
         val hands = mutableMapOf<Hands, ItemStack?>()
         val equipment = mutableMapOf<EquipmentSlots, ItemStack?>()
         val sounds = mutableListOf<Triple<ResourceLocation, Float, Float>>()
+        val boundSounds = mutableListOf<Triple<ResourceLocation, Float, SoundCategories>>()
         val particles = mutableListOf<ConsumeParticle>()
         val effects = mutableListOf<LocalStatusEffect>()
         val cooldowns = mutableListOf<Pair<ResourceLocation, Int>>()
@@ -80,6 +92,10 @@ class ItemUseLifecycleTest {
 
         override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
             sounds += Triple(sound, volume, pitch)
+        }
+
+        override fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
+            boundSounds += Triple(sound, volume, category)
         }
 
         override fun spawnConsumeParticle(particle: ConsumeParticle) {
@@ -278,6 +294,31 @@ class ItemUseLifecycleTest {
         assertEquals(1, cb3.equipment[EquipmentSlots.HEAD]?.count)
         assertEquals(2, cb3.hands[Hands.MAIN]?.count)
         assertEquals(0, cb3.swings)
+    }
+
+    @Test
+    fun `a worn item that prevents armour change blocks the swap`() {
+        val hat = TestItem("custom_hat", mapOf("minecraft:equippable" to mapOf("slot" to "head", "swappable" to true)))
+        val worn = ItemStack(TestItem("iron_helmet"), components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf("minecraft:binding_curse" to 1))))
+        val cb = FakeCallbacks()
+        cb.equipment[EquipmentSlots.HEAD] = worn
+        cb.hands[Hands.MAIN] = ItemStack(hat, 1)
+        assertEquals(UseResultKind.FAIL, ItemUseLifecycle.defaultItemUse(cb, Hands.MAIN, cb.hands[Hands.MAIN]!!).kind)
+        assertSame(worn, cb.equipment[EquipmentSlots.HEAD])
+    }
+
+    @Test
+    fun `goat horn sound follows the player and cooldown uses the use_cooldown group`() {
+        val instrument = mapOf("sound_event" to minecraft("item.goat_horn.sound.0"), "use_duration" to 7.0f, "range" to 256.0f)
+        val horn = ItemStack(TestItem("goat_horn"), components = ItemComponents(added = mapOf(
+            minecraft("instrument") to instrument,
+            minecraft("use_cooldown") to mapOf("seconds" to 1.0f, "cooldown_group" to "minecraft:horns"),
+        )))
+        val cb = FakeCallbacks()
+        assertEquals(UseResultKind.CONSUME, PerItemPredictions.useGoatHorn(cb, Hands.MAIN, horn).kind)
+        assertEquals(listOf(Triple(minecraft("item.goat_horn.sound.0"), 16.0f, SoundCategories.RECORD)), cb.boundSounds)
+        assertTrue(cb.sounds.isEmpty())
+        assertEquals(listOf(minecraft("horns") to 140), cb.cooldowns)
     }
 
     @Test

@@ -279,6 +279,7 @@ class PerItemPredictionsTest {
             override fun setEquipment(slot: EquipmentSlots, stack: ItemStack?) = Unit
             override fun swingMainHandDefault() = Unit
             override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) = Unit
+            override fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) = Unit
             override fun spawnConsumeParticle(particle: ConsumeParticle) = Unit
             override fun updateFood(food: Int, saturation: Float) = Unit
             override fun addEffect(effect: LocalStatusEffect) = Unit
@@ -312,6 +313,38 @@ class PerItemPredictionsTest {
         val tracker = result.components.added[minecraft("lodestone_tracker")] as Map<*, *>
         assertEquals(CheckSet.pack(10, 64, -3), tracker["position"])
         assertEquals(NeedleAngleCalculator.TargetPosition(minecraft("overworld"), BlockPosition(10, 64, -3)), NeedleAngleCalculator.lodestoneTarget(result))
+    }
+
+    @Test
+    fun `armour lock follows the prevent_armor_change effect and falls back to binding by id`() {
+        fun enchanted(id: String) = ItemStack(TestItem("iron_helmet"), components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf(id to 1))))
+        assertTrue(PerItemPredictions.preventsArmorChange(enchanted("minecraft:binding_curse"), null))
+        assertFalse(PerItemPredictions.preventsArmorChange(enchanted("minecraft:sticky"), null))
+        assertFalse(PerItemPredictions.preventsArmorChange(ItemStack(TestItem("iron_helmet")), null))
+
+        val data = mapOf<ResourceLocation, Any?>(
+            minecraft("sticky") to mapOf("effects" to mapOf("minecraft:prevent_armor_change" to emptyMap<String, Any>())),
+            minecraft("binding_curse") to mapOf("effects" to emptyMap<String, Any>()),
+        )
+        val ids = mapOf(7 to minecraft("sticky"), 8 to minecraft("binding_curse"))
+        assertTrue(PerItemPredictions.preventsArmorChange(enchanted("minecraft:sticky"), data, ids::get))
+        assertFalse(PerItemPredictions.preventsArmorChange(enchanted("minecraft:binding_curse"), data, ids::get))
+        val byNetworkId = ItemStack(TestItem("iron_helmet"), components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf(7 to 1))))
+        assertTrue(PerItemPredictions.preventsArmorChange(byNetworkId, data, ids::get))
+        assertFalse(PerItemPredictions.preventsArmorChange(byNetworkId, null) { null })
+        assertTrue(PerItemPredictions.preventsArmorChange(byNetworkId.copy(components = ItemComponents(added = mapOf(minecraft("enchantments") to mapOf(8 to 1)))), null, ids::get))
+    }
+
+    @Test
+    fun `lodestone compass with infinite materials always inserts a single locked compass`() {
+        val compass = TestItem("compass")
+        val slots = arrayOfNulls<ItemStack>(4)
+        val inventory = SlotArrayInventoryOps(slots)
+        val stack = ItemStack(compass)
+        repeat(2) {
+            assertEquals(stack, PerItemPredictions.useCompassOnLodestone(stack, minecraft("overworld"), BlockPosition(1, 2, 3), infiniteMaterials = true, inventory = inventory, swingMainHandDefault = {}))
+        }
+        assertEquals(2, slots.filterNotNull().filter { minecraft("lodestone_tracker") in it.components.added }.sumOf { it.count })
     }
 
     @Test

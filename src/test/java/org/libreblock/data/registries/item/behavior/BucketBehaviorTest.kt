@@ -93,6 +93,7 @@ class BucketBehaviorTest {
         private val waterloggables: Set<String> = emptySet(),
         private val replaceables: Set<String> = emptySet(),
         private val evaporating: Boolean = false,
+        private val survivesDrain: Boolean = true,
     ) : BucketBehavior.WorldAccess {
         override val minY = -64
         override val maxY = 319
@@ -100,6 +101,9 @@ class BucketBehaviorTest {
 
         val setOps = mutableListOf<SetOp>()
         val sounds = mutableListOf<Triple<ResourceLocation, Float, Float>>()
+        val playerSounds = mutableListOf<Triple<ResourceLocation, Float, Float>>()
+        val survivalTested = mutableListOf<BlockState>()
+        val destroyed = mutableListOf<BlockState>()
         val particles = mutableListOf<BucketBehavior.SpawnedParticle>()
         var swings = 0
 
@@ -127,13 +131,25 @@ class BucketBehaviorTest {
 
         override fun setWaterlogged(position: BlockPosition, state: BlockState, waterlogged: Boolean, lit: Boolean?, flags: Int): Boolean {
             setOps += SetOp(position, "WATERLOG", flags, waterlogged, lit)
+            blocks[position] = stateOf(state.block.identifier.path, state.properties + (BlockProperties.WATERLOGGED to waterlogged))
             return true
         }
 
-        override fun destroyUnsurvivable(position: BlockPosition, state: BlockState) = Unit
+        override fun canSurviveAfterDrain(position: BlockPosition, state: BlockState): Boolean {
+            survivalTested += state
+            return survivesDrain
+        }
+
+        override fun destroyUnsurvivable(position: BlockPosition, state: BlockState) {
+            destroyed += state
+        }
 
         override fun playSound(sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float) {
             sounds += Triple(sound, volume, pitch)
+        }
+
+        override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float) {
+            playerSounds += Triple(sound, volume, pitch)
         }
 
         override fun spawnParticle(particle: BucketBehavior.SpawnedParticle) {
@@ -356,7 +372,8 @@ class BucketBehaviorTest {
         assertEquals(bucketItem, pickupRes.stack?.item)
         assertEquals(15, pickupRes.stack?.count)
         assertEquals(listOf(SetOp(BlockPosition(0, 64, 0), "AIR", 11)), pickupFullWorld.setOps)
-        assertEquals(listOf(Triple(minecraft("item.bucket.fill"), 1.0f, 1.0f)), pickupFullWorld.sounds)
+        assertEquals(listOf(Triple(minecraft("item.bucket.fill"), 1.0f, 1.0f)), pickupFullWorld.playerSounds)
+        assertTrue(pickupFullWorld.sounds.isEmpty())
         assertEquals(1, pickupFullWorld.swings)
 
         // Creative with plain water_bucket already in inventory -> air locally, hand keeps bucket, inventory unchanged
@@ -379,5 +396,24 @@ class BucketBehaviorTest {
             blocks = mutableMapOf(BlockPosition(0, 64, 0) to stateOf("stone")),
         )
         assertEquals(UseResultKind.FAIL, BucketBehavior.useAir(ItemStack(bucketItem, 1), stoneWorld).kind)
+    }
+
+    @Test
+    fun `draining a waterlogged block tests the original state and destroys the drained one`() {
+        val world = FakeWorld(
+            hit = BucketBehavior.BlockHit(BlockPosition(0, 64, 0), Directions.UP),
+            blocks = mutableMapOf(BlockPosition(0, 64, 0) to stateOf("small_dripleaf", mapOf(BlockProperties.WATERLOGGED to true))),
+            waterloggables = setOf("small_dripleaf"),
+            survivesDrain = false,
+        )
+        val res = BucketBehavior.useAir(ItemStack(bucketItem, 1), world)
+        assertEquals(UseResultKind.SUCCESS, res.kind)
+        assertEquals(waterBucketItem, res.stack?.item)
+        assertEquals(listOf(SetOp(BlockPosition(0, 64, 0), "WATERLOG", 3, waterlogged = false)), world.setOps)
+        assertEquals(1, world.survivalTested.size)
+        assertTrue(world.isWaterlogged(world.survivalTested[0]))
+        assertEquals(1, world.destroyed.size)
+        assertFalse(world.isWaterlogged(world.destroyed[0]))
+        assertEquals(listOf(Triple(minecraft("item.bucket.fill"), 1.0f, 1.0f)), world.playerSounds)
     }
 }

@@ -141,13 +141,32 @@ object PerItemPredictions {
 
     /** The [effect] value effects of the stack's enchantments with their levels; null without synchronized enchantments (data/synced-registries, 5.13). */
     fun enchantmentEffects(stack: ItemStack, effect: String, registries: Registries?): List<Pair<Any?, Int>>? {
-        val data = registries?.syncedData?.get(minecraft("enchantment")) ?: return null
+        val data = registries?.syncedData?.get(ENCHANTMENT) ?: return null
+        return enchantmentEffects(stack, effect, data) { registries.enchantment.getOrNull(it)?.identifier }
+    }
+
+    /** The [effect] value effects of the stack's enchantments with their levels, read from the synchronized enchantment [data]; [enchantmentId] names network ids. */
+    fun enchantmentEffects(stack: ItemStack, effect: String, data: Map<ResourceLocation, Any?>, enchantmentId: (Int) -> ResourceLocation?): List<Pair<Any?, Int>> {
         val enchantments = ItemData[stack, "minecraft:enchantments"] as? Map<*, *> ?: return emptyList()
         return enchantments.mapNotNull { (key, level) ->
-            val id = if (key is Int) registries.enchantment.getOrNull(key)?.identifier else ResourceLocation.of(key.toString())
+            val id = if (key is Int) enchantmentId(key) else ResourceLocation.of(key.toString())
             ((data[id] as? Map<*, *>)?.get("effects") as? Map<*, *>)?.let { EnchantmentValues.component(it, effect) }?.let { it to (level as Number).toInt() }
         }
     }
+
+    /** Whether the worn [stack] stays put: used by equipping item use, armour and mount menu slots and entity interactions alike. */
+    fun preventsArmorChange(stack: ItemStack, registries: Registries?) = preventsArmorChange(stack, registries?.syncedData?.get(ENCHANTMENT)) { registries?.enchantment?.getOrNull(it)?.identifier }
+
+    /** An enchantment with the `prevent_armor_change` effect; without synchronized enchantment [data], Curse of Binding as a component or in legacy item data. */
+    fun preventsArmorChange(stack: ItemStack, data: Map<ResourceLocation, Any?>?, enchantmentId: (Int) -> ResourceLocation?): Boolean {
+        if (data != null) return enchantmentEffects(stack, "prevent_armor_change", data, enchantmentId).isNotEmpty()
+        val enchantments = ItemData[stack, "minecraft:enchantments"] as? Map<*, *>
+        val bound = enchantments?.any { (key, level) -> (if (key is Int) enchantmentId(key) else ResourceLocation.of(key.toString())) == BINDING_CURSE && ((level as? Number)?.toInt() ?: 0) > 0 } == true
+        return bound || stack.enchanting.enchantments.keys.any { it.identifier == BINDING_CURSE }
+    }
+
+    private val ENCHANTMENT = minecraft("enchantment")
+    private val BINDING_CURSE = minecraft("binding_curse")
 
     /** rendering/entity-models 25: the used ticks, clamped to the charge duration, divided by that duration. */
     fun crossbowChargeProgress(stack: ItemStack, usedTicks: Int, registries: Registries? = null): Float {
@@ -308,10 +327,10 @@ object PerItemPredictions {
         val use = InstrumentUse.of(info.useDurationSeconds, info.range)
         callbacks.state.start(hand, stack, use.ticks)
         info.sound?.let { sound ->
-            callbacks.playPlayerSound(sound, use.volume, use.pitch, SoundCategories.RECORD)
+            callbacks.playPlayerBoundSound(sound, use.volume, use.pitch, SoundCategories.RECORD)
         }
         if (info.useDurationSeconds > 0.0f) {
-            callbacks.addCooldown(stack.item.identifier, use.cooldown)
+            callbacks.addCooldown(ItemData.useCooldown(stack)?.group ?: stack.item.identifier, use.cooldown)
         }
         return ItemUseOutcome.consume(stack)
     }
@@ -421,17 +440,10 @@ object PerItemPredictions {
             return stack.copy(components = lockedComponents)
         }
         val singleLocked = stack.copy(count = 1, components = lockedComponents)
-        if (infiniteMaterials) {
-            if (!inventory.containsSameItemAndComponents(singleLocked)) {
-                inventory.insert(singleLocked, infiniteMaterials = true)
-            }
-            return stack
-        }
-        val remaining = stack.with(count = stack.count - 1) ?: return singleLocked
-        if (!inventory.insert(singleLocked, infiniteMaterials = false)) {
+        if (!inventory.insert(singleLocked, infiniteMaterials)) {
             ItemBehaviorHelpers.localDrop(singleLocked, swingMainHandDefault)
         }
-        return remaining
+        return if (infiniteMaterials) stack else stack.with(count = stack.count - 1)
     }
 
     /** Statement 29.7: offhand `blocks_attacks` suppresses main-hand `block_transformer` unless sneaking. */

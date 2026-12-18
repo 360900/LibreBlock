@@ -71,6 +71,7 @@ object BucketBehavior {
         fun destroyUnsurvivable(position: BlockPosition, state: BlockState)
 
         fun playSound(sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float)
+        fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float)
         fun spawnParticle(particle: SpawnedParticle)
         fun createItem(id: ResourceLocation): ItemStack?
         fun swingMainHandDefault()
@@ -369,7 +370,7 @@ object BucketBehavior {
             world.isWaterloggable(state) && world.isWaterlogged(state) && (path != "barrier" || world.gamemode == Gamemodes.CREATIVE) -> {
                 world.setWaterlogged(hitPos, state, waterlogged = false, lit = null, flags = 3)
                 if (!world.canSurviveAfterDrain(hitPos, state)) {
-                    world.destroyUnsurvivable(hitPos, state)
+                    world.destroyUnsurvivable(hitPos, world.blockAt(hitPos) ?: state)
                 }
                 takenId = minecraft("water_bucket")
                 pickupSound = FILL_WATER
@@ -379,7 +380,7 @@ object BucketBehavior {
         }
 
         val taken = world.createItem(takenId) ?: return ItemUseOutcome.FAIL
-        world.playSound(pickupSound, hitPos.centerVec(), SoundCategories.PLAYER, 1.0f, 1.0f)
+        world.playPlayerSound(pickupSound, 1.0f, 1.0f)
         val result = ItemBehaviorHelpers.filledResult(held, taken, world.infiniteMaterials, world.inventory) { world.swingMainHandDefault() }
         return ItemUseOutcome.success(result)
     }

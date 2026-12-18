@@ -76,6 +76,7 @@ import org.libreblock.input.interaction.breaking.DestroyReactions
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.world.audio.EntityFollowingSound
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.iterator.WorldIterator
@@ -90,6 +91,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.MinecraftTagTypes
+import java.util.Random
 import kotlin.math.max
 
 /** Per-item client predictions of item/client-behavior (statements 10 to 29b) and the context [ItemUseLifecycle] runs in. */
@@ -127,6 +129,10 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
             ItemBehaviorHelpers.playPlayerSound(session.world.audio, player.physics.position, sound, volume, pitch, category, seed = session.world.soundSeeds.nextLong())
+        }
+
+        override fun playPlayerBoundSound(sound: ResourceLocation, volume: Float, pitch: Float, category: SoundCategories) {
+            session.world.audio?.play(EntityFollowingSound(sound, category, volume, pitch, player, Random(session.world.soundSeeds.nextLong())))
         }
 
         override fun spawnConsumeParticle(particle: ConsumeParticle) {
@@ -736,6 +742,8 @@ class ItemUsePredictions(private val use: UseHandler) {
         override fun playSound(sound: ResourceLocation, position: Vec3d, category: SoundCategories, volume: Float, pitch: Float) {
             session.world.audio?.play(sound, position, volume, pitch, category, seed = session.world.soundSeeds.nextLong())
         }
+
+        override fun playPlayerSound(sound: ResourceLocation, volume: Float, pitch: Float) = callbacks.playPlayerSound(sound, volume, pitch)
 
         override fun spawnParticle(particle: BucketBehavior.SpawnedParticle) {
             val type = session.registries.particleType[particle.type] ?: return

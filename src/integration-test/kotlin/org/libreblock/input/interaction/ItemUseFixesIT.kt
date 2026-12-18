@@ -106,7 +106,7 @@ class ItemUseFixesIT {
         assertEquals(place("oak_pressure_plate")?.block?.identifier, minecraft("oak_pressure_plate"))
     }
 
-    fun `bucket pickup of an unsurvivable drained block sets water`() {
+    fun `bucket pickup of an unsurvivable drained block leaves air`() {
         val player = modern(pitch = 90f)
         val session = player.session
         val position = BlockPosition(0, 63, 0)
@@ -115,7 +115,7 @@ class ItemUseFixesIT {
         player.items.inventory[Hands.MAIN] = bucket
         val outcome = session.camera.interactions.use.predictions.useItem(Hands.MAIN, bucket)
         assertEquals(outcome.kind, UseResultKind.SUCCESS)
-        assertEquals(session.world[position]?.block?.identifier, minecraft("water"))
+        assertNull(session.world[position])
     }
     fun `local insertion order and damaged stack merge gate`() {
         val player = modern()

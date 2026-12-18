@@ -23,6 +23,8 @@ import org.libreblock.data.registries.enchantment.EnchantmentValues
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.item.items.block.BlockItem
+import org.libreblock.data.registries.item.items.block.legacy.PixLyzerBlockItem
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.data.registries.registries.synced.SyncedTooltips
@@ -100,7 +102,7 @@ object ItemTooltipGenerator {
         val isHostileInPeaceful: (ResourceLocation) -> Boolean = { registries?.entityType?.get(it)?.peaceful == false },
         val isOpRestrictedBlockEntity: (ResourceLocation) -> Boolean = { it.path in OP_RESTRICTED_BLOCK_ENTITIES },
         val isOpRestrictedEntity: (ResourceLocation) -> Boolean = { it.path in OP_RESTRICTED_ENTITIES },
-        val isBlockItem: (Item) -> Boolean = { it.identifier.path in OP_RESTRICTED_BLOCK_ITEMS },
+        val isBlockItem: (Item) -> Boolean = { it is BlockItem<*> || it is PixLyzerBlockItem },
     ) {
         fun resolveItem(key: Any): Item? = itemLookup(key) ?: when (key) {
             is Number -> registries?.item?.getOrNull(key.toInt())
@@ -209,11 +211,6 @@ object ItemTooltipGenerator {
 
     private val OP_RESTRICTED_BLOCK_ENTITIES = setOf(
         "command_block", "structure_block", "jigsaw", "mob_spawner", "trial_spawner", "test_block", "test_instance_block",
-    )
-
-    private val OP_RESTRICTED_BLOCK_ITEMS = setOf(
-        "command_block", "repeating_command_block", "chain_command_block", "structure_block", "jigsaw",
-        "spawner", "trial_spawner", "test_block", "test_instance_block",
     )
 
     private val OP_RESTRICTED_ENTITIES = setOf("command_block_minecart")

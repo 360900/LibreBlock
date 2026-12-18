@@ -198,7 +198,7 @@ class PlayerInventory(
         override fun mayPlace(stack: ItemStack) = ItemRules.equipmentSlot(container.session, stack) == equipment
         override fun mayPickup(): Boolean {
             val stack = stack ?: return true
-            return container.infiniteMaterials || !ItemRules.preventsArmorChange(stack)
+            return container.infiniteMaterials || !ItemRules.preventsArmorChange(container.session, stack)
         }
     }
 

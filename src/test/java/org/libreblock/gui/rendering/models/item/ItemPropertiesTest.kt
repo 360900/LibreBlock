@@ -266,6 +266,13 @@ class ItemPropertiesTest {
     }
 
     @Test
+    fun `compass angle divides by single precision two pi`() {
+        val compass = ItemRangeProperty.Compass(false, "spawn") { 0.0f }
+        val owner = TestOwner(localPlayer = false, position = Vec3d(0.5, 64.0, 0.5))
+        assertEquals(0.32379186f, compass.get(ctx(stack("compass"), owner, level = TestLevel(spawnPosition = BlockPosition(-40, 64, -20)))))
+    }
+
+    @Test
     fun `item frame visual yaw`() {
         assertEquals(-180.0f, frameYaw(Directions.SOUTH, 0))
         assertEquals(-90.0f, frameYaw(Directions.WEST, 0))

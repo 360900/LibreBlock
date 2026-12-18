@@ -193,7 +193,7 @@ class EntityInteractions(private val use: UseHandler) {
         return leashed.isNotEmpty()
     }
 
-    private fun locked(stack: ItemStack) = PerItemPredictions.enchantmentEffects(stack, "prevent_armor_change", session.registries)?.isNotEmpty() ?: (ItemData.enchantment(stack, "minecraft:binding_curse", session.registries) > 0)
+    private fun locked(stack: ItemStack) = PerItemPredictions.preventsArmorChange(stack, session.registries)
 
     /** other/gaps-5 statement 15.5. */
     private fun shear(mob: LivingEntity): Boolean {

@@ -50,7 +50,7 @@ abstract class MountMenu(session: PlaySession, id: Int, val columns: Int, val mo
         override val icon get() = icon()
         override val active get() = active()
         override fun mayPlace(stack: ItemStack) = ItemRules.equipmentSlot(session, stack) == equipment
-        override fun mayPickup() = stack.let { it == null || infiniteMaterials || !ItemRules.preventsArmorChange(it) }
+        override fun mayPickup() = stack.let { it == null || infiniteMaterials || !ItemRules.preventsArmorChange(session, it) }
     })
 
     override fun quickMove(index: Int): ItemStack? {

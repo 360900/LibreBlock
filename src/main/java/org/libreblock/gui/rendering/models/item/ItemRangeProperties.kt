@@ -136,7 +136,7 @@ sealed interface ItemRangeProperty {
                 return ItemWobbler.posmod(noTarget.rotation + hash(ctx.seed), 1.0f)
             }
             val position = target.second
-            val angle = (atan2(position.z + 0.5 - owner.position.z, position.x + 0.5 - owner.position.x) / (2.0 * PI)).toFloat()
+            val angle = (atan2(position.z + 0.5 - owner.position.z, position.x + 0.5 - owner.position.x) / (2.0 * PI).toFloat()).toFloat()
             val yaw = ItemWobbler.posmod(owner.visualYaw / 360.0f, 1.0f)
             if (ctx.livingOwner?.localPlayer == true && level.runsNormally) {
                 if (wobbler.due(time)) wobbler.update(time, 0.5f - (yaw - 0.25f))

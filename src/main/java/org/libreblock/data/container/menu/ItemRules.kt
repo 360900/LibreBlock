@@ -21,6 +21,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.behavior.ItemData
+import org.libreblock.data.registries.item.behavior.PerItemPredictions
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -127,10 +128,8 @@ object ItemRules {
     /** Every item except shulker boxes; the spec names the test, not the items. */
     fun fitsInsideContainer(stack: ItemStack) = !stack.item.identifier.path.endsWith("shulker_box")
 
-    /** Binding prevents armour change; the client knows enchantments by id only. */
-    fun preventsArmorChange(stack: ItemStack) = stack.enchanting.enchantments.keys.any { it.identifier == BINDING_CURSE }
-
-    private val BINDING_CURSE = minecraft("binding_curse")
+    /** The same armour lock item use applies: any `prevent_armor_change` enchantment effect, Curse of Binding without synced enchantment data. */
+    fun preventsArmorChange(session: PlaySession, stack: ItemStack) = PerItemPredictions.preventsArmorChange(stack, session.registries)
 
     fun bundle(session: PlaySession, stack: ItemStack?) = stack != null && has(session, stack, BUNDLE_CONTENTS)
 
