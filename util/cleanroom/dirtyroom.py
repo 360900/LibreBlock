@@ -350,10 +350,12 @@ def run_clean(role: str, name: str, model: str, brief: Path) -> tuple[int, float
         command, env = clean_opencode(model, name, tree, headless)
         code, response, diag = run_opencode(command, message, tree, env)
     else:
-        return subprocess.run([*bwrap(HIDDEN), "claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
+        run = subprocess.run([*bwrap(HIDDEN), "claude", "-p", "--safe-mode", "--no-session-persistence", "--model", model, "--permission-mode", "dontAsk",
                                "--permission-prompts", "none", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash", "--add-dir", str(SPECS),
                                "--settings", json.dumps(CLEAN_CLAUDE_SETTINGS)], input=message, text=True, cwd=tree,
-                              env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}).returncode, None, False
+                              capture_output=True, env=headless | {"CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+        sys.stdout.write(run.stdout), sys.stderr.write(run.stderr)
+        return outcome(model, run.returncode, run.stdout + run.stderr)  # a usage limit arrives as the printed answer
     if response:
         sys.stdout.write(response if response.endswith("\n") else response + "\n")
         sys.stdout.flush()
