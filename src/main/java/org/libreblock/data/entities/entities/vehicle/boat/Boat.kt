@@ -126,7 +126,7 @@ open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, 
     private fun clamp(passenger: Entity): Float {
         val yaw = physics.rotation.yaw
         val body = if (passenger is Animal && attachment.passengers.size == capacity) yaw + (if ((passenger.id ?: 0) % 2 == 0) 90.0f else 270.0f) else yaw
-        if (passenger is LivingEntity) passenger.bodyYaw = body
+        if (passenger is LivingEntity) passenger.rotateBody(body)
         val rotation = passenger.physics.rotation
         if (passenger is Mob) {
             passenger.physics.setRotation(body, rotation.pitch)

@@ -29,6 +29,11 @@ class Silverfish(session: PlaySession, entityType: EntityType, data: EntityData,
         super.tick()
     }
 
+    override fun rotateBody(yaw: Float) {
+        super.rotateBody(yaw)
+        physics.forceSetRotation(EntityRotation(yaw, physics.rotation.pitch))
+    }
+
     companion object : EntityFactory<Silverfish> {
         override val identifier = minecraft("silverfish")
 

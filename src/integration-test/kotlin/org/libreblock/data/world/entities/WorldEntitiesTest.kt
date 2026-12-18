@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.exception.Broken
 import de.bixilon.kutil.observer.set.SetObserver.Companion.observeSet
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
-import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
@@ -255,7 +254,6 @@ class WorldEntitiesTest {
         assertTrue(started.await(5, TimeUnit.SECONDS))
         try {
             repeat(200) {
-                player.lastTickTime = TimeUtil.NULL
                 entities.tick()
                 boat.pushEntities()
             }

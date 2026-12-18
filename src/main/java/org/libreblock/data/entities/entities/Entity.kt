@@ -25,8 +25,6 @@ import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.IntUtil.toInt
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
-import de.bixilon.kutil.time.TimeUtil
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import de.bixilon.kutil.math.simple.DoubleMath.floor
@@ -70,7 +68,6 @@ import java.util.*
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.sqrt
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 abstract class Entity(
     val session: PlaySession,
@@ -101,8 +98,9 @@ abstract class Entity(
 
     override val attachment = EntityAttachment(this)
     open val primaryPassenger: Entity? = null
+    open val controllingPassenger: Entity? get() = primaryPassenger
     open val clientControlled: Boolean get() = primaryPassenger is LocalPlayerEntity
-    open val isLocallyAuthoritative: Boolean get() = clientControlled
+    open val isLocallyAuthoritative: Boolean get() = clientControlled || controllingPassenger?.isLocallyAuthoritative == true
 
     /** Whether a vehicle of this type takes passengers at all (entity/interpolation-tracking 19c). */
     open val acceptsPassengers: Boolean get() = true
@@ -162,8 +160,6 @@ abstract class Entity(
     open val eyeHeight: Float get() = if (type.height == 0.0f) 0.0f else dimensions.y * (type.eyeHeight / type.height)
 
     val renderInfo: EntityRenderInfo = unsafeNull()
-
-    var lastTickTime = TimeUtil.NULL
 
     open var renderer: EntityRenderer<*>? = null
 
@@ -421,14 +417,13 @@ abstract class Entity(
         get() = ChatColors.WHITE
 
 
-    fun forceTick(time: ValueTimeMark = now()) {
+    fun forceTick() {
         try {
             lock.lock()
             preTick()
             tick()
             postTick()
         } finally {
-            lastTickTime = time
             lock.unlock()
         }
     }
@@ -444,8 +439,8 @@ abstract class Entity(
         }
     }
 
-    open fun draw(time: ValueTimeMark) {
-        renderInfo.draw(time)
+    open fun draw() {
+        renderInfo.draw()
     }
 
     open fun preTick() {

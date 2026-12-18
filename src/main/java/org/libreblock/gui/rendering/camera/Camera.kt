@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.camera
 
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.fog.FogManager
@@ -46,11 +45,10 @@ class Camera(
 
     fun draw() {
         val entity = context.requireSession().camera.entity
-        val time = now()
         if (entity is LocalPlayerEntity) {
-            context.profiler("draw") { entity._draw(time) }
+            context.profiler("draw") { entity._draw() }
         } else {
-            entity.draw(time)
+            entity.draw()
         }
         context.requireSession().camera.target.draw()
         matrix.updateFov()

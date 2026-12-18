@@ -126,6 +126,7 @@ class SessionTicker(private val session: PlaySession) {
             exclusive { for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick() }
             timer.frozen = world.loaded && !world.runsNormally
         } finally {
+            timer.ticked()
             running.set(false)
         }
     }

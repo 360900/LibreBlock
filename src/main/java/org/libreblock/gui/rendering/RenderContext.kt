@@ -21,7 +21,6 @@ import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.DataObserver.Companion.observed
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.profiler.stack.StackedProfiler
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.assets.AssetsManager
 import org.libreblock.assets.AssetsProgress
 import org.libreblock.client.crash.ClientCrashes
@@ -197,8 +196,7 @@ class RenderContext(
         val session = session
         firstPerson = if (session != null && advancingGameTime && session.world.loaded && session.load.tracker == null) {
             val player = session.player
-            val time = now()
-            val partial = player.renderInfo.partial(time)
+            val partial = player.renderInfo.partial()
             FirstPersonState(partial, EntityLight.light(player, partial, session.world::getLight))
         } else {
             null

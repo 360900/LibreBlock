@@ -24,13 +24,10 @@ import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.vision.VisionEffect
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.physics.entities.living.player.PlayerPhysics
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /** Damage tilt, view bobbing and screen distortion of spec rendering/camera, rules 27 to 33. */
 class CameraShaking(
@@ -51,7 +48,7 @@ class CameraShaking(
         val session = camera.context.requireSession()
         val entity = session.camera.entity
         val matrix = MMat4f()
-        val shaking = shake(matrix, entity, TimeSource.Monotonic.markNow() - entity.lastTickTime, profile.shaking.damageTilt, profile.shaking.walking)
+        val shaking = shake(matrix, entity, profile.shaking.damageTilt, profile.shaking.walking)
         hand = matrix.unsafe
 
         val distortion = session.player.distortion
@@ -64,11 +61,11 @@ class CameraShaking(
         private val AXIS = (sqrt(2.0) / 2.0).toFloat()
 
         /**
-         * The damage tilt and, with [walking], the view bobbing of the camera [entity] a frame [elapsed] after its last tick,
+         * The damage tilt and, with [walking], the view bobbing of the camera [entity] at its partial tick,
          * at partial tick 1 while the tick rate freezes it; returns whether anything was applied.
          */
-        fun shake(matrix: MMat4f, entity: Entity, elapsed: Duration, damageTilt: Float, walking: Boolean): Boolean {
-            val partial = TickTimer.GAME.since(elapsed, entity.isFrozen)
+        fun shake(matrix: MMat4f, entity: Entity, damageTilt: Float, walking: Boolean): Boolean {
+            val partial = entity.renderInfo.partial()
             var shaking = false
             if (entity is LivingEntity) {
                 val death = if (entity.isDeadOrDying) entity.deathTime + partial else null

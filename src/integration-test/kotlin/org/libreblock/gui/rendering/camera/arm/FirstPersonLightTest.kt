@@ -14,7 +14,6 @@
 package org.libreblock.gui.rendering.camera.arm
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.Poses
@@ -42,8 +41,8 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.models.item.ItemLighting
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
@@ -53,7 +52,6 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
-import kotlin.time.Duration.Companion.milliseconds
 
 /** rendering/first-person-light: the local player's entity light used by the first-person pass, with the spec's test vectors. */
 @Test(groups = ["entities"])
@@ -224,13 +222,9 @@ class FirstPersonLightTest {
         player.startInit()
         player.forceTeleport(Vec3d(10.5, 64.0, -3.2))
         player.pose = Poses.STANDING
-        player.lastTickTime = now() - (TickTimer.GAME.target.toDouble() * 0.4).milliseconds
-        val before = now()
-        context.extractFirstPerson()
-        val after = now()
+        session.ticker.timer.withResidual(0.4f) { context.extractFirstPerson() }
         val state = context.firstPerson!!
-        assertTrue(state.partial >= player.renderInfo.partial(before) - 1.0E-5f)
-        assertTrue(state.partial <= player.renderInfo.partial(after) + 1.0E-5f)
+        assertEquals(state.partial, 0.4f, 1.0E-5f)
         assertEquals(state.light, EntityLight.light(player, state.partial, session.world::getLight))
         assertTrue(ArmRenderer.shouldDraw(state, true, true, player, player))
         context.advancingGameTime = false
@@ -266,14 +260,15 @@ class FirstPersonLightTest {
     fun `partial tick of the local player`() {
         val session = createSession()
         val player = player(session = session)
-        val time = now()
-        player.lastTickTime = time
-        val target = session.ticker.timer.target.toDouble()
-        assertEquals(player.renderInfo.partial(time + (target * 0.4).milliseconds), 0.4f, 1.0E-4f)
+        val timer = session.ticker.timer
+        timer.withResidual(0.4f) { assertEquals(player.renderInfo.partial(), 0.4f, 1.0E-4f) }
         session.world.ticks.state(20.0f, true)
         session.world.ticks.tick()
         assertFalse(player.isFrozen)
-        assertEquals(player.renderInfo.partial(time + (target * 0.25).milliseconds), 0.25f, 1.0E-4f)
+        timer.withResidual(0.25f) {
+            timer.frozen = true
+            assertEquals(player.renderInfo.partial(), 0.25f, 1.0E-4f)
+        }
     }
 
     private fun spawn(session: PlaySession, name: String, position: Vec3d): Entity {

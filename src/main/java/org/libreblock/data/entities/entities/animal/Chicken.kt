@@ -32,7 +32,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class Chicken(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
     /** entity/interpolation-tracking 40c. */
     override fun couple(passenger: Entity) {
-        if (passenger is LivingEntity) passenger.bodyYaw = bodyYaw
+        if (passenger is LivingEntity) passenger.rotateBody(bodyYaw)
     }
 
 

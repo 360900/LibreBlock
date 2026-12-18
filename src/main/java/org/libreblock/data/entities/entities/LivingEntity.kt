@@ -251,6 +251,11 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
     private var headTarget = 0.0f
     private var headSteps = 0
 
+    /** Body yaw setter; the body rotation controls write [bodyYaw] directly. */
+    open fun rotateBody(yaw: Float) {
+        bodyYaw = yaw
+    }
+
     val walk = WalkAnimation()
     var swimAmount = 0.0f
         private set

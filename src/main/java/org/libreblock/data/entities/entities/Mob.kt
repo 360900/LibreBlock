@@ -19,8 +19,10 @@ import org.libreblock.data.entities.EntityEffects.poof
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
+import org.libreblock.data.entities.entities.properties.riding.VehicleEquipment
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.entities.EntityType
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.abs
@@ -38,6 +40,9 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
     @get:SynchronizedEntityData
     val hasAi: Boolean
         get() = !getMobFlags(0x01)
+
+    override val controllingPassenger: Entity?
+        get() = primaryPassenger ?: attachment.firstPassenger?.takeIf { hasAi && it is Mob && !VehicleEquipment.isInEntityTag(it, NON_CONTROLLING_RIDER, emptySet()) }
 
     @get:SynchronizedEntityData
     val isLeftHanded: Boolean
@@ -117,5 +122,6 @@ abstract class Mob(session: PlaySession, entityType: EntityType, data: EntityDat
     companion object {
         const val MOVING_THRESHOLD = 2.5000003E-7
         private val FLAGS_DATA = EntityDataField("MOB_FLAGS")
+        private val NON_CONTROLLING_RIDER = minecraft("non_controlling_rider")
     }
 }

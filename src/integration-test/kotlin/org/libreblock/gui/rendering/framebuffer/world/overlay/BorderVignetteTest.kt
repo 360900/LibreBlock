@@ -14,16 +14,15 @@
 package org.libreblock.gui.rendering.framebuffer.world.overlay
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.VignetteOverlay
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
-import kotlin.time.Duration.Companion.milliseconds
 
 @Test(groups = ["entities"])
 class BorderVignetteTest {
@@ -47,9 +46,7 @@ class BorderVignetteTest {
 
         player.age = 1
         player.renderInfo.sync()
-        val time = now()
-        player.lastTickTime = time
-        player.renderInfo.draw(time + (session.ticker.timer.target.toDouble() * 0.5).milliseconds)
+        session.ticker.timer.withResidual(0.5f) { player.renderInfo.draw() }
         val view = context.camera.view.view as FirstPersonView
         view.draw()
 

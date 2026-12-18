@@ -24,7 +24,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
@@ -101,26 +100,29 @@ import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetAnimat
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetKeyframes
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.PetMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.WolfRenderer
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.time.TimeSource
 
 /** Regression tests for entity render state wiring and animation defects. */
 @Test(groups = ["entity_renderer", "rendering"])
 class MobAnimationStateTest {
 
     private fun LivingModelRenderer<*>.draws(partial: Float): List<ModelDrawFeature.Draw> {
-        update(entity.lastTickTime + (partial * 50.0f).toDouble().milliseconds, Duration.ZERO)
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         return opaque.draws + translucent.draws
     }
 
     private fun LivingModelRenderer<*>.draw(partial: Float): ModelDrawFeature.Draw = draws(partial).first()
 
     private fun ModelEntityRenderer<*>.draw(partial: Float): ModelDrawFeature.Draw {
-        update(entity.lastTickTime + (partial * 50.0f).toDouble().milliseconds, Duration.ZERO)
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         return (opaque.draws + translucent.draws).first()
     }
 

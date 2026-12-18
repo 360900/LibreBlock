@@ -39,22 +39,29 @@ class TickTimer {
             if (value && !field) pausedResidual = residual else if (!value && field) residual = pausedResidual
             field = value
         }
+    @Volatile
+    private var ticking = false
     private var lastReal = 0L
     private var realDelta = 0.0f
 
     /** Real-time ticks since the previous frame, 0.5 after a spike above 350 ms (other/client-lifecycle-telemetry, rule 20). */
     val realtimeDelta get() = if (realDelta > MAX_REALTIME_DELTA) 0.5f else realDelta
 
-    /** Advances by the milliseconds since the last call, the first from 0 ms, and returns the whole ticks to run (other/client-lifecycle-telemetry, rule 18 and edge case 2). */
+    /** Advances by the milliseconds since the last call, the first from 0 ms, and returns the whole ticks to run; until [ticked] or an advance without ticks, frames see a partial tick of 1. */
     @Synchronized
     fun advance(now: Long, target: Float): Int {
         this.target = target
         delta = (now - last).toFloat() / target
-        residual += delta
-        last = now
+        val residual = this.residual + delta
         val ticks = residual.toInt()
-        residual -= ticks
+        ticking = ticks > 0
+        this.residual = residual - ticks
+        last = now
         return ticks
+    }
+
+    fun ticked() {
+        ticking = false
     }
 
     /** Game-time ticks in [millis] at the current target interval. */
@@ -73,7 +80,7 @@ class TickTimer {
     }
 
     /** The residual as it would be at [now], below 1 as the next advance runs the due tick, or the paused residual. */
-    fun unfrozen(now: Long = millis()) = if (paused) pausedResidual else minOf(residual + (now - last).toFloat() / target, 1.0f)
+    fun unfrozen(now: Long = millis()) = if (paused) pausedResidual else if (ticking) 1.0f else minOf(residual + (now - last).toFloat() / target, 1.0f)
 
     fun world(now: Long = millis()) = if (frozen) 1.0f else unfrozen(now)
 

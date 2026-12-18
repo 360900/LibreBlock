@@ -32,7 +32,6 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** The entity distance gate, the pipeline gates and the frustum test of spec other/gaps-8 Part 4. */
 class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
@@ -72,15 +71,15 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     private fun AABB.visible() = this in frustum
 
     /** Statement 22: distance gate, culling exemption, grown culling box, then the leash holder. */
-    private fun rendererTest(renderer: EntityRenderer<*>, time: ValueTimeMark): EntityVisibilityLevels {
+    private fun rendererTest(renderer: EntityRenderer<*>): EntityVisibilityLevels {
         val entity = renderer.entity
         if (!entity.rendersAt(Vec3dUtil.distance2(entity.physics.position, camera), scale)) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         if (renderer.cullingExempt) return EntityVisibilityLevels.VISIBLE
-        val partial = entity.renderInfo.partial(time)
+        val partial = entity.renderInfo.partial()
         if (renderer.cullingVisible(partial, frustum) || renderer.attachedBox()?.visible() == true) return EntityVisibilityLevels.VISIBLE
         val holder = entity.attachment.leashHolder ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
         val box = cullingBox(renderer.cullingBox(partial), entity.physics.position)
-        val holderBox = holder.renderer?.let { it.cullingBox(holder.renderInfo.partial(time)) } ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
+        val holderBox = holder.renderer?.let { it.cullingBox(holder.renderInfo.partial()) } ?: return EntityVisibilityLevels.OUT_OF_FRUSTUM
         if (holderBox.visible() || enclosing(box, holderBox).visible()) return EntityVisibilityLevels.VISIBLE
         return EntityVisibilityLevels.OUT_OF_FRUSTUM
     }
@@ -95,11 +94,11 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     }
 
     /** Statement 21; the camera entity rules (21.3 and 21.4) are the renderer's. */
-    fun getVisibilityLevel(renderer: EntityRenderer<*>, time: ValueTimeMark): EntityVisibilityLevels {
+    fun getVisibilityLevel(renderer: EntityRenderer<*>): EntityVisibilityLevels {
         val entity = renderer.entity
         val riding = ridesOn(entity)
         if (!riding && Vec3dUtil.distance2(entity.physics.position, camera) >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
-        val test = rendererTest(renderer, time)
+        val test = rendererTest(renderer)
         if (test != EntityVisibilityLevels.VISIBLE && !riding) return test
         if (!sectionVisible(entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
         return EntityVisibilityLevels.VISIBLE

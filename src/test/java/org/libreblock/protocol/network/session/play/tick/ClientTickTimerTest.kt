@@ -144,6 +144,21 @@ class ClientTickTimerTest {
     }
 
     @Test
+    fun `frames during the ticks of an advance see the end of the previous tick`() {
+        val timer = timer(0L, 0.5f)
+        assertEquals(2, timer.advance(80L, TickTimer.BASE))
+        assertEquals(1.0f, timer.entity(false, 85L))
+        timer.ticked()
+        assertEquals(0.1f, timer.entity(false, 80L), 1.0e-6f)
+        assertEquals(0, timer.advance(85L, TickTimer.BASE))
+        assertEquals(0.2f, timer.entity(false, 85L), 1.0e-6f)
+        assertEquals(1, timer.advance(130L, TickTimer.BASE))
+        assertEquals(1.0f, timer.entity(false, 130L))
+        assertEquals(0, timer.advance(135L, TickTimer.BASE))
+        assertEquals(0.2f, timer.entity(false, 135L), 1.0e-6f)
+    }
+
+    @Test
     fun `frozen entities follow the lagged world partial tick`() {
         val timer = timer(0L, 0.25f).apply { advance(0L, TickTimer.BASE) }
         val stale = 80.milliseconds

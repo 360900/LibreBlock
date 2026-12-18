@@ -1089,20 +1089,21 @@ class VehiclesSpecIT {
         assertTrue(session.player.physics().velocity.x < 0.0)
     }
 
-    fun `46 refused passenger mount does not clear former vehicle`() {
+    fun `46 refused passenger mount still clears former vehicle`() {
         val session = world()
         val player = session.spawn()
         player._id = 1
         session.world.entities.add(1, null, player)
         val marker = session.spawnEntity("marker", Vec3d(0.0, FLOOR, 0.0), id = 83)
         session.world.entities.formerVehicle = 99
+        if (session.registries.messageType[DefaultMessageTypes.GAME] == null) session.registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
         EntityPassengerS2CP(session.packetBuf {
             writeVarInt(83)
             writeVarInt(1)
             writeVarInt(1)
         }).handle(session)
         assertNull(player.attachment.vehicle)
-        assertEquals(session.world.entities.formerVehicle, 99)
+        assertNull(session.world.entities.formerVehicle)
     }
 
     fun `additional edge cases happy ghast collidability strider bob nautilus bubbles dismount and non-authoritative move_vehicle`() {

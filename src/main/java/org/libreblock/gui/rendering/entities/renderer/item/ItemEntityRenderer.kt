@@ -22,7 +22,6 @@ import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -46,7 +45,7 @@ class ItemEntityRenderer(renderer: EntitiesRenderer, entity: ItemEntity) : Entit
     }
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
+        partial = entity.renderInfo.partial()
         super.update(time, delta)
     }
 

@@ -30,7 +30,6 @@ import org.libreblock.gui.rendering.entities.renderer.living.LivingEntityRendere
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -66,7 +65,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
 
     override fun update(time: ValueTimeMark, delta: Duration) {
         super.update(time, delta)
-        val partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
+        val partial = entity.renderInfo.partial()
         val session = renderer.context.requireSession()
         state.extract(entity, partial, entity.walk.position(partial), entity.walk.speed(partial), entity.isFlipped(), session.player.gamemode == Gamemodes.SPECTATOR, renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES))
         extract(state)

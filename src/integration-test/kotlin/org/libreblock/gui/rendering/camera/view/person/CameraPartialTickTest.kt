@@ -27,18 +27,18 @@ import org.libreblock.gui.rendering.camera.shaking.CameraShaking
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 
 /** Field of view, damage tilt and bobbing of a camera entity frozen by the tick rate take partial tick 1. */
 @Test(groups = ["entities"])
 class CameraPartialTickTest {
-    private val elapsed = 10.milliseconds
+    private val residual = 0.2f
 
     private fun zombie(session: PlaySession): LivingEntity {
         val identifier = minecraft("zombie")
@@ -65,7 +65,7 @@ class CameraPartialTickTest {
         }
     }
 
-    private fun shake(entity: LivingEntity) = MMat4f().apply { CameraShaking.shake(this, entity, elapsed, 1.0f, true) }.unsafe
+    private fun shake(entity: LivingEntity) = MMat4f().apply { CameraShaking.shake(this, entity, 1.0f, true) }.unsafe
 
     private fun tilt(hurt: Float) = MMat4f().apply { CameraShaking.damageTilt(this, hurt, 10, 30.0f, null, 1.0f) }.unsafe
 
@@ -78,18 +78,17 @@ class CameraPartialTickTest {
     fun `damage tilt of a frozen camera entity`() {
         val session = createSession()
         val zombie = zombie(session)
-        val partial = TickTimer.GAME.since(elapsed)
-        assertNotEquals(partial, 1.0f)
+        TickTimer.GAME.withResidual(residual) {
+            assertFalse(zombie.isFrozen)
+            val moving = shake(zombie)
+            assertMatrix(moving, tilt(8.0f - residual))
 
-        assertFalse(zombie.isFrozen)
-        val moving = shake(zombie)
-        assertMatrix(moving, tilt(8.0f - partial))
-
-        frozen(session) {
-            assertTrue(zombie.isFrozen)
-            val still = shake(zombie)
-            assertMatrix(still, tilt(7.0f))
-            assertTrue(differs(still, moving))
+            frozen(session) {
+                assertTrue(zombie.isFrozen)
+                val still = shake(zombie)
+                assertMatrix(still, tilt(7.0f))
+                assertTrue(differs(still, moving))
+            }
         }
     }
 
@@ -101,14 +100,15 @@ class CameraPartialTickTest {
         physics::walkDistance0.forceSet(0.25f)
         physics::bob.forceSet(0.1f)
         physics::bob0.forceSet(0.05f)
-        val partial = TickTimer.GAME.since(elapsed)
-        val expected = MMat4f().apply { CameraShaking.bob(this, 0.5f, 0.25f, 0.1f, 0.05f, partial) }.unsafe
+        val expected = MMat4f().apply { CameraShaking.bob(this, 0.5f, 0.25f, 0.1f, 0.05f, residual) }.unsafe
 
-        frozen(session) {
-            assertFalse(player.isFrozen)
-            assertMatrix(shake(player), expected)
-            val atOne = MMat4f().apply { CameraShaking.bob(this, 0.5f, 0.25f, 0.1f, 0.05f, 1.0f) }.unsafe
-            assertTrue(differs(expected, atOne))
+        TickTimer.GAME.withResidual(residual) {
+            frozen(session) {
+                assertFalse(player.isFrozen)
+                assertMatrix(shake(player), expected)
+                val atOne = MMat4f().apply { CameraShaking.bob(this, 0.5f, 0.25f, 0.1f, 0.05f, 1.0f) }.unsafe
+                assertTrue(differs(expected, atOne))
+            }
         }
     }
 

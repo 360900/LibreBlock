@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.renderer.living.quadruped.SheepRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertSame
@@ -46,9 +47,8 @@ class FarmInvisibleGlowTest {
         val entity = renderer.entity
         entity.isInvisible = true
         entity.data[Entity.FLAGS_DATA] = entity.data.get(Entity.FLAGS_DATA, 0x00) or 0x40
-        entity.lastTickTime = TimeSource.Monotonic.markNow()
         renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
-        renderer.update(entity.lastTickTime + TickTimer.GAME.interval, Duration.ZERO)
+        TickTimer.GAME.withResidual(0.5f) { renderer.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         return renderer
     }
 

@@ -38,6 +38,11 @@ class Endermite(session: PlaySession, entityType: EntityType, data: EntityData, 
         super.tick()
     }
 
+    override fun rotateBody(yaw: Float) {
+        super.rotateBody(yaw)
+        physics.forceSetRotation(EntityRotation(yaw, physics.rotation.pitch))
+    }
+
     override fun movementStep() {
         super.movementStep()
         portal(0.0)

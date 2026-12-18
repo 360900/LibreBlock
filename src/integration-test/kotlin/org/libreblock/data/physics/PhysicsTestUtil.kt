@@ -19,7 +19,6 @@ import de.bixilon.kutil.primitive.DoubleUtil.matches
 import de.bixilon.kutil.primitive.FloatUtil
 import de.bixilon.kutil.primitive.FloatUtil.matches
 import de.bixilon.kutil.reflection.ReflectionUtil.field
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.camera.SessionCamera
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.entities.Entity
@@ -131,9 +130,8 @@ object PhysicsTestUtil {
     }
 
     fun Entity.runTicks(count: Int) {
-        val time = now()
         for (tick in 0 until count) {
-            this.forceTick(time)
+            this.forceTick()
         }
     }
 

@@ -53,6 +53,17 @@ class ArmorStand(session: PlaySession, entityType: EntityType, data: EntityData,
         super.onSpawn(physics.rotation.yaw)
     }
 
+    override fun rotateBody(yaw: Float) = snapYaw(yaw)
+
+    override fun setHeadYaw(headYaw: Float) = snapYaw(headYaw)
+
+    private fun snapYaw(yaw: Float) {
+        oldBodyYaw = yaw
+        bodyYaw = yaw
+        oldHeadYaw = yaw
+        setHeadRotation(yaw)
+    }
+
     override fun turnBody(target: Float) {
         bodyYaw = physics.rotation.yaw
         oldBodyYaw = physics.oldRotation.yaw

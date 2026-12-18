@@ -21,7 +21,7 @@ import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
-import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
 import kotlin.time.Duration
@@ -42,16 +42,13 @@ class FishingLineBodyYawTest {
         owner.physics.forceSetRotation(EntityRotation(0.0f, 0.0f))
         owner.oldBodyYaw = 60.0f
         owner.bodyYaw = 120.0f
-        val time = TimeSource.Monotonic.markNow()
-        owner.lastTickTime = time
         owner.age = 1
         owner.renderInfo.reset()
-        owner.renderInfo.draw(time + TickTimer.GAME.interval * 0.5)
+        renderer.session.ticker.timer.withResidual(0.5f) { owner.renderInfo.draw() }
         assertEquals(owner.renderInfo.partial, 0.5f, 1.0E-5f)
 
         bobber.owner = owner
-        bobber.lastTickTime = time
-        lineRenderer.update(time + TickTimer.GAME.interval * 0.5, Duration.ZERO)
+        renderer.session.ticker.timer.withResidual(0.5f) { lineRenderer.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         val points = lineRenderer.features.filterIsInstance<FishingBobberRenderer.LineFeature>().single().points!!
         val actual = points.last()
         assertEquals(actual.x, -0.8, 1.0E-5)

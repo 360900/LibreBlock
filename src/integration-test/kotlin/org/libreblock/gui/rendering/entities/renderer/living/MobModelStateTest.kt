@@ -32,6 +32,8 @@ import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.MobItems
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -40,14 +42,14 @@ import org.testng.annotations.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 /** rendering/entity-models behaviors 44, 46, 94, 110, 111, 115 and 151 with the client state of entity/mob-client-ticks 22, 23, 26, 27 and 40. */
 @Test(groups = ["entity_renderer", "rendering"])
 class MobModelStateTest {
 
     private fun LivingModelRenderer<*>.draw(partial: Float): ModelDrawFeature.Draw {
-        update(entity.lastTickTime + (partial * 50.0f).toDouble().milliseconds, Duration.ZERO)
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         return (opaque.draws + translucent.draws).first()
     }
 

@@ -71,8 +71,8 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
             mesh = null
             return
         }
-        val partial = entity.renderInfo.partial(renderer.renderer.time)
-        val holderPartial = holder.renderInfo.partial(renderer.renderer.time)
+        val partial = entity.renderInfo.partial()
+        val holderPartial = holder.renderInfo.partial()
         val context = renderer.renderer.context
         val firstPerson = holder === entity.session.player && holder === entity.session.camera.entity && context.camera.view.view is FirstPersonView
         val pairs = Leash.ropes(entity, holder, partial, holderPartial, firstPerson)

@@ -17,7 +17,6 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.field
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.registries.entities.EntityFactory
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -44,7 +43,7 @@ class HitboxFeatureTest {
     private fun create(entity: EntityFactory<*>): HitboxFeature {
         val renderer = create().create(entity)
         renderer::hitbox.forceSet(null) // remove
-        renderer.entity.draw(now())
+        renderer.entity.draw()
         renderer.renderer.context::input.forceSet(InputManager(renderer.renderer.context))
         renderer.renderer.features.hitbox.init() // register listeners
 
@@ -92,11 +91,10 @@ class HitboxFeatureTest {
 
     fun `update hitbox if entity moved`() {
         val hitbox = create(RemotePlayerEntity)
-        val start = now()
         hitbox.update(0.0.seconds)
         val mesh = hitbox.mesh
         hitbox.renderer.entity.physics.forceMove(Vec3d(0.5))
-        hitbox.renderer.entity.draw(start + 1.seconds)
+        hitbox.renderer.entity.draw()
         hitbox.update(1.0.seconds)
         assertNotSame(mesh, hitbox.mesh)
     }

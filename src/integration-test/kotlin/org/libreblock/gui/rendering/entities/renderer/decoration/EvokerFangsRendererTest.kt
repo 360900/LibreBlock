@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.spawn.EntityDestroyS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
@@ -110,10 +111,11 @@ class EvokerFangsRendererTest {
     private fun Setup.tick(count: Int = 1) = repeat(count) { fangs.forceTick() }
 
     /** Renders a frame at entity partial tick [a]; true when the model was submitted. */
-    private fun Setup.frame(a: Double = 0.0): Boolean {
-        val now = TimeSource.Monotonic.markNow()
-        fangs.lastTickTime = now
-        renderer.update(now + TickTimer.GAME.interval * a, Duration.ZERO)
+    private fun Setup.frame(a: Double = 0.0, frozen: Boolean = false): Boolean {
+        TickTimer.GAME.withResidual(a.toFloat()) {
+            TickTimer.GAME.frozen = frozen
+            renderer.update(TimeSource.Monotonic.markNow(), Duration.ZERO)
+        }
         return renderer.opaque.draws.isNotEmpty()
     }
 
@@ -212,9 +214,9 @@ class EvokerFangsRendererTest {
         setup.session.world.ticks.state(20.0f, true)
         setup.session.world.ticks.tick()
         assertTrue(setup.fangs.isFrozen)
-        assertTrue(setup.frame(0.0))
+        assertTrue(setup.frame(0.0, frozen = true))
         assertEquals(setup.renderer.bite, 0.05f, 1.0E-6f)
-        assertTrue(setup.frame(0.7))
+        assertTrue(setup.frame(0.7, frozen = true))
         assertEquals(setup.renderer.bite, 0.05f, 1.0E-6f)
         setup.session.world.ticks.reset()
     }

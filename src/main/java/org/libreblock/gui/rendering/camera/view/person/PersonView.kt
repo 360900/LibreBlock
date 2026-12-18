@@ -15,7 +15,6 @@ package org.libreblock.gui.rendering.camera.view.person
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
@@ -56,7 +55,7 @@ interface PersonView : CameraView {
         if (!cart.experimental || cart.track.isEmpty()) return null
         val position = cart.physics.position
         val attachment = EntityAttachments.rotate(entity.vehicleAttachment(cart), entity.physics.rotation.yaw)
-        return CameraPlacement.minecart(cart.trackLerp(entity.renderInfo.partial(now())).position, position + cart.passengerAttachment(entity), position, attachment, eye)
+        return CameraPlacement.minecart(cart.trackLerp(entity.renderInfo.partial()).position, position + cart.passengerAttachment(entity), position, attachment, eye)
     }
 
     override fun onInput(input: PlayerMovementInput, actions: MovementInputActions, delta: Duration) {

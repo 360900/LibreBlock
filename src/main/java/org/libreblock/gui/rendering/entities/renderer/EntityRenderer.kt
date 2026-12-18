@@ -148,15 +148,15 @@ abstract class EntityRenderer<E : Entity>(
     }
 
     open fun update(time: ValueTimeMark, delta: Duration) {
-        updateRenderInfo(time)
+        updateRenderInfo()
         updateMatrix(delta)
         light = if (portrait != null) LightLevel.MAX else lightOverride ?: getCurrentLight()
         if (portrait == null) features.update(delta)
     }
 
-    open fun updateRenderInfo(time: ValueTimeMark) {
+    open fun updateRenderInfo() {
         distance2 = Vec3dUtil.distance2(renderer.context.camera.view.view.eyePosition, entity.physics.position)
-        entity.draw(time)
+        entity.draw()
     }
 
     /** A2 to A8 at the entity's partial tick. */

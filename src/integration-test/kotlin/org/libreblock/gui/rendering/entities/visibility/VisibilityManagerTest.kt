@@ -25,7 +25,6 @@ import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
-import kotlin.time.TimeSource
 
 @Test(groups = ["entities", "rendering"])
 class VisibilityManagerTest {
@@ -43,7 +42,7 @@ class VisibilityManagerTest {
             world[BlockPosition(x, y, z)] = TestBlockStates.OPAQUE1
         }
 
-        assertEquals(VisibilityManager(renderer).getVisibilityLevel(pig, TimeSource.Monotonic.markNow()), EntityVisibilityLevels.VISIBLE)
+        assertEquals(VisibilityManager(renderer).getVisibilityLevel(pig), EntityVisibilityLevels.VISIBLE)
     }
 
     fun `a ridden entity is exempt from the profile render distance`() {
@@ -54,9 +53,8 @@ class VisibilityManagerTest {
         val pig = renderer.create(Pig)
         val visibility = VisibilityManager(renderer)
         VisibilityManager::class.java.getDeclaredField("renderDistance").apply { isAccessible = true }.setDouble(visibility, 1.0)
-        val time = TimeSource.Monotonic.markNow()
-        assertEquals(visibility.getVisibilityLevel(pig, time), EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE)
+        assertEquals(visibility.getVisibilityLevel(pig), EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE)
         renderer.session.player.attachment.vehicle = pig.entity
-        assertEquals(visibility.getVisibilityLevel(pig, time), EntityVisibilityLevels.VISIBLE)
+        assertEquals(visibility.getVisibilityLevel(pig), EntityVisibilityLevels.VISIBLE)
     }
 }

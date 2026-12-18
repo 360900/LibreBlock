@@ -27,7 +27,6 @@ import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.wrapDegrees
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -42,7 +41,7 @@ class OminousItemSpawnerRenderer(renderer: EntitiesRenderer, entity: OminousItem
     }
 
     override fun update(time: ValueTimeMark, delta: Duration) {
-        partial = TickTimer.GAME.since(time - entity.lastTickTime, entity.isFrozen)
+        partial = entity.renderInfo.partial()
         super.update(time, delta)
     }
 

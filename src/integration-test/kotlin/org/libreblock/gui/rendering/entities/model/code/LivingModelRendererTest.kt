@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -136,8 +137,7 @@ class LivingModelRendererTest {
     fun `walk position and speed are the entity walk animation at the partial tick`() {
         val pig = pig()
         repeat(3) { pig.entity.walk.update(0.4f, 0.4f, 1.0f) }
-        pig.entity.lastTickTime = TimeSource.Monotonic.markNow()
-        pig.update(pig.entity.lastTickTime + TickTimer.GAME.interval / 2, Duration.ZERO)
+        TickTimer.GAME.withResidual(0.5f) { pig.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         assertEquals(pig.state.walkSpeed, 0.2848f, 1.0E-5f)
         assertEquals(pig.state.walkPosition, 0.5728f, 1.0E-5f)
     }

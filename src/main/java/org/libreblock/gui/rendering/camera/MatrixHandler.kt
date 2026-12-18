@@ -20,7 +20,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
 import de.bixilon.kutil.primitive.FloatUtil.rad
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
@@ -35,7 +34,6 @@ import org.libreblock.gui.rendering.events.CameraMatrixChangeEvent
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.shader.types.CameraPositionShader
 import org.libreblock.gui.rendering.shader.types.ViewProjectionShader
-import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class MatrixHandler(
     private val context: RenderContext,
@@ -93,7 +91,7 @@ class MatrixHandler(
     fun updateFov() {
         val entity = session.camera.entity
         val effects = profile.fovEffects
-        val partial = TickTimer.GAME.since(now() - entity.lastTickTime, entity.isFrozen)
+        val partial = entity.renderInfo.partial()
         val death = (entity as? LivingEntity)?.takeIf { it.isDeadOrDying }?.let { it.deathTime + partial }
         val fluid = camera.fog.state.type == FogType.WATER || camera.fog.state.type == FogType.LAVA
         fov = FieldOfView.world(profile.fov, camera.ticker.fov(entity), effects, death, fluid) / (zoom + 1.0f)

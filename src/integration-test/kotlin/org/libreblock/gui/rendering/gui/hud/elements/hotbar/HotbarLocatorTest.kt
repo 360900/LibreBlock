@@ -55,7 +55,6 @@ import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
-import kotlin.time.TimeSource
 
 /** Locator bar camera fallback and snapped waypoint target interpolation. */
 @Test(groups = ["gui", "hud"])
@@ -208,7 +207,6 @@ class HotbarLocatorTest {
     fun `snapped waypoint target uses the frame game-time partial tick`() {
         val session = createSession()
         session.player.testEntryGamemode(Gamemodes.CREATIVE)
-        session.player.lastTickTime = TimeSource.Monotonic.markNow()
         val (renderer, hotbar) = renderer(session)
         val uuid = UUID(1, 2)
         val zombie = spawn(session, "zombie", uuid, Vec3d(10.0, 64.0, 11.0), Vec3d(12.0, 64.0, 11.0))

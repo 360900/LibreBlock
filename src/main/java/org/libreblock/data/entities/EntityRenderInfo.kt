@@ -22,8 +22,6 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class EntityRenderInfo(private val entity: Entity) : Tickable {
     private var position0 = Vec3d.EMPTY
@@ -99,25 +97,16 @@ class EntityRenderInfo(private val entity: Entity) : Tickable {
     var partial = 0.0f
         private set
 
-    private fun delta(time: ValueTimeMark): Float {
-        val timer = entity.session.ticker.timer
-        val frozen = entity.isFrozen
-        if (frozen || timer.paused) return timer.entity(frozen)
-        return ((time - entity.lastTickTime) / timer.target.toDouble().milliseconds).toFloat()
-    }
+    /** The entity partial tick of the current frame, without drawing. */
+    fun partial() = entity.session.ticker.timer.entity(entity.isFrozen)
 
-    /** The partial tick of entity/interpolation-tracking 30e at [time], without drawing. */
-    fun partial(time: ValueTimeMark) = delta(time).coerceIn(0.0f, 1.0f)
-
-    /** Partial tick, old and current values of entity/interpolation-tracking 30. */
-    fun draw(time: ValueTimeMark) {
-        val frozen = entity.isFrozen
+    /** Takes the frame's partial tick and interpolates between the old and current values. */
+    fun draw() {
         if (entity.age == 0) entity.physics.resetOldPosition()
-        if (frozen || entity.age == 0) sync()
-        val delta = delta(time)
-        partial = delta.coerceIn(0.0f, 1.0f)
-        interpolatePosition(delta)
-        interpolateRotation(delta)
+        if (entity.isFrozen || entity.age == 0) sync()
+        partial = partial()
+        interpolatePosition(partial)
+        interpolateRotation(partial)
     }
 
     /** Takes the old and current position and rotation from the physics. */

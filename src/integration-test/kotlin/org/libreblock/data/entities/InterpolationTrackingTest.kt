@@ -14,9 +14,10 @@
 package org.libreblock.data.entities
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.data.chat.ChatTextPositions
 import org.libreblock.data.chat.type.DefaultMessageTypes
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
@@ -33,6 +34,7 @@ import org.libreblock.data.entities.entities.monster.piglin.Piglin
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
+import org.libreblock.data.entities.entities.projectile.FishingBobber
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.Minecart
 import org.libreblock.data.entities.interpolation.InterpolationPath
@@ -51,7 +53,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacke
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertPacket
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
-import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.s2c.play.entity.EntityCollectS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.move.AddEntityMotionS2CP
@@ -69,11 +71,9 @@ import org.libreblock.protocol.protocol.buffers.play.EntityMoveStep
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
-import org.libreblock.util.MonotonicClock
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
-import kotlin.time.Duration.Companion.milliseconds
 
 /** entity/interpolation-tracking, test vectors and behaviors. */
 @Test(groups = ["entities"])
@@ -481,41 +481,16 @@ class InterpolationTrackingTest {
         zombie.forceTeleport(Vec3d(5.0, 64.0, 5.0))
         assertEquals(zombie.physics.oldPosition, Vec3d.EMPTY)
         zombie.renderInfo.sync()
-        val time = now()
-        zombie.lastTickTime = time
-        zombie.renderInfo.draw(time + 15.milliseconds)
+        session.ticker.timer.withResidual(0.3f) { zombie.renderInfo.draw() }
         assertEquals(zombie.physics.oldPosition, Vec3d(5.0, 64.0, 5.0))
         assertEquals(zombie.renderInfo.position, Vec3d(5.0, 64.0, 5.0))
     }
 
-    /** Runs [block] with the client clock stopped and the game timer unpaused, unfrozen and at [residual] for the stopped millisecond. */
-    private fun withTimer(timer: TickTimer, residual: Float, block: () -> Unit) {
-        val paused = timer.paused
-        val frozen = timer.frozen
-        MonotonicClock.freeze()
-        try {
-            timer.paused = false
-            timer.frozen = false
-            val millis = TickTimer.millis()
-            timer.advance(millis - 1L, TickTimer.BASE)
-            timer.advance(millis, 1.0f / (1.0f + residual - timer.residual))
-            timer.advance(millis, TickTimer.BASE)
-            assertEquals(timer.residual, residual, 1.0E-5f)
-            block()
-        } finally {
-            MonotonicClock.unfreeze()
-            timer.frozen = frozen
-            timer.paused = paused
-        }
-    }
-
-    private fun frozenFrame(session: PlaySession, entity: Entity, elapsed: Double): Double {
-        val time = now()
+    private fun frame(entity: Entity): Double {
         entity.age = 1
         entity.forceTeleport(Vec3d(1.0, 64.0, 0.0))
         entity.renderInfo.sync()
-        entity.lastTickTime = time
-        entity.renderInfo.draw(time + (session.ticker.timer.target.toDouble() * elapsed).milliseconds)
+        entity.renderInfo.draw()
         return entity.renderInfo.position.x
     }
 
@@ -526,12 +501,12 @@ class InterpolationTrackingTest {
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
         val player = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
         val timer = session.ticker.timer
-        withTimer(timer, 0.4f) {
+        timer.withResidual(0.25f) {
             timer.frozen = true
             assertTrue(zombie.isFrozen)
             assertFalse(player.isFrozen)
-            assertEquals(frozenFrame(session, zombie, 0.25), 1.0)
-            assertEquals(frozenFrame(session, player, 0.25), 0.25, 1.0E-6)
+            assertEquals(frame(zombie), 1.0)
+            assertEquals(frame(player), 0.25, 1.0E-6)
         }
     }
 
@@ -540,17 +515,27 @@ class InterpolationTrackingTest {
         val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
         val player = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
         val timer = session.ticker.timer
-        withTimer(timer, 0.25f) {
+        timer.withResidual(0.25f) {
             session.world.ticks.state(20.0f, true)
             session.world.ticks.tick()
             assertTrue(zombie.isFrozen)
             assertFalse(timer.frozen)
-            assertEquals(frozenFrame(session, zombie, 3.0), 0.25, 1.0E-5)
-            assertEquals(frozenFrame(session, player, 0.6), 0.6, 1.0E-6)
+            assertEquals(frame(zombie), 0.25, 1.0E-5)
+            assertEquals(frame(player), 0.25, 1.0E-6)
 
             timer.frozen = true
-            assertEquals(frozenFrame(session, zombie, 3.0), 1.0)
-            assertEquals(frozenFrame(session, player, 0.6), 0.6, 1.0E-6)
+            assertEquals(frame(zombie), 1.0)
+            assertEquals(frame(player), 0.25, 1.0E-6)
+        }
+    }
+
+    fun `entities share the frame partial tick`() {
+        val session = createSession()
+        val boat = spawn<Entity>(session, BOAT, Vec3d(0.0, 64.0, 0.0))
+        val player = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
+        session.ticker.timer.withResidual(0.4f) {
+            assertEquals(frame(boat), 0.4, 1.0E-6)
+            assertEquals(frame(player), 0.4, 1.0E-6)
         }
     }
 
@@ -564,8 +549,7 @@ class InterpolationTrackingTest {
         val previous = timer.paused
         try {
             timer.paused = true
-            zombie.lastTickTime = now()
-            zombie.renderInfo.draw(zombie.lastTickTime + (timer.target.toDouble() * 3.0).milliseconds)
+            zombie.renderInfo.draw()
             assertEquals(zombie.renderInfo.position.x, timer.pausedResidual.toDouble(), 1.0E-6)
         } finally {
             timer.paused = previous
@@ -894,6 +878,77 @@ class InterpolationTrackingTest {
         assertEquals(boat.attachment.passengers.toList(), listOf<Entity>(player))
         assertEquals(player.physics.rotation.yaw, 90.0f)
         assertEquals(shown, 2)
+    }
+
+    fun `a refused mount of the local player still clears the former vehicle and shows the overlay`() {
+        val session = createSession()
+        val player = session.player
+        session.world.entities.add(1, null, player)
+        spawn<Entity>(session, "marker", id = 7)
+        session.world.entities.formerVehicle = 3
+        if (session.registries.messageType[DefaultMessageTypes.GAME] == null) session.registries.messageType.add(2, ChatMessageType(DefaultMessageTypes.GAME, TypeProperties("%s", listOf(ChatParameter.CONTENT), emptyMap()), null, ChatTextPositions.HOTBAR))
+        var shown = 0
+        session.events.listen<ChatMessageEvent> { shown++ }
+        session.passengers(7, 1)
+        assertNull(player.attachment.vehicle)
+        assertNull(session.world.entities.formerVehicle)
+        assertEquals(shown, 1)
+    }
+
+    fun `a mob with ai is authoritative through an authoritative mob rider`() {
+        val session = createSession()
+        val chicken = spawn<Mob>(session, "chicken", Vec3d(0.0, 64.0, 0.0))
+        val horse = spawn<AbstractHorse>(session, "horse", Vec3d(0.0, 64.0, 0.0))
+        horse.equipment[EquipmentSlots.SADDLE] = ItemStack(session.registries.item[minecraft("saddle")]!!)
+        assertTrue(horse.attachment.mount(chicken))
+        assertFalse(chicken.isLocallyAuthoritative)
+        assertTrue(session.player.attachment.mount(horse))
+        assertTrue(horse.isLocallyAuthoritative)
+        assertSame(chicken.controllingPassenger, horse)
+        assertTrue(chicken.isLocallyAuthoritative)
+    }
+
+    fun `body and head yaw setters of armor stands, silverfish and endermites`() {
+        val session = createSession()
+        val chicken = spawn<LivingEntity>(session, "chicken", Vec3d(0.0, 64.0, 0.0))
+        chicken.bodyYaw = 40.0f
+        val stand = spawn<LivingEntity>(session, "armor_stand")
+        assertTrue(stand.attachment.mount(chicken))
+        chicken.positionPassenger(stand)
+        assertEquals(listOf(stand.oldBodyYaw, stand.bodyYaw, stand.oldHeadYaw, stand.physics.headYaw), List(4) { 40.0f })
+        stand.setHeadYaw(-20.0f)
+        assertEquals(listOf(stand.oldBodyYaw, stand.bodyYaw, stand.oldHeadYaw, stand.physics.headYaw), List(4) { -20.0f })
+        stand.attachment.dismount()
+
+        for (name in listOf("silverfish", "endermite", "zombie")) {
+            val rider = spawn<LivingEntity>(session, name)
+            assertTrue(rider.attachment.mount(chicken))
+            chicken.positionPassenger(rider)
+            assertEquals(rider.bodyYaw, 40.0f)
+            assertEquals(rider.physics.rotation.yaw, if (name == "zombie") 0.0f else 40.0f, name)
+            rider.attachment.dismount()
+        }
+    }
+
+    fun `a push shifts the interpolation target`() {
+        val session = createSession()
+        val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
+        zombie.moveOrInterpolate(InterpolationPath.linear(Vec3d(3.0, 64.0, 0.0)), 0.0f, 0.0f)
+        zombie.physics.move(Vec3d(0.0, 0.0, 0.002), pushed = true)
+        assertEquals(zombie.interpolator!!.targetPosition, Vec3d(3.0, 64.0, 0.002))
+        assertEquals(zombie.interpolator!!.lastPosition, Vec3d(0.0, 64.0, 0.002))
+    }
+
+    fun `a fishing bobber feeds its own move to the interpolator`() {
+        val session = createSession()
+        val owner = remotePlayer(session, Vec3d(0.0, 64.0, 0.0))
+        val bobber = spawn<FishingBobber>(session, "fishing_bobber", Vec3d(5.0, 64.0, 0.0))
+        bobber.owner = owner
+        bobber.moveOrInterpolate(InterpolationPath.linear(Vec3d(6.0, 64.0, 0.0)), 0.0f, 0.0f)
+        val start = bobber.physics.position
+        bobber.tick()
+        assertNotEquals(bobber.physics.position, start)
+        assertEquals(bobber.interpolator!!.targetPosition, Vec3d(6.0, 64.0, 0.0) + (bobber.physics.position - start))
     }
 
     fun `set passengers ejects the previous riders`() {

@@ -57,22 +57,21 @@ import org.libreblock.gui.rendering.entities.renderer.living.monster.BreezeRende
 import org.libreblock.gui.rendering.entities.renderer.living.monster.CreeperRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 @Test(groups = ["entity_renderer", "rendering"])
 class AuditGapsTest {
     private fun EntityRenderer<*>.frame() {
         updateVisibility(EntityVisibilityLevels.VISIBLE)
-        val time = TimeSource.Monotonic.markNow()
-        entity.lastTickTime = time
-        update(time + 50.milliseconds, Duration.ZERO)
+        TickTimer.GAME.withResidual(PARTIAL) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
     }
     private fun EntityRenderer<*>.draws(): List<ModelDrawFeature.Draw> = when (this) {
         is LivingModelRenderer<*> -> opaque.draws + translucent.draws
@@ -95,8 +94,9 @@ class AuditGapsTest {
         assertEquals(feature.ropes.size, 1)
         assertEquals(feature.placements.size, 1)
         assertEquals(feature.placements.single().size, 1)
-        val partial = wolf.entity.renderInfo.partial(renderer.time)
-        val holderPartial = pig.entity.renderInfo.partial(renderer.time)
+        assertEquals(wolf.entity.renderInfo.partial, PARTIAL)
+        val partial = PARTIAL
+        val holderPartial = PARTIAL
         assertEquals(feature.lights.single().first, EntityLight.leash(wolf.entity, partial, wolf.entity.session.world::getLight))
         assertEquals(feature.lights.single().second, EntityLight.leash(pig.entity, holderPartial, pig.entity.session.world::getLight))
         assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, pig.entity, partial, holderPartial).single())
@@ -106,7 +106,7 @@ class AuditGapsTest {
         wolf.entity.attachment.attached = player
         wolf.frame()
         feature.collect(EntityDrawer(renderer))
-        assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, player, partial, player.renderInfo.partial(renderer.time), true).single())
+        assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, player, partial, PARTIAL, true).single())
         val horse = renderer.create(Horse)
         val ghast = renderer.create(HappyGhast)
         horse.entity.attachment.attached = ghast.entity
@@ -209,5 +209,9 @@ class AuditGapsTest {
         renderer.entity.data[Entity.FLAGS_DATA] = (renderer.entity.data.get(Entity.FLAGS_DATA, 0) or 0x40).toByte()
         renderer.frame()
         assertTrue(renderer.draws().isEmpty())
+    }
+
+    private companion object {
+        const val PARTIAL = 0.5f
     }
 }

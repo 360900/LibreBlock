@@ -81,6 +81,7 @@ import org.libreblock.gui.rendering.system.base.texture.skin.SkinManager
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkins
 import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
@@ -108,8 +109,7 @@ class EntityStateAnimationTest {
     }
 
     private fun LivingModelRenderer<*>.redraw(partial: Float) {
-        entity.lastTickTime = TimeSource.Monotonic.markNow()
-        update(entity.lastTickTime + TickTimer.GAME.interval * partial.toDouble(), Duration.ZERO)
+        TickTimer.GAME.withResidual(partial) { update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
     }
 
     private val LivingModelRenderer<*>.draws get() = opaque.draws + translucent.draws
@@ -165,7 +165,7 @@ class EntityStateAnimationTest {
             entity.data[17] = mapOf("profile_kind" to 0, "username" to username, "uuid" to profileId, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(0))
-            entity.forceTick(time)
+            entity.forceTick()
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
 
@@ -177,7 +177,7 @@ class EntityStateAnimationTest {
             entity.session.tabList.uuid[resolvedId] = PlayerAdditional(username)
             entity.data[17] = dynamicData
             renderer.update(time, Duration.ZERO)
-            entity.forceTick(time)
+            entity.forceTick()
             renderer.update(time, Duration.ZERO)
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(resolvedId)))
         } finally {
@@ -364,8 +364,7 @@ class EntityStateAnimationTest {
         val renderer = EntityRendererTestUtil.create().create(Breeze).unsafeCast<BreezeRenderer>()
         renderer.entity.age = 30
         renderer.entity.longJump.start(30)
-        renderer.entity.lastTickTime = TimeSource.Monotonic.markNow()
-        renderer.update(renderer.entity.lastTickTime, Duration.ZERO)
+        TickTimer.GAME.withResidual(0.0f) { renderer.update(TimeSource.Monotonic.markNow(), Duration.ZERO) }
         val draws = renderer.opaque.draws + renderer.translucent.draws
         val wind = draws.singleOrNull { "wind" in it.name.path } ?: throw AssertionError("No wind in ${draws.map { it.name }}")
         assertEquals(wind.scroll!!.x, 0.6f, 1.0E-5f)

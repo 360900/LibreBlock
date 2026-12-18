@@ -45,7 +45,7 @@ class EntityPassengerS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         for (id in passengers) {
             val passenger = entities[id] ?: continue
             val mounted = passenger.attachment.mount(vehicle)
-            if (passenger !== player || !player.isPassengerOf(vehicle)) continue
+            if (passenger !== player) continue
             entities.formerVehicle = null
             if (mounted) player.sounds.startRiding(vehicle)
             if (!riding) board(session, player, vehicle)

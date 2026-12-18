@@ -112,6 +112,8 @@ import org.libreblock.gui.rendering.models.item.ItemDefinition
 import org.libreblock.gui.rendering.models.item.ItemModelNode
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
+import org.libreblock.protocol.network.session.play.tick.TickTimer
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.varInt
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.BlankFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.FixedFormat
@@ -706,8 +708,7 @@ class EntityTeamNamesTest {
             dragon.entity.forceTeleport(Vec3d(distance + 1.0, 0.0, 0.0))
             dragon.entity.physics.setOld(Vec3d(distance + 0.5, 0.0, 0.0), EntityRotation.EMPTY)
             dragon.entity.renderInfo.sync()
-            dragon.entity.lastTickTime = markNow()
-            dragon.updateRenderInfo(dragon.entity.lastTickTime)
+            TickTimer.GAME.withResidual(0.0f) { dragon.updateRenderInfo() }
             assertEquals(dragon.distance2, distance * distance)
             assertEquals(dragon.entity.renderInfo.position.x, distance + 0.5)
             dragon.lines(if (distance < 64.0) "[Drake]" else null, if (distance < 10.0) "3 Points" else null)
@@ -882,8 +883,7 @@ class EntityTeamNamesTest {
         val fangs = EvokerFangsRenderer(render, world("evoker_fangs", "Bite").entity as EvokerFangs)
         score(fangs)
         fun frame(progress: Float) {
-            fangs.entity.lastTickTime = markNow()
-            fangs.update(fangs.entity.lastTickTime)
+            TickTimer.GAME.withResidual(0.0f) { fangs.update(markNow()) }
             assertEquals(fangs.bite, progress)
             if (progress == 0.0f) fangs.lines(null, null) else fangs.lines("[Bite]")
         }
@@ -1002,8 +1002,7 @@ class EntityTeamNamesTest {
         illusioner.oldBodyYaw = 180.0f
         illusioner.bodyYaw = 180.0f
         illusioner.attributes.getOrCreate(MinecraftAttributes.SCALE).base = 1.5
-        illusioner.lastTickTime = markNow()
-        renderer.update(illusioner.lastTickTime)
+        TickTimer.GAME.withResidual(0.0f) { renderer.update(markNow()) }
         renderer.lines("[Illusion]")
         val drawer = submit(renderer)
         drawer.prepare()

@@ -58,7 +58,6 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.recipes.book.ClientRecipeBook
 import org.libreblock.util.KUtil.startInit
 import java.util.*
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 class LocalPlayerEntity(
     account: Account,
@@ -218,10 +217,10 @@ class LocalPlayerEntity(
         distortion.tickSpin(effectBlend(VisionEffect.Nausea, 1.0f))
     }
 
-    override fun draw(time: ValueTimeMark) = Unit
+    override fun draw() = Unit
 
-    fun _draw(time: ValueTimeMark) {
-        super.draw(time)
+    fun _draw() {
+        super.draw()
     }
 
     override val usingTicks: Int get() = using?.tick ?: 0

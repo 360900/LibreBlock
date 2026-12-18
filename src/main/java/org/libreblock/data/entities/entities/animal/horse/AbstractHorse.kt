@@ -70,7 +70,7 @@ abstract class AbstractHorse(session: PlaySession, entityType: EntityType, data:
     }
 
     override fun couple(passenger: Entity) {
-        if (passenger is LivingEntity) passenger.bodyYaw = bodyYaw
+        if (passenger is LivingEntity) passenger.rotateBody(bodyYaw)
     }
 
     private fun getAbstractHorseFlag(bitMask: Int): Boolean {

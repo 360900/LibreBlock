@@ -29,7 +29,6 @@ import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /** Behavior 84: the leash knot, drawn after scaling X and Y by −1. */
 class LeashKnotRenderer(renderer: EntitiesRenderer, entity: LeashFenceKnotEntity) : ModelEntityRenderer<LeashFenceKnotEntity>(renderer, entity) {
@@ -55,8 +54,8 @@ class EvokerFangsRenderer(renderer: EntitiesRenderer, entity: EvokerFangs) : Mod
     override val showsName get() = bite != 0.0f
     override fun isHidden() = false
 
-    override fun updateRenderInfo(time: ValueTimeMark) {
-        super.updateRenderInfo(time)
+    override fun updateRenderInfo() {
+        super.updateRenderInfo()
         bite = entity.bite(entity.renderInfo.partial)
     }
 

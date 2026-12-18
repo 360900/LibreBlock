@@ -14,7 +14,6 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
-import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.camera.target.TargetHandler
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
@@ -49,6 +48,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.hold
 import org.libreblock.input.interaction.InteractionSpecUtil.press
 import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
+import org.libreblock.protocol.network.session.play.tick.TickTimerTestUtil.withResidual
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
 import org.libreblock.test.testEntryGamemode
@@ -60,7 +60,6 @@ import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.math.sqrt
-import kotlin.time.Duration.Companion.milliseconds
 
 /** combat/interaction, Hit result: test vectors. */
 @Test(groups = ["interaction"])
@@ -212,9 +211,7 @@ class HitResultIT {
     private fun drawHalfway(entity: Entity) {
         entity.age = 1
         entity.renderInfo.sync()
-        val time = now()
-        entity.lastTickTime = time
-        entity.renderInfo.draw(time + (entity.session.ticker.timer.target.toDouble() * 0.5).milliseconds)
+        entity.session.ticker.timer.withResidual(0.5f) { entity.renderInfo.draw() }
     }
 
     fun `frame ray starts at the camera entity's interpolated eye`() {
