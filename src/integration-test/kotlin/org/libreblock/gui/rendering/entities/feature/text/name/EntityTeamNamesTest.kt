@@ -779,10 +779,13 @@ class EntityTeamNamesTest {
         drop.update(markNow())
         drop.lines("<Drop>", "4 Points", BLUE)
         val pickups = PickupAnimations(render)
+        hud(false)
         repeat(3) {
             val copy = pickups.sync(listOf(particle), 0.0f).single()
+            copy.updateVisibility(EntityVisibilityLevels.VISIBLE)
             copy.update(markNow())
             copy.lines("[Drop]")
+            assertTrue(copy.name.isVisible())
             particle.tick()
         }
         assertTrue(pickups.sync(listOf(particle), 0.0f).isEmpty())

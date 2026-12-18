@@ -60,7 +60,7 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         (below as? EntityScoreFeature)?.extract(false)
     }
 
-    override fun isVisible() = super.isVisible() && if (captured) !renderer.renderer.hudHidden else renderer.showsName
+    override fun isVisible() = super.isVisible() && (captured || renderer.showsName)
 
     private fun updateName() {
         val entity = renderer.entity
