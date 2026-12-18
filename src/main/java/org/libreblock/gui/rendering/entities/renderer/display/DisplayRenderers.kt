@@ -139,12 +139,11 @@ class TextDisplayRenderer(renderer: EntitiesRenderer, entity: TextDisplayEntity)
     override val showsName get() = state != null && text.enabled
 
     override fun updateContent(state: DisplayState?) {
-        val message = entity.shownText
-        text.enabled = state != null && message != null
-        if (state == null || message == null) return
+        text.enabled = state != null
+        if (state == null) return
         val chat = renderer.session.profiles.gui.chat
         val flags = entity.shownFlags
-        text.set(message, entity.shownLineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
+        text.set(entity.shownText, entity.shownLineWidth, flags, DisplayRenderLogic.background(flags, state.background, chat.backgroundForChatOnly, chat.textBackgroundOpacity), DisplayRenderLogic.textAlpha(state.textOpacity))
         text.transform = MMat4f(content).apply { DisplayRenderLogic.textPose(this) }
     }
 

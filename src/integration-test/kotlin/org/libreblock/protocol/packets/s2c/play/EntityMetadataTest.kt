@@ -80,6 +80,7 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.CodecParticleData
 import org.libreblock.data.registries.particle.data.ItemParticleData
 import org.libreblock.data.registries.Motif
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -90,6 +91,7 @@ import org.libreblock.protocol.packets.s2c.play.entity.EntityDataS2CP
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -579,7 +581,7 @@ class EntityMetadataTest {
         assertEquals(item.shownDisplayContext, 9)
 
         val text = EntityTestUtil.createEntity(session, TextDisplayEntity)!!.apply { init() }
-        assertNull(text.text)
+        assertSame(text.text, ChatComponent.EMPTY)
         assertEquals(text.lineWidth, 200)
         assertEquals(text.backgroundColor, 0x40000000)
         assertEquals(text.textOpacity, 255)

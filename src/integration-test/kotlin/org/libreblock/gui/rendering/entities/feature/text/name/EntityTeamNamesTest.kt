@@ -829,8 +829,9 @@ class EntityTeamNamesTest {
         assertTrue(display.text.enabled)
         display.entity.tick()
         display.update(markNow())
-        assertFalse(display.text.enabled)
-        display.lines(null, null)
+        assertTrue(display.text.enabled)
+        assertSame(display.entity.shownText, ChatComponent.EMPTY)
+        display.lines("[Board]", null)
     }
 
     fun `item display needs a resolved layer and not just a present stick`() = with(Scene()) {

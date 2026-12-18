@@ -24,10 +24,13 @@ import org.libreblock.gui.rendering.font.types.dummy.DummyFontType
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureRenderData
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
+import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNotSame
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** rendering/shaders-core 8 and Edge cases: opaque world text stays with the solid features, other text joins the improved transparency pass. */
 @Test(groups = ["entities", "rendering"])
@@ -80,6 +83,17 @@ class TextDisplayFeatureTest {
         val plain = mesh(text)
         text.update(0.0.seconds)
         assertSame(mesh(text), plain)
+    }
+
+    /** An omitted text reads as the empty text, so the background and name still show. */
+    fun `default text display shows the empty text`() {
+        val renderer = renderer()
+        val entity = renderer.entity
+        entity.interpolation.tick(entity.age, 0, 0, entity::state)
+        renderer.update(TimeSource.Monotonic.markNow(), 0.0.seconds)
+        assertNotNull(renderer.state)
+        assertTrue(renderer.text.enabled)
+        assertTrue(renderer.showsName)
     }
 
     fun `see-through text stays in the see-through layer`() {

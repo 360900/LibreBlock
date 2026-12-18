@@ -27,8 +27,8 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : DisplayEntity(session, entityType, data, position, rotation) {
 
     @get:SynchronizedEntityData
-    val text: ChatComponent?
-        get() = data.get(TEXT, null)
+    val text: ChatComponent
+        get() = data.get(TEXT, ChatComponent.EMPTY)
 
     @get:SynchronizedEntityData
     val lineWidth: Int
@@ -46,7 +46,7 @@ class TextDisplayEntity(session: PlaySession, entityType: EntityType, data: Enti
     val flags: Int
         get() = data.get(TEXT_DISPLAY_FLAGS, 0.toByte()).toInt()
 
-    @Volatile var shownText: ChatComponent? = null
+    @Volatile var shownText: ChatComponent = ChatComponent.EMPTY
         private set
     @Volatile var shownLineWidth: Int = 200
         private set
