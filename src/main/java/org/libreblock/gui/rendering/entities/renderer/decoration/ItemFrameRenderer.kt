@@ -25,7 +25,9 @@ import org.libreblock.data.registries.identified.Identified
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.map.MapRecord
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
 import org.libreblock.gui.rendering.entities.feature.DrawableEntityRenderFeature
@@ -88,6 +90,7 @@ class ItemFrameRenderer<E : ItemFrame>(
         private var itemDiffuse = false
         private var itemTranslucent = true
         private var itemDisplayMatrix: Mat4f = Mat4f.EMPTY
+        private var itemEndCubes: List<EndCubePass> = emptyList()
 
         private val frameModelMatrix = MMat4f()
         private val contentMatrix = MMat4f()
@@ -137,9 +140,15 @@ class ItemFrameRenderer<E : ItemFrame>(
                 val itemStack = activeItem
                 itemDiffuse = state != null
                 itemTranslucent = state == null || ItemFeature.translucent(state)
+                itemEndCubes = emptyList()
                 if (itemStack != null && state != null) {
                     itemDisplayMatrix = Mat4f()
-                    if (!state.empty) itemMesh = BlockMeshBuilder(frameRenderer.renderer.context, emission = true).apply { ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, this, diffuse = true) }.bake()
+                    if (!state.empty) {
+                        val builder = BlockMeshBuilder(frameRenderer.renderer.context, emission = true)
+                        ItemStackDrawer.world(frameRenderer.renderer.context, state, itemStack, Vec3f.EMPTY, builder, diffuse = true)
+                        itemMesh = builder.bake()
+                        itemEndCubes = builder.endCubes.toList()
+                    }
                 } else if (itemStack != null) {
                     val model = itemStack.item.getModel(frameRenderer.renderer.session)
                     if (model != null) {
@@ -148,6 +157,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                         val tint = frameRenderer.renderer.context.tints.getItemTint(itemStack)
                         model.render(Vec3f.EMPTY, builder.glint(model.glint(itemStack)), itemStack, tint)
                         itemMesh = builder.bake()
+                        itemEndCubes = builder.endCubes.toList()
                     }
                 }
             }
@@ -207,6 +217,7 @@ class ItemFrameRenderer<E : ItemFrame>(
                 shader.diffuse = itemDiffuse
                 shader.lights = CardinalLights.of(frameRenderer.entity.session.world.dimension)
                 iMesh.draw()
+                EndCubeRenderer.drawItems(context, contentMatrix.unsafe, itemEndCubes)
             }
         }
 
@@ -227,6 +238,7 @@ class ItemFrameRenderer<E : ItemFrame>(
             unloadItemMesh()
             frameMeshMapVariant = null
             itemMeshKey = null
+            itemEndCubes = emptyList()
         }
     }
 

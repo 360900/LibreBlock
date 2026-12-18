@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedData
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 
@@ -52,7 +53,7 @@ object SpecialItemModels {
         "copper_golem_statue" -> SpecialModel.Golem(data["pose"]?.toString() ?: return null, ResourceLocation.of(data["texture"]?.toString() ?: return null))
         "shield" -> SpecialModel.Shield((components[BASE_COLOR] as? Int)?.let { DyeColors.entries.getOrNull(it) }, patterns(components, registries))
         "trident" -> SpecialModel.Trident
-        "end_cube" -> data["effect"]?.toString()?.takeIf { it == "portal" || it == "gateway" }?.let { SpecialModel.EndCube }
+        "end_cube" -> EndCubeEffect.parse(data["effect"]?.toString())?.let { SpecialModel.EndCube(it) }
         else -> null
     }
 
@@ -71,7 +72,7 @@ object SpecialItemModels {
         "shulker_box" -> listOfNotNull(data["texture"]?.let { SpecialModel.sprite(BlockEntityRenderLogic.shulkerItemSprite(it.toString())) })
         "head" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(BlockEntityRenderLogic.headItemTexture(it.toString())) })
         "copper_golem_statue" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(it.toString()) })
-        "end_cube" -> listOf(SpecialModel.END_PORTAL)
+        "end_cube" -> listOf(SpecialModel.END_SKY, SpecialModel.END_PORTAL)
         else -> emptyList()
     }
 

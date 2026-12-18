@@ -27,6 +27,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
@@ -556,9 +557,16 @@ class BlockEntityModelVectorTest {
         assertTrue(!BlockStateForms.zOffset(state("player_head")))
     }
     fun `end cube item effect`() {
-        assertEquals(SpecialModel.EndCube, SpecialItemModels.create("end_cube", mapOf("effect" to "portal"), ItemComponents.EMPTY, null))
-        assertEquals(SpecialModel.EndCube, SpecialItemModels.create("end_cube", mapOf("effect" to "gateway"), ItemComponents.EMPTY, null))
+        val portal = SpecialItemModels.create("end_cube", mapOf("effect" to "portal"), ItemComponents.EMPTY, null)
+        val gateway = SpecialItemModels.create("end_cube", mapOf("effect" to "gateway"), ItemComponents.EMPTY, null)
+        assertEquals(portal, SpecialModel.EndCube(EndCubeEffect.PORTAL))
+        assertEquals(gateway, SpecialModel.EndCube(EndCubeEffect.GATEWAY))
+        assertTrue(portal != gateway)
         assertNull(SpecialItemModels.create("end_cube", mapOf("effect" to "other"), ItemComponents.EMPTY, null))
+        assertNull(SpecialItemModels.create("end_cube", emptyMap(), ItemComponents.EMPTY, null))
+        assertEquals(EndCubeEffect.PORTAL.layers, 15)
+        assertEquals(EndCubeEffect.GATEWAY.layers, 16)
+        assertEquals(SpecialItemModels.textures("end_cube", mapOf("effect" to "portal")), listOf(EndCubeRenderer.SKY, EndCubeRenderer.PORTAL))
     }
 
     fun `special model pattern submissions`() {

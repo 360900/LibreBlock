@@ -13,10 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.feature.block
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.glint.GlintTexture
 import org.libreblock.gui.rendering.glint.ItemGlint
@@ -36,6 +39,12 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 /** With [emission], the light emission of each quad is kept in the top bits of its tint (rendering/first-person-light 10.2). */
 class BlockMeshBuilder(context: RenderContext, private val emission: Boolean = false, private val splitOverlay: Boolean = true) : QuadMeshBuilder(context, BlockMeshStruct), BlockVertexConsumer {
     private var overlay: BlockMeshBuilder? = null
+    val endCubes: MutableList<EndCubePass> = ArrayList()
+
+    override fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean {
+        endCubes += EndCubePass(effect, matrix)
+        return true
+    }
 
     inline fun addVertex(x: Float, y: Float, z: Float, uv: PackedUV, texture: ShaderTexture, tint: RGBColor, glintU: Float = 0.0f, glintV: Float = 0.0f) = data.add(
         x, y, z,

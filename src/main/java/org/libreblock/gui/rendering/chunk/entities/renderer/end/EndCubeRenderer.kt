@@ -12,6 +12,7 @@
  */
 package org.libreblock.gui.rendering.chunk.entities.renderer.end
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -27,6 +28,9 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
@@ -131,11 +135,37 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
             return builder.bake()
         }
 
-        /** The outline variant of the six faces: every vertex at UV 0,0 of the opaque [texture], colored by the outline pass. */
-        fun outline(consumer: BlockVertexConsumer, texture: ShaderTexture) {
+        /** Draws an item form of the end cube with the end portal or end gateway render type. */
+        fun drawItem(context: RenderContext, matrix: Mat4f, effect: EndCubeEffect) {
+            val system = BlockEntityRenderSystem.of(context).apply { load() }
+            draw(system, system.endCube, matrix, effect.gateway)
+        }
+
+        /** Draws [passes] under [matrix]; [projection] overrides the portal shader's view-projection for hand-space draws and is restored afterwards. */
+        fun drawItems(context: RenderContext, matrix: Mat4f, passes: List<EndCubePass>, projection: Mat4f? = null) {
+            if (passes.isEmpty()) return
+            val system = BlockEntityRenderSystem.of(context).apply { load() }
+            val portal = system.portal
+            val previousProjection = portal.viewProjectionMatrix
+            if (projection != null) portal.viewProjectionMatrix = projection
+            try {
+                for (pass in passes) drawItem(context, MMat4f(matrix).apply { this *= pass.matrix }.unsafe, pass.effect)
+            } finally {
+                if (projection != null) portal.viewProjectionMatrix = previousProjection
+            }
+        }
+
+        /** The outline variant of the six faces: every vertex at UV 0,0 of the opaque [texture]. */
+        fun outline(consumer: BlockVertexConsumer, texture: ShaderTexture, matrix: Mat4f? = null) {
             for (positions in BlockEntityRenderLogic.END_CUBE_FACES.values) {
+                val transformed = if (matrix == null) positions else FloatArray(12).also { out ->
+                    for (vertex in 0 until 4) {
+                        val point = CodeModelEmitter.transform(matrix, positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2])
+                        out[vertex * 3] = point.x; out[vertex * 3 + 1] = point.y; out[vertex * 3 + 2] = point.z
+                    }
+                }
                 consumer.ensureSize(1)
-                consumer.addQuad(Vec3f.EMPTY, positions, PackedUVArray(), texture, 0, ChatColors.WHITE.rgb(), IntArray(4))
+                consumer.addQuad(Vec3f.EMPTY, transformed, PackedUVArray(), texture, 0, ChatColors.WHITE.rgb(), IntArray(4))
             }
         }
 

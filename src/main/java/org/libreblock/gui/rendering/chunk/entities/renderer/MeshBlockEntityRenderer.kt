@@ -27,6 +27,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
@@ -121,7 +123,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
             val builder = BlockMeshBuilder(context, emission = true)
             ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder, diffuse = true)
             val bounds = state.bounds()
-            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, translucent = ItemFeature.translucent(state))
+            item = ItemMesh(builder.bake(), Mat4f(), Vec3f(bounds.minX, bounds.minY, bounds.minZ), Vec3f(bounds.maxX, bounds.maxY, bounds.maxZ), diffuse = true, translucent = ItemFeature.translucent(state), endCubes = builder.endCubes.toList())
             item.mesh
         } ?: run { items -= slot; return null }
         items[slot] = Pair(key, item!!)
@@ -150,6 +152,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         shader.diffuse = item.diffuse
         context.session?.world?.dimension?.let { shader.lights = CardinalLights.of(it) }
         item.mesh.draw()
+        EndCubeRenderer.drawItems(context, matrix, item.endCubes)
     }
 
     private fun drawMesh(mesh: Mesh, matrix: Mat4f, light: LightLevel) {
@@ -179,7 +182,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
 
     /** An item mesh; [diffuse] meshes leave their shade to the item shader, legacy meshes bake it and stay blended. */
-    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val translucent: Boolean = true) {
+    class ItemMesh(val mesh: Mesh, val placement: Mat4f, val min: Vec3f, val max: Vec3f, val diffuse: Boolean = false, val translucent: Boolean = true, val endCubes: List<EndCubePass> = emptyList()) {
         constructor(mesh: Mesh, placement: Mat4f, bounds: Pair<Vec3f, Vec3f>) : this(mesh, placement, bounds.first, bounds.second)
     }
 

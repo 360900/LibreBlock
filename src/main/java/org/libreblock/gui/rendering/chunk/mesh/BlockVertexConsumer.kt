@@ -13,9 +13,11 @@
 
 package org.libreblock.gui.rendering.chunk.mesh
 
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
 import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
@@ -30,6 +32,9 @@ interface BlockVertexConsumer : VertexConsumer {
 
     /** A quad with the light emission of its model element and optional special foil UVs. */
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray, emission: Int, glintUV: FloatArray? = null) = addQuad(offset, positions, uv, texture, light, tint, ao)
+
+    /** Adds an end cube item pass for its render type; false when this consumer only draws block quads. */
+    fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean = false
 
     fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, transparency: TextureTransparencies, light: IntArray, color: IntArray) {
         addQuad(offset, positions, uv, texture, LightLevel((light[0] and 0xFF) shr 4, (light[0] shr 20) and 0x0F).index, RGBColor(color[0]), AmbientOcclusionUtil.EMPTY)

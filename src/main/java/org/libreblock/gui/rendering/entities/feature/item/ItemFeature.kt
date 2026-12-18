@@ -21,7 +21,10 @@ import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.CameraUtil
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubeEffect
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
@@ -89,6 +92,9 @@ open class ItemFeature(
 
     private var resolved = false
     private var translucent = true
+    private var endCubes: List<EndCubePass> = emptyList()
+    private var outlineMesh: Mesh? = null
+    private var outlineKey: List<Any?>? = null
 
     override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
 
@@ -138,6 +144,8 @@ open class ItemFeature(
         val mesh = BlockMeshBuilder(renderer.renderer.context)
         this.resolved = false
         translucent = true
+        endCubes = emptyList()
+        clearOutline()
         val consumer = mesh.glint(model.glint(stack))
         val tint = renderer.renderer.context.tints.getItemTint(stack, renderer.entity as? LivingEntity)
 
@@ -151,6 +159,7 @@ open class ItemFeature(
             val matrix = MMat4f().apply { translateAssign(offset) } * base
             model.render(Vec3f.EMPTY, Bounds(consumer, matrix.unsafe), stack, tint)
         }
+        endCubes = mesh.endCubes.toList()
 
         this.mesh = mesh.bake()
     }
@@ -167,6 +176,8 @@ open class ItemFeature(
         for (offset in ItemCluster.offsets(amount, bounds.sizeZ, seed)) {
             ItemStackDrawer.world(context, state, stack, offset, mesh, diffuse = true)
         }
+        endCubes = mesh.endCubes.toList()
+        clearOutline()
         identity = state.identity
         this.mesh = mesh.bake()
     }
@@ -189,12 +200,38 @@ open class ItemFeature(
         shader.diffuse = resolved
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
         super.draw(mesh)
+        EndCubeRenderer.drawItems(renderer.renderer.context, matrix.unsafe, endCubes)
     }
 
     override fun drawOutline(shader: OutlineBlockShader) {
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         shader.matrix = matrix.unsafe
         mesh.draw()
+        if (endCubes.isEmpty()) return
+        val context = renderer.renderer.context
+        val key = listOf<Any?>(endCubes)
+        if (outlineKey != key || outlineMesh == null) {
+            clearOutline()
+            val builder = BlockMeshBuilder(context)
+            for (pass in endCubes) EndCubeRenderer.outline(builder, context.textures.whiteTexture.texture, pass.matrix)
+            val outline = builder.bake().apply { load() }
+            outlineMesh = outline
+            outlineKey = key
+        }
+        outlineMesh?.draw()
+    }
+
+    private fun clearOutline() {
+        val old = outlineMesh ?: return
+        outlineMesh = null
+        outlineKey = null
+        renderer.renderer.queue += { old.dispose() }
+    }
+
+    override fun unload() {
+        super.unload()
+        endCubes = emptyList()
+        clearOutline()
     }
 
     /** Forwards quads transformed by [matrix] to [target], recording the minimum Y and the Z size of their bounding box. */
@@ -206,6 +243,10 @@ open class ItemFeature(
         val depth get() = if (empty) 0.0f else maxZ - minZ
 
         override fun ensureSize(primitives: Int) = target?.ensureSize(primitives) ?: Unit
+
+        override fun addEndCube(matrix: Mat4f, effect: EndCubeEffect): Boolean {
+            return target?.addEndCube(MMat4f(this.matrix).apply { this *= matrix }.unsafe, effect) ?: false
+        }
 
         override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
             val transformed = FloatArray(positions.size)

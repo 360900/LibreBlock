@@ -40,7 +40,9 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerModelMeshBuilder
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer.Companion.SKIN
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
 import org.libreblock.gui.rendering.chunk.entities.model.SkeletalModelBuilder
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.retexture
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
@@ -68,6 +70,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
     private val itemShader = FirstPersonItemShader(context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
     private val meshes = arrayOfNulls<Mesh>(2)
     private val meshKeys = arrayOfNulls<Any>(2)
+    private val endCubes = arrayOfNulls<List<EndCubePass>>(2)
 
     override fun init(latch: AbstractLatch) {
         registerModels()
@@ -319,6 +322,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         itemShader.diffuse = models.loaded
         context.session?.world?.dimension?.let { itemShader.lights = CardinalLights.of(it) }
         mesh.draw()
+        val cubes = endCubes[hand.ordinal]?.takeIf { it.isNotEmpty() } ?: return
+        EndCubeRenderer.drawItems(context, matrix.unsafe, cubes, projection)
     }
 
     /** The cached item mesh of [hand], rebuilt when [key] changes; the resolved model's identity changes with the compass and clock needles. */
@@ -327,7 +332,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         unloadMesh(hand)
         val builder = BlockMeshBuilder(context, emission = true)
         build(builder)
-        if (builder.data.isEmpty) return builder.drop().let { null }
+        endCubes[hand.ordinal] = builder.endCubes.toList()
+        if (builder.data.isEmpty && builder.endCubes.isEmpty()) return builder.drop().let { null }
         val mesh = builder.bake()
         mesh.load()
         meshes[hand.ordinal] = mesh
@@ -339,6 +345,7 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         meshes[hand.ordinal]?.dispose()
         meshes[hand.ordinal] = null
         meshKeys[hand.ordinal] = null
+        endCubes[hand.ordinal] = null
     }
 
     private fun unloadMeshes() {

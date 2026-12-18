@@ -19,6 +19,8 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.arm.HeldItemShader
+import org.libreblock.gui.rendering.chunk.entities.model.EndCubePass
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.framebuffer.world.overlay.Overlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.OverlayFactory
@@ -35,6 +37,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
     private val shader = context.system.shader.create(libreblock("entities/features/block")) { HeldItemShader(it) }
     private var mesh: Mesh? = null
     private var identity: List<Any?>? = null
+    private var endCubes: List<EndCubePass> = emptyList()
     override val render: Boolean
         get() = context.session?.player?.totemActivation?.active == true && context.models.item.models.loaded
 
@@ -50,7 +53,8 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
             val builder = BlockMeshBuilder(context)
             ItemStackDrawer.world(context, state, stack, Vec3f.EMPTY, builder)
             identity = ArrayList(state.identity)
-            if (builder.data.isEmpty) return builder.drop()
+            endCubes = builder.endCubes.toList()
+            if (builder.data.isEmpty && builder.endCubes.isEmpty()) return builder.drop()
             mesh = builder.bake().apply { load() }
         }
         val mesh = mesh ?: return
@@ -66,6 +70,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
             shader.matrix = TotemActivation.matrix(transform)
             shader.tint = context.light.map.buffer[LightLevel.MAX.index]
             mesh.draw()
+            EndCubeRenderer.drawItems(context, shader.matrix, endCubes, shader.projection)
         }
     }
 
@@ -73,6 +78,7 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         mesh?.unload()
         mesh = null
         identity = null
+        endCubes = emptyList()
     }
 
     companion object : OverlayFactory<TotemOverlay> {

@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
+import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.glint.ItemGlint
@@ -30,6 +31,19 @@ import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.PI
+
+/** The two end cube render types and their portal layer counts. */
+enum class EndCubeEffect(val id: String, val gateway: Boolean, val layers: Int) {
+    PORTAL("portal", false, EndCubeRenderer.PORTAL_LAYERS),
+    GATEWAY("gateway", true, EndCubeRenderer.GATEWAY_LAYERS);
+
+    companion object {
+        fun parse(id: String?): EndCubeEffect? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** One submission of a special model that uses its own render type instead of block quads. */
+data class EndCubePass(val effect: EndCubeEffect, val matrix: Mat4f)
 
 /** A code-built special model with its data, drawn in block space without a block entity (item forms and block-state forms). */
 sealed interface SpecialModel {
@@ -169,8 +183,8 @@ sealed interface SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.TRIDENT))
     }
 
-    /** End cube: the unit cube's six faces. */
-    data object EndCube : SpecialModel {
+    /** End cube item: the unit cube with the end portal or end gateway render type, or its texture-quad fallback for quads-only targets such as GUI slots. */
+    data class EndCube(val effect: EndCubeEffect) : SpecialModel {
         override fun submissions() = emptyList<Submission>()
 
         override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
@@ -192,7 +206,8 @@ sealed interface SpecialModel {
     }
 
     companion object {
-        val END_PORTAL = ResourceLocation.of("minecraft:textures/entity/end_portal/end_portal.png")
+        val END_PORTAL = EndCubeRenderer.PORTAL
+        val END_SKY = EndCubeRenderer.SKY
 
         /** The texture file of a sprite path, keeping its namespace. */
         fun sprite(path: String): ResourceLocation = ResourceLocation.of(path).texture()

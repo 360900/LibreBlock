@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.models.item
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
@@ -124,7 +125,16 @@ object ItemStackDrawer {
      * With [diffuse] the item shader shades them: nothing is baked and every quad is in emission order, so its winding gives the face normal.
      */
     fun world(context: RenderContext, state: ItemRenderState, stack: ItemStack, offset: Vec3f, consumer: BlockVertexConsumer, shade: Boolean = true, diffuse: Boolean = false) {
-        collect(context, state, stack, !diffuse) { positions, uv, texture, tint, direction, glint, own, emission, glintUV ->
+        collect(
+            context, state, stack, !diffuse,
+            endCube = { model, matrix ->
+                val transformed = if (offset.x == 0.0f && offset.y == 0.0f && offset.z == 0.0f) matrix else MMat4f().apply {
+                    translateAssign(offset)
+                    this *= matrix
+                }.unsafe
+                consumer.addEndCube(transformed, model.effect)
+            },
+        ) { positions, uv, texture, tint, direction, glint, own, emission, glintUV ->
             val color = RGBColor(tint)
             val order = if (own && diffuse) REVERSED else IN_ORDER
             val shaded = direction?.takeIf { shade && !diffuse }?.let { TintUtil.calculateTint(color, it.shade) } ?: color
@@ -148,6 +158,7 @@ object ItemStackDrawer {
         state: ItemRenderState,
         stack: ItemStack,
         shade: Boolean,
+        endCube: ((SpecialModel.EndCube, Mat4f) -> Boolean)? = null,
         emit: (FloatArray, PackedUVArray, ShaderTexture, Int, Directions?, Int, Boolean, Int, FloatArray?) -> Unit,
     ) {
         for (layer in state.layers) {
@@ -160,6 +171,7 @@ object ItemStackDrawer {
             }
             val type = layer.special ?: continue
             val model = special(context, type, layer.specialData ?: continue, stack, layer.specialModel) ?: continue
+            if (model is SpecialModel.EndCube && endCube?.invoke(model, matrix) == true) continue
             val collector = Collector { positions, uv, texture, tint ->
                 val mode = (texture as? GlintTexture)?.mode ?: 0
                 val base = (texture as? GlintTexture)?.texture ?: texture

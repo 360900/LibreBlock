@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import de.bixilon.kutil.concurrent.queue.Queue
@@ -31,6 +32,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.environment.EnvColor
 import org.libreblock.data.world.markers.GameTestHighlights
@@ -53,9 +55,13 @@ import org.libreblock.gui.rendering.debug.WorldDebugRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
 import org.libreblock.gui.rendering.entities.renderer.display.TextDisplayRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
@@ -700,6 +706,73 @@ class WorldRendererPipelineTest {
         ))
         frame(false)
         assertEquals(draws, listOf("block entity", "outline", "error box", "glass", "water"))
+        manager.unload()
+        BlockEntityRenderSystem.unload(context)
+    }
+
+    /** The test instance error text is built for the glyph renderer and drawn as an always-on-top billboard label. */
+    fun `structure error marker text is submitted and drawn`() {
+        val context = EntityRendererTestUtil.createContext()
+        val session = context.requireSession()
+        session::profiles.forceSet(createProfiles())
+        context.environment = RenderEnvironment.from(session)
+        context::thread.forceSet(Thread.currentThread())
+        context::queue.forceSet(Queue(runner = Runnable::run))
+        loadFont(context)
+        (context.font.missingGlyph as TextureGlyph).texture.renderData = DummyTextureRenderData
+        framebuffers(context)
+        val dummy = context.system as DummyRenderSystem
+        val draws = mutableListOf<String>()
+        val targets = RecordingTargets(draws)
+        context::system.forceSet(object : RenderSystem by dummy {
+            override fun createTransparencyTargets() = targets
+        })
+        val manager = RendererManager(context)
+        context::renderer.forceSet(manager)
+        val gizmos = manager.register(BlockEntityGizmoRenderer)!!
+        gizmos.registerLayers()
+        val position = intArrayOf(10, 64, -3)
+        val text = TextComponent("ab")
+        val entity = TestInstanceBlockBlockEntity(session, BlockPosition(), TestBlockStates.OPAQUE1)
+        entity.errors += TestInstanceBlockBlockEntity.Error(position, text)
+        val renderer = StructureBoxRenderer(entity, context)
+        val blockEntities = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 500
+        }
+        val layers = manager.register(renderer()).layers
+        layers.register(blockEntities, null, { draws += "block entity"; renderer.draw() })
+
+        var textDraws = 0
+        var textMatrix: Mat4f? = null
+        var textTint = 0
+        dummy.onDraw = draw@{ buffer ->
+            if (buffer.struct != BillboardTextMeshBuilder.BillboardTextMeshStruct) return@draw
+            val shader = dummy.shader.shader
+            assertTrue(shader is BillboardTextShader)
+            val billboard = shader as BillboardTextShader
+            textDraws++
+            textMatrix = billboard.matrix
+            textTint = billboard.tint.rgb
+            assertTrue((buffer as DummyVertexBuffer).data.isNotEmpty())
+            assertTrue(dummy[RenderingCapabilities.BLENDING])
+            assertEquals(dummy.depth, DepthFunctions.ALWAYS)
+            assertFalse(dummy.depthMask)
+            assertFalse(dummy[RenderingCapabilities.FACE_CULLING])
+        }
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        gizmos.prePrepareDraw()
+        draws.clear()
+        pipeline.draw()
+        assertEquals(textDraws, 1)
+        assertEquals(textTint, ChatColors.WHITE.rgb)
+        val offset = context.camera.offset.offset
+        val width = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, BillboardTextMeshBuilder(context), text, null).size.x
+        assertTrue(width > 0.0f)
+        val rotation = context.camera.view.view.rotation
+        assertEquals(textMatrix, GameTestHighlightRenderer.textMatrix(StructureBoxRenderer.labelPosition(position, offset), rotation, width))
+        assertTrue(draws.contains("block entity"))
         manager.unload()
         BlockEntityRenderSystem.unload(context)
     }

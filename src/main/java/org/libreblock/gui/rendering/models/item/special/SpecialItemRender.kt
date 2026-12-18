@@ -56,6 +56,7 @@ class SpecialItemRender(
         for (special in node.resolve(stack)) {
             val model = SpecialItemModels.create(special.type, special.data, stack, registries)?.let { if (it is SpecialModel.PlayerHead) it.copy(skin = skin(stack)) else it } ?: continue
             val matrix = MMat4f().apply { translateAssign(offset); this *= special.transformation }
+            if (model is SpecialModel.EndCube && consumer.addEndCube(matrix.unsafe, model.effect)) continue
             val glint = ItemGlint.specialMode(listOf(special.type), stack)
             if (ItemStackDrawer.shieldGlintPass(special.type, glint)) {
                 model.emit(textures, matrix.unsafe, consumer)
