@@ -52,6 +52,8 @@ class StatisticFormatterTest {
         assertEquals(StatisticFormatter.TIME, of("sneak_time"))
         assertEquals(StatisticFormatter.DISTANCE, of("nautilus_one_cm"))
         assertEquals(StatisticFormatter.DISTANCE, of("walk_one_cm"))
+        assertEquals(StatisticFormatter.DISTANCE, of("custom_one_cm"))
+        assertEquals(StatisticFormatter.DISTANCE, StatisticFormatter.of(ResourceLocation("other", "travel_one_cm")))
         assertEquals(StatisticFormatter.DIVIDE_BY_TEN, of("damage_resisted"))
         assertEquals(StatisticFormatter.DEFAULT, of("jump"))
         assertEquals(StatisticFormatter.DEFAULT, of("sleep_in_straw_bed"))

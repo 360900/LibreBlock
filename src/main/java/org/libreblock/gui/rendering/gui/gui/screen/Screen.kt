@@ -20,6 +20,7 @@ import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.LayoutedElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
+import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
@@ -80,10 +81,9 @@ abstract class Screen(
     }
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
-        if (panorama && (!menuBlur || context.environment.profiles.gui.menuBackgroundBlur < 1)) {
-            ScreenBackground.panorama(HudCanvas(guiRenderer, Vec2f.EMPTY, consumer, options))
-        }
-        background.render(Vec2f.EMPTY, consumer, options)
+        val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+        val blurred = menuBlur && (context.environmentOrNull?.profiles?.gui?.menuBackgroundBlur ?: 0) >= 1
+        ScreenBackground.draw(canvas, if (isInGameInterface) SpecScreen.Backgrounds.IN_GAME else SpecScreen.Backgrounds.MENU, blurred, panorama)
     }
 
     override fun drawAsync() {

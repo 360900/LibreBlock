@@ -31,7 +31,9 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.WorldMessa
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenSpec
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
+import org.libreblock.gui.rendering.gui.widgets.InputType
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.protocol.network.session.play.PlaySessionStates
@@ -47,15 +49,18 @@ class TerrainScreenTest {
 
     private class TintRecorder : GuiVertexConsumer {
         val tints: MutableList<RGBAColor> = mutableListOf()
+        val quads: MutableList<Pair<Vec2f, Vec2f>> = mutableListOf()
         override fun ensureSize(primitives: Int) = Unit
         override fun addQuad(positions: FloatArray, uv: PackedUVArray, texture: ShaderTexture, tint: RGBAColor, options: GUIVertexOptions?, glintUV: FloatArray?) {
             tints += tint
         }
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             tints += tint
+            quads += Vec2f(startX, startY) to Vec2f(endX, endY)
         }
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) {
             tints += tint
+            quads += start to end
         }
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) = Unit
     }
@@ -105,14 +110,57 @@ class TerrainScreenTest {
 
     private fun popup(renderer: GUIRenderer, behind: PopupScreen?) = PopupScreen(renderer, behind, TextComponent("Title"), TextComponent("Message"), listOf(TextComponent("Done") to {}))
 
-    /** The generic message screen keeps the panorama inside a world. */
-    fun `generic message screen draws the panorama in a world`() {
+    /** In-game interface screens draw the 0xC0101010 to 0xD0101010 vertical gradient, other screens the menu background. */
+    fun `screens draw the in-game gradient and menu background`() {
+        val renderer = GuiRenderTestUtil.create()
+        renderer.context.session = createSession()
+        val inGame = object : Screen(renderer) { override val isInGameInterface get() = true }
+        val gradient = tints(inGame)
+        val height = renderer.scaledSize.y.toInt()
+        assertTrue(HudCanvas.argb(ScreenSpec.mix(ScreenSpec.IN_GAME_TOP, ScreenSpec.IN_GAME_BOTTOM, 0.5f / height)) in gradient)
+        assertFalse(RGBAColor(0.0f, 0.0f, 0.0f, 0.8f) in gradient)
+        val menu = object : Screen(renderer) {}
+        assertFalse(RGBAColor(0.0f, 0.0f, 0.0f, 0.8f) in tints(menu))
+    }
+
+    /** A screen rendered with an offset draws its background at that offset. */
+    fun `screen background honors the render offset`() {
+        val renderer = GuiRenderTestUtil.create(Vec2f(427.0f, 240.0f))
+        renderer.context.session = createSession()
+        val screen = object : Screen(renderer) { override val isInGameInterface get() = true }
+        val offset = Vec2f(10.0f, 20.0f)
+        val consumer = TintRecorder()
+        screen.forceRender(offset, consumer, null)
+        assertTrue(consumer.quads.isNotEmpty())
+        assertEquals(consumer.quads.first(), offset to offset + Vec2f(427.0f, 1.0f))
+        assertTrue(consumer.quads.all { (start, end) -> start.x >= offset.x && start.y >= offset.y && end.x <= offset.x + 427.0f && end.y <= offset.y + 240.0f })
+    }
+
+    /** The generic message screen has no panorama inside a world and has a focusable box. */
+    fun `generic message screen background and focus`() {
         val renderer = GuiRenderTestUtil.create()
         renderer.context.session = createSession()
         val screen = WorldMessageScreen(renderer, TextComponent("Saving"))
-        assertTrue(screen.panorama)
-        assertEquals(below(screen), listOf("panorama", "blur"))
-        assertTrue(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(screen))
+        assertFalse(screen.panorama)
+        assertEquals(below(screen), listOf("blur"))
+        assertFalse(HudCanvas.argb(ScreenBackground.PANORAMA_FALLBACK) in tints(screen))
+        assertTrue(screen.box.canFocus)
+        val boxWidth = HudCanvas.width(renderer, TextComponent("Saving")) + 24
+        assertEquals(screen.box.size.x, boxWidth.toFloat())
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        screen.onOpen()
+        assertEquals(screen.position(screen.box), Vec2f((renderer.scaledSize.x.toInt() / 2 - boxWidth / 2).toFloat(), (renderer.scaledSize.y.toInt() / 2 - 4).toFloat()))
+        assertTrue(screen.focusedElement === screen.box)
+        val focused = tints(screen)
+        assertTrue(HudCanvas.argb(HudCanvas.WHITE) in focused)
+        assertFalse(HudCanvas.argb(0xFFA0A0A0.toInt()) in focused)
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.onOpen()
+        assertTrue(HudCanvas.argb(0xFFA0A0A0.toInt()) in tints(screen))
+
+        val alone = WorldMessageScreen(GuiRenderTestUtil.create(), TextComponent("Saving"))
+        assertTrue(alone.panorama)
+        assertEquals(below(alone), listOf("panorama", "blur"))
     }
 
     /** A popup without a screen behind uses the default background: the panorama, then the blur, then its own menu background. */

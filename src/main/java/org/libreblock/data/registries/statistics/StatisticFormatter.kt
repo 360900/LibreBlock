@@ -63,18 +63,14 @@ enum class StatisticFormatter {
 
     companion object {
         private val TIME_STATISTICS = setOf("play_time", "total_world_time", "time_since_death", "time_since_rest", "sneak_time")
-        private val DISTANCE_STATISTICS = setOf(
-            "walk_one_cm", "crouch_one_cm", "sprint_one_cm", "walk_on_water_one_cm", "fall_one_cm", "climb_one_cm", "fly_one_cm", "walk_under_water_one_cm", "minecart_one_cm",
-            "boat_one_cm", "pig_one_cm", "happy_ghast_one_cm", "horse_one_cm", "aviate_one_cm", "swim_one_cm", "strider_one_cm", "nautilus_one_cm",
-        )
         private val DAMAGE_STATISTICS = setOf("damage_dealt", "damage_dealt_absorbed", "damage_dealt_resisted", "damage_taken", "damage_blocked_by_shield", "damage_absorbed", "damage_resisted")
 
         /** The format of a custom statistic; all other statistics use [DEFAULT]. */
         fun of(custom: ResourceLocation): StatisticFormatter {
+            if (custom.path.endsWith("_one_cm")) return DISTANCE
             if (custom.namespace != "minecraft") return DEFAULT
             return when (custom.path) {
                 in TIME_STATISTICS -> TIME
-                in DISTANCE_STATISTICS -> DISTANCE
                 in DAMAGE_STATISTICS -> DIVIDE_BY_TEN
                 else -> DEFAULT
             }

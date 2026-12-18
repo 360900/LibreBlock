@@ -140,6 +140,33 @@ class StatisticsScreenTest {
         assertEquals(tab.getInt(screen), 1)
     }
 
+    /** Tab traversal reaches the tab bar and Done, arrows select tabs, and Enter is handled by the focused tab bar. */
+    fun `keyboard traversal selects tabs and moves focus`() {
+        val (renderer, screen) = create()
+        renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
+        val input = InputManager::class.java.allocate()
+        InputManager::class.java.getDeclaredField("pressed").apply { isAccessible = true }.set(input, KeyCodes.set())
+        renderer.context::input.forceSet(input)
+        screen.receive()
+        val tab = StatisticsScreen::class.java.getDeclaredField("tab").apply { isAccessible = true }
+        screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+        assertEquals(1, tab.getInt(screen))
+        screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+        assertEquals(0, tab.getInt(screen))
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertFalse(screen.narratables()[0].focused)
+        assertTrue(screen.narratables()[1].focused)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(screen.narratables().last().focused)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        assertTrue(screen.narratables()[0].focused)
+        screen.onKey(KeyCodes.KEY_TAB, KeyChangeTypes.PRESS)
+        screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+        assertTrue(screen.narratables()[0].focused)
+        assertTrue(screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS))
+        assertEquals(0, tab.getInt(screen))
+    }
+
     /** The item list header narrates the column button under the mouse, never while the keyboard drives the screen. */
     fun `item header narrates the hovered column only under mouse input`() {
         val (renderer, screen) = create()

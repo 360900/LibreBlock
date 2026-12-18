@@ -17,9 +17,12 @@ import de.bixilon.kmath.vec.vec2.f.Vec2f
 import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.gui.narrator.NarratableWidget
+import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.WidgetNarration
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogCheckbox
@@ -29,6 +32,8 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.SpecScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldSummary
 import java.nio.file.Files
@@ -54,25 +59,47 @@ abstract class WorldScreen(guiRenderer: GUIRenderer, background: Backgrounds = B
 /** The generic message screen (spec ui/screens statement 11); Escape does nothing. */
 class WorldMessageScreen(guiRenderer: GUIRenderer, val text: ChatComponent) : WorldScreen(guiRenderer), EscapeHandler {
     override val narrationTitle get() = text.plain
-    override val panorama get() = true
     override val narrateNavigation get() = false
+    val box = add(MessageBox(guiRenderer, text))
 
-    override fun layout(width: Int, height: Int) = Unit
-
-    override fun drawForeground(canvas: HudCanvas) {
-        val box = canvas.width(text) + 24
-        val x = width / 2 - box / 2
-        val y = height / 2 - 4
-        canvas.fill(x, y, x + box, y + 33, OUTLINE)
-        canvas.fill(x + 1, y + 1, x + box - 1, y + 32, 0xFF000000.toInt())
-        canvas.text(text, x + 12, y + 12)
-    }
+    override fun layout(width: Int, height: Int) = move(box, width / 2 - box.size.x.toInt() / 2, height / 2 - 4)
 
     override fun onEscape() = Unit
     override val closesOnEscape get() = false
 
-    private companion object {
-        const val OUTLINE = 0xFFA0A0A0.toInt()
+    class MessageBox(guiRenderer: GUIRenderer, private val text: ChatComponent) : Element(guiRenderer), NarratableWidget {
+        private var focused = false
+        override val canFocus get() = true
+
+        init {
+            forceSilentApply()
+        }
+
+        override fun narrate(output: NarrationOutput, focused: Boolean) = WidgetNarration.text(output, text.plain)
+
+        override fun onFocusChange(focused: Boolean) {
+            this.focused = focused
+            cacheUpToDate = false
+        }
+
+        override fun forceSilentApply() {
+            _size = Vec2f(HudCanvas.width(guiRenderer, text) + 24, 33)
+            cacheUpToDate = false
+        }
+
+        override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
+            val canvas = HudCanvas(guiRenderer, offset, consumer, options)
+            val width = size.x.toInt()
+            val height = size.y.toInt()
+            val outline = if (focused) HudCanvas.WHITE else OUTLINE
+            canvas.fill(0, 0, width, height, outline)
+            canvas.fill(1, 1, width - 1, height - 1, 0xFF000000.toInt())
+            canvas.text(text, 12, 12)
+        }
+
+        private companion object {
+            const val OUTLINE = 0xFFA0A0A0.toInt()
+        }
     }
 }
 
