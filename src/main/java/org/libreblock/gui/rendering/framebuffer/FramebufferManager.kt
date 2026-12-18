@@ -124,21 +124,23 @@ class FramebufferManager(
         context.system.framebuffer = null
         context.system.polygonMode = PolygonModes.FILL
 
-        val menu = this.menu
+        val menu = this.menu?.takeIf { blurred }
+        val level = context.session != null && worldInitialized
+        if (level && (menu == null || context.screenshotTaker.thumbnailPending)) {
+            world.draw()
+            context.screenshotTaker.captureThumbnail()
+        }
         when {
-            blurred && menu != null && context.session != null && worldInitialized -> world.present(menu)
+            menu != null && level -> world.present(menu)
 
-            blurred && menu != null -> {
+            menu != null -> {
                 context.system.reset(blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
                 menu.bindTexture()
                 gui.shader.use()
                 gui.mesh.draw()
             }
 
-            context.session != null && worldInitialized -> {
-                world.draw()
-                drawOverWorld()
-            }
+            level -> drawOverWorld()
 
             else -> post.clear()
         }

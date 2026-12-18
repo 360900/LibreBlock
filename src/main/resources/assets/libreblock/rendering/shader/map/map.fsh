@@ -14,6 +14,7 @@
 #version 330 core
 
 #define DISABLE_MIPMAPS
+#define FOG_HAND
 
 #include "libreblock:transparency"
 

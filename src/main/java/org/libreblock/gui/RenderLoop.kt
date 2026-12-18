@@ -110,7 +110,7 @@ class RenderLoop(
     private fun limit(): Int {
         if (!GameOptionsManager.enabled) return OptionsSpec.UNLIMITED_FPS
         val options = GameOptionsManager.options
-        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.loadingOverlay != null
+        val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.overlayActive
         val idle = context.input.activity.idle()
         val afk = options.inactivityFpsLimit.value == GameOptions.AFK
         context.heavyThrottled = OptionsSpec.heavyThrottled(afk, context.window.iconified, idle)
@@ -208,6 +208,7 @@ class RenderLoop(
         val join = context.joinTimings
         val ready = join?.ready == true
         context.profiler("readbacks") { context.screenshotTaker.poll() }
+        context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
         context.profiler("draw") { render() }
         ClientCrashes.phase = ClientCrashes.POST_RENDER
 
@@ -216,7 +217,6 @@ class RenderLoop(
 
         // handle opengl context tasks, but limit it per frame
         if (!recovering) context.profiler("queue") { context.queue.workTimeLimited(RenderConstants.MAXIMUM_QUEUE_TIME_PER_FRAME) }
-        context.profiler("thumbnail") { context.screenshotTaker.tickThumbnail(nowMs) }
 
         context.renderStats.endDraw()
 

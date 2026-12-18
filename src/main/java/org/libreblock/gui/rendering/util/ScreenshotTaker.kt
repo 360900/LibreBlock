@@ -52,6 +52,8 @@ class ScreenshotTaker(
     private var thumbnailSession: PlaySession? = null
     private var thumbnailDone = false
     private var lastThumbnailAttempt = 0L
+    private var thumbnail: File? = null
+    val thumbnailPending get() = thumbnail != null
 
     private fun postSystemMessage(factory: (Translator) -> ChatComponent) {
         context.queue += {
@@ -123,7 +125,9 @@ class ScreenshotTaker(
         }
     }
 
+    /** Decides before the frame is drawn whether it captures the world thumbnail. */
     fun tickThumbnail(nowMs: Long) {
+        thumbnail = null
         val session = context.session ?: run { thumbnailSession = null; return }
         if (session !== thumbnailSession) {
             thumbnailSession = session
@@ -143,6 +147,13 @@ class ScreenshotTaker(
         val chunks = context.renderer[ChunkRenderer] ?: return
         if (chunks.meshes.sections <= THUMBNAIL_MIN_SECTIONS) return
         if (chunks.sections.queue.size > 0 || chunks.sections.activeWorkers > 0 || chunks.loadingQueue.size > 0) return
+        thumbnail = file
+    }
+
+    /** Reads the bound render target into the thumbnail decided for this frame, while it holds the world without the gui. */
+    fun captureThumbnail() {
+        val file = thumbnail ?: return
+        thumbnail = null
         try {
             val size = context.window.size
             require(size.x > 0 && size.y > 0)

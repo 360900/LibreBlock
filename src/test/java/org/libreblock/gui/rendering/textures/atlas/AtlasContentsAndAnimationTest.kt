@@ -137,5 +137,13 @@ class AtlasContentsAndAnimationTest {
             if (gateFrozen.onFrame(frame60, runsGameElements = false)) stepsFrozen++
         }
         assertEquals(0, stepsFrozen)
+
+        // 60 fps, 10 tps from ticking_state -> one step per 100 ms game tick
+        val gateSlow = AnimationStepGate()
+        var stepsSlow = 0
+        for (i in 0 until 60) {
+            if (gateSlow.onFrame(frame60, runsGameElements = true, tickPeriodNanos = 100_000_000L)) stepsSlow++
+        }
+        assertTrue(stepsSlow in 9..10, "expected ~10 steps at 10 tps, got $stepsSlow")
     }
 }

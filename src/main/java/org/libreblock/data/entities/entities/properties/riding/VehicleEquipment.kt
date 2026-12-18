@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.animal.Strider
 import org.libreblock.data.entities.entities.animal.horse.AbstractHorse
 import org.libreblock.data.entities.entities.animal.horse.Camel
+import org.libreblock.data.entities.entities.animal.horse.CamelHusk
 import org.libreblock.data.entities.entities.animal.horse.Donkey
 import org.libreblock.data.entities.entities.animal.horse.Horse
 import org.libreblock.data.entities.entities.animal.horse.Llama
@@ -93,6 +94,7 @@ object VehicleEquipment {
     fun canUseSaddleSlot(entity: LivingEntity): Boolean = when (entity) {
         is Donkey, is Mule -> entity.isAlive && !entity.isBaby && entity.isTame
         is AbstractNautilus -> entity.isAlive && !entity.isBaby && entity.isTamed
+        is CamelHusk -> entity.isAlive
         is Camel, is Pig, is Strider -> entity.isAlive && !entity.isBaby
         is Horse, is SkeletonHorse, is ZombieHorse, is Llama, is HappyGhast -> true
         else -> false

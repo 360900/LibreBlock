@@ -63,12 +63,15 @@ import org.libreblock.gui.rendering.gui.mesh.GuiMeshCache
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.shader.types.TextureShader
+import org.libreblock.gui.rendering.system.base.RenderSystem
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyStaticTextureArray
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.util.ScreenshotTaker
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.network.client.test.TestNetwork
@@ -624,6 +627,54 @@ class ClientLifecycleTest {
         assertEquals(2, cancelled)
     }
 
+    /** The world thumbnail reads the main render target after the world is drawn, before the gui. */
+    fun `world thumbnail is read before the gui is drawn`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        val dir = java.nio.file.Files.createTempDirectory("libreblock-thumbnail")
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            client.enterPlay(createPlaySession())
+            val events = mutableListOf<String>()
+            val manager = context.framebuffer
+            fun Framebuffer.recording(name: String) = object : Framebuffer by this {
+                override fun bindTexture() {
+                    events += name
+                    this@recording.bindTexture()
+                }
+            }
+            context.rendering.runOnRenderThread {
+                val base = context.system
+                val world = manager.world.framebuffer
+                val gui = manager.gui.framebuffer
+                try {
+                    context::system.forceSet(object : RenderSystem by base {
+                        override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = object : RenderSystem.Readback {
+                            override val ready = false
+                            override fun take() = error("not ready")
+                        }.also { events += "read" }
+                    })
+                    manager.world.finish()
+                    manager.world.framebuffer = world.recording("world")
+                    manager.gui.framebuffer = gui.recording("gui")
+                    ScreenshotTaker::class.java.getDeclaredField("thumbnail").apply { isAccessible = true }.set(context.screenshotTaker, dir.resolve("icon.png").toFile())
+                    manager.draw()
+                    assertEquals(events, listOf("world", "read", "gui"))
+                } finally {
+                    context.screenshotTaker.cancel()
+                    manager.world.framebuffer = world
+                    manager.gui.framebuffer = gui
+                    context::system.forceSet(base)
+                }
+            }
+        } finally {
+            client.stop()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
     fun `every frame snapshots the effective framerate limit for the debug overlay`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
@@ -643,6 +694,14 @@ class ClientLifecycleTest {
             context.framerateLimit = 30
             awaitFrames(context, 2)
             assertEquals(context.framerateLimit, OptionsSpec.MENU_FPS)
+
+            val gui = context.renderer[GUIRenderer]!!
+            context.rendering.runOnRenderThread { gui.gui.clear(); gui.showReload(false, { false }) }
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, OptionsSpec.MENU_FPS)
+            context.rendering.runOnRenderThread { gui.hideReload() }
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, 20)
 
             val session = createPlaySession()
             client.enterPlay(session)

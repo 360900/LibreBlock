@@ -20,6 +20,7 @@ import de.bixilon.kutil.time.TimeUtil.now
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.atlas.AnimationStepGate
+import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 class SpriteAnimator(val context: RenderContext) : ObserverOwner {
     override val heldObservers = ObserverOwner.holder()
@@ -43,7 +44,7 @@ class SpriteAnimator(val context: RenderContext) : ObserverOwner {
         val delta = if (previous == TimeUtil.NULL) 0L else (now - previous).inWholeNanoseconds
         previous = now
         val session = context.session
-        if (!gate.onFrame(delta, session == null || session.world.runsNormally) || !enabled) return
+        if (!gate.onFrame(delta, session == null || session.world.runsNormally, (TickTimer.GAME.target * 1_000_000.0f).toLong()) || !enabled) return
         var redrawn = 0
         for (atlas in context.textures.atlases?.atlases?.values ?: emptyList()) redrawn += atlas.stepAnimations()
         if (redrawn == 0) return

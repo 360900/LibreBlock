@@ -20,6 +20,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.SoundCategories
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -35,14 +36,19 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
+import org.libreblock.singleplayer.SingleplayerManager
+import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.WorldStore
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -54,6 +60,8 @@ class ClientAudioTest {
         override val running = true
         val played: MutableList<ResourceLocation> = CopyOnWriteArrayList()
         var releases = 0
+        val pauses = AtomicInteger()
+        val resumes = AtomicInteger()
 
         override fun acquire(stream: Boolean): SoundVoice = Voice()
         override fun service() = Unit
@@ -77,8 +85,13 @@ class ClientAudioTest {
             }
 
             override fun stop() = Unit
-            override fun pause() = Unit
-            override fun resume() = Unit
+            override fun pause() {
+                pauses.incrementAndGet()
+            }
+
+            override fun resume() {
+                resumes.incrementAndGet()
+            }
         }
     }
 
@@ -158,6 +171,108 @@ class ClientAudioTest {
             client.rendering.audioPlayer = null
             client.stop()
             audio?.exit()
+        }
+    }
+
+    /** Pausing pauses world sounds; they resume only when the open screen closes to none. */
+    fun `world sounds stay paused until the screen closes`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val saves = Files.createTempDirectory("libreblock-worlds")
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
+            }
+            client.rendering.audioPlayer = audio
+            client.enterPlay(session)
+            val manager = SingleplayerManager(WorldStore(saves))
+            SingleplayerSessions.attach(session, manager)
+            val context = client.context
+            val gui = context.renderer[GUIRenderer]!!.gui
+            context.rendering.runOnRenderThread { gui.clear() }
+            audio.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            await { minecraft(ZOMBIE) in backend.played }
+
+            context.rendering.runOnRenderThread { gui.pause() }
+            await { context.paused && backend.pauses.get() == 1 }
+            val resumes = backend.resumes.get()
+            manager::published.forceSet(true)
+            await { !context.paused }
+            val frame = context.renderStats.totalFrames
+            await { context.renderStats.totalFrames > frame + 2 }
+            assertEquals(backend.resumes.get(), resumes)
+
+            context.rendering.runOnRenderThread { gui.clear() }
+            await { backend.resumes.get() > resumes }
+        } finally {
+            SingleplayerSessions.detach(session)
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+            saves.toFile().deleteRecursively()
+        }
+    }
+
+    /** World sounds paused by the loading overlay stay paused when a screen closes under it and resume when the overlay ends with no screen open. */
+    fun `world sounds paused by the overlay resume when it ends`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var audio: AudioPlayer? = null
+        val saves = Files.createTempDirectory("libreblock-worlds")
+        val session = createPlaySession()
+        try {
+            client.start(audio = false, assets = false)
+            val backend = Backend()
+            audio = AudioPlayer(client.rendering).apply {
+                engine.backend = backend
+                load()
+                definitions.add("minecraft", mapOf(ZOMBIE to sound("mob/zombie/say1"))) { true }
+            }
+            client.rendering.audioPlayer = audio
+            client.enterPlay(session)
+            SingleplayerSessions.attach(session, SingleplayerManager(WorldStore(saves)))
+            val context = client.context
+            val renderer = context.renderer[GUIRenderer]!!
+            context.rendering.runOnRenderThread { renderer.gui.clear() }
+            await { !context.paused }
+            audio.play(minecraft(ZOMBIE), null as Vec3d?, 1.0f, 1.0f, SoundCategories.HOSTILE, null)
+            await { minecraft(ZOMBIE) in backend.played }
+
+            val resumes = backend.resumes.get()
+            context.rendering.runOnRenderThread { renderer.showReload(false, { false }) }
+            await { context.paused && backend.pauses.get() == 1 }
+            val frame = context.renderStats.totalFrames
+            await { context.renderStats.totalFrames > frame + 2 }
+            assertEquals(backend.resumes.get(), resumes)
+            assertNull(renderer.gui.elementOrder.firstOrNull())
+
+            context.rendering.runOnRenderThread { renderer.gui.pause() }
+            await { renderer.gui.elementOrder.isNotEmpty() }
+            val opened = context.renderStats.totalFrames
+            await { context.renderStats.totalFrames > opened + 2 }
+            val closed = context.renderStats.totalFrames
+            context.rendering.runOnRenderThread { renderer.gui.clear() }
+            await { context.renderStats.totalFrames > closed + 2 }
+            assertNull(renderer.gui.elementOrder.firstOrNull())
+            assertTrue(context.paused)
+            assertEquals(backend.resumes.get(), resumes)
+
+            context.rendering.runOnRenderThread { renderer.hideReload() }
+            await { !context.paused && backend.resumes.get() > resumes }
+        } finally {
+            SingleplayerSessions.detach(session)
+            client.rendering.audioPlayer = null
+            client.stop()
+            audio?.exit()
+            saves.toFile().deleteRecursively()
         }
     }
 

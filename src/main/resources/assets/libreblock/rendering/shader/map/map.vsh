@@ -21,8 +21,11 @@ layout (location = 3) in float vinTint;
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uMatrix;
 uniform vec4 uTintColor;
+uniform vec3 uCameraPosition;
 
 out vec3 finFragmentPosition;
+out float finFogSpherical;
+out float finFogCylindrical;
 
 #include "libreblock:tint"
 #include "libreblock:color"
@@ -33,6 +36,9 @@ void main() {
     gl_Position = uViewProjectionMatrix * position;
     finTintColor = getRGBAColor(floatBitsToUint(vinTint)) * uTintColor;
     finFragmentPosition = position.xyz;
+    vec3 fogPosition = position.xyz - uCameraPosition;
+    finFogSpherical = length(fogPosition);
+    finFogCylindrical = max(length(fogPosition.xz), abs(fogPosition.y));
 
     setTexture(vinUV, vinTexture);
 }

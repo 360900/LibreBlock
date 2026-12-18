@@ -166,10 +166,9 @@ object DebugFormat {
     /** Removes `UUID` and `Pos` tags from copied entity NBT (Behavior 6.5). */
     fun stripEntityNbt(nbt: Map<String, Any?>): Map<String, Any?> = nbt.filterKeys { it != "UUID" && it != "Pos" }
 
-    /** Rolling 3-frame GPU utilization tracker (Behavior 4.30). */
+    /** Rolling 3-frame GPU utilization tracker. */
     class GpuUtilization {
         private val samples = LongArray(3)
-        private var count = 0
         private var cursor = 0
         private var cpuNanos = 0L
         var value = 0.0
@@ -182,17 +181,16 @@ object DebugFormat {
         fun sample(gpuNanos: Long) {
             samples[cursor] = gpuNanos
             cursor = (cursor + 1) % samples.size
-            if (count < samples.size) count++
         }
 
         fun endFrame(renderCpuNanos: Long, ranQuery: Boolean) {
             if (ranQuery) cpuNanos = renderCpuNanos
-            val mean = if (count == 0) 0L else (0 until count).sumOf { samples[it] } / count
+            val mean = samples.sum() / samples.size
             value = mean * 100.0 / cpuNanos
         }
 
         fun reset() {
-            count = 0
+            samples.fill(0L)
             cursor = 0
             cpuNanos = 0L
             value = 0.0

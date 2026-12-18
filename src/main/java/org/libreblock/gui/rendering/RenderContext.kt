@@ -146,15 +146,22 @@ class RenderContext(
     var paused = false
         private set
 
+    private var screenOpen = false
+    private var overlayOpen = false
+
+    /** Sounds paused on pause resume when the open screen closes to none with no overlay up, or when an overlay ends with no screen open. */
     fun updatePause() {
+        val gui = renderer[GUIRenderer]
+        val top = gui?.gui?.elementOrder?.firstOrNull()
+        val overlay = loadingOverlay != null || gui?.overlay != null
+        if (top == null && !overlay && (screenOpen || overlayOpen)) rendering.audioPlayer?.resume()
+        screenOpen = top != null
+        overlayOpen = overlay
         val session = this.session
         if (session == null) {
             setPaused(false)
             return
         }
-        val gui = renderer[GUIRenderer]
-        val overlay = loadingOverlay != null || gui?.overlay != null
-        val top = gui?.gui?.elementOrder?.firstOrNull()
         val screen = (top as? LayoutedGUIElement<*>)?.layout ?: top
         val pausing = overlay || (screen != null && ScreenInterruption.pauses(screen))
         setPaused(SingleplayerSessions.pausable(session) && pausing)
@@ -164,8 +171,7 @@ class RenderContext(
         if (paused == next) return
         paused = next
         TickTimer.GAME.paused = next
-        val audio = rendering.audioPlayer
-        if (next) audio?.pause() else audio?.resume()
+        if (next) rendering.audioPlayer?.pause()
     }
 
     /** Fullscreen state asked by F11, applied at the start of the next frame. */

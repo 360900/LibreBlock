@@ -410,6 +410,17 @@ class GLSLShaderCompileTest {
         assertTrue("finFogCylindrical" in armCode.substringAfter("float fog_render()").substringBefore("float fog_calculate_alpha"))
     }
 
+    /** The fog distances of maps, in-hand maps included, are computed per vertex and interpolated */
+    @Test
+    fun `map fog distances are computed per vertex`() {
+        val vertex = ResourceLocation("libreblock", "rendering/shader/map/map.vsh")
+        val code = preprocess(vertex, assets[vertex].readAsString()).substringAfter("void main")
+        assertTrue("finFogSpherical = length(" in code && "finFogCylindrical = max(length(" in code, code)
+        val fragment = ResourceLocation("libreblock", "rendering/shader/map/map.fsh")
+        val fog = preprocess(fragment, assets[fragment].readAsString()).substringAfter("float fog_environmental()").substringBefore("float fog_calculate_alpha")
+        assertTrue("finFogSpherical" in fog && "finFogCylindrical" in fog && "length(" !in fog, fog)
+    }
+
     /** Debug colour fragments discard zero alpha and multiply by the colour modulator. */
     @Test
     fun `debug colour shader discards transparent fragments and applies the modulator`() {
