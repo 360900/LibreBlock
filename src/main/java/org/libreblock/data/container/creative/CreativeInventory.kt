@@ -48,6 +48,7 @@ class CreativeInventory(val player: LocalPlayerEntity) {
         if (parameters.matches(contents?.parameters)) return false
         val contents = CreativeContents(parameters)
         this.contents = contents
+        contents.error?.let { player.session.world.failLookup(it) }
         search.rebuild(contents[CreativeTabs.SEARCH].items, player.session)
         return true
     }

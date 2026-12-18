@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.gui.gui.screen.statistics
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.container.creative.withGui
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.statistics.StatisticsCounter
 import org.libreblock.data.registries.statistics.StatisticsLists
@@ -23,6 +24,8 @@ import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
@@ -182,5 +185,44 @@ class StatisticsScreenTest {
         renderer.widgetInput.setType(InputType.KEYBOARD_TAB)
         val keyboard = Recorder(NarrationTriggers.KEYBOARD).also { screen.narratables()[1].narrate(it) }.parts
         assertFalse(keyboard.any { "stat_type" in it }, keyboard.toString())
+    }
+
+    private fun StatisticsScreen.field(name: String) = StatisticsScreen::class.java.getDeclaredField(name).apply { isAccessible = true }.get(this)
+
+    private fun Any.call(name: String) = javaClass.getDeclaredMethod(name).apply { isAccessible = true }.invoke(this)
+
+    private fun StatisticsScreen.narrateList() = Recorder(NarrationTriggers.KEYBOARD).also { narratables()[1].narrate(it) }.parts
+
+    /** Arrows walk the item header buttons and rows: the focused button is highlighted, narrated and sorts on Enter, a focused row shows its item tooltip. */
+    fun `item header buttons and rows take keyboard focus`() {
+        val session = create().first.context.session!!
+        session.withGui {
+            val screen = StatisticsScreen(this)
+            widgetInput.setType(InputType.KEYBOARD_ARROW)
+            screen.receive()
+            screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+            val items = (screen.field("lists") as List<*>)[1]!!
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            assertEquals(screen.focus(), Pair(false, true))
+            assertEquals(items.call("getFocusedColumn"), 0)
+            assertTrue(screen.narrateList().any { "stat_type.minecraft.mined" in it })
+            assertTrue(screen.field("tooltip") is TextPopper)
+            screen.onKey(KeyCodes.KEY_LEFT, KeyChangeTypes.PRESS)
+            screen.onKey(KeyCodes.KEY_RIGHT, KeyChangeTypes.PRESS)
+            assertEquals(items.call("getFocusedColumn"), 1)
+            assertTrue(screen.narrateList().any { "stat_type.minecraft.broken" in it })
+            assertTrue(screen.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS))
+            val sort = items.javaClass.getDeclaredField("sort").apply { isAccessible = true }.get(items) as StatisticsLists.Sort
+            assertEquals(Pair(sort.column, sort.direction), Pair(1, -1))
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            assertEquals(items.call("getFocusedColumn"), null)
+            assertEquals((screen.field("tooltip") as ItemInfoPopper).stack.item.identifier, minecraft("stone"))
+            screen.onKey(KeyCodes.KEY_UP, KeyChangeTypes.PRESS)
+            assertEquals(items.call("getFocusedColumn"), 0)
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS)
+            assertTrue(screen.narratables().last().focused)
+            assertEquals(screen.field("tooltip"), null)
+        }
     }
 }

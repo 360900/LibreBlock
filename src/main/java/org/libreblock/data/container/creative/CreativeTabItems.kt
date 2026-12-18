@@ -296,7 +296,7 @@ object CreativeTabItems {
 
     /** Rule 25; a missing banner pattern registry is a handling error. */
     private fun CreativeTabOutput.ominousBanner() {
-        val patterns = synced(BANNER_PATTERN)?.map { it.first } ?: throw IllegalStateException("Missing banner pattern registry")
+        val patterns = synced(BANNER_PATTERN)?.map { it.first } ?: run { error = IllegalStateException("Missing banner pattern registry"); return }
         val layers = OMINOUS_BANNER.mapNotNull { (pattern, color) ->
             val id = patterns.indexOf(minecraft(pattern)).takeIf { it >= 0 } ?: return@mapNotNull null
             mapOf("pattern" to Codecs.IdOr<Any?>(id, null), "color" to NATURAL_COLORS.indexOf(color))

@@ -23,6 +23,7 @@ import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
@@ -344,7 +345,17 @@ class CreativeContentsTest {
         val banner = CreativeContents(CreativeTestUtil.parameters(registries = registries))[CreativeTabs.FUNCTIONAL_BLOCKS].items.single { it.component("banner_patterns") != null }
         assertEquals(banner.component("banner_patterns").unsafeCast<List<Map<String, Any>>>().map { it["color"] }, listOf(8, 15))
         registries.synced.remove(minecraft("banner_pattern"))
-        expectThrows(IllegalStateException::class.java) { CreativeContents(CreativeTestUtil.parameters(registries = registries)) }
+        val missing = CreativeContents(CreativeTestUtil.parameters(registries = registries))
+        assertTrue(missing.error is IllegalStateException)
+        assertTrue(missing[CreativeTabs.FUNCTIONAL_BLOCKS].items.none { it.component("banner_patterns") != null })
+    }
+
+    fun `a missing banner pattern registry fails packet handling instead of the screen`() {
+        val session = CreativeTestUtil.session()
+        session.registries.synced.remove(minecraft("banner_pattern"))
+        assertTrue(session.player.items.creative.update(false))
+        assertTrue(session.error is PacketHandleException)
+        assertTrue(session.player.items.creative.contents!!.isShown(CreativeTabs.FUNCTIONAL_BLOCKS))
     }
 
     fun `fireworks with flight duration 1 to 3`() {

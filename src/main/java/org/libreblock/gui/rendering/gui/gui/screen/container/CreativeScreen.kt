@@ -366,16 +366,21 @@ class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : Conta
     }
 
     override fun onResize() {
+        if (toSurvival()) return
         container.initTabs()
         super.onResize()
     }
 
     override fun onTick() {
-        if (!ContainerGUIManager.creative(session)) {
-            context.queue += { ContainerGUIManager.setContainer(guiRenderer) }
-            return
-        }
+        if (toSurvival()) return
         container.update(operatorItemsTab)
+    }
+
+    /** Without infinite materials the survival inventory replaces this screen on init or tick. */
+    private fun toSurvival(): Boolean {
+        if (ContainerGUIManager.creative(session)) return false
+        context.queue += { ContainerGUIManager.setContainer(guiRenderer) }
+        return true
     }
 
     private fun selectTab(tab: CreativeTabs) {

@@ -76,6 +76,9 @@ class CreativeTabOutput(val parameters: CreativeParameters) {
     /** Listed ids missing from the item registry. */
     val missing: MutableList<String> = mutableListOf()
 
+    /** A registry the build needs is absent, a packet handling error. */
+    var error: IllegalStateException? = null
+
     fun accept(id: String, components: Map<ResourceLocation, Any?> = emptyMap(), visibility: CreativeVisibility = CreativeVisibility.BOTH) {
         val item = item(id) ?: run { missing += id; return }
         accept(ItemStack(item, components = if (components.isEmpty()) ItemComponents.EMPTY else ItemComponents(components)), visibility)
@@ -95,12 +98,16 @@ class CreativeTabOutput(val parameters: CreativeParameters) {
 /** Every tab's contents for one set of parameters (rule 10). */
 class CreativeContents(val parameters: CreativeParameters) {
     val tabs: Map<CreativeTabs, CreativeTabContents>
+    var error: IllegalStateException? = null
+        private set
 
     init {
         val tabs = LinkedHashMap<CreativeTabs, CreativeTabContents>()
         for (tab in CreativeTabs.entries) {
             if (tab.type != CreativeTabs.Types.CATEGORY) continue
-            tabs[tab] = CreativeTabOutput(parameters).apply { CreativeTabItems.fill(tab, this) }.build()
+            val output = CreativeTabOutput(parameters).apply { CreativeTabItems.fill(tab, this) }
+            error = error ?: output.error
+            tabs[tab] = output.build()
         }
         tabs[CreativeTabs.HOTBAR] = CreativeTabContents.EMPTY
         val search = LinkedHashMap<CreativeEntry, ItemStack>()

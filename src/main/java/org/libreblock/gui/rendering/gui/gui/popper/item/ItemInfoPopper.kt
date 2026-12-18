@@ -32,6 +32,7 @@ import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.gui.widgets.Rect
 
 class ItemInfoPopper(
     guiRenderer: GUIRenderer,
@@ -39,7 +40,8 @@ class ItemInfoPopper(
     val stack: ItemStack,
     val lines: List<ChatComponent>? = null,
     val wrap: Boolean = true,
-) : MouseTrackedPopper(guiRenderer, position) {
+    widget: Rect? = null,
+) : MouseTrackedPopper(guiRenderer, position, widget = widget) {
     private val textElement = TextElement(guiRenderer, "", background = null, parent = this)
     override val tooltipSprites get() = context.sessionOrPreparing?.let { ContainerTooltips.styleSprites(it, stack) } ?: Popper.DEFAULT_SPRITES
 

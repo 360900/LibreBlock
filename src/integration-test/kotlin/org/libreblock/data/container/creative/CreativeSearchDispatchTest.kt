@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.CraftingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeMenu
 import org.libreblock.gui.rendering.gui.gui.screen.container.CreativeScreen
+import org.libreblock.gui.rendering.gui.gui.screen.container.PlayerInventoryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditTextInput
 import org.libreblock.gui.rendering.gui.gui.screen.edit.PageButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogButtonElement
@@ -162,6 +163,19 @@ class CreativeSearchDispatchTest {
             type("x")
             assertEquals(screen.searchText, "ShOaxL")
             assertEquals(menu.startRow(), 0)
+        }
+    }
+
+    fun `a resize without infinite materials switches to the survival inventory`() {
+        val session = CreativeTestUtil.session()
+        session.withGui {
+            val screen = open()
+            session.player.abilities = session.player.abilities.copy(infiniteMaterials = false)
+            scaledSize = Vec2f(480, 270)
+            gui.onScreenChange()
+            context.queue.work()
+            assertFalse(screen.container.creative.sync.attached)
+            assertTrue(gui.screens.single() is PlayerInventoryScreen)
         }
     }
 
