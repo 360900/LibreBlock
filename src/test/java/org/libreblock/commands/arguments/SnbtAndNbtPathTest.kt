@@ -149,9 +149,11 @@ class SnbtAndNbtPathTest {
             assertEquals("snbt.parser.expected_hex_escape", it.key)
             assertEquals(listOf("2"), it.args)
         }
-        fail("\"\\U00110000\"").let {
-            assertEquals("snbt.parser.invalid_codepoint", it.key)
-            assertEquals(listOf("U+00110000"), it.args)
+        for ((escape, expected) in listOf("00110000" to "U+00110000", "80000000" to "U+80000000", "FFFFFFFF" to "U+FFFFFFFF")) {
+            fail("\"\\U$escape\"").let {
+                assertEquals("snbt.parser.invalid_codepoint", it.key)
+                assertEquals(listOf(expected), it.args)
+            }
         }
         assertEquals("a", parse("\"\\N{LATIN SMALL LETTER A}\""))
         assertEquals("say \"hi\"", parse("'say \"hi\"'"))

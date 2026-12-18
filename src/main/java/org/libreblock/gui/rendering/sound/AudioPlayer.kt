@@ -60,6 +60,7 @@ class AudioPlayer(
     private val queue = Queue()
     private val session get() = rendering.context.session
     val definitions = SoundManager()
+    override fun knownSounds() = definitions.sounds.keys
     val captions = SoundCaptions<ChatComponent>()
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
     val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(it) })

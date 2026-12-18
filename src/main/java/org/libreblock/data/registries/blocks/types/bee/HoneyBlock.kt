@@ -83,8 +83,12 @@ open class HoneyBlock(identifier: ResourceLocation = Companion.identifier, setti
 
         slide(physics)
         if (entity !is LivingEntity && entity !is AbstractMinecart && entity !is PrimedTNT && entity !is Boat) return
-        if (entity.session.world.random.nextInt(SLIDE_CHANCE) != 0 || entity !is LocalPlayerEntity || entity.isSilent) return
-        entity.localSound(LandingSounds.SLIDE, physics.position, 1.0f, 1.0f, SoundCategories.PLAYER)
+        if (entity.session.world.random.nextInt(SLIDE_CHANCE) != 0) return
+        if (entity is LocalPlayerEntity) {
+            if (!entity.isSilent) entity.localSound(LandingSounds.SLIDE, physics.position, 1.0f, 1.0f, SoundCategories.PLAYER)
+        } else {
+            entity.session.world.soundSeeds.nextLong()
+        }
     }
 
     companion object : BlockFactory<HoneyBlock> {

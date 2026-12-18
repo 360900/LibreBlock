@@ -26,7 +26,9 @@ import org.libreblock.tags.block.MinecraftBlockTags.isIn
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
+import org.libreblock.data.world.audio.StepSounds
 import org.libreblock.data.entities.interpolation.EntityAngles
 import org.libreblock.data.registries.blocks.handler.entity.EntityCollisionHandler
 import org.libreblock.data.registries.blocks.handler.entity.StepHandler
@@ -310,8 +312,12 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
 
     open fun afterMove(movement: Vec3d, collision: Vec3d) = Unit
 
+    private val controlledSteps by lazy { StepSounds(entity, { this }) { entity.session.world.soundSeeds.nextLong() } }
+
     /** Step check of a move with its resolved [movement], after the collision response and before the block speed factor (sound/step-fall 3). */
-    open fun stepped(movement: Vec3d) = Unit
+    open fun stepped(movement: Vec3d) {
+        if (entity !is LocalPlayerEntity && entity.clientControlled) controlledSteps.move(movement)
+    }
 
     /** Landing handler of the fall-effects block [state] with the fall [distance] (sound/step-fall 14). */
     open fun land(state: BlockState?, distance: Double) = Unit

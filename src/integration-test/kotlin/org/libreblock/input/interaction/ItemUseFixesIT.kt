@@ -86,6 +86,26 @@ class ItemUseFixesIT {
         val block = registries.block[minecraft(name)]!!
         return block.states.first { state -> properties.all { (key, value) -> with(BlockPredicates) { state.value(key) } == value } && (properties.isNotEmpty() || state == block.states.default) }
     }
+
+    fun `bucket fluid replaceability uses the legacy solid flag`() {
+        fun place(target: String): BlockState? {
+            val player = modern()
+            val session = player.session
+            player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+            player.physics.forceSetRotation(EntityRotation(0.0f, 0.0f))
+            val hit = BlockPosition(0, 65, 2)
+            val targetPosition = BlockPosition(0, 65, 1)
+            session.world[hit] = stone(session)
+            session.world[targetPosition] = session.state(target)
+            val bucket = player.stack("water_bucket")
+            player.items.inventory[Hands.MAIN] = bucket
+            session.camera.interactions.use.predictions.useItem(Hands.MAIN, bucket)
+            return session.world[targetPosition]
+        }
+        assertEquals(place("white_carpet")?.block?.identifier, minecraft("water"))
+        assertEquals(place("oak_pressure_plate")?.block?.identifier, minecraft("oak_pressure_plate"))
+    }
+
     fun `bucket pickup of an unsurvivable drained block sets water`() {
         val player = modern(pitch = 90f)
         val session = player.session
@@ -131,6 +151,7 @@ class ItemUseFixesIT {
         assertEquals(left.size, 1)
         assertEquals((left.single() as Map<*, *>)["id"], "minecraft:stone")
     }
+
     fun `brush uses previous rotation and skips fire particles`() {
         val player = modern(pitch = 90f)
         val session = player.session

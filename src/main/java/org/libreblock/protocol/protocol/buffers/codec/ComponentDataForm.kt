@@ -82,7 +82,7 @@ object ComponentDataForm {
             "minecraft:consumable" -> consumable(value, registries)
             "minecraft:use_remainder", "minecraft:sulfur_cube_content" -> template(value, registries)
             "minecraft:use_cooldown" -> record(value, "seconds" to null, "cooldown_group" to null).also { range(map["seconds"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false) }
-            "minecraft:damage_resistant" -> nodeMap("types" to holderSet(value, registries, "damage_type"))
+            "minecraft:damage_resistant" -> nodeMap("types" to holderSet(map["types"], registries, "damage_type"))
             "minecraft:tool" -> tool(value, registries)
             "minecraft:weapon" -> {
                 range(map["disable_blocking_for_seconds"] as Float, 0.0f, Float.MAX_VALUE)
@@ -98,7 +98,7 @@ object ComponentDataForm {
                     "hitbox_margin" to 0.3f, "mob_factor" to 1.0f)
             }
             "minecraft:equippable" -> equippable(value, registries)
-            "minecraft:repairable" -> nodeMap("items" to holderSet(value, registries, "item"))
+            "minecraft:repairable" -> nodeMap("items" to holderSet(map["items"], registries, "item"))
             "minecraft:death_protection" -> deathProtection(value, registries)
             "minecraft:blocks_attacks" -> blocksAttacks(value, registries)
             "minecraft:piercing_weapon" -> piercingWeapon(value, registries)
@@ -250,6 +250,7 @@ object ComponentDataForm {
     private fun sound(value: Any?, registries: Registries?): HashNode {
         val sound = value as Codecs.IdOr<*>
         if (sound.id >= 0) return HashNode.StringNode(registryName(registries, "sound_event", sound.id))
+        if (sound.value is String) return HashNode.StringNode(sound.value)
         @Suppress("UNCHECKED_CAST")
         val inline = sound.value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>(HashNode.StringNode("sound_id") to HashNode.StringNode(inline["sound_name"] as String))

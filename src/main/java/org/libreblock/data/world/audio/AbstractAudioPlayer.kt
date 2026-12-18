@@ -32,6 +32,9 @@ enum class SoundStartResult {
 
 interface AbstractAudioPlayer {
 
+    /** The event ids of the loaded sound definitions. */
+    fun knownSounds(): Collection<ResourceLocation> = emptyList()
+
     fun play(sound: ResourceLocation, position: BlockPosition? = null, volume: Float = 1.0f, pitch: Float = 1.0f, category: SoundCategories = SoundCategories.BLOCK, seed: Long? = null) = play(sound, position?.center, volume, pitch, category, seed)
 
     /** A positioned sound, or a listener-relative one without attenuation when [position] is null. */

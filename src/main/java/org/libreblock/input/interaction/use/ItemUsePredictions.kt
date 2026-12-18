@@ -699,7 +699,7 @@ class ItemUsePredictions(private val use: UseHandler) {
 
         override fun blockAt(position: BlockPosition) = session.world[position]
         override fun isAir(state: BlockState?) = state == null || state.block.identifier in AIRS
-        override fun isReplaceableByFluid(state: BlockState?) = state == null || state.block.base.replaceable || !state.isLegacySolid()
+        override fun isReplaceableByFluid(state: BlockState?) = state == null || !state.isLegacySolid()
         override fun isWaterloggable(state: BlockState?) = state != null && BlockProperties.WATERLOGGED in state.properties
         override fun isWaterlogged(state: BlockState?) = state?.properties?.get(BlockProperties.WATERLOGGED) == true
         override fun fluidSourceLevel(state: BlockState?) = state?.properties?.get(BlockProperties.FLUID_LEVEL) as? Int

@@ -17,12 +17,14 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.EntityEffects.localSound
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.block.MinecraftBlockTags.isIn
@@ -30,18 +32,32 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-/** Step, wading, swim and chime sounds of one local player object (sound/step-fall A to D). */
-class StepSounds(val player: LocalPlayerEntity) {
+/** Step, wading, swim and chime logic of one simulated entity. */
+class StepSounds(
+    val entity: Entity,
+    private val physicsProvider: () -> EntityPhysics<*>,
+    private val sink: (BlockSoundSet.BlockSound) -> Unit,
+) {
+    constructor(player: LocalPlayerEntity) : this(
+        player,
+        { player.physics() },
+        { sound -> player.localSound(sound.sound, player.physics.position, sound.volume, sound.pitch, SoundCategories.PLAYER) },
+    )
+
     var distance = 0.0f
     var threshold = 1.0f
     var chimeTick = 0
     var chimeIntensity = 0.0f
-    private val session get() = player.session
+    private val physics get() = physicsProvider()
+    private val session get() = entity.session
+    private val player get() = entity as? LocalPlayerEntity
+    private val crouching get() = (physics as? LocalPlayerPhysics)?.crouching ?: entity.isSneaking
+    private val strider get() = entity.type.identifier == STRIDER
 
-    /** Step check of one move with its resolved [movement] (sound/step-fall 2 to 8). */
+    /** Step check of one move with its resolved [movement]. */
     fun move(movement: Vec3d) {
-        val physics = player.physics()
-        if (player.attachment.vehicle != null || player.abilities.flying || physics.onGround && player.isSneaking) return
+        val local = player
+        if (local != null && (local.attachment.vehicle != null || local.abilities.flying || physics.onGround && local.isSneaking)) return
         val triggerPosition = physics.getOnPosition(EntityPhysics.SUPPORT_OFFSET)
         val trigger = session.world[triggerPosition]
         val length = if (climbable(trigger)) movement.length() else sqrt(movement.x * movement.x + movement.z * movement.z)
@@ -53,35 +69,38 @@ class StepSounds(val player: LocalPlayerEntity) {
         val stepped = qualifies(sound, movement.y)
         if (stepped) step(sound!!, soundPosition)
         if (stepped || triggerPosition != soundPosition && qualifies(trigger, movement.y)) {
-            threshold = floor(distance) + 1.0f
+            advance()
         } else if (physics.inWater) {
-            threshold = floor(distance) + 1.0f
+            advance()
             swim()
         }
+    }
+
+    private fun advance() {
+        threshold = if (strider) distance + STRIDER_ADVANCE else floor(distance) + 1.0f
     }
 
     private fun climbable(state: BlockState?) = state != null && (state.isIn(session.tags, ClimbingPhysics.TAG) || state.block.identifier == POWDER_SNOW)
 
     private fun qualifies(state: BlockState?, vertical: Double): Boolean {
-        if (isAir(state) || player.isSwimming) return false
-        val physics = player.physics()
-        return physics.onGround || climbable(state) || physics.crouching && vertical == 0.0
+        if (isAir(state) || physics.isSwimming) return false
+        return physics.onGround || climbable(state) || crouching && vertical == 0.0
     }
 
     private fun wading(): Boolean {
-        for (entry in player.physics.submersion.heights.object2DoubleEntrySet()) {
+        for (entry in physics.submersion.heights.object2DoubleEntrySet()) {
             if (entry.doubleValue > 0.0 && session.tags.isIn(MinecraftTagTypes.FLUID, SWIMMABLE, entry.key)) return true
         }
         return false
     }
 
     private fun play(sound: BlockSoundSet.BlockSound?) {
-        if (sound != null) player.localSound(sound.sound, player.physics.position, sound.volume, sound.pitch, SoundCategories.PLAYER)
+        if (sound != null) sink(sound)
     }
 
     private fun set(state: BlockState) = BlockSoundSet.of(session.registries, state)
 
-    /** Step sounds for the sound block [state] at [position] (sound/step-fall 10 to 12). */
+    /** Step sounds for the sound block [state] at [position]. */
     private fun step(state: BlockState, position: BlockPosition) {
         val above = session.world[position + Directions.UP]
         when {
@@ -102,19 +121,20 @@ class StepSounds(val player: LocalPlayerEntity) {
     }
 
     private fun chime() {
-        val tick = player.age
+        val tick = entity.age
         if (tick < chimeTick + CHIME_SPACING) return
         chimeIntensity *= 0.997.pow(tick - chimeTick).toFloat()
         chimeIntensity = minOf(1.0f, chimeIntensity + 0.07f)
-        val u = player.random.nextFloat()
-        player.localSound(CHIME, player.physics.position, 0.1f + chimeIntensity * 1.2f, 0.5f + chimeIntensity * u * 1.2f, SoundCategories.PLAYER)
+        val u = entity.random.nextFloat()
+        play(BlockSoundSet.BlockSound(CHIME, 0.1f + chimeIntensity * 1.2f, 0.5f + chimeIntensity * u * 1.2f))
         chimeTick = tick
     }
 
-    /** Swim sound from the velocity at this moment (sound/step-fall 13). */
+    /** Swim sound from the velocity at this moment. */
     fun swim() {
-        val random = player.random
-        player.localSound(SWIM, player.physics.position, swimVolume(player.physics.velocity.unsafe), 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f, SoundCategories.PLAYER)
+        val random = entity.random
+        val pitch = 1.0f + (random.nextFloat() - random.nextFloat()) * 0.4f
+        play(BlockSoundSet.BlockSound(SWIM, swimVolume(physics.velocity.unsafe), pitch))
     }
 
     companion object {
@@ -124,10 +144,12 @@ class StepSounds(val player: LocalPlayerEntity) {
         val COMBINATION = minecraft("combination_step_sound_blocks")
         val CRYSTAL = minecraft("crystal_sound_blocks")
         val SWIMMABLE = minecraft("swimmable")
+        private val STRIDER = minecraft("strider")
         private val POWDER_SNOW = minecraft("powder_snow")
         private const val SCALE = 0.6f.toDouble()
         private const val HORIZONTAL = 0.2f.toDouble()
         private const val CHIME_SPACING = 20
+        private const val STRIDER_ADVANCE = 0.6f
 
         fun isAir(state: BlockState?) = state == null || state.block.base.air
 

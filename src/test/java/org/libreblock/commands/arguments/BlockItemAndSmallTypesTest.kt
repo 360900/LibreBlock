@@ -42,6 +42,9 @@ class BlockItemAndSmallTypesTest {
             minecraft("damage"),
             minecraft("enchantable"),
             minecraft("creative_slot_lock"),
+            minecraft("food"),
+            minecraft("attribute_modifiers"),
+            minecraft("potion_contents"),
         )
         private val predicates = setOf(minecraft("damage"), minecraft("enchantments"))
 
@@ -210,6 +213,18 @@ class BlockItemAndSmallTypesTest {
     }
 
     @Test
+    fun `inline-or-reference dialog validation rejects malformed values`() {
+        val c = ctx()
+        val badDialog = assertThrows<CommandSyntaxError> { InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("{type:\"bogus\"}"), c) }
+        assertEquals("argument.resource_or_id.failed_to_parse", badDialog.key)
+        assertEquals(0, badDialog.position)
+        val notMap = assertThrows<CommandSyntaxError> { InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("[]"), c) }
+        assertEquals("argument.resource_or_id.failed_to_parse", notMap.key)
+        assertEquals(0, notMap.position)
+        assertIs<ParsedInlineOrRef.Inline>(InlineOrReferenceArgumentType(minecraft("dialog")).parse(BrigadierReader("{type:\"minecraft:notice\",title:\"x\"}"), c))
+    }
+
+    @Test
     fun `blocks, items, item predicates, and particles`() {
         val c = ctx()
 
@@ -260,6 +275,13 @@ class BlockItemAndSmallTypesTest {
             val malformedComponent = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader(text), c) }
             assertEquals("arguments.item.component.malformed", malformedComponent.key, text)
         }
+        for (text in listOf("apple[food=1]", "apple[attribute_modifiers=1]", "apple[potion_contents=1]")) {
+            val malformedComponent = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader(text), c) }
+            assertEquals("arguments.item.component.malformed", malformedComponent.key, text)
+        }
+        val badFood = assertThrows<CommandSyntaxError> { ItemStackArgumentType.parse(BrigadierReader("apple[food=1]"), c) }
+        assertEquals(11, badFood.position)
+        ItemStackArgumentType.parse(BrigadierReader("apple[food={nutrition:4,saturation:2.4}]"), c)
 
         // item_predicate
         val pred = ItemPredicateArgumentType.parse(BrigadierReader("#swords[count=1|!damage~{min:1},custom_name]"), c)

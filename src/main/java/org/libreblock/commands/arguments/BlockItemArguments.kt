@@ -13,8 +13,12 @@
 
 package org.libreblock.commands.arguments
 
+import org.libreblock.assets.IntegratedAssets
+import org.libreblock.data.container.creative.ComponentDataFormReader
+import org.libreblock.data.container.stack.DefaultComponentReader
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
 
 /** Rule 77: block_state (3) and block_predicate (2). */
 data class ParsedBlock(
@@ -463,7 +467,7 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
         }
 
         private fun validateComponentValue(id: ResourceLocation, value: Any, valueStart: Int) {
-            val err = ItemComponentSnbtValidator.validate(id, value) ?: ComponentReferences.component(context.registries, id, value)
+            val err = ComponentReferences.component(context.registries, id, value) ?: ItemComponentSnbtValidator.validate(id, value)
             if (err != null) {
                 CommandSyntaxError.resetAndThrow(reader, valueStart, "arguments.item.component.malformed", id.toString(), err)
             }
@@ -497,73 +501,42 @@ object ItemStackArgumentType : CommandArgumentType<ParsedItemStack> {
     }
 }
 
-/** Basic SNBT structure validation for known item component types (rule 78/79). */
+/** Validates a component value in SNBT data form through the shared data-form readers. */
 object ItemComponentSnbtValidator {
-    fun validate(id: ResourceLocation, value: Any): String? = when (id.toString()) {
-        "minecraft:max_stack_size" -> {
-            val n = (value as? Number)?.toInt() ?: return "Not a number: $value"
-            if (n !in 1..99) "Value must be within range [1;99]: $n" else null
-        }
+    private val COUNT = minecraft("count")
 
-        "minecraft:max_damage" -> {
-            val n = (value as? Number)?.toInt() ?: return "Not a number: $value"
-            if (n < 1) "Value must be positive: $n" else null
-        }
-
-        "minecraft:enchantable" -> {
-            val n = ((value as? Map<*, *>)?.get("value") as? Number)?.toInt() ?: return "Missing value: $value"
-            if (n < 1) "Value must be positive: $n" else null
-        }
-
-        "minecraft:damage", "minecraft:repair_cost" -> {
-            val n = (value as? Number)?.toInt() ?: return "Not a number: $value"
-            if (n < 0) "Value must be non-negative: $n" else null
-        }
-
-        "minecraft:ominous_bottle_amplifier" -> {
-            val n = (value as? Number)?.toInt() ?: return "Not a number: $value"
-            if (n !in 0..4) "Value must be within range [0;4]: $n" else null
-        }
-
-        "minecraft:custom_name", "minecraft:item_name" -> {
-            if (value !is String && value !is Map<*, *> && value !is List<*>) "Invalid text component: $value" else null
-        }
-
-        "minecraft:lore" -> {
-            val lines = value as? List<*> ?: return "Not a list: $value"
-            if (lines.size > 256) return "List too large: ${lines.size}"
-            for (line in lines) if (line !is String && line !is Map<*, *> && line !is List<*>) return "Invalid text component: $line"
-            null
-        }
-
-        "minecraft:enchantments", "minecraft:stored_enchantments" -> {
-            val map = value as? Map<*, *> ?: return "Not a map: $value"
-            for ((key, raw) in map) {
-                if (key !is String) return "Invalid enchantment id: $key"
-                if (raw is Float || raw is Double) return "Not an integer: $raw"
-                val level = (raw as? Number)?.toInt() ?: return "Not a number: $raw"
-                if (level !in 1..255) return "Value must be within range [1;255]: $level"
+    private fun ensureAssets() {
+        synchronized(IntegratedAssets.DEFAULT) {
+            if (IntegratedAssets.DEFAULT.loaded) return
+            try {
+                IntegratedAssets.DEFAULT.load()
+            } catch (_: IllegalStateException) {
+                // Another thread finished loading the bundled assets.
             }
-            null
         }
+    }
 
-        "minecraft:dyed_color" -> when (value) {
-            is Int -> null
-            is List<*> -> if (value.size == 3 && value.all { it is Number }) null else "Not an int or a list of three floats: $value"
-            else -> "Not an int or a list of three floats: $value"
+    private fun validateDecoded(id: ResourceLocation, value: Any) {
+        if (!IntegratedAssets.DEFAULT.loaded) ensureAssets()
+        val reader = DefaultComponentReader(null, keepNames = true)
+        val decoded = try {
+            ComponentDataFormReader.read(id, value, reader)
+        } catch (_: ComponentDataFormReader.UnsupportedComponent) {
+            return
         }
+        ComponentDataForm.of(id, decoded, null)
+    }
 
-        "minecraft:rarity" -> if (value !in listOf("common", "uncommon", "rare", "epic")) "Unknown rarity: $value" else null
-
-        "minecraft:custom_data" -> {
-            if (value !is Map<*, *> && value !is String) "Not a compound or SNBT string: $value" else null
+    fun validate(id: ResourceLocation, value: Any): String? = try {
+        when {
+            id == COUNT -> {
+                if (value !is Number) throw IllegalArgumentException("Not a number: $value")
+            }
+            else -> validateDecoded(id, value)
         }
-
-        "minecraft:unbreakable", "minecraft:glider", "minecraft:intangible_projectile", "minecraft:waxed" -> {
-            if (value !is Map<*, *>) "Not a map: $value" else null
-        }
-
-        else -> null
+        null
+    } catch (error: Exception) {
+        error.message ?: error.javaClass.simpleName
     }
 }
 
@@ -763,7 +736,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                     state.recordError(e.position.takeIf { it >= 0 } ?: valStart, e)
                     return null
                 }
-                val err = ItemComponentSnbtValidator.validate(id, value) ?: ComponentReferences.component(context.registries, id, value)
+                val err = ComponentReferences.component(context.registries, id, value) ?: ItemComponentSnbtValidator.validate(id, value)
                 if (err != null) {
                     state.recordError(valStart, "arguments.item.component.malformed", id.toString(), err)
                     return null

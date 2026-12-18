@@ -511,13 +511,12 @@ object SnbtGrammar {
             }
         }
         reader.skip(count)
-        val cp = hex.toInt(16)
-        if (!Character.isValidCodePoint(cp)) {
-            val formatted = "U+" + cp.toString(16).uppercase().padStart(8, '0')
-            state.recordError(reader.cursor, "snbt.parser.invalid_codepoint", formatted)
+        val cp = hex.toLong(16)
+        if (cp > Character.MAX_CODE_POINT) {
+            state.recordError(reader.cursor, "snbt.parser.invalid_codepoint", "U+" + hex.uppercase())
             return null
         }
-        return String(Character.toChars(cp))
+        return String(Character.toChars(cp.toInt()))
     }
 
     private fun readUnicodeNameEscape(state: GrammarState): String? {

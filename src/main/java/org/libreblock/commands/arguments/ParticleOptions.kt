@@ -146,7 +146,7 @@ object ParticleOptions {
                 if ((entry as? Map<*, *>)?.isEmpty() != true) throw Invalid("Removed component $component must be an empty map: $entry")
                 continue
             }
-            (ItemComponentSnbtValidator.validate(component, entry) ?: ComponentReferences.component(registries, component, entry))?.let { throw Invalid(it) }
+            (ComponentReferences.component(registries, component, entry) ?: ItemComponentSnbtValidator.validate(component, entry))?.let { throw Invalid(it) }
         }
         return map
     }

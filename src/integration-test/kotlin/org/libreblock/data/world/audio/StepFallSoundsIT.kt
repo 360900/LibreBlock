@@ -14,6 +14,7 @@
 package org.libreblock.data.world.audio
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
@@ -639,14 +640,53 @@ class StepFallSoundsIT {
         val setup = setup()
         val player = setup.player()
         val horse = setup.session.spawn<LivingEntity>("horse", Vec3d(0.5, 64.0, 0.5))
+        horse.equipment[EquipmentSlots.SADDLE] = ItemStack(setup.session.registries.item[minecraft("saddle")]!!)
         player.attachment.vehicle = horse
-        repeat(8) {
+        horse.forceTick()
+        val seeds = Draws()
+        setup.session.world::soundSeeds.forceSet(seeds)
+        repeat(11) { tick ->
             horse.physics.move(Vec3d(0.5, -0.1, 0.0))
             player.physics().move(Vec3d(0.5, 0.0, 0.0))
+            val steps = when {
+                tick < 3 -> 0
+                tick < 4 -> 1
+                tick < 6 -> 1
+                tick < 7 -> 2
+                tick < 10 -> 2
+                else -> 3
+            }
+            assertEquals(seeds.log.size, steps, "tick ${tick + 1}")
         }
+        assertEquals(seeds.log, listOf("long", "long", "long"))
         assertEquals(player.steps.distance, 0.0f)
         assertTrue(setup.sounds.isEmpty())
         assertTrue(setup.level.log.isEmpty())
+    }
+
+    fun `20 a controlled strider advances its threshold by 0 point 6`() {
+        val setup = setup()
+        val player = setup.player()
+        val strider = setup.session.spawn<LivingEntity>("strider", Vec3d(0.5, 64.0, 0.5))
+        strider.equipment[EquipmentSlots.SADDLE] = ItemStack(setup.session.registries.item[minecraft("saddle")]!!)
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = ItemStack(setup.session.registries.item[minecraft("warped_fungus_on_a_stick")]!!)
+        player.attachment.vehicle = strider
+        strider.forceTick()
+        strider.physics.onGround = true
+        val seeds = Draws()
+        setup.session.world::soundSeeds.forceSet(seeds)
+        repeat(10) { tick ->
+            strider.physics.stepped(Vec3d(0.5, -0.1, 0.0))
+            val steps = when {
+                tick < 3 -> 0
+                tick < 6 -> 1
+                tick < 9 -> 2
+                else -> 3
+            }
+            assertEquals(seeds.log.size, steps, "call ${tick + 1}")
+        }
+        assertEquals(seeds.log, listOf("long", "long", "long"))
+        assertTrue(setup.sounds.isEmpty())
     }
 
     fun `36 a pending stuck slowdown zeroes the swim volume`() {
@@ -806,18 +846,22 @@ class StepFallSoundsIT {
         session[0, 64, 0] = session.state("honey_block")
         val level = Draws(ints = listOf(0, 0, 0, 0))
         LevelEventTestUtil.setRandom(session, level)
+        val seeds = Draws()
+        session.world::soundSeeds.forceSet(seeds)
 
         val tnt = session.spawn<Entity>("tnt", Vec3d(1.5, 64.5, 0.5))
         tnt.physics.velocity.put(Vec3d(0.0, -0.5, 0.0))
         tnt.visit()
         assertTrue(tnt.physics.velocity.y > -0.5)
         assertEquals(level.log, listOf("int 5"))
+        assertEquals(seeds.log, listOf("long"))
 
         val item = session.spawn<Entity>("item", Vec3d(1.3, 64.5, 0.5))
         item.physics.velocity.put(Vec3d(0.0, -0.5, 0.0))
         item.visit()
         assertTrue(item.physics.velocity.y > -0.5)
         assertEquals(level.log, listOf("int 5"))
+        assertEquals(seeds.log, listOf("long"))
 
         val zombie = session.spawn<Entity>("zombie", Vec3d(1.25, 64.5, 0.5))
         zombie.physics.velocity.put(Vec3d(0.0, -0.5, 0.0))
@@ -826,6 +870,7 @@ class StepFallSoundsIT {
         assertEquals(level.log, listOf("int 5"))
         zombie.visit()
         assertEquals(level.log, listOf("int 5", "int 5"))
+        assertEquals(seeds.log, listOf("long", "long"))
         assertTrue(setup.sounds.isEmpty())
     }
 

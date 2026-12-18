@@ -13,6 +13,7 @@
 
 package org.libreblock.commands.arguments
 
+import org.libreblock.assets.session.packRevision
 import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.builtin.BuiltinRegistries
@@ -28,8 +29,10 @@ import org.libreblock.data.registries.FeatureFlags
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.rendering.post.PostEffectParser
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
+import java.util.WeakHashMap
 
 class SessionRegistryView(
     private val session: PlaySession,
@@ -132,6 +135,8 @@ class SessionRegistryView(
 }
 
 object SessionCommandContexts {
+    private val postEffectCache = WeakHashMap<PlaySession, Pair<Any, Collection<ResourceLocation>>>()
+
     fun create(session: PlaySession, restricted: Boolean = false): CommandParseContext {
         val registries = SessionRegistryView(session)
         if (restricted) return CommandParseContext.restricted(registries)
@@ -146,14 +151,8 @@ object SessionCommandContexts {
             registries = registries,
             onlinePlayerNames = { session.tabList.name.keys.toList() },
             customChatCompletions = { session.customChatCompletions.snapshot() },
-            availableSounds = {
-                val out = LinkedHashSet<ResourceLocation>()
-                for (sound in session.registries.soundEvent) {
-                    out += sound
-                }
-                out
-            },
-            postEffects = { session.player.postEffects },
+            availableSounds = { session.world.audio?.knownSounds() ?: emptySet() },
+            postEffects = { postEffectIds(session) },
             knownDimensions = { session.knownDimensions },
             scoreboardTeams = {
                 session.scoreboard.teams.lock.acquire()
@@ -179,5 +178,30 @@ object SessionCommandContexts {
             canSendMessages = { session.profiles.gui.chat.chatMode == ChatModes.EVERYTHING },
             translate = { key -> try { session.language.forceTranslate(minecraft(key)) } catch (_: Throwable) { null } },
         )
+    }
+
+    private fun postEffectIds(session: PlaySession): Collection<ResourceLocation> {
+        val assets = session.assetsOrNull ?: return emptyList()
+        val revision = assets.packRevision
+        synchronized(postEffectCache) {
+            postEffectCache[session]?.let { (cachedRevision, ids) ->
+                if (cachedRevision === revision) return ids
+            }
+        }
+        val ids = assets.listAssets("post_effect/", ".json").mapNotNull { path ->
+            val json = try {
+                assets.getOrNull(path)?.use { it.reader().use { reader -> reader.readText() } }
+            } catch (_: Exception) {
+                null
+            } ?: return@mapNotNull null
+            try {
+                PostEffectParser.parse(json)
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            ResourceLocation(path.namespace, path.path.removePrefix("post_effect/").removeSuffix(".json"))
+        }.toCollection(LinkedHashSet())
+        synchronized(postEffectCache) { postEffectCache[session] = revision to ids }
+        return ids
     }
 }
