@@ -37,7 +37,7 @@ class PalettedContainer<T>(
         for (index in 0 until data.size) {
             val id = ids[index]
             if (!palette.contains(id)) {
-                if (palette.hasEntries) invalid?.set(index)
+                invalid?.set(index)
                 target[index] = invalidValue
                 continue
             }

@@ -24,16 +24,16 @@ import org.libreblock.gui.rendering.tint.TintProvider
 object SingleTintSampler : TintSampler {
 
     override fun getFluidTint(chunk: Chunk, position: BlockPosition, provider: TintProvider): RGBColor {
-        val biome = chunk.world.biomes.get(chunk, position.inChunkPosition)
+        val biome = chunk.world.biomes.lookup(chunk, position.inChunkPosition)
         return provider.getFluidTint(biome, position)
     }
 
     override fun getBlockTint(chunk: Chunk, state: BlockState, position: BlockPosition, result: RGBArray, provider: TintProvider) {
         val samplePos = provider.samplePosition(state, position)
         val biome = if (samplePos == position) {
-            chunk.world.biomes.get(chunk, position.inChunkPosition)
+            chunk.world.biomes.lookup(chunk, position.inChunkPosition)
         } else {
-            chunk.world.biomes[samplePos]
+            chunk.world.biomes.lookup(samplePos)
         }
         for (tintIndex in 0 until provider.count) {
             result[tintIndex] = provider.getBlockTint(state, biome, samplePos, tintIndex)
@@ -41,7 +41,7 @@ object SingleTintSampler : TintSampler {
     }
 
     override fun getCustomColor(chunk: Chunk, position: BlockPosition, sampler: (Biome) -> RGBColor?): RGBColor? {
-        val biome = chunk.world.biomes.get(chunk, position.inChunkPosition) ?: return null
+        val biome = chunk.world.biomes.lookup(chunk, position.inChunkPosition) ?: return null
         return sampler.invoke(biome)
     }
 }

@@ -109,12 +109,12 @@ class TintManager(val context: RenderContext) {
         val session = context.requireSession()
         val radius = if (profile.blending.enabled) profile.blending.radius.coerceIn(0, 7) else 0
         if (radius == 0) {
-            val biome = session.world.biomes[samplePos]
+            val biome = session.world.biomes.lookup(samplePos)
             return provider.getParticleTint(state, biome, samplePos)
         }
         val argb = BiomeTintCache.blend(radius, samplePos.x, samplePos.y, samplePos.z) { bx, by, bz ->
             val pos = BlockPosition(bx, by, bz)
-            val biome = session.world.biomes[pos]
+            val biome = session.world.biomes.lookup(pos)
             provider.getParticleTint(state, biome, pos).rgb
         }
         return argb.rgb()

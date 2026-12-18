@@ -53,11 +53,19 @@ class PalettedArray<T> private constructor(
         return (data[index ushr perLong] ushr ((index and indexMask) shl shift)).toInt() and mask
     }
 
+    private fun entry(index: Int): Any? = palette[id(index)]
+
     @Suppress("UNCHECKED_CAST")
     override operator fun get(index: Int): T? {
-        val id = data?.let { (it[index ushr perLong] ushr ((index and indexMask) shl shift)).toInt() and mask } ?: 0
-        val entry = palette[id]
+        val entry = entry(index)
         if (entry === INVALID) return null
+        return entry as T?
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun getOrThrow(index: Int): T? {
+        val entry = entry(index)
+        if (entry === INVALID) throw NullPointerException("Can not get entry at $index")
         return entry as T?
     }
 

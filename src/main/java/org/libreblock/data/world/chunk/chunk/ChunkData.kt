@@ -163,13 +163,13 @@ class ChunkData(
         this@ChunkData.sections?.let { updateSections(it, affected) } ?: blocks?.let { update(it, replace, affected) }
         updateBiomes(this@ChunkData.sections, this@ChunkData.biomeSource, affected)
 
+        this@ChunkData.heightmaps?.let { heightmaps.apply(it) }
+
         if (blockEntities != null) {
             updateBlockEntities(blockEntities!!, affected)
         } else if (blocks != null || entities != null) { // this operation is expensive, only do it if data has changed
             update(entities, affected)
         }
-
-        this@ChunkData.heightmaps?.let { heightmaps.apply(it) }
     }
 
 

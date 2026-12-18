@@ -291,6 +291,12 @@ class World(
         session.connection.disconnect()
     }
 
+    /** Reports a lookup error that reached render or tick code as a packet handling error and disconnects. */
+    fun failLookup(error: Throwable) {
+        if (session.error == null) session.error = PacketHandleException(error)
+        session.connection.disconnect()
+    }
+
     operator fun get(aabb: AABB): WorldIterator {
         return WorldIterator(aabb.positions(), this)
     }

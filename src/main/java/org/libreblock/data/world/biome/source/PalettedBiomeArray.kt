@@ -31,13 +31,13 @@ class PalettedBiomeArray(
         val container = containers.getOrNull(position.sectionHeight - minSection) ?: return null
 
         val index = ((((position.inSectionPosition.y and mask) shl bits) or (position.z and mask)) shl bits) or (position.x and mask)
-        return container[index]
+        return container.getOrThrow(index)
     }
 
     /** Entry 0 of the stored section (index `section - minSection`), the seed of the next replacement. A lookup error if the section has none. */
     fun seed(index: Int): Biome? {
         val container = containers.getOrNull(index) ?: return null
-        return container[0] ?: throw NullPointerException("Biome container $index has no entry 0")
+        return container.getOrThrow(0) ?: throw NullPointerException("Biome container $index has no entry 0")
     }
 
     fun set(index: Int, data: Array<Biome?>?) = set(index, data?.let { PalettedArray.of(it) })

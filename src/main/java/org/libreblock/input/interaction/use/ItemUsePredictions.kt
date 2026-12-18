@@ -678,7 +678,7 @@ class ItemUsePredictions(private val use: UseHandler) {
             return chunk.heightmaps[heightmap]?.let { minY + it[((z and 0x0F) shl 4) or (x and 0x0F)] }
         }
 
-        override fun biome(position: BlockPosition) = session.world.biomes[position]
+        override fun biome(position: BlockPosition) = session.world.biomes.lookup(position)
         override fun obstructed(box: AABB) = session.world.entities.any { !it.removed && PlaceableItem.blocksBuilding(it) && it.physics.aabb?.intersects(box) == true }
     }
 

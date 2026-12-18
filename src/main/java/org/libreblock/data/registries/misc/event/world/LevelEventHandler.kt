@@ -427,10 +427,10 @@ object LevelEventHandler {
     }
 
     private fun waterEvaporates(session: PlaySession, position: BlockPosition): Boolean =
-        session.world.biomes[position]?.waterEvaporates ?: session.world.dimension.waterEvaporates ?: false
+        session.world.biomes.lookup(position)?.waterEvaporates ?: session.world.dimension.waterEvaporates ?: false
 
     private fun defaultDripstoneParticle(session: PlaySession, position: BlockPosition): ResourceLocation =
-        session.world.biomes[position]?.defaultDripstoneParticle ?: session.world.dimension.defaultDripstoneParticle ?: minecraft("dripping_dripstone_water")
+        session.world.biomes.lookup(position)?.defaultDripstoneParticle ?: session.world.dimension.defaultDripstoneParticle ?: minecraft("dripping_dripstone_water")
 
     private fun boneMeal(session: PlaySession, position: BlockPosition, data: Int) {
         val state = session.world[position]

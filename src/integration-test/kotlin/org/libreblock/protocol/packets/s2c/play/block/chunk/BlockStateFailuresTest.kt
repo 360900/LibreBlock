@@ -13,12 +13,30 @@
 
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.blocks.properties.BlockProperties
+import org.libreblock.data.registries.blocks.properties.Thicknesses
+import org.libreblock.data.registries.blocks.properties.VerticalDirections
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
+import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
+import org.libreblock.gui.rendering.tint.sampler.BoxTintSampler
+import org.libreblock.gui.rendering.tint.sampler.SingleTintSampler
+import org.libreblock.gui.rendering.tint.sampler.TintSampler
+import org.libreblock.gui.rendering.tint.sampler.gaussian.GaussianTintSampler
+import org.libreblock.gui.rendering.tint.sampler.simple.SimpleTintSampler
+import org.libreblock.gui.rendering.tint.tints.fluid.WaterTintProvider
 import org.libreblock.input.interaction.InteractionSpecUtil
+import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.BlockS2CP
 import org.libreblock.protocol.packets.s2c.play.block.BlocksS2CP
@@ -98,10 +116,10 @@ class BlockStateFailuresTest {
 
     private val indirect = concat(bytes("00 01 00 00 04 02"), varInt(1), varInt(37840), ByteArray(256 * 8), bytes("00 00"))
 
-    fun `direct entry that is no state fails when the section has blocks`() {
+    fun `direct entry that is no state fails when it is looked up`() {
         val session = ChunkFormatTestUtil.session(small)
-        val packet = chunk(session, direct(1, 40000))
-        fails { packet.handle(session) }
+        chunk(session, direct(1, 40000)).handle(session)
+        fails { session.world[BlockPosition(0, 0, 0)] }
     }
 
     fun `indirect palette id that is no state fails while handling`() {
@@ -144,19 +162,35 @@ class BlockStateFailuresTest {
         assertNull(session.world[BlockPosition(0, 0, 0)])
     }
 
-    fun `empty indirect biome palette fails only when biomes are resent`() {
+    fun `indirect entry past the palette fails when it is looked up`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 01 00 00 04 01"), varInt(1), long(1), ByteArray(255 * 8), bytes("00 00"))
+        chunk(session, section).handle(session)
+        assertEquals(session.world[BlockPosition(1, 0, 0)]!!.block.identifier.path, "stone")
+        fails { session.world[BlockPosition(0, 0, 0)] }
+    }
+
+    fun `negative block palette fails on lookup`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 01 00 00 05 FF FF FF FF 0F"), ByteArray(342 * 8), bytes("00 00"))
+        chunk(session, section).handle(session)
+        fails { session.world[BlockPosition(0, 0, 0)] }
+    }
+
+    fun `empty indirect biome palette fails when looked up and when biomes are resent`() {
         val session = ChunkFormatTestUtil.session(small)
         val section = concat(bytes("00 00 00 00 00 00 04 00"), ByteArray(256 * 8))
         chunk(session, section).handle(session)
+        fails { session.world.biomes[BlockPosition(0, 0, 0)] }
         val error = runCatching { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, bytes("01 00 00 00 00 00 00 00 00 02 00 03"))).handle(session) }.exceptionOrNull()
         assertNotNull(error)
     }
 
-    fun `invalid direct biome entry fails when a chunk is handled`() {
+    fun `invalid direct biome entry fails when it is looked up`() {
         val session = ChunkFormatTestUtil.session(small)
         val section = concat(bytes("00 00 00 00 00 00 09"), long(68), ByteArray(455 * 8))
-        fails { chunk(session, section).handle(session) }
-        assertNull(session.world.chunks[ChunkPosition(0, 0)])
+        chunk(session, section).handle(session)
+        fails { session.world.biomes[BlockPosition(0, 0, 0)] }
     }
 
     fun `invalid direct biome entry fails when biomes are resent`() {
@@ -164,6 +198,75 @@ class BlockStateFailuresTest {
         chunk(session, concat(bytes("00 00 00 00 00 00 00 00"))).handle(session)
         val entry = concat(bytes("09"), long(68), ByteArray(455 * 8))
         val packet = concat(bytes("01 00 00 00 00 00 00 00 00"), varInt(entry.size), entry)
-        fails { ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, packet)).handle(session) }
+        ChunkBiomeS2CP(ChunkFormatTestUtil.buffer(session, packet)).handle(session)
+        fails { session.world.biomes[BlockPosition(0, 0, 0)] }
+    }
+
+    fun `indirect biome entry past the palette fails when it is looked up`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 00 00 00 00 00 04 01 00"), long(1), ByteArray(255 * 8))
+        chunk(session, section).handle(session)
+        fails { session.world.biomes[BlockPosition(0, 0, 0)] }
+    }
+
+    fun `negative biome palette fails on lookup`() {
+        val session = ChunkFormatTestUtil.session(small)
+        val section = concat(bytes("00 00 00 00 00 00 05 FF FF FF FF 0F"), ByteArray(342 * 8))
+        chunk(session, section).handle(session)
+        fails { session.world.biomes[BlockPosition(0, 0, 0)] }
+    }
+
+    private fun directBiomeSection(invalidIndex: Int): ByteArray {
+        val longs = LongArray(456)
+        longs[invalidIndex / 9] = 68L shl ((invalidIndex % 9) * 7)
+        val data = ByteArray(longs.size * 8)
+        for ((index, value) in longs.withIndex()) {
+            val offset = index * 8
+            for (byte in 0 until 8) data[offset + byte] = (value ushr (56 - byte * 8)).toByte()
+        }
+        return concat(bytes("00 00 00 00 00 00 09"), data)
+    }
+
+    fun `invalid direct biome entry does not crash rendering or ticking`() {
+        val session = ChunkFormatTestUtil.session(small)
+        session.registries.biome.add(67, Biome(minecraft("plains"), 0.8f, 0.4f, hasPrecipitation = true))
+        val position = BlockPosition(2, 2, 2)
+        chunk(session, directBiomeSection(546)).handle(session)
+        val chunk = session.world.chunks[ChunkPosition(0, 0)]!!
+
+        val samplers = listOf<TintSampler>(SingleTintSampler, BoxTintSampler(1), SimpleTintSampler(5), GaussianTintSampler(5))
+        for (sampler in samplers) {
+            session::error.forceSet(DataObserver(null))
+            sampler.getFluidTint(chunk, position, WaterTintProvider)
+            assertTrue(session.error is PacketHandleException)
+        }
+
+        session::error.forceSet(DataObserver(null))
+        Precipitation.at(session.world, position.x, position.y, position.z)
+        assertTrue(session.error is PacketHandleException)
+
+        session::error.forceSet(DataObserver(null))
+        session.world.environment.camera = { Vec3d(position.x + 0.5, position.y + 0.5, position.z + 0.5) }
+        session.world.environment.tick()
+        assertTrue(session.error is PacketHandleException)
+
+        val tipPosition = BlockPosition(position.x, position.y - 2, position.z)
+        session.world[tipPosition] = LevelEventTestUtil.customState(
+            "pointed_dripstone",
+            BlockProperties.VERTICAL_DIRECTION to VerticalDirections.DOWN,
+            BlockProperties.DRIPSTONE_THICKNESS to Thicknesses.TIP,
+        )
+        val random = object : java.util.Random() {
+            override fun nextFloat(): Float = 0.0f
+        }
+
+        session::error.forceSet(DataObserver(null))
+        AmbientDisplay.visit(session, tipPosition, random)
+        assertTrue(session.error is PacketHandleException)
+
+        session::error.forceSet(DataObserver(null))
+        session.world[position] = LevelEventTestUtil.customState("mud")
+        AmbientDisplay.visit(session, tipPosition, random)
+        assertTrue(session.error is PacketHandleException)
     }
 }

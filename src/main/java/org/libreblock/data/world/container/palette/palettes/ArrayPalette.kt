@@ -46,9 +46,6 @@ class ArrayPalette<T>(
 
     override fun contains(id: Int): Boolean = id in array.indices
 
-    override val hasEntries: Boolean
-        get() = array.isNotEmpty()
-
     override fun getEntry(id: Int): T? {
         if (!contains(id)) throw NullPointerException("Can not get entry with id $id")
         return array[id].unsafeCast()

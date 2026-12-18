@@ -33,7 +33,10 @@ class EntityPositionInfo(
     val state: BlockState?,
     val velocityState: BlockState?,
 ) {
-    val biome: Biome? get() = chunk?.world?.biomes?.accessor?.get(chunk, position.inChunkPosition)
+    val biome: Biome? get() {
+        val chunk = chunk ?: return null
+        return chunk.world.biomes.lookupAccessor(chunk, position.inChunkPosition)
+    }
 
     companion object {
         const val VELOCITY_POSITION_OFFSET = 0.5000001

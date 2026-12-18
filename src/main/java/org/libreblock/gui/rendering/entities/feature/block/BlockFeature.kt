@@ -72,7 +72,7 @@ open class BlockFeature(
 
         val position = tintPosition
         val tint = if (position != null) {
-            context.tints.getMovingBlockTint(state, position, context.session?.world?.biomes?.get(position))
+            context.tints.getMovingBlockTint(state, position, context.session?.world?.biomes?.lookup(position))
         } else {
             context.tints.getStandaloneBlockTint(state)
         }

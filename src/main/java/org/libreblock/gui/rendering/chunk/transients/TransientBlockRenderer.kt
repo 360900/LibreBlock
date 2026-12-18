@@ -53,7 +53,7 @@ class TransientBlockRenderer(override val context: RenderContext) : WorldRendere
 
     override fun prepareDrawAsync() {
         val world = context.requireSession().world
-        blocks.drain(MonotonicClock.millis) { world.biomes[it] }
+        blocks.drain(MonotonicClock.millis) { world.biomes.lookup(it) }
     }
 
     /** Built like a moving piston block: tinted and seeded at its position, no neighbour culls a face. */

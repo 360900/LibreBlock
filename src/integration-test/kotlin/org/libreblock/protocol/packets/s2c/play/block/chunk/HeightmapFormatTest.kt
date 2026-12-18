@@ -13,14 +13,26 @@
 
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
+import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.registries.biomes.Biome
+import org.libreblock.data.registries.biomes.BiomePrecipitation
+import org.libreblock.data.registries.blocks.TestBlocks
 import org.libreblock.data.registries.blocks.state.BlockState
+import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
+import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.chunk.ChunkSize
+import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.environment.Precipitation
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
@@ -144,5 +156,43 @@ class HeightmapFormatTest {
         assertEquals(Precipitation.height(world, 30_000_000, 0), world.seaLevel + 1)
         assertEquals(Precipitation.height(world, 0, -30_000_001), world.seaLevel + 1)
         assertEquals(Precipitation.height(world, 29_999_999, 0), world.dimension.minY)
+    }
+
+    fun `unloaded chunks use plains precipitation`() {
+        val session = ChunkFormatTestUtil.session()
+        val plains = Biome(minecraft("plains"), 0.8f, 0.4f, hasPrecipitation = true)
+        session.registries.biome.add(0, plains)
+        assertEquals(BiomePrecipitation.RAIN, Precipitation.at(session.world, 1, 0, 1))
+    }
+
+    fun `heightmaps are applied before block entities`() {
+        val session = ChunkFormatTestUtil.session(DimensionProperties(minY = 0, height = 16))
+        val state = ProbeBlock.states.default
+        session.registries.blockState.set(37839, state)
+        val blocks = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).also { it[0] = state }
+        val section = ChunkSectionData(1, 0, PalettedArray.of(blocks), null)
+        val height = IntArray(256).also { it[0] = 123 }
+        val data = ChunkData(
+            sections = arrayOf(section),
+            blockEntities = listOf(BlockEntityData(InChunkPosition(0, 0, 0), ChunkFormatTestUtil.blockEntityType(session, "chest"), null)),
+            heightmaps = mapOf(4 to height),
+        )
+
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), data, false)
+
+        assertEquals((chunk.getBlockEntity(InChunkPosition(0, 0, 0)) as ProbeBlockEntity).height, 123)
+        assertEquals(chunk.heightmaps[4]!![0], 123)
+    }
+
+    private class ProbeBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
+        var height: Int? = null
+
+        override fun onAddedToLevel() {
+            height = session.world.chunks[position.chunkPosition]?.heightmaps?.get(4)?.get(((position.z and 15) shl 4) or (position.x and 15))
+        }
+    }
+
+    private object ProbeBlock : TestBlocks.TestBlock(minecraft("heightmap_probe")), BlockWithEntity<ProbeBlockEntity> {
+        override fun createBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) = ProbeBlockEntity(session, position, state)
     }
 }

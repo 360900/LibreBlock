@@ -163,7 +163,7 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         val model = state.block.model ?: state.model ?: return@mesh null
         val builder = BlockMeshBuilder(context)
         val bounds = BoundsConsumer(builder)
-        model.render(bounds, state, context.tints.getMovingBlockTint(state, tintPosition, context.session?.world?.biomes?.get(tintPosition)), null, null)
+        model.render(bounds, state, context.tints.getMovingBlockTint(state, tintPosition, context.session?.world?.biomes?.lookup(tintPosition)), null, null)
         if (bounds.empty) return@mesh builder.drop().let { null }
         builder.bake()
     }

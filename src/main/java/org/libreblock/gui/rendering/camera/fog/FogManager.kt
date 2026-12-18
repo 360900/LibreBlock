@@ -95,7 +95,7 @@ class FogManager(
         val ticks = session.ticker.timer.ticks(now - lastFrame)
         lastFrame = now
         val position = BlockPosition(floor(camera.x).toInt(), floor(camera.y).toInt(), floor(camera.z).toInt())
-        rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes[position]?.hasPrecipitation == true, ticks)
+        rainFog = FogCalculator.rainFog(rainFog, weather.rain, session.world.getLight(position).sky, session.world.biomes.lookup(position)?.hasPrecipitation == true, ticks)
         fun <T : Any> get(attribute: org.libreblock.data.world.environment.EnvironmentAttribute<T>) = environment[attribute, partial]
         return FogInput(
             type = type,

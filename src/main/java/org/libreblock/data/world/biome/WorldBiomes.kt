@@ -37,6 +37,28 @@ class WorldBiomes(val world: World) {
 
     fun get(chunk: Chunk, position: InChunkPosition): Biome? = accessor.get(chunk, position) ?: world.session.registries.biome["minecraft:plains"]
 
+    /** [get], reporting a malformed entry as a packet handling error instead of throwing into render or tick code. */
+    fun lookup(position: BlockPosition): Biome? = try {
+        get(position)
+    } catch (error: NullPointerException) {
+        world.failLookup(error)
+        null
+    }
+
+    fun lookup(chunk: Chunk, position: InChunkPosition): Biome? = try {
+        get(chunk, position)
+    } catch (error: NullPointerException) {
+        world.failLookup(error)
+        null
+    }
+
+    fun lookupAccessor(chunk: Chunk, position: InChunkPosition): Biome? = try {
+        accessor.get(chunk, position)
+    } catch (error: NullPointerException) {
+        world.failLookup(error)
+        null
+    }
+
     /** Drops the block tint caches of the 3 × 3 chunks around [position] (world/biome-blending 1.4 and 1.5). */
     fun invalidateTints(position: ChunkPosition) = tints.invalidate(position.x, position.z)
 
