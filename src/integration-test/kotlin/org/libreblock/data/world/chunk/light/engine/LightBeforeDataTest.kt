@@ -54,7 +54,7 @@ class LightBeforeDataTest {
         world.chunks[ChunkPosition(0, 0)] = stone(*lit)
         world.chunks[ChunkPosition(1, 0)] = other
         world.lightTasks.chunk(ChunkPosition(0, 0), none())
-        world.lightTasks.tick()
+        world.lightTasks.frame()
         return world
     }
 
@@ -84,7 +84,7 @@ class LightBeforeDataTest {
 
         val mask = BitSet().apply { set(bit(4)) }
         world.lightTasks.chunk(ChunkPosition(1, 0), LightData(mask, mask, BitSet(), BitSet(), listOf(ByteArray(LightData.ARRAY_SIZE) { 0x77 }), listOf(ByteArray(LightData.ARRAY_SIZE) { 0x22 })))
-        world.lightTasks.tick()
+        world.lightTasks.frame()
         assertTrue(world.light.isLit(1, 0))
         assertEquals(world.light.block(20, 70, 8), 2)
         assertEquals(world.light.sky(20, 70, 8), 7)
@@ -106,7 +106,7 @@ class LightBeforeDataTest {
         val world = world()
         for (x in 0..2) for (z in -1..1) world.chunks[ChunkPosition(x, z)] = stone(4)
         for (x in 0..2) for (z in -1..1) if (x != 1 || z != 0) world.lightTasks.chunk(ChunkPosition(x, z), none())
-        world.lightTasks.tick()
+        world.lightTasks.frame()
         assertFalse(world.light.isLit(1, 0))
         assertTrue(world.light.sky.zero(1, 4, 0))
         assertTrue(SectionMeshManager.neighboursReady(world, SectionPosition(1, 4, 0)))

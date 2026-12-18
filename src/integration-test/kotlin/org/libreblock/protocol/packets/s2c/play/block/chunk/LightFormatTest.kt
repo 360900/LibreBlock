@@ -128,7 +128,7 @@ class LightFormatTest {
         val body = bytes("01 FF FF FF FF 0F 00 00 00 01 01 00 00")
 
         ChunkLightS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session)
-        session.world.lightTasks.tick()
+        session.world.lightTasks.frame()
 
         val pending = session.world.light.block.pending[LightStorage.key(1, session.world.dimension.minSection - 1, -1)]!!
         assertTrue(pending.byteless)

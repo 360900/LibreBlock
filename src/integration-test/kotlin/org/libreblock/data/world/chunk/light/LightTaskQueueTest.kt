@@ -13,9 +13,11 @@
 
 package org.libreblock.data.world.chunk.light
 
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.update.SectionMarkEvent
+import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.SectionPosition
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -109,12 +111,13 @@ class LightTaskQueueTest {
         assertEquals(marks.toSet(), columns(ChunkPosition(0, 0), 0..1))
     }
 
-    fun `tick runs tasks when no frame has run`() {
-        val queue = queue()
-        queue.add(15)
-        queue.tick()
+    fun `world tick leaves tasks for the frame even before any frame`() {
+        val world = ChunkFormatTestUtil.session(small).world
+        world.lightTasks.add(15)
+        world::explosions.forceSet(ExplosionParticles())
+        world.tick()
 
-        assertEquals(queue.queued(), 5)
+        assertEquals(world.lightTasks.queued(), 15)
     }
 
     fun `world clear waits for a running light task`() {

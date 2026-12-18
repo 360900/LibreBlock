@@ -23,7 +23,6 @@ import org.libreblock.data.world.positions.SectionPosition
 class LightTaskQueue(private val world: World) {
     private val tasks = ArrayDeque<LightTask>()
     private val running = Any()
-    @Volatile private var frames = false
 
     fun reset() = synchronized(running) {
         synchronized(tasks) { tasks.clear() }
@@ -41,18 +40,7 @@ class LightTaskQueue(private val world: World) {
     }
 
     /** Runs one client frame's share of tasks, then the light engine. */
-    fun frame() {
-        frames = true
-        run()
-    }
-
-    /** Headless fallback: runs when no client frame has run at all. */
-    fun tick() {
-        if (!frames) run()
-    }
-
-    /** One frame's tasks and engine run; the headless tick and the first client frame never run tasks at the same time. */
-    private fun run() = synchronized(running) {
+    fun frame() = synchronized(running) {
         repeat(count(synchronized(tasks) { tasks.size })) {
             val task = synchronized(tasks) { tasks.removeFirstOrNull() } ?: return@repeat
             task.run()

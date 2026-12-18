@@ -12,11 +12,13 @@
 package org.libreblock.data.world.chunk.light
 
 import de.bixilon.kutil.latch.SimpleLatch
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.registries.biomes.TestBiomes
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil
 import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.DIMENSION
 import org.libreblock.data.world.chunk.light.engine.LightEngineTestUtil.state
+import org.libreblock.data.world.particle.ExplosionParticles
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.RenderLoop
 import org.libreblock.gui.rendering.RenderEnvironment
@@ -180,7 +182,8 @@ class LightDeliveryTest {
             darkChunk(first)
             darkChunk(1 - first)
             lamp()
-            world.lightTasks.tick()
+            world::explosions.forceSet(ExplosionParticles())
+            world.tick()
             assertEquals(published(), Published(0, 0, aLit = false, bLit = false))
             frame(if (first == 0) Published(15, 0) else Published(0, 14))
         }

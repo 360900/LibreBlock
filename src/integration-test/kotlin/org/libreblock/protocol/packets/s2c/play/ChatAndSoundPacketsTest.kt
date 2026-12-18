@@ -115,7 +115,7 @@ class ChatAndSoundPacketsTest {
         val short = readVector(session, "32 00 00 00 01 01 00 00 00 01 FF 0F ${repeat("00", 2047)}", ::ChunkLightS2CP)
         assertEquals(short.light.blockArrays.single().size, 2047)
         short.handle(session)
-        assertThrows(Throwable::class.java) { session.world.lightTasks.tick() }
+        assertThrows(Throwable::class.java) { session.world.lightTasks.frame() }
         readVectorError(session, "32 00 00 FF FF FF FF 0F", ::ChunkLightS2CP)
     }
 

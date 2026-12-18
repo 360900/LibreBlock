@@ -78,7 +78,7 @@ object LightEngineTestUtil {
         val layer = Array(256) { Triple(it and 0x0F, 0, it shr 4) to STONE }
         for (x in -1..1) for (z in -1..1) world.chunks[ChunkPosition(x, z)] = data(*layer)
         for (x in -1..1) for (z in -1..1) world.lightTasks.chunk(ChunkPosition(x, z), light())
-        world.lightTasks.tick()
+        world.lightTasks.frame()
         for (x in -1..1) for (z in -1..1) if (!lit(ChunkPosition(x, z))) world.light.setLit(ChunkPosition(x, z), false)
         return world
     }

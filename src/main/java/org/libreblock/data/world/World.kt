@@ -272,7 +272,6 @@ class World(
 
     override fun tick() {
         session.player.totemActivation.tick(paused = false, levelRunsNormally = runsNormally)
-        lightTasks.tick()
         val simulationDistance = view.simulationDistance
         val cameraPosition = session.player.physics.positionInfo.chunkPosition
         explosions.tick(session.profiles.particle.status == ParticleStatuses.ALL, random, { this[it]?.block.let { block -> block == null || block is AirBlock } }) { data, position, velocity -> particle?.insert(session, data.type, position, MVec3d(velocity.x, velocity.y, velocity.z), data) }

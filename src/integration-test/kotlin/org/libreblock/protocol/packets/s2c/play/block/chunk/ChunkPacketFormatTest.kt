@@ -62,7 +62,7 @@ class ChunkPacketFormatTest {
         assertTrue(chunk.heightmaps[4]!!.all { it == 0 })
         assertTrue(chunk.heightmaps[5]!!.all { it == 0 })
 
-        session.world.lightTasks.tick()
+        session.world.lightTasks.frame()
         assertTrue(chunk.light.enabled)
         assertTrue(session.world.light.sky.pending.isEmpty())
         assertTrue(session.world.light.block.pending.isEmpty())

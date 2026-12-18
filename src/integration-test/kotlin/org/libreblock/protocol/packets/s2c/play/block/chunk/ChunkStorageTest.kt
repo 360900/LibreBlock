@@ -192,7 +192,7 @@ class ChunkStorageTest {
         chunks.setCenter(ChunkPosition(20, 0))
 
         UnloadChunkS2CP(ChunkFormatTestUtil.buffer(session, long(position.raw))).handle(session)
-        session.world.lightTasks.tick()
+        session.world.lightTasks.frame()
 
         assertSame(chunks.stored(position), chunk)
         assertEquals(chunk.light.enabled, false)
@@ -207,7 +207,7 @@ class ChunkStorageTest {
         chunk.light.enabled = true
 
         UnloadChunkS2CP(ChunkFormatTestUtil.buffer(session, long(position.raw))).handle(session)
-        session.world.lightTasks.tick()
+        session.world.lightTasks.frame()
 
         assertNull(chunks.stored(position))
         assertEquals(chunk.light.enabled, false)
