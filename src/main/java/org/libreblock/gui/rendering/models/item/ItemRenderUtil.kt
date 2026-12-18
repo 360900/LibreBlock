@@ -20,9 +20,9 @@ import org.libreblock.protocol.network.session.play.PlaySession
 object ItemRenderUtil {
 
     @Deprecated("please let this be the last fucking hack in this game") // TODO
-    fun Item.getModel(session: PlaySession): ItemRender? {
+    fun Item.getModel(session: PlaySession?): ItemRender? {
         (model as? SpecialItemRender)?.let { return it }
-        val block = session.registries.block[identifier]
+        val block = session?.registries?.block?.get(identifier)
         return block?.model ?: block?.states?.default?.model ?: model
     }
 }

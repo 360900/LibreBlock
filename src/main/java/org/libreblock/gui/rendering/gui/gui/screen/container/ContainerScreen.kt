@@ -74,7 +74,7 @@ abstract class ContainerScreen<C : Container>(
     var imageWidth: Int = 176,
     var imageHeight: Int = 166,
 ) : Screen(guiRenderer), AsyncDrawable, NarratableScreen {
-    val session = guiRenderer.context.requireSession()
+    val session = container.session
     override val menuBlur get() = false
     override val isInGameInterface get() = true
     val input = ContainerInput(container) { slot, button, mode -> sendClick(slot, button, mode) }

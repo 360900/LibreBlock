@@ -24,6 +24,8 @@ import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.menu.ItemRules
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
@@ -32,6 +34,7 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.dimension.Dimension
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.items.Item
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
@@ -41,8 +44,12 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.items.RawItemElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.Popper
+import org.libreblock.gui.rendering.gui.gui.popper.item.ItemInfoPopper
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
@@ -64,20 +71,21 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.util.SessionUtil
-import java.lang.ref.WeakReference
-import java.util.UUID
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.RespawnS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.player.HealthS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.recipes.book.RecipeBookTypes
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.lang.ref.WeakReference
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -252,6 +260,138 @@ class ClientLifecycleTest {
                 context.rendering.runOnRenderThread { assertTrue(gui.screens.single() is TitleScreen, gui.screens.toString()) }
             } finally {
                 stack.item.model = previousModel
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `hovering a container slot draws its tooltip after leaving play`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            val gui = guiRenderer.gui
+            val session = createPlaySession()
+            val inventory = session.player.items.inventory
+            val paper = ItemStack(session.registries.item[minecraft("paper")]!!)
+            val bundle = ItemStack(session.registries.item[minecraft("bundle")]!!, components = ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to listOf(paper))))
+            val previousPaperModel = paper.item.model
+            val previousBundleModel = bundle.item.model
+            val paperModel = RecordingItemModel()
+            try {
+                client.enterPlay(session)
+                context.rendering.runOnRenderThread {
+                    paper.item.model = paperModel
+                    bundle.item.model = RecordingItemModel()
+                    session.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+                    inventory.setItem(36, bundle)
+                    session.player.items.opened = inventory
+                }
+                awaitFrames(context, 2)
+                var screen: ContainerScreen<*>? = null
+                context.rendering.runOnRenderThread {
+                    screen = gui.screens.filterIsInstance<ContainerScreen<*>>().single()
+                }
+                assertNotNull(screen)
+
+                client.leavePlay(title = false)
+                awaitFrames(context, 1)
+                paperModel.rendered = false
+                context.rendering.runOnRenderThread {
+                    val active = screen!!
+                    val slot = active.container.slots.single { it.stack === bundle }
+                    val position = Vec2f((active.left + slot.x + 8).toFloat(), (active.top + slot.y + 8).toFloat())
+                    active.onMouseMove(position, position)
+                }
+                awaitFrames(context, 2)
+                assertNull(context.session)
+                context.rendering.runOnRenderThread { assertEquals(screen!!.hoveredSlot?.stack, bundle) }
+                assertTrue(paperModel.rendered, "the bundle tooltip preview was not drawn after the disconnect")
+            } finally {
+                paper.item.model = previousPaperModel
+                bundle.item.model = previousBundleModel
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `item tooltip popper draws chat hover tooltip without a session`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            awaitFrames(context, 2)
+            assertNull(context.session)
+
+            val item = object : Item(minecraft("paper")) {
+                init {
+                    defaults = mapOf("minecraft:item_name" to mapOf("translate" to "item.minecraft.paper"))
+                }
+            }
+            val stack = ItemStack(item, components = ItemComponents(added = mapOf(minecraft("custom_name") to "Chat Hover")))
+            context.rendering.runOnRenderThread {
+                val popper = ItemInfoPopper(guiRenderer, Vec2f(20.0f, 30.0f), stack, wrap = false)
+                val sprites = Popper::class.java.getDeclaredMethod("getTooltipSprites").apply { isAccessible = true }.invoke(popper)
+                assertEquals(sprites, Popper.DEFAULT_SPRITES)
+                assertTrue(popper.size.x > 0.0f, "the item tooltip had no content")
+
+                val consumer = DummyComponentConsumer()
+                popper.forceRender(Vec2f.EMPTY, consumer, null)
+                assertTrue(consumer.quads.isNotEmpty(), "the item tooltip text was not drawn")
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `raw item element draws and decorates without a session`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            awaitFrames(context, 2)
+            assertNull(context.session)
+
+            val item = object : Item(minecraft("paper")) {}
+            val model = RecordingItemModel()
+            item.model = model
+            val stack = ItemStack(
+                item,
+                count = 3,
+                components = ItemComponents(
+                    added = mapOf(
+                        minecraft("max_damage") to 10,
+                        minecraft("damage") to 4,
+                    ),
+                ),
+            )
+            context.rendering.runOnRenderThread {
+                val element = RawItemElement(guiRenderer, stack = stack, parent = null)
+                val consumer = DummyComponentConsumer()
+                element.forceRender(Vec2f.EMPTY, consumer, null)
+                assertTrue(model.rendered, "the item model was not drawn")
+                assertTrue(consumer.quads.isNotEmpty(), "the item decorations were not drawn")
+
+                val cooldown = RawItemElement::class.java.getDeclaredField("cooldown").apply { isAccessible = true }.getFloat(element)
+                assertEquals(cooldown, 0.0f)
+
+                val decorations = DummyComponentConsumer()
+                element.renderDecorations(Vec2f.EMPTY, decorations, null)
+                assertTrue(decorations.quads.isNotEmpty(), "the item decorations were not drawn directly")
             }
         } finally {
             client.stop()

@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 /** Maps every menu (player inventory, creative picker, the 26 registry menus and the 2 mount menus) to its screen. */
 object ContainerGUIFactories {
     fun build(gui: GUIRenderer, container: Container): Screen? = when (container) {
-        is PlayerInventory -> if (ContainerGUIManager.creative(gui.context.requireSession())) CreativeScreen(gui, container) else PlayerInventoryScreen(gui, container)
+        is PlayerInventory -> if (ContainerGUIManager.creative(container.session)) CreativeScreen(gui, container) else PlayerInventoryScreen(gui, container)
         is ShulkerBoxMenu -> ShulkerBoxScreen(gui, container)
         is JukeboxMenu -> JukeboxScreen(gui, container)
         is ChestMenu -> ChestScreen(gui, container)

@@ -56,7 +56,7 @@ class TintManager(val context: RenderContext) {
     fun init(assetsManager: AssetsManager) {
         loadColorMaps(assetsManager)
 
-        val session = context.requireSession()
+        val session = context.sessionOrPreparing
         if (session != null) {
             for (block in session.registries.block) {
                 if (block !is TintedBlock) continue
@@ -106,7 +106,7 @@ class TintManager(val context: RenderContext) {
         if (TintProviderFlags.BIOME !in provider.flags) {
             return provider.getParticleTint(state, null, samplePos)
         }
-        val session = context.requireSession()
+        val session = context.sessionOrPreparing ?: return provider.getParticleTint(state, null, samplePos)
         val radius = if (profile.blending.enabled) profile.blending.radius.coerceIn(0, 7) else 0
         if (radius == 0) {
             val biome = session.world.biomes.lookup(samplePos)
@@ -128,7 +128,7 @@ class TintManager(val context: RenderContext) {
         if (this is TintedBlock && tintProvider != null) return tintProvider
         if (this::class.java == Item::class.java && this !is PixLyzerItem) return null
         // TODO: dirty hack: get block
-        val block = (context.session ?: context.preparing)?.registries?.block?.get(identifier) ?: return null
+        val block = context.sessionOrPreparing?.registries?.block?.get(identifier) ?: return null
         if (block !is TintedBlock) return null
         return block.tintProvider
     }

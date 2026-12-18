@@ -47,13 +47,14 @@ object DefaultTints {
     }
 
     private fun TintManager.applyTo(names: Set<ResourceLocation>, provider: TintProvider) {
+        val registries = context.sessionOrPreparing?.registries ?: return
         for (name in names) {
-            when (val block = context.requireSession().registries.block[name]) {
+            when (val block = registries.block[name]) {
                 is PixLyzerBlock -> block.tintProvider = provider
                 null -> Unit
                 else -> throw IllegalArgumentException("$name should set its tint itself!")
             }
-            when (val item = context.requireSession().registries.item[name]) {
+            when (val item = registries.item[name]) {
                 is PixLyzerItem -> item.tintProvider = provider
                 null -> Unit
                 else -> throw IllegalArgumentException("$name should set its tint itself!")

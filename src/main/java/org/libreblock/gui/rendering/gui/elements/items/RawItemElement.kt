@@ -80,7 +80,7 @@ class RawItemElement(
         val size = size
         val textureSize = size * ITEM_RATIO
 
-        val session = guiRenderer.context.requireSession()
+        val session = guiRenderer.context.sessionOrPreparing
         val models = context.models.item.models
         if (models.loaded) {
             val state = resolve(stack)
@@ -89,7 +89,7 @@ class RawItemElement(
         } else {
             val model = stack.item.getModel(session)
             if (model != null) {
-                val tints = context.tints.getItemTint(stack, if (holder) session.player else null)
+                val tints = context.tints.getItemTint(stack, if (holder) session?.player else null)
                 model.render(guiRenderer, offset, consumer, options.glint(model.glint(stack)), textureSize, stack, tints)
             } else {
                 ColorElement(guiRenderer, textureSize, ChatColors.WHITE).render(offset, consumer, options)
@@ -107,8 +107,8 @@ class RawItemElement(
     fun renderDecorations(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, cooldown: Boolean = true) {
         val stack = stack ?: return
         val size = size
-        val session = guiRenderer.context.requireSession()
-        val bar = ItemBarCalculator.evaluate(stack, session.registries)
+        val session = guiRenderer.context.sessionOrPreparing
+        val bar = ItemBarCalculator.evaluate(stack, session?.registries)
         if (bar != null) {
             for (rect in HudSpec.itemBar(0, 0, bar.width, bar.color)) {
                 val w = (rect[2] - rect[0]).toFloat()
@@ -119,7 +119,7 @@ class RawItemElement(
             }
         }
         if (cooldown) {
-            val fraction = session.player.items.cooldown.fraction(stack, session.world.environment.partial)
+            val fraction = session?.let { it.player.items.cooldown.fraction(stack, it.world.environment.partial) } ?: 0.0f
             this.cooldown = fraction
             HudSpec.cooldownOverlay(0, fraction)?.let { (top, bottom) -> ColorElement(guiRenderer, Vec2f(16, bottom - top), argb(COOLDOWN_COLOR)).render(offset + Vec2f(0, top), consumer, options) }
         }

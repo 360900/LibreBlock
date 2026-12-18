@@ -243,7 +243,7 @@ object RenderLoader {
         mapDrawer = null
         cleanup.step { mapAtlas.unload() }
         cleanup.step {
-            (session ?: preparing)?.world?.maps?.textures?.let {
+            sessionOrPreparing?.world?.maps?.textures?.let {
                 it.freeAll()
                 it.backend = null
             }

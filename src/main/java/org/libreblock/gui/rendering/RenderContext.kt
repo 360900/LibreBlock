@@ -96,7 +96,10 @@ class RenderContext(
     @Volatile
     var preparing: PlaySession? = null
 
-    fun requireSession(): PlaySession = session ?: preparing ?: throw IllegalStateException("No play session is attached to this render context")
+    /** The attached session, or the one being attached while it prepares. */
+    val sessionOrPreparing: PlaySession? get() = session ?: preparing
+
+    fun requireSession(): PlaySession = sessionOrPreparing ?: throw IllegalStateException("No play session is attached to this render context")
 
     /** Client wide event bus. Does not belong to the environment, so it survives environment switches. */
     val events = EventMaster()

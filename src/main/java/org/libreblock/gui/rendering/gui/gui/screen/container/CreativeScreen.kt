@@ -303,7 +303,15 @@ class CreativeMenu(session: PlaySession, val playerInventory: PlayerInventory, p
 }
 
 /** Creative inventory picker screen: 195 x 136, the shown tabs, search, scrollbar, active effects (spec Creative inventory). */
-class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : ContainerScreen<CreativeMenu>(gui, CreativeMenu(gui.context.requireSession(), playerInventory, gui.context.requireSession().profiles.controls.interaction.operatorItemsTab), 195, 136) {
+class CreativeScreen(gui: GUIRenderer, playerInventory: PlayerInventory) : ContainerScreen<CreativeMenu>(
+    gui,
+    run {
+        val session = playerInventory.session
+        CreativeMenu(session, playerInventory, session.profiles.controls.interaction.operatorItemsTab)
+    },
+    195,
+    136,
+) {
     override val drawInventoryLabel get() = false
     override val showEffects get() = true
     override val drawTitle get() = container.tab.showTitle

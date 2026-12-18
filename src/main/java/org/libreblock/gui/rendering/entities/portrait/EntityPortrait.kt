@@ -78,6 +78,7 @@ class EntityPortrait(private val entities: EntitiesRenderer, val entity: Entity)
     /** The quads of [pose]; with the follow rule's mouse [tilt] (degrees about X) the world entity's name tag and score line come with them (other/gaps-14 statement 20). */
     fun quads(pose: Pose, tilt: Float? = null): List<Quad> {
         val renderer = renderer ?: return emptyList()
+        if (entities.context.cameraOrNull == null) return emptyList()
         renderer.portrait = pose
         renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
         renderer.update(now())
