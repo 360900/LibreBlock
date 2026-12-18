@@ -637,9 +637,8 @@ object SyncedSchemas {
         val map = state as? Map<*, *>
         val id = identifier(if (map != null) map["id"] ?: throw IllegalArgumentException("Missing block id: $map") else state, "block state id")
         references.element(BLOCK, id)
-        val block = BlockStateTable[ResourceLocation.of(id)] ?: return if (compact) id else linkedMapOf("id" to id)
-        val schema = block.schema
-        if (schema.properties.isEmpty()) return if (compact) id else linkedMapOf("id" to id)
+        val schema = BlockStateTable[ResourceLocation.of(id)]?.schema?.takeIf { it.properties.isNotEmpty() }
+            ?: return if (compact) id else linkedMapOf("id" to id)
         val defaults = schema.values(schema.default)
         val given = map?.get("properties") as? Map<*, *>
         val properties = linkedMapOf<String, String>()
