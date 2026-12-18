@@ -43,7 +43,7 @@ class MovingPistonRenderer(entity: PistonBlockEntity, context: RenderContext) : 
         if (!plan.base) return
         val base = moved.withProperties(BlockProperties.PISTON_EXTENDED to true)
         val lookup = source + movement
-        blockMesh("base", base, source)?.let { drawBlock(it, cameraMatrix().unsafe, BlockEntityRenderLogic.pistonLight(lookup, system::light), base.settings) }
+        blockMesh("base", base, lookup, source)?.let { drawBlock(it, cameraMatrix().unsafe, BlockEntityRenderLogic.pistonLight(lookup, system::light), base.settings) }
     }
 
     private val BlockState.settings get() = BlockEntityRenderLogic.pistonSettings(block.model ?: model)

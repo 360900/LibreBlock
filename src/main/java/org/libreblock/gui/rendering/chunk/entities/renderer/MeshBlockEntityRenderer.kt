@@ -26,6 +26,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
@@ -159,14 +160,21 @@ abstract class MeshBlockEntityRenderer<E : BlockEntity>(
         mesh.draw()
     }
 
-    protected fun blockMesh(slot: Any, state: BlockState, tintPosition: BlockPosition): Mesh? = mesh(slot, state) {
-        val model = state.block.model ?: state.model ?: return@mesh null
-        val builder = BlockMeshBuilder(context)
-        val bounds = BoundsConsumer(builder)
-        model.render(bounds, state, context.tints.getMovingBlockTint(state, tintPosition, context.session?.world?.biomes?.lookup(tintPosition)), null, null)
-        if (bounds.empty) return@mesh builder.drop().let { null }
-        builder.bake()
+    /** Moving-block mesh for [state] at its [lookup] position; the biome is sampled at [biomePosition] (source for moving pistons). */
+    protected fun blockMesh(slot: Any, state: BlockState, lookup: BlockPosition, biomePosition: BlockPosition = lookup): Mesh? {
+        val key = BlockKey(state, lookup, biomePosition)
+        return mesh(slot, key) {
+            val model = state.block.model ?: state.model ?: return@mesh null
+            val biome = context.session?.world?.biomes?.lookup(biomePosition)
+            val builder = BlockMeshBuilder(context)
+            val bounds = BoundsConsumer(builder)
+            model.render(bounds, state, context.tints.getMovingBlockTint(state, lookup, biome), null, null, BlockStateForms.modelRandom(state, lookup))
+            if (bounds.empty) return@mesh builder.drop().let { null }
+            builder.bake()
+        }
     }
+
+    private data class BlockKey(val state: BlockState, val lookup: BlockPosition, val biomePosition: BlockPosition)
 
     private data class ItemKey(val item: Any, val count: Int, val components: Any, val display: DisplayPositions)
 

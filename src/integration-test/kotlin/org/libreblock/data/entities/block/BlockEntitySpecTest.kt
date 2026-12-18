@@ -1255,6 +1255,17 @@ class BlockEntitySpecTest {
         assertEquals(pushed(head, Directions.EAST, Vec3d(3.5, 64.0, 3.5), source = true).physics.aabb!!.min.x, 3.51, 1.0E-9)
     }
 
+    fun `10 retracting source pushes with the moved base facing`() {
+        val session = createSession(1, light = false)
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(4.2, 64.0, 4.4))
+        val entity = PistonBlockEntity(session, BlockPosition(3, 64, 3), state("moving_piston"))
+        val moved = state("sticky_piston").withProperties(BlockProperties.FACING to Directions.NORTH)
+        entity.setMovement(moved, Directions.EAST, extending = false, source = true, progress = 0.0f)
+        entity.tick()
+        assertEquals(player.physics.position.x, 4.2 - 0.51, 1.0E-9)
+    }
+
     fun `10 slime sets the simulated entity's velocity along the movement`() {
         val player = pushed(state("slime_block"), Directions.UP, Vec3d(3.5, 64.2, 3.5))
         assertEquals(player.physics.velocity.y, 1.0)

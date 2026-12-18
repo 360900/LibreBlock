@@ -211,7 +211,7 @@ open class PistonBlockEntity(session: PlaySession, position: BlockPosition, stat
         if (path != "piston" && path != "sticky_piston") return moved
         val head = session.registries.block[minecraft("piston_head")]?.states?.default ?: return moved
         val type = if (path == "sticky_piston") PistonTypes.STICKY else PistonTypes.NORMAL
-        return head.withProperties(BlockProperties.FACING to facing, BlockProperties.PISTON_TYPE to type, BlockProperties.PISTON_SHORT to (progress > 0.25f))
+        return head.withProperties(BlockProperties.FACING to moved[BlockProperties.FACING], BlockProperties.PISTON_TYPE to type, BlockProperties.PISTON_SHORT to (progress > 0.25f))
     }
 
     @Suppress("DEPRECATION")
