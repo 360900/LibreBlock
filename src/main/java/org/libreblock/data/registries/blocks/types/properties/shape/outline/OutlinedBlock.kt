@@ -13,8 +13,11 @@
 
 package org.libreblock.data.registries.blocks.types.properties.shape.outline
 
-import de.bixilon.kutil.cast.CastUtil.nullCast
+import org.libreblock.camera.SessionCamera
 import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.Entity
+import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.block.BlockEntity
 import org.libreblock.data.registries.blocks.shapes.BlockShapes
@@ -38,15 +41,33 @@ interface OutlinedBlock {
     fun getOutlineShape(state: BlockState): Shape? = outlineShape ?: state.outlineShape
     fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
         val block = this as? Block ?: return getOutlineShape(state)
-        @Suppress("UNNECESSARY_SAFE_CALL")
-        val player = session.camera?.entity.nullCast<LocalPlayerEntity>() ?: session.player.nullCast<LocalPlayerEntity>()
-        val context = if (player == null) ShapeContext.EMPTY else ShapeContext(
-            item = player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier,
-            entityBottom = player.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM,
-        )
-        return BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context, offset = true) ?: getOutlineShape(state)
+        return BlockShapes[block.identifier]?.outline(state.shapeProperties(), position, context(session), offset = true) ?: getOutlineShape(state)
     }
     fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState, entity: BlockEntity) = getOutlineShape(session, position, state)
+
+    companion object {
+
+        /** The camera entity's context of the cursor outline. */
+        private fun context(session: PlaySession): ShapeContext {
+            val entity = camera(session) ?: return ShapeContext.EMPTY
+            return ShapeContext(item = held(entity)?.item?.identifier, entityBottom = entity.physics.aabb?.min?.y ?: ShapeContext.EMPTY_BOTTOM)
+        }
+
+        fun held(session: PlaySession) = camera(session)?.let { held(it) }
+
+        private fun camera(session: PlaySession): Entity? {
+            val camera: SessionCamera? = session.camera
+            val entity: Entity? = camera?.entity
+            val player: Entity? = session.player
+            return entity ?: player
+        }
+
+        private fun held(entity: Entity): ItemStack? = when (entity) {
+            is LocalPlayerEntity -> entity.items.inventory[EquipmentSlots.MAIN_HAND]
+            is LivingEntity -> entity.equipment[EquipmentSlots.MAIN_HAND]
+            else -> null
+        }
+    }
 }
 
 fun BlockState.resolveOutlineShape(session: PlaySession, position: BlockPosition, entity: BlockEntity?): Shape? {

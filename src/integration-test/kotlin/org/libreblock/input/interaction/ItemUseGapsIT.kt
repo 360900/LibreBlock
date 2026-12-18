@@ -461,6 +461,22 @@ class ItemUseGapsIT {
         assertEquals(session.world[position], session.state("waxed_exposed_cut_copper_stairs", *properties))
     }
 
+    fun `creative keeps a single honeycomb used for waxing`() {
+        val player = modern()
+        val session = player.session
+        session.sounds()
+        val position = BlockPosition(2, 64, 2)
+        session.world[position] = session.state("copper_block")
+        player.abilities = Abilities(infiniteMaterials = true)
+        val stack = player.stack("honeycomb")
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
+        player.hands.height[Hands.MAIN.ordinal] = 1.0f
+        session.useStart(position, Directions.UP)
+        assertEquals(session.world[position], session.state("waxed_copper_block"))
+        assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND], stack)
+        assertEquals(player.hands.height[Hands.MAIN.ordinal], 0.0f)
+    }
+
     fun `honeycomb on a double copper chest`() {
         val player = modern()
         val session = player.session

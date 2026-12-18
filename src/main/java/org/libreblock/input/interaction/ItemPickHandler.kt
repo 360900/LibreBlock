@@ -25,7 +25,7 @@ class ItemPickHandler(
     private val session = interactions.session
 
     fun pick(includeData: Boolean) {
-        when (val target = interactions.camera.target.target) {
+        when (val target = interactions.camera.target.result) {
             is BlockTarget -> session.connection.send(ItemPickC2SP(target.blockPosition, includeData))
             is EntityTarget -> session.connection.send(PickItemFromEntityC2SP(target.entity.id ?: return, includeData))
             else -> Unit

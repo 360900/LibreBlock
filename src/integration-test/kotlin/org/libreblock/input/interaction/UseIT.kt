@@ -14,11 +14,13 @@
 package org.libreblock.input.interaction
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.camera.target.targets.BlockTarget
 import org.libreblock.camera.target.targets.EntityTarget
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.local.HealthCondition
 import org.libreblock.data.registries.biomes.Biome
@@ -39,6 +41,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.encode
 import org.libreblock.input.interaction.InteractionSpecUtil.entity
 import org.libreblock.input.interaction.InteractionSpecUtil.hold
 import org.libreblock.input.interaction.InteractionSpecUtil.item
+import org.libreblock.input.interaction.InteractionSpecUtil.packets
 import org.libreblock.input.interaction.InteractionSpecUtil.press
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.input.interaction.use.UseHandler
@@ -146,6 +149,19 @@ class UseIT {
         player.press(Keys.PICK)
         val packet = player.clientTick().single() as ItemPickC2SP
         assertEquals(session.encode(packet), bytes(0x24, 0, 0, 0, 0, 0, 0, 0, 0x3F, 0x01))
+    }
+
+    fun `pick uses the tick hit result, not the frame target`() {
+        val player = create(pitch = 90.0f)
+        val session = player.session
+        session.world[BlockPosition(0, 63, 0)] = stone(session)
+        session.world[BlockPosition(0, 65, 2)] = stone(session)
+        player.clientTick()
+        val target = session.camera.interactions.camera.target
+        target.update(Vec3d(0.5, 65.62, 0.5), EntityRotation(0.0f, 0.0f))
+        assertEquals((target.target as BlockTarget).blockPosition, BlockPosition(0, 65, 2))
+        session.camera.interactions.pick.pick(false)
+        assertEquals((session.packets().single() as ItemPickC2SP).position, BlockPosition(0, 63, 0))
     }
 
     fun `pick nothing on a miss`() {

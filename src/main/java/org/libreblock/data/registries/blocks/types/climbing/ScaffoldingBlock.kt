@@ -13,7 +13,6 @@
 
 package org.libreblock.data.registries.blocks.types.climbing
 
-import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.blocks.factory.BlockFactory
 import org.libreblock.data.registries.blocks.light.TransparentProperty
@@ -48,7 +47,7 @@ open class ScaffoldingBlock(identifier: ResourceLocation = ScaffoldingBlock.iden
     override val lightProperties get() = TransparentProperty
 
     override fun getOutlineShape(session: PlaySession, position: BlockPosition, state: BlockState): Shape? {
-        if (session.player.items.inventory[EquipmentSlots.MAIN_HAND]?.item is ClimbingItems.ScaffoldingItem) {
+        if (OutlinedBlock.held(session)?.item is ClimbingItems.ScaffoldingItem) {
             return Shape.FULL
         }
         return if (state.isBottom()) BOTTOM_OUTLINE else OUTLINE

@@ -213,9 +213,9 @@ class UseHandler(
             remainder(hand, stack)
             player.items.cooldown.apply(stack)
         }
-        if (player.abilities.instantBreak) {
+        if (player.abilities.infiniteMaterials) {
             val after = inventory[hand]
-            if (after != null && after.item == stack.item && after.count != stack.count) inventory[hand] = after.with(count = stack.count)
+            if (after == null) inventory[hand] = stack else if (after.item == stack.item && after.count != stack.count) inventory[hand] = after.with(count = stack.count)
         }
         return result
     }
