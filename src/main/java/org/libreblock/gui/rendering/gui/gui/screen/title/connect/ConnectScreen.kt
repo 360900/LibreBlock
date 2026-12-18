@@ -30,16 +30,29 @@ import org.libreblock.protocol.network.session.play.PlaySessionStates
 /** The connecting screen (spec ui/screens statement 28, ui/multiplayer-realms section 7.1); LibreBlock's own loading states show their own text. */
 class ConnectScreen(
     guiRenderer: GUIRenderer,
-    val session: PlaySession,
-    private val transfer: Boolean = false,
-    private val onCancel: () -> Unit = { session.terminate() },
+    session: PlaySession?,
+    val transfer: Boolean = false,
+    private val onCancel: () -> Unit = { session?.terminate(); Unit },
 ) : SpecScreen(guiRenderer) {
+    var session: PlaySession? = session
+        private set
     val status = add(TextElement(guiRenderer, status(), background = null, properties = TextRenderProperties(charSpacing = CharSpacing.VERTICAL)))
     private val cancel = button(tr("gui.cancel"), 200) { onCancel() }
     private var narrated = 0L
 
     init {
         canPop = false
+        session?.let(::observe)
+    }
+
+    fun bind(session: PlaySession) {
+        if (this.session === session) return
+        this.session = session
+        observe(session)
+        update()
+    }
+
+    private fun observe(session: PlaySession) {
         session::state.observe(this) { state ->
             if (state == PlaySessionStates.PLAYING) return@observe
             context.queue += { update() }
@@ -53,6 +66,11 @@ class ConnectScreen(
     }
 
     private fun status(): Any {
+        val session = session
+        if (session == null) {
+            val key = if (transfer) "connect.transferring" else "connect.connecting"
+            return ScreenText.trOrNull(context, key) ?: key
+        }
         val state = session.state
         val key = session.connectStatus ?: if (transfer && state in CONNECTING) "connect.transferring" else KEYS[state]
         return key?.let { ScreenText.trOrNull(context, it) } ?: state
@@ -67,7 +85,7 @@ class ConnectScreen(
 
     /** Speaks `narrator.joining` whenever more than 2000 ms passed since the last time (ui/multiplayer-realms 7.1). */
     override fun tick() {
-        session.deferred.tick()
+        session?.deferred?.tick()
         super.tick()
         val now = System.currentTimeMillis()
         if (now - narrated <= WidgetNarration.LOADING_NARRATION_MS) return
@@ -85,9 +103,15 @@ class ConnectScreen(
             PlaySessionStates.JOINING to "connect.joining",
         )
 
-        fun open(guiRenderer: GUIRenderer, session: PlaySession, transfer: Boolean = false, onCancel: (() -> Unit)? = null) {
-            guiRenderer.gui.clear()
-            guiRenderer.gui.push(ConnectScreen(guiRenderer, session, transfer, onCancel ?: { session.terminate() }))
+        fun open(guiRenderer: GUIRenderer, session: PlaySession?, transfer: Boolean = false, onCancel: (() -> Unit)? = null, keepParent: Boolean = false): ConnectScreen {
+            if (keepParent) {
+                guiRenderer.gui.ensureTitleScreen()
+            } else {
+                guiRenderer.gui.clear()
+            }
+            val screen = ConnectScreen(guiRenderer, session, transfer, onCancel ?: { session?.terminate(); Unit })
+            guiRenderer.gui.push(screen)
+            return screen
         }
     }
 }

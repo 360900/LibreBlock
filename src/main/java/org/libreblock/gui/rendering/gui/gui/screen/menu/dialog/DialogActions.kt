@@ -22,7 +22,6 @@ import org.libreblock.data.dialog.DialogNavigation
 import org.libreblock.data.dialog.DialogNavigation.Target
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.events.click.CustomClickEvent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
@@ -64,7 +63,7 @@ object DialogActions {
             }
 
             is DialogAction.CopyToClipboard -> {
-                if (resolved.value.isNotEmpty()) SystemUtil.api?.setClipboard(resolved.value)
+                SystemUtil.api?.setClipboard(resolved.value)
                 if (target != Target.CURRENT) DialogScreens.switch(screen, target)
             }
 
@@ -80,7 +79,7 @@ object DialogActions {
             }
 
             is DialogAction.Custom -> {
-                if (resolved.id !in CustomClickEvent.INTERNAL) session?.connection?.send(CustomClickActionC2SP(resolved.id, resolved.payload))
+                session?.connection?.send(CustomClickActionC2SP(resolved.id, resolved.payload))
                 DialogScreens.switch(screen, target)
             }
 
@@ -151,7 +150,7 @@ object DialogActions {
             guiRenderer,
             DialogScreens.translate(guiRenderer, "multiplayer.confirm_command.title"),
             DialogScreens.translate(guiRenderer, key, TextComponent(command).color(ChatColors.YELLOW)),
-            listOf(accept, DialogScreens.translate(guiRenderer, "gui.back") to back),
+            listOf(accept, DialogScreens.translate(guiRenderer, if (DialogScreens.targetIsNone(screen, target)) "gui.cancel" else "gui.back") to back),
             onEscape = back,
         )
         DialogScreens.push(guiRenderer, confirm)

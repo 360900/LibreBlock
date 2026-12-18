@@ -639,7 +639,7 @@ class MultiplayerScreenTest {
             conduct.tick()
             assertEquals(sent.size, 1, "parent ticked, connecting=$connecting")
 
-            guiRenderer.gui.rearrange { stack -> stack.removeAll { (it as? LayoutedGUIElement<*>)?.layout === parent } }
+            guiRenderer.gui.remove(parent)
             stalled = true
             session.deferred.send(AcceptCodeOfConductC2SP())
             stalled = false

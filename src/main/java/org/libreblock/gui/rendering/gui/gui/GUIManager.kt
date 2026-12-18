@@ -547,6 +547,16 @@ class GUIManager(
         }
     }
 
+    /** Removes every stack entry showing [layout], ignoring [GUIElement.canPop]. */
+    fun remove(layout: LayoutedElement) {
+        rearrange { stack -> stack.removeAll { (it as? LayoutedGUIElement<*>)?.layout === layout } }
+    }
+
+    /** Pushes the title screen when no screen is open. */
+    fun ensureTitleScreen() {
+        if (elementOrder.isEmpty()) push(TitleScreen)
+    }
+
     private fun unloadTransient(element: GUIElement) {
         if (!transient.remove(element)) return
         element.unload()

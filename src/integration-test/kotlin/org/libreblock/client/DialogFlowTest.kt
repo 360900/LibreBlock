@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.dialog.DialogAction
@@ -56,11 +57,15 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
+import org.libreblock.util.system.SystemAPI
+import org.libreblock.util.system.SystemUtil
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.io.File
+import java.net.URL
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -176,6 +181,43 @@ class DialogFlowTest {
         awaitFrames(context, 1)
         run { action.onCharPress('z'.code) }
         assertEquals(input.value, "hi")
+    }
+    fun `dialog copy copies empty values and command confirmations label their dismissal`() = withPlay { context, gui, play ->
+        val previous = SystemUtil.api
+        val clipboard = mutableListOf<String>()
+        SystemUtil.api = object : SystemAPI {
+            override fun openURL(url: URL) = Unit
+            override fun openFile(file: File) = Unit
+            override fun getClipboard(): String? = null
+            override fun setClipboard(data: String) { clipboard += data }
+        }
+        try {
+            fun run(action: () -> Unit) {
+                context.rendering.runOnRenderThread(action)
+                awaitFrames(context, 1)
+            }
+            run { DialogScreens.open(gui, dialog(play, "title" to "copy")) }
+            run { DialogActions.run(gui.gui.screens.first() as DialogScreen, DialogAction.CopyToClipboard(""), DialogAfterAction.NONE) }
+            assertEquals(clipboard, listOf(""))
+            assertEquals(kinds(gui), listOf("D:copy"))
+            run { DialogScreens.clear(gui) }
+
+            play.commandDispatcher = CommandDispatcher()
+            fun confirm(after: DialogAfterAction): DialogConfirmScreen {
+                run { DialogScreens.open(gui, dialog(play, "title" to "cmd")) }
+                run { DialogActions.run(gui.gui.screens.first() as DialogScreen, DialogAction.RunCommand("say hi"), after) }
+                return gui.gui.screens.first() as DialogConfirmScreen
+            }
+            val cancel = confirm(DialogAfterAction.CLOSE)
+            assertEquals(cancel.buttons.last().textElement.chatComponent.message, ScreenText.tr(context, "gui.cancel").message)
+            run { gui.gui.pop() }
+            run { DialogScreens.clear(gui) }
+
+            val back = confirm(DialogAfterAction.NONE)
+            assertEquals(back.buttons.last().textElement.chatComponent.message, ScreenText.tr(context, "gui.back").message)
+        } finally {
+            SystemUtil.api = previous
+        }
     }
     fun `dialog narration names hidden labels and options`() = withPlay { context, gui, play ->
         val dialog = dialog(
@@ -306,6 +348,7 @@ class DialogFlowTest {
             run { DialogScreens.open(guiRenderer, dialog("internal")) }
             run { DialogActions.run(top(), DialogAction.Custom(ResourceLocation.of("minecraft:internal/expand_chat_queue"), null), top().dialog.afterAction) }
             assertEquals(kinds(guiRenderer), emptyList<String>())
+            assertEquals((network.take() as CustomClickActionC2SP).id, ResourceLocation.of("minecraft:internal/expand_chat_queue"))
             assertNull(network.take())
         } finally {
             client.stop()

@@ -287,7 +287,7 @@ class Client(
     /** Makes [conn] current; with [after], only while that one still is. */
     private fun begin(conn: Connection, after: Connection? = null): Boolean = synchronized(lock) {
         if (after != null && (current !== after || state == ClientStates.QUITTING)) return false
-        if (after == null && state == ClientStates.CONNECTING && current?.session != null) return false
+        if (after == null && state == ClientStates.CONNECTING && (current?.session != null || current?.preparing == true)) return false
         check(state != ClientStates.BOOTING && state != ClientStates.QUITTING) { "The client is not running" }
         check(current?.session == null) { "A session is already connecting" }
         current = conn
@@ -297,6 +297,11 @@ class Client(
     }
 
     private fun connect(conn: Connection, session: PlaySession, starter: (PlaySession) -> Unit) {
+        if ((session.connection as? NetworkConnection)?.transfer == true) conn.transfer = true
+        if (!live(conn)) {
+            discard(session)
+            return
+        }
         rendering.hold(session)
         session.chat.narrator.speaker = ChatNarrator.Speaker(context.narrator::speak)
         // Hooked before publication, so a release always finds the hooks; until then they ignore the session.
@@ -320,15 +325,13 @@ class Client(
                 if (!it) return@also
                 conn.timings = timings
                 conn.session = session
+                conn.preparing = false
                 context.joinTimings = timings
             }
         }
         if (!published) {
             unhook(conn, session)
-            if (current?.session !== session) {
-                ignoreAll { session.terminate() }
-                ignoreAll { session.releaseAssets() }
-            }
+            if (current?.session !== session) discard(session)
             return
         }
         // What changed while hooking up.
@@ -353,7 +356,14 @@ class Client(
             }
         }
         context.queue += {
-            if (owns(conn) && state == ClientStates.CONNECTING) gui()?.let { ConnectScreen.open(it, session, (session.connection as? NetworkConnection)?.transfer == true) { cancel(conn, session.server != null) } }
+            if (owns(conn) && state == ClientStates.CONNECTING) gui()?.let {
+                val existing = conn.screen
+                if (existing != null && it.gui.screens.any { screen -> screen === existing }) {
+                    existing.bind(session)
+                } else {
+                    conn.screen = ConnectScreen.open(it, session, conn.transfer, { cancel(conn, session.server != null) }, keepParent = conn.transfer)
+                }
+            }
         }
     }
 
@@ -426,7 +436,18 @@ class Client(
             gui?.clear()
             gui?.openNoScreen()
         } else {
-            gui?.screens?.filterIsInstance<ConnectScreen>()?.firstOrNull { it.session === session }?.close()
+            val connecting = gui?.screens?.filterIsInstance<ConnectScreen>()?.firstOrNull { it.session === session }
+            if (connecting != null) {
+                if (connecting.transfer) {
+                    gui.rearrange { stack ->
+                        val index = stack.indexOfFirst { (it as? LayoutedGUIElement<*>)?.layout === connecting }
+                        if (index >= 0) while (stack.size > index) stack.removeAt(stack.lastIndex)
+                    }
+                } else {
+                    connecting.close()
+                }
+            }
+            conn.screen = null
         }
         // Screen callbacks can leave the session, so they run before the lock.
         val action = synchronized(lock) {
@@ -466,24 +487,77 @@ class Client(
     private fun transfer(conn: Connection, session: PlaySession, host: String, port: Int, properties: Map<String, String>) {
         teardown(conn, session)
         val next = Connection(conn.quickPlay, conn.serverList)
+        next.transfer = true
+        next.preparing = true
         if (!begin(next, conn)) return
         try {
             AddressBuilder.validateTransfer(host, port)
         } catch (error: Throwable) {
+            next.preparing = false
             return showDisconnected(next, DisconnectMessages.title(transfer = false, configured = true, context = context), ScreenText.tr(context, "disconnect.transfer"), session.server != null, report(conn, session, error), session.server?.isRealm == true)
         }
-        try {
-            val previous = session.connection as? NetworkConnection
-            val connection = NetworkConnection(DNSUtil.resolveTransfer(host, port).first(), previous?.native ?: false, host, properties, transfer = true, transferPort = port, serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION)
-            val replacement = PlaySession(connection, session.account, session.version, session.profiles, session.cookies.copy())
-            replacement.server = session.server
-            replacement.secureChat.toastShown = session.secureChat.toastShown
-            replacement.tabList.seen += session.tabList.seen
-            replacement.social.seen += session.social.seen
-            connect(next, replacement) { it.connect() }
-        } catch (error: Throwable) {
-            fail(next, error, transfer = true, server = session.server != null, realm = session.server?.isRealm == true)
+        val previous = session.connection as? NetworkConnection
+        val native = previous?.native ?: false
+        val serverProtocol = previous?.serverProtocol ?: ProtocolDefinition.PROTOCOL_VERSION
+        val server = session.server
+        val cookies = session.cookies.copy()
+        val seen = session.tabList.seen.toMap()
+        val socialSeen = session.social.seen.toMap()
+        val account = session.account
+        val version = session.version
+        val profiles = session.profiles
+        val oldScreen = conn.screen
+        if (!openTransferScreen(next, oldScreen, server != null)) {
+            next.preparing = false
+            returnToMenu(next)
+            return
         }
+        DefaultThreadPool += ThreadPoolRunnable(forcePool = true) {
+            val replacement = try {
+                if (!live(next)) return@ThreadPoolRunnable
+                val address = DNSUtil.resolveTransfer(host, port).firstOrNull() ?: throw UnknownHostException(host)
+                if (!live(next)) return@ThreadPoolRunnable
+                val connection = NetworkConnection(address, native, host, properties, transfer = true, transferPort = port, serverProtocol = serverProtocol)
+                PlaySession(connection, account, version, profiles, cookies).apply {
+                    this.server = server
+                    tabList.seen += seen
+                    social.seen += socialSeen
+                }
+            } catch (error: Throwable) {
+                if (live(next)) {
+                    next.preparing = false
+                    fail(next, error, transfer = true, server = server != null, realm = server?.isRealm == true)
+                }
+                return@ThreadPoolRunnable
+            }
+            if (!live(next)) {
+                discard(replacement)
+                return@ThreadPoolRunnable
+            }
+            connect(next, replacement) { it.connect() }
+        }
+    }
+
+    private fun live(conn: Connection) = synchronized(lock) { current === conn && state == ClientStates.CONNECTING && conn.session == null }
+
+    private fun discard(session: PlaySession) {
+        ignoreAll { session.terminate() }
+        ignoreAll { session.releaseAssets() }
+    }
+
+    private fun openTransferScreen(conn: Connection, old: ConnectScreen?, server: Boolean): Boolean {
+        var opened = false
+        rendering.runOnRenderThread {
+            val gui = gui() ?: return@runOnRenderThread
+            if (old != null) gui.gui.remove(old)
+            if (gui.gui.screens.any { it is ConnectScreen }) {
+                Log.log(LogMessageType.GENERAL, LogLevels.ERROR) { "Can not start a transfer while a connecting screen is open" }
+                return@runOnRenderThread
+            }
+            conn.screen = ConnectScreen.open(gui, null, transfer = true, onCancel = { cancel(conn, server) }, keepParent = true)
+            opened = true
+        }
+        return opened
     }
 
     private fun disconnected(conn: Connection, session: PlaySession) {
@@ -541,7 +615,17 @@ class Client(
     }
 
     private fun cancel(conn: Connection, server: Boolean) {
+        conn.reason = ScreenText.tr(context, "connect.aborted")
         if (!returnToMenu(conn)) return
+        if (conn.transfer) {
+            rendering.runOnRenderThread {
+                val gui = gui() ?: return@runOnRenderThread
+                conn.screen?.let(gui.gui::remove)
+                gui.gui.ensureTitleScreen()
+                conn.screen = null
+            }
+            return
+        }
         if (server && !conn.toTitle) openMultiplayer() else openTitle()
     }
 
@@ -552,8 +636,10 @@ class Client(
             if (current !== conn || state == ClientStates.QUITTING) return false
             current = null
             state = ClientStates.TITLE
-            return true
         }
+        // A session published between the first release and taking the connection away is still conn's.
+        conn?.let(::release)
+        return true
     }
 
     fun retry() {
@@ -699,6 +785,9 @@ class Client(
         var timings: JoinTimings? = null
         @Volatile var connected = false
         @Volatile var configured = false
+        @Volatile var preparing = false
+        @Volatile var transfer = false
+        @Volatile var screen: ConnectScreen? = null
         @Volatile var reason: ChatComponent? = null
         var kickListener: CallbackEventListener<KickEvent>? = null
         var transferHandler: ((String, Int, Map<String, String>) -> Unit)? = null

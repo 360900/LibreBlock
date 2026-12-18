@@ -69,7 +69,7 @@ class SecureChat(
         private set
     var cache = SignatureCache()
         private set
-    /** Kept across reconfiguration and transfer, unseen on a fresh connection. */
+    /** Kept across reconfiguration, unseen on a fresh connection. */
     var toastShown = false
 
     /** The insecure-server toast of this connection, for a toast layer created after login. */

@@ -831,7 +831,7 @@ class ConnectFlowTest {
         assertFalse(session.assets.loaded, "failed commit did not release the claimed session assets")
     }
 
-    /** The next session inherits the entry, cookies, seen players and the insecure-server toast state; only its ordinary disconnect clears the packs. */
+    /** The next session inherits the entry, cookies and seen players, but not the insecure-server toast flag; only its ordinary disconnect clears the packs. */
     fun `a play transfer keeps the server pack until the new connection disconnects`() = withClient { client, gui ->
         val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
         val key = minecraft("test")
@@ -863,7 +863,7 @@ class ConnectFlowTest {
             assertTrue(first.closed)
             assertSame(next.server, first.server)
             assertEquals(next.cookies[key], byteArrayOf(42))
-            assertTrue(next.secureChat.toastShown)
+            assertFalse(next.secureChat.toastShown)
             assertEquals(next.tabList.seen, mapOf("Alex" to alex))
             assertEquals(next.social.seen, mapOf(alex to "Alex"))
             assertEquals((next.connection as NetworkConnection).transferPort, 25566)
@@ -877,6 +877,196 @@ class ConnectFlowTest {
             PackService.run { PackService.handler.leave(false) }
             awaitPacks()
             pack.toFile().deleteRecursively()
+        }
+    }
+
+    /** A transfer opens its connecting screen before resolving and building the replacement session on a worker thread. */
+    fun `a transfer opens its connecting screen before building the session`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val created = CompletableFuture<PlaySession>()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            created.complete(next)
+            entered.countDown()
+            check(release.await(30, SECONDS))
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            val before = screen<ConnectScreen>(gui)!!
+            transfer(first, port = 25566)
+            until("transfer connecting screen") { screen<ConnectScreen>(gui).let { it != null && it !== before } }
+            assertTrue(entered.await(30, SECONDS))
+            val connecting = screen<ConnectScreen>(gui)!!
+            assertNull(connecting.session)
+            assertEquals((connecting.status.text as ChatComponent).message, ScreenText.tr(client.context, "connect.transferring").message)
+            release.countDown()
+            val next = created.get(30, SECONDS)
+            until("bound transfer session") { screen<ConnectScreen>(gui)?.session === next }
+            assertSame(screen<ConnectScreen>(gui)?.session, next)
+        } finally {
+            release.countDown()
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+        }
+    }
+
+    /** If another connecting screen is already open, a transfer logs an error and starts no new connection. */
+    fun `a transfer aborts when a connecting screen is already open`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val dummy = createPlaySession()
+        val blocker = ConnectScreen(gui, dummy)
+        val created = AtomicInteger()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            if ((event.session.connection as? NetworkConnection)?.transfer == true) created.incrementAndGet()
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            client.openScreen { it.gui.push(blocker) }
+            awaitFrames(client.context, 1)
+            transfer(first, port = 25566)
+            until("old transfer torn down") { first.closed }
+            awaitFrames(client.context, 2)
+            assertEquals(created.get(), 0)
+            assertNull(client.session)
+            assertEquals(client.state, ClientStates.TITLE)
+            assertSame(screen<ConnectScreen>(gui), blocker)
+        } finally {
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+            dummy.terminate()
+            dummy.releaseAssets()
+        }
+    }
+
+    /** Cancel on a transfer connecting screen returns to its parent and discards the transferred cookies. */
+    fun `a transfer cancel returns to its parent and discards cookies`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val key = minecraft("test")
+        first.cookies[key] = byteArrayOf(1)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val created = CompletableFuture<PlaySession>()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            next.established = true
+            created.complete(next)
+            entered.countDown()
+            check(release.await(30, SECONDS))
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            first.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(client.context, 2)
+            client.openScreen { it.gui.push(PauseMenu) }
+            awaitFrames(client.context, 2)
+            val parent = screen<PauseMenu>(gui)!!
+            transfer(first, port = 25566)
+            until("transfer connecting screen") { screen<ConnectScreen>(gui)?.transfer == true }
+            val connecting = screen<ConnectScreen>(gui)!!
+            assertTrue(entered.await(30, SECONDS))
+            assertEquals(gui.gui.screens.size, 2)
+            assertSame(gui.gui.screens.last(), parent)
+            client.rendering.runOnRenderThread { connecting.cancel() }
+            awaitState(client, ClientStates.TITLE)
+            awaitFrames(client.context, 2)
+            assertSame(screen<PauseMenu>(gui), parent)
+            assertNull(client.session)
+            val next = created.get(30, SECONDS)
+            release.countDown()
+            until("cancelled replacement closed") { next.closed }
+            assertEquals(gui.gui.screens.size, 1)
+            assertSame(gui.gui.screens.single(), parent)
+
+            val fresh = createPlaySession()
+            client.connect(fresh, starter = {})
+            awaitScreen<ConnectScreen>(gui)
+            assertNull(fresh.cookies[key])
+        } finally {
+            release.countDown()
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+        }
+    }
+
+    /** Without a screen behind it, a cancelled transfer returns to the title screen. */
+    fun `a transfer cancel without a parent returns to the title screen`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            next.established = true
+            entered.countDown()
+            check(release.await(30, SECONDS))
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            first.state = PlaySessionStates.PLAYING
+            awaitState(client, ClientStates.PLAYING)
+            awaitFrames(client.context, 2)
+            assertTrue(gui.gui.screens.isEmpty())
+            transfer(first, port = 25566)
+            until("transfer connecting screen") { screen<ConnectScreen>(gui)?.transfer == true }
+            assertTrue(entered.await(30, SECONDS))
+            client.rendering.runOnRenderThread { screen<ConnectScreen>(gui)!!.cancel() }
+            awaitState(client, ClientStates.TITLE)
+            awaitFrames(client.context, 2)
+            assertEquals(gui.gui.elementOrder.size, 1)
+            assertNotNull(screen<TitleScreen>(gui))
+        } finally {
+            release.countDown()
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
+        }
+    }
+
+    /** Cancel after the worker's live check closes and discards the replacement without hooking or connecting it. */
+    fun `a transfer cancel after the worker's live check never hooks the replacement`() = withClient { client, gui ->
+        val first = createPlaySession().networked(ServerData("First", "127.0.0.1"))
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val created = CompletableFuture<PlaySession>()
+        val listener = GlobalEventMaster.listen<PlaySessionCreateEvent> { event ->
+            val next = event.session
+            if ((next.connection as? NetworkConnection)?.transfer != true) return@listen
+            next.established = true
+            created.complete(next)
+            entered.countDown()
+            check(release.await(30, SECONDS))
+        }
+        try {
+            client.connect(first, starter = {})
+            first.network.state = ProtocolStates.PLAY
+            awaitScreen<ConnectScreen>(gui)
+            transfer(first, port = 25566)
+            until("transfer connecting screen") { screen<ConnectScreen>(gui)?.transfer == true }
+            assertTrue(entered.await(30, SECONDS))
+            client.rendering.runOnRenderThread { screen<ConnectScreen>(gui)!!.cancel() }
+            awaitState(client, ClientStates.TITLE)
+            val next = created.get(30, SECONDS)
+            release.countDown()
+            until("cancelled replacement closed") { next.closed }
+            awaitFrames(client.context, 2)
+            assertNull(next.world.particle)
+            assertNull(client.session)
+            assertEquals(client.state, ClientStates.TITLE)
+            assertNotNull(screen<TitleScreen>(gui))
+        } finally {
+            release.countDown()
+            GlobalEventMaster.unregister(listener)
+            client.leavePlay()
         }
     }
 

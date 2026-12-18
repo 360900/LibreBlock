@@ -19,6 +19,7 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 
 enum class LogLevels(val levelColors: RGBAColor, val error: Boolean = false) {
     FATAL(Colors.DARK_RED.rgba(), true),
+    ERROR(ChatColors.RED, true),
     WARN(ChatColors.RED, true),
     INFO(ChatColors.WHITE),
     VERBOSE(ChatColors.YELLOW),

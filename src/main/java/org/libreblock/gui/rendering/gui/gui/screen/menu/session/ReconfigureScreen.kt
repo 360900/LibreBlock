@@ -21,7 +21,6 @@ import org.libreblock.gui.rendering.gui.elements.HorizontalAlignments
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
-import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.protocol.network.NetworkConnection
@@ -49,7 +48,7 @@ class ReconfigureScreen(
     }
 
     private fun close() {
-        guiRenderer.gui.rearrange { stack -> stack.removeAll { (it as? LayoutedGUIElement<*>)?.layout === this } }
+        guiRenderer.gui.remove(this)
     }
 
     override fun tick() {
