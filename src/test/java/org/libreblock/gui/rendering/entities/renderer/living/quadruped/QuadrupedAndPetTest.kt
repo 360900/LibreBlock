@@ -69,9 +69,9 @@ class QuadrupedAndPetTest {
     @Test
     fun sheepJebAndWool() {
         assertEquals(0xE6E6E6, SheepWool.woolTint(DyeColors.WHITE).rgb)
-        assertFalse(SheepWool.undercoat(invisible = false, baby = false, jeb = false, dye = DyeColors.WHITE))
-        assertTrue(SheepWool.undercoat(invisible = false, baby = false, jeb = true, dye = DyeColors.WHITE))
-        assertFalse(SheepWool.wool(invisible = false, sheared = true))
+        assertFalse(SheepWool.undercoat(baby = false, jeb = false, dye = DyeColors.WHITE))
+        assertTrue(SheepWool.undercoat(baby = false, jeb = true, dye = DyeColors.WHITE))
+        assertFalse(SheepWool.wool(sheared = true))
 
         val jeb = SheepWool.jebTint(37.5f)
         val a = SheepWool.woolTint(DyeColors.VALUES[1])

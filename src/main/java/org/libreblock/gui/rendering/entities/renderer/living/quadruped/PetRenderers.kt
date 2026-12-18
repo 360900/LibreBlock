@@ -305,8 +305,9 @@ class SnowGolemRenderer(renderer: EntitiesRenderer, entity: SnowGolem) : LivingM
         pose.reset()
         PetAnimations.snowGolem(pose, state.headYaw, state.headPitch)
         submitBase(BASE.name, BASE.mesh, pose, base)
-        val shown = entity.hasPumpkinHat && !state.invisible
+        val shown = entity.hasPumpkinHat && (!state.invisible || state.glowing)
         pumpkin.state = if (shown) entity.session.registries.block[CARVED_PUMPKIN]?.states?.default else null
+        pumpkin.outlineOnly = state.invisible
         if (shown) pumpkin.transform = MMat4f(base).apply { HeldItems.chain(this, pose, "head"); pumpkinTransform(this) }
     }
 

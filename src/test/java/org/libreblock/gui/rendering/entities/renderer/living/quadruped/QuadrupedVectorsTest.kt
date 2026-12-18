@@ -59,11 +59,11 @@ class QuadrupedVectorsTest {
         assertEquals("sheep/sheep_wool_undercoat", SheepRenderer.UNDERCOAT.texture)
         assertTrue(SheepRenderer.WOOL.adult.mesh.find("body")!!.cubes.single().inflate == 1.75f)
         assertTrue(SheepRenderer.UNDERCOAT.mesh === SheepRenderer.SHEEP.adult.mesh)
-        assertTrue(SheepWool.wool(invisible = false, sheared = false))
-        assertFalse(SheepWool.undercoat(invisible = false, baby = false, jeb = false, dye = DyeColors.WHITE))
-        assertTrue(SheepWool.undercoat(invisible = false, baby = false, jeb = false, dye = DyeColors.RED))
-        assertFalse(SheepWool.wool(invisible = false, sheared = true))
-        assertFalse(SheepWool.undercoat(invisible = false, baby = true, jeb = true, dye = DyeColors.RED))
+        assertTrue(SheepWool.wool(sheared = false))
+        assertFalse(SheepWool.undercoat(baby = false, jeb = false, dye = DyeColors.WHITE))
+        assertTrue(SheepWool.undercoat(baby = false, jeb = false, dye = DyeColors.RED))
+        assertFalse(SheepWool.wool(sheared = true))
+        assertFalse(SheepWool.undercoat(baby = true, jeb = true, dye = DyeColors.RED))
     }
 
     @Test

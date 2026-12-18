@@ -30,6 +30,7 @@ import org.libreblock.data.entities.entities.animal.Sheep
 import org.libreblock.data.registries.entities.variants.AbstractEntityVariant
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
@@ -37,6 +38,7 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Textured
 import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
+import org.libreblock.gui.rendering.entities.model.code.ModelDrawFeature
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
 import org.libreblock.gui.rendering.models.loader.ModelLoader
@@ -111,8 +113,12 @@ class MooshroomRenderer(renderer: EntitiesRenderer, entity: Mooshroom) : Quadrup
         val pose = poses[model]
         QuadrupedAnimation.animate(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
         submitBase(model.name, model.mesh, pose, base)
-        val block = if (state.baby || state.invisible) null else entity.session.registries.block[if (entity.variant == Mooshroom.MooshroomVariants.BROWN) BROWN else RED]?.states?.default
-        for (mushroom in mushrooms) mushroom.state = block
+        val outlineOnly = state.invisible && state.glowing
+        val block = if (state.baby || (state.invisible && !state.glowing)) null else entity.session.registries.block[if (entity.variant == Mooshroom.MooshroomVariants.BROWN) BROWN else RED]?.states?.default
+        for (mushroom in mushrooms) {
+            mushroom.state = block
+            mushroom.outlineOnly = outlineOnly
+        }
         if (block == null) return
         mushrooms[0].transform = MooshroomTransforms.first(MMat4f(base))
         mushrooms[1].transform = MooshroomTransforms.second(MMat4f(base))
@@ -164,10 +170,17 @@ class SheepRenderer(renderer: EntitiesRenderer, entity: Sheep) : QuadrupedRender
         pose["head"].y += entity.headEatPosition(state.partial) * 9.0f * state.ageScale
         pose["head"].pitch = entity.headEatAngle(state.partial)
         submitBase(model.name, model.mesh, pose, base)
+        if (state.invisible) {
+            if (state.glowing && !entity.isSheared) {
+                val wool = WOOL[state.baby]
+                submit(wool.name, wool.mesh, pose, base, ChatColors.BLACK.rgb(), overlay = layerOverlay, mode = ModelDrawFeature.Mode.OUTLINE, order = if (state.baby) 1 else 0)
+            }
+            return
+        }
         val jeb = entity.customName?.message == SheepWool.JEB
         val tint = if (jeb) SheepWool.jebTint(state.age) else SheepWool.woolTint(entity.woolDye)
-        if (SheepWool.undercoat(state.invisible, state.baby, jeb, entity.woolDye)) submit(UNDERCOAT.name, UNDERCOAT.mesh, pose, base, tint, overlay = layerOverlay, order = 1)
-        if (!SheepWool.wool(state.invisible, entity.isSheared)) return
+        if (SheepWool.undercoat(state.baby, jeb, entity.woolDye)) submit(UNDERCOAT.name, UNDERCOAT.mesh, pose, base, tint, overlay = layerOverlay, order = 1)
+        if (!SheepWool.wool(entity.isSheared)) return
         val wool = WOOL[state.baby]
         submit(wool.name, wool.mesh, pose, base, tint, overlay = layerOverlay, order = if (state.baby) 1 else 0)
     }
@@ -205,9 +218,9 @@ object SheepWool {
         return RGBColor(channel(a.red, b.red), channel(a.green, b.green), channel(a.blue, b.blue))
     }
 
-    fun undercoat(invisible: Boolean, baby: Boolean, jeb: Boolean, dye: DyeColors) = !invisible && !baby && (jeb || dye != DyeColors.WHITE)
+    fun undercoat(baby: Boolean, jeb: Boolean, dye: DyeColors) = !baby && (jeb || dye != DyeColors.WHITE)
 
-    fun wool(invisible: Boolean, sheared: Boolean) = !invisible && !sheared
+    fun wool(sheared: Boolean) = !sheared
 }
 
 /** Behaviors 63 and 133: the chicken. */

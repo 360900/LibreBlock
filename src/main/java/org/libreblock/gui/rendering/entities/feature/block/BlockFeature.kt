@@ -54,6 +54,9 @@ open class BlockFeature(
     /** When set, the light of the block model instead of the entity light, such as a falling block's own cell (rendering/entity-light-shadows A13). */
     var light: LightLevel? = null
 
+    /** When set, the model is submitted only to the entity outline pass. */
+    var outlineOnly = false
+
     override val layer get() = EntityLayer.Translucent // TODO
 
     override fun update(delta: Duration) {
@@ -96,6 +99,7 @@ open class BlockFeature(
     }
 
     override fun draw(mesh: Mesh) {
+        if (outlineOnly) return
         renderer.renderer.context.system.set(layer.settings)
         val shader = renderer.renderer.features.block.shader
         draw(mesh, shader)
