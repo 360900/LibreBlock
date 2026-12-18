@@ -49,6 +49,7 @@ object SpecialItemModels {
         "copper_golem_statue" -> SpecialModel.Golem(data["pose"]?.toString() ?: return null, ResourceLocation.of(data["texture"]?.toString() ?: return null))
         "shield" -> SpecialModel.Shield((components[BASE_COLOR] as? Int)?.let { DyeColors.entries.getOrNull(it) }, patterns(components, registries))
         "trident" -> SpecialModel.Trident
+        "end_cube" -> data["effect"]?.toString()?.takeIf { it == "portal" || it == "gateway" }?.let { SpecialModel.EndCube }
         else -> null
     }
 
@@ -67,6 +68,7 @@ object SpecialItemModels {
         "shulker_box" -> listOfNotNull(data["texture"]?.let { SpecialModel.sprite(BlockEntityRenderLogic.shulkerItemSprite(it.toString())) })
         "head" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(BlockEntityRenderLogic.headItemTexture(it.toString())) })
         "copper_golem_statue" -> listOfNotNull(data["texture"]?.let { ResourceLocation.of(it.toString()) })
+        "end_cube" -> listOf(SpecialModel.END_PORTAL)
         else -> emptyList()
     }
 

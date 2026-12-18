@@ -27,6 +27,7 @@ import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
@@ -529,5 +530,42 @@ class BlockEntityModelVectorTest {
         val gateway = BlockStateForms.endCube(state("end_gateway"))!!
         assertEquals(CodeModelEmitter.transform(gateway, 1.0f, 1.0f, 1.0f), Vec3f(1.0f))
         assertNull(BlockStateForms.endCube(state("stone")))
+    }
+
+    fun `campfire item seed`() {
+        val position = BlockPosition(1, 2, 3)
+        assertEquals(201326595, BlockEntityRenderLogic.campfireSeed(position, 2))
+    }
+
+    fun `block state model seed 42`() {
+        assertEquals(42, BlockStateForms.MODEL_SEED)
+        assertEquals(130, BlockStateForms.modelRandom(state("stone"), null).nextInt(1000))
+    }
+
+    fun `skull crumbling texture, overlay and z offset`() {
+        val steve = ResourceLocation.of("minecraft:textures/entity/player/slim/steve.png")
+        assertEquals(steve, SkullBlockEntityRenderer.crumblingTexture("player", null))
+        assertEquals(ResourceLocation.of("minecraft:textures/entity/player/slim/ari.png"), SkullBlockEntityRenderer.crumblingTexture("player", mapOf("id" to intArrayOf(0, 0, 0, 1))))
+        assertEquals(ResourceLocation.of("minecraft:textures/entity/custom.png"), SkullBlockEntityRenderer.crumblingTexture("player", mapOf("texture" to "minecraft:entity/custom")))
+        assertTrue(SkullBlockEntityRenderer.usesZOffset("skeleton", true))
+        assertTrue(!SkullBlockEntityRenderer.usesZOffset("player", true))
+        assertTrue(SkullBlockEntityRenderer.usesZOffset("player", false))
+        assertEquals(655360, BlockStateForms.overlay(state("skeleton_skull"), 655375))
+        assertEquals(655375, BlockStateForms.overlay(state("chest"), 655375))
+        assertTrue(BlockStateForms.zOffset(state("zombie_wall_head")))
+        assertTrue(!BlockStateForms.zOffset(state("player_head")))
+    }
+    fun `end cube item effect`() {
+        assertEquals(SpecialModel.EndCube, SpecialItemModels.create("end_cube", mapOf("effect" to "portal"), ItemComponents.EMPTY, null))
+        assertEquals(SpecialModel.EndCube, SpecialItemModels.create("end_cube", mapOf("effect" to "gateway"), ItemComponents.EMPTY, null))
+        assertNull(SpecialItemModels.create("end_cube", mapOf("effect" to "other"), ItemComponents.EMPTY, null))
+    }
+
+    fun `special model pattern submissions`() {
+        val banner = SpecialModel.Banner(false, DyeColors.WHITE, listOf("minecraft:creeper" to DyeColors.RED)).submissions()
+        assertEquals(4, banner.size)
+        val shield = SpecialModel.Shield(DyeColors.WHITE, listOf("minecraft:creeper" to DyeColors.RED)).submissions()
+        assertEquals(3, shield.size)
+        assertEquals(1, SpecialModel.Chest(ChestTypes.SINGLE, "entity/chest/normal").submissions().size)
     }
 }

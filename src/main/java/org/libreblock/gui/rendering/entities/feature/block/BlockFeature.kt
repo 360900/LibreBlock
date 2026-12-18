@@ -18,15 +18,14 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
-import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
-import java.util.Random
 import kotlin.time.Duration
 
 open class BlockFeature(
@@ -78,7 +77,7 @@ open class BlockFeature(
             context.tints.getStandaloneBlockTint(state)
         }
 
-        val random = seedPosition?.let { Random(TerrainSeeds.seedPosition(state, it).hash) }
+        val random = BlockStateForms.modelRandom(state, seedPosition)
         model?.render(mesh, state, tint, null, null, random)
         form?.let { it.model.emit(context.textures.static, it.matrix, mesh) }
 
@@ -101,12 +100,18 @@ open class BlockFeature(
     }
 
     protected open fun draw(mesh: Mesh, shader: BlockShader) {
-        val matrix = transform ?: matrix
+        var matrix = transform ?: matrix
+        val state = state
+        if (state != null && BlockStateForms.zOffset(state)) {
+            val camera = renderer.renderer.context.camera
+            val layer = MMat4f(CameraUtil.layering(1.0f, Vec3f(camera.view.view.eyePosition - camera.offset.offset)))
+            matrix = layer * matrix
+        }
         shader.use()
         shader.matrix = matrix.unsafe
         shader.tint = BlockStateForms.light(light?.let { renderer.renderer.context.light.map.buffer[it.index] } ?: renderer.lightColor, state) { sky, block -> renderer.renderer.context.light.map.buffer[sky, block] }
         super.draw(mesh)
-        val state = state ?: return
+        if (state == null) return
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
         EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway")

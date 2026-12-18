@@ -20,6 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -192,5 +193,12 @@ class ItemGlintTest {
         val base = ItemGlint.source(0.25f, 0.5f, 0.5f, 1.0f, Vec2f(1.0f, 1.0f))
         assertEquals(Vec2f(0.375f, 0.75f), ItemGlint.source(base, 0.5f, 0.5f))
         assertEquals(Vec2f(0.375f, 0.75f), ItemGlint.source(ItemGlint.source(0.25f, 0.5f, 0.5f, 1.0f, Vec2f(0.5f, 0.5f)), 0.25f, 0.25f))
+    }
+
+    @Test
+    fun `patterned shields draw a separate final glint pass`() {
+        assertTrue(ItemStackDrawer.shieldGlintPass("shield", ItemGlint.STANDARD or ItemGlint.ENTITY or ItemGlint.OVERLAY))
+        assertFalse(ItemStackDrawer.shieldGlintPass("shield", ItemGlint.STANDARD or ItemGlint.ENTITY))
+        assertFalse(ItemStackDrawer.shieldGlintPass("chest", ItemGlint.STANDARD or ItemGlint.ENTITY or ItemGlint.OVERLAY))
     }
 }

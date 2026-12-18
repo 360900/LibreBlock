@@ -27,8 +27,11 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.chunk.mesher.TerrainSeeds
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
+import java.util.Random
 
 /** The code-built special models of block states drawn without a placed block entity, with their per-state transforms. */
 object BlockStateForms {
@@ -36,6 +39,27 @@ object BlockStateForms {
     private val COPPER = listOf("oxidized", "weathered", "exposed")
 
     data class Form(val model: SpecialModel, val matrix: Mat4f)
+
+    const val MODEL_SEED = 42
+
+    /** The block model resolver's random source: the position seed for moving blocks, else the fixed block-state seed 42. */
+    fun modelRandom(state: BlockState, seedPosition: BlockPosition?): Random {
+        val seed = seedPosition?.let { TerrainSeeds.seedPosition(state, it).hash } ?: MODEL_SEED
+        return Random(seed.toLong())
+    }
+
+    /** Whether [state] is a mob skull or head; skull overlay and render type rules follow its block-state form. */
+    fun skull(state: BlockState): Boolean {
+        val path = state.block.identifier.path
+        val kind = path.removeSuffix("_wall_skull").removeSuffix("_wall_head").removeSuffix("_skull").removeSuffix("_head")
+        return kind != path && kind in SKULLS
+    }
+
+    /** The overlay a block-state form draws with: skulls and heads always use the no-overlay value. */
+    fun overlay(state: BlockState?, supplied: Int) = if (state != null && skull(state)) BlockEntityRenderLogic.NO_OVERLAY else supplied
+
+    /** Mob skull and head forms use entity cutout with Z offset; player head forms are translucent without it. */
+    fun zOffset(state: BlockState) = skull(state) && !state.block.identifier.path.startsWith("player_")
 
     /** Draws the special model of [state] after its block model, in block space; no-op for states without one. */
     fun render(textures: StaticTextureArray, state: BlockState, consumer: BlockVertexConsumer) {

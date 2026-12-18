@@ -61,7 +61,9 @@ object ItemStackDrawer {
         collect(context, state, stack, false) { positions, uv, texture, tint, _, glint, own, _, glintUV ->
             val normal = normal(positions, own)
             val diffuse = ItemLighting.diffuse(normal, lights)
-            quads += Quad(positions, uv, texture, shade(tint, diffuse), (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, glint and Foil.OVERLAY != 0)
+            val overlay = glint and Foil.OVERLAY != 0
+            val color = if (overlay) tint else shade(tint, diffuse)
+            quads += Quad(positions, uv, texture, color, (positions[2] + positions[5] + positions[8] + positions[11]) / 4.0f, glint, glintUV, overlay)
         }
         quads.sortWith(compareBy<Quad> { it.overlay }.thenBy { it.depth })
         val clip = !state.oversizedInGui || ItemDecorations.oversized(state.bounds(), 0, 0) == null
@@ -129,6 +131,9 @@ object ItemStackDrawer {
             consumer.glint(glint).addQuad(offset, FloatArray(12) { positions[order[it / 3] * 3 + it % 3] }, PackedUVArray(FloatArray(4) { uv.raw[order[it]] }), texture, 0xFF, shaded, AmbientOcclusionUtil.EMPTY, emission, glintUV)
         }
     }
+
+    /** Whether a special item is a patterned shield with foil and so needs the separate final glint pass. */
+    fun shieldGlintPass(type: String?, glint: Int) = type == "shield" && glint and Foil.OVERLAY != 0
 
     /** The glint mode of rendering/item-glint-dye for a layer's [GlintKind]. */
     fun glint(layer: ItemRenderState.Layer, stack: ItemStack) = when (layer.glint) {

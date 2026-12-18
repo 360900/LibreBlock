@@ -19,13 +19,16 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer.PartPose
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.light.ao.AmbientOcclusionUtil
 import org.libreblock.gui.rendering.system.base.texture.array.StaticTextureArray
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.PI
 
 /** A code-built special model with its data, drawn in block space without a block entity (item forms and block-state forms). */
@@ -166,7 +169,31 @@ sealed interface SpecialModel {
         override fun submissions() = listOf(Submission(BlockEntityModels.TRIDENT))
     }
 
+    /** End cube: the unit cube's six faces. */
+    data object EndCube : SpecialModel {
+        override fun submissions() = emptyList<Submission>()
+
+        override fun emit(textures: StaticTextureArray, matrix: Mat4f, consumer: BlockVertexConsumer, shade: Boolean, glint: Int) {
+            val texture = textures[END_PORTAL] ?: return
+            emitFaces(matrix, consumer.glint(glint), texture)
+        }
+
+        private fun emitFaces(matrix: Mat4f, consumer: BlockVertexConsumer, texture: ShaderTexture) {
+            val uv = PackedUVArray()
+            for (positions in BlockEntityRenderLogic.END_CUBE_FACES.values) {
+                val transformed = FloatArray(12)
+                for (vertex in 0 until 4) {
+                    val point = CodeModelEmitter.transform(matrix, positions[vertex * 3], positions[vertex * 3 + 1], positions[vertex * 3 + 2])
+                    transformed[vertex * 3] = point.x; transformed[vertex * 3 + 1] = point.y; transformed[vertex * 3 + 2] = point.z
+                }
+                consumer.addQuad(Vec3f.EMPTY, transformed, uv, texture, LightLevel.MAX_LEVEL, CodeModelEmitter.WHITE, AmbientOcclusionUtil.EMPTY)
+            }
+        }
+    }
+
     companion object {
+        val END_PORTAL = ResourceLocation.of("minecraft:textures/entity/end_portal/end_portal.png")
+
         /** The texture file of a sprite path, keeping its namespace. */
         fun sprite(path: String): ResourceLocation = ResourceLocation.of(path).texture()
 

@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
@@ -32,6 +33,7 @@ import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -84,12 +86,22 @@ class SkullBlockEntityRenderer(
         val matrix = MMat4f().apply { translateAssign(Vec3f(entity.position.x - camera.x, entity.position.y - camera.y, entity.position.z - camera.z)) } * blockMatrix()
         val skin = this.skin
         if (skin != null && skin.state == DynamicTextureState.LOADED) return drawSkin(matrix, skin)
-        instance.matrix.set(matrix.unsafe)
+        if (usesZOffset(kind, profiled)) {
+            val view = context.camera
+            val layer = MMat4f(CameraUtil.layering(1.0f, Vec3f(view.view.view.eyePosition - view.offset.offset)))
+            instance.matrix.set((layer * matrix).unsafe)
+        } else {
+            instance.matrix.set(matrix.unsafe)
+        }
         instance.updateModel(definition, poses())
         instance.draw(light, ChatColors.WHITE.rgb(), profiled)
     }
 
-    override fun crumbling() = listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), ResourceLocation.of(BlockEntityRenderLogic.skullTexture(kind))))
+    override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
+        val skin = this.skin?.takeIf { it.state == DynamicTextureState.LOADED }
+        val texture = crumblingTexture(kind, if (profiled) entity.profile else null)
+        return listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), texture, skin))
+    }
 
     private fun blockMatrix() = MMat4f().apply {
         if (wall) {
@@ -127,5 +139,13 @@ class SkullBlockEntityRenderer(
         shader.matrix = matrix.unsafe
         shader.tint = system.color(light)
         mesh.draw()
+    }
+
+    companion object {
+        fun crumblingTexture(kind: String, profile: Any?): ResourceLocation =
+            if (kind == "player") SpecialItemModels.playerHeadTexture(profile) else ResourceLocation.of(BlockEntityRenderLogic.skullTexture(kind))
+
+        /** Entity cutout with Z offset for mob skulls and profiled-free player heads; translucent profiled player heads keep no Z offset. */
+        fun usesZOffset(kind: String, profiled: Boolean) = kind != "player" || !profiled
     }
 }

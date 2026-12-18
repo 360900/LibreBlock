@@ -472,6 +472,8 @@ object BlockEntityRenderLogic {
 
     // campfires
 
+    fun campfireSeed(position: BlockPosition, slot: Int) = position.raw.toInt() + slot
+
     fun campfireDirection(slot: Int, facing: Directions): Directions {
         val facingId = when (facing) {
             Directions.SOUTH -> 0

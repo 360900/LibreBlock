@@ -116,7 +116,11 @@ class BlockBreakRenderer(
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
         }
         val consumer = Origin(builder, origin)
-        for (part in crumbling) CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)
+        for (part in crumbling) {
+            val skin = part.skin
+            if (skin != null) CodeModelEmitter.emit(part.model, part.matrix, consumer, skin, poses = part.poses)
+            else CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)
+        }
         return Instance(key, builder.bake(), builder.translucent)
     }
 

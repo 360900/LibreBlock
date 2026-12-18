@@ -39,7 +39,7 @@ class CampfireBlockEntityRenderer(entity: CampfireBlockEntity, context: RenderCo
         val facing = entity.state.getFacing()
         for ((slot, stack) in entity.items.withIndex()) {
             if (!stack.present()) continue
-            val item = item(slot, stack!!, DisplayPositions.FIXED) ?: continue
+            val item = item(slot, stack!!, DisplayPositions.FIXED, seed = BlockEntityRenderLogic.campfireSeed(entity.position, slot)) ?: continue
             val direction = BlockEntityRenderLogic.campfireDirection(slot, facing)
             val matrix = cameraMatrix()
             matrix.translateAssign(Vec3f(0.5f, 0.44921875f, 0.5f))

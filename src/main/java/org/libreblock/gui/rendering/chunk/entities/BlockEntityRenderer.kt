@@ -22,6 +22,7 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModel
 import org.libreblock.gui.rendering.chunk.entities.model.PoseMap
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 
 interface BlockEntityRenderer : Drawable {
     val entity: BlockEntity
@@ -36,8 +37,8 @@ interface BlockEntityRenderer : Drawable {
     /** rendering/block-entity-models: the models its crumbling overlay redraws with the base model's transform and poses; empty when it draws none. */
     fun crumbling(): List<Crumbling> = emptyList()
 
-    /** A crumbling model; [matrix] is relative to the block origin and [texture] replaces the model's own textures. */
-    data class Crumbling(val model: BlockEntityModel, val matrix: Mat4f, val poses: PoseMap = emptyMap(), val texture: ResourceLocation? = null) {
+    /** A crumbling model; [matrix] is relative to the block origin and [texture] or a loaded [skin] replaces the model's own textures. */
+    data class Crumbling(val model: BlockEntityModel, val matrix: Mat4f, val poses: PoseMap = emptyMap(), val texture: ResourceLocation? = null, val skin: ShaderTexture? = null) {
 
         companion object {
 

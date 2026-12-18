@@ -20,6 +20,7 @@ import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
+import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
@@ -59,6 +60,7 @@ open class ItemFeature(
 
     /** When set, the light of the item instead of the entity light, such as a content light. */
     var light: LightLevel? = null
+    private var zOffset = false
     private var identity: List<Any?>? = null
     var hasLayers = false
         private set
@@ -114,6 +116,7 @@ open class ItemFeature(
         val context = display?.let(DisplayContext::fromPosition) ?: DisplayContext.NONE
         val state = stack?.let { models.resolve(it, context, owner(), seed(renderer.entity.id, renderer.entity is LivingEntity, context)) }
         hasLayers = state != null && !state.empty
+        zOffset = state?.layers?.any { it.special?.path == "head" } == true
         if (!models.loaded) return null // legacy model drawing
         if (state != null && state.identity != identity) {
             identity = state.identity
@@ -175,7 +178,10 @@ open class ItemFeature(
         renderer.renderer.context.system.set(layer.settings)
         val shader = renderer.renderer.features.block.item
         shader.use()
-        shader.matrix = matrix.unsafe
+        shader.matrix = if (zOffset) {
+            val camera = renderer.renderer.context.camera
+            MMat4f(CameraUtil.layering(1.0f, Vec3f(camera.view.view.eyePosition - camera.offset.offset))).apply { this *= matrix.unsafe }.unsafe
+        } else matrix.unsafe
         shader.light = (light ?: renderer.light).index
         shader.diffuse = resolved
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)

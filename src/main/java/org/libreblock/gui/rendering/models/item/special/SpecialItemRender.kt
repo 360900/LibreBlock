@@ -23,10 +23,12 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelEmitter
 import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.glint.GlintVertexConsumer.Companion.glint
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -34,6 +36,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.models.block.element.FaceVertexData
 import org.libreblock.gui.rendering.models.block.state.render.BlockGUIConsumer
 import org.libreblock.gui.rendering.models.item.ItemRender
+import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
@@ -53,7 +56,13 @@ class SpecialItemRender(
         for (special in node.resolve(stack)) {
             val model = SpecialItemModels.create(special.type, special.data, stack, registries)?.let { if (it is SpecialModel.PlayerHead) it.copy(skin = skin(stack)) else it } ?: continue
             val matrix = MMat4f().apply { translateAssign(offset); this *= special.transformation }
-            model.emit(textures, matrix.unsafe, consumer)
+            val glint = ItemGlint.specialMode(listOf(special.type), stack)
+            if (ItemStackDrawer.shieldGlintPass(special.type, glint)) {
+                model.emit(textures, matrix.unsafe, consumer)
+                CodeModelEmitter.emit(textures, BlockEntityModels.SHIELD, matrix.unsafe, consumer.glint(glint), texture = SpecialModel.sprite("entity/shield/shield_base"), shade = false)
+            } else {
+                model.emit(textures, matrix.unsafe, consumer)
+            }
         }
     }
 
