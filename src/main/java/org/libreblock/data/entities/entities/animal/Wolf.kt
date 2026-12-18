@@ -117,7 +117,7 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
             return (0.55f - (max - health.toFloat()) / max * 0.4f) * VanillaMath.PI
         }
 
-    val isAngry: Boolean get() = angerEnd > 0 && angerEnd - session.world.time.age > 0
+    val isAngry: Boolean get() = angerTime > 0 && angerTime - session.world.time.age > 0
 
     @get:SynchronizedEntityData
     val isBegging: Boolean
@@ -134,9 +134,10 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
             data[COLLAR_COLOR_DATA] = value
         }
 
+    /** Game time at which the anger ends, -1 when not angry. */
     @get:SynchronizedEntityData
-    val angerTime: Int
-        get() = data.get(ANGER_TIME_DATA, -1)
+    val angerTime: Long
+        get() = (data.get<Any?>(ANGER_TIME_DATA, -1L) as? Number)?.toLong() ?: -1L
 
     /** The synced variant (data/synced-registries 5.7); the pale variant while it is unknown. */
     @get:SynchronizedEntityData
@@ -146,9 +147,6 @@ class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, posit
     @get:SynchronizedEntityData
     val soundVariant: ResourceLocation?
         get() = session.registries.resolveSoundVariant(SOUND_VARIANT, data.get<Any?>(SOUND_VARIANT_DATA, null))
-
-    /** Game time at which the anger ends, -1 when not angry. */
-    private val angerEnd: Long get() = (data.get<Any?>(ANGER_TIME_DATA, -1L) as? Number)?.toLong() ?: -1L
 
     @get:SynchronizedEntityData
     override val health: Double

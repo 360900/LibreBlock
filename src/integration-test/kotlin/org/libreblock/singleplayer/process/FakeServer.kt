@@ -155,7 +155,7 @@ object FakeServer {
                 "minecraft:players" -> answer(players)
                 "minecraft:players/kick" -> answer("""[{"id":"$GUEST","name":"Guest"}]""")
                 "minecraft:gamerules" -> answer("""[{"key":"minecraft:keep_inventory","type":"boolean","value":true}]""")
-                "minecraft:gamerules/update" -> answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
+                "minecraft:gamerules/update" -> if ("--rule-error" in options) FakeManagement.send(output, """{"jsonrpc":"2.0","id":$id,"error":{"code":-32603,"message":"Internal error"}}""") else answer("""{"key":"minecraft:keep_inventory","type":"boolean","value":true}""")
                 "minecraft:server/save" -> {
                     answer("true")
                     if (slowSave) {

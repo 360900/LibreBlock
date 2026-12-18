@@ -29,6 +29,7 @@ import org.libreblock.protocol.packets.s2c.play.debug.DebugEventS2CP
 import org.libreblock.protocol.packets.s2c.play.debug.DebugSampleS2CP
 import org.libreblock.protocol.packets.s2c.play.entity.EntityEventS2CP
 import org.libreblock.protocol.packets.s2c.play.world.GameTestHighlightPosS2CP
+import org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -46,11 +47,11 @@ class DebugOverlayPacketsTest {
         readError(session, "05 ${repeat("00 00 00 00 00 00 00 01", 5)} 00", ::DebugSampleS2CP)
     }
 
-    fun `invalid enum ids and tick time values are packet errors`() {
-        readVectorError(session, "1D 05 06 01 03", ::DebugEntityValueS2CP)
+    fun `out of range block intersection and path node ids decode to 0 and other invalid values are packet errors`() {
+        assertEquals((readVector(session, "1D 05 06 01 03", ::DebugEntityValueS2CP).update.data as DebugSubscriptionData.EntityBlockIntersection).id, 0)
         assertEquals(readVector(session, "1D 05 06 01 02", ::DebugEntityValueS2CP).update.type, 6)
         val node = "00 00 00 01 00 00 00 02 00 00 00 03 ${repeat("00", 8)} 00 1B 00 00 00 00"
-        val path = readVector(session, "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01 $node 00 00 00 41 80 00 00 00", ::DebugEntityValueS2CP).update.data as org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData.EntityPath
+        val path = readVector(session, "1D 07 05 01 00 00 00 00 01 ${repeat("00", 8)} 01 $node 00 00 00 41 80 00 00 00", ::DebugEntityValueS2CP).update.data as DebugSubscriptionData.EntityPath
         assertEquals(path.nodes.single().type, 0)
         readVectorError(session, "1D 05 00 00", ::DebugEntityValueS2CP)
         readError(session, "${repeat("00", 8)} 00 00", ::DebugChunkValueS2CP)

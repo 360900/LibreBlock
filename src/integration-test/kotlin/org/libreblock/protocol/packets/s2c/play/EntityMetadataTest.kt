@@ -454,7 +454,9 @@ class EntityMetadataTest {
         assertEquals(bee.angerEnd, -1L)
 
         val wolf = EntityTestUtil.createEntity(session, Wolf)!!
-        assertEquals(wolf.angerTime, -1)
+        assertEquals(wolf.angerTime, -1L)
+        wolf.data[22] = 5_000_000_000L
+        assertEquals(wolf.angerTime, 5_000_000_000L)
 
         val cat = EntityTestUtil.createEntity(session, Cat)!!
         assertEquals(cat.variant?.identifier, minecraft("black"))

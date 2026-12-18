@@ -63,18 +63,17 @@ object AddressBuilder {
 
     fun validateTransfer(host: String, port: Int) {
         require(port in 0..65535) { "Port out of range: $port" }
-        require(!containsPort(host)) { "Host already contains a port: $host" }
-        require(!host.startsWith("[") || host.indexOf(']') == host.length - 1) { "Malformed bracketed host: $host" }
+        require(transferPort(host).isEmpty()) { "Host already contains a port: $host" }
     }
 
-    private fun containsPort(host: String): Boolean {
-        if (host.startsWith("[")) {
-            val end = host.indexOf(']')
-            return end >= 0 && end + 1 < host.length && host[end + 1] == ':'
+    private fun transferPort(host: String): String {
+        if (!host.startsWith("[")) {
+            val colon = host.indexOf(':')
+            return if (colon >= 0 && host.indexOf(':', colon + 1) < 0) host.substring(colon + 1) else ""
         }
-        val colon = host.indexOf(':')
-        if (colon < 0 || host.indexOf(':', colon + 1) >= 0) return false
-        return host.substring(colon + 1).toIntOrNull() != null
+        val end = host.lastIndexOf(']')
+        require(host.indexOf(':') in 0 until end && (end + 1 == host.length || host[end + 1] == ':')) { "Malformed bracketed host: $host" }
+        return host.substring(minOf(end + 2, host.length))
     }
 
     fun realms(address: String, reportedHost: String, reportedPort: Int): HandshakeAddress {

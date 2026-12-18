@@ -212,6 +212,21 @@ class SingleplayerManagerTest {
         assertFalse(alive(runtime.server!!.pid))
     }
 
+    fun `falls back to the console when the api answers an error`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Rule"))
+        val runtime = TestRuntime { fake("--management", "--rule-error") }
+        val manager = manager(store, runtime)
+        try {
+            manager.start(world, "Player")
+            manager.gameRule("max_minecart_speed", 20)
+            assertTrue(await { runtime.server!!.logTail.any { it.contains("Console: gamerule max_minecart_speed 20") } })
+            assertTrue(runtime.server!!.logTail.any { it.contains("""Management minecraft:gamerules/update {"gamerule":{"key":"max_minecart_speed","value":20}}""") })
+        } finally {
+            manager.stop()
+        }
+    }
+
     fun `reads and sets forced game mode through the management api`() {
         val store = store(); val world = store.create(SingleplayerWorld(name = "Force")); val runtime = TestRuntime { fake("--management") }; val manager = manager(store, runtime)
         try {

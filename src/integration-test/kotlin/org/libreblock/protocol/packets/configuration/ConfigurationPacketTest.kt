@@ -327,6 +327,9 @@ class ConfigurationPacketTest {
     fun `custom click action lengths`() {
         val id = ResourceLocation.of("minecraft:x")
         assertBody(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 01 00"), encodeC2S("custom_click_action", CustomClickActionC2SP(id, null)))
+        assertBody(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 02 0A 00"), encodeC2S("custom_click_action", CustomClickActionC2SP(id, emptyMap<String, Any>())))
+        val empty = decodeC2S(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 02 0A 00")) as CustomClickActionC2SP
+        assertBody(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 02 0A 00"), encodeC2S("custom_click_action", empty))
 
         val ignored = decodeC2S(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 02 00 00")) as CustomClickActionC2SP
         assertBody(hex("08 0B 6D 69 6E 65 63 72 61 66 74 3A 78 01 00"), encodeC2S("custom_click_action", ignored))

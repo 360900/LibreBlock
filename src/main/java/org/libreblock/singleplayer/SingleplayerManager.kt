@@ -30,6 +30,7 @@ import org.libreblock.config.profile.profiles.other.OtherProfileManager
 import org.libreblock.protocol.versions.VersionLoader
 import org.libreblock.singleplayer.management.KickPlayer
 import org.libreblock.singleplayer.management.ManagedMessage
+import org.libreblock.singleplayer.management.ManagementException
 import org.libreblock.singleplayer.management.ManagementProtocolException
 import org.libreblock.singleplayer.management.ManagedOperator
 import org.libreblock.singleplayer.management.ManagedPlayer
@@ -432,6 +433,9 @@ class SingleplayerManager(
         return try {
             call(management)
         } catch (error: ManagementProtocolException) {
+            Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: $method failed, using the console: ${error.message}" }
+            null
+        } catch (error: ManagementException) {
             Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Singleplayer: $method failed, using the console: ${error.message}" }
             null
         }

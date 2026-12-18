@@ -76,7 +76,9 @@ class AddressBuilderTest {
         AddressBuilder.validateTransfer("h", 65535)
         AddressBuilder.validateTransfer("[::1]", 25565)
         AddressBuilder.validateTransfer("::1", 25565)
-        for ((host, port) in listOf("h" to -1, "h" to 65536, "h:25565" to 25565, "[::1]:25565" to 25565, "[::1" to 25565, "[::1]x" to 25565)) {
+        AddressBuilder.validateTransfer("h:", 25565)
+        AddressBuilder.validateTransfer("[::1]:", 25565)
+        for ((host, port) in listOf("h" to -1, "h" to 65536, "h:25565" to 25565, "[::1]:25565" to 25565, "[::1" to 25565, "[::1]x" to 25565, "h:abc" to 25565, "h:99999" to 25565, "h:+1" to 25565, "[h]" to 25565, "[::1]:x" to 25565)) {
             assertThrows(IllegalArgumentException::class.java) { AddressBuilder.validateTransfer(host, port) }
         }
     }
