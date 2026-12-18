@@ -93,8 +93,10 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
     override fun tick() {
         guiTick++
         health.tick(guiTick, ceil(player.healthCondition.hp).toInt(), player.damageCooldown > 0, System.currentTimeMillis())
-        val language = session.language
-        selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b -> a.item == b.item && a.getDisplayName(language) == b.getDisplayName(language) }, profile.notificationDisplayTime)
+        val tooltip = tooltipContext()
+        selectedName.tick(player.items.inventory.getHotbarSlot(), { a, b ->
+            a.item == b.item && ItemTooltipGenerator.styledHoverName(a, tooltip) == ItemTooltipGenerator.styledHoverName(b, tooltip)
+        }, profile.notificationDisplayTime)
 
         val vehicle = player.physics().jumpableVehicle
         val choice = HudSpec.contextualBar(
@@ -419,14 +421,13 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         canvas.textWithBackdrop(name, (canvas.width - width) / 2, HudSpec.selectedNameY(canvas.height, player.gamemode.survival), width, HudCanvas.alpha(alpha))
     }
 
-    private fun selectedName(stack: ItemStack): ChatComponent {
-        val ctx = ItemTooltipGenerator.TooltipContext(
-            translator = session.language,
-            registries = session.registries,
-            tags = session.tags,
-        )
-        return ItemTooltipGenerator.styledHoverName(stack, ctx)
-    }
+    private fun tooltipContext() = ItemTooltipGenerator.TooltipContext(
+        translator = session.language,
+        registries = session.registries,
+        tags = session.tags,
+    )
+
+    private fun selectedName(stack: ItemStack): ChatComponent = ItemTooltipGenerator.styledHoverName(stack, tooltipContext())
 
     private fun attackStrength() = player.attackStrength(0.0f)
 

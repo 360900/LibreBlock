@@ -13,6 +13,8 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
@@ -21,6 +23,8 @@ import org.libreblock.assets.AssetsLoader
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.OptionsSpec
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
+import org.libreblock.data.container.ContainerTestUtil
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.data.EntityDataLayout
 import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.entities.player.local.HealthCondition
@@ -28,18 +32,24 @@ import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.registries.dimension.Dimension
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.formatting.color.RGBArray
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.update.AbstractWorldUpdate
 import org.libreblock.data.world.chunk.update.WorldUpdateEvent
 import org.libreblock.gui.rendering.ClientAssets
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.RenderEnvironment
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.events.input.KeyInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
+import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.gui.rendering.models.item.ItemRender
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayLayout
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
@@ -203,6 +213,60 @@ class ClientLifecycleTest {
             context.rendering.runOnRenderThread { respawn() }; awaitFrames(context, 2)
             context.rendering.runOnRenderThread { assertTrue(gui.screens.none { it is RespawnMenu }, "respawn menu stays after respawning") }
         } finally { client.stop() }
+    }
+
+    @Test(timeOut = 30_000)
+    fun `disconnect with a container open draws a frame`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val guiRenderer = context.renderer[GUIRenderer]!!
+            val gui = guiRenderer.gui
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val chest = ContainerTestUtil.createChest(session, id = 3)
+            val stack = ItemStack(session.registries.item[minecraft("paper")]!!)
+            val previousModel = stack.item.model
+            val model = RecordingItemModel()
+            try {
+                context.rendering.runOnRenderThread {
+                    stack.item.model = model
+                    chest.setItem(0, stack)
+                    ContainerGUIManager.setContainer(guiRenderer, chest)
+                }
+                awaitFrames(context, 2)
+                context.rendering.runOnRenderThread { assertTrue(gui.screens.any { it is ContainerScreen<*> }, "no container screen before the disconnect") }
+                assertTrue(model.rendered, "container item was not drawn before the disconnect")
+
+                client.leavePlay(title = false)
+                model.rendered = false
+                awaitFrames(context, 2)
+                assertNull(context.session)
+                context.rendering.runOnRenderThread { assertTrue(gui.screens.any { it is ContainerScreen<*> }, "no container screen after the disconnect") }
+                assertTrue(model.rendered, "container item was not drawn after the disconnect")
+                client.leavePlay()
+                awaitFrames(context, 1)
+                context.rendering.runOnRenderThread { assertTrue(gui.screens.single() is TitleScreen, gui.screens.toString()) }
+            } finally {
+                stack.item.model = previousModel
+            }
+        } finally {
+            client.stop()
+        }
+    }
+
+    private class RecordingItemModel : ItemRender {
+        @Volatile
+        var rendered = false
+
+        override fun render(gui: GUIRenderer, offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?, size: Vec2f, stack: ItemStack, tints: RGBArray?) {
+            rendered = true
+        }
+
+        override fun render(offset: Vec3f, consumer: BlockVertexConsumer, stack: ItemStack, tints: RGBArray?) = Unit
     }
 
     /** The death screen prints the player metadata score, not the experience total. */

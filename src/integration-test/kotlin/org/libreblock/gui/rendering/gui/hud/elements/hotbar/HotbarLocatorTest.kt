@@ -20,6 +20,8 @@ import de.bixilon.kmath.vec.vec3.i.Vec3i
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -28,14 +30,21 @@ import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.font.manager.FontManager
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
+import org.libreblock.gui.rendering.font.types.FontType
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudSprites
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.DummyGuiVertexConsumer
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
+import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
+import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.gui.rendering.models.loader.ModelLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
@@ -55,10 +64,49 @@ class HotbarLocatorTest {
 
     private class Recorder : DummyGuiVertexConsumer() {
         val quads = ArrayList<Quad>()
+        val chars = StringBuilder()
 
         override fun addQuad(startX: Float, startY: Float, endX: Float, endY: Float, texture: ShaderTexture, uvStartX: Float, uvStartY: Float, uvEndX: Float, uvEndY: Float, tint: RGBAColor, options: GUIVertexOptions?) {
             quads += Quad(startX, startY, endX - startX, endY - startY)
         }
+
+        override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
+            chars.append(uvStart.x.toInt().toChar())
+        }
+    }
+
+    private class SizingRecorder(private val recorder: Recorder) : GuiVertexConsumer by recorder {
+        override fun ensureSize(primitives: Int) = Unit
+    }
+
+    private fun encodedFont(): FontManager {
+        val texture = DummyTexture()
+        return FontManager(object : FontType {
+            private val glyphs = HashMap<Int, CodePointRenderer>()
+
+            override fun get(codePoint: Int): CodePointRenderer = glyphs.getOrPut(codePoint) {
+                object : CodePointRenderer {
+                    override val advance = 5.0f
+                    override val quadWidth = 5.0f
+                    override val quadHeight = 8.0f
+                    override val topOffset = 0.0f
+
+                    override fun render(position: Vec2f, properties: TextRenderProperties, color: RGBAColor, shadow: RGBAColor?, bold: Boolean, italic: Boolean, scale: Float, consumer: CharVertexConsumer, options: GUIVertexOptions?) {
+                        consumer.addChar(position, Vec2f(position.x + quadWidth, position.y + quadHeight), texture, Vec2f(codePoint.toFloat(), 0.0f), Vec2f(codePoint + 1.0f, 1.0f), 0.0f, 0.0f, color, options)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun writtenBook(session: PlaySession, title: String): ItemStack {
+        val components = ItemComponents(added = mapOf(minecraft("written_book_content") to mapOf(
+            "title" to mapOf("raw" to title),
+            "author" to "Tester",
+            "generation" to 0,
+            "pages" to emptyList<Any>(),
+        )))
+        return ItemStack(session.registries.item[minecraft("written_book")]!!, 1, components = components)
     }
 
     private fun renderer(session: PlaySession): Pair<GUIRenderer, HotbarElement> {
@@ -122,6 +170,23 @@ class HotbarLocatorTest {
             timer.frozen = frozen
             timer.paused = paused
         }
+    }
+
+    fun `selected item name resets when the hover name of the same item changes`() {
+        val session = createSession()
+        val inventory = session.player.items.inventory
+        inventory.setItem(36, writtenBook(session, "First Book"))
+        inventory.setItem(37, writtenBook(session, "Second Book"))
+        session.player.items.hotbar = 0
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        val notificationTime = renderer.environment.profiles.gui.hud.notificationDisplayTime
+        repeat(HudSpec.selectedNameTimer(notificationTime) + 1) { hotbar.tick() }
+        session.player.items.hotbar = 1
+        hotbar.tick()
+        val recorder = Recorder()
+        hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
+        assertEquals(recorder.chars.toString(), "Second Book")
     }
 
     fun `locator bar without camera entity draws only its background`() {

@@ -157,6 +157,12 @@ object ContainerTooltips {
         return Pair(damage, maxDamage)
     }
 
+    /** The bundle progress bar draw plan. Fill (nine-slice, 94 px max) inside the 96 x 13 border. */
+    fun bundleBar(preview: BundlePreview, x: Int, y: Int): List<Draw> = buildList {
+        if (preview.fillWidth > 0) add(Draw.Sprite(preview.fillSprite, x + 1, y, preview.fillWidth, 13))
+        add(Draw.Sprite("container/bundle/bundle_progressbar_border", x, y, 96, 13))
+    }
+
     /** Builds the tooltip lines of [stack] (tooltip rules 1 to 4); [extraLines] follow the name, [trailingLines] end the tooltip. */
     fun buildLines(session: PlaySession, stack: ItemStack, advanced: Boolean = false, creative: Boolean = false, extraLines: List<ChatComponent> = emptyList(), trailingLines: List<ChatComponent> = emptyList()): List<ChatComponent> {
         val lines = ItemTooltipGenerator.generate(stack, tooltipContext(session, advanced, creative)).toMutableList()
@@ -414,9 +420,7 @@ object ContainerTooltips {
             cy += preview.rows * 24
         }
         cy += 4
-        val fillW = preview.fillWidth
-        if (fillW > 0) canvas.sprite(preview.fillSprite, 96, 13, 0, 0, x + 1, cy, fillW, 13)
-        canvas.sprite("container/bundle/bundle_progressbar_border", x, cy, 96, 13)
+        for (draw in bundleBar(preview, x, cy)) canvas.draw(draw)
         val barKey = preview.barKey
         if (barKey != null) {
             val label = session.language.tr(barKey)

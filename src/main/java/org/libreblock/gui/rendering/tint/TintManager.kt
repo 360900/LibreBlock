@@ -128,7 +128,7 @@ class TintManager(val context: RenderContext) {
         if (this is TintedBlock && tintProvider != null) return tintProvider
         if (this::class.java == Item::class.java && this !is PixLyzerItem) return null
         // TODO: dirty hack: get block
-        val block = context.requireSession().registries.block[identifier] ?: return null
+        val block = (context.session ?: context.preparing)?.registries?.block?.get(identifier) ?: return null
         if (block !is TintedBlock) return null
         return block.tintProvider
     }

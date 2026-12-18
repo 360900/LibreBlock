@@ -32,6 +32,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.gui.rendering.gui.gui.screen.container.BundleSlotScroll
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerFormulas
+import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.container.RecipeBookPanel
@@ -454,6 +455,11 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertEquals(full.fillSprite, "container/bundle/bundle_progressbar_full")
         assertEquals(full.fillWidth, 94)
         assertEquals(full.barKey, "item.minecraft.bundle.full")
+        // The fill uses its nine-slice sprite at 94 pixels, inside the 96 x 13 border.
+        assertEquals(ContainerTooltips.bundleBar(full, 10, 20), listOf(
+            Draw.Sprite("container/bundle/bundle_progressbar_full", 11, 20, 94, 13),
+            Draw.Sprite("container/bundle/bundle_progressbar_border", 10, 20, 96, 13),
+        ))
         // Vector 733: no contents: description wrapped to 96 pixels and item.minecraft.bundle.empty
         val empty = ContainerTooltips.bundlePreview(s, s.item("bundle", 1, ItemComponents(added = mapOf(ItemRules.BUNDLE_CONTENTS to emptyList<ItemStack>()))))!!
         assertEquals(empty.barKey, "item.minecraft.bundle.empty")
