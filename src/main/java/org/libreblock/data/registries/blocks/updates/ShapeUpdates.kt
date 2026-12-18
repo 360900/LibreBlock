@@ -168,7 +168,7 @@ object ShapeUpdates {
             var value = if (!attachable(position + n, n.inverted)) "none" else if (bottom) "low" else state.value(key) ?: "none"
             if (value == "low") {
                 if (above.path() == "pale_moss_carpet" && above.value(key) != "none" && above.value("bottom") == "false") value = "tall"
-                else if (!bottom && below.path() == "pale_moss_carpet" && below.value(key) == "none") value = "none"
+                if (!bottom && below.path() == "pale_moss_carpet" && below.value(key) == "none") value = "none"
             }
             next = next.with(key, value) ?: next
         }

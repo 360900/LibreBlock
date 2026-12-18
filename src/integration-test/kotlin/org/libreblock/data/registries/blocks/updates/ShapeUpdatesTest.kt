@@ -209,6 +209,8 @@ class ShapeUpdatesTest {
         assertNull(update(upper, Directions.DOWN, stone))
         assertNull(update(bottom, Directions.DOWN, null))
         assertValues(update(s("pale_moss_carpet", "bottom" to "false", "east" to "tall"), Directions.NORTH, null, B to lower, E to stone), "east" to "tall")
+        val north = s("pale_moss_carpet", "bottom" to "true", "north" to "low")
+        assertValues(update(upper, Directions.UP, top, B to north, E to stone, N to stone), "north" to "low", "east" to "none")
     }
 
     fun `redstone wire`() {
