@@ -22,6 +22,7 @@ import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.player.local.ExperienceCondition
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -50,8 +51,10 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -191,7 +194,7 @@ class HotbarLocatorTest {
 
     fun `locator bar without camera entity draws only its background`() {
         val session = createSession()
-        session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        session.player.testGamemode(Gamemodes.CREATIVE)
         session.waypoints.track(WaypointManager.Waypoint("home", ResourceLocation("minecraft", "default"), null, WaypointS2CP.Data.Position(Vec3i(10, 64, 10))))
         val (_, hotbar) = renderer(session)
         session.camera::entity.forceSet(DataObserver<Entity?>(null))
@@ -206,7 +209,7 @@ class HotbarLocatorTest {
 
     fun `snapped waypoint target uses the frame game-time partial tick`() {
         val session = createSession()
-        session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        session.player.testGamemode(Gamemodes.CREATIVE)
         val (renderer, hotbar) = renderer(session)
         val uuid = UUID(1, 2)
         val zombie = spawn(session, "zombie", uuid, Vec3d(10.0, 64.0, 11.0), Vec3d(12.0, 64.0, 11.0))
@@ -230,5 +233,35 @@ class HotbarLocatorTest {
             session.world.ticks.tick()
             assertLocator(render(hotbar), data, zombie, eye, 1.0f)
         }
+    }
+
+    private fun renderLocalMode(entry: Gamemodes, local: Gamemodes): Recorder {
+        val session = createSession()
+        session.player.testEntryGamemode(entry)
+        session.player.localGamemode = local
+        session.player.experienceCondition = ExperienceCondition(level = 5, total = 100, bar = 0.5f)
+        session.player.experienceDisplayStart = session.player.age
+        session.waypoints.track(WaypointManager.Waypoint("home", ResourceLocation("minecraft", "default"), null, WaypointS2CP.Data.Position(Vec3i(10, 64, 10))))
+        val (renderer, hotbar) = renderer(session)
+        renderer.context.font = encodedFont()
+        hotbar.tick()
+        val recorder = Recorder()
+        hotbar.forceRender(Vec2f.EMPTY, SizingRecorder(recorder), null)
+        return recorder
+    }
+
+    fun `hud game mode switches follow the local game mode, not the player list entry`() {
+        val y = HudSpec.contextualBarY(512).toFloat()
+        val hearts = 512.0f - 39.0f
+
+        val creative = renderLocalMode(Gamemodes.SURVIVAL, Gamemodes.CREATIVE)
+        assertTrue(creative.quads.none { it.y == y && it.width == 91.0f })
+        assertTrue(creative.quads.none { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+        assertFalse(creative.chars.contains("gui.experience.level"))
+
+        val survival = renderLocalMode(Gamemodes.CREATIVE, Gamemodes.ADVENTURE)
+        assertEquals(survival.quads.count { it.y == y && it.width == 91.0f && it.height == 5.0f }, 1)
+        assertTrue(survival.quads.any { it.y == hearts && it.width == 9.0f && it.height == 9.0f })
+        assertTrue(survival.chars.contains("gui.experience.level"))
     }
 }

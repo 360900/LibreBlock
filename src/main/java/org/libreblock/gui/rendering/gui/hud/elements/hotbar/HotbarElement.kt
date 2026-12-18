@@ -102,7 +102,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         val choice = HudSpec.contextualBar(
             locator = !session.waypoints.empty,
             jump = vehicle != null,
-            experience = player.gamemode.survival,
+            experience = player.localGamemode.survival,
             jumping = HudSpec.jumpActive(player.physics().jumpRidingScale, vehicle?.jumpCooldown ?: 0),
             experienceRecent = HudSpec.experienceRecent(player.experienceDisplayStart, player.age),
         )
@@ -112,7 +112,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         val canvas = HudCanvas(guiRenderer, offset, consumer, options)
-        val gamemode = player.gamemode
+        val gamemode = player.localGamemode
         val mountHearts = mountHearts()
         if (gamemode.survival) drawPlayerHealth(canvas, mountHearts)
         drawMountHealth(canvas, mountHearts)
@@ -279,7 +279,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
 
     private fun drawLevel(canvas: HudCanvas) {
         val level = player.experienceCondition.level
-        if (!player.gamemode.survival || level <= 0) return
+        if (!player.localGamemode.survival || level <= 0) return
         val text = session.language.forceTranslate(LEVEL, data = arrayOf(level))
         val x = (canvas.width - canvas.width(text)) / 2
         val y = HudSpec.levelY(canvas.height)
@@ -418,7 +418,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         if (alpha <= 0) return
         val name = selectedName(stack)
         val width = canvas.width(name)
-        canvas.textWithBackdrop(name, (canvas.width - width) / 2, HudSpec.selectedNameY(canvas.height, player.gamemode.survival), width, HudCanvas.alpha(alpha))
+        canvas.textWithBackdrop(name, (canvas.width - width) / 2, HudSpec.selectedNameY(canvas.height, player.localGamemode.survival), width, HudCanvas.alpha(alpha))
     }
 
     private fun tooltipContext() = ItemTooltipGenerator.TooltipContext(

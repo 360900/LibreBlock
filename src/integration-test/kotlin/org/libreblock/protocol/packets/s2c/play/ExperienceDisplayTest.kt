@@ -16,13 +16,16 @@ package org.libreblock.protocol.packets.s2c.play
 
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.protocol.network.session.Session
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.readBytes
 import org.libreblock.protocol.packets.s2c.play.entity.player.ExperienceS2CP
+import org.libreblock.protocol.packets.types.HandleablePacket
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 /** Spec world/waypoints statement 18. */
@@ -51,6 +54,25 @@ class ExperienceDisplayTest {
         player.tickTo(20)
         session.experience(0.5f)
         assertEquals(player.experienceDisplayStart, 20)
+    }
+
+    fun `out of range values are stored verbatim and NaN progress compares unequal`() {
+        val session = createSession()
+        val player = session.player
+        player.tickTo(30)
+        session.experience(0.5f)
+        val body = OutByteBuffer().apply { writeFloat(Float.NaN); writeVarInt(-3); writeVarInt(-7) }.toArray()
+        val packet: HandleablePacket = readBytes(session, body, ::ExperienceS2CP)
+        packet.handle(session as Session)
+        assertEquals(player.experienceDisplayStart, 30)
+        assertTrue(player.experienceCondition.bar.isNaN())
+        assertEquals(player.experienceCondition.level, -3)
+        assertEquals(player.experienceCondition.total, -7)
+        player.tickTo(40)
+        session.experience(Float.NaN)
+        assertEquals(player.experienceDisplayStart, 40)
+        session.experience(1.5f)
+        assertEquals(player.experienceCondition.bar, 1.5f)
     }
 
     fun `enchanting and anvil container ticks set the timer`() {

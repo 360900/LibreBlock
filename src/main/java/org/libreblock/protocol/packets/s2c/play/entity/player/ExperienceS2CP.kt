@@ -31,12 +31,6 @@ class ExperienceS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         total = buffer.readVarInt()
     }
 
-    override fun check(session: PlaySession) {
-        check(bar in 0.0f..1.0f) { "Bar is invalid!" }
-        check(level >= 0) { "Level is negative!" }
-        check(total >= 0) { "Total experience is negative!" }
-    }
-
     override fun handle(session: PlaySession) {
         val player = session.player
         player.experienceDisplayStart = HudSpec.experienceStart(player.experienceDisplayStart, player.experienceCondition.bar, bar, player.age)
