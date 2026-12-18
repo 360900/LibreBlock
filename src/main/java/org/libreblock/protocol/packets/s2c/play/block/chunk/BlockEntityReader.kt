@@ -29,7 +29,7 @@ object BlockEntityReader {
             val xz = buffer.readUnsignedByte()
             val y = buffer.readShort().toInt()
             val type = buffer.readRegistryItem(buffer.session.registries.blockEntityType)
-            val nbt = buffer.readNBT(MAX_NBT_BYTES, MAX_NBT_DEPTH)
+            val nbt = buffer.readNbt(MAX_NBT_BYTES, MAX_NBT_DEPTH, accounted = true)
             if (nbt != null && nbt !is Map<*, *>) throw IllegalArgumentException("Block entity data is not a compound")
 
             entities += BlockEntityData(InChunkPosition(xz shr 4, y, xz and 0x0F), type, nbt?.toJsonObject())

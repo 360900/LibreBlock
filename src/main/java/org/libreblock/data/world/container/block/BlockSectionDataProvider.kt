@@ -53,6 +53,7 @@ class BlockSectionDataProvider(
     fun overrideCounts(nonAir: Int, fluid: Int, invalid: BitSet? = null) {
         emptyOverride = nonAir == 0
         setCount(nonAir)
+        if (emptyOverride) recalculateFlags()
         fluidCount = if (emptyOverride) 0 else fluid
         this.invalid = invalid
     }
@@ -166,9 +167,16 @@ class BlockSectionDataProvider(
     }
 
     override fun unsafeSet(position: InSectionPosition, value: BlockState?): BlockState? {
-        if (emptyOverride && value == null) return null
+        if (emptyOverride) {
+            if (value == null) return null
+            super.unsafeSet(position, value)
+            emptyOverride = false
+            recalculate()
+            setCount(1)
+            fluidCount = if (value.isFluid()) 1 else 0
+            return null
+        }
         val previous = super.unsafeSet(position, value)
-        if (emptyOverride && count != 0) emptyOverride = false
 
         updateFluidCounter(previous, value)
         updateEntitiesCounter(previous, value)

@@ -132,14 +132,22 @@ class ChunkPacketFormatTest {
 
     fun `block entity nbt at the byte quota`() {
         val session = ChunkFormatTestUtil.session()
-        val entities = readEntityNbt(session, compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 9))
+        val entities = readEntityNbt(session, compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 136))
 
         assertEquals(entities.size, 1)
     }
 
     fun `block entity nbt above the byte quota`() {
         val session = ChunkFormatTestUtil.session()
-        val nbt = compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 8)
+        val nbt = compoundWithByteArray(BlockEntityReader.MAX_NBT_BYTES - 135)
+
+        assertNotNull(runCatching { readEntityNbt(session, nbt) }.exceptionOrNull())
+    }
+
+    fun `block entity nbt quota counts accounted string sizes`() {
+        val session = ChunkFormatTestUtil.session()
+        val string = concat(bytes("FF FF"), ByteArray(65535) { 0x61 })
+        val nbt = concat(bytes("0A 09 00 00 08"), ChunkFormatTestUtil.int(16), *Array(16) { string }, bytes("00"))
 
         assertNotNull(runCatching { readEntityNbt(session, nbt) }.exceptionOrNull())
     }
@@ -315,6 +323,35 @@ class ChunkPacketFormatTest {
         val body = concat(ByteArray(9), ChunkFormatTestUtil.varInt(section.size), section, ByteArray(7))
         assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
         assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
+    }
+
+    fun `biome lookup error leaves later sections unreplaced`() {
+        val session = ChunkFormatTestUtil.session(DimensionProperties(minY = 0, height = 32))
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk.sections.create(0)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
+        chunk.sections.create(1)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
+        chunk.biomeSource = PalettedBiomeArray(arrayOf(arrayOfNulls(4096), arrayOfNulls(4096)), 0, 4)
+
+        val section = bytes("00 00 00 00 00 00 00 03")
+        val body = concat(ByteArray(9), ChunkFormatTestUtil.varInt(section.size * 2), section, section, ByteArray(7))
+        assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
+        assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
+        assertEquals(chunk.sections[1]!!.blocks[InSectionPosition(0, 0, 0)], IT.BLOCK_1)
+    }
+
+    fun `biome read error keeps earlier sections and the blocks of its section`() {
+        val session = ChunkFormatTestUtil.session(DimensionProperties(minY = 0, height = 32))
+        val chunk = session.world.chunks.update(ChunkPosition(0, 0), ChunkData(), false)
+        chunk.sections.create(1)!!.blocks[InSectionPosition(0, 0, 0)] = IT.BLOCK_1
+        chunk.biomeSource = source(session.registries.biome[7]!!, 2)
+
+        val sections = bytes("10 00 00 00 00 01 00 03 00 00 00 00 00 00 00 7F")
+        val body = concat(ByteArray(9), ChunkFormatTestUtil.varInt(sections.size), sections, ByteArray(7))
+        assertNotNull(runCatching { ChunkS2CP(ChunkFormatTestUtil.buffer(session, body)).handle(session) }.exceptionOrNull())
+        assertEquals(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)]!!.block.identifier.path, "stone")
+        assertEquals(chunk.biomeSource!!.get(InChunkPosition(0, 0, 0))!!.identifier.path, "test_biome_3")
+        assertNull(chunk.sections[1]!!.blocks[InSectionPosition(0, 0, 0)])
+        assertEquals(chunk.biomeSource!!.get(InChunkPosition(0, 16, 0))!!.identifier.path, "test_biome_7")
     }
 
     private fun readEntityNbt(session: PlaySession, nbt: ByteArray): List<BlockEntityData> {

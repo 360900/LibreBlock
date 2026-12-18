@@ -31,15 +31,24 @@ object ChunkPacketUtil {
         val sections = arrayOfNulls<ChunkSectionData>(dimension.sections)
 
         for (index in sections.indices) {
-            val nonAir = buffer.readShort().toInt()
-            val fluid = buffer.readShort().toInt()
-            val invalid = BitSet()
-            val blocks = PalettedContainerReader.compact<BlockState>(buffer, buffer.session.registries.blockState.unsafeCast(), factory = BlockStatePaletteFactory, invalid)
-            val biomes = PalettedContainerReader.compact<Biome>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory)
+            var partial: ChunkSectionData? = null
+            try {
+                val nonAir = buffer.readShort().toInt()
+                val fluid = buffer.readShort().toInt()
+                val invalid = BitSet()
+                val blocks = PalettedContainerReader.compact<BlockState>(buffer, buffer.session.registries.blockState.unsafeCast(), factory = BlockStatePaletteFactory, invalid)
+                partial = ChunkSectionData(nonAir, fluid, blocks, null, invalid.takeUnless { it.isEmpty })
+                val biomes = PalettedContainerReader.compact<Biome>(buffer, buffer.session.registries.biome.unsafeCast(), factory = BiomePaletteFactory)
 
-            sections[index] = ChunkSectionData(nonAir, fluid, blocks, biomes, invalid.takeUnless { it.isEmpty })
+                sections[index] = ChunkSectionData(nonAir, fluid, blocks, biomes, partial.invalid)
+            } catch (exception: Exception) {
+                throw SectionsReadException(sections.copyOf(index).unsafeCast(), partial, exception)
+            }
         }
 
         return sections.unsafeCast()
     }
+
+    /** A read error in a section: [sections] were read before it, [partial] holds its blocks when only its biomes failed. */
+    class SectionsReadException(val sections: Array<ChunkSectionData>, val partial: ChunkSectionData?, cause: Exception) : Exception(cause)
 }

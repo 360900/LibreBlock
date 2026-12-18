@@ -22,8 +22,12 @@ import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.repeat
+import org.libreblock.data.world.container.block.occlusion.FaceVisibility
+import org.libreblock.data.world.container.block.occlusion.SectionOcclusionTracer
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["chunk-format"])
@@ -60,6 +64,44 @@ class ChunkSectionFormatTest {
 
         assertEquals(section.nonAirCount, 0)
         assertNull(chunk.sections[0]!!.blocks[InSectionPosition(0, 0, 0)])
+    }
+
+    fun `hidden section has no opaque blocks`() {
+        val chunk = session.world.chunks.update(ChunkPosition(3, 0), ChunkData(sections = arrayOf(read(bytes("00 00 00 00 00 01 00 00")))), false)
+        val blocks = chunk.sections[0]!!.blocks
+
+        assertEquals(blocks.fullOpaqueCount, 0)
+        assertFalse(blocks.fullOpaque[0])
+        assertEquals(SectionOcclusionTracer.calculateVisibility(blocks), FaceVisibility.ALL)
+    }
+
+    fun `block change in a hidden section makes its count nonzero`() {
+        val stone = session.registries.blockState.forceGet(1)!!
+        val granite = session.registries.blockState.forceGet(2)!!
+        val hidden = bytes("00 00 00 00 00 01 00 00")
+
+        val same = session.world.chunks.update(ChunkPosition(4, 0), ChunkData(sections = arrayOf(read(hidden))), false).sections[0]!!
+        assertFalse(same.setBlock(InSectionPosition(0, 0, 0), null))
+        assertEquals(same.blocks.count, 0)
+        assertTrue(same.setBlock(InSectionPosition(0, 0, 0), stone))
+        assertEquals(same.blocks.count, 1)
+        assertFalse(same.blocks.isEmpty)
+        assertEquals(same.blocks[InSectionPosition(5, 5, 5)], stone)
+
+        val other = session.world.chunks.update(ChunkPosition(5, 0), ChunkData(sections = arrayOf(read(hidden))), false).sections[0]!!
+        assertTrue(other.setBlock(InSectionPosition(0, 0, 0), granite))
+        assertEquals(other.blocks.count, 1)
+        assertEquals(other.blocks[InSectionPosition(0, 0, 0)], granite)
+    }
+
+    fun `nonzero count with only air is not empty`() {
+        for ((x, count) in listOf(6 to "00 01", 7 to "FF FF")) {
+            val chunk = session.world.chunks.update(ChunkPosition(x, 0), ChunkData(sections = arrayOf(read(bytes("$count 00 00 00 00 00 00")))), false)
+            val blocks = chunk.sections[0]!!.blocks
+
+            assertFalse(blocks.isEmpty)
+            assertNull(blocks[InSectionPosition(0, 0, 0)])
+        }
     }
 
     fun `resending a hidden section makes its blocks and bounds available`() {

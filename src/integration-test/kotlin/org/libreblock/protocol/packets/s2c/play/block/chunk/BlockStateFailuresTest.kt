@@ -118,8 +118,10 @@ class BlockStateFailuresTest {
 
     fun `direct entry that is no state fails when it is looked up`() {
         val session = ChunkFormatTestUtil.session(small)
-        chunk(session, direct(1, 40000)).handle(session)
+        val covered = concat(bytes("00 02 00 00 10"), long(40000), ByteArray(63 * 8), long(1), ByteArray(959 * 8), bytes("00 00"))
+        chunk(session, covered).handle(session)
         fails { session.world[BlockPosition(0, 0, 0)] }
+        fails { chunk(session, direct(1, 40000)).handle(session) }
     }
 
     fun `indirect palette id that is no state fails while handling`() {
@@ -173,8 +175,7 @@ class BlockStateFailuresTest {
     fun `negative block palette fails on lookup`() {
         val session = ChunkFormatTestUtil.session(small)
         val section = concat(bytes("00 01 00 00 05 FF FF FF FF 0F"), ByteArray(342 * 8), bytes("00 00"))
-        chunk(session, section).handle(session)
-        fails { session.world[BlockPosition(0, 0, 0)] }
+        fails { chunk(session, section).handle(session) }
     }
 
     fun `empty indirect biome palette fails when looked up and when biomes are resent`() {

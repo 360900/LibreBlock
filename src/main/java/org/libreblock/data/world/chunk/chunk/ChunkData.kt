@@ -32,6 +32,7 @@ class ChunkData(
     var sections: Array<ChunkSectionData>? = null,
     var blockEntities: List<BlockEntityData>? = null,
     var heightmaps: Map<Int, IntArray?>? = null,
+    var partial: ChunkSectionData? = null,
 ) {
 
     @Deprecated("useless")
@@ -80,44 +81,44 @@ class ChunkData(
         removals.forEach { it.invoke() }
     }
 
-    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, affected: MutableSet<ChunkSection>?) {
+    /** Each section's blocks, then its biomes, in order: a biome lookup error or the read error of a [partial] section stops there. */
+    private fun Chunk.updateSections(sections: Array<ChunkSectionData>, partial: ChunkSectionData?, affected: MutableSet<ChunkSection>?) {
         val removals = ArrayList<() -> Unit>()
+        var error: Exception? = null
         betweenLightRuns {
             val minSection = world.dimension.minSection
-            for ((index, data) in sections.withIndex()) {
+            val biomes = this.biomeSource as? PalettedBiomeArray ?: PalettedBiomeArray(arrayOfNulls(world.dimension.sections), minSection, 4).also { this.biomeSource = it }
+            for (index in 0 until sections.size + if (partial != null) 1 else 0) {
+                val data = sections.getOrNull(index) ?: partial!!
                 val height = index + minSection
-                var section = this.sections[height]
-                if (section == null) {
-                    section = this.sections.create(height) ?: continue
+                val section = this.sections[height] ?: this.sections.create(height)
+                if (section != null) {
+                    section.blocks.clear()
+                    section.entities.clear(removals)
+
+                    data.blocks?.let { section.blocks.setData(it) } ?: section.blocks.setEmpty()
+                    section.blocks.overrideCounts(data.nonAirCount, data.fluidCount, data.invalid)
+
+                    affected?.add(section)
                 }
-                section.blocks.clear()
-                section.entities.clear(removals)
-
-                data.blocks?.let { section.blocks.setData(it) } ?: section.blocks.setEmpty()
-                section.blocks.overrideCounts(data.nonAirCount, data.fluidCount, data.invalid)
-
-                affected?.add(section)
+                try {
+                    biomes.seed(index)
+                } catch (exception: Exception) {
+                    error = exception
+                    break
+                }
+                if (data === partial) break
+                biomes.set(index, data.biomes)
+                section?.biomes?.clear()
             }
 
             this.light.sources.recalculate()
         }
         removals.forEach { it.invoke() }
+        error?.let { throw it }
     }
 
-    private fun Chunk.updateBiomes(sections: Array<ChunkSectionData>?, source: BiomeSource?, affected: MutableSet<ChunkSection>?) {
-        if (sections != null) {
-            val minSection = world.dimension.minSection
-            val array = this.biomeSource as? PalettedBiomeArray ?: PalettedBiomeArray(arrayOfNulls(sections.size), minSection, 4).also { this.biomeSource = it }
-            for ((index, data) in sections.withIndex()) {
-                array.seed(index) // lookup error before the new bytes are used
-                array.set(index, data.biomes)
-                val section = this.sections[index + minSection] ?: continue
-                section.biomes.clear()
-                affected?.add(section)
-            }
-            return
-        }
-
+    private fun Chunk.updateBiomes(source: BiomeSource?, affected: MutableSet<ChunkSection>?) {
         source?.let {
             this.biomeSource = it
             this.sections.forEach { section ->
@@ -160,8 +161,8 @@ class ChunkData(
         val blocks = this@ChunkData.blocks
         val entities = this@ChunkData.entities
 
-        this@ChunkData.sections?.let { updateSections(it, affected) } ?: blocks?.let { update(it, replace, affected) }
-        updateBiomes(this@ChunkData.sections, this@ChunkData.biomeSource, affected)
+        this@ChunkData.sections?.let { updateSections(it, partial, affected) } ?: blocks?.let { update(it, replace, affected) }
+        updateBiomes(this@ChunkData.biomeSource, affected)
 
         this@ChunkData.heightmaps?.let { heightmaps.apply(it) }
 

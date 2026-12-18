@@ -55,7 +55,12 @@ class ChunkS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
 
     override fun handle(session: PlaySession) {
         if (session.world.chunks.isInWindow(position)) {
-            parse()
+            try {
+                parse()
+            } catch (exception: ChunkPacketUtil.SectionsReadException) {
+                session.world.chunks.update(position, ChunkData(sections = exception.sections, partial = exception.partial), false)
+                throw exception.cause!!
+            }
             val chunkData = ChunkData(sections = sections, blockEntities = entities, heightmaps = heightmaps)
             session.world.chunks.update(position, chunkData, false)
             session.world.biomes.resetCache(position)

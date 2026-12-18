@@ -35,7 +35,7 @@ abstract class SectionDataProvider<T>(
     protected fun setCount(value: Int) {
         count = value
     }
-    val isEmpty get() = data == null || count == 0
+    val isEmpty get() = count == 0
     var minPosition = InSectionPosition(ChunkSize.SECTION_MAX_X, ChunkSize.SECTION_MAX_Y, ChunkSize.SECTION_MAX_Z)
         private set
     var maxPosition = InSectionPosition(0, 0, 0)
