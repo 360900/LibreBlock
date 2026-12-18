@@ -14,6 +14,7 @@
 package org.libreblock.protocol.network.session.play.tick
 
 import org.libreblock.camera.target.targets.BlockTarget
+import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.tutorial.Tutorial
@@ -33,6 +34,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
@@ -109,6 +111,17 @@ class SessionTickerTest {
             tutorial.host = null
             tutorial.set(Tutorial.Steps.NONE, false)
         }
+    }
+
+    fun `tutorial survival follows the local game mode`() {
+        val session = createSession()
+        val host = TutorialHost(session, ToastsElement(GuiRenderTestUtil.create()))
+        session.player.localGamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        assertTrue(host.survival)
+        session.player.localGamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
+        assertTrue(!host.survival)
     }
 
     fun `loading screen skips interactions`() {

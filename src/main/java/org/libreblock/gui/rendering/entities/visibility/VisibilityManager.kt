@@ -97,9 +97,10 @@ class VisibilityManager(val renderer: EntitiesRenderer) : ObserverOwner {
     /** Statement 21; the camera entity rules (21.3 and 21.4) are the renderer's. */
     fun getVisibilityLevel(renderer: EntityRenderer<*>, time: ValueTimeMark): EntityVisibilityLevels {
         val entity = renderer.entity
-        if (Vec3dUtil.distance2(entity.physics.position, camera) >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
+        val riding = ridesOn(entity)
+        if (!riding && Vec3dUtil.distance2(entity.physics.position, camera) >= renderDistance) return EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE
         val test = rendererTest(renderer, time)
-        if (test != EntityVisibilityLevels.VISIBLE && !ridesOn(entity)) return test
+        if (test != EntityVisibilityLevels.VISIBLE && !riding) return test
         if (!sectionVisible(entity.physics.positionInfo.position)) return EntityVisibilityLevels.OUT_OF_FRUSTUM
         return EntityVisibilityLevels.VISIBLE
     }

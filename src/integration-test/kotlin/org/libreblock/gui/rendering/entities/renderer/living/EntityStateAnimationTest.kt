@@ -170,9 +170,9 @@ class EntityStateAnimationTest {
             assertEquals(renderer.skin?.texture?.identifier, DefaultSkins.texture(DefaultSkins.index(profileId)))
 
             val dynamicData = mapOf<String, Any?>("profile_kind" to 0, "username" to username, "uuid" to null, "properties" to emptyList<Any>(), "body" to null, "cape" to null, "elytra" to null, "model" to null)
-            val dynamicProfile = ResolvableProfile.of(dynamicData)
-            val staleIndex = DefaultSkins.index(dynamicProfile.id)
-            assertEquals(skins.lookup(dynamicProfile, entity.session.tabList).join()?.texture?.identifier, DefaultSkins.texture(staleIndex))
+            val staleProfile = ResolvableProfile.of(dynamicData + ("username" to "StaleUser"))
+            val staleIndex = DefaultSkins.index(staleProfile.id)
+            assertEquals(skins.lookup(staleProfile, entity.session.tabList).join()?.texture?.identifier, DefaultSkins.texture(staleIndex))
             val resolvedId = generateSequence(2L) { it + 1 }.map { UUID(0, it) }.first { DefaultSkins.index(it) != DefaultSkins.index(profileId) && DefaultSkins.index(it) != staleIndex }
             entity.session.tabList.uuid[resolvedId] = PlayerAdditional(username)
             entity.data[17] = dynamicData

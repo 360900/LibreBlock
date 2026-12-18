@@ -99,6 +99,20 @@ class SkinManagerTest {
         }
     }
 
+    fun `render cache holds dynamic fallback results`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        val textures = DummyTextureManager(context)
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        SkinManager::class.java.getDeclaredField("resolver").apply { isAccessible = true }.set(skins, ProfileResolver(null))
+        val profile = org.libreblock.data.entities.entities.player.properties.ResolvableProfile(null, "Tester", emptyList(), dynamic = true)
+        val first = skins.lookup(profile, null)
+        first.join()
+        val second = skins.lookup(profile, null)
+        assertSame(first, second)
+    }
+
     fun `load dynamic texture correctly`() {
         val context = RenderContext::class.java.allocate()
         context::system.forceSet(DummyRenderSystem(context))

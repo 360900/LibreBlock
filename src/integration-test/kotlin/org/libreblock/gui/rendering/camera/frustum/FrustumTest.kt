@@ -21,9 +21,12 @@ import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.camera.Camera
+import org.libreblock.gui.rendering.camera.MatrixHandler
 import org.libreblock.gui.rendering.camera.WorldOffset
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertFalse
+import org.testng.Assert.assertNotSame
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
@@ -31,6 +34,8 @@ import org.testng.annotations.Test
 class FrustumTest {
     private val CAMERA by lazy { FrustumCulling::class.java.getFieldOrNull("camera")!! }
     private val FRUSTUM by lazy { FrustumCulling::class.java.getFieldOrNull("frustum")!! }
+    private val MATRIX_HANDLER by lazy { FrustumCulling::class.java.getFieldOrNull("matrixHandler")!! }
+    private val CULLING_MATRIX by lazy { MatrixHandler::class.java.getFieldOrNull("cullingMatrix")!! }
 
     private fun create(matrix: Mat4f, offset: BlockPosition = BlockPosition.EMPTY): FrustumCulling {
         val worldOffset = WorldOffset::class.java.allocate()
@@ -48,6 +53,25 @@ class FrustumTest {
 
     fun test() {
         create(Mat4f())
+    }
+
+    fun `captured frustum is reused until cleared`() {
+        val matrix = Mat4f()
+        val frustum = create(matrix)
+        val handler = MatrixHandler::class.java.allocate()
+        CULLING_MATRIX[handler] = matrix._0
+        MATRIX_HANDLER[frustum] = handler
+        frustum.recalculate()
+        val live = FRUSTUM[frustum]
+        frustum.capture()
+        CULLING_MATRIX[handler] = Mat4f(-0.86422914f, -0.09317832f, -0.24142957f, -0.24142484f, 0.0f, 1.3786901f, -0.26089254f, -0.26088744f, -0.2232244f, 0.36074647f, 0.9347118f, 0.9346935f, -240.01099f, -351.1156f, -635.5928f, -635.5603f).transpose()._0
+        frustum.recalculate()
+        assertTrue(frustum.capturing)
+        assertSame(live, FRUSTUM[frustum])
+        frustum.clearCapture()
+        frustum.recalculate()
+        assertFalse(frustum.capturing)
+        assertNotSame(live, FRUSTUM[frustum])
     }
 
     fun `aabb without world offset`() {

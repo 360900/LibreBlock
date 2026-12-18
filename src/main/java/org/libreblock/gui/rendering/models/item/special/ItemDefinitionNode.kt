@@ -92,7 +92,7 @@ sealed interface ItemDefinitionNode {
                 Pair(values, parse(case["model"], wallClock, monotonicClock))
             } ?: emptyList()
             val value: (ItemStack) -> String? = when (data["property"]?.toString()?.substringAfter(':')) {
-                "local_time" -> localTime(ItemSelectProperty.LocalTime(data["pattern"]?.toString() ?: throw ItemDefinitionParseException("Missing local_time.pattern"), data["locale"]?.toString() ?: "", data["time_zone"]?.toString()), wallClock, monotonicClock)
+                "local_time" -> localTime(ItemSelectProperty.LocalTime(data["pattern"]?.toString() ?: throw ItemDefinitionParseException("Missing local_time.pattern"), data["locale"]?.toString() ?: "", data["time_zone"]?.toString(), wallClock, monotonicClock), wallClock, monotonicClock)
                 "block_state" -> blockState(data["block_state_property"]?.toString() ?: return fallback)
                 else -> return fallback
             }

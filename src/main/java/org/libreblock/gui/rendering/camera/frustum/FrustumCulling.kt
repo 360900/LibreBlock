@@ -36,12 +36,22 @@ class FrustumCulling(
     private val world: World,
 ) {
     private var frustum: Frustum? = null
+    private var captured: Frustum? = null
+    val capturing: Boolean get() = captured != null
     var revision = 0
         private set
 
+    fun capture() {
+        captured = frustum ?: Frustum1.calculate(matrixHandler.cullingMatrix)
+    }
+
+    fun clearCapture() {
+        captured = null
+    }
+
     fun recalculate() {
         if (!FRUSTUM_CULLING_ENABLED) return
-        frustum = Frustum1.calculate(matrixHandler.cullingMatrix)
+        frustum = captured ?: Frustum1.calculate(matrixHandler.cullingMatrix)
         revision++
     }
 

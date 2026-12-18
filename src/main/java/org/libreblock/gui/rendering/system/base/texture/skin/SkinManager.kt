@@ -117,7 +117,7 @@ class SkinManager(private val textures: TextureManager) {
         resolver.resolve(profile, players).thenCompose { resolved ->
             val (uuid, textures) = resolved?.let { Pair(it.id, it.textures) } ?: Pair(profile.id, profile.textures)
             lookup(uuid, textures).thenApply { it?.patch(profile.patch) }.thenApply { skin ->
-                if (resolved != null) rendered.getOrPut(profile) { result }
+                rendered.getOrPut(profile) { result }
                 skin
             }
         }.whenComplete { value, error ->

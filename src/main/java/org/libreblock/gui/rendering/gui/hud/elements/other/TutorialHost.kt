@@ -26,7 +26,7 @@ import org.libreblock.tags.MinecraftTagTypes
 
 /** The tutorial's view of a session (other/gaps-6 statements 32, 34 to 37 and 41): the local player's game mode, inventory, statistics and the received tags. */
 class TutorialHost(val session: PlaySession, private val toasts: ToastsElement) : Tutorial.Host {
-    override val survival get() = session.player.gamemode == Gamemodes.SURVIVAL
+    override val survival get() = session.player.localGamemode == Gamemodes.SURVIVAL
     override val hasPlayer get() = true
 
     override fun inventoryHas(itemTag: ResourceLocation): Boolean {

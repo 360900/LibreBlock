@@ -149,6 +149,8 @@ sealed interface ItemSelectProperty {
         val pattern: String,
         val localeTag: String = "",
         val timeZoneId: String? = null,
+        private val wallClock: () -> Long = System::currentTimeMillis,
+        @Suppress("UNUSED_PARAMETER") monotonicClock: () -> Long = { System.nanoTime() / 1_000_000L },
     ) : ItemSelectProperty {
         private val zone: ZoneId = try {
             if (timeZoneId != null) ZoneId.of(timeZoneId) else ZoneId.systemDefault()
@@ -156,11 +158,10 @@ sealed interface ItemSelectProperty {
             throw ItemDefinitionParseException("Invalid time_zone '$timeZoneId': ${e.message}")
         }
 
-        /** Statement 30.1 of spec other/gaps-8: the locale also selects the calendar system; the current time is formatted once. */
         private val formatter: DateTimeFormatter = try {
             val loc = if (localeTag.isEmpty()) Locale.ROOT else Locale.forLanguageTag(localeTag.replace('_', '-'))
             val fmt = DateTimeFormatter.ofPattern(pattern, loc).withChronology(Chronology.ofLocale(loc))
-            fmt.format(ZonedDateTime.now(zone))
+            fmt.format(ZonedDateTime.ofInstant(Instant.ofEpochMilli(wallClock()), zone))
             fmt
         } catch (e: Exception) {
             throw ItemDefinitionParseException("Invalid local_time pattern '$pattern': ${e.message}")
@@ -169,7 +170,7 @@ sealed interface ItemSelectProperty {
         private var cachedText: String = ""
         private var nextUpdateTime: Long = 0L
 
-        override fun get(ctx: ItemResolveContext) = getAt(ctx.environment.millis(), System.currentTimeMillis())
+        override fun get(ctx: ItemResolveContext) = getAt(ctx.environment.millis(), wallClock())
 
         fun getAt(monotonicMs: Long, wallEpochMs: Long): String {
             if (monotonicMs > nextUpdateTime) {

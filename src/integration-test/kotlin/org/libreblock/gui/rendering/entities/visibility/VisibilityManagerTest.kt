@@ -45,4 +45,18 @@ class VisibilityManagerTest {
 
         assertEquals(VisibilityManager(renderer).getVisibilityLevel(pig, TimeSource.Monotonic.markNow()), EntityVisibilityLevels.VISIBLE)
     }
+
+    fun `a ridden entity is exempt from the profile render distance`() {
+        val renderer = EntityRendererTestUtil.create()
+        val manager = RendererManager::class.java.allocate()
+        RendererManager::class.java.getFieldOrNull("renderers")!!.field[manager] = LinkedHashMap<Any, Any>()
+        renderer.context::renderer.forceSet(manager)
+        val pig = renderer.create(Pig)
+        val visibility = VisibilityManager(renderer)
+        VisibilityManager::class.java.getDeclaredField("renderDistance").apply { isAccessible = true }.setDouble(visibility, 1.0)
+        val time = TimeSource.Monotonic.markNow()
+        assertEquals(visibility.getVisibilityLevel(pig, time), EntityVisibilityLevels.OUT_OF_VIEW_DISTANCE)
+        renderer.session.player.attachment.vehicle = pig.entity
+        assertEquals(visibility.getVisibilityLevel(pig, time), EntityVisibilityLevels.VISIBLE)
+    }
 }
