@@ -242,6 +242,10 @@ class RenderContext(
     @Volatile
     var framerateLimit = OptionsSpec.UNLIMITED_FPS
 
+    /** Whether the current frame is minimized or deeply inactive, which suppresses continuous profiler recording. */
+    @Volatile
+    var heavyThrottled = false
+
     var font: FontManager = unsafeNull()
 
     /** Counts the font rebuilds. Whatever keeps glyphs or text sizes (GUI mesh caches, text layouts, world text meshes) records it and rebuilds when it differs, drawn in the frame of the rebuild or not */

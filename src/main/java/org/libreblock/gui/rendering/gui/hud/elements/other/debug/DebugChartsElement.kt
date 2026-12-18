@@ -89,7 +89,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
      * Frame profiling for the pie runs only while the pie is really drawn; otherwise the snapshot is dropped and digit keys have no children to pick.
      */
     fun updateProfiler(drawn: Boolean) {
-        val active = drawn && pieShown
+        val active = drawn && pieShown && !context.heavyThrottled
         if (!active) lastChildren = emptyList()
         context.profilerPieActive = active
     }

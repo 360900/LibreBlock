@@ -28,6 +28,7 @@ import java.time.LocalDateTime
 import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -117,6 +118,13 @@ class ScreenshotTest {
 
         val failure = ScreenshotTaker.failureMessage(translator, "disk full")
         assertEquals("Couldn't save screenshot: disk full", failure.message)
+    }
+
+    @Test
+    fun `thumbnail retries at most once per second`() {
+        assertFalse(ScreenshotTaker.thumbnailDue(done = false, lastAttemptMs = 9_500L, nowMs = 10_000L))
+        assertTrue(ScreenshotTaker.thumbnailDue(done = false, lastAttemptMs = 9_000L, nowMs = 10_000L))
+        assertFalse(ScreenshotTaker.thumbnailDue(done = true, lastAttemptMs = 0L, nowMs = 10_000L))
     }
 
     @Test

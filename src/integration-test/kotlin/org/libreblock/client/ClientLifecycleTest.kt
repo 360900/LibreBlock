@@ -541,18 +541,122 @@ class ClientLifecycleTest {
         }
     }
 
-    fun `every frame snapshots the effective framerate limit for the debug overlay`() {
+    fun `screenshot waits for the gpu fence before converting and saving`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
+        val home = org.libreblock.terminal.RunConfiguration.home
+        val dir = java.nio.file.Files.createTempDirectory("libreblock-screenshot")
+        org.libreblock.terminal.RunConfiguration.home = dir
         val client = Client(createProfiles())
         try {
             client.start(audio = false, assets = false)
             val context = client.context
-            context.framerateLimit = 30
-            awaitFrames(context, 2)
-            assertEquals(context.framerateLimit, OptionsSpec.UNLIMITED_FPS)
+            val size = de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2)
+            var fenceReady = false
+            var takes = 0
+            val base = context.system
+            val system = object : org.libreblock.gui.rendering.system.base.RenderSystem by base {
+                override fun readPixels(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = error("synchronous read")
+                override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i): org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
+                    assertEquals(size, de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2))
+                    return object : org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
+                        override val ready get() = fenceReady
+                        override fun take() = org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer(size).also { takes++ }
+                    }
+                }
+            }
+            context.rendering.runOnRenderThread {
+                context::system.forceSet(system)
+                context.window.size = size
+                context.screenshotTaker.takeScreenshot()
+            }
+            assertTrue(java.nio.file.Files.list(dir).use { it.count() } == 0L)
+            context.rendering.runOnRenderThread { context.screenshotTaker.poll() }
+            assertEquals(0, takes)
+            context.rendering.runOnRenderThread { fenceReady = true; context.screenshotTaker.poll() }
+            assertEquals(1, takes)
+            val screenshots = dir.resolve("screenshots")
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while ((!java.nio.file.Files.isDirectory(screenshots) || !java.nio.file.Files.list(screenshots).use { it.findAny().isPresent }) && System.nanoTime() < deadline) Thread.sleep(10)
+            assertTrue(java.nio.file.Files.list(screenshots).use { it.findAny().isPresent })
+        } finally {
+            org.libreblock.terminal.RunConfiguration.home = home
+            client.stop()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    fun `pending screenshot readback is cancelled when the screenshot is cancelled and when the window closes`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        var cancelled = 0
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            val size = de.bixilon.kmath.vec.vec2.i.Vec2i(2, 2)
+            var taken = 0
+            val readback = object : org.libreblock.gui.rendering.system.base.RenderSystem.Readback {
+                override val ready = false
+                override fun take(): org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer {
+                    taken++
+                    error("readback is not ready")
+                }
+                override fun cancel() { cancelled++ }
+            }
+            val base = context.system
+            val system = object : org.libreblock.gui.rendering.system.base.RenderSystem by base {
+                override fun readPixelsAsync(start: de.bixilon.kmath.vec.vec2.i.Vec2i, size: de.bixilon.kmath.vec.vec2.i.Vec2i) = readback
+            }
+            context.rendering.runOnRenderThread {
+                context::system.forceSet(system)
+                context.window.size = size
+                context.screenshotTaker.takeScreenshot()
+            }
+            context.rendering.runOnRenderThread { context.screenshotTaker.cancel() }
+            assertEquals(1, cancelled)
+            assertEquals(0, taken)
+            context.rendering.runOnRenderThread { context.screenshotTaker.takeScreenshot() }
+            assertEquals(1, cancelled)
         } finally {
             client.stop()
+        }
+        assertEquals(2, cancelled)
+    }
+
+    fun `every frame snapshots the effective framerate limit for the debug overlay`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val profiles = createProfiles()
+        val previous = org.libreblock.config.options.GameOptionsManager.options
+        val file = java.nio.file.Files.createTempFile("libreblock-options", ".txt")
+        val options = org.libreblock.config.options.GameOptions(file).apply {
+            maxFps.set(20)
+            inactivityFpsLimit.set("minimized")
+        }
+        val client = Client(profiles)
+        try {
+            client.start(audio = false, assets = false)
+            val context = client.context
+            org.libreblock.config.options.GameOptionsManager.attach(profiles, options)
+            org.libreblock.config.options.GameOptionsManager.enabled = true
+            context.framerateLimit = 30
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, OptionsSpec.MENU_FPS)
+
+            val session = createPlaySession()
+            client.enterPlay(session)
+            context.rendering.runOnRenderThread { context.renderer[GUIRenderer]!!.gui.open(TitleScreen) }
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, OptionsSpec.MENU_FPS)
+            session.world.loaded = true
+            awaitFrames(context, 2)
+            assertEquals(context.framerateLimit, 20)
+        } finally {
+            org.libreblock.config.options.GameOptionsManager.enabled = false
+            org.libreblock.config.options.GameOptionsManager.attach(profiles, previous)
+            client.stop()
+            java.nio.file.Files.deleteIfExists(file)
         }
     }
 

@@ -143,6 +143,23 @@ interface RenderSystem {
 
     fun readPixels(start: Vec2i, size: Vec2i): TextureBuffer
 
+    interface Readback {
+        val ready: Boolean
+        fun take(): TextureBuffer
+
+        /** Frees the readback resources without taking them; safe to call after [take] or more than once. */
+        fun cancel() {}
+    }
+
+    /** Starts copying a region of the current target into a readback buffer; [Readback.ready] is polled on the render thread. */
+    fun readPixelsAsync(start: Vec2i, size: Vec2i): Readback {
+        val buffer = readPixels(start, size)
+        return object : Readback {
+            override val ready = true
+            override fun take() = buffer
+        }
+    }
+
 
     fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer? = null, reused: Boolean = false): VertexBuffer
 

@@ -171,24 +171,30 @@ object DebugFormat {
         private val samples = LongArray(3)
         private var count = 0
         private var cursor = 0
+        private var cpuNanos = 0L
         var value = 0.0
             private set
 
-        fun record(gpuNanos: Long, cpuNanos: Long, active: Boolean) {
-            if (!active) {
-                value = 0.0
-                return
-            }
+        fun startFrame(active: Boolean) {
+            if (!active) value = 0.0
+        }
+
+        fun sample(gpuNanos: Long) {
             samples[cursor] = gpuNanos
             cursor = (cursor + 1) % samples.size
             if (count < samples.size) count++
-            val mean = (0 until count).sumOf { samples[it] }.toDouble() / count
-            value = if (cpuNanos > 0L) mean / cpuNanos * 100.0 else 0.0
+        }
+
+        fun endFrame(renderCpuNanos: Long, ranQuery: Boolean) {
+            if (ranQuery) cpuNanos = renderCpuNanos
+            val mean = if (count == 0) 0L else (0 until count).sumOf { samples[it] } / count
+            value = mean * 100.0 / cpuNanos
         }
 
         fun reset() {
             count = 0
             cursor = 0
+            cpuNanos = 0L
             value = 0.0
         }
     }

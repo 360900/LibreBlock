@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.events.input.MouseScrollEvent
 import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.gui.rendering.frame.WindowStartup
+import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.input.key.GlobalHotkeyGuard
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.window.CursorModes
@@ -127,6 +128,10 @@ class GlfwWindow(
     private var windowedPos = Vec2i.EMPTY
     private var windowedSize = DEFAULT_WINDOW_SIZE
     private var hasWindowedPos = false
+    private var fullscreenValue = false
+    private var borderless = false
+    private var trackedMonitor = 0L
+    private var trackedMode: WindowStartup.VideoMode? = null
 
     override var minSize: Vec2i = DEFAULT_MINIMUM_WINDOW_SIZE
         set(value) {
@@ -161,15 +166,16 @@ class GlfwWindow(
             field = value
         }
 
-    override var fullscreen: Boolean = false
+    override var fullscreen: Boolean
+        get() = fullscreenValue
         set(value) {
-            if (field == value) {
+            if (fullscreenValue == value) {
                 return
             }
             val monitor = currentMonitor()
             val mode = if (monitor != MemoryUtil.NULL) glfwGetVideoMode(monitor) else null
             if (mode == null) {
-                GameOptionsManager.options.fullscreen.set(field)
+                GameOptionsManager.options.fullscreen.set(fullscreenValue)
                 return
             }
             if (value) {
@@ -179,7 +185,10 @@ class GlfwWindow(
                 windowedPos = Vec2i(x[0], y[0])
                 hasWindowedPos = true
                 windowedSize = WindowStartup.clampSize(_size.x, _size.y)
-                if (GameOptionsManager.options.exclusiveFullscreen.value) {
+                val exclusive = GameOptionsManager.options.exclusiveFullscreen.value
+                fullscreenValue = true
+                borderless = !exclusive
+                if (exclusive) {
                     val desktop = mode.toVideoMode()
                     val chosen = WindowStartup.chooseVideoMode(videoModes(monitor), GameOptionsManager.options.fullscreenResolution.mode(), desktop)
                     glfwSetWindowMonitor(window, monitor, 0, 0, chosen.width, chosen.height, chosen.refreshRate)
@@ -189,19 +198,19 @@ class GlfwWindow(
                     val my = IntArray(1)
                     glfwGetMonitorPos(monitor, mx, my)
                     glfwSetWindowPos(window, mx[0], my[0])
-                    glfwSetWindowSize(window, mode.width(), mode.height())
+                    glfwSetWindowSize(window, WindowStartup.borderlessWidth(mode.width(), windows = true, dxgi = false), mode.height())
                 } else {
                     glfwSetWindowMonitor(window, monitor, 0, 0, mode.width(), mode.height(), mode.refreshRate())
                 }
             } else {
+                fullscreenValue = false
+                borderless = false
                 glfwSetWindowAttrib(window, GLFW_DECORATED, GLFW_TRUE)
                 val restoreSize = WindowStartup.clampSize(windowedSize.x, windowedSize.y)
                 val restoreX = if (hasWindowedPos) windowedPos.x else (mode.width() - restoreSize.x) / 2
                 val restoreY = if (hasWindowedPos) windowedPos.y else (mode.height() - restoreSize.y) / 2
                 glfwSetWindowMonitor(window, 0, restoreX, restoreY, restoreSize.x, restoreSize.y, GLFW_DONT_CARE)
             }
-
-            field = value
         }
 
     override fun refreshFullscreen() {
@@ -336,8 +345,33 @@ class GlfwWindow(
 
         initCallbacks()
         KEY_CODES.keys.forEach(::keyName)
+        trackedMonitor = currentMonitor()
+        trackedMode = if (trackedMonitor != MemoryUtil.NULL) glfwGetVideoMode(trackedMonitor)?.toVideoMode() else null
         fireSizeEvents()
         onWindowScale(window, getWindowScale())
+    }
+
+    private fun pollDisplayState() {
+        if (window == MemoryUtil.NULL) return
+        val monitor = currentMonitor()
+        val mode = if (monitor != MemoryUtil.NULL) glfwGetVideoMode(monitor)?.toVideoMode() else null
+        if (monitor != trackedMonitor || mode != trackedMode) {
+            trackedMonitor = monitor
+            trackedMode = mode
+            fireSizeEvents()
+        }
+        val actual = glfwGetWindowMonitor(window) != MemoryUtil.NULL || (borderless && PlatformInfo.OS == OSTypes.WINDOWS)
+        if (actual == fullscreenValue) return
+        val actualExclusive = actual && glfwGetWindowMonitor(window) != MemoryUtil.NULL
+        val options = GameOptionsManager.options
+        val next = WindowStartup.reconcileFullscreen(fullscreenValue, options.exclusiveFullscreen.value, actual, actualExclusive) ?: return
+        fullscreenValue = next.fullscreen
+        borderless = next.fullscreen && !next.exclusive
+        options.exclusiveFullscreen.set(next.exclusive)
+        options.fullscreen.set(next.fullscreen)
+        GameOptionsManager.save()
+        DefaultKeyBindings.refreshVideoSettings(context)
+        fireSizeEvents()
     }
 
     private fun initCallbacks() {
@@ -362,6 +396,11 @@ class GlfwWindow(
         glfwSetWindowIconifyCallback(window, this::onIconify)
         glfwSetScrollCallback(window, this::onScroll)
         glfwSetWindowContentScaleCallback(window, this::onWindowScale)
+        glfwSetMonitorCallback { monitor, event ->
+            log { "Monitor (monitor=$monitor, event=$event)" }
+            trackedMonitor = -1L
+            trackedMode = null
+        }
     }
 
     override fun destroy() {
@@ -398,6 +437,7 @@ class GlfwWindow(
     override fun pollEvents() {
         glfwPollEvents()
         events.flush()
+        pollDisplayState()
         val time = System.nanoTime()
         if (time - keymapPoll < KEYMAP_POLL_NANOS || Thread.currentThread() !== context.thread) return
         keymapPoll = time
@@ -510,7 +550,8 @@ class GlfwWindow(
             windowedSize = WindowStartup.clampSize(width, height)
         }
 
-        val nextSize = unscalePosition(Vec2i(width, height))
+        val reportedWidth = WindowStartup.reportedFramebufferWidth(width, PlatformInfo.OS == OSTypes.WINDOWS && borderless)
+        val nextSize = unscalePosition(Vec2i(reportedWidth, height))
         if (nextSize.x <= 0 || nextSize.y <= 0) return  // windows returns size (0,0) if minimized
         if (this.size == nextSize) return
         this.size = nextSize

@@ -25,6 +25,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.events.click.OpenFileClickEvent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.ChunkRenderer
+import org.libreblock.gui.rendering.system.base.RenderSystem.Readback
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.SingleplayerSessions
@@ -37,6 +38,7 @@ import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.ArrayDeque
 import java.util.Locale
 import javax.imageio.ImageIO
 
@@ -45,6 +47,8 @@ class ScreenshotTaker(
     private val context: RenderContext,
 ) {
 
+    private class Pending(val readback: Readback, val finish: (TextureBuffer) -> Unit, val fail: (Throwable) -> Unit)
+    private val pending = ArrayDeque<Pending>()
     private var thumbnailSession: PlaySession? = null
     private var thumbnailDone = false
     private var lastThumbnailAttempt = 0L
@@ -56,15 +60,56 @@ class ScreenshotTaker(
         }
     }
 
+    /** Completes ready GPU-fenced tasks in FIFO order, stopping at the first unfinished fence. */
+    fun poll() {
+        while (pending.isNotEmpty()) {
+            val task = pending.first()
+            val ready = try {
+                task.readback.ready
+            } catch (exception: Exception) {
+                pending.removeFirst()
+                runCatching { task.readback.cancel() }
+                task.fail(exception)
+                continue
+            }
+            if (!ready) return
+            pending.removeFirst()
+            try {
+                task.finish(task.readback.take())
+            } catch (exception: Exception) {
+                runCatching { task.readback.cancel() }
+                task.fail(exception)
+            }
+        }
+    }
+
+    /** Cancels every pending capture and frees its readback resources without saving or posting a message. */
+    fun cancel() {
+        while (pending.isNotEmpty()) {
+            val task = pending.removeFirst()
+            runCatching { task.readback.cancel() }.onFailure { it.printStackTrace() }
+        }
+    }
+
     fun takeScreenshot(downscale: Int = 1) {
         try {
             val size = context.window.size
-            val buffer = context.system.readPixels(Vec2i.EMPTY, size)
+            require(downscale >= 1) { "Downscale factor must be >= 1: $downscale" }
+            require(size.x > 0 && size.y > 0) { "Screenshot dimensions must be positive: ${size.x}x${size.y}" }
+            require(size.x % downscale == 0 && size.y % downscale == 0) { "Dimensions ${size.x}x${size.y} are not divisible by downscale factor $downscale" }
+            val readback = context.system.readPixelsAsync(Vec2i.EMPTY, size)
+            pending += Pending(readback, { completeScreenshot(it, downscale) }, ::fail)
+        } catch (exception: Exception) {
+            fail(exception)
+        }
+    }
+
+    private fun completeScreenshot(buffer: TextureBuffer, downscale: Int) {
+        try {
             val directory = RunConfiguration.home / SCREENSHOT_DIR
             directory.toFile().mkdir()
             val file = nextFile(directory, LocalDateTime.now())
             val image = convert(buffer, downscale)
-
             DefaultIOPool += ThreadPoolRunnable(forcePool = true, priority = ThreadPool.Priorities.HIGHER) {
                 try {
                     encodePng(file, image)
@@ -85,7 +130,7 @@ class ScreenshotTaker(
             thumbnailDone = false
             lastThumbnailAttempt = nowMs - THUMBNAIL_INTERVAL
         }
-        if (thumbnailDone || nowMs - lastThumbnailAttempt < THUMBNAIL_INTERVAL) return
+        if (!thumbnailDue(thumbnailDone, lastThumbnailAttempt, nowMs)) return
         val manager = SingleplayerSessions.manager(session) ?: return
         lastThumbnailAttempt = nowMs
         val directory = manager.directory ?: return
@@ -98,21 +143,26 @@ class ScreenshotTaker(
         val chunks = context.renderer[ChunkRenderer] ?: return
         if (chunks.meshes.sections <= THUMBNAIL_MIN_SECTIONS) return
         if (chunks.sections.queue.size > 0 || chunks.sections.activeWorkers > 0 || chunks.loadingQueue.size > 0) return
-        val framebuffer = context.framebuffer.world.framebuffer
-        val previous = context.system.framebuffer
-        context.system.framebuffer = framebuffer
-        val buffer = try {
-            context.system.readPixels(Vec2i.EMPTY, framebuffer.size)
-        } finally {
-            context.system.framebuffer = previous
-        }
-        val image = convert(buffer)
-        DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
-            try {
-                encodePng(file, createThumbnail(image))
-            } catch (exception: Exception) {
-                exception.printStackTrace()
-            }
+        try {
+            val size = context.window.size
+            require(size.x > 0 && size.y > 0)
+            val readback = context.system.readPixelsAsync(Vec2i.EMPTY, size)
+            pending += Pending(readback, { buffer ->
+                try {
+                    val image = convert(buffer)
+                    DefaultIOPool += ThreadPoolRunnable(forcePool = true) {
+                        try {
+                            encodePng(file, createThumbnail(image))
+                        } catch (exception: Exception) {
+                            exception.printStackTrace()
+                        }
+                    }
+                } catch (exception: Exception) {
+                    exception.printStackTrace()
+                }
+            }, { it.printStackTrace() })
+        } catch (exception: Exception) {
+            exception.printStackTrace()
         }
     }
 
@@ -129,6 +179,8 @@ class ScreenshotTaker(
         const val THUMBNAIL_MIN_SECTIONS = 10
         const val ICON_FILE = "icon.png"
         val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss", Locale.ROOT)
+
+        fun thumbnailDue(done: Boolean, lastAttemptMs: Long, nowMs: Long) = !done && nowMs - lastAttemptMs >= THUMBNAIL_INTERVAL
 
         fun nextFile(directory: Path, time: LocalDateTime): File {
             val timestamp = DATE_FORMATTER.format(time)

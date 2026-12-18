@@ -19,10 +19,22 @@ import org.libreblock.config.options.FullscreenResolutionOption
 object WindowStartup {
     const val MIN_WIDTH = 320
     const val MIN_HEIGHT = 240
+    const val WINDOWS_BORDERLESS_PADDING = 1
 
     data class VideoMode(val width: Int, val height: Int, val red: Int, val green: Int, val blue: Int, val refreshRate: Int)
+    data class FullscreenOptions(val fullscreen: Boolean, val exclusive: Boolean)
 
     fun clampSize(width: Int, height: Int): Vec2i = Vec2i(maxOf(width, MIN_WIDTH), maxOf(height, MIN_HEIGHT))
+
+    fun borderlessWidth(monitorWidth: Int, windows: Boolean, dxgi: Boolean) = if (windows && !dxgi) monitorWidth + WINDOWS_BORDERLESS_PADDING else monitorWidth
+
+    fun reportedFramebufferWidth(windowWidth: Int, windowsBorderless: Boolean, dxgi: Boolean = false) =
+        if (windowsBorderless && !dxgi) windowWidth - WINDOWS_BORDERLESS_PADDING else windowWidth
+
+    fun reconcileFullscreen(fullscreen: Boolean, exclusive: Boolean, actualFullscreen: Boolean, actualExclusive: Boolean): FullscreenOptions? {
+        if (fullscreen == actualFullscreen) return null
+        return FullscreenOptions(actualFullscreen, if (actualFullscreen) actualExclusive else exclusive)
+    }
 
     fun chooseVideoMode(modes: List<VideoMode>, preferred: FullscreenResolutionOption.VideoMode?, desktop: VideoMode): VideoMode {
         if (preferred == null) return desktop

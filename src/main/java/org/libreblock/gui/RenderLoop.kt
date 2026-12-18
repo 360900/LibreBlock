@@ -46,6 +46,9 @@ import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.input.key.DefaultKeyBindings
 import org.libreblock.gui.rendering.profiling.SlowFrames
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.query.QueryStates
+import org.libreblock.gui.rendering.system.base.query.QueryTypes
+import org.libreblock.gui.rendering.system.base.query.RenderQuery
 import org.libreblock.gui.rendering.system.window.EventPolling
 import org.libreblock.gui.rendering.system.window.WindowTitle
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
@@ -70,6 +73,31 @@ class RenderLoop(
     private var baseTitle: String? = null
     private var recovering = false
     private val slowFrames = SlowFrames()
+    private val gpuQueries = ArrayList<RenderQuery>()
+    private val gpuQueryPending = ArrayDeque<RenderQuery>()
+    private var gpuQueryActive: RenderQuery? = null
+    private var gpuCpuNanos = 0L
+
+    private fun obtainGpuQuery(): RenderQuery? {
+        for (query in gpuQueries) {
+            if (query.state == QueryStates.INITIALIZED && query !== gpuQueryActive && query !in gpuQueryPending) return query
+        }
+        if (gpuQueries.size >= 3) return null
+        val query = context.system.createQuery(QueryTypes.TIME)
+        query.init()
+        gpuQueries += query
+        return query
+    }
+
+    fun destroyGpuQueries() {
+        for (query in gpuQueries) {
+            if (query.state == QueryStates.RECORDING) query.end()
+            if (query.state == QueryStates.INITIALIZED) query.destroy()
+        }
+        gpuQueries.clear()
+        gpuQueryPending.clear()
+        gpuQueryActive = null
+    }
 
     init {
         context.events.listen<WindowCloseEvent> {
@@ -84,7 +112,9 @@ class RenderLoop(
         val options = GameOptionsManager.options
         val screen = context.renderer[GUIRenderer]?.gui?.elementOrder?.isNotEmpty() == true || context.loadingOverlay != null
         val idle = context.input.activity.idle()
-        return OptionsSpec.framerateLimit(options.maxFps.value, options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, idle, context.session != null, screen)
+        val afk = options.inactivityFpsLimit.value == GameOptions.AFK
+        context.heavyThrottled = OptionsSpec.heavyThrottled(afk, context.window.iconified, idle)
+        return OptionsSpec.framerateLimit(options.maxFps.value, afk, context.window.iconified, idle, context.session?.world?.loaded == true, screen)
     }
 
     private fun updateTitle() {
@@ -120,7 +150,9 @@ class RenderLoop(
         ClientCrashes.phase = ClientCrashes.PRE_RENDER
         ClientCrashes.check(tasks = !recovering)
         context.debugShortcuts?.profilingFrameStart(frameStart)
-        context.profiler = if (RenderingOptions.profileFrames || context.profilerPieActive || context.debugShortcuts?.capture != null) StackedProfiler() else null
+        context.heavyThrottled = GameOptionsManager.enabled && OptionsSpec.heavyThrottled(GameOptionsManager.options.inactivityFpsLimit.value == GameOptions.AFK, context.window.iconified, context.input.activity.idle())
+        val continuousProfiler = context.profilerPieActive && !context.heavyThrottled
+        context.profiler = if (RenderingOptions.profileFrames || continuousProfiler || context.debugShortcuts?.capture != null) StackedProfiler() else null
         context.renderStats.startFrame()
 
         context.profiler("window poll events") { EventPolling.poll(context.window) }
@@ -138,6 +170,21 @@ class RenderLoop(
         DefaultKeyBindings.applyFullscreen(context)
         context.profiler("begin") { context.window.begin() }
 
+        val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || (context.profilerPieActive && !context.heavyThrottled) || context.debugShortcuts?.profiling == true
+        context.gpuUtilization.startFrame(gpuActive)
+        if (gpuActive) {
+            while (gpuQueryPending.isNotEmpty() && gpuQueryPending.first().isReady) {
+                val query = gpuQueryPending.removeFirst()
+                query.collect()
+                context.gpuUtilization.sample(query.result.toLong())
+            }
+            if (gpuQueryActive == null) {
+                val query = obtainGpuQuery()
+                query?.begin()
+                gpuQueryActive = query
+            }
+        }
+
         context.profiler("framebuffer update") {
             context.framebuffer.update()
             context.framebuffer.clear()
@@ -146,6 +193,7 @@ class RenderLoop(
         }
         context.profiler("shaders") { context.system.shader.prepare(context.session == null) }
 
+        val renderStart = System.nanoTime()
         ClientCrashes.phase = ClientCrashes.RENDER
         context.profiler("input") { context.input.draw() }
         context.profiler("camera") { if (context.session != null) context.camera.draw() }
@@ -154,10 +202,9 @@ class RenderLoop(
         // The queue runs after the draw and can complete an attachment or start another join.
         val join = context.joinTimings
         val ready = join?.ready == true
-        val drawStart = System.nanoTime()
+        context.profiler("readbacks") { context.screenshotTaker.poll() }
         context.profiler("draw") { render() }
         ClientCrashes.phase = ClientCrashes.POST_RENDER
-        val drawNanos = System.nanoTime() - drawStart
 
 
         context.profiler("post draw") { context.renderer.forEach { it.postDraw() } }
@@ -181,6 +228,14 @@ class RenderLoop(
         }
 
         context.profiler("end") { context.window.end() }
+        val renderNanos = System.nanoTime() - renderStart
+        val ranGpuQuery = gpuQueryActive != null
+        gpuQueryActive?.let {
+            it.end()
+            gpuQueryPending += it
+            gpuQueryActive = null
+            gpuCpuNanos = renderNanos
+        }
         pace(limit)
 
         if (RenderingOptions.glErrors) for (error in context.system.getErrors()) {
@@ -190,8 +245,7 @@ class RenderLoop(
         updateTitle()
         context.updatePause()
         context.renderStats.endFrame()
-        val gpuActive = context.debug.isEnabled(DebugEntries.GPU_UTILIZATION) || context.profilerPieActive || context.debugShortcuts?.profiling == true
-        context.gpuUtilization.record(drawNanos, System.nanoTime() - frameStart, gpuActive)
+        context.gpuUtilization.endFrame(gpuCpuNanos, ranGpuQuery)
         context.fpsCounter.onFrameEnd(MonotonicClock.nanos, MonotonicClock.millis)
         context.session?.debugSamples?.frameEnd(System.nanoTime())
         if (join != null && context.joinTimings === join && join.frame(System.nanoTime(), ready)) context.clearJoin(join)
@@ -201,13 +255,13 @@ class RenderLoop(
         val segment = context.profiler?.let {
             context.profiler = null
             val segment = it.finish()
-            if (context.profilerPieActive) context.profilerSnapshot = flattenProfiler(segment)
+            if (context.profilerPieActive && !context.heavyThrottled) context.profilerSnapshot = flattenProfiler(segment)
             if (RenderingOptions.profileFrames && slowFrames.add(segment, "frame at $nowMs ms")) {
                 FileOutputStream("libreblock.perf").use { out -> out.write(slowFrames.perf().toByteArray()) }
             }
             segment
         }
-        if (!context.profilerPieActive) context.profilerSnapshot = emptyMap()
+        if (!context.profilerPieActive || context.heavyThrottled) context.profilerSnapshot = emptyMap()
         context.debugShortcuts?.profilingFrameEnd(System.nanoTime(), segment)
     }
 

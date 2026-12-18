@@ -152,6 +152,8 @@ class Rendering(
                 Log.log(LogMessageType.RENDERING) { "Destroying render window..." }
                 context.state = RenderingStates.STOPPED
                 step { context.window.forceClose() }
+                step { loop?.destroyGpuQueries() }
+                step { context.screenshotTaker.cancel() }
                 step { context.unload() }
                 step { (context.font as FontManager?)?.close() }
                 step { context.system.destroy() }

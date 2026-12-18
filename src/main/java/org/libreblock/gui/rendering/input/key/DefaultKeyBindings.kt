@@ -111,7 +111,7 @@ object DefaultKeyBindings {
         for (screen in screens.toList()) ((screen as? LayoutedGUIElement<*>)?.layout as? VideoSettingsMenu)?.refresh()
     }
 
-    private fun refreshVideoSettings(context: RenderContext) {
+    fun refreshVideoSettings(context: RenderContext) {
         context.renderer[GUIRenderer]?.gui?.elementOrder?.let { refreshVideoSettings(it) }
     }
 }

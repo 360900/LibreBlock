@@ -58,6 +58,7 @@ import org.libreblock.gui.rendering.system.opengl.vendor.OpenGlVendor
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.struct.MeshStruct
 import org.libreblock.terminal.RunConfiguration
+import org.libreblock.util.Cleanup
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -316,6 +317,54 @@ class OpenGlRenderSystem(
         val buffer = RGBA8Buffer(size)
         gl { glReadPixels(start.x, start.y, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, buffer.data) }
         return buffer
+    }
+
+    override fun readPixelsAsync(start: Vec2i, size: Vec2i): RenderSystem.Readback {
+        val bytes = size.x.toLong() * size.y * 4L
+        val buffer = gl { glGenBuffers() }
+        var sync = 0L
+        try {
+            gl {
+                glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, buffer)
+                try {
+                    glBufferData(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, bytes, org.lwjgl.opengl.GL15.GL_STREAM_READ)
+                    glReadPixels(start.x, start.y, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, 0L)
+                } finally {
+                    glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, 0)
+                }
+            }
+            sync = gl { GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0) }
+            gl { glFlush() }
+        } catch (error: Throwable) {
+            val cleanup = Cleanup(error)
+            cleanup.step { gl { glDeleteBuffers(buffer) } }
+            cleanup.step { if (sync != 0L) gl { GL32.glDeleteSync(sync) } }
+            cleanup.finish()
+            throw error
+        }
+        return OpenGlReadback(
+            size = size,
+            sync = sync,
+            buffer = buffer,
+            waitSync = { fence -> gl { GL32.glClientWaitSync(fence, 0, 0) } },
+            readPixels = { result ->
+                gl {
+                    glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, buffer)
+                    try {
+                        val mapped = glMapBufferRange(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT)
+                        check(mapped != null) { "Could not map the pixel pack buffer" }
+                        result.data.clear()
+                        result.data.put(mapped)
+                        result.data.rewind()
+                        glUnmapBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER)
+                    } finally {
+                        glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_PACK_BUFFER, 0)
+                    }
+                }
+            },
+            deleteSync = { fence -> gl { GL32.glDeleteSync(fence) } },
+            deleteBuffer = { handle -> gl { glDeleteBuffers(handle) } },
+        )
     }
 
     override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): OpenGlVertexBuffer {

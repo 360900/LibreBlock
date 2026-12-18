@@ -16,6 +16,8 @@ package org.libreblock.gui.rendering.frame
 import org.junit.jupiter.api.Test
 import org.libreblock.config.options.OptionsSpec
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FramePacingTest {
 
@@ -42,6 +44,14 @@ class FramePacingTest {
     @Test
     fun `minimized overrides unlimited`() {
         assertEquals(10, limit(OptionsSpec.UNLIMITED_FPS, minimized = true))
+    }
+
+    @Test
+    fun `heavy throttling is reported for minimized and long inactivity only`() {
+        assertTrue(OptionsSpec.heavyThrottled(afk = true, minimized = false, idle = 600_001))
+        assertFalse(OptionsSpec.heavyThrottled(afk = true, minimized = false, idle = 600_000))
+        assertTrue(OptionsSpec.heavyThrottled(afk = false, minimized = true, idle = 0))
+        assertFalse(OptionsSpec.heavyThrottled(afk = false, minimized = false, idle = 700_000))
     }
 
     @Test

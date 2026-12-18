@@ -118,6 +118,8 @@ object OptionsSpec {
         else -> cap
     }
 
+    fun heavyThrottled(afk: Boolean, minimized: Boolean, idle: Long) = minimized || (afk && idle > DEEP_IDLE_MS)
+
     fun volume(category: Float, master: Float, isMaster: Boolean) = if (isMaster) master else category * master
 
     fun chatDelayMs(seconds: Double) = floor(seconds * 1000.0).toLong()

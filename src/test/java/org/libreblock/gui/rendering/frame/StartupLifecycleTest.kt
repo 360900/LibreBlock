@@ -48,6 +48,17 @@ class StartupLifecycleTest {
     }
 
     @Test
+    fun `windows borderless padding and monitor fullscreen reconciliation`() {
+        assertEquals(1921, WindowStartup.borderlessWidth(1920, windows = true, dxgi = false))
+        assertEquals(1920, WindowStartup.borderlessWidth(1920, windows = false, dxgi = false))
+        assertEquals(1920, WindowStartup.reportedFramebufferWidth(1921, windowsBorderless = true))
+        assertEquals(1921, WindowStartup.reportedFramebufferWidth(1921, windowsBorderless = true, dxgi = true))
+        assertEquals(WindowStartup.FullscreenOptions(true, true), WindowStartup.reconcileFullscreen(false, false, true, true))
+        assertEquals(WindowStartup.FullscreenOptions(false, true), WindowStartup.reconcileFullscreen(true, true, false, false))
+        assertNull(WindowStartup.reconcileFullscreen(true, true, true, false))
+    }
+
+    @Test
     fun `monotonic clock freezes and truncates milliseconds`() {
         MonotonicClock.unfreeze()
         MonotonicClock.freeze()
