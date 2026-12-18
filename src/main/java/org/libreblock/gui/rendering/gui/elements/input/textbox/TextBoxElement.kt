@@ -202,7 +202,7 @@ open class TextBoxElement(
         if (button != MouseButtons.LEFT) return true
         when (action) {
             MouseActions.PRESS -> {
-                if (!model.focused) model.setFocused(true)
+                model.setFocused(true)
                 model.onClick(position.x.toDouble(), guiRenderer.isKeyDown(ModifierKeys.SHIFT), count >= 2)
                 dragging = true
             }

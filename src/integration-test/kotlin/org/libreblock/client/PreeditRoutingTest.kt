@@ -14,6 +14,7 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.LibreBlockSIT
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -24,6 +25,8 @@ import org.libreblock.gui.rendering.events.input.PreeditInputEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
+import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.widgets.Composition
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.testng.Assert.assertEquals
@@ -77,6 +80,9 @@ class PreeditRoutingTest {
             fire(context) { screen.focus(screen.b) }
             awaitFrames(context, 1)
             assertNull(screen.a.composition)
+            assertSame(screen.b.composition, composition)
+
+            fire(context) { screen.b.onComposition(null); screen.b.onMouseAction(Vec2f(1.0f, 1.0f), MouseButtons.LEFT, MouseActions.PRESS, 1) }
             assertSame(screen.b.composition, composition)
 
             fire(context) { "abc".forEach { context.events.fire(CharInputEvent(context, it.code)) } }

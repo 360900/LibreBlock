@@ -213,6 +213,7 @@ class BlockEntitySpecTest {
     fun `7 copper chest keeps entity`() {
         val session = session()
         val position = BlockPosition(3, 64, 3)
+        session.bind(MinecraftTagTypes.BLOCK, "copper_chests", *listOf("copper_chest", "exposed_copper_chest", "weathered_copper_chest").map { testState(it).block }.toTypedArray())
         session.block(position, testState("exposed_copper_chest"))
         val entity = session.world.getBlockEntity(position)
         assertNotNull(entity)
@@ -407,7 +408,7 @@ class BlockEntitySpecTest {
     fun `9 campfire times`() {
         val session = session()
         val entity = CampfireBlockEntity(session, BlockPosition(10, 64, 20), state("campfire"))
-        entity.load(mapOf("Items" to emptyList<Any>(), "CookingTimes" to listOf(5, 6), "CookingTotalTimes" to listOf(9, 9, 9, 9, 9)))
+        entity.load(mapOf("Items" to emptyList<Any>(), "CookingTimes" to intArrayOf(5, 6), "CookingTotalTimes" to intArrayOf(9, 9, 9, 9, 9)))
         assertEquals(entity.cookingTimes.toList(), listOf(5, 6, 0, 0))
         assertEquals(entity.cookingTotalTimes.toList(), listOf(9, 9, 9, 9))
         entity.load(mapOf("Items" to emptyList<Any>()))
@@ -593,7 +594,7 @@ class BlockEntitySpecTest {
         val fence = BlockPosition(15, 64, 3)
         session.block(fence, oakFence)
         session.extend(fence.plusX(-3), state("stone"))
-        repeat(7) { session.world.chunks.tick(2, ChunkPosition.EMPTY) }
+        repeat(7) { session.world.chunks.tick() }
         val replacement = Contender { session.packet(fence, state("chest")) }
         session.world.neighborShapeUpdater = { world, target, from, changed, state, depth ->
             if (target == fence && from == Directions.WEST) {
@@ -603,7 +604,7 @@ class BlockEntitySpecTest {
             }
             ShapeUpdates.UPDATER(world, target, from, changed, state, depth)
         }
-        session.world.chunks.tick(2, ChunkPosition.EMPTY)
+        session.world.chunks.tick()
         replacement.finish()
         assertEquals(session.world[fence], state("chest"))
         assertTrue(session.world.getBlockEntityOrNull(fence) is ChestBlockEntity)
@@ -673,7 +674,7 @@ class BlockEntitySpecTest {
         world[at + 1] = state("barrel")
         (world.getBlockEntityOrNull(at + 1) as ContainerBlockEntity).load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
         armed = true
-        world.chunks.tick(2, ChunkPosition.EMPTY)
+        world.chunks.tick()
         other.finish()
         assertFalse(armed)
         return session to jukebox
@@ -761,7 +762,7 @@ class BlockEntitySpecTest {
         chunks.setRadius(5)
         assertNull(chunks[at.chunkPosition])
         assertNotNull(chunks.stored(at.chunkPosition))
-        chunks.tick(12, ChunkPosition.EMPTY)
+        chunks.tick()
         assertEquals(chest.openness, 0.1f)
     }
 
@@ -779,16 +780,16 @@ class BlockEntitySpecTest {
         session.column(at, state("chest"))
         val first = world.getBlockEntityOrNull(at) as ChestBlockEntity
         first.setBlockActionData(1, 1)
-        chunks.tick(12, ChunkPosition.EMPTY)
+        chunks.tick()
         assertEquals(first.openness, 0.1f)
         session.unload(at.chunkPosition)
-        chunks.tick(12, ChunkPosition.EMPTY)
+        chunks.tick()
         assertEquals(first.openness, 0.1f)
         session.column(at, state("chest"))
         val reloaded = world.getBlockEntityOrNull(at) as ChestBlockEntity
         assertNotSame(reloaded, first)
         reloaded.setBlockActionData(1, 1)
-        chunks.tick(12, ChunkPosition.EMPTY)
+        chunks.tick()
         assertEquals(reloaded.openness, 0.1f)
         assertEquals(first.openness, 0.1f)
     }
@@ -876,7 +877,7 @@ class BlockEntitySpecTest {
                 }
                 protected set(value) { super.aabb = value }
         })
-        session.world.chunks.tick(2, ChunkPosition.EMPTY)
+        session.world.chunks.tick()
         removal.finish()
         assertNull(session.world.getBlockEntityOrNull(at))
         assertEquals(player.physics.position, arrival)
@@ -897,7 +898,7 @@ class BlockEntitySpecTest {
             world.neighborShapeUpdater = null
             world.clear()
         }
-        world.chunks.tick(2, ChunkPosition.EMPTY)
+        world.chunks.tick()
         assertNull(world.chunks[at.chunkPosition])
         assertEquals(chest.openness, 0.0f)
     }
@@ -916,7 +917,7 @@ class BlockEntitySpecTest {
             reset.start()
             world.predictions.predict { world[at] = state("stone") }
         }
-        world.chunks.tick(0, base.chunkPosition)
+        world.chunks.tick()
         reset.finish()
         assertNull(world.chunks[base.chunkPosition])
         assertNull(world.predictions[at])
@@ -932,7 +933,7 @@ class BlockEntitySpecTest {
             block(base.plusX(-1), state("stone"))
             assertNotNull(BlockEvents.handle(this, base, 0, 4))
         }
-        repeat(7) { world.chunks.tick(2, ChunkPosition.EMPTY) }
+        repeat(7) { world.chunks.tick() }
     }
 
     private fun PlaySession.beforeFenceWrite(fence: BlockPosition, action: () -> Unit) {
@@ -953,7 +954,7 @@ class BlockEntitySpecTest {
         session.towardsFence(fence, both = true)
         val east = Contender { session.world.chunks[fence.plusX().chunkPosition]!!.tick() }
         session.beforeFenceWrite(fence, east::start)
-        session.world.chunks.tick(0, fence.chunkPosition)
+        session.world.chunks.tick()
         east.finish()
         assertEquals(session.world[fence.plusX(-1)], state("stone"))
         assertEquals(session.world[fence.plusX()], state("stone"))
@@ -974,7 +975,7 @@ class BlockEntitySpecTest {
                 replaced = true
             }
         }
-        session.world.chunks.tick(0, stone.chunkPosition)
+        session.world.chunks.tick()
         assertTrue(replaced)
         assertEquals(session.world[fence], expected)
     }
@@ -1020,7 +1021,7 @@ class BlockEntitySpecTest {
             }
             ShapeUpdates.UPDATER(world, target, from, source, state, depth)
         }
-        session.world.chunks.tick(0, stone.chunkPosition)
+        session.world.chunks.tick()
         assertTrue(changed)
         assertEquals(session.world[fence], if (reload) oakFence else oakFence.with("west", true))
     }
@@ -1040,10 +1041,10 @@ class BlockEntitySpecTest {
         session.block(at, stairs.with("facing", "south")!!)
         session.extend(at.plusX(-2), facingEast)
         session.packet(at.plusX(-1), null)
-        repeat(7) { session.world.chunks.tick(2, ChunkPosition.EMPTY) }
+        repeat(7) { session.world.chunks.tick() }
         val corner = Contender { session.world.chunks[at.plusX().chunkPosition]!!.tick() }
         session.afterRead(at + Directions.UP, action = corner::start)
-        session.world.chunks.tick(0, at.chunkPosition)
+        session.world.chunks.tick()
         corner.finish()
         assertEquals(session.world[at.plusX()], stairs.with("facing", "south"))
         assertEquals(session.world[at], facingEast.with("shape", "outer_right"))
@@ -1072,7 +1073,7 @@ class BlockEntitySpecTest {
             }
         })
         player.forceTeleport(Vec3d(15.75, 64.0, 3.5))
-        session.world.chunks.tick(0, at.chunkPosition)
+        session.world.chunks[at.chunkPosition]!!.tick()
         south.finish()
         assertEquals(writes.size, 3)
         assertTrue(writes.any { it.z > 3.5 })
@@ -1136,7 +1137,7 @@ class BlockEntitySpecTest {
         chest.setBlockActionData(1, 1)
         world.neighborShapeUpdater = { level, _, _, _, _, _ ->
             level.neighborShapeUpdater = ShapeUpdates.UPDATER
-            level.chunks.tick(2, ChunkPosition.EMPTY)
+            level.chunks.tick()
         }
         chunk.tick()
         assertNull(world.getBlockEntityOrNull(base.plusX()))
@@ -1411,9 +1412,9 @@ class BlockEntitySpecTest {
         val beam = entity.beam(0.0f)!!
         assertEquals(beam.height, 50)
 
-        entity.load(mapOf("exit_portal" to listOf(30000000, 64, 0)))
+        entity.load(mapOf("exit_portal" to intArrayOf(30000000, 64, 0)))
         assertNull(entity.exitPortal)
-        entity.load(mapOf("exit_portal" to listOf(29999999, 64, 0)))
+        entity.load(mapOf("exit_portal" to intArrayOf(29999999, 64, 0)))
         assertEquals(entity.exitPortal?.toList(), listOf(29999999, 64, 0))
     }
 
@@ -1497,6 +1498,18 @@ class BlockEntitySpecTest {
         val entity = SkullBlockEntity(session, BlockPosition(3, 64, 3), state("dragon_head").withProperties(BlockProperties.POWERED to true))
         repeat(2) { entity.tick() }
         assertEquals(entity.dragonJaw(0.5f), 0.4f, 0.00001f)
+    }
+
+    fun `skull profile with an invalid name is no profile`() {
+        val entity = SkullBlockEntity(session(), BlockPosition(3, 64, 3), state("player_head"))
+        entity.load(mapOf("profile" to "Tester Two"))
+        assertNull(entity.profile)
+        entity.load(mapOf("profile" to mapOf("name" to "Tester Two", "id" to intArrayOf(0, 0, 0, 1))))
+        assertNull(entity.profile)
+        entity.load(mapOf("profile" to mapOf("name" to "Tester_1")))
+        assertEquals(entity.profile, mapOf("name" to "Tester_1"))
+        entity.load(mapOf("profile" to ""))
+        assertEquals(entity.profile, "")
     }
 
     fun `23 brushable anchor`() {
@@ -1689,7 +1702,7 @@ class BlockEntitySpecTest {
         val entity = TestInstanceBlockBlockEntity(session, BlockPosition(3, 64, 3), state("test_instance_block"))
         entity.load(mapOf(
             "data" to mapOf(
-                "size" to listOf(2, 1, 4), "rotation" to "180", "ignore_entities" to 0,
+                "size" to intArrayOf(2, 1, 4), "rotation" to "180", "ignore_entities" to 0,
                 "status" to "finished", "test" to "minecraft:case",
             ),
         ))
@@ -1701,7 +1714,7 @@ class BlockEntitySpecTest {
         assertEquals(listOf(box.x, box.y, box.z, box.sizeX, box.sizeY, box.sizeZ), listOf(3, 4, 4, 4, 1, 2))
 
         entity.load(mapOf(
-            "data" to mapOf("size" to listOf(2, 1, 4), "rotation" to "none", "ignore_entities" to 0, "status" to "cleared"),
+            "data" to mapOf("size" to intArrayOf(2, 1, 4), "rotation" to "none", "ignore_entities" to 0, "status" to "cleared"),
         ))
         assertNull(entity.test)
         assertEquals(entity.testRotation, TestInstanceBlockBlockEntity.Rotation.NONE)
@@ -1881,7 +1894,7 @@ class BlockEntitySpecTest {
     fun `59 editors`() {
         val session = session()
         val test = TestBlockBlockEntity(session, BlockPosition.EMPTY, state("test_block"))
-        test.load(mapOf("mode" to "LOG", "message" to "x"))
+        test.load(mapOf("mode" to "log", "message" to "x"))
         assertEquals(test.mode, TestBlockBlockEntity.Mode.LOG)
         assertEquals(test.message, "x")
 
@@ -1889,7 +1902,7 @@ class BlockEntitySpecTest {
         instance.load(
             mapOf(
                 "data" to mapOf(
-                    "size" to listOf(3, 2, 4), "rotation" to "none", "ignore_entities" to 0,
+                    "size" to intArrayOf(3, 2, 4), "rotation" to "none", "ignore_entities" to 0,
                     "status" to "cleared", "test" to "minecraft:foo",
                 ),
             ),
@@ -2276,7 +2289,7 @@ class BlockEntitySpecTest {
         session.block(instancePos, state("test_instance_block"))
         val instance = session.world.getBlockEntity(instancePos) as TestInstanceBlockBlockEntity
         instance.load(mapOf("data" to mapOf(
-            "size" to listOf(2, 3, 4),
+            "size" to intArrayOf(2, 3, 4),
             "rotation" to "clockwise_90",
             "ignore_entities" to 1,
             "status" to "running",
@@ -2284,7 +2297,7 @@ class BlockEntitySpecTest {
         val comparator = instancePos + Directions.SOUTH
         session.block(comparator, state("comparator"))
         instance.load(mapOf("data" to mapOf(
-            "size" to listOf(9, 9, 9),
+            "size" to intArrayOf(9, 9, 9),
             "rotation" to "none",
             "ignore_entities" to 0,
         )))
@@ -2371,6 +2384,156 @@ class BlockEntitySpecTest {
         entity.finishNow()
         assertEquals(draw, 48)
         assertNull(session.world[position])
+    }
+
+    fun `7 copper keep reads the synced tags`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, testState("exposed_copper_chest"))
+        val entity = session.world.getBlockEntity(position)
+        session.block(position, testState("weathered_copper_chest"))
+        assertNotSame(session.world.getBlockEntity(position), entity)
+        session.bind(MinecraftTagTypes.BLOCK, "copper_chests", testState("chest").block)
+        session.block(position, testState("chest"))
+        val chest = session.world.getBlockEntity(position)
+        session.block(position, testState("copper_chest"))
+        assertSame(session.world.getBlockEntity(position), chest)
+    }
+
+    fun `block entities tick without a complete chunk neighbourhood`() {
+        val session = session(1)
+        val position = BlockPosition(16 + 3, 64, 3)
+        session.block(position, state("chest"))
+        val chest = session.world.getBlockEntity(position) as ChestBlockEntity
+        chest.setBlockActionData(1, 1)
+        assertFalse(session.world.chunks[position.chunkPosition]!!.neighbours.complete)
+        session.world.chunks.tick()
+        assertEquals(chest.openness, 0.1f)
+    }
+
+    fun `brushable hit direction keeps the remainder sign of a byte`() {
+        val entity = BrushableBlockEntity(session(), BlockPosition.EMPTY, state("suspicious_sand"))
+        for (value in listOf<Number>((-1).toByte(), (-7).toByte(), 255, 7)) {
+            entity.load(mapOf("hit_direction" to value))
+            assertEquals(entity.hitDirection, Directions.UP, "$value")
+        }
+        entity.load(mapOf("hit_direction" to (-4).toByte()))
+        assertEquals(entity.hitDirection, Directions.WEST)
+    }
+
+    private fun eruptingSulfur(session: PlaySession, position: BlockPosition): PotentSulfurBlockEntity {
+        val prop = NamedProperty("potent_sulfur_state", listOf("dry", "wet", "dormant", "erupting", "continuous"))
+        val entity = PotentSulfurBlockEntity(session, position, testState("potent_sulfur", prop to "erupting"))
+        session.world.updateTime(0)
+        entity.setBlockActionData(1, 0)
+        return entity
+    }
+
+    fun `37 sulfur launch box with h 0 starts at the sulfur and needs a source`() {
+        val session = session()
+        val position = BlockPosition(3, 10, 3)
+        val entity = eruptingSulfur(session, position)
+        assertEquals(entity.source(), PotentSulfurBlockEntity.Source(11, 0))
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(3.5, 9.0, 3.5))
+        entity.tick()
+        assertEquals(player.physics.velocity.y, 0.2f.toDouble())
+
+        val dry = session()
+        for (offset in 1..5) dry.block(position.up(offset), state("water"))
+        val noSource = eruptingSulfur(dry, position)
+        assertNull(noSource.source())
+        val other = createPlayer(dry)
+        other.forceTeleport(Vec3d(3.5, 11.0, 3.5))
+        noSource.tick()
+        assertEquals(other.physics.velocity.y, 0.0)
+    }
+
+    fun `16 bell keeps its nearby list between rings`() {
+        val session = session()
+        val bell = BellBlockEntity(session, BlockPosition(0, 0, 0), state("bell"))
+        val raider = createPlayer(session)
+        session.bind(MinecraftTagTypes.ENTITY_TYPE, "raiders", raider.type)
+        raider.forceTeleport(Vec3d(200.0, 0.0, 0.5))
+        session.world.updateTime(0)
+        bell.setBlockActionData(1, Directions.NORTH.ordinal)
+        raider.forceTeleport(Vec3d(0.5, 0.0, 0.5))
+        session.world.updateTime(100)
+        repeat(5) { bell.tick() }
+        assertFalse(bell.resonating)
+        bell.setBlockActionData(1, Directions.NORTH.ordinal)
+        repeat(5) { bell.tick() }
+        assertTrue(bell.resonating)
+    }
+
+    fun `test block and test instance names are case sensitive`() {
+        val session = session()
+        val test = TestBlockBlockEntity(session, BlockPosition.EMPTY, state("test_block"))
+        test.load(mapOf("mode" to "LOG"))
+        assertEquals(test.mode, TestBlockBlockEntity.Mode.FAIL)
+        val instance = TestInstanceBlockBlockEntity(session, BlockPosition.EMPTY, state("test_instance_block"))
+        instance.load(mapOf("data" to mapOf("size" to intArrayOf(1, 2, 3), "rotation" to "NONE", "ignore_entities" to 0, "status" to "cleared")))
+        assertEquals(instance.size.toList(), listOf(0, 0, 0))
+        instance.load(mapOf("data" to mapOf("size" to intArrayOf(1, 2, 3), "rotation" to "none", "ignore_entities" to 0, "status" to "Running")))
+        assertEquals(instance.size.toList(), listOf(0, 0, 0))
+        instance.load(mapOf("data" to mapOf("size" to intArrayOf(1, 2, 3), "rotation" to "none", "ignore_entities" to 0, "status" to "running")))
+        assertEquals(instance.size.toList(), listOf(1, 2, 3))
+    }
+
+    fun `int array fields reject lists and item counts outside 1 to 99 fail`() {
+        val session = session()
+        val campfire = CampfireBlockEntity(session, BlockPosition.EMPTY, state("campfire"))
+        campfire.load(mapOf("CookingTimes" to listOf(5, 6)))
+        assertEquals(campfire.cookingTimes.toList(), listOf(0, 0, 0, 0))
+        val stick = mapOf("id" to "minecraft:stick")
+        assertNull(BlockEntityNbt.itemStack(session, stick + ("count" to 0)))
+        assertNull(BlockEntityNbt.itemStack(session, stick + ("count" to 100)))
+        assertEquals(BlockEntityNbt.itemStack(session, stick + ("count" to 99))?.count, 99)
+    }
+
+    fun `command block editor done leaves the local command`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        session.block(position, state("command_block"))
+        val entity = session.world.getBlockEntity(position) as CommandBlockEntity
+        entity.load(mapOf("Command" to "say a"))
+        val editor = CommandBlockEditor.open(session, entity)
+        editor.command = "say b"
+        editor.done()
+        assertEquals(entity.command, "say a")
+    }
+
+    fun `jigsaw ids and joint decode or take their defaults`() {
+        val session = session()
+        val jigsaw = JigsawBlockEntity(session, BlockPosition.EMPTY, testState("jigsaw", BlockProperties.ORIENTATION to org.libreblock.data.registries.blocks.properties.Orientations.NORTH_UP))
+        jigsaw.load(mapOf("name" to "foo", "target" to "Bad Id", "pool" to 3, "joint" to "ROLLABLE"))
+        assertEquals(jigsaw.name, "minecraft:foo")
+        assertEquals(jigsaw.target, "minecraft:empty")
+        assertEquals(jigsaw.pool, "minecraft:empty")
+        assertEquals(jigsaw.joint, "aligned")
+    }
+
+    fun `63 67 a finished song advances the playlist in the same step`() {
+        val session = session()
+        val position = BlockPosition(3, 64, 3)
+        val above = position + 1
+        session.block(position, state("jukebox").withProperties(BlockProperties.JUKEBOX_HAS_RECORD to true))
+        session.block(above, state("barrel"))
+        session.bind(MinecraftTagTypes.BLOCK, "jukebox_containers", state("barrel").block)
+        val barrel = session.world.getBlockEntity(above) as ContainerBlockEntity
+        barrel.load(mapOf("Items" to listOf(disc("minecraft:blocks", 5.0f))))
+        val jukebox = session.world.getBlockEntity(position) as JukeboxBlockEntity
+        jukebox.load(mapOf("RecordItem" to disc("minecraft:cat", 5.0f), "ticks_since_song_started" to 119L))
+        val comparator = position + Directions.NORTH
+        session.block(comparator, state("comparator"))
+        jukebox.tick()
+        assertEquals(jukebox.song?.id, minecraft("cat"))
+        jukebox.tick()
+        assertEquals(jukebox.song?.id, minecraft("blocks"))
+        assertEquals(jukebox.elapsed, 0L)
+        assertEquals(jukebox.playlistPosition, 0)
+        assertNotNull(barrel.items[0])
+        assertNull(session.world[comparator])
     }
 
     private fun disc(song: String, length: Float): Map<String, Any> = mapOf(

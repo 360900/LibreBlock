@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -43,7 +44,7 @@ class SkullBlockEntity(session: PlaySession, position: BlockPosition, state: Blo
     private val piglin get() = state.block.identifier.path.let { it == "piglin_head" || it == "piglin_wall_head" }
 
     override fun read(nbt: JsonObject) {
-        profile = nbt["profile"]
+        profile = nbt["profile"]?.takeIf { runCatching { DataFormCodec.checkProfileProperties(DataFormCodec.profile(it).properties) }.isSuccess }
         noteBlockSound = nbt.stringOrNull("note_block_sound")
         customName = nbt["custom_name"]?.let { NbtComponents.of(it, session.languageView, session.registries) }
     }

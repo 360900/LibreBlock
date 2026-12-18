@@ -49,9 +49,15 @@ object ItemComponentPredicates {
 
     /** Statement 25: a predicate type id first, then a component type id in the presence form. */
     fun parse(predicate: ResourceLocation, value: Any?): ItemConditionProperty.ComponentPredicate {
-        if (predicate in TYPES) return ItemConditionProperty.ComponentPredicate(predicate, if (predicate.path == "custom_data") customData(value) else value, false)
-        if (predicate.toString() !in ItemComponentCodecs.CODECS) throw ItemDefinitionParseException("Unknown component predicate: $predicate")
-        return ItemConditionProperty.ComponentPredicate(predicate, value, true)
+        if (predicate.path == "custom_data" && predicate in TYPES) return ItemConditionProperty.ComponentPredicate(predicate, customData(value), false)
+        val presence = predicate !in TYPES
+        if (presence && predicate.toString() !in ItemComponentCodecs.CODECS) throw ItemDefinitionParseException("Unknown component predicate: $predicate")
+        try {
+            if (presence) DataFormCodec.presence(value) else DataFormCodec.partialPredicate(predicate.path, value, null)
+        } catch (error: Exception) {
+            throw ItemDefinitionParseException("Invalid $predicate predicate: ${error.message}")
+        }
+        return ItemConditionProperty.ComponentPredicate(predicate, value, presence)
     }
 
     /** `minecraft:custom_data` takes the SNBT text of a compound, or a compound. */

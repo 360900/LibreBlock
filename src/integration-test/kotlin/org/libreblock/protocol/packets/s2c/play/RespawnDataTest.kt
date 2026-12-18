@@ -13,6 +13,7 @@
 
 package org.libreblock.protocol.packets.s2c.play
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.bossbar.Bossbar
@@ -29,6 +30,7 @@ import org.libreblock.data.registries.effects.attributes.container.AttributeModi
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.world.World
+import org.libreblock.data.world.WorldTestUtil.initialize
 import org.libreblock.data.world.audio.MusicFrequencies
 import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.environment.AttributeModifier.Override as EnvironmentOverride
@@ -181,6 +183,14 @@ class RespawnDataTest {
         bossbarManager.bossbars[UUID.randomUUID()] = Bossbar(flags = BossbarFlags(darkSky = false, dragonBar = true, fog = false))
         read(this, "00 11 6D 69 6E 65 63 72 61 66 74 3A 74 68 65 5F 65 6E 64 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(this)
         assertEquals(world.music.delay, 100)
+    }
+
+    fun `the move up runs in the new level`() = session().run {
+        world.initialize(1)
+        world.border.setSize(20.0)
+        player.forceTeleport(Vec3d(10.5, 64.0, 0.5))
+        read(this, "00 11 6D 69 6E 65 63 72 61 66 74 3A 74 68 65 5F 65 6E 64 00 00 00 00 00 3F 00", ::RespawnS2CP).handle(this)
+        assertEquals(player.physics.position, Vec3d(10.5, 64.0, 0.5))
     }
 
     /** Without dragon music the stop still reads the previous level's background music cached by the camera probe. */

@@ -378,7 +378,7 @@ class GuiManagerStackTest {
     }
 
     @Test(timeOut = 30_000)
-    fun `closeInPortal drops a chat preserved by the terrain screen`() {
+    fun `closeInPortal keeps a chat preserved by the terrain screen`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()
         val client = Client(createProfiles())
@@ -398,13 +398,13 @@ class GuiManagerStackTest {
             assertEquals(chat.state, ElementStates.HIDDEN)
 
             runOnRenderThread(client.context) { gui.closeInPortal() }
-            assertEquals(chat.state, ElementStates.CLOSED)
+            assertEquals(chat.state, ElementStates.HIDDEN)
 
             runOnRenderThread(client.context) {
                 session.state = PlaySessionStates.PLAYING
                 terrain!!.tick()
             }
-            assertNull(gui.elementOrder.singleOrNull())
+            assertSame(gui.elementOrder.single(), chat)
         } finally {
             client.stop()
         }

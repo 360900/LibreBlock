@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.primitive.AtlasImageElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
+import org.libreblock.gui.rendering.gui.gui.EscapeHandler
 import org.libreblock.gui.rendering.gui.gui.screen.container.LecternState
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec.Rect
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
@@ -310,23 +311,25 @@ open class BookViewScreen(guiRenderer: GUIRenderer, pages: List<ChatComponent>, 
 }
 
 /** Lectern book view (statements 16 to 19; inventory/containers, Lectern). */
-class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : BookViewScreen(guiRenderer, emptyList(), false) {
+class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : BookViewScreen(guiRenderer, emptyList(), false), EscapeHandler {
     override val pausesGame: Boolean get() = false
     private val state = LecternState(container)
     private var book: ItemStack? = null
     private var changes = -1
-
-    /** Set to no screen without closing the menu, as inside a nether portal (other/gaps-6 statement 4). */
-    var keepMenu = false
 
     override fun layout(width: Int, height: Int, resize: Boolean) {
         super.layout(width, height, resize)
         refresh()
     }
 
+    override fun onEscape() {
+        container.close()
+        close()
+    }
+
     override fun controls(width: Int) {
         if (!session.player.gamemode.canBuild) return super.controls(width)
-        button(translate("gui.done"), EditScreenSpec.leftButton(width)) { close() }
+        button(translate("gui.done"), EditScreenSpec.leftButton(width)) { onEscape() }
         button(translate("lectern.take_book"), EditScreenSpec.rightButton(width)) { state.pressTakeBook() }
     }
 
@@ -368,10 +371,5 @@ class LecternScreen(guiRenderer: GUIRenderer, val container: LecternMenu) : Book
     override fun onOpen() {
         super.onOpen()
         session.player.items.opened = container
-    }
-
-    override fun onClose() {
-        super.onClose()
-        if (!keepMenu) container.close()
     }
 }

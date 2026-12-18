@@ -49,7 +49,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.client.ClientStates
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerScreen
-import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenInterruption
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenBackground
@@ -326,10 +325,8 @@ class GUIManager(
 
     /** Closes the open screen to no screen when it may not stay inside a nether portal. */
     fun closeInPortal() {
-        dropPreservedChat()
         val screen = elementOrder.firstOrNull()?.screen ?: return
         if (screen is TerrainScreen || ScreenInterruption.allowedInPortal(screen)) return
-        if (screen is LecternScreen) screen.keepMenu = true
         clear()
     }
 

@@ -61,6 +61,11 @@ abstract class PlayerEntity(
         return found
     }
 
+    /** Forgets the entry found so far, so the next ask looks it up again. */
+    fun forgetListEntry() {
+        resolvedAdditional = null
+    }
+
     var additional: PlayerAdditional = additional
         get() = resolveAdditional() ?: field
         private set

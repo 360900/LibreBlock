@@ -174,4 +174,14 @@ class AbilityRewriteTest {
         respawn(Gamemodes.SURVIVAL)
         assertTrue("kills" in scoreboard.objectives)
     }
+
+    fun `the local player looks its entry up again after a login`() = session().run {
+        val id = player.uuid
+        tabList.uuid[id] = PlayerAdditional("me", gamemode = Gamemodes.SURVIVAL)
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        login(Gamemodes.SPECTATOR)
+        assertEquals(player.gamemode, Gamemodes.SURVIVAL)
+        tabList.uuid[id] = PlayerAdditional("me", gamemode = Gamemodes.SPECTATOR)
+        assertEquals(player.gamemode, Gamemodes.SPECTATOR)
+    }
 }

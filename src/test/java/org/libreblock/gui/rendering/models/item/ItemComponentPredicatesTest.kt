@@ -172,9 +172,17 @@ class ItemComponentPredicatesTest {
         val sword = stack("diamond_sword", components = mapOf(minecraft("attribute_modifiers") to listOf(modifier)))
         assertTrue(conditionTest("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"operation":"minecraft:add_value"}]}}""", sword))
         val book = stack("written_book", components = mapOf(minecraft("writable_book_content") to mapOf("pages" to listOf(mapOf("raw" to "a", "filtered" to null)))))
-        val predicate = condition("minecraft:writable_book_content", """{"pages":"not a collection"}""")
+        val predicate = ItemConditionProperty.ComponentPredicate(minecraft("writable_book_content"), mapOf("pages" to "not a collection"), false)
         assertTrue(predicate.test(context(book, Registries(false, Versions.AUTOMATIC))))
         assertEquals(mapOf("pages" to "not a collection"), predicate.value)
+    }
+
+    @Test
+    fun `a value that does not decode drops the definition`() {
+        assertThrows<ItemDefinitionParseException> { condition("minecraft:damage", "5") }
+        assertThrows<ItemDefinitionParseException> { condition("minecraft:writable_book_content", """{"pages":"not a collection"}""") }
+        assertThrows<ItemDefinitionParseException> { condition("minecraft:glider", "1") }
+        condition("minecraft:damage", """{"damage":{"min":1}}""")
     }
 
     @Test

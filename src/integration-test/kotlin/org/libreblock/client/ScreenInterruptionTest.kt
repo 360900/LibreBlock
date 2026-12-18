@@ -18,6 +18,7 @@ import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.commands.arguments.UnattendedCommandOutcome
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
@@ -38,12 +39,14 @@ import org.libreblock.gui.rendering.gui.gui.screen.Screen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ChestScreen
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerGUIManager
 import org.libreblock.gui.rendering.gui.gui.screen.edit.LecternScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.DebugOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.DialogScreens
 import org.libreblock.gui.rendering.gui.gui.screen.menu.dialog.WaitingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
+import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.RespawnMenu
 import org.libreblock.gui.rendering.gui.gui.screen.title.AccessibilityOnboardingScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.DataPackFailureScreen
@@ -191,6 +194,32 @@ class ScreenInterruptionTest {
         assertTrue(sent().none { it is CloseContainerC2SP })
     }
 
+    fun `the lectern sends its close only on escape and f3 f6`() = play {
+        fun open() {
+            val lectern = LecternMenu(play, ContainerTestUtil.menuType("lectern"), null, 5)
+            play.player.items.containers[5] = lectern
+            play.player.items.opened = lectern
+            run { ContainerGUIManager.setContainer(it, lectern) }
+            assertTrue(screens.single() is LecternScreen)
+        }
+        open()
+        run { it.gui.open(RespawnMenu) }
+        assertTrue(screens.single() is RespawnMenu, screens.toString())
+        assertTrue(sent().none { it is CloseContainerC2SP })
+
+        run { it.gui.clear() }
+        open()
+        run { it.gui.popOrPause() }
+        assertTrue(screens.isEmpty())
+        assertEquals(sent().filterIsInstance<CloseContainerC2SP>().single().containerId, 5)
+
+        open()
+        f3f6()
+        assertTrue(screens.single() is DebugOptionsScreen, screens.toString())
+        assertEquals(sent().filterIsInstance<CloseContainerC2SP>().single().containerId, 5)
+        run { it.gui.clear() }
+    }
+
     fun `f3 f6 interrupts escapable screens only`() = play {
         val debug = context.debug
         run { it.gui.open(ChatElement) }
@@ -204,6 +233,12 @@ class ScreenInterruptionTest {
         assertTrue(screens.single() is DialogConfirmScreen)
         f3f6()
         assertTrue(screens.single() is DialogConfirmScreen)
+        assertFalse(debug.overlayVisible)
+
+        run { it.gui.clear(); ConfirmCommandDialog(it, UnattendedCommandOutcome.Confirm(messageKey = UnattendedCommandOutcome.PARSE_ERRORS_KEY, command = "x", primaryButton = UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand(), cancelButtonKey = UnattendedCommandOutcome.BACK_KEY)).show() }
+        assertTrue(screens.single() is ConfirmCommandDialog, screens.toString())
+        f3f6()
+        assertTrue(screens.single() is ConfirmCommandDialog, screens.toString())
         assertFalse(debug.overlayVisible)
 
         run { it.gui.clear(); it.gui.push(WaitingScreen(it)) }
