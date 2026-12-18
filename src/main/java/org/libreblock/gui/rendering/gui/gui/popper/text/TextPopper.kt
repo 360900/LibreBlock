@@ -44,6 +44,11 @@ open class TextPopper(
         forceSilentApply()
     }
 
+    fun updateText(text: Any) {
+        textElement.text = text
+        forceSilentApply()
+    }
+
     override fun forceRender(offset: Vec2f, consumer: GuiVertexConsumer, options: GUIVertexOptions?) {
         super.forceRender(offset, consumer, options)
 

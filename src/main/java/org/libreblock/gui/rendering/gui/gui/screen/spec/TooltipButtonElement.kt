@@ -22,14 +22,27 @@ import org.libreblock.gui.rendering.gui.gui.popper.Popper
 import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 
 /** A text button showing [tooltip] while hovered, also when inactive (ui/widgets "Tooltips"). */
-class TooltipButtonElement(guiRenderer: GUIRenderer, text: Any, val tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
+class TooltipButtonElement(guiRenderer: GUIRenderer, text: Any, tooltip: ChatComponent?, onSubmit: () -> Unit) : ButtonElement(guiRenderer, text, onSubmit = onSubmit) {
     private var popper: TextPopper? = null
+    var tooltip: ChatComponent? = tooltip
+        set(value) {
+            field = value
+            tooltipNarration = { value?.plain }
+            val current = popper ?: return
+            if (value == null) {
+                guiRenderer.popper -= current
+                popper = null
+            } else {
+                current.updateText(value)
+            }
+        }
 
     init {
         tooltipNarration = { tooltip?.plain }
     }
 
     override fun onMouseEnter(position: Vec2f, absolute: Vec2f): Boolean {
+        val tooltip = tooltip
         if (tooltip != null && popper == null) popper = TextPopper(guiRenderer, absolute, tooltip, widget = Popper.widget(this, position, absolute)).apply { show() }
         return super.onMouseEnter(position, absolute)
     }

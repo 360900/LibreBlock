@@ -39,6 +39,7 @@ import org.libreblock.data.social.SocialSession
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.registries.dimension.DimensionProperties
+import org.libreblock.data.registries.fallback.FallbackRegistries
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedRegistryCollector
@@ -123,7 +124,9 @@ object SessionTestUtil {
         ACCOUNT.set(session, TestAccount)
         VERSION.set(session, version)
         REGISTRIES.set(session, Registries(version = version))
-        session.registries.parent = ITUtil.loadRegistries(version)
+        val parent = ITUtil.loadRegistries(version)
+        parent.messageType.parent = FallbackRegistries.MESSAGE_TYPES.forVersion(version)
+        session.registries.parent = parent
         CLOCKS.set(session, ClockManager())
         WORLD.set(session, createWorld(session, light, (worldSize * 2 + 1).pow(2), dimension))
         RANDOM.set(session, java.util.Random())

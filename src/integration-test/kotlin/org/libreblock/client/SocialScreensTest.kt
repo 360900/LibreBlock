@@ -13,6 +13,7 @@
 
 package org.libreblock.client
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.LibreBlockSIT
@@ -24,13 +25,19 @@ import org.libreblock.data.social.SocialList
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.PopperGUIElement
+import org.libreblock.gui.rendering.gui.gui.popper.PopperManager
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.pause.PauseMenu
 import org.libreblock.gui.rendering.gui.gui.screen.social.PlayerOptionsScreen
 import org.libreblock.gui.rendering.gui.gui.screen.social.SocialInteractionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.spec.TooltipButtonElement
 import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.UUID
@@ -62,7 +69,26 @@ class SocialScreensTest {
             awaitFrames(context, 1)
             val options = (gui.gui.elementOrder.first() as LayoutedGUIElement<*>).layout as PlayerOptionsScreen
             val language = session.language
+            assertEquals(options.portrait.size, Vec2f(110.0f, 160.0f))
+            assertEquals(options.position(options.portrait), Vec2f(53.0f, 33.0f))
+            assertEquals(options.position(options.done), Vec2f(113.0f, 214.0f))
+            assertEquals(options.friendAction.size, Vec2f(200.0f, 20.0f))
+            assertTrue(options.friendAction.disabled)
+            assertTrue(options.report.disabled)
+            assertEquals((options.report as TooltipButtonElement).tooltip?.message, language.forceTranslate(minecraft("gui.player_options.report.tooltip.disabled")).plain)
             assertEquals((options.status.text as ChatComponent).plain, language.forceTranslate(minecraft("gui.friends.presence.status.online")).plain)
+            val mutePosition = options.position(options.mute)!! + Vec2f(10.0f, 10.0f)
+            context.rendering.runOnRenderThread { options.onMouseMove(mutePosition, mutePosition) }
+            awaitFrames(context, 2)
+            assertEquals(openTooltips(gui), listOf(language.forceTranslate(minecraft("gui.player_options.mute.tooltip")).message))
+            context.rendering.runOnRenderThread { options.mute.submit() }
+            assertTrue(session.social.manager.isMuted(entry.uuid))
+            assertEquals(options.mute.textElement.chatComponent.message, language.forceTranslate(minecraft("gui.player_options.unmute")).message)
+            assertEquals(options.mute.tooltip?.message, language.forceTranslate(minecraft("gui.player_options.unmute.tooltip")).message)
+            assertEquals(openTooltips(gui), listOf(language.forceTranslate(minecraft("gui.player_options.unmute.tooltip")).message))
+            context.rendering.runOnRenderThread { options.mute.submit() }
+            assertFalse(session.social.manager.isMuted(entry.uuid))
+            assertEquals(openTooltips(gui), listOf(language.forceTranslate(minecraft("gui.player_options.mute.tooltip")).message))
             entry.removed = true
             context.rendering.runOnRenderThread { options.tick() }
             assertEquals((options.status.text as ChatComponent).plain, language.forceTranslate(minecraft("gui.friends.presence.status.offline")).plain)
@@ -75,6 +101,10 @@ class SocialScreensTest {
             client.stop()
         }
     }
+    private fun openTooltips(gui: GUIRenderer) = (PopperManager::class.java.getDeclaredField("poppers").apply { isAccessible = true }.get(gui.popper) as List<*>).map {
+        (TextPopper::class.java.getDeclaredMethod("getTextElement").apply { isAccessible = true }.invoke((it as PopperGUIElement).layout) as TextElement).chatComponent.message
+    }
+
     private fun awaitFrames(context: RenderContext, frames: Int) {
         val start = context.renderStats.totalFrames
         val deadline = System.currentTimeMillis() + 30_000
