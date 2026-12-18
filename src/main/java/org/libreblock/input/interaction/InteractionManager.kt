@@ -114,9 +114,9 @@ class InteractionManager(val camera: SessionCamera) {
 
     private fun takeHotbar(slot: Int) = synchronized(hotbarPresses) { (hotbarPresses[slot] > 0).also { if (it) hotbarPresses[slot]-- } }
 
-    /** A screen opened while none was: stops breaking (block/client-prediction 17) and drops pending presses except attack and use (ui/controls statements 9 and 68). */
-    fun screenOpened() = synchronized(this) {
-        breaking.stop()
+    /** A screen opened while none was: stops breaking unless the empty screen was requested and drops pending presses except attack and use (ui/controls statements 9 and 68). */
+    fun screenOpened(abort: Boolean = true) = synchronized(this) {
+        if (abort) breaking.stop()
         queue.removeIf { it != Keys.ATTACK && it != Keys.USE }
         synchronized(hotbarPresses) { hotbarPresses.fill(0) }
         spectatorPresses = 0

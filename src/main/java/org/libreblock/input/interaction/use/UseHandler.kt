@@ -208,11 +208,11 @@ class UseHandler(
         if (current != null && !AdventurePredicates.test(current, stack, InteractionComponents.CAN_PLACE_ON)) return Results.PASS
         val actionTarget = copy(target, current?.state ?: AdventurePredicates.stateAt(session, target.blockPosition))
         var result = predictions.useOn(actionTarget, hand, stack)
+        if (!result.success && stack.item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack, false)
         if (result.success) {
             remainder(hand, stack)
             player.items.cooldown.apply(stack)
         }
-        if (!result.success && stack.item is PlaceableItem && InteractionComponents.has(stack, InteractionComponents.CONSUMABLE)) result = useLocal(hand, stack)
         if (player.abilities.instantBreak) {
             val after = inventory[hand]
             if (after != null && after.item == stack.item && after.count != stack.count) inventory[hand] = after.with(count = stack.count)
@@ -238,10 +238,10 @@ class UseHandler(
     }
 
     /** Statement 57, with the item predictions of item/client-behavior (statements 10, 12 and 14 to 29a). */
-    private fun useLocal(hand: Hands, stack: ItemStack): Results {
+    private fun useLocal(hand: Hands, stack: ItemStack, postUse: Boolean = true): Results {
         val outcome = predictions.useItem(hand, stack)
         if (outcome.kind == UseResultKind.PASS) (stack.item as? ItemUseHandler)?.let { return it.useItem(player, hand, stack).result }
-        if (outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) {
+        if (postUse && outcome.kind.consumesAction && player.using == null && duration(stack) <= 0) {
             remainder(hand, stack)
             player.items.cooldown.apply(stack)
         }

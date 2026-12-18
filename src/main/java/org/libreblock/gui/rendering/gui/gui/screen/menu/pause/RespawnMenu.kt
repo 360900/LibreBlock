@@ -136,7 +136,7 @@ class RespawnMenu(guiRenderer: GUIRenderer) : SpecScreen(guiRenderer, Background
             if (cause != null) element.layout.cause = cause
             if (element.state != ElementStates.OPENED && guiRenderer.gui.elementOrder.none { it === element }) {
                 if (cause == null) element.layout.cause = null
-                guiRenderer.gui.open(this)
+                guiRenderer.gui.open(this, cause == null)
             }
         }
 

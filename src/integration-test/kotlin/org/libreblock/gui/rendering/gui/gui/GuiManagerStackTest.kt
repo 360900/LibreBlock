@@ -233,6 +233,41 @@ class GuiManagerStackTest {
     }
 
     @Test(timeOut = 30_000)
+    fun `the death screen opened for no screen keeps the break and a requested screen aborts it`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val client = Client(createProfiles())
+        try {
+            client.start(audio = false, assets = false)
+            val session = createPlaySession()
+            client.enterPlay(session)
+            val renderer = client.context.renderer[GUIRenderer]!!
+            val gui = renderer.gui
+            val breaking = session.camera.interactions.breaking
+            runOnRenderThread(client.context) { ChatElement.open(renderer, "kept"); gui.clear(preserveChat = true) }
+            breaking::destroying.forceSet(true)
+            runOnRenderThread(client.context) { gui.openNoScreen() }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is ChatElement)
+            assertTrue(breaking.destroying)
+            runOnRenderThread(client.context) { gui.clear() }
+
+            session.player.healthCondition = HealthCondition(hp = 0.0f)
+            runOnRenderThread(client.context) { }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
+            assertTrue(breaking.destroying)
+
+            runOnRenderThread(client.context) { gui.clear(); gui.openNoScreen() }
+            assertTrue((gui.elementOrder.single() as LayoutedGUIElement<*>).layout is RespawnMenu)
+            assertTrue(breaking.destroying)
+
+            runOnRenderThread(client.context) { gui.clear(); gui.pause() }
+            assertFalse(breaking.destroying)
+        } finally {
+            client.stop()
+        }
+    }
+
+    @Test(timeOut = 30_000)
     fun `closing the last screen alive leaves no screen`() {
         LibreBlockSIT.setup()
         LibreBlockPropertiesLoader.load()

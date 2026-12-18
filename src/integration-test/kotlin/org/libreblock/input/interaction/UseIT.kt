@@ -183,6 +183,20 @@ class UseIT {
         assertEquals(player.items.inventory[EquipmentSlots.MAIN_HAND]!!.count, 2)
     }
 
+    fun `failed placement falling back to eating starts the use cooldown`() {
+        val player = create(pitch = 90.0f)
+        val session = player.session
+        session.world[BlockPosition(0, 63, 0)] = stone(session)
+        val consumable = linkedMapOf("consume_seconds" to 1.6f, "animation" to 1, "sound" to null, "has_consume_particles" to true, "effects" to emptyList<Any>())
+        val stack = ItemStack(item(session, "stone"), components = ItemComponents(mapOf(minecraft("consumable") to consumable, minecraft("use_cooldown") to mapOf("seconds" to 1.0f))))
+        player.items.inventory[EquipmentSlots.MAIN_HAND] = stack
+        player.press(Keys.USE)
+        assertTrue(player.clientTick().single() is BlockInteractC2SP)
+        assertNull(session.world[BlockPosition(0, 64, 0)])
+        assertEquals(player.using!!.stack, stack)
+        assertTrue(stack in player.items.cooldown)
+    }
+
     fun `use duration`() {
         val player = create()
         val use = player.session.camera.interactions.use

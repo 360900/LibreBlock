@@ -467,8 +467,7 @@ object BlockPlacement {
             path == "jukebox" -> default.with("playlist_mode", playlist(position))
             path == "redstone_lamp" -> default.with("lit", signal(position))
             path == "farmland" || path == "dirt_path" -> {
-                if (path == "dirt_path") lift(position)
-                if (BlockSurvival.survives(level, position, default)) default else default("dirt")
+                if (BlockSurvival.survives(level, position, default)) default else default("dirt").also { if (path == "dirt_path") lift(position) }
             }
 
             path.endsWith("_concrete_powder") -> {

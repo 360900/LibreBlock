@@ -423,10 +423,10 @@ class GUIManager(
         return runForEachDrag { it.onDragChar(char, dragged) }
     }
 
-    fun open(builder: GUIBuilder<*>) {
+    fun open(builder: GUIBuilder<*>, noScreen: Boolean = false) {
         val replacing = elementOrder.isNotEmpty()
         clear()
-        _push(this[builder], replacing)
+        _push(this[builder], replacing, noScreen)
     }
 
     fun popOrPause() {
@@ -442,7 +442,7 @@ class GUIManager(
         _push(this[builder])
     }
 
-    private fun _push(element: GUIElement, replacing: Boolean = false) {
+    private fun _push(element: GUIElement, replacing: Boolean = false, noScreen: Boolean = false) {
         if (element === preservedChat || element.isChat()) {
             if (preservedChat != null && preservedChat !== element) dropPreservedChat()
             preservedChat = null
@@ -450,7 +450,7 @@ class GUIManager(
         if (elementOrder.isEmpty()) {
             context.input.handler.handler = guiRenderer
             guiRenderer.widgetInput.onScreenOpened(false)
-            if (!replacing) (context.session?.camera?.interactions as InteractionManager?)?.screenOpened()
+            if (!replacing) (context.session?.camera?.interactions as InteractionManager?)?.screenOpened(!noScreen)
         }
         orderLock.acquire()
         val copy = elementOrder.toList()
@@ -639,7 +639,7 @@ class GUIManager(
         }
         val chat = preservedChat ?: return
         preservedChat = null
-        _push(chat)
+        _push(chat, noScreen = true)
     }
 
     private fun GUIElement.isChat() = (this as? LayoutedGUIElement<*>)?.layout is ChatElement
