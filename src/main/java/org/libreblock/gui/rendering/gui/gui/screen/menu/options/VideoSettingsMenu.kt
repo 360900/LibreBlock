@@ -235,10 +235,7 @@ class VideoSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRendere
         slider = SliderElement(guiRenderer, caption, 0.0, 1.0, OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble(), { OptionsSpec.generic(caption, tr("options.graphics.${PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]}").message, optionLabels) }) {
             val preset = PRESETS[OptionsSpec.fromEnumSlider(it.toFloat(), PRESETS.size)]
             if (preset == options.graphicsPreset.value) return@SliderElement
-            changed(slider) {
-                options.graphicsPreset.set(preset)
-                options.applyPreset(preset)
-            }
+            changed(slider) { options.applyPreset(preset) }
         }
         refreshers += Pair(slider) { slider.value = OptionsSpec.toEnumSlider(index(), PRESETS.size).toDouble() }
         slider.discreteStep = { value, forward -> OptionsSpec.stepEnum(value, PRESETS.size, forward) }

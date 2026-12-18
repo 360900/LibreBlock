@@ -34,7 +34,8 @@ class GameOptions(
     windows: Boolean = PlatformInfo.OS == OSTypes.WINDOWS,
 ) {
     private val ordered = ArrayList<GameOption<*>>()
-    private var applyingPreset = false
+    var applyingPreset = false
+        private set
 
     /** The last disk load could not read the file, so [save] must not replace it. */
     internal var fileReadFailed = false
@@ -187,11 +188,12 @@ class GameOptions(
         onChange(option)
     }
 
-    /** Overwrites the 18 preset-controlled options with the values of [preset]; `custom` changes nothing. */
+    /** Selects [preset] and overwrites the 18 preset-controlled options with its values, without saving; `custom` changes nothing else. */
     fun applyPreset(preset: String = graphicsPreset.value, anisotropyQuirk: Boolean = false) {
-        val values = OptionsSpec.preset(preset, anisotropyQuirk) ?: return
         applyingPreset = true
         try {
+            graphicsPreset.set(preset)
+            val values = OptionsSpec.preset(preset, anisotropyQuirk) ?: return
             biomeBlendRadius.set(values.biomeBlendRadius)
             renderDistance.set(values.renderDistance)
             prioritizeChunkUpdates.set(values.prioritizeChunkUpdates)

@@ -66,10 +66,9 @@ object KeyNames {
     /** The saved name a bound value resolves to: exact names first, then `key.keyboard.<value>` or `key.mouse.<button>`; anything else unbinds. */
     fun resolve(text: String): String {
         names[text]?.let { return it }
-        val isKeyboard = text.startsWith(KEYBOARD)
-        if (!isKeyboard && !text.startsWith(MOUSE)) return UNKNOWN
+        val isKeyboard = text.startsWith("$KEYBOARD.")
+        if (!isKeyboard && !text.startsWith("$MOUSE.")) return UNKNOWN
         val prefix = if (isKeyboard) KEYBOARD.length else MOUSE.length
-        if (text.length == prefix) throw OptionsSyntaxException("Key name $text has no value")
         val value = text.substring(prefix + 1).toIntOrNull() ?: return UNKNOWN
         return if (isKeyboard) keyboard(value) else mouse(value)
     }

@@ -289,7 +289,7 @@ object GameOptionsManager : ObserverOwner {
 
     private fun changed(option: GameOption<*>) {
         if (!syncing) sync(only = option)
-        if (option.cycle) save()
+        if (option.cycle && !options.applyingPreset) save()
     }
 
     /**

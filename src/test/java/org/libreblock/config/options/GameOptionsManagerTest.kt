@@ -466,6 +466,31 @@ class GameOptionsManagerTest {
     }
 
     @Test
+    fun `the graphics preset applies without saving while cycle options still save`(@TempDir dir: Path) {
+        val home = RunConfiguration.home
+        val enabled = GameOptionsManager.enabled
+        var saves = 0
+        try {
+            RunConfiguration.home = dir
+            GameOptionsManager.enabled = true
+            GameOptionsManager.boot(newProfiles()) { saves++ }
+            val options = GameOptionsManager.options
+            val before = saves
+            options.applyPreset(GameOptions.FAST)
+            assertEquals(GameOptions.FAST, options.graphicsPreset.value)
+            assertFalse(options.cutoutLeaves.value)
+            options.applyPreset(GameOptions.CUSTOM)
+            assertEquals(GameOptions.CUSTOM, options.graphicsPreset.value)
+            assertEquals(before, saves)
+            options.cutoutLeaves.set(true)
+            assertEquals(before + 1, saves)
+        } finally {
+            GameOptionsManager.enabled = enabled
+            RunConfiguration.home = home
+        }
+    }
+
+    @Test
     fun `reattaching keeps held observers bounded`() {
         val baselineProfiles = newProfiles()
         val baselineOptions = GameOptions(maxHeap = 2_000_000_000L, locale = Locale.ENGLISH, windows = false).apply {

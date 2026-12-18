@@ -208,6 +208,15 @@ class GameOptionsTest {
     }
 
     @Test
+    fun `bare and malformed key names unbind and loading continues`() {
+        val options = loaded("key_key.jump:key.keyboard", "key_key.attack:key.mouse", "key_key.drop:key.keyboardx5", "soundCategory_music:0.5")
+        assertEquals(KeyNames.UNKNOWN, options.keys["key.jump"]!!.value)
+        assertEquals(KeyNames.UNKNOWN, options.keys["key.attack"]!!.value)
+        assertEquals(KeyNames.UNKNOWN, options.keys["key.drop"]!!.value)
+        assertEquals(0.5, options.sounds["music"]!!.value)
+    }
+
+    @Test
     fun `old graphics mode splits into the new options`() {
         val fast = options().apply { load(listOf("version:4000", "graphicsMode:0")) }
         assertEquals("custom", fast.graphicsPreset.value)
