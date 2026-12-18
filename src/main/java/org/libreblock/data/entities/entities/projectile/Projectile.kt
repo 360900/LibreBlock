@@ -53,7 +53,7 @@ abstract class Projectile(session: PlaySession, entityType: EntityType, data: En
     val hitMargin: Float get() = ProjectileMotion.hitMargin(age)
 
     /** Client deflect hook (entity/mob-client-ticks 2). */
-    protected open fun deflect() = true
+    open fun deflect() = true
 
     protected open fun onHitEntity(entity: Entity) = Unit
 

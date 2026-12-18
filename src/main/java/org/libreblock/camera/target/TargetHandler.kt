@@ -417,6 +417,7 @@ class TargetHandler(
         }
 
         fun redirectable(entity: Entity): Boolean {
+            if (entity !is Projectile) return false
             val tags = entity.session.tags[MinecraftTagTypes.ENTITY_TYPE]
             if (tags?.get(REDIRECTABLE) == null) return entity.type.identifier in DEFAULT_REDIRECTABLE
             return tags.isIn(REDIRECTABLE, entity.type)
@@ -435,7 +436,7 @@ class TargetHandler(
             return redirectable(entity)
         }
 
-        fun pickRadius(entity: Entity) = if (entity is ShulkerBullet || entity is Projectile && redirectable(entity)) 1.0 else 0.0
+        fun pickRadius(entity: Entity) = if (entity is ShulkerBullet || redirectable(entity)) 1.0 else 0.0
 
         fun canPickFromInside(entity: Entity) = entity.type.identifier != minecraft("sulfur_cube") || (entity as? LivingEntity)?.equipment?.get(EquipmentSlots.BODY) == null
 

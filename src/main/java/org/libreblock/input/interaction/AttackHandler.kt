@@ -23,6 +23,7 @@ import org.libreblock.data.entities.entities.InteractionEntity
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
+import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.behavior.PerItemPredictions
@@ -135,7 +136,7 @@ class AttackHandler(
         if (identifier in ATTACHED && (!mayInteract(entity) || accepts(entity))) return
         val strength = player.attackStrength(0.5f)
         player.attackCounter = 0
-        if (identifier !in ARROWS && TargetHandler.redirectable(entity)) return
+        if (entity is Projectile && TargetHandler.redirectable(entity) && entity.deflect()) return
         val attackDamage = if (player.isRiptideAttacking) player.autoSpinAttackDamage.toDouble() else player.attributes[MinecraftAttributes.ATTACK_DAMAGE]
         var damage = attackDamage * (0.2f + strength * strength * 0.8f)
         if (player.items.inventory[EquipmentSlots.MAIN_HAND]?.item?.identifier == MACE) damage += PerItemPredictions.maceSmashBonus(player.physics.fallDistance, player.isFlyingWithElytra)
