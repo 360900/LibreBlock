@@ -132,14 +132,16 @@ object TextLayout {
         return text.substring(start)
     }
 
-    fun prefix(text: ChatComponent, width: Float, fonts: FontManager): BaseComponent {
+    fun prefix(text: ChatComponent, width: Float, fonts: FontManager): BaseComponent = prefix(text, width) { piece, codePoint -> advance(fonts, piece, codePoint) }
+
+    fun prefix(text: ChatComponent, width: Float, glyphAdvance: (TextComponent, Int) -> Float): BaseComponent {
         val result = BaseComponent()
         var remaining = width
         for (piece in pieces(text)) {
             var end = 0
             var stopped = false
             forEachCodePoint(glyphs(piece)) { _, next, codePoint ->
-                remaining -= advance(fonts, piece, codePoint)
+                remaining -= glyphAdvance(piece, codePoint)
                 if (remaining < 0.0f) {
                     stopped = true
                     return@forEachCodePoint false

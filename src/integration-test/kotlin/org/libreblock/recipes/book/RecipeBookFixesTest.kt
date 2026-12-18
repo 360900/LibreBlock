@@ -16,7 +16,6 @@ package org.libreblock.recipes.book
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
-import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.SoundCategories
@@ -42,23 +41,15 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.ToastsElement
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
-import org.libreblock.gui.rendering.input.key.manager.InputManager
 import org.libreblock.gui.rendering.models.item.ItemRender
-import org.libreblock.gui.rendering.models.loader.ModelLoader
-import org.libreblock.gui.rendering.renderer.renderer.RendererManager
-import org.libreblock.gui.rendering.reload.ResourceReloadManager
-import org.libreblock.gui.rendering.tint.TintManager
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
-import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
-import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.play.*
 import org.libreblock.recipes.book.RecipeBookTestUtil.sent
-import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.awt.image.BufferedImage
@@ -96,23 +87,7 @@ class RecipeBookFixesTest {
     }
     private fun item(name: String, model: Model) = object : Item(minecraft(name)) {}.apply { this.model = model }
 
-    private fun gui(session: PlaySession): GUIRenderer {
-        val gui = GuiRenderTestUtil.create(Vec2f(427, 240))
-        GUIRenderer::class.java.getDeclaredField("profile").apply { isAccessible = true }.set(gui, session.profiles.gui)
-        gui.context.session = session
-        gui.context::events.forceSet(EventMaster())
-        gui.context::reloadManager.forceSet(ResourceReloadManager())
-        val renderers = RendererManager::class.java.allocate()
-        RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderers, linkedMapOf<Any, Any>())
-        gui.context::renderer.forceSet(renderers)
-        val input = InputManager(gui.context)
-        gui.context::input.forceSet(input)
-        input.init()
-        gui.context::models.forceSet(ModelLoader(gui.context))
-        gui.context::tints.forceSet(TintManager(gui.context))
-        gui.context::window.forceSet(DummyWindow(gui.context))
-        return gui
-    }
+    private fun gui(session: PlaySession, size: Vec2f = Vec2f(427, 240)): GUIRenderer = GuiRenderTestUtil.create(session, size)
     private fun keys(gui: GUIRenderer, key: KeyCodes, down: Boolean) {
         gui.context.events.fire(KeyInputEvent(gui.context, key, if (down) KeyChangeTypes.PRESS else KeyChangeTypes.RELEASE))
     }
@@ -134,8 +109,8 @@ class RecipeBookFixesTest {
         gui.atlas.load()
     }
 
-    private fun openCrafting(session: PlaySession): Pair<CraftingScreen, GUIRenderer> {
-        val gui = gui(session)
+    private fun openCrafting(session: PlaySession, size: Vec2f = Vec2f(427, 240)): Pair<CraftingScreen, GUIRenderer> {
+        val gui = gui(session, size)
         val menu = CraftingMenu(session, ContainerTestUtil.menuType("crafting"), null, 1)
         session.player.items.containers[1] = menu
         return Pair(CraftingScreen(gui, menu).also { it.onOpen() }, gui)
@@ -279,6 +254,32 @@ class RecipeBookFixesTest {
         assertTrue(decorations.contains("fill:000000FF"), events.toString())
         assertTrue(decorations.contains("fill:%06XFF".format(bar.color)), events.toString())
         assertTrue(decorations.contains("char"), events.toString())
+    }
+    fun `overlay open consumes a toggle press and closes only the overlay`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        val result = ItemSlotDisplay(s.registries.item.getId(s.registries.item[minecraft("stone")]!!))
+        val display = ShapelessRecipeDisplay(emptyList(), result, EmptySlotDisplay)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1, group = 1, display = display), 0), Pair(RecipeBookTestUtil.entry(2, group = 1, display = display), 0)), true)
+        val (screen, _) = openCrafting(s)
+        val panel = panel(screen)
+        val widget = panel.widget
+        widget.openOverlay(0, widget.buttonX(0), widget.buttonY(0))
+        assertNotNull(widget.overlay)
+        assertTrue(panel.onMousePress(panel.toggleX.toDouble(), panel.toggleY.toDouble(), 0))
+        assertNull(widget.overlay)
+        assertTrue(widget.visible)
+        assertTrue(s.sent().isEmpty())
+    }
+    fun `narrow visible book hides the toggle and gives it no tooltip`() {
+        val s = createSession()
+        s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, true)
+        s.player.recipeBook.add(listOf(Pair(RecipeBookTestUtil.entry(1), 0)), true)
+        val (screen, gui) = openCrafting(s, Vec2f(320, 240))
+        val panel = panel(screen)
+        val sink = Sink()
+        val canvas = ContainerSprites.Canvas(HudCanvas(gui, Vec2f.EMPTY, sink, null))
+        assertFalse(panel.drawTooltip(canvas, panel.toggleX + 18, panel.toggleY + 9) { _, _, _, _ -> })
     }
     fun `overlay keeps its craftability snapshot and miniatures use 0_375 scale`() {
         val s = createSession()

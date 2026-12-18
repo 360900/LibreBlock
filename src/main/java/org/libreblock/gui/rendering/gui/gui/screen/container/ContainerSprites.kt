@@ -25,6 +25,7 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
 import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.mesh.consumer.ClippedGuiVertexConsumer.Companion.scissor
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 
@@ -227,6 +228,14 @@ object ContainerSprites {
                 val end = minOf(u + width, (half + 1) * HALF)
                 if (end > start) sprite("bg/$name/$half", HALF, sheetHeight, start - half * HALF, v, x + start - u, y, end - start, height)
             }
+        }
+
+        /** A canvas whose drawing is restricted to the rectangle ([x], [y]) to ([x] + [width], [y] + [height]) in screen coordinates. */
+        fun clipped(x: Int, y: Int, width: Int, height: Int): Canvas {
+            val offset = hud.offset
+            val scale = hud.scale
+            val scissor = hud.consumer.scissor(offset.x + x * scale, offset.y + y * scale, offset.x + (x + width) * scale, offset.y + (y + height) * scale)
+            return Canvas(HudCanvas(hud.gui, offset, scissor, hud.options, scale, hud.width, hud.height))
         }
 
         private fun quad(sprite: AtlasElement, x0: Float, y0: Float, x1: Float, y1: Float, u0: Float, v0: Float, u1: Float, v1: Float, color: Int) {

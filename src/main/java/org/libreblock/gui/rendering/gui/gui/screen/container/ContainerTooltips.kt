@@ -31,6 +31,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.Colored
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
@@ -256,6 +257,15 @@ object ContainerTooltips {
         val widths = HashMap<Int, Int>()
         val glyphs = GlyphWidths { codePoint -> widths.getOrPut(codePoint) { measure(line(Character.toString(codePoint))) } }
         return TextWrap.wrap(raw, max(maxWidth, 1), glyphs).map { if (it.begin == it.end) ChatComponent.EMPTY else line(raw.substring(it.begin, it.end)) }
+    }
+
+    /** The longest prefix of [text] no wider than [maxWidth], keeping its style. */
+    fun prefixText(text: ChatComponent, maxWidth: Int, measure: (ChatComponent) -> Int): ChatComponent {
+        val raw = text.message
+        if (raw.isEmpty() || measure(text) <= maxWidth) return text
+        return TextLayout.prefix(text, maxWidth.toFloat()) { piece, codePoint ->
+            measure(piece.copy(message = String(Character.toChars(codePoint)))).toFloat()
+        }
     }
 
     /** Clips [text] to fit within [maxWidth] pixels, appending `...` when clipped (Active effects rule 6). */

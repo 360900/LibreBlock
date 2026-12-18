@@ -20,6 +20,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.narrator.NarrationElements
 import org.libreblock.gui.narrator.NarrationOutput
 import org.libreblock.gui.narrator.NarrationTriggers
+import org.libreblock.gui.rendering.gui.gui.screen.container.Draw
 import org.libreblock.gui.rendering.gui.gui.screen.container.SmithingScreen
 import org.libreblock.gui.rendering.gui.test.GuiRenderTestUtil
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -56,6 +57,29 @@ class SmithingScreenTest {
         }
         entry.narrate(output)
         return hints.singleOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun `only the empty template slot shows an icon, switching between the two template icons every 30 ticks`() {
+        val s = createSession()
+        val (menu, _) = screen(s)
+        fun plan(ticks: Int) = SmithingScreen.backgroundPlan(menu, ticks, 100, 50)
+        val armorTrim = listOf(Draw.Sprite("container/slot/smithing_template_armor_trim", 108, 98, 16, 16))
+        val netheriteUpgrade = listOf(Draw.Sprite("container/slot/smithing_template_netherite_upgrade", 108, 98, 16, 16))
+
+        // Plain switch: the whole period shows one icon, with nothing blended in before the change.
+        for (tick in 0 until 30) assertEquals(plan(tick), armorTrim, "tick $tick")
+        for (tick in 30 until 60) assertEquals(plan(tick), netheriteUpgrade, "tick $tick")
+        assertEquals(plan(60), armorTrim)
+        assertEquals(plan(90), netheriteUpgrade)
+
+        // Base and addition slots never show icons, whether or not a template is present.
+        menu.setItem(1, s.item("diamond_chestplate"))
+        assertEquals(plan(0), armorTrim)
+        menu.setItem(1, null)
+        menu.setItem(0, s.item("sentry_armor_trim_smithing_template"))
+        for (tick in listOf(0, 29, 30, 59, 120)) assertEquals(plan(tick), emptyList<Draw.Sprite>(), "tick $tick")
+        menu.setItem(0, s.item("netherite_upgrade_smithing_template"))
+        for (tick in listOf(0, 29, 30, 59, 120)) assertEquals(plan(tick), emptyList<Draw.Sprite>(), "tick $tick")
     }
 
     fun `empty smithing slots show the template descriptions`() {

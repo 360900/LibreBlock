@@ -429,6 +429,16 @@ class ContainerScreenVectorsTest {
         assertTrue(option1Texts.size >= 2)
         assertEquals(option1Texts.last().text.message, "-1")
 
+        // Enchantment name is a single line trimmed to 86 minus the cost width (not wrapped onto a second line)
+        val generated = ContainerFormulas.enchantmentWords(Random(0))
+        val wideMeasure: (ChatComponent) -> Int = { it.message.length * 10 }
+        val trimmed = EnchantmentScreen.optionPlan(menu, 0, 0, 0, false, Random(0), wideMeasure)
+        val nameTexts = trimmed.filterIsInstance<Draw.Text>().dropLast(1)
+        assertEquals(nameTexts.size, 1)
+        assertEquals(nameTexts.single().text.message, generated.take(7))
+        assertEquals(nameTexts.single().x, 80)
+        assertEquals(nameTexts.single().y, 16)
+
         // Vector 799: all costs 0, Tab three times: input group, inventory, hotbar
         val zero = EnchantmentMenu(s, ContainerTestUtil.menuType("enchantment"), null, 2)
         val order = TabOrder().also { EnchantmentScreen.tabStops(it, zero) }

@@ -26,11 +26,19 @@ import org.libreblock.gui.rendering.gui.atlas.AtlasManager
 import org.libreblock.gui.rendering.gui.atlas.textures.CodeTexturePart
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.widgets.WidgetInputTracker
+import org.libreblock.gui.rendering.input.key.manager.InputManager
+import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureLoader
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
+import org.libreblock.gui.rendering.system.window.dummy.DummyWindow
+import org.libreblock.gui.rendering.tint.TintManager
+import org.libreblock.modding.event.master.EventMaster
+import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 
@@ -58,6 +66,25 @@ object GuiRenderTestUtil {
         renderer::widgetInput.forceSet(WidgetInputTracker())
 
         return renderer
+    }
+
+    /** A renderer for container and recipe-book screens with the session wiring those screens read. */
+    fun create(session: PlaySession, size: Vec2f = Vec2f(427.0f, 240.0f)): GUIRenderer {
+        val gui = create(size)
+        GUIRenderer::class.java.getDeclaredField("profile").apply { isAccessible = true }.set(gui, session.profiles.gui)
+        gui.context.session = session
+        gui.context::events.forceSet(EventMaster())
+        gui.context::reloadManager.forceSet(ResourceReloadManager())
+        val renderers = RendererManager::class.java.allocate()
+        RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderers, linkedMapOf<Any, Any>())
+        gui.context::renderer.forceSet(renderers)
+        val input = InputManager(gui.context)
+        gui.context::input.forceSet(input)
+        input.init()
+        gui.context::models.forceSet(ModelLoader(gui.context))
+        gui.context::tints.forceSet(TintManager(gui.context))
+        gui.context::window.forceSet(DummyWindow(gui.context))
+        return gui
     }
 
 

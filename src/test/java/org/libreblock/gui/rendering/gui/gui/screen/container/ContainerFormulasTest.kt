@@ -286,8 +286,17 @@ class ContainerFormulasTest {
         val noBuildBtns = LecternState.controlButtons(427, mayBuild = false)
         assertEquals(1, noBuildBtns.size)
         assertEquals(LecternState.ControlButton("done", "gui.done", 113, 196, 200, 20), noBuildBtns[0])
-        // Enchantment words: 3 or 4 words from list
-        assertEquals(62, ContainerFormulas.ENCHANT_WORDS.distinct().size)
+        // Enchantment words: 3 or 4 words from LibreBlock's own list, as long as the specified one
+        assertEquals(ContainerFormulas.ENCHANT_WORDS.toList(), listOf(
+            "amber", "brook", "cinder", "dusk", "ember", "fern", "glimmer", "harrow", "iris", "juniper",
+            "kestrel", "lumen", "marrow", "nettle", "orchard", "pebble", "quill", "rune", "sable", "thistle",
+            "umber", "vale", "willow", "yarrow", "zephyr", "moss", "tide", "frost", "loam", "slate",
+            "bramble", "hollow", "lantern", "cobalt", "drift", "ferrous", "gale", "hearth", "kiln", "meadow",
+            "north", "opal", "prism", "quarry", "ripple", "shard", "tallow", "vesper", "wick", "alder",
+            "birch", "copper", "dew", "flint", "grove", "heron", "ivy", "marsh", "oaken", "spindle",
+            "vorlan", "quessa",
+        ))
+        assertEquals(ContainerFormulas.ENCHANT_WORDS.distinct().size, 62)
         val words = ContainerFormulas.enchantmentWords(Random(0L)).split(' ')
         assertTrue(words.size in 3..4)
         assertTrue(words.all { it in ContainerFormulas.ENCHANT_WORDS })

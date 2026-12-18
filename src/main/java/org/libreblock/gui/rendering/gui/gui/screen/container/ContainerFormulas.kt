@@ -193,7 +193,7 @@ object ContainerFormulas {
         return current + (target - current) * (1.0 - exp(-elapsedMs / 50.0))
     }
 
-    /** Enchantment table random name words (spec Enchantment table, Client-local randomness). */
+    /** Enchantment table random name words: LibreBlock's own list, as long as the specified one so the random draws line up. */
     val ENCHANT_WORDS = arrayOf(
         "amber", "brook", "cinder", "dusk", "ember", "fern", "glimmer", "harrow", "iris", "juniper",
         "kestrel", "lumen", "marrow", "nettle", "orchard", "pebble", "quill", "rune", "sable", "thistle",

@@ -635,9 +635,8 @@ class EnchantmentScreen(gui: GUIRenderer, container: EnchantmentMenu) : Containe
                 highlight -> 0xFFFFFF80.toInt()
                 else -> 0xFF685E4A.toInt()
             }
-            for ((line, text) in ContainerTooltips.wrapText(name, (86 - costWidth).coerceAtLeast(10), measure).take(2).withIndex()) {
-                plan += Draw.Text(text, bx + 20, by + 2 + line * 8, nameColor, false)
-            }
+            val shownName = ContainerTooltips.prefixText(name, 86 - costWidth, measure)
+            plan += Draw.Text(shownName, bx + 20, by + 2, nameColor, false)
             plan += Draw.Text(costText, bx + 108 - 2 - costWidth, by + 9, if (active) 0xFF80FF20.toInt() else 0xFF407F10.toInt(), true)
             return plan
         }
@@ -692,10 +691,7 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
 
     override fun drawBackground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
         canvas.background("smithing", left, top, 0, 0, imageWidth, imageHeight)
-        if (container.slots[0].stack == null) {
-            val sprite = TEMPLATE_ICONS[(ticks / 30) % TEMPLATE_ICONS.size]
-            canvas.sprite(sprite, left + 8, top + 48, 16, 16)
-        }
+        drawPlan(canvas, backgroundPlan(container, ticks, left, top))
         if (container.error) canvas.sprite("container/smithing/error", left + 65, top + 46, 28, 21)
         drawStand(canvas)
     }
@@ -741,6 +737,14 @@ class SmithingScreen(gui: GUIRenderer, container: SmithingMenu) : ContainerScree
         private const val NO_BASE_PLATE = 0x08
         private val SLOTS = mapOf("head" to EquipmentSlots.HEAD, "chest" to EquipmentSlots.CHEST, "legs" to EquipmentSlots.LEGS, "feet" to EquipmentSlots.FEET)
         private val TEMPLATE_ICONS = listOf("container/slot/smithing_template_armor_trim", "container/slot/smithing_template_netherite_upgrade")
+        private const val CYCLE_TICKS = 30
+
+        /** The slot backgrounds: only the empty template slot shows an icon, switching to the next template icon every 30 ticks; the base and addition slots show none. */
+        fun backgroundPlan(menu: SmithingMenu, ticks: Int, left: Int, top: Int): List<Draw.Sprite> {
+            if (menu.slots.getOrNull(0)?.stack != null) return emptyList()
+            val icon = TEMPLATE_ICONS[Math.floorMod(ticks / CYCLE_TICKS, TEMPLATE_ICONS.size)]
+            return listOf(Draw.Sprite(icon, left + 8, top + 48, 16, 16))
+        }
 
         /** Whether the error tooltip shows: the flag is set and the image-relative mouse is in the box one pixel larger than the icon, 64 ≤ x < 94 and 45 ≤ y < 68. */
         fun errorTooltip(error: Boolean, x: Int, y: Int) = error && x in 64 until 94 && y in 45 until 68
@@ -813,6 +817,7 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
 
         if (showButtons) {
             val shift = scrollAmount.toInt()
+            val list = canvas.clipped(left + 60, top + 13, 56, 56)
             for (i in container.selectable.indices) {
                 val bx = left + 60 + (i % 4) * 14
                 val by = top + 13 + (i / 4) * 14 - shift
@@ -823,8 +828,8 @@ class LoomScreen(gui: GUIRenderer, container: LoomMenu) : ContainerScreen<LoomMe
                     hovered -> "container/loom/pattern_highlighted"
                     else -> "container/loom/pattern"
                 }
-                canvas.sprite(sprite, bx, by, 14, 14)
-                drawPlan(canvas, patternIcon(patternAsset(session, container.selectable[i]) ?: continue, bx, by))
+                list.sprite(sprite, bx, by, 14, 14)
+                drawPlan(list, patternIcon(patternAsset(session, container.selectable[i]) ?: continue, bx, by))
             }
         }
         val result = container.slots[3].stack
@@ -953,6 +958,7 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
         canvas.sprite(if (max > 0) "container/stonecutter/scroller" else "container/stonecutter/scroller_disabled", left + 119, if (max > 0) thumbY else top + 15, 12, 15)
 
         val list = recipes
+        val clipped = canvas.clipped(left + 52, top + 15, 64, 54)
         val shift = scrollAmount.toInt()
         for ((i, recipe) in list.withIndex()) {
             val bx = left + 52 + (i % 4) * 16
@@ -964,9 +970,9 @@ class StonecutterScreen(gui: GUIRenderer, container: StonecutterMenu) : Containe
                 hovered -> "container/stonecutter/recipe_highlighted"
                 else -> "container/stonecutter/recipe"
             }
-            canvas.sprite(sprite, bx, by, 16, 18)
+            clipped.sprite(sprite, bx, by, 16, 18)
             val stack = SlotDisplayResolver(session).first(recipe.result)
-            if (stack != null) drawItem(canvas, stack, bx, by + 1)
+            if (stack != null) drawItem(clipped, stack, bx, by + 1)
         }
     }
 
@@ -1167,12 +1173,13 @@ class MerchantScreen(gui: GUIRenderer, container: MerchantMenu) : ContainerScree
     }
 
     override fun drawForeground(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int) {
+        val list = canvas.clipped(left + 5, top + 18, 88, 139)
         for ((i, offer) in container.offers.withIndex()) {
             val bx = left + 5
             val by = top + buttonY(i, scrollAmount)
             if (by + 20 <= top + 18 || by >= top + 157) continue
             val hovered = mouseX in bx until (bx + 88) && mouseY in by until (by + 20) && mouseY in (top + 18) until (top + 157)
-            drawPlan(canvas, buttonPlan(offer, bx, by, hovered || tabOrder.focused == TradeFocus(i)))
+            drawPlan(list, buttonPlan(offer, bx, by, hovered || tabOrder.focused == TradeFocus(i)))
         }
     }
 

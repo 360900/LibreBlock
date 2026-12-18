@@ -53,6 +53,7 @@ class RecipeBookPanel(
     val overlayOpen get() = widget.overlay != null
     val toggleX get() = widget.toggleX
     val toggleY get() = widget.toggleY
+    private val toggleShown get() = !visible || widget.wide
 
     fun updateLayout(width: Int, height: Int) {
         if (width != widget.width || height != widget.height) widget.layout(width, height)
@@ -92,7 +93,7 @@ class RecipeBookPanel(
     fun activateFocused(id: Any?): Boolean {
         when (id) {
             STOP_TOGGLE -> {
-                if (visible && !widget.wide) return true
+                if (!toggleShown) return true
                 toggle()
             }
             STOP_FILTER -> widget.pressFilter()
@@ -233,7 +234,7 @@ class RecipeBookPanel(
     fun ghostStackFor(slot: MenuSlot): ItemStack? = element.ghostStack(slot.index)
 
     fun drawTooltip(canvas: ContainerSprites.Canvas, mouseX: Int, mouseY: Int, drawItem: (ContainerSprites.Canvas, ItemStack, Int, Int) -> Unit): Boolean {
-        if (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && screen.tabOrder.focused === STOP_TOGGLE)) {
+        if (toggleShown && (toggleHovered(mouseX, mouseY) || (screen.keyboardInput && screen.tabOrder.focused === STOP_TOGGLE))) {
             ContainerTooltips.drawLines(canvas, listOf(session.language.tr(TOGGLE_TOOLTIP)), mouseX, mouseY, titleLines = 0)
             return true
         }
@@ -260,7 +261,7 @@ class RecipeBookPanel(
         if (screen.container.spectator) return false
         val mouseX = x.toInt()
         val mouseY = y.toInt()
-        if (button == 0 && toggleHovered(mouseX, mouseY) && !(visible && !widget.wide)) {
+        if (button == 0 && !overlayOpen && toggleHovered(mouseX, mouseY) && toggleShown) {
             toggle()
             // The toggle press still continues into slot handling with the image already moved.
             return false
