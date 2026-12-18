@@ -159,7 +159,7 @@ object ItemStackDrawer {
                 emit(transform(matrix, quad.positions), UnpackedUVArray(quad.uv).pack(), texture, layer.tint(quad.tintIndex), quad.direction, glint, false, quad.lightEmission, specialUV)
             }
             val type = layer.special ?: continue
-            val model = special(context, type, layer.specialData ?: continue, stack) ?: continue
+            val model = special(context, type, layer.specialData ?: continue, stack, layer.specialModel) ?: continue
             val collector = Collector { positions, uv, texture, tint ->
                 val mode = (texture as? GlintTexture)?.mode ?: 0
                 val base = (texture as? GlintTexture)?.texture ?: texture
@@ -179,15 +179,15 @@ object ItemStackDrawer {
         return uv
     }
 
-    private fun special(context: RenderContext, type: ResourceLocation, data: JsonObject, stack: ItemStack): SpecialModel? {
-        val model = SpecialItemModels.create(type.path, data, stack, context.session?.registries) ?: return null
+    private fun special(context: RenderContext, type: ResourceLocation, data: JsonObject, stack: ItemStack, cached: SpecialModel? = null): SpecialModel? {
+        val model = cached ?: SpecialItemModels.create(type.path, data, stack, context.session?.registries) ?: return null
         if (model !is SpecialModel.PlayerHead) return model
         return model.copy(skin = stack.components[PROFILE]?.let { ProfileSkins.resolve(context, it) }?.takeIf { it.state == DynamicTextureState.LOADED })
     }
 
     /** The geometry vertices of a special model, in item space. */
-    fun specialExtents(context: RenderContext, type: ResourceLocation, data: JsonObject, stack: ItemStack): FloatArray {
-        val model = SpecialItemModels.create(type.path, data, stack, context.session?.registries) ?: return ItemRenderState.EMPTY_FLOATS
+    fun specialExtents(context: RenderContext, type: ResourceLocation, data: JsonObject, stack: ItemStack, cached: SpecialModel? = null): FloatArray {
+        val model = cached ?: SpecialItemModels.create(type.path, data, stack, context.session?.registries) ?: return ItemRenderState.EMPTY_FLOATS
         val positions = ArrayList<Float>()
         model.emit(context.textures.static, ItemTransform.IDENTITY, Collector { quad, _, _, _ -> for (value in quad) positions += value })
         return positions.toFloatArray()

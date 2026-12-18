@@ -24,6 +24,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
@@ -45,6 +46,7 @@ object ItemTestUtil {
 }
 
 class TestEnvironment : ItemModelEnvironment {
+    override var registries: Registries? = null
     val definitions = HashMap<ResourceLocation, ItemDefinition>()
     override val missing = ItemTestUtil.model(ItemModelResolver.MISSING)
     var shift = false

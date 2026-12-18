@@ -16,11 +16,19 @@ package org.libreblock.gui.rendering.models.item
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.datafixer.DataFixer
+import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
+import org.libreblock.protocol.protocol.buffers.codec.HashNode
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.json
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
 import org.libreblock.gui.rendering.models.item.special.ItemDefinitionNode
@@ -32,12 +40,29 @@ import java.time.ZonedDateTime
 
 /** Test vectors of spec other/gaps-8 Part 5. */
 class ItemComponentPredicatesTest {
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+            DataFixer.load()
+        }
+    }
 
     private fun condition(predicate: String, value: String) = ItemConditionProperty.parse(json("""{"property":"minecraft:component","predicate":"$predicate","value":$value}""")) as ItemConditionProperty.ComponentPredicate
 
     private fun matches(predicate: String, value: String, stack: ItemStack): Boolean {
         val condition = condition(predicate, value)
         return ItemComponentPredicates.matches(condition.predicate, condition.value, condition.presence, stack, null)
+    }
+
+    private fun context(stack: ItemStack, registries: Registries, level: ItemLevelView = TestLevel()): ItemResolveContext {
+        val env = TestEnvironment().apply { this.registries = registries }
+        return ItemResolveContext(stack, DisplayContext.GUI, level, TestOwner(), 0, env)
+    }
+
+    private fun conditionTest(predicate: String, value: String, stack: ItemStack): Boolean {
+        return condition(predicate, value).test(context(stack, Registries(false, Versions.AUTOMATIC)))
     }
 
     private fun sword(damage: Int, max: Int = 1561) = stack("diamond_sword", components = mapOf(ItemStackComponents.DAMAGE to damage, ItemStackComponents.MAX_DAMAGE to max))
@@ -139,6 +164,56 @@ class ItemComponentPredicatesTest {
         val chest = stack("chest", components = mapOf(minecraft("container") to listOf(stack("diamond_sword", components = mapOf(minecraft("unbreakable") to Unit)))))
         assertTrue(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:unbreakable":{}}}]}}""", chest))
         assertFalse(matches("minecraft:container", """{"items":{"contains":[{"components":{"minecraft:max_stack_size":16}}]}}""", chest))
+    }
+
+    @Test
+    fun `condition predicates re-decode per level and keep the original on failure`() {
+        val modifier = mapOf("attribute" to minecraft("attack_damage"), "id" to "minecraft:test", "amount" to 1.0, "operation" to 0, "slot" to 0)
+        val sword = stack("diamond_sword", components = mapOf(minecraft("attribute_modifiers") to listOf(modifier)))
+        assertTrue(conditionTest("minecraft:attribute_modifiers", """{"modifiers":{"contains":[{"operation":"minecraft:add_value"}]}}""", sword))
+        val book = stack("written_book", components = mapOf(minecraft("writable_book_content") to mapOf("pages" to listOf(mapOf("raw" to "a", "filtered" to null)))))
+        val predicate = condition("minecraft:writable_book_content", """{"pages":"not a collection"}""")
+        assertTrue(predicate.test(context(book, Registries(false, Versions.AUTOMATIC))))
+        assertEquals(mapOf("pages" to "not a collection"), predicate.value)
+    }
+
+    @Test
+    fun `condition predicates re-decode after a registries revision change`() {
+        val registries = Registries(false, Versions.AUTOMATIC).apply {
+            putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
+        }
+        val sword = stack("diamond_sword", components = mapOf(ItemStackComponents.ENCHANTMENTS to mapOf(0 to 2)))
+        val chest = stack("chest", components = mapOf(minecraft("container") to listOf(sword)))
+        val predicate = condition("minecraft:container", """{"items":{"contains":[{"items":"minecraft:diamond_sword","components":{"minecraft:enchantments":{"minecraft:sharpness":2}}}]}}""")
+        val ctx = context(chest, registries)
+        assertTrue(predicate.test(ctx))
+        registries.putSynced(minecraft("enchantment"), listOf(minecraft("unbreaking") to null))
+        assertFalse(predicate.test(ctx))
+    }
+
+    @Test
+    fun `partial predicate shapes match their predicates and select case decoding`() {
+        val registries = Registries(false, Versions.AUTOMATIC).apply {
+            putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
+            potion.addItem(minecraft("swiftness"), 0)
+        }
+        val enchantmentPredicate = DataFormCodec.partialPredicate("enchantments", listOf(mapOf("enchantments" to "minecraft:sharpness", "levels" to mapOf("min" to 3))), registries)
+        assertTrue(enchantmentPredicate is List<*>)
+        assertTrue(ItemComponentPredicates.matches(minecraft("enchantments"), enchantmentPredicate, false, enchanted("sharpness" to 3), registries))
+        assertFalse(ItemComponentPredicates.matches(minecraft("enchantments"), enchantmentPredicate, false, enchanted("sharpness" to 2), registries))
+
+        val effects = mapOf("contains" to listOf(mapOf("minecraft:speed" to mapOf("amplifier" to 0, "duration" to 3600))))
+        val potionPredicate = DataFormCodec.partialPredicate("potion_contents", mapOf("potions" to "minecraft:swiftness", "effects" to effects), registries)
+        assertTrue(potionPredicate is Map<*, *>)
+        val potion = stack("potion", components = mapOf(ItemStackComponents.POTION_CONTENTS to mapOf("potion_id" to minecraft("swiftness"), "custom_effects" to emptyList<Any>())))
+        assertTrue(ItemComponentPredicates.matches(minecraft("potion_contents"), potionPredicate, false, potion, registries))
+
+        val enchantments = DataFormCodec.patch(mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 2)), registries)["minecraft:enchantments"]
+        assertEquals(HashNode.of(enchantments), ComponentDataForm.of(minecraft("enchantments"), mapOf(0 to 2), registries))
+
+        val potionContents = DataFormCodec.patch(mapOf("minecraft:potion_contents" to mapOf("potion" to "minecraft:swiftness")), registries)["minecraft:potion_contents"]
+        val potionStack = mapOf("potion_id" to 0, "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null)
+        assertEquals(HashNode.of(potionContents), ComponentDataForm.of(minecraft("potion_contents"), potionStack, registries))
     }
 
     @Test

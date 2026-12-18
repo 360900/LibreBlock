@@ -15,10 +15,13 @@ package org.libreblock.gui.rendering.models.item
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.item.special.SpecialItemModels
 import org.libreblock.gui.rendering.models.raw.light.GUILights
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -117,11 +120,36 @@ sealed interface ItemModelNode {
         override fun children() = listOf(onTrue, onFalse)
     }
 
-    class Select(val property: ItemSelectProperty, val cases: Map<Any, ItemModelNode>, val fallback: ItemModelNode?, val transformation: Mat4f) : ItemModelNode {
+    class Select(
+        val property: ItemSelectProperty,
+        val cases: Map<Any, ItemModelNode>,
+        val fallback: ItemModelNode?,
+        val transformation: Mat4f,
+        val rawCases: List<Pair<Any?, ItemModelNode>> = emptyList(),
+    ) : ItemModelNode {
+        private val decoded = ItemLevelCache<Map<Any, ItemModelNode>>()
+
+        private fun casesFor(ctx: ItemResolveContext): Map<Any, ItemModelNode> {
+            val level = ctx.level ?: return cases
+            if (!property.registryDependent || rawCases.isEmpty()) return cases
+            return decoded.get(level, ctx.registries) {
+                val result = LinkedHashMap<Any, ItemModelNode>()
+                for ((raw, model) in rawCases) {
+                    val value = try {
+                        property.decodeCaseValue(raw, ctx.registries)
+                    } catch (_: Exception) {
+                        continue
+                    }
+                    if (value != null) result[value] = model
+                }
+                result
+            }
+        }
+
         override fun resolve(state: ItemRenderState, ctx: ItemResolveContext, transform: Mat4f) {
             state.identity += this
             val transform = ItemTransform.compose(transform, transformation)
-            val node = property.get(ctx)?.let { cases[it] } ?: fallback ?: return ItemModelResolver.missing(state, ctx, transform)
+            val node = property.get(ctx)?.let { casesFor(ctx)[it] } ?: fallback ?: return ItemModelResolver.missing(state, ctx, transform)
             node.resolve(state, ctx, transform)
         }
 
@@ -161,20 +189,44 @@ sealed interface ItemModelNode {
     class Special(val base: ResourceLocation, val type: ResourceLocation, val data: JsonObject, val transformation: Mat4f) : ItemModelNode {
         var baked: BakedItemModel? = null
 
+        private var cachedComponents: ItemComponents? = null
+        private var cachedRegistries: Registries? = null
+        private var cachedRevision = -1
+        private var cachedModel: SpecialModel? = null
+        private var hasCachedModel = false
+
+        private fun modelFor(ctx: ItemResolveContext): SpecialModel? {
+            val components = ctx.stack.components
+            val registries = ctx.registries
+            val revision = registries?.revision ?: -1
+            synchronized(this) {
+                if (hasCachedModel && cachedComponents == components && cachedRegistries === registries && cachedRevision == revision) return cachedModel
+                val model = SpecialItemModels.create(type.path, data, components, registries)
+                cachedComponents = components
+                cachedRegistries = registries
+                cachedRevision = revision
+                cachedModel = model
+                hasCachedModel = true
+                return model
+            }
+        }
+
         override fun resolve(state: ItemRenderState, ctx: ItemResolveContext, transform: Mat4f) {
             state.identity += this
             val transform = ItemTransform.compose(transform, transformation)
             val baked = baked ?: return ItemModelResolver.missing(state, ctx, transform)
-            state.identity += ctx.stack.components
+            val model = modelFor(ctx)
+            model?.let { state.identity += SpecialItemModels.arguments(type, it, ctx.stack) }
             val layer = ItemRenderState.Layer(
                 special = type,
                 specialData = data,
+                specialModel = model,
                 glint = ItemGlint.kindForSpecial(ctx.stack, type, ctx.environment::compass),
                 display = ctx.context.toPosition()?.let { baked.display?.get(it) },
                 localTransform = transform,
                 guiLight = baked.guiLight,
                 particle = baked.particle,
-                extents = ctx.environment.specialExtents(type, data, ctx.stack),
+                extents = if (model != null) ctx.environment.specialExtents(type, data, ctx.stack, model) else ItemRenderState.EMPTY_FLOATS,
                 model = base,
             )
             state.add(layer)
@@ -238,6 +290,7 @@ sealed interface ItemModelNode {
             val cases = list(data["cases"], "cases")
             if (cases.isEmpty()) throw ItemDefinitionParseException("Empty select cases")
             val map = LinkedHashMap<Any, ItemModelNode>()
+            val raw = if (property.registryDependent) ArrayList<Pair<Any?, ItemModelNode>>() else null
             for (case in cases) {
                 val case = case as? Map<*, *> ?: throw ItemDefinitionParseException("Invalid select case: $case")
                 val values = when (val value = case["when"]) {
@@ -249,9 +302,10 @@ sealed interface ItemModelNode {
                 for (value in values) {
                     val decoded = property.decodeCaseValue(value) ?: throw ItemDefinitionParseException("Invalid select case value: $value")
                     if (map.put(decoded, model) != null) throw ItemDefinitionParseException("Duplicate select case value: $value")
+                    raw?.add(value to model)
                 }
             }
-            return Select(property, map, data["fallback"]?.let { parse(it) }, transformation)
+            return Select(property, map, data["fallback"]?.let { parse(it) }, transformation, raw ?: emptyList())
         }
 
         private fun range(data: JsonObject, transformation: Mat4f): RangeDispatch {

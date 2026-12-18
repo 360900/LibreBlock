@@ -23,6 +23,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.AbstractRegistry
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
@@ -32,6 +33,12 @@ import java.util.*
 
 /** The `minecraft:component` condition's data component predicates (spec other/gaps-8 statements 25 to 29). */
 object ItemComponentPredicates {
+    fun decode(predicate: ResourceLocation, value: Any?, presence: Boolean, registries: Registries?): Any? {
+        if (presence) return value
+        if (predicate.path == "custom_data") return customData(value)
+        return DataFormCodec.partialPredicate(predicate.path, value, registries)
+    }
+
     val TYPES = setOf(
         "damage", "enchantments", "stored_enchantments", "potion_contents", "custom_data", "container", "bundle_contents", "firework_explosion",
         "fireworks", "writable_book_content", "written_book_content", "attribute_modifiers", "trim", "jukebox_playable", "villager/variant",

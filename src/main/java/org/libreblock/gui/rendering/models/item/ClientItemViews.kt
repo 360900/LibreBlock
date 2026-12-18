@@ -62,6 +62,7 @@ private fun wrapDegrees(degrees: Float): Float {
 
 /** The client world as seen by item model properties. */
 class ClientItemLevel(private val world: World) : ItemLevelView {
+    override val key get() = world
     override val dimension get() = world.name
     override val gameTime get() = world.time.age
     override val runsNormally get() = world.runsNormally

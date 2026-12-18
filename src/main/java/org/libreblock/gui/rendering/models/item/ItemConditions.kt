@@ -106,7 +106,23 @@ sealed interface ItemConditionProperty {
 
     /** The `minecraft:component` condition (spec other/gaps-8 statements 25 to 29); [presence] is the presence form of a component type id. */
     data class ComponentPredicate(val predicate: ResourceLocation, val value: Any?, val presence: Boolean) : ItemConditionProperty {
-        override fun test(ctx: ItemResolveContext): Boolean = ItemComponentPredicates.matches(predicate, value, presence, ctx.stack, ctx.registries, ctx.environment.tags)
+        private val decoded = ItemLevelCache<Any?>()
+
+        override fun test(ctx: ItemResolveContext): Boolean {
+            val current = valueFor(ctx)
+            return ItemComponentPredicates.matches(predicate, current, presence, ctx.stack, ctx.registries, ctx.environment.tags)
+        }
+
+        private fun valueFor(ctx: ItemResolveContext): Any? {
+            val level = ctx.level ?: return value
+            return decoded.get(level, ctx.registries) {
+                try {
+                    ItemComponentPredicates.decode(predicate, value, presence, ctx.registries)
+                } catch (_: Exception) {
+                    value
+                }
+            }
+        }
     }
 
     companion object {

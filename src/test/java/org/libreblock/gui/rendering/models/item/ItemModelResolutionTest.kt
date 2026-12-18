@@ -17,12 +17,26 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.registries.Registries
+import org.libreblock.datafixer.DataFixer
 import org.libreblock.gui.rendering.models.item.ItemTestUtil.stack
+import org.libreblock.protocol.versions.Versions
 
 class ItemModelResolutionTest {
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+            DataFixer.load()
+        }
+    }
+
     private val env = TestEnvironment()
 
     private fun models(state: ItemRenderState) = state.layers.map { it.model.toString() }
@@ -264,6 +278,86 @@ class ItemModelResolutionTest {
         assertEquals(minecraft("head"), env.resolve(stack("skull")).layers.single().special)
         env.define("chest", """{"model":{"type":"minecraft:special","base":"minecraft:item/chest","model":{"type":"minecraft:chest"}}}""")
         assertEquals(ItemModelResolver.MISSING, env.resolve(stack("chest")).layers.single().model)
+    }
+
+    @Test
+    fun `special model identity uses only the arguments it extracts`() {
+        env.define("skull", """{"model":{"type":"minecraft:special","base":"minecraft:item/template_skull","model":{"type":"minecraft:head","kind":"skeleton"}}}""")
+        assertEquals(
+            env.resolve(stack("skull", components = mapOf(minecraft("lore") to listOf("a")))).identity,
+            env.resolve(stack("skull", components = mapOf(minecraft("lore") to listOf("b")))).identity,
+        )
+        env.define("banner", """{"model":{"type":"minecraft:special","base":"minecraft:item/template_banner","model":{"type":"minecraft:banner","color":"white"}}}""")
+        val pattern = mapOf("pattern" to "minecraft:creeper", "color" to 14)
+        assertNotEquals(
+            env.resolve(stack("banner")).identity,
+            env.resolve(stack("banner", components = mapOf(minecraft("banner_patterns") to listOf(pattern)))).identity,
+        )
+        env.define("player_head", """{"model":{"type":"minecraft:special","base":"minecraft:item/template_skull","model":{"type":"minecraft:player_head"}}}""")
+        assertNotEquals(
+            env.resolve(stack("player_head", components = mapOf(minecraft("profile") to mapOf("name" to "a")))).identity,
+            env.resolve(stack("player_head", components = mapOf(minecraft("profile") to mapOf("name" to "b")))).identity,
+        )
+    }
+
+    private fun trimRegistries(vararg entries: String) = Registries(false, Versions.AUTOMATIC).apply {
+        putSynced(minecraft("trim_material"), entries.map { minecraft(it) to null })
+    }
+
+    @Test
+    fun `component select case values are decoded against the level registries`() {
+        env.registries = Registries(false, Versions.AUTOMATIC).apply {
+            putSynced(minecraft("enchantment"), listOf(minecraft("sharpness") to null))
+        }
+        env.define("select", """{"model":{"type":"minecraft:select","property":"minecraft:component","component":"minecraft:enchantments","cases":[{"when":{"sharpness":2},"model":${model("minecraft:enchanted")}}],"fallback":${model("minecraft:fallback")}}}""")
+        val stack = stack("select", components = mapOf(ItemStackComponents.ENCHANTMENTS to mapOf(0 to 2)))
+        assertEquals(listOf("minecraft:enchanted"), models(env.resolve(stack, level = TestLevel())))
+    }
+
+    @Test
+    fun `registry dependent select cases are dropped and cached per level`() {
+        env.define("trim", """{"model":{"type":"minecraft:select","property":"minecraft:trim_material","cases":[{"when":"minecraft:diamond","model":${model("minecraft:diamond_model")}}],"fallback":${model("minecraft:fallback")}}}""")
+        val stack = stack("trim", components = mapOf(ItemStackComponents.TRIM to mapOf("material" to "minecraft:diamond")))
+        val first = TestLevel()
+        val second = TestLevel()
+        env.registries = trimRegistries("diamond")
+        assertEquals(listOf("minecraft:diamond_model"), models(env.resolve(stack, level = first)))
+        env.registries = trimRegistries("gold")
+        assertEquals(listOf("minecraft:fallback"), models(env.resolve(stack, level = second)))
+        assertEquals(listOf("minecraft:diamond_model"), models(env.resolve(stack, level = first)))
+    }
+
+    @Test
+    fun `registry dependent select cases re-decode after a registries revision change`() {
+        env.define("trim", """{"model":{"type":"minecraft:select","property":"minecraft:trim_material","cases":[{"when":"minecraft:diamond","model":${model("minecraft:diamond_model")}}],"fallback":${model("minecraft:fallback")}}}""")
+        val stack = stack("trim", components = mapOf(ItemStackComponents.TRIM to mapOf("material" to "minecraft:diamond")))
+        val level = TestLevel()
+        val registries = trimRegistries("diamond")
+        env.registries = registries
+        assertEquals(listOf("minecraft:diamond_model"), models(env.resolve(stack, level = level)))
+        registries.putSynced(minecraft("trim_material"), listOf(minecraft("gold") to null))
+        assertEquals(listOf("minecraft:fallback"), models(env.resolve(stack, level = level)))
+    }
+
+    @Test
+    fun `trim material cases fail when the registry is absent or empty`() {
+        env.define("trim", """{"model":{"type":"minecraft:select","property":"minecraft:trim_material","cases":[{"when":"minecraft:diamond","model":${model("minecraft:diamond_model")}}],"fallback":${model("minecraft:fallback")}}}""")
+        val stack = stack("trim", components = mapOf(ItemStackComponents.TRIM to mapOf("material" to "minecraft:diamond")))
+        env.registries = Registries(false, Versions.AUTOMATIC)
+        assertEquals(listOf("minecraft:fallback"), models(env.resolve(stack, level = TestLevel())))
+        env.registries = trimRegistries()
+        assertEquals(listOf("minecraft:fallback"), models(env.resolve(stack, level = TestLevel())))
+    }
+
+    @Test
+    fun `potion contents select case decodes like the stack component`() {
+        env.registries = Registries(false, Versions.AUTOMATIC).apply {
+            potion.addItem(minecraft("swiftness"), 0)
+        }
+        env.define("select", """{"model":{"type":"minecraft:select","property":"minecraft:component","component":"minecraft:potion_contents","cases":[{"when":{"potion":"minecraft:swiftness"},"model":${model("minecraft:potion")}}],"fallback":${model("minecraft:fallback")}}}""")
+        val contents = mapOf("potion_id" to 0, "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null)
+        val stack = stack("select", components = mapOf(ItemStackComponents.POTION_CONTENTS to contents))
+        assertEquals(listOf("minecraft:potion"), models(env.resolve(stack, level = TestLevel())))
     }
 
     @Test

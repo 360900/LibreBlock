@@ -22,6 +22,7 @@ import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.model.SpecialModel
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.models.raw.display.ModelDisplay
 import org.libreblock.gui.rendering.models.raw.light.GUILights
@@ -66,6 +67,7 @@ class BakedItemModel(
 }
 
 interface ItemLevelView {
+    val key: Any get() = this
     val dimension: ResourceLocation?
     val gameTime: Long
     val runsNormally: Boolean
@@ -112,7 +114,8 @@ interface ItemModelEnvironment {
     fun millis(): Long = System.nanoTime() / 1_000_000L
     fun compass(stack: ItemStack): Boolean = stack.item.identifier == ItemGlint.COMPASS || stack.item.identifier == ItemGlint.RECOVERY_COMPASS
     fun grass(temperature: Float, downfall: Float): Int = ItemTintSource.GRASS_FALLBACK
-    fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack): FloatArray = ItemRenderState.EMPTY_FLOATS
+    fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack): FloatArray = specialExtents(type, data, stack, null)
+    fun specialExtents(type: ResourceLocation, data: JsonObject, stack: ItemStack, model: SpecialModel?): FloatArray = ItemRenderState.EMPTY_FLOATS
 }
 
 class ItemResolveContext(
@@ -144,6 +147,7 @@ class ItemRenderState(val context: DisplayContext) {
         val quads: List<ItemQuad> = emptyList(),
         val special: ResourceLocation? = null,
         val specialData: JsonObject? = null,
+        val specialModel: SpecialModel? = null,
         val tints: IntArray = EMPTY_INTS,
         val glint: GlintKind = GlintKind.NONE,
         val display: ModelDisplay? = null,

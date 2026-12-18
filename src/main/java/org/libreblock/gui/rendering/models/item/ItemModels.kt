@@ -204,7 +204,8 @@ class ItemModels(private val context: RenderContext) : ItemModelEnvironment {
         return context.tints.grass.getColor(row, column).rgb or (0xFF shl 24)
     }
 
-    override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack) = ItemStackDrawer.specialExtents(context, type, data, stack)
+    override fun specialExtents(type: ResourceLocation, data: de.bixilon.kutil.json.JsonObject, stack: ItemStack, model: org.libreblock.gui.rendering.chunk.entities.model.SpecialModel?) =
+        ItemStackDrawer.specialExtents(context, type, data, stack, model)
 
     companion object {
         val GENERATED = minecraft("builtin/generated")

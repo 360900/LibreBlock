@@ -21,6 +21,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import org.libreblock.protocol.protocol.buffers.codec.HashNode
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import java.time.Instant
@@ -107,7 +108,13 @@ sealed interface ItemSelectProperty {
 
         override fun decodeCaseValue(raw: Any?, registries: Registries?): ResourceLocation {
             val s = raw as? String ?: throw ItemDefinitionParseException("trim_material case must be id: $raw")
-            return ResourceLocation.of(s)
+            val id = ResourceLocation.of(s)
+            if (registries != null) {
+                val synced = registries.synced[TRIM_MATERIAL_REG]
+                val known = if (synced != null) synced.any { it.first == id } else registries.syncedRegistry(TRIM_MATERIAL_REG)?.get(id) != null
+                if (!known) throw ItemDefinitionParseException("Unknown trim_material: $id")
+            }
+            return id
         }
     }
 
@@ -209,7 +216,12 @@ sealed interface ItemSelectProperty {
             return plain(runCatching { ComponentDataForm.of(component, value, registries) }.getOrNull() ?: return plain(value))
         }
 
-        override fun decodeCaseValue(raw: Any?, registries: Registries?): Any? = raw?.let { plain(it) }
+        override fun decodeCaseValue(raw: Any?, registries: Registries?): Any? {
+            if (raw == null) return null
+            if (registries == null) return plain(raw)
+            val decoded = DataFormCodec.patch(mapOf(component.toString() to raw), registries)[component.toString()]
+            return plain(decoded)
+        }
 
         private fun plain(value: Any?): Any? = when (value) {
             is HashNode.Empty -> null

@@ -35,6 +35,9 @@ object SpecialItemModels {
 
     fun create(type: String, data: JsonObject, stack: ItemStack, registries: Registries?): SpecialModel? = create(type, data, stack.components, registries)
 
+    fun arguments(type: ResourceLocation, model: SpecialModel, stack: ItemStack): Any =
+        if (type.path == "player_head") Pair(model, stack.components[PROFILE]) else model
+
     /** The special model of item model data [type] and [data]; null for types outside the block entity models or missing required data. */
     fun create(type: String, data: JsonObject, components: ItemComponents, registries: Registries?): SpecialModel? = when (type) {
         "chest" -> SpecialModel.Chest(chestType(data["chest_type"]), BlockEntityRenderLogic.chestItemSprite(data["texture"]?.toString() ?: return null), float(data["openness"]))
