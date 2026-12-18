@@ -146,7 +146,7 @@ open class Guardian(session: PlaySession, entityType: EntityType, data: EntityDa
             } else if (physics.onGround) {
                 velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.4f).toDouble(), 0.5, ((random.nextFloat() * 2.0f - 1.0f) * 0.4f).toDouble())
                 physics.setRotation(random.nextFloat() * 360.0f, physics.rotation.pitch)
-                physics.onGround = false
+                setOnGround(false)
             }
             if ((_target ?: 0) != 0) physics.setRotation(physics.headYaw, physics.rotation.pitch)
         }

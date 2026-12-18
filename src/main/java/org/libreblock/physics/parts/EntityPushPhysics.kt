@@ -14,7 +14,6 @@
 
 package org.libreblock.physics.parts
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
@@ -64,7 +63,7 @@ object EntityPushPhysics {
     /** Whether the entity is a spectator. */
     val Entity.isSpectator: Boolean
         get() = when (this) {
-            is PlayerEntity -> gamemode == Gamemodes.SPECTATOR
+            is PlayerEntity -> isSpectator
             else -> false
         }
 

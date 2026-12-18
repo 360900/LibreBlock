@@ -124,7 +124,7 @@ class Strider(session: PlaySession, entityType: EntityType, data: EntityData, po
         val block = physics.positionInfo.position
         val above = session.world[block + Directions.UP]?.block
         if (position.y > block.y + 0.5 - 1.0E-5f && (above !is FluidHolder || above.fluid !is LavaFluid)) {
-            physics.onGround = true
+            setOnGround(true)
         } else {
             val velocity = physics.velocity
             velocity.put(Vec3d(velocity.x * 0.5, velocity.y * 0.5 + 0.05, velocity.z * 0.5))

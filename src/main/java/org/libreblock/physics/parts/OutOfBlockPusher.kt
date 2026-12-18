@@ -16,7 +16,6 @@ package org.libreblock.physics.parts
 import de.bixilon.kutil.math.simple.DoubleMath.floor
 import de.bixilon.kutil.math.simple.IntMath.clamp
 import org.libreblock.data.Axes
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.flags.BlockFlags
 import org.libreblock.data.registries.blocks.shapes.collision.context.EntityCollisionContext
@@ -75,7 +74,7 @@ object OutOfBlockPusher {
     }
 
     fun LocalPlayerPhysics.tryPushOutOfBlock() {
-        if (entity.gamemode == Gamemodes.SPECTATOR || entity.attachment.vehicle != null) {
+        if (entity.isSpectator || entity.attachment.vehicle != null) {
             return
         }
         val offset = entity.dimensions.x * 0.35

@@ -85,7 +85,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     init {
         @Suppress("USELESS_CAST")
         (entity.session.profiles as SelectedProfiles?)?.controls?.let {
-            it::autoJump.observe(this, true) { value -> autoJump = value }
+            autoJump = it.autoJump
             it::sprintWindow.observe(this, true) { value -> sprintWindow = value }
             it::rotateWithMinecart.observe(this, true) { value -> entity.rotateWithMinecart = value }
         }
@@ -97,10 +97,11 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     val isVisuallyCrawling get() = (entity.pose == Poses.SWIMMING || entity.pose == Poses.ELYTRA_FLYING && !entity.isFlyingWithElytra) && !inWater
     val isMovingSlowly get() = crouching || isVisuallyCrawling
 
-    override fun canClimb() = entity.gamemode != Gamemodes.SPECTATOR && !entity.abilities.flying
+    override fun canClimb() = !entity.isSpectator && !entity.abilities.flying
 
     override fun tick() {
         if (entity.attachment.vehicle == null) entity.handsBusy = false
+        if (entity.isSpectator) entity.setOnGround(false)
         boostByFireworks()
         val wasUnderwater = wasEyeInWater
         wasEyeInWater = eyeInWater
@@ -197,7 +198,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun updateFlying(previous: PlayerMovementInput, autoJumped: Boolean): Boolean {
-        if (entity.gamemode == Gamemodes.SPECTATOR) {
+        if (entity.isSpectator) {
             if (!entity.abilities.flying) entity.abilities = entity.abilities.copy(flying = true)
             return false
         }
@@ -218,7 +219,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun checkFlying() {
-        if (!onGround || !entity.abilities.flying || entity.gamemode == Gamemodes.SPECTATOR) return
+        if (!onGround || !entity.abilities.flying || entity.isSpectator) return
         entity.abilities = entity.abilities.copy(flying = false)
         sender.sendFly()
     }
@@ -408,7 +409,7 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
             else -> Poses.STANDING
         }
 
-        if (entity.gamemode == Gamemodes.SPECTATOR || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
+        if (entity.isSpectator || entity.attachment.vehicle != null || !wouldPoseCollide(pose)) {
             return pose
         }
 
@@ -446,12 +447,12 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
     }
 
     private fun tickRidingJump(wasJumping: Boolean) {
+        if (jumpRidingTicks < 0 && ++jumpRidingTicks == 0) jumpRidingScale = 0.0f
         val vehicle = jumpableVehicle
         if (vehicle == null || vehicle.jumpCooldown > 0) {
             jumpRidingScale = 0.0f
             return
         }
-        if (jumpRidingTicks < 0 && ++jumpRidingTicks == 0) jumpRidingScale = 0.0f
         when {
             wasJumping && !input.jumping -> {
                 jumpRidingTicks = -10
@@ -465,12 +466,12 @@ class LocalPlayerPhysics(entity: LocalPlayerEntity) : PlayerPhysics<LocalPlayerE
                 jumpRidingScale = 0.0f
             }
 
-            wasJumping -> jumpRidingScale = if (++jumpRidingTicks < 10) jumpRidingTicks * 0.1f else 0.8f + 2.0f / (jumpRidingTicks - 9) * 0.1f
+            wasJumping && jumpRidingTicks >= 0 -> jumpRidingScale = if (++jumpRidingTicks < 10) jumpRidingTicks * 0.1f else 0.8f + 2.0f / (jumpRidingTicks - 9) * 0.1f
         }
     }
 
     override fun tickRiding() {
-        onGround = false
+        entity.setOnGround(false)
         super.tickRiding()
         entity.handsBusy = false
         val vehicle = entity.attachment.vehicle

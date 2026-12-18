@@ -289,6 +289,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         this.verticalCollision = collidedY
 
         this.onGround = collidedY && movement.y < 0.0
+        updateSupportingBlock(onGround, collision)
 
         if (this.horizontalCollision) {
             if (collidedX) this.velocity.x = 0.0
@@ -304,9 +305,9 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
     open val localFluids: Boolean get() = deferInsideBlocks
 
     var verticalCollision = false
-        private set
+        protected set
     var minorHorizontalCollision = false
-        private set
+        protected set
     val moves: MutableList<Pair<Vec3d, Vec3d>> = ArrayList(2)
     var tickStart = Vec3d.EMPTY
 

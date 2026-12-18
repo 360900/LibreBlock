@@ -14,6 +14,7 @@
 package org.libreblock.data.entities.entities.player.local
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.config.profile.SelectedProfiles
 import org.libreblock.data.Tickable
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.Entity
@@ -114,6 +115,8 @@ class MovementPacketSender(
 
         if (session.camera.entity == session.player) {
             sendMovement(player.physics.position, player.physics.rotation, player.physics.onGround, player.physics.horizontalCollision)
+            @Suppress("USELESS_CAST")
+            (session.profiles as SelectedProfiles?)?.controls?.let { physics.autoJump = it.autoJump }
         }
     }
 

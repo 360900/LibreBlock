@@ -24,6 +24,7 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
@@ -79,6 +80,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -1002,7 +1004,7 @@ class MovementSpecIT {
     fun `105 camera on another entity decays the input`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
         val other = LocalPlayerEntity(player.session.account, player.session, SignatureKeyManagement(player.session, player.session.account))
-        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        player.testGamemode(Gamemodes.SPECTATOR)
         player.session.camera.entity = other
         player.physics().input.forwards = 0.98f
         player.physics().input.jumping = true
@@ -1112,7 +1114,7 @@ class MovementSpecIT {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
         player.tick()
         player.velocity(0.0, -0.0784, 0.0)
-        player.testEntryGamemode(Gamemodes.SPECTATOR)
+        player.testGamemode(Gamemodes.SPECTATOR)
         player.abilities = Gamemodes.SPECTATOR.rewrite(player.abilities)
         player.tick()
         player.position(0.5, FLOOR - 0.0784, 0.5)
@@ -1121,5 +1123,91 @@ class MovementSpecIT {
         player.position(0.5, FLOOR - 0.0784 * (1.0 - Math.pow(0.6, 7.0)) / 0.4, 0.5)
         player.velocity(0.0, 0.0, 0.0)
         assertTrue(player.abilities.flying)
+    }
+
+    fun `3a, 5a, 60, 100 and 153 spectator rules follow the local game mode, not the list entry`() {
+        val spectator = world().apply { this[0, 64, 1] = IT.BLOCK_1; this[0, 65, 1] = IT.BLOCK_1 }.spawn(velocity = Vec3d(0.0, 0.0, 1.0))
+        spectator.localGamemode = Gamemodes.SPECTATOR
+        spectator.abilities = Gamemodes.SPECTATOR.rewrite(spectator.abilities)
+        spectator.tick()
+        assertEquals(spectator.physics.position.z, 1.5, 1.0E-6)
+
+        val survivor = world().apply { this[0, 64, 1] = IT.BLOCK_1; this[0, 65, 1] = IT.BLOCK_1 }.spawn(velocity = Vec3d(0.0, 0.0, 1.0))
+        survivor.testEntryGamemode(Gamemodes.SPECTATOR)
+        survivor.tick()
+        assertEquals(survivor.physics.position.z, 0.7, 1.0E-6)
+    }
+
+    fun `20a and 153 a spectator move clears the collision flags and the supporting block`() {
+        val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
+        player.tick()
+        assertTrue(player.physics().verticalCollision)
+        assertEquals(player.physics().supportingBlock, BlockPosition(0, 63, 0))
+        player.testGamemode(Gamemodes.SPECTATOR)
+        player.abilities = Gamemodes.SPECTATOR.rewrite(player.abilities)
+        player.tick()
+        assertFalse(player.physics().verticalCollision)
+        assertFalse(player.physics().minorHorizontalCollision)
+        assertNull(player.physics().supportingBlock)
+    }
+
+    fun `20a a collision move of another entity sets the supporting block`() {
+        val session = world()
+        val pig = session.registries.entityType[minecraft("pig")]!!.build(session, Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(session), null)!!.apply { init() }
+        pig.physics.move(Vec3d(0.0, -0.1, 0.0))
+        assertTrue(pig.physics.onGround)
+        assertEquals(pig.physics.supportingBlock, BlockPosition(0, 63, 0))
+    }
+
+    fun `36 and 47 a small scale drops the liquid jump threshold`() {
+        val player = world().spawn()
+        assertEquals(player.physics().swimHeight, 0.4)
+        player.addModifier(MinecraftAttributes.SCALE, -0.8, 0)
+        assertEquals(player.physics().swimHeight, 0.0)
+    }
+
+    fun `126 the charge never goes negative after a cooldown`() {
+        val session = world()
+        var cooldown = 0
+        val camel = object : Camel(session, session.registries.entityType[minecraft("camel")]!!, EntityData(session), Vec3d(0.5, FLOOR, 0.5), EntityRotation.EMPTY) {
+            override val canJump get() = true
+            override val jumpCooldown get() = cooldown
+            override fun onPlayerJump(strength: Int) = Unit
+        }.apply { init() }
+        val player = session.spawn(input = PlayerMovementInput(jump = true))
+        player.attachment.vehicle = camel
+        for (tick in 0 until 3) player.tickRiding()
+        assertEquals(player.physics().jumpRidingScale, 0.2f, 1.0E-6f)
+        player.input = PlayerMovementInput()
+        player.tickRiding()
+        cooldown = 5
+        player.input = PlayerMovementInput(jump = true)
+        for (tick in 0 until 12) {
+            player.tickRiding()
+            assertEquals(player.physics().jumpRidingScale, 0.0f)
+        }
+        cooldown = 0
+        player.tickRiding()
+        assertEquals(player.physics().jumpRidingScale, 0.1f, 1.0E-6f)
+    }
+
+    fun `133 the auto jump option is read only while the camera is the player`() {
+        val player = world().spawn()
+        player.testGamemode(Gamemodes.SPECTATOR)
+        val controls = player.session.profiles.controls
+        try {
+            controls.autoJump = false
+            player.tick()
+            player.session.camera.entity = LocalPlayerEntity(player.session.account, player.session, SignatureKeyManagement(player.session, player.session.account))
+            controls.autoJump = true
+            player.tick()
+            assertTrue(player.session.camera.entity !== player)
+            assertFalse(player.physics().autoJump)
+            player.session.camera.entity = player
+            player.tick()
+            assertTrue(player.physics().autoJump)
+        } finally {
+            controls.autoJump = false
+        }
     }
 }

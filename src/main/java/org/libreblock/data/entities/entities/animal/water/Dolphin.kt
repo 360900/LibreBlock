@@ -108,7 +108,7 @@ class Dolphin(session: PlaySession, entityType: EntityType, data: EntityData, po
             if (physics.onGround) {
                 velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.2f).toDouble(), 0.5, ((random.nextFloat() * 2.0f - 1.0f) * 0.2f).toDouble())
                 physics.setRotation(random.nextFloat() * 360.0f, physics.rotation.pitch)
-                physics.onGround = false
+                setOnGround(false)
             }
         }
         if (!inWater || velocity.length2() <= 0.03) return

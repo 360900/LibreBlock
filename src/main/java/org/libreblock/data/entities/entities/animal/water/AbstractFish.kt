@@ -31,7 +31,7 @@ abstract class AbstractFish(session: PlaySession, entityType: EntityType, data: 
     override fun movementStep() {
         if (!inWater && physics.onGround && physics.verticalCollision) {
             physics.velocity += Vec3d(((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble(), 0.4, ((random.nextFloat() * 2.0f - 1.0f) * 0.05f).toDouble())
-            physics.onGround = false
+            setOnGround(false)
         }
         super.movementStep()
     }

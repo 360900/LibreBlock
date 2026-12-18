@@ -15,7 +15,6 @@ package org.libreblock.physics.entities.living.player
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.math.simple.DoubleMath.clamp
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
@@ -24,7 +23,7 @@ import org.libreblock.physics.entities.living.LivingEntityPhysics
 
 open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(entity) {
     override var onGround: Boolean
-        get() = if (entity.gamemode == Gamemodes.SPECTATOR) false else super.onGround
+        get() = if (entity.isSpectator) false else super.onGround
         set(value) {
             super.onGround = value
         }
@@ -32,9 +31,10 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
     override val canMove: Boolean get() = super.canMove && !entity.isSleeping
 
     override fun getActiveEyeHeight(pose: Poses) = when (pose) {
-        Poses.SWIMMING, Poses.ELYTRA_FLYING, Poses.SPIN_ATTACK -> 0.4f
-        Poses.SNEAKING -> 1.27f
-        else -> 1.62f
+        Poses.DYING -> 1.62f
+        Poses.SWIMMING, Poses.ELYTRA_FLYING, Poses.SPIN_ATTACK -> 0.4f * entity.sizeScale
+        Poses.SNEAKING -> 1.27f * entity.sizeScale
+        else -> 1.62f * entity.sizeScale
     }
 
     override fun tick() {
@@ -81,8 +81,10 @@ open class PlayerPhysics<E : PlayerEntity>(entity: E) : LivingEntityPhysics<E>(e
     }
 
     override fun move(movement: Vec3d, pushed: Boolean) {
-        if (entity.gamemode == Gamemodes.SPECTATOR) {
+        if (entity.isSpectator) {
             horizontalCollision = false
+            verticalCollision = false
+            minorHorizontalCollision = false
             return forceTeleport(position + movement)
         }
         super.move(movement, pushed)

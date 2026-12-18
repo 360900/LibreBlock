@@ -16,7 +16,6 @@ package org.libreblock.physics.entities.living
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.nullCast
 import de.bixilon.kutil.primitive.d
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.entities.LivingEntity
@@ -237,7 +236,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         updateGliding()
 
         travel(this.input)
-        if (deferInsideBlocks && !(entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR)) applyInsideBlocks()
+        if (deferInsideBlocks && !(entity is PlayerEntity && entity.isSpectator)) applyInsideBlocks()
         entity.updateWalkAnimation()
         push()
 

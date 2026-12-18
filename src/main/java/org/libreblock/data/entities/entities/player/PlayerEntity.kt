@@ -97,6 +97,8 @@ abstract class PlayerEntity(
     open val gamemode: Gamemodes
         get() = resolveAdditional()?.gamemode ?: Gamemodes.SURVIVAL
 
+    open val isSpectator: Boolean get() = gamemode == Gamemodes.SPECTATOR
+
     /** The player-list entry's game mode, null when there is no entry. */
     open val listGamemode: Gamemodes?
         get() = resolveAdditional()?.gamemode
