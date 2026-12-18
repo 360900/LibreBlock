@@ -81,7 +81,10 @@ object ComponentDataForm {
             "minecraft:food" -> record(value, "nutrition" to null, "saturation" to null, "can_always_eat" to false).also { require((map["nutrition"] as Int) >= 0) { "Negative nutrition" } }
             "minecraft:consumable" -> consumable(value, registries)
             "minecraft:use_remainder", "minecraft:sulfur_cube_content" -> template(value, registries)
-            "minecraft:use_cooldown" -> record(value, "seconds" to null, "cooldown_group" to null).also { range(map["seconds"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false) }
+            "minecraft:use_cooldown" -> {
+                range(map["seconds"] as Float, 0.0f, Float.MAX_VALUE, inclusiveMin = false)
+                nodeMap("seconds" to HashNode.of(map["seconds"]), "cooldown_group" to (map["cooldown_group"] as String?)?.let { HashNode.StringNode(DataFormCodec.identifier(it)) })
+            }
             "minecraft:damage_resistant" -> nodeMap("types" to holderSet(map["types"], registries, "damage_type"))
             "minecraft:tool" -> tool(value, registries)
             "minecraft:weapon" -> {
@@ -204,7 +207,7 @@ object ComponentDataForm {
 
     private fun nodeMap(vararg entries: Pair<String, HashNode?>) = HashNode.MapNode(entries.filter { it.second != null }.map { HashNode.StringNode(it.first) to it.second!! })
 
-    private fun str(value: Any?) = HashNode.StringNode(value as String)
+    private fun str(value: Any?) = HashNode.StringNode(DataFormCodec.identifier(value))
 
     private fun name(registries: Registries?, registry: String, id: Any?): HashNode =
         HashNode.StringNode(registryName(registries, registry, id))
@@ -404,7 +407,7 @@ object ComponentDataForm {
         val map = modifier as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         entries += HashNode.StringNode("type") to HashNode.StringNode(registryName(registries, "attribute", map["attribute"] as Int))
-        entries += HashNode.StringNode("id") to HashNode.of(map["id"])
+        entries += HashNode.StringNode("id") to HashNode.StringNode(DataFormCodec.identifier(map["id"]))
         entries += HashNode.StringNode("amount") to HashNode.of(map["amount"])
         entries += HashNode.StringNode("operation") to HashNode.StringNode(enumNode(listOf("add_value", "add_multiplied_base", "add_multiplied_total"), map["operation"] as Int).let { (it as HashNode.StringNode).value })
         val slot = enumNode(listOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
@@ -457,8 +460,8 @@ object ComponentDataForm {
         val slot = enumNode(listOf("mainhand", "feet", "legs", "chest", "head", "offhand", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
         entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
         (map["equip_sound"] as Codecs.IdOr<*>?)?.let { entries += HashNode.StringNode("equip_sound") to sound(it, registries) }
-        (map["asset_id"] as String?)?.let { entries += HashNode.StringNode("asset_id") to HashNode.of(it) }
-        (map["camera_overlay"] as String?)?.let { entries += HashNode.StringNode("camera_overlay") to HashNode.of(it) }
+        (map["asset_id"] as String?)?.let { entries += HashNode.StringNode("asset_id") to HashNode.StringNode(DataFormCodec.identifier(it)) }
+        (map["camera_overlay"] as String?)?.let { entries += HashNode.StringNode("camera_overlay") to HashNode.StringNode(DataFormCodec.identifier(it)) }
         (map["allowed_entities"] as Codecs.IdSet?)?.let { entries += HashNode.StringNode("allowed_entities") to holderSet(it, registries, "entity_type") }
         if (!(map["dispensable"] as Boolean)) entries += HashNode.StringNode("dispensable") to HashNode.of(false)
         if (!(map["swappable"] as Boolean)) entries += HashNode.StringNode("swappable") to HashNode.of(false)

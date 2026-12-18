@@ -82,7 +82,7 @@ object ComponentDataFormReader {
     private fun componentId(name: Any?) = BuiltinRegistries["data_component_type"].id(DataFormCodec.identifier(name).toResourceLocation()).also { require(it >= 0) { "Unknown item component $name" } }
     private fun enumValue(value: Any?, names: List<String>) = names.indexOf(DataFormCodec.string(value).removePrefix("minecraft:")).also { require(it >= 0) { "Unknown value $value" } }
 
-    private fun nbtCompound(value: Any?): Map<String, Any?> {
+    fun nbtCompound(value: Any?): Map<String, Any?> {
         val compound = if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("SNBT is not a compound") else compound(value, "NBT compound")
         val normalized = ItemNbt.normalize(compound) as? Map<*, *> ?: throw IllegalArgumentException("NBT is not a compound")
         return normalized.entries.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
@@ -160,7 +160,10 @@ object ComponentDataFormReader {
             if (id >= 0) return Codecs.IdOr(id, null)
             if (reader.registries == null) Codecs.IdOr(-1, DataFormCodec.identifier(value)) else Codecs.IdOr(-1, null)
         }
-        is Map<*, *> -> Codecs.IdOr(-1, linkedMapOf("sound_name" to DataFormCodec.identifier(value["sound_id"]), "fixed_range" to value["range"]?.let(DataFormCodec::float)))
+        is Map<*, *> -> Codecs.IdOr(-1, linkedMapOf(
+            "sound_name" to DataFormCodec.identifier(value["sound_id"]),
+            "fixed_range" to (value["range"] as? Number)?.toFloat(),
+        ))
         else -> throw IllegalArgumentException("Invalid sound $value")
     }
 
@@ -225,10 +228,10 @@ object ComponentDataFormReader {
 
     private fun bee(value: Any?, reader: DefaultComponentReader): Map<String, Any?> {
         val map = compound(value, "bee")
-        val data = map["entity_data"] as? Map<*, *> ?: throw IllegalArgumentException("Missing entity_data")
+        val data = nbtCompound(map["entity_data"] ?: throw IllegalArgumentException("Missing entity_data"))
         val ticks = DataFormCodec.int(map["ticks_in_hive"] ?: throw IllegalArgumentException("Missing ticks_in_hive"))
         val minTicks = DataFormCodec.int(map["min_ticks_in_hive"] ?: throw IllegalArgumentException("Missing min_ticks_in_hive"))
-        return linkedMapOf("entity_type" to id(reader, "entity_type", data["id"]), "entity_data" to withoutId(data), "ticks_in_hive" to ticks, "min_ticks_in_hive" to minTicks)
+        return linkedMapOf("entity_type" to id(reader, "entity_type", requireNotNull(data["id"]) { "Entity data without id" }), "entity_data" to withoutId(data), "ticks_in_hive" to ticks, "min_ticks_in_hive" to minTicks)
     }
 
     private fun bannerLayer(layer: Map<*, *>, reader: DefaultComponentReader): Map<String, Any?> {
@@ -261,7 +264,10 @@ object ComponentDataFormReader {
             path == "custom_name" || path == "item_name" -> text(value, reader)
             path == "lore" -> (value as List<Any?>).map { text(it, reader) }
             path == "enchantments" || path == "stored_enchantments" -> (value as Map<String, Any>).entries.associateTo(LinkedHashMap()) { (name, level) -> ref(reader, "enchantment", name) to (level as Number).toInt().also { require(it in 1..255) { "Enchantment level $it" } } }
-            path == "suspicious_stew_effects" -> (value as List<Map<String, Any?>>).map { linkedMapOf("type_id" to id(reader, "mob_effect", it["id"]), "duration" to ((it["duration"] as Number?)?.toInt() ?: 160)) }
+            path == "suspicious_stew_effects" -> (value as List<Map<String, Any?>>).map { linkedMapOf(
+                "type_id" to id(reader, "mob_effect", it["id"]),
+                "duration" to ((it["duration"] as? Number)?.toInt() ?: 160),
+            ) }
             path == "block_state" -> compound(value, "block_state").map { (name, state) ->
                 mapOf("name" to DataFormCodec.string(name), "value" to DataFormCodec.string(state))
             }
@@ -289,7 +295,7 @@ object ComponentDataFormReader {
                         val pageMap = if (page is Map<*, *> && ("raw" in page || "filtered" in page) && "text" !in page && "translate" !in page) page else null
                         linkedMapOf("raw" to pageText(pageMap?.get("raw") ?: page, reader), "filtered" to pageMap?.get("filtered")?.let { pageText(it, reader) })
                     },
-                    "resolved" to bool(map["resolved"]),
+                    "resolved" to (map["resolved"]?.let(::bool) ?: false),
                 )
             }
             path == "profile" -> profile(value)
@@ -304,7 +310,7 @@ object ComponentDataFormReader {
             path == "container" -> container(value, reader)
             path == "lodestone_tracker" -> lodestoneTracker(value)
             path == "container_loot" -> DataFormCodec.containerLoot(value)
-            path == "block_entity_data" -> compound(value, "block_entity_data").let { linkedMapOf("block_entity_type" to id(reader, "block_entity_type", it["id"]), "data" to withoutId(it)) }
+            path == "block_entity_data" -> nbtCompound(value).let { linkedMapOf("block_entity_type" to id(reader, "block_entity_type", requireNotNull(it["id"]) { "Block entity data without id" }), "data" to withoutId(it)) }
             path == "bees" -> DataFormCodec.list(value).map { bee(it, reader) }
             path == "instrument" -> holder(reader, "instrument", value) { instrument(it, reader) }
             path == "provides_trim_material" -> holder(reader, "trim_material", value) { trim("trim_material", it, reader) }

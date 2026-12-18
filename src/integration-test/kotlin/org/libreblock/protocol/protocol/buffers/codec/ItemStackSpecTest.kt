@@ -194,6 +194,26 @@ class ItemStackSpecTest {
     }
 
     @Test
+    fun `entity data forms accept snbt strings`() {
+        fun added(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), session.registries).added[ResourceLocation.of(type)]
+        val entity = added("minecraft:entity_data", "{id:\"minecraft:pig\",CustomName:\"x\"}") as Map<*, *>
+        assertEquals(session.registries.entityType.getId(session.registries.entityType[minecraft("pig")]!!), entity["entity_type"])
+        assertEquals(mapOf("CustomName" to "x"), entity["data"])
+        val blockEntity = added("minecraft:block_entity_data", "{id:\"minecraft:chest\"}") as Map<*, *>
+        assertEquals(emptyMap<String, Any>(), blockEntity["data"])
+        assertEquals(
+            mapOf("minecraft:bees" to listOf(mapOf("entity_data" to mapOf("id" to "minecraft:bee"), "ticks_in_hive" to 0, "min_ticks_in_hive" to 600))),
+            DataFormCodec.patch(mapOf("minecraft:bees" to listOf(mapOf(
+                "entity_data" to "{id:\"minecraft:bee\"}", "ticks_in_hive" to 0, "min_ticks_in_hive" to 600,
+            ))), session.registries),
+        )
+        assertEquals(
+            mapOf("minecraft:block_entity_data" to mapOf("id" to "minecraft:chest")),
+            DataFormCodec.patch(mapOf("minecraft:block_entity_data" to "{id:\"minecraft:chest\"}"), session.registries),
+        )
+    }
+
+    @Test
     fun `intangible projectile becomes empty`() {
         assertEquals(slot("01 01 01 00 16 0A 03 00 01 61 00 00 00 01 00"), bytes("01 01 01 00 16 0A 00"))
     }

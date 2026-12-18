@@ -841,4 +841,119 @@ class ItemComponentsSpecTest {
         val body = mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to components))
         assertEquals(mapOf("type" to "minecraft:notice", "title" to "T", "body" to listOf(body)), DataFormCodec.dialogDataForm(dialog))
     }
+
+    @Test
+    fun `text object identifiers and font canonicalize`() {
+        assertEquals(
+            mapOf("sprite" to "minecraft:block/stone"),
+            TextDataForm.of(mapOf("object" to "atlas", "sprite" to "block/stone", "atlas" to "blocks")),
+        )
+        assertEquals(
+            mapOf("sprite" to "baz:qux", "atlas" to "foo:bar"),
+            TextDataForm.of(mapOf("atlas" to "foo:bar", "sprite" to "baz:qux")),
+        )
+        assertEquals(
+            mapOf("text" to "x", "font" to "minecraft:alt"),
+            TextDataForm.of(mapOf("text" to "x", "font" to "alt")),
+        )
+        assertEquals(
+            mapOf("player" to mapOf("name" to "Tester")),
+            TextDataForm.of(mapOf("object" to "player", "player" to "Tester")),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            TextDataForm.of(mapOf("object" to "player", "player" to mapOf("name" to "a b")))
+        }
+    }
+
+    @Test
+    fun `written book resolved defaults to false`() {
+        fun read(value: Any) = ComponentDataFormReader.patch(mapOf("minecraft:written_book_content" to value), null)
+            .added[ResourceLocation.of("minecraft:written_book_content")] as Map<*, *>
+        val book = mapOf("title" to "T", "author" to "A")
+        assertEquals(false, read(book)["resolved"])
+        assertEquals(0, read(book)["generation"])
+        assertEquals(emptyList<Any>(), read(book)["pages"])
+        assertEquals(true, read(book + ("resolved" to true))["resolved"])
+    }
+
+    @Test
+    fun `suspicious stew duration is lenient`() {
+        fun read(duration: Any?): Map<*, *> = (ComponentDataFormReader.patch(mapOf(
+            "minecraft:suspicious_stew_effects" to listOf(mapOf("id" to "minecraft:speed", "duration" to duration)),
+        ), null).added[ResourceLocation.of("minecraft:suspicious_stew_effects")] as List<*>).single() as Map<*, *>
+        assertEquals(160, read("bad")["duration"])
+        assertEquals(160, read(null)["duration"])
+        assertEquals(37, read(37)["duration"])
+    }
+
+    @Test
+    fun `inline sound range is lenient`() {
+        fun read(range: Any?): Map<*, *> {
+            val instrument = (ComponentDataFormReader.patch(mapOf("minecraft:instrument" to mapOf(
+                "sound_event" to mapOf("sound_id" to "bell", "range" to range),
+                "use_duration" to 1.0f, "range" to 1.0f, "description" to "x",
+            )), null).added[ResourceLocation.of("minecraft:instrument")] as Codecs.IdOr<*>).value as Map<*, *>
+            return (instrument["sound_event"] as Codecs.IdOr<*>).value as Map<*, *>
+        }
+        assertEquals("minecraft:bell", read("bad")["sound_name"])
+        assertEquals(null, read("bad")["fixed_range"])
+        assertEquals(2.0f, read(2.0f)["fixed_range"])
+    }
+
+    @Test
+    fun `entity data forms accept snbt strings`() {
+        fun added(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
+        val entity = added("minecraft:entity_data", "{id:\"minecraft:pig\",CustomName:\"x\"}") as Map<*, *>
+        assertEquals(mapOf("CustomName" to "x"), entity["data"])
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:entity_data", "{CustomName:\"x\"}") }
+        val blockEntity = added("minecraft:block_entity_data", "{id:\"minecraft:chest\",Lock:\"x\"}") as Map<*, *>
+        assertEquals(mapOf("Lock" to "x"), blockEntity["data"])
+        assertThrows(IllegalArgumentException::class.java) { added("minecraft:block_entity_data", "{Lock:\"x\"}") }
+        val bee = (added("minecraft:bees", listOf(mapOf(
+            "entity_data" to "{id:\"minecraft:pig\",CustomName:\"x\"}", "ticks_in_hive" to 0, "min_ticks_in_hive" to 600,
+        ))) as List<*>).single() as Map<*, *>
+        assertEquals(mapOf("CustomName" to "x"), bee["entity_data"])
+        assertThrows(IllegalArgumentException::class.java) {
+            added("minecraft:bees", listOf(mapOf("entity_data" to "{CustomName:\"x\"}", "ticks_in_hive" to 0, "min_ticks_in_hive" to 600)))
+        }
+    }
+
+    @Test
+    fun `data form reads canonicalize identifiers`() {
+        val patch = ComponentDataFormReader.patch(mapOf(
+            "minecraft:item_model" to "stone",
+            "minecraft:tooltip_style" to "stone",
+            "minecraft:note_block_sound" to "block.note_block.harp",
+            "minecraft:use_cooldown" to mapOf("seconds" to 1.0f, "cooldown_group" to "pearls"),
+            "minecraft:attribute_modifiers" to listOf(mapOf("type" to "armor", "id" to "test/modifier", "amount" to 1.0, "operation" to "add_value", "slot" to "any")),
+            "minecraft:equippable" to mapOf("slot" to "mainhand", "asset_id" to "test/model", "camera_overlay" to "test/overlay"),
+        ), null)
+        fun added(type: String) = patch.added[ResourceLocation.of(type)]
+        assertEquals("minecraft:stone", added("minecraft:item_model"))
+        assertEquals("minecraft:stone", added("minecraft:tooltip_style"))
+        assertEquals("minecraft:block.note_block.harp", added("minecraft:note_block_sound"))
+        assertEquals("minecraft:pearls", (added("minecraft:use_cooldown") as Map<*, *>)["cooldown_group"])
+        assertEquals("minecraft:test/modifier", ((added("minecraft:attribute_modifiers") as List<*>).single() as Map<*, *>)["id"])
+        val equippable = added("minecraft:equippable") as Map<*, *>
+        assertEquals("minecraft:test/model", equippable["asset_id"])
+        assertEquals("minecraft:test/overlay", equippable["camera_overlay"])
+
+        assertEquals(mapOf("minecraft:item_model" to "minecraft:stone"), DataFormCodec.patch(mapOf("minecraft:item_model" to "stone"), null))
+        fun nodes(type: String, value: Any?) = (ComponentDataForm.of(ResourceLocation.of(type), value, null) as HashNode.MapNode)
+            .entries.associate { ((it.first as HashNode.StringNode).value) to it.second }
+        assertEquals(
+            HashNode.StringNode("minecraft:pearls"),
+            nodes("minecraft:use_cooldown", mapOf("seconds" to 1.0f, "cooldown_group" to "pearls"))["cooldown_group"],
+        )
+        val modifier = (ComponentDataForm.of(ResourceLocation.of("minecraft:attribute_modifiers"), listOf(mapOf(
+            "attribute" to 1, "id" to "test/modifier", "amount" to 1.0, "operation" to 0, "slot" to 0, "display_type" to 0, "display_value" to null,
+        )), null) as HashNode.ListNode).elements.single() as HashNode.MapNode
+        assertEquals(
+            HashNode.StringNode("minecraft:test/modifier"),
+            modifier.entries.first { (it.first as HashNode.StringNode).value == "id" }.second,
+        )
+        val equipment = nodes("minecraft:equippable", equippable)
+        assertEquals(HashNode.StringNode("minecraft:test/model"), equipment["asset_id"])
+        assertEquals(HashNode.StringNode("minecraft:test/overlay"), equipment["camera_overlay"])
+    }
 }

@@ -27,6 +27,7 @@ import org.libreblock.data.registries.registries.synced.SyncedRegistries
 import org.libreblock.data.registries.sound.SoundEvents
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
 import org.libreblock.protocol.protocol.buffers.codec.ComponentDataForm
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.tags.TagManager
@@ -56,7 +57,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         "minecraft:intangible_projectile" -> emptyMap<String, Any>()
         "minecraft:item_name", "minecraft:custom_name" -> text(value)
         "minecraft:lore" -> list(value).map { text(it) }
-        "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> value as String
+        "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> DataFormCodec.identifier(value)
         "minecraft:rarity" -> index(RARITIES, value)
         "minecraft:dye", "minecraft:base_color", "minecraft:cushion/color" -> index(ComponentDataForm.DYE_COLORS, value)
         "minecraft:enchantments", "minecraft:stored_enchantments" -> map(value).entries.associateTo(LinkedHashMap()) { (name, level) -> ref("enchantment", name) to int(level) }
@@ -112,7 +113,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         }
         "minecraft:death_protection" -> mapOf("death_effects" to list(map(value)["death_effects"] ?: emptyList<Any>()).map { consumeEffect(map(it)) })
         "minecraft:use_remainder" -> template(value)
-        "minecraft:use_cooldown" -> map(value).let { linkedMapOf("seconds" to float(it["seconds"]), "cooldown_group" to it["cooldown_group"] as String?) }
+        "minecraft:use_cooldown" -> map(value).let { linkedMapOf("seconds" to float(it["seconds"]), "cooldown_group" to it["cooldown_group"]?.let(DataFormCodec::identifier)) }
         "minecraft:blocks_attacks" -> blocksAttacks(map(value))
         "minecraft:cooking_fuel" -> map(value).let { linkedMapOf("burn_time" to resolvable(it["burn_time"], false), "speed_multiplier" to resolvable(it["speed_multiplier"], true)) }
         "minecraft:brewing_fuel" -> map(value).let { linkedMapOf("uses" to resolvable(it["uses"], false), "speed_multiplier" to resolvable(it["speed_multiplier"], true)) }
@@ -129,12 +130,12 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
                 "has_glowing_text" to bool(map["has_glowing_text"], false),
             )
         }
-        "minecraft:entity_data" -> map(value).let { map -> linkedMapOf("entity_type" to id("entity_type", map["id"]), "data" to map.filterKeys { it != "id" }) }
+        "minecraft:entity_data" -> ComponentDataFormReader.nbtCompound(value).let { map -> linkedMapOf("entity_type" to id("entity_type", requireNotNull(map["id"]) { "Entity data without id" }), "data" to map.filterKeys { it != "id" }) }
         "minecraft:pot_decorations" -> map(value).let { map -> SIDES.associateWithTo(LinkedHashMap()) { side -> map[side]?.let(::template) } }
         "minecraft:container" -> list(value).also { require(it.isEmpty()) { "Container entries" } }.map { null }
         "minecraft:bundle_contents", "minecraft:charged_projectiles" -> list(value).map(::template)
         "minecraft:banner_patterns", "minecraft:bees" -> list(value).also { require(it.isEmpty()) { "Entries in $type" } }
-        "minecraft:suspicious_stew_effects" -> list(value).map { effect -> map(effect).let { linkedMapOf("type_id" to id("mob_effect", it["id"]), "duration" to int(it["duration"] ?: 160)) } }
+        "minecraft:suspicious_stew_effects" -> list(value).map { effect -> map(effect).let { linkedMapOf("type_id" to id("mob_effect", it["id"]), "duration" to ((it["duration"] as? Number)?.toInt() ?: 160)) } }
         "minecraft:potion_contents" -> if (value is String) {
             linkedMapOf("potion_id" to id("potion", value), "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null)
         } else map(value).let { map ->
@@ -158,7 +159,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         val display = map["display"]?.let(::map)
         return linkedMapOf(
             "attribute" to id("attribute", map["type"]),
-            "id" to map["id"] as String,
+            "id" to DataFormCodec.identifier(map["id"]),
             "amount" to (map["amount"] as Number).toDouble(),
             "operation" to index(OPERATIONS, map["operation"]),
             "slot" to index(SLOT_GROUPS, map["slot"] ?: "any"),
@@ -172,8 +173,8 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
     private fun equippable(map: Map<String, Any?>) = linkedMapOf(
         "slot" to index(EQUIPMENT_SLOTS, map["slot"]),
         "equip_sound" to map["equip_sound"]?.let(::sound),
-        "asset_id" to map["asset_id"] as String?,
-        "camera_overlay" to map["camera_overlay"] as String?,
+        "asset_id" to map["asset_id"]?.let(DataFormCodec::identifier),
+        "camera_overlay" to map["camera_overlay"]?.let(DataFormCodec::identifier),
         "allowed_entities" to map["allowed_entities"]?.let { holderSet(it, "entity_type") },
         "dispensable" to bool(map["dispensable"], true),
         "swappable" to bool(map["swappable"], true),

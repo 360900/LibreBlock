@@ -131,8 +131,11 @@ object TextDataForm {
             else -> throw IllegalArgumentException("Unknown object type $name")
         }
         if (form == "atlas") {
-            fields["sprite"] = requireNotNull(map["sprite"] as? String) { "Atlas object without sprite" }
-            (map["atlas"] as String?)?.let { if (it != "minecraft:blocks") fields["atlas"] = it }
+            fields["sprite"] = DataFormCodec.identifier(requireNotNull(map["sprite"]) { "Atlas object without sprite" })
+            map["atlas"]?.let {
+                val atlas = DataFormCodec.identifier(it)
+                if (atlas != "minecraft:blocks") fields["atlas"] = atlas
+            }
         } else {
             fields["player"] = profile(requireNotNull(map["player"]) { "Player object without player" })
             val hat = if (map.containsKey("hat")) requireNotNull(map.bool("hat")) { "Illegal hat" } else true
@@ -307,7 +310,7 @@ object TextDataForm {
             }
         }
         (map["insertion"] as String?)?.let { out["insertion"] = it }
-        (map["font"] as String?)?.let { out["font"] = it }
+        map["font"]?.let { out["font"] = DataFormCodec.identifier(it) }
         return out
     }
 }
