@@ -195,11 +195,12 @@ class HeightmapFormatTest {
         assertTrue(player.inRain)
     }
 
-    fun `unloaded chunks use plains precipitation`() {
+    fun `unloaded chunks have no precipitation`() {
         val session = ChunkFormatTestUtil.session()
         val plains = Biome(minecraft("plains"), 0.8f, 0.4f, hasPrecipitation = true)
         session.registries.biome.add(0, plains)
-        assertEquals(BiomePrecipitation.RAIN, Precipitation.at(session.world, 1, 0, 1))
+        assertEquals(session.world.biomes[BlockPosition(1, 0, 1)], plains)
+        assertNull(Precipitation.at(session.world, 1, 0, 1))
     }
 
     fun `heightmaps are applied before block entities`() {

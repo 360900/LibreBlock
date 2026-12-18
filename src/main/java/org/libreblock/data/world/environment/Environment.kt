@@ -139,16 +139,28 @@ class EnvironmentSampler(private val evaluate: (EnvironmentAttribute<*>) -> Any)
     private class Entry(var previous: Any, var current: Any, var tick: Long)
 
     private val entries = HashMap<EnvironmentAttribute<*>, Entry>()
+    private var invalidated = false
     var tick = 0L
         private set
 
     @Synchronized
     fun tick() {
-        val iterator = entries.entries.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().value.tick < tick) iterator.remove()
+        if (invalidated) {
+            invalidated = false
+            entries.clear()
+        } else {
+            val iterator = entries.entries.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().value.tick < tick) iterator.remove()
+            }
         }
         tick++
+    }
+
+    /** Keeps the current samples until the next [tick], which drops them all so every attribute is sampled afresh. */
+    @Synchronized
+    fun invalidate() {
+        invalidated = true
     }
 
     @Synchronized

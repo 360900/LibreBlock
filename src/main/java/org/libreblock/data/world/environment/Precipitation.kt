@@ -113,6 +113,7 @@ object Precipitation {
     }
 
     fun at(world: World, x: Int, y: Int, z: Int): BiomePrecipitation? {
+        if (world.chunks[ChunkPosition(x shr 4, z shr 4)] == null) return null
         return at(world.biomes.lookup(BlockPosition(x, y, z)), x, y, z, world.seaLevel)
     }
 

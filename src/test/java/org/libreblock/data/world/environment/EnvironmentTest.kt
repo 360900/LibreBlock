@@ -21,6 +21,7 @@ import org.libreblock.data.world.time.MoonPhases
 import org.libreblock.util.math.LegacyRandom
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.libreblock.data.world.environment.EnvironmentAttributes as A
 
@@ -234,6 +235,23 @@ class EnvironmentTest {
         assertEquals(30.0f, sampler[A.FOG_START, 0.25f])
         assertEquals(355.0f, AttributeKind.Angle.wrapped(0.5f, 350.0f, 0.0f), 0.001f)
         assertEquals(180.0f, AttributeKind.Angle.wrapped(0.5f, 0.0f, 180.0f))
+    }
+
+    @Test
+    fun `invalidated sampler keeps its samples until the next tick drops them`() {
+        var value = 10.0f
+        val sampler = EnvironmentSampler { value }
+        assertEquals(10.0f, sampler[A.FOG_START, 0.5f])
+        sampler.invalidate()
+        value = 20.0f
+        assertEquals(10.0f, sampler[A.FOG_START, 0.5f])
+        assertEquals(10.0f, sampler.cached(A.FOG_START))
+        sampler.tick()
+        assertNull(sampler.cached(A.FOG_START))
+        assertEquals(20.0f, sampler[A.FOG_START, 0.5f])
+        sampler.tick()
+        value = 30.0f
+        assertEquals(25.0f, sampler[A.FOG_START, 0.5f])
     }
 
     @Test

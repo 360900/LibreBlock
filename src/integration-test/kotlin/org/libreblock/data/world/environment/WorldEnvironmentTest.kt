@@ -90,6 +90,26 @@ class WorldEnvironmentTest {
         assertEquals(environment.splashes.counter, 0)
     }
 
+    fun `the first camera tick of a new level samples attributes afresh`() {
+        val session = createSession()
+        val environment = session.world.environment
+        environment.camera = { Vec3d.EMPTY }
+        fun fogStart(value: Float) {
+            session.world.dimension = DimensionProperties(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.FOG_START to AttributeModifier.Override(value))))
+        }
+        fogStart(10.0f)
+        environment.tick()
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 10.0f)
+        session.world.clear()
+        fogStart(20.0f)
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 10.0f)
+        environment.tick()
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 20.0f)
+        environment.tick()
+        fogStart(30.0f)
+        assertEquals(environment[EnvironmentAttributes.FOG_START, 0.5f], 25.0f)
+    }
+
     fun `hide lightning flash applies as soon as the option changes`() {
         val session = createSession()
         val sky = session.profiles.rendering.sky
