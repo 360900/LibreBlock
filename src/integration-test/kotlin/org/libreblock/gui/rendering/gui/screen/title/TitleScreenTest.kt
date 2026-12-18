@@ -175,7 +175,7 @@ class TitleScreenTest {
             listOf("Singleplayer", "Multiplayer", "Mods & Packs", "Options...", "Quit Game"),
         )
         assertEquals(screen.accountLabel.chatComponent.message, "Player")
-        assertEquals(screen.versionLabel.chatComponent.message, "LibreBlock 1.21.4")
+        assertEquals(screen.versionLabel.chatComponent.message, "LibreBlock 1.21.4 (Modded)")
     }
 
     private class MemoryAssets(private val files: Map<String, String>) : AssetsManager {
@@ -209,6 +209,17 @@ class TitleScreenTest {
         ScreenText.invalidate()
     }
 
+    fun `version line has no modded suffix with the vanilla brand`() {
+        LibreBlockSIT.setup()
+        IntegratedLanguage.load("en_us")
+        val renderer = GuiRenderTestUtil.create()
+        val profiles = createProfiles().apply { session.fakeBrand = true }
+        renderer.context.environment = RenderEnvironment(profiles, SessionAssetsManager(AssetsManagerProperties(PackProperties(0))), null)
+        assertEquals(TitleScreen(renderer, "Player", "26.4").versionLabel.chatComponent.message, "LibreBlock 26.4")
+        profiles.session.fakeBrand = false
+        assertEquals(TitleScreen(renderer, "Player", "26.4").versionLabel.chatComponent.message, "LibreBlock 26.4 (Modded)")
+    }
+
     fun `title screen layout follows minecraft`() {
         val screen = screen()
         screen.forceSilentApply()
@@ -224,7 +235,7 @@ class TitleScreenTest {
         try {
             for (locale in listOf(Locale.GERMANY, Locale.forLanguageTag("tr-TR"), Locale.US)) {
                 Locale.setDefault(locale)
-                assertEquals(screen(version = "26.4").versionLabel.chatComponent.message, "LibreBlock 26.4")
+                assertEquals(screen(version = "26.4").versionLabel.chatComponent.message, "LibreBlock 26.4 (Modded)")
             }
         } finally {
             Locale.setDefault(previous)

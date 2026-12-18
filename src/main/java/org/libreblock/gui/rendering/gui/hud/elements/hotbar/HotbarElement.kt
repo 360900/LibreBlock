@@ -16,7 +16,6 @@ package org.libreblock.gui.rendering.gui.hud.elements.hotbar
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.config.profile.profiles.gui.hud.HudC
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.Entity
@@ -118,7 +117,7 @@ class HotbarElement(guiRenderer: GUIRenderer) : Element(guiRenderer), LayoutedEl
         drawBarBackground(canvas)
         drawLevel(canvas)
         drawBarForeground(canvas)
-        if (gamemode == Gamemodes.SPECTATOR) return spectator.draw(canvas)
+        if (session.camera.interactions.spectatorMenu.displayed) return spectator.draw(canvas)
         drawItemHotbar(canvas)
         drawSelectedName(canvas)
     }

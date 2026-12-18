@@ -26,6 +26,7 @@ import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -75,7 +76,7 @@ import kotlin.random.asKotlinRandom
 class TitleScreen(
     guiRenderer: GUIRenderer,
     account: Any,
-    versionName: String,
+    private val versionName: String,
     private val progress: AssetsProgress? = null,
     private val access: AccountAccess = AccountAccess.of(guiRenderer.context.environmentOrNull?.profiles?.account?.selected),
     private val clock: () -> Long = TitleSpec::millis,
@@ -94,7 +95,7 @@ class TitleScreen(
     val copyright = add(Copyright())
 
     val accountLabel = TextElement(guiRenderer, account, background = null)
-    val versionLabel = TextElement(guiRenderer, IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName), background = null, properties = TEXT)
+    val versionLabel = TextElement(guiRenderer, version(), background = null, properties = TEXT)
     val progressLabel = TextElement(guiRenderer, "", background = null)
     private val wordmark = Wordmark(guiRenderer)
     val titleLabel get() = wordmark.label
@@ -143,7 +144,14 @@ class TitleScreen(
     private fun relabel() {
         labels = ScreenText.revision
         for ((button, key) in listOf(singleplayer to "menu.singleplayer", multiplayer to "menu.multiplayer", options to "menu.options", quit to "menu.quit")) button.textElement.text = tr(key)
+        versionLabel.text = version()
         cacheUpToDate = false
+    }
+
+    private fun version(): ChatComponent {
+        val text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName)
+        if (context.environmentOrNull?.profiles?.session?.fakeBrand == true) return text
+        return BaseComponent(text, tr("menu.modded"))
     }
 
     override fun drawBackground(canvas: HudCanvas) = ScreenBackground.panorama(canvas)

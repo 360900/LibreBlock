@@ -183,7 +183,7 @@ class SpectatorMenuIT {
         assertFalse(player.menu.open)
     }
 
-    fun `a re-added own entry is seen live`() {
+    fun `a re-added own entry is not looked up again until respawn`() {
         val player = spectator()
         val session = player.session
         session.tab(player.uuid, gamemode = Gamemodes.SURVIVAL)
@@ -193,9 +193,22 @@ class SpectatorMenuIT {
         session.tabList.remove(player.uuid)
         session.tab(player.uuid, player.additional.name, Gamemodes.SPECTATOR, true)
         player.keys(0)
-        assertTrue(player.menu.open)
-        assertEquals(player.menu.selected, -1)
-        assertEquals(player.items.hotbar, 1)
+        assertFalse(player.menu.open)
+        assertEquals(player.items.hotbar, 0)
+        player.respawn(modifiers = false, entityData = false)
+        session.player.keys(0)
+        assertTrue(session.player.menu.open)
+    }
+
+    fun `display test reads the local game mode, not the own entry`() {
+        val player = spectator()
+        val handler = player.session.camera.interactions.spectatorMenu
+        player.session.tab(player.uuid, gamemode = Gamemodes.SURVIVAL)
+        assertTrue(handler.displayed)
+        player.session.tab(player.uuid, gamemode = Gamemodes.SPECTATOR)
+        player.localGamemode = Gamemodes.SURVIVAL
+        assertFalse(handler.displayed)
+        assertTrue(handler.active)
     }
 
     fun `a spectator key press waits while an item is used`() {
