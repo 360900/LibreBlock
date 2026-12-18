@@ -46,8 +46,9 @@ class MusicManager(
     private val situational: () -> MusicTrack?,
     private val volume: () -> Float,
     private val random: Random = Random(),
+    frequency: MusicFrequencies = MusicFrequencies.DEFAULT,
 ) {
-    var frequency = MusicFrequencies.DEFAULT
+    var frequency = frequency
         private set
     var track: MusicTrack? = null
         private set

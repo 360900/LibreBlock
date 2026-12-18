@@ -289,6 +289,10 @@ class SharedReadersAndSelectorsTest {
         val c = ctx(level = 2)
         val arg = EntityArgumentType(single = false, playersOnly = false)
 
+        val unknownType = arg.listSuggestions(c, SuggestionCollector("@x", 0)) as SuggestionResult.Local
+        assertEquals(listOf("@p", "@a", "@r", "@s", "@e", "@n"), unknownType.items.map { it.text })
+        assertTrue(unknownType.items.all { it.start == 0 })
+
         val optSugs = arg.listSuggestions(c, SuggestionCollector("@e[l", 0)) as SuggestionResult.Local
         assertEquals(setOf("level=", "limit="), optSugs.items.map { it.text }.toSet())
 

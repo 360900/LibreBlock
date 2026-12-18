@@ -39,7 +39,6 @@ class PlayerSounds(val player: LocalPlayerEntity) {
     var ridingCounter = 0
         private set
     var wasFallFlying = false
-    private var fallFlying = false
     private var firstBubbleTick = true
     private var inBubbleColumn = false
     private var loop: ResourceLocation? = null
@@ -55,10 +54,8 @@ class PlayerSounds(val player: LocalPlayerEntity) {
     }
 
     /** Shared flags of the local player changed, from the server or locally (sound/engine 6.9). */
-    fun flagsChanged() {
-        val flying = player.isFlyingWithElytra
-        if (flying && !fallFlying && !wasFallFlying) world.audio?.play(ElytraSound(player, this))
-        fallFlying = flying
+    fun flagsChanged(wasFlying: Boolean) {
+        if (player.isFlyingWithElytra && !wasFlying && !wasFallFlying) world.audio?.play(ElytraSound(player, this))
     }
 
     /** The underwater flag changed (sound/engine 6.10). */

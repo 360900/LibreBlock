@@ -32,7 +32,6 @@ import org.libreblock.data.registries.blocks.updates.ShapeUpdates
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.shapes.aabb.AABB
-import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.world.audio.AbstractAudioPlayer
 import org.libreblock.data.world.audio.MusicManager
 import org.libreblock.data.world.audio.SoundInstance
@@ -115,7 +114,6 @@ class World(
 
     /** Record sounds started by level events 1010, tracked per jukebox block position. */
     val records: MutableMap<BlockPosition, SoundInstance> = mutableMapOf()
-    var nowPlaying: ChatComponent? = null
 
     private var predictionsBacking: BlockPredictionTable? = null
     val predictions: BlockPredictionTable
@@ -145,7 +143,6 @@ class World(
             environment.reset()
             border.reset()
             records.clear()
-            nowPlaying = null
             breaking.clear()
             lock.unlock()
         }

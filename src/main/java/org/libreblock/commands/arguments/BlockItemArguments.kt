@@ -181,11 +181,11 @@ class BlockArgumentType(
                 val value = reader.readString()
                 parsedProps[key] = value
                 reader.skipWhitespace()
-                val afterVal = reader.cursor
-                suggester = { suggestNextTagProp(it.createOffset(afterVal)) }
                 if (!reader.canRead()) {
                     CommandSyntaxError.resetAndThrow(reader, valStart, "argument.block.property.unclosed")
                 }
+                val afterVal = reader.cursor
+                suggester = { suggestNextTagProp(it.createOffset(afterVal)) }
                 when (reader.peek()) {
                     ',' -> {
                         reader.skip()
@@ -608,15 +608,11 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 val id = try {
                     IdentifierReader.readNonEmpty(reader)
                 } catch (e: CommandSyntaxError) {
-                    state.recordError(tagStart, e) {
-                        context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY).map { it.toString() }
-                    }
+                    state.recordError(tagStart, e, identifiers = { context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY) })
                     return@choice null
                 }
                 if (!context.registries.hasTagInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
-                    state.recordError(tagStart, "arguments.item.tag.unknown", id.toString()) {
-                        context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY).map { it.toString() }
-                    }
+                    state.recordError(tagStart, "arguments.item.tag.unknown", id.toString(), identifiers = { context.registries.tagIds(CommandRegistryView.ITEM_REGISTRY) })
                     reader.cursor = tagStart
                     return@choice null
                 }
@@ -627,19 +623,11 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
                 val id = try {
                     IdentifierReader.readNonEmpty(reader)
                 } catch (e: CommandSyntaxError) {
-                    state.recordError(idStart, e) {
-                        val list = mutableListOf("#", "*")
-                        context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY).mapTo(list) { it.toString() }
-                        list
-                    }
+                    state.recordError(idStart, e, { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
                     return@choice null
                 }
                 if (!context.registries.hasElementInParseGetters(CommandRegistryView.ITEM_REGISTRY, id)) {
-                    state.recordError(idStart, "argument.item.id.invalid", id.toString()) {
-                        val list = mutableListOf("#", "*")
-                        context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY).mapTo(list) { it.toString() }
-                        list
-                    }
+                    state.recordError(idStart, "argument.item.id.invalid", id.toString(), identifiers = { context.registries.elementIds(CommandRegistryView.ITEM_REGISTRY) }) { listOf("#", "*") }
                     reader.cursor = idStart
                     return@choice null
                 }
@@ -700,12 +688,12 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         return ItemPredicateAlternative(negated, test)
     }
 
-    private fun testNameSuggestions(context: CommandParseContext): List<String> {
-        val out = LinkedHashSet<String>()
-        out += COUNT_ID.toString()
-        context.registries.dataComponentPredicateTypes().mapTo(out) { it.toString() }
-        context.registries.nonTransientComponentTypes().mapTo(out) { it.toString() }
-        return out.toList()
+    private fun testNames(context: CommandParseContext): Collection<ResourceLocation> {
+        val out = LinkedHashSet<ResourceLocation>()
+        out += COUNT_ID
+        out += context.registries.dataComponentPredicateTypes()
+        out += context.registries.nonTransientComponentTypes()
+        return out
     }
 
     private fun parseTest(state: GrammarState, context: CommandParseContext): ItemPredicateTest? {
@@ -715,7 +703,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
         val id = try {
             IdentifierReader.readNonEmpty(reader)
         } catch (e: CommandSyntaxError) {
-            state.recordError(nameStart, e) { testNameSuggestions(context) }
+            state.recordError(nameStart, e, identifiers = { testNames(context) })
             return null
         }
 
@@ -778,7 +766,7 @@ object ItemPredicateArgumentType : CommandArgumentType<ParsedItemPredicate> {
 
             else -> {
                 if (!isValidComponentForExactOrPresence(id, context)) {
-                    state.recordError(nameStart, "arguments.item.component.unknown", id.toString())
+                    state.recordError(nameStart, "arguments.item.component.unknown", id.toString(), identifiers = { testNames(context) })
                     return null
                 }
                 ItemPredicateTest.Presence(id)

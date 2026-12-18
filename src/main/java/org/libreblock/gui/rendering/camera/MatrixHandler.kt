@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.camera
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec2.f.Vec2f
+import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.observer.ObserverOwner
@@ -49,6 +50,10 @@ class MatrixHandler(
 
     /** The camera position relative to the world offset */
     val position get() = matrixPosition
+
+    /** The camera position in world coordinates, updated on every [draw] even when the view did not change */
+    var eyePosition = Vec3d.EMPTY
+        private set
     private var previousFOV = 0.0f
 
     private var front = Vec3f.EMPTY
@@ -135,6 +140,8 @@ class MatrixHandler(
         val matrixPosition = Vec3f(eyePosition - context.camera.offset.offset)
         val front = view.front
         val up = view.rotation.up
+        val useEyePosition = if (view.updateFrustum) eyePosition else session.camera.entity.renderInfo.eyePosition
+        this.eyePosition = useEyePosition
         if (!invalid && matrixPosition == this.matrixPosition && front == this.front && up == this.up && fov == previousFOV && shaking.isEmpty && !shaken) {
             return
         }
@@ -149,7 +156,6 @@ class MatrixHandler(
         updateViewProjectionMatrix()
 
         val useMatrixPosition = if (view.updateFrustum) matrixPosition else Vec3f(session.camera.entity.renderInfo.eyePosition - camera.offset.offset)
-        val useEyePosition = if (view.updateFrustum) eyePosition else session.camera.entity.renderInfo.eyePosition
 
         if (view.updateFrustum) camera.frustum.recalculate()
 

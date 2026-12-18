@@ -241,6 +241,8 @@ class BlockItemAndSmallTypesTest {
         val dupTagProp = assertThrows<CommandSyntaxError> { bp.parse(BrigadierReader("#stairs[a=1,a=2]"), c) }
         assertEquals("argument.block.property.duplicate", dupTagProp.key)
         assertEquals(listOf("a", "minecraft:"), dupTagProp.args)
+        val tagValues = bp.listSuggestions(c, SuggestionCollector("#stairs[facing=", 0)) as SuggestionResult.Local
+        assertEquals(listOf("north", "south", "east", "west", ",", "]"), tagValues.items.map { it.text })
 
         // item_stack with components, removal, trailing comma, repeated component without position
         val parsedItem = ItemStackArgumentType.parse(BrigadierReader("diamond_sword[max_stack_size=1,!damage,]"), c)
@@ -296,6 +298,9 @@ class BlockItemAndSmallTypesTest {
         fun predicateSuggestions(text: String) = (ItemPredicateArgumentType.listSuggestions(c, SuggestionCollector(text, 0)) as SuggestionResult.Local).items.map { it.text }
         assertTrue(predicateSuggestions("*[").containsAll(listOf("!", "]", "minecraft:count", "minecraft:enchantments", "minecraft:custom_name")))
         assertFalse("]" in predicateSuggestions("*[damage,"))
+        assertTrue("minecraft:custom_name" in predicateSuggestions("*[cust"))
+        assertTrue("minecraft:stone" in predicateSuggestions("sto"))
+        assertEquals(listOf("minecraft:swords"), predicateSuggestions("#sw"))
 
         val pUnknown = assertThrows<CommandSyntaxError> { ParticleArgumentType.parse(BrigadierReader("nope"), c) }
         assertEquals("particle.notFound", pUnknown.key)

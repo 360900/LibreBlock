@@ -13,6 +13,8 @@
 
 package org.libreblock.commands.arguments
 
+import org.libreblock.data.registries.identified.ResourceLocation
+
 /** Rule 64: Packrat memoized PEG grammar engine with cuts, lookahead, and furthest-position errors. */
 class GrammarState(
     val reader: BrigadierReader,
@@ -20,6 +22,7 @@ class GrammarState(
     data class ErrorEntry(
         val position: Int,
         val error: CommandSyntaxError,
+        val identifiers: () -> Collection<ResourceLocation> = { emptyList() },
         val suggestions: () -> List<String> = { emptyList() },
     )
 
@@ -39,25 +42,17 @@ class GrammarState(
         position: Int,
         key: String,
         vararg args: Any,
+        identifiers: () -> Collection<ResourceLocation> = { emptyList() },
         suggestions: () -> List<String> = { emptyList() },
     ) {
         if (silentDepth > 0) return
-        if (position > furthestErrorPos) {
-            furthestErrorPos = position
-            furthestErrors.clear()
-        }
-        if (position == furthestErrorPos) {
-            furthestErrors += ErrorEntry(
-                position = position,
-                error = CommandSyntaxError.at(reader.input, position, key, *args),
-                suggestions = suggestions,
-            )
-        }
+        recordError(position, CommandSyntaxError.at(reader.input, position, key, *args), identifiers, suggestions)
     }
 
     fun recordError(
         position: Int,
         error: CommandSyntaxError,
+        identifiers: () -> Collection<ResourceLocation> = { emptyList() },
         suggestions: () -> List<String> = { emptyList() },
     ) {
         if (silentDepth > 0) return
@@ -66,7 +61,7 @@ class GrammarState(
             furthestErrors.clear()
         }
         if (position == furthestErrorPos) {
-            furthestErrors += ErrorEntry(position, error, suggestions)
+            furthestErrors += ErrorEntry(position, error, identifiers, suggestions)
         }
     }
 
@@ -196,6 +191,11 @@ class GrammarState(
             for (cand in entry.suggestions()) {
                 if (SuggestionMatcher.matchesSubStr(typed, cand.lowercase())) {
                     offsetBuilder.suggest(cand)
+                }
+            }
+            for (id in entry.identifiers()) {
+                if (SuggestionMatcher.matchesIdentifier(id, typed)) {
+                    offsetBuilder.suggest(id.toString())
                 }
             }
         }

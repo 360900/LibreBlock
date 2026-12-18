@@ -372,6 +372,13 @@ class MusicManagerTest {
     }
 
     @Test
+    fun `stored frequency keeps the first wait of 100 ticks`() {
+        val manager = MusicManager({ null }, { game }, { 1.0f }, NoDraw(), MusicFrequencies.FREQUENT)
+        assertEquals(MusicFrequencies.FREQUENT, manager.frequency)
+        assertEquals(100, manager.delay)
+    }
+
+    @Test
     fun `constant frequency on option change and on stop`() {
         val setup = Setup(game)
         setup.manager.changeFrequency(MusicFrequencies.CONSTANT)

@@ -503,11 +503,8 @@ class EntitySelectorParser(
     }
 
     private fun fillSelectorSuggestions(builder: SuggestionCollector) {
-        val typed = builder.remainingLowercase
         for ((sel, tooltipKey) in SELECTOR_SUGGESTIONS) {
-            if (SuggestionMatcher.matchesSubStr(typed, sel)) {
-                builder.suggest(sel, tooltipComponent(tooltipKey))
-            }
+            builder.suggest(sel, tooltipComponent(tooltipKey))
         }
     }
 

@@ -23,6 +23,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
 import org.libreblock.data.world.audio.TickableSoundInstance
+import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 import org.libreblock.util.logging.Log
@@ -281,6 +282,12 @@ class SoundEngine(
     fun listener(position: Vec3d, yaw: Float, pitch: Float) {
         val (forward, up) = orientation(yaw, pitch)
         backend.listener(position, forward, up)
+    }
+
+    /** Listener from the camera as drawn this frame. */
+    fun listener(camera: Camera) {
+        val rotation = camera.view.view.rotation
+        listener(camera.matrix.eyePosition, rotation.yaw, rotation.pitch)
     }
 
     enum class StartResult {

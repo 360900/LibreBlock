@@ -33,6 +33,7 @@ class EntityDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
     override fun handle(session: PlaySession) {
         val entity = session.world.entities[entityId] ?: return
         val serializers = EntityDataLayout.serializers(entity.type.identifier)
+        val wasFlying = entity.isFlyingWithElytra
         for (entry in entries) {
             if (serializers != null) {
                 require(entry.index >= 0 && entry.index < serializers.size) { "Entity data index ${entry.index} out of range for ${entity.type}" }
@@ -41,7 +42,7 @@ class EntityDataS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             entity.data[entry.index] = entry.value
         }
         entity.refreshDimensions()
-        if (entity is LocalPlayerEntity) entity.sounds.flagsChanged()
+        if (entity is LocalPlayerEntity) entity.sounds.flagsChanged(wasFlying)
     }
 
 

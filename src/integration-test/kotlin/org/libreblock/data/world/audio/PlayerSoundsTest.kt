@@ -120,4 +120,17 @@ class PlayerSoundsTest {
         session.player.sounds.underwater(true)
         assertTrue(audio.played.isEmpty())
     }
+
+    fun `elytra starts again after gliding ended locally`() {
+        val (session, _, audio) = session()
+        val player = session.player
+        player.isFlyingWithElytra = true
+        player.sounds.flagsChanged(false)
+        player.isFlyingWithElytra = false
+        player.isFlyingWithElytra = true
+        player.sounds.flagsChanged(false)
+        assertEquals(audio.played, listOf(ElytraSound.FLYING, ElytraSound.FLYING))
+        player.sounds.flagsChanged(true)
+        assertEquals(audio.played.size, 2)
+    }
 }

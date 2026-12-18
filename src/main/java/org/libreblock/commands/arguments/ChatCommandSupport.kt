@@ -183,8 +183,7 @@ object SuggestionMatcher {
         val preferred = mutableListOf<SuggestionItem>()
         val rest = mutableListOf<SuggestionItem>()
         for (item in suggestions) {
-            val lower = item.text.lowercase(Locale.ROOT)
-            if (lower.startsWith(lastWord) || lower.startsWith(mcPrefix)) {
+            if (item.text.startsWith(lastWord) || item.text.startsWith(mcPrefix)) {
                 preferred += item
             } else {
                 rest += item

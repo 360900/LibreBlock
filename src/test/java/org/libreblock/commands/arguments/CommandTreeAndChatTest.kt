@@ -192,6 +192,10 @@ class CommandTreeAndChatTest {
             listOf("minecraft:stone", "stone_bricks", "other_stone", "cobble_stone"),
             sorted.map { it.text },
         )
+        assertEquals(
+            listOf("tester", "Tester"),
+            SuggestionMatcher.sortForChatBox("/tell Te", listOf(SuggestionItem(6, 8, "Tester"), SuggestionItem(6, 8, "tester"))).map { it.text },
+        )
 
         // Rules 25 & 26: custom chat completions + chat message completion
         val custom = CustomChatCompletions()
@@ -310,7 +314,7 @@ class CommandTreeAndChatTest {
         assertFalse(manager.onResponse(0, 6, 1, emptyList()))
         assertEquals(1, updates)
         assertTrue(manager.onResponse(1, 6, 2, listOf(SuggestionItem(6, 8, "Alice"))))
-        assertEquals(listOf("Alice", "all"), ctrl.suggestions.map { it.text })
+        assertEquals(listOf("all", "Alice"), ctrl.suggestions.map { it.text })
     }
 
     @Test

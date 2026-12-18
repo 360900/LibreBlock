@@ -196,7 +196,12 @@ class RenderLoop(
         val renderStart = System.nanoTime()
         ClientCrashes.phase = ClientCrashes.RENDER
         context.profiler("input") { context.input.draw() }
-        context.profiler("camera") { if (context.session != null) context.camera.draw() }
+        context.profiler("camera") {
+            if (context.session != null) {
+                context.camera.draw()
+                context.rendering.audioPlayer?.draw(context.camera)
+            }
+        }
         context.profiler("glint") { context.glint.draw() }
 
         // The queue runs after the draw and can complete an attachment or start another join.

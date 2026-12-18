@@ -35,11 +35,10 @@ import org.libreblock.data.world.audio.SoundStartResult
 import org.libreblock.data.world.audio.TickableSoundInstance
 import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.gui.rendering.Rendering
-import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
+import org.libreblock.gui.rendering.camera.Camera
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
 import org.libreblock.gui.rendering.profiling.ProfilingSources
-import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -64,7 +63,7 @@ class AudioPlayer(
     val captions = SoundCaptions<ChatComponent>()
     val backend = OpenALBackend({ assets }, queue, { profile.directional }, { profile.device.ifEmpty { null } })
     val engine = SoundEngine(definitions, backend, profile.volume::get, captions, { environment.profiles.gui.hud.subtitles }, enabled = { profile.enabled }, events = { BuiltinRegistries["sound_event"].entries }, translate = { (session?.language ?: IntegratedLanguage.LANGUAGE).forceTranslate(it) })
-    val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume)
+    val music: MusicManager = MusicManager({ this }, ::situational, ::targetVolume, frequency = profile.musicFrequency)
     var initialized = false
         private set
     private var loaded: AssetsManager? = null
@@ -91,12 +90,7 @@ class AudioPlayer(
             engine.restart(true)
         }
         profile::enabled.observe(this, false) { if (!it) engine.stopAll() }
-        profile::musicFrequency.observe(this, true) { music.changeFrequency(it) }
-
-        rendering.context.events.listen<CameraPositionChangeEvent> {
-            val rotation = it.context.camera.view.view.rotation
-            engine.listener(it.position, rotation.yaw, rotation.pitch)
-        }
+        profile::musicFrequency.observe(this, false) { music.changeFrequency(it) }
         DefaultAudioBehavior.register(this, rendering.context.events)
     }
 
@@ -190,6 +184,9 @@ class AudioPlayer(
         refresh()
         music.clientTick(paused, ::tick)
     }
+
+    /** Every frame after the camera is drawn and before rendering: the listener follows [camera], also when it did not move. */
+    fun draw(camera: Camera) = engine.listener(camera)
 
     fun pause() = engine.pause()
 

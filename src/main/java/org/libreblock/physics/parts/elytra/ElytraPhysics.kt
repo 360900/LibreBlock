@@ -36,8 +36,9 @@ object ElytraPhysics {
     val FRICTION = Vec3d(0.99f, 0.98f, 0.99f)
 
     private fun LocalPlayerPhysics.startElytraFalling() {
+        val wasFlying = entity.isFlyingWithElytra
         entity.isFlyingWithElytra = true
-        entity.sounds.flagsChanged()
+        entity.sounds.flagsChanged(wasFlying)
         entity.session.connection.send(EntityActionC2SP(entity.id, EntityActionC2SP.EntityActions.START_ELYTRA_FLYING))
     }
 

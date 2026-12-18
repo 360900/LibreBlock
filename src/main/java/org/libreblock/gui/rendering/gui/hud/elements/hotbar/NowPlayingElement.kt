@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.HUDBuilder
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
+import org.libreblock.modding.event.events.NowPlayingEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.util.Initializable
@@ -37,7 +38,6 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
     private val state = NowPlayingState()
     private var text: ChatComponent? = null
     private var animated = false
-    private var seen: ChatComponent? = null
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -50,6 +50,11 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
         context.events.listen<ChatMessageEvent> {
             if (it.message.type.position != ChatTextPositions.HOTBAR) return@listen
             show(it.message.text, false)
+        }
+        context.events.listen<NowPlayingEvent> {
+            val text = it.session.language.forceTranslate(KEY, data = arrayOf(it.description))
+            show(text, true)
+            context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
         }
     }
 
@@ -73,15 +78,6 @@ class NowPlayingElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layout
 
     override fun tick() {
         super.tick()
-
-        val current = context.requireSession().world.nowPlaying
-        if (current != null && current !== seen) {
-            seen = current
-            val text = context.requireSession().language.forceTranslate(KEY, data = arrayOf(current))
-            show(text, true)
-            context.narrator.say(NarratorChannels.SYSTEM_NOW, text.plain)
-            return
-        }
         if (state.active) {
             state.tick()
             cacheUpToDate = false

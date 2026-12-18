@@ -68,7 +68,6 @@ object WorldTestUtil {
         world::random.forceSet(java.util.Random())
         world::soundSeeds.forceSet(java.util.Random())
         world::records.forceSet(mutableMapOf())
-        world::nowPlaying.forceSet(null)
         world::hardcore.forceSet(DataObserver(false))
         world::difficulty.forceSet(DataObserver(null))
         world::name.forceSet(DataObserver(null))
