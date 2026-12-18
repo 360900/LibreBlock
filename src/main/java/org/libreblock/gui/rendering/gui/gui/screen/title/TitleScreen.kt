@@ -26,7 +26,6 @@ import org.libreblock.data.language.LanguageUtil.i18n
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.config.key.KeyCodes
-import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
@@ -148,11 +147,7 @@ class TitleScreen(
         cacheUpToDate = false
     }
 
-    private fun version(): ChatComponent {
-        val text = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName)
-        if (context.environmentOrNull?.profiles?.session?.fakeBrand == true) return text
-        return BaseComponent(text, tr("menu.modded"))
-    }
+    private fun version(): ChatComponent = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("menu.version"), versionName)
 
     override fun drawBackground(canvas: HudCanvas) = ScreenBackground.panorama(canvas)
 
