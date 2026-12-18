@@ -50,7 +50,7 @@ CURRENT = LIMITS.parent / "agent-model"
 IDLE = 5400  # seconds without an opencode event after which a run counts as hung
 TRANSIENT = re.compile(r"database is locked|Failed to execute statement|no events for \d+ min")  # failures worth rerunning as is
 RETRIES = 5
-LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|\b429\b|credit balance)[^\n]*")
+LIMIT = re.compile(r"(?i)[^\n]*(?:(?:hit|reached) your [^\n]*limit|usage limit|rate.?limit|quota|\b429\b|credit balance|insufficient credits)[^\n]*")
 PTY = Path.home() / ".local/state/opencode/pty"  # private per clean agent: a shared terminal daemon runs commands outside the sandbox
 CLEAN_CONFIG = LIMITS.parent / "clean-opencode"  # XDG_CONFIG_HOME of clean opencode agents: no user plugins or instructions
 # hidden from clean opencode agents: the room and agent transcripts that may quote it
