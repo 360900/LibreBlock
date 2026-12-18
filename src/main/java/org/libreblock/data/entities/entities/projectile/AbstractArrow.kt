@@ -21,6 +21,7 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.SynchronizedEntityData
 import org.libreblock.data.entities.entities.monster.Enderman
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.BlockHit
@@ -152,7 +153,11 @@ abstract class AbstractArrow(session: PlaySession, entityType: EntityType, data:
     override val bouncesOnBorder: Boolean get() = true
     protected open val damageType get() = minecraft("arrow")
 
-    override fun canHit(entity: Entity) = entity.id !in pierced && super.canHit(entity)
+    override fun canHit(entity: Entity): Boolean {
+        val owner = owner
+        if (entity is PlayerEntity && owner is PlayerEntity && !owner.canHarm(entity)) return false
+        return entity.id !in pierced && super.canHit(entity)
+    }
 
     protected open fun arrowHits(start: Vec3d, delta: Vec3d) = entityHits(start, delta, true)
 

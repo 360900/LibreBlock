@@ -59,12 +59,13 @@ class IronGolem(session: PlaySession, entityType: EntityType, data: EntityData, 
     /** Iron golem sprint emitter condition (entity/mob-tick-gaps 3). */
     override fun canSprintParticle(): Boolean {
         val velocity = physics.velocity
-        return velocity.x * velocity.x + velocity.z * velocity.z > MOVING_THRESHOLD && random.nextInt(5) == 0
+        return velocity.x * velocity.x + velocity.z * velocity.z > SPRINT_THRESHOLD && random.nextInt(5) == 0
     }
 
     companion object : EntityFactory<IronGolem> {
         override val identifier = minecraft("iron_golem")
         private val FLAGS_DATA = EntityDataField("IRON_GOLEM_FLAGS")
+        private const val SPRINT_THRESHOLD = 2.5000003E-7f.toDouble()
 
 
         override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation): IronGolem {

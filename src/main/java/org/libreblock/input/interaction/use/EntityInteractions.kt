@@ -553,8 +553,10 @@ class EntityInteractions(private val use: UseHandler) {
         if (cube.isBaby) {
             if (stack == null || !tagged(SULFUR_CUBE_FOOD, stack) || cube.ageLocked) return dandelion(cube, hand, stack)
             consume(hand, stack)
-            voice(cube)
-            if (!cube.isSilent) mutedSound()
+            if (!cube.isSilent) {
+                voice(cube)
+                mutedSound()
+            }
             return Results.SUCCESS
         }
         if (cube.fuse >= 0) return Results.PASS
@@ -676,8 +678,10 @@ class EntityInteractions(private val use: UseHandler) {
         if (armadillo.state != Armadillo.States.IDLE) return Results.FAIL
         return animal(armadillo, hand, stack, food("armadillo", stack)) {
             consume(hand, stack!!)
-            voice(armadillo)
-            if (!armadillo.isSilent) mutedSound()
+            if (!armadillo.isSilent) {
+                voice(armadillo)
+                mutedSound()
+            }
         }
     }
 

@@ -135,12 +135,18 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
         return Vec3d(-(current.x - old.x) * scale, -(current.y - old.y) * scale, -(current.z - old.z) * scale)
     }
 
-    private fun push(amount: Float) {
-        val area = physics.aabb ?: return
-        val movement = attachmentFace.inverted.vectord * amount.toDouble()
+    private fun push(old: AABB, amount: Float) {
+        val box = physics.aabb ?: return
+        val direction = attachmentFace.inverted.vectord
+        fun range(k: Double, oldMin: Double, oldMax: Double, min: Double, max: Double) = if (k > 0.0) oldMax to max else if (k < 0.0) min to oldMin else min to max
+        val (minX, maxX) = range(direction.x, old.min.x, old.max.x, box.min.x, box.max.x)
+        val (minY, maxY) = range(direction.y, old.min.y, old.max.y, box.min.y, box.max.y)
+        val (minZ, maxZ) = range(direction.z, old.min.z, old.max.z, box.min.z, box.max.z)
+        val area = AABB(minX, minY, minZ, maxX, maxY, maxZ)
+        val movement = direction * amount.toDouble()
         val root = attachment.getRootVehicle()
         for (entity in session.world.entities) {
-            if (entity is Shulker || entity.physics.aabb?.intersects(area) != true) continue
+            if (entity is Shulker || entity.noPhysics || entity.physics.aabb?.intersects(area) != true) continue
             if (entity is PlayerEntity && entity.gamemode == Gamemodes.SPECTATOR) continue
             if (root != null && entity.attachment.getRootVehicle() === root) continue
             entity.physics.move(movement, true)
@@ -214,10 +220,11 @@ class Shulker(session: PlaySession, entityType: EntityType, data: EntityData, po
             else -> target
         }
         if (peekAmount != oldPeekAmount) {
+            val old = physics.aabb
             physics.forceTeleport(physics.position)
             refreshDimensions()
             val push = (lid(peekAmount) - lid(oldPeekAmount)) * sizeScale
-            if (push > 0.0f) push(push)
+            if (push > 0.0f && old != null) push(old, push)
         }
         if (teleportInterp > 0) teleportInterp-- else oldAttachBlock = null
     }

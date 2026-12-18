@@ -220,6 +220,12 @@ abstract class PlayerEntity(
 
     override val team: Team? get() = additional.team
 
+    /** Whether this player may harm [other]: not when both are in one team without friendly fire. */
+    fun canHarm(other: PlayerEntity): Boolean {
+        val team = team ?: return true
+        return team.friendlyFire || other.team !== team
+    }
+
     companion object : Identified {
         override val identifier = minecraft("player")
 

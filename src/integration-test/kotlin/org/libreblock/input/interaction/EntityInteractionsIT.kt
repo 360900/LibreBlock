@@ -960,7 +960,7 @@ class EntityInteractionsIT {
             val seeds = setup.seeds()
             setup.hold("spider_eye")
             assertEquals(setup.interact(armadillo), Results.SUCCESS)
-            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(draws, emptyList<Char>())
             assertEquals(seeds.values.size, 0)
         }
         run {
@@ -1060,7 +1060,7 @@ class EntityInteractionsIT {
             val seeds = setup.seeds()
             setup.hold("slime_ball")
             assertEquals(setup.interact(baby), Results.SUCCESS)
-            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(draws, emptyList<Char>())
             assertEquals(seeds.values.size, 0)
         }
         run {

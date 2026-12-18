@@ -68,6 +68,7 @@ import org.libreblock.data.entities.entities.projectile.AbstractArrow
 import org.libreblock.data.entities.entities.projectile.Projectile
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion
 import org.libreblock.data.entities.entities.projectile.ThrownTrident
+import org.libreblock.data.scoreboard.team.Team
 import org.libreblock.data.registries.blocks.MinecraftBlocks
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.types.fluid.FluidBlock
@@ -749,6 +750,53 @@ class MobClientTicksTest {
         assertNull(owner.lastHurtMob)
         arrow.tick()
         assertEquals(owner.lastHurtMob, target)
+    }
+
+    fun `arrow skips a player its player owner cannot harm`() {
+        val (session, _) = session()
+        val team = Team("blue", friendlyFire = false)
+        val owner = player(session, 3).apply { additional.team = team; forceTeleport(Vec3d(-5.0, 0.0, 0.0)) }
+        val target = player(session, 4).apply { forceTeleport(Vec3d(3.0, 0.0, 0.0)) }
+        val shoot = {
+            val arrow = spawn<AbstractArrow>(session, "arrow", Vec3d(0.0, 0.3, 0.0))
+            arrow.owner = owner
+            arrow.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+            arrow.tick()
+            arrow.removed = true
+            arrow.physics.position.x
+        }
+        assertTrue(shoot() < 3.0)
+        target.additional.team = team
+        assertEquals(shoot(), 4.0, 1.0E-9)
+        team.friendlyFire = true
+        assertTrue(shoot() < 3.0)
+    }
+
+    fun `hurting projectiles skip entities with physics disabled`() {
+        val (session, _) = session()
+        val pig = spawn<LivingEntity>(session, "pig", Vec3d(3.0, 0.0, 0.0), 4)
+        pig.noPhysics = true
+        for (type in listOf("fireball", "wind_charge")) {
+            val projectile = spawn<Projectile>(session, type, Vec3d(0.0, 0.3, 0.0))
+            projectile.physics.velocity.put(Vec3d(4.0, 0.0, 0.0))
+            projectile.tick()
+            assertTrue(projectile.physics.position.x > 3.5, type)
+            projectile.removed = true
+        }
+    }
+
+    fun `shulker peek pushes physics entities in the swept box`() {
+        val (session, _) = session(1)
+        val shulker = spawn<Shulker>(session, "shulker", Vec3d(0.5, 64.0, 0.5))
+        val top = spawn<LivingEntity>(session, "pig", Vec3d(0.5, 65.0, 0.5))
+        val ghost = spawn<LivingEntity>(session, "pig", Vec3d(0.5, 65.0, 0.5))
+        ghost.noPhysics = true
+        val side = spawn<LivingEntity>(session, "pig", Vec3d(1.2, 63.5, 0.5))
+        shulker.set("SHULKER_PEEK", 100.toByte())
+        shulker.tick()
+        assertTrue(top.physics.position.y > 65.0)
+        assertEquals(ghost.physics.position.y, 65.0)
+        assertEquals(side.physics.position.y, 63.5)
     }
 
     fun `phantom flap sound ignores the silent flag`() {

@@ -59,6 +59,7 @@ import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.util.*
+import kotlin.math.sqrt
 
 /** entity/mob-tick-gaps test vectors. */
 @Test(groups = ["entities"])
@@ -270,6 +271,13 @@ class MobTickGapsTest {
         golem.physics.velocity.put(Vec3d(0.0005, 0.0, 0.0))
         golem.physics.sprintParticles()
         assertEquals(random.draws, 0)
+
+        val edge = Draws()
+        golem.random = edge
+        golem.physics.velocity.put(Vec3d(sqrt(2.50000029E-7), 0.0, 0.0))
+        assertFalse(golem.canSprintParticle())
+        assertEquals(edge.draws, 1)
+        golem.random = random
 
         golem.physics.velocity.put(Vec3d(0.01, 0.0, 0.0))
         golem.physics.sprintParticles()

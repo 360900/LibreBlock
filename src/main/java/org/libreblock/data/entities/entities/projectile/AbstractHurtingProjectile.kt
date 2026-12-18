@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityEffects.particle
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.bubbles
 import org.libreblock.data.entities.entities.projectile.ProjectileMotion.inWater
 import org.libreblock.data.registries.entities.EntityType
@@ -62,6 +63,8 @@ abstract class AbstractHurtingProjectile(session: PlaySession, entityType: Entit
         handleHit(hit)
         trail?.let { particle(it, physics.position.plus(y = 0.5), data = trailData) }
     }
+
+    override fun canHit(entity: Entity) = !entity.noPhysics && super.canHit(entity)
 
     /** Render distance rule (entity/mob-client-ticks 13). */
     override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.projectile(distance2, averageEdge)
