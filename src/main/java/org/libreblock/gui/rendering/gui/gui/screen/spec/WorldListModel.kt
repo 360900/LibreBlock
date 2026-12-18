@@ -85,6 +85,24 @@ class WorldListModel(private val keyboard: () -> Boolean = { false }) {
         }
     }
 
+    private val selectedRow get() = if (loading) 0.takeIf { loadingSelected } else selectedIndex
+
+    /** Focus arriving without a selection picks the first row, or the last for an upward or backward event. */
+    fun enter(last: Boolean) {
+        if (selectedRow == null && rows > 0) selectRow(if (last) rows - 1 else 0)
+    }
+
+    /** Up (-1) and Down (1) select the neighbouring row; past either end, and for Left or Right (0), the selection drops and the screen continues (false). */
+    fun arrow(step: Int): Boolean {
+        val next = selectedRow?.plus(step) ?: if (step > 0) 0 else rows - 1
+        if (step == 0 || next !in 0 until rows) {
+            select(null)
+            return false
+        }
+        selectRow(next)
+        return true
+    }
+
     /** The row under the list-relative point, null outside the rows. */
     fun rowAt(x: Int, y: Int, rowLeft: Int): Int? {
         if (x < rowLeft || x >= rowLeft + WorldListSpec.ROW_WIDTH || y < 0 || y >= height) return null

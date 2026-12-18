@@ -48,6 +48,26 @@ class WorldListModelTest {
     }
 
     @Test
+    fun `keyboard entry picks an end and leaving past an end or sideways drops the selection`() {
+        val model = model(world("a"), world("b"), world("c"))
+        model.enter(true)
+        assertEquals("c", model.selected?.folder)
+        model.enter(false)
+        assertEquals("c", model.selected?.folder)
+        assertFalse(model.arrow(1))
+        assertNull(model.selected)
+        model.enter(false)
+        assertEquals("a", model.selected?.folder)
+        assertTrue(model.arrow(1))
+        assertEquals("b", model.selected?.folder)
+        assertFalse(model.arrow(0))
+        assertNull(model.selected)
+        model.selectRow(0)
+        assertFalse(model.arrow(-1))
+        assertNull(model.selected)
+    }
+
+    @Test
     fun `filtering by name or folder`() {
         val model = model(world("world", "Base"), world("other", "My BASE"), world("x", "y"))
         assertTrue(model.search("WOR"))

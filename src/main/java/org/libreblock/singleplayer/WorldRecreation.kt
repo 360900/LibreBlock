@@ -115,7 +115,7 @@ data class WorldRecreation(
             )
         }
 
-        /** Statement 38: copies [source] into a new temporary folder; null when it is empty, missing or a copy fails (then [copyFailure] runs). */
+        /** Copies [source] into a new temporary folder; null when it is empty, missing or a copy fails (then [copyFailure] runs and the folder stays). */
         fun copyDataPacks(source: Path, copyFailure: (Path) -> Unit): Path? {
             var target: Path? = null
             try {
@@ -130,7 +130,6 @@ data class WorldRecreation(
                 }
                 return target
             } catch (_: Exception) {
-                target?.toFile()?.deleteRecursively()
                 copyFailure(source)
                 return null
             }

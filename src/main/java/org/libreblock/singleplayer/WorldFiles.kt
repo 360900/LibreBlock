@@ -17,6 +17,7 @@ import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.singleplayer.server.ServerConfig
+import org.libreblock.util.nbt.tag.NBTTagTypes
 import java.io.ByteArrayInputStream
 import java.io.FilterInputStream
 import java.io.IOException
@@ -96,7 +97,7 @@ object WorldFiles {
         if (!Files.exists(level)) return base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)
         if (Files.isSymbolicLink(level) && !allowList.allows(Files.readSymbolicLink(level))) return base.copy(kind = WorldSummary.Kind.LINK, locked = locked)
         return try {
-            parse(read(level), base.copy(locked = locked)).let { if (world == null) it else it.copy(allowCommands = world.allowCommands) }
+            parse(read(level, summary = true), base.copy(locked = locked)).let { if (world == null) it else it.copy(allowCommands = world.allowCommands) }
         } catch (_: Exception) {
             base.copy(kind = WorldSummary.Kind.BROKEN, locked = locked, lastPlayed = modified(level) ?: modified(save.resolve(LEVEL_OLD)) ?: -1)
         }
@@ -121,19 +122,78 @@ object WorldFiles {
         null
     }
 
-    /** Reads a gzip-compressed named NBT file with the read quota and depth limit of statement 3; the root must be a compound. */
-    fun read(file: Path, quota: Int = READ_QUOTA): Map<String, Any> {
+    /**
+     * Reads a gzip-compressed named NBT file with the read quota and the depth limit; the root must be a compound.
+     * With [summary] the compounds `Data` → `Player` and `Data` → `WorldGenSettings` are skipped without decoding them.
+     */
+    fun read(file: Path, quota: Int = READ_QUOTA, summary: Boolean = false): Map<String, Any> {
         val bytes = GZIPInputStream(Files.newInputStream(file)).use { Quota(it, quota).readAllBytes() }
         if (bytes.size < 3) throw IOException("$file is truncated")
         val name = ((bytes[1].toInt() and 0xFF) shl 8) or (bytes[2].toInt() and 0xFF)
         if (bytes.size < 3 + name) throw IOException("$file is truncated")
         val root = try {
-            InByteBuffer(byteArrayOf(bytes[0]) + bytes.copyOfRange(3 + name, bytes.size)).readNBT(quota, READ_DEPTH)
+            val buffer = byteArrayOf(bytes[0]) + bytes.copyOfRange(3 + name, bytes.size)
+            if (summary) SummaryReader(buffer, quota).root() else InByteBuffer(buffer).readNBT(quota, READ_DEPTH)
         } catch (error: Exception) {
             throw IOException("$file is not valid level data: ${error.message}", error)
         }
         @Suppress("UNCHECKED_CAST")
         return root as? Map<String, Any> ?: throw IOException("$file has no root compound")
+    }
+
+    private class SummaryReader(data: ByteArray, private val quota: Int) : InByteBuffer(data) {
+
+        fun root(): Any? {
+            val type = NBTTagTypes[readUnsignedByte()]
+            return if (type == NBTTagTypes.COMPOUND) compound(1, false) else readNBTTag(type, 1, 0, quota, READ_DEPTH)
+        }
+
+        private fun compound(depth: Int, data: Boolean): Map<String, Any> {
+            check(depth <= READ_DEPTH) { "NBT depth $depth above $READ_DEPTH" }
+            val out: MutableMap<String, Any> = mutableMapOf()
+            while (true) {
+                val type = NBTTagTypes[readUnsignedByte()]
+                if (type == NBTTagTypes.END) return out
+                val key = readNbtString()
+                when {
+                    type == NBTTagTypes.COMPOUND && !data && key == "Data" -> out[key] = compound(depth + 1, true)
+                    type == NBTTagTypes.COMPOUND && data && key in SKIPPED -> skip(type, depth + 1)
+                    else -> readNBTTag(type, depth + 1, 0, quota, READ_DEPTH)?.let { out[key] = it }
+                }
+            }
+        }
+
+        private fun skip(type: NBTTagTypes, depth: Int) {
+            if (type == NBTTagTypes.LIST || type == NBTTagTypes.COMPOUND) check(depth <= READ_DEPTH) { "NBT depth $depth above $READ_DEPTH" }
+            when (type) {
+                NBTTagTypes.END -> Unit
+                NBTTagTypes.BYTE -> readByteArray(1)
+                NBTTagTypes.SHORT -> readByteArray(2)
+                NBTTagTypes.INT, NBTTagTypes.FLOAT -> readByteArray(4)
+                NBTTagTypes.LONG, NBTTagTypes.DOUBLE -> readByteArray(8)
+                NBTTagTypes.BYTE_ARRAY -> readByteArray(readInt())
+                NBTTagTypes.STRING -> readByteArray(readUnsignedShort())
+                NBTTagTypes.INT_ARRAY -> readByteArray(Math.multiplyExact(readInt(), 4))
+                NBTTagTypes.LONG_ARRAY -> readByteArray(Math.multiplyExact(readInt(), 8))
+                NBTTagTypes.LIST -> {
+                    val element = NBTTagTypes[readUnsignedByte()]
+                    val count = readInt()
+                    check(element != NBTTagTypes.END || count == 0) { "NBT list of end tags with $count entries" }
+                    repeat(count) { skip(element, depth + 1) }
+                }
+
+                NBTTagTypes.COMPOUND -> while (true) {
+                    val entry = NBTTagTypes[readUnsignedByte()]
+                    if (entry == NBTTagTypes.END) break
+                    readByteArray(readUnsignedShort())
+                    skip(entry, depth + 1)
+                }
+            }
+        }
+
+        private companion object {
+            val SKIPPED = setOf("Player", "WorldGenSettings")
+        }
     }
 
     private class Quota(input: InputStream, private val limit: Int) : FilterInputStream(input) {

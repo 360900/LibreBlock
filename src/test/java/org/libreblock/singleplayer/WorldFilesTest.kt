@@ -18,11 +18,13 @@ import org.junit.jupiter.api.Test
 import org.libreblock.assets.pack.SymlinkAllowList
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import java.awt.image.BufferedImage
+import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.time.LocalDateTime
+import java.util.UUID
 import java.util.zip.GZIPOutputStream
 import java.util.zip.ZipFile
 import javax.imageio.ImageIO
@@ -109,6 +111,76 @@ class WorldFilesTest {
         level(mapOf("LevelName" to "x"))
         assertEquals(WorldSummary.Kind.BROKEN, summary()?.kind)
         assertEquals("My.World", summary()?.displayName)
+    }
+
+    @Test
+    fun `damage inside the player and world generation compounds does not break the summary`() {
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "LevelName" to "Base", "Player" to mapOf("a" to "DAMAGE"), "WorldGenSettings" to mapOf("b" to "DAMAGE"))), false, true)
+        val bytes = buffer.toArray()
+        val damage = "DAMAGE".toByteArray()
+        for (index in 0..bytes.size - damage.size) {
+            if (bytes.copyOfRange(index, index + damage.size).contentEquals(damage)) bytes[index] = 0xFF.toByte()
+        }
+        GZIPOutputStream(Files.newOutputStream(save / WorldFiles.LEVEL)).use { it.write(bytes) }
+        assertFailsWith<IOException> { WorldFiles.read(save / WorldFiles.LEVEL) }
+        val summary = assertNotNull(summary())
+        assertEquals(WorldSummary.Kind.NORMAL, summary.kind)
+        assertEquals("Base", summary.displayName)
+    }
+
+    /** A level.dat whose skipped `Data` → `Player` compound holds a list nested [lists] deep. */
+    private fun nestedPlayer(lists: Int) {
+        DataOutputStream(GZIPOutputStream(Files.newOutputStream(save / WorldFiles.LEVEL))).use { out ->
+            out.writeByte(10); out.writeUTF("")
+            out.writeByte(10); out.writeUTF("Data")
+            out.writeByte(8); out.writeUTF("LevelName"); out.writeUTF("Base")
+            out.writeByte(3); out.writeUTF("version"); out.writeInt(19133)
+            out.writeByte(10); out.writeUTF("Player")
+            out.writeByte(9); out.writeUTF("l")
+            repeat(lists - 1) { out.writeByte(9); out.writeInt(1) }
+            out.writeByte(0); out.writeInt(0)
+            out.writeByte(0)
+            out.writeByte(0)
+            out.writeByte(0)
+        }
+    }
+
+    @Test
+    fun `lists nested past the depth limit inside a skipped compound break the summary instead of the stack`() {
+        nestedPlayer(100_000)
+        assertEquals(WorldSummary.Kind.BROKEN, assertNotNull(summary()).kind)
+        nestedPlayer(WorldFiles.READ_DEPTH - 3)
+        assertEquals(WorldSummary.Kind.NORMAL, assertNotNull(summary()).kind)
+        nestedPlayer(WorldFiles.READ_DEPTH - 2)
+        assertEquals(WorldSummary.Kind.BROKEN, assertNotNull(summary()).kind)
+    }
+
+    /** A level.dat whose skipped `Data` → `Player` compound holds a list of end tags claiming [count] entries. */
+    private fun endListPlayer(count: Int) {
+        DataOutputStream(GZIPOutputStream(Files.newOutputStream(save / WorldFiles.LEVEL))).use { out ->
+            out.writeByte(10); out.writeUTF("")
+            out.writeByte(10); out.writeUTF("Data")
+            out.writeByte(8); out.writeUTF("LevelName"); out.writeUTF("Base")
+            out.writeByte(3); out.writeUTF("version"); out.writeInt(19133)
+            out.writeByte(10); out.writeUTF("Player")
+            out.writeByte(9); out.writeUTF("l"); out.writeByte(0); out.writeInt(count)
+            out.writeByte(0)
+            out.writeByte(0)
+            out.writeByte(0)
+        }
+    }
+
+    @Test
+    fun `a list of end tags with entries inside a skipped compound breaks the summary`() {
+        endListPlayer(Int.MAX_VALUE)
+        assertEquals(WorldSummary.Kind.BROKEN, assertNotNull(summary()).kind)
+        endListPlayer(1)
+        assertEquals(WorldSummary.Kind.BROKEN, assertNotNull(summary()).kind)
+        endListPlayer(-1)
+        assertEquals(WorldSummary.Kind.BROKEN, assertNotNull(summary()).kind)
+        endListPlayer(0)
+        assertEquals(WorldSummary.Kind.NORMAL, assertNotNull(summary()).kind)
     }
 
     @Test
@@ -682,6 +754,21 @@ class WorldFilesTest {
         val failures = ArrayList<Path>()
         assertNull(WorldRecreation.read(save) { failures.add(it) }.dataPacks)
         assertEquals(listOf(save / "datapacks"), failures)
+    }
+
+    @Test
+    fun `a failed data pack copy reports the source and leaves the temporary folder`() {
+        val source = Files.createDirectories(save / "datapacks")
+        val marker = "pack-" + UUID.randomUUID()
+        Files.createSymbolicLink(Files.createDirectories(source / marker) / "pack.zip", root / "missing.zip")
+        val temporary = Path.of(System.getProperty("java.io.tmpdir"))
+        fun copies() = Files.list(temporary).use { files -> files.filter { it.fileName.toString().startsWith(WorldRecreation.TEMPORARY) && Files.isDirectory(it / marker) }.toList() }
+        val failures = ArrayList<Path>()
+        assertNull(WorldRecreation.copyDataPacks(source) { failures.add(it) })
+        assertEquals(listOf(source), failures)
+        val left = copies()
+        assertEquals(1, left.size)
+        left.forEach { it.toFile().deleteRecursively() }
     }
 
     @Test

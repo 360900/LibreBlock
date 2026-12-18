@@ -473,6 +473,26 @@ class SingleplayerManagerTest {
         WorldLock.acquire(store.directory(world)).close()
     }
 
+    fun `an optimizer that can not start keeps the world and its save locked`() {
+        val store = store()
+        val world = store.create(SingleplayerWorld(name = "Optimize"))
+        Files.createDirectories(store.saveFolder(world))
+        val runtime = TestRuntime(installFailure = IllegalStateException("network down")) { fake() }
+        val manager = manager(store, runtime)
+
+        try {
+            manager.start(world, "Player", SingleplayerManager.Optimize(eraseCache = false))
+            throw AssertionError("The optimizer started without a runtime")
+        } catch (_: SingleplayerException) {
+        }
+        assertEquals(SingleplayerState.FAILED, manager.state)
+        assertTrue(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+        assertTrue(WorldLock.held(store.saveFolder(world).resolve(WorldFiles.SESSION_LOCK)))
+        manager.stop()
+        assertFalse(WorldLock.held(store.directory(world).resolve(WorldLock.FILE)))
+        assertFalse(WorldLock.held(store.saveFolder(world).resolve(WorldFiles.SESSION_LOCK)))
+    }
+
     fun `classifies a startup crash and retries once`() {
         val store = store()
         val world = store.create(SingleplayerWorld(name = "Crash"))

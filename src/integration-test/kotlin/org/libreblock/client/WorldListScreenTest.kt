@@ -36,6 +36,9 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.gui.LayoutedGUIElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
+import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.gui.rendering.gui.gui.popper.text.TextPopper
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.URLConfirmationDialog
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -46,6 +49,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.BackupConf
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.CreateWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.DataPackFailureScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.EditWorldScreen
+import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.OptimizeScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.RecoveryScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.SelectWorldScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.ServerDownloadScreen
@@ -76,8 +80,13 @@ import org.libreblock.singleplayer.WorldStore
 import org.libreblock.singleplayer.WorldSummary
 import org.libreblock.singleplayer.process.ManagedProcess
 import org.libreblock.singleplayer.process.ProcessTestChild
+import org.libreblock.singleplayer.process.ServerHandle
 import org.libreblock.singleplayer.process.WorldUpgrade
+import org.libreblock.singleplayer.runtime.InstalledRuntime
+import org.libreblock.singleplayer.runtime.RuntimeManifest
+import org.libreblock.singleplayer.runtime.SingleplayerRuntime
 import org.libreblock.singleplayer.server.FabricServer
+import org.libreblock.singleplayer.server.ServerConfig
 import org.libreblock.terminal.cli.CLI
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -86,6 +95,7 @@ import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.nio.file.Files
+import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -320,6 +330,34 @@ class WorldListScreenTest {
         assertTrue(TextLayout.width(clamped, context.font) <= WorldListSpec.CLAMP)
     }
 
+    fun `an incompatible world's icon tooltip wraps at 175 beside the cursor`() = run { context, gui, store ->
+        val alpha = store.create(SingleplayerWorld(name = "Alpha"))
+        val buffer = OutByteBuffer()
+        buffer.writeNBT(mapOf("Data" to mapOf("version" to 19133, "DataVersion" to 5136, "LevelName" to "Alpha", "Version" to mapOf("Name" to "26.4", "Id" to 5136, "Series" to "foo"))), false, true)
+        GZIPOutputStream(Files.newOutputStream(Files.createDirectories(store.saveFolder(alpha)) / WorldFiles.LEVEL)).use { it.write(buffer.toArray()) }
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.list.onMouseMove(Vec2f(85, 9), Vec2f(85, 58)) }
+        awaitFrames(context, 2)
+        val popper = gui.popper.shown.single() as TextPopper
+        assertEquals(popper.wrap, WorldListSpec.TOOLTIP_WRAP)
+        assertNull(popper.widget)
+    }
+
+    fun `keyboard focus entering the list selects its first row and Down past the end leaves it without a selection`() = run { context, gui, store ->
+        world(store, "Alpha", 100)
+        val screen = open(context, gui, SelectWorldScreen(gui, store))
+        await { !screen.model.loading }
+        fire(context) { screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        awaitFrames(context, 2)
+        assertTrue(screen.focusedElement === screen.list)
+        assertEquals(screen.model.selected?.folder, "Alpha")
+        fire(context) { screen.onKey(KeyCodes.KEY_DOWN, KeyChangeTypes.PRESS) }
+        awaitFrames(context, 2)
+        assertNull(screen.model.selected)
+        assertFalse(screen.focusedElement === screen.list)
+    }
+
     fun `opening the backups folder fails into a toast and keeps the edit screen`() = run { context, gui, store ->
         world(store, "Alpha", 100)
         Files.writeString(store.backups, "")
@@ -343,6 +381,9 @@ class WorldListScreenTest {
         await { screen<RecoveryScreen>(gui) != null }
         val recovery = screen<RecoveryScreen>(gui)!!
         assertTrue(recovery.restore.disabled)
+        val parts = (recovery.message as BaseComponent).parts.filterIsInstance<TextComponent>().filter { it.message.isNotEmpty() }
+        assertEquals(parts.filter { it.color == HudCanvas.argb(WorldListSpec.GRAY) }.map { it.message }, listOf(alpha.directoryName))
+        assertTrue(parts.size > 1)
         assertTrue(Files.isDirectory(store.directory(alpha)))
         fire(context) { recovery.report.onSubmit() }
         await { screen<URLConfirmationDialog>(gui) != null }
@@ -750,6 +791,26 @@ class WorldListScreenTest {
         }
     }
 
+    fun `the erase cache checkbox label is light gray`() = run { context, gui, store ->
+        val screen = BackupConfirmScreen(gui, TextComponent("t"), TextComponent("m"), checkbox = true, onCancel = {}) { _, _ -> }
+        fire(context) { gui.gui.push(screen) }
+        awaitFrames(context, 2)
+        assertEquals(screen.eraseCache?.color, HudCanvas.argb(WorldListSpec.CHECKBOX_LABEL))
+    }
+
+    /** An optimizer that can not start opens the title screen and the world stays locked, so the list drops it. */
+    fun `an optimizer start failure keeps the world locked`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val manager = SingleplayerManager(store, FailingRuntime, accepted = { true })
+        fire(context) { list.show(OptimizeScreen(gui, list, alpha, "Alpha", false, manager)) }
+        await { screen<TitleScreen>(gui) != null }
+        assertTrue(clientLocked(store, alpha))
+        assertTrue(saveLocked(store, alpha))
+        assertTrue(store.summaries().isEmpty())
+    }
+
     /** Statement 21: the list reloads after a cancelled start only once its world is free again; Escape does nothing (ui/screens 11). */
     fun `a cancelled start reloads the list once it released the world`() = run { context, gui, store ->
         val alpha = world(store, "Alpha", 100)
@@ -1021,5 +1082,12 @@ class WorldListScreenTest {
         val text = collector.collect(true)
         assertTrue(text.contains(ScreenText.tr(context, "narrator.position.list", 1, 2).message))
         assertTrue(text.contains(ScreenText.tr(context, "narration.selection.usage").message))
+    }
+
+    /** A server runtime that can not be resolved, so a start fails once the world is locked. */
+    private object FailingRuntime : SingleplayerRuntime {
+        override fun resolve(gameVersion: String): RuntimeManifest = throw IOException("No runtime for $gameVersion")
+        override fun install(manifest: RuntimeManifest, progress: (String) -> Unit): InstalledRuntime = throw UnsupportedOperationException()
+        override fun server(directory: Path, config: ServerConfig, runtime: InstalledRuntime): ServerHandle = throw UnsupportedOperationException()
     }
 }

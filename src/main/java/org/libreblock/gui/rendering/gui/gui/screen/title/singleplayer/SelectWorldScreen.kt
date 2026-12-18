@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListModel
 import org.libreblock.gui.rendering.gui.gui.screen.spec.WorldListSpec
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.ServerEntryElement
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
+import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
@@ -77,6 +78,7 @@ class SelectWorldScreen(
     private var generation = 0
     private var ready: Result<List<WorldSummary>>? = null
     private var built = false
+    private var upward = false
 
     /** Set before a screen that pops back here when cancelled (world creation, starting a world): the return reloads (statement 21). */
     var reloadOnReturn = false
@@ -195,6 +197,17 @@ class SelectWorldScreen(
 
     override fun onEscape() = leave()
 
+    override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
+        if (type != KeyChangeTypes.RELEASE) upward = key == KeyCodes.KEY_UP || (key == KeyCodes.KEY_TAB && context.input.isKeyDown(ModifierKeys.SHIFT))
+        return super.onKey(key, type)
+    }
+
+    override fun onNavigated(element: Element) {
+        if (element !== list) return
+        model.enter(upward)
+        changed()
+    }
+
     /** The search box by its label and the list by its hovered or selected entry. */
     override fun narratables() = super.narratables().map { entry ->
         when (entry.element) {
@@ -265,7 +278,7 @@ class SelectWorldScreen(
         private var mouse: Vec2f? = null
         val hoveredRow: Int?
             get() = if (model.loading) null else mouse?.let { model.rowAt(it.x.toInt(), it.y.toInt(), rowLeft) }
-        override val canFocus get() = true
+        override val canFocus get() = model.rows > 0
 
         private val rowLeft get() = size.x.toInt() / 2 - WorldListSpec.ROW_WIDTH / 2
 
@@ -296,7 +309,6 @@ class SelectWorldScreen(
 
         override fun onKey(key: KeyCodes, type: KeyChangeTypes): Boolean {
             if (type == KeyChangeTypes.RELEASE) return false
-            val index = model.selectedIndex
             when (key) {
                 KeyCodes.KEY_ENTER, KeyCodes.KEY_KP_ENTER, KeyCodes.KEY_SPACE -> {
                     val entry = model.selected?.takeIf { it.primaryAction } ?: return false
@@ -304,8 +316,12 @@ class SelectWorldScreen(
                     open(entry)
                 }
 
-                KeyCodes.KEY_UP -> if (index != null && index > 0) model.selectRow(index - 1) else if (index == null && model.rows > 0) model.selectRow(model.rows - 1) else return false
-                KeyCodes.KEY_DOWN -> if (index != null && index < model.rows - 1) model.selectRow(index + 1) else if (index == null && model.rows > 0) model.selectRow(0) else return false
+                KeyCodes.KEY_UP, KeyCodes.KEY_DOWN, KeyCodes.KEY_LEFT, KeyCodes.KEY_RIGHT -> {
+                    val moved = model.arrow(if (key == KeyCodes.KEY_UP) -1 else if (key == KeyCodes.KEY_DOWN) 1 else 0)
+                    changed()
+                    return moved
+                }
+
                 else -> return false
             }
             changed()
@@ -335,10 +351,10 @@ class SelectWorldScreen(
             guiRenderer.requestCursor(this, if (hand) CursorShapes.HAND else null)
         }
 
-        private fun setTooltip(text: ChatComponent?, position: Vec2f, absolute: Vec2f) {
+        private fun setTooltip(text: ChatComponent?, position: Vec2f, absolute: Vec2f, maxWidth: Int = -1, besideCursor: Boolean = false) {
             if (text?.message == shownTooltip?.message) return
             shownTooltip = text
-            if (text == null) tooltip.hide() else tooltip.show(text, this, position, absolute)
+            if (text == null) tooltip.hide() else tooltip.show(text, this, position, absolute, maxWidth, besideCursor)
         }
 
         /** Statement 25 tooltips and cursor; statement 23: the whole line as a tooltip over a clamped line, in mouse mode. */
@@ -357,7 +373,8 @@ class SelectWorldScreen(
             setHand(decoration.hand)
             if (decoration.tooltip.isNotEmpty()) {
                 val lines = decoration.tooltip.map { colored(tr(it), decoration.tooltipColor) }
-                return setTooltip(BaseComponent(lines.flatMapIndexed { i, line -> if (i == 0) listOf(line) else listOf(TextComponent("\n"), line) }.toMutableList()), position, absolute)
+                val text = BaseComponent(lines.flatMapIndexed { i, line -> if (i == 0) listOf(line) else listOf(TextComponent("\n"), line) }.toMutableList())
+                return if (decoration.wrapped) setTooltip(text, position, absolute, WorldListSpec.TOOLTIP_WRAP, true) else setTooltip(text, position, absolute, Int.MAX_VALUE)
             }
             if (guiRenderer.widgetInput.inputType.isKeyboard || x < WorldListSpec.TEXT_LEFT) return setTooltip(null, position, absolute)
             val line = WorldListSpec.LINE_TOPS.indexOfFirst { y >= it && y < it + ScreenSpec.FONT_HEIGHT }

@@ -129,6 +129,9 @@ class PopperManager(
         return false
     }
 
+    /** The poppers on screen in the order they opened. */
+    val shown: List<Popper> get() = poppers.toList().map { it.layout }
+
     fun add(popper: Popper) {
         val guiElement = PopperGUIElement(popper)
         poppers += guiElement

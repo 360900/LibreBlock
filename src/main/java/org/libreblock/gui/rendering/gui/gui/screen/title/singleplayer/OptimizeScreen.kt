@@ -24,8 +24,10 @@ import org.libreblock.singleplayer.SingleplayerWorld
  * The optimize screen (spec ui/world-list statement 57). The server optimizes the world at start with `--forceUpgrade` and stops; it reports
  * no chunk counts (spec protocol/server-management 61), so the chunk total stays 0 and only the status text shows.
  */
-class OptimizeScreen(guiRenderer: GUIRenderer, private val list: SelectWorldScreen, private val world: SingleplayerWorld, levelName: String, eraseCache: Boolean) : WorldScreen(guiRenderer), EscapeHandler {
-    private val manager = SingleplayerManager(list.store)
+class OptimizeScreen(
+    guiRenderer: GUIRenderer, private val list: SelectWorldScreen, private val world: SingleplayerWorld, levelName: String, eraseCache: Boolean,
+    private val manager: SingleplayerManager = SingleplayerManager(list.store),
+) : WorldScreen(guiRenderer), EscapeHandler {
     private val title = tr("optimizeWorld.title", levelName)
     override val narrationTitle get() = title.plain
     val cancel = button(tr("gui.cancel"), 200) { leave() }
@@ -66,14 +68,14 @@ class OptimizeScreen(guiRenderer: GUIRenderer, private val list: SelectWorldScre
         centred(canvas, tr(stage), layout.status, WorldListSpec.Optimize.STATUS)
     }
 
-    /** Finishing returns to the list; a server that could not start opens the title screen. */
+    /** Finishing returns to the list; a server that could not start opens the title screen, and the manager keeps the world locked for the session. */
     override fun tick() {
         super.tick()
         if (left) return
         if (finished) leave()
         if (failed) {
             left = true
-            list.flows.toTitle()
+            context.queue += { list.flows.toTitle() }
         }
     }
 

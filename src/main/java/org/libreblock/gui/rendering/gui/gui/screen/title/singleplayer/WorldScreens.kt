@@ -203,7 +203,7 @@ class BackupConfirmScreen(
 
     override fun rebuild(): Boolean {
         clearWidgets()
-        eraseCache = if (hasCheckbox) add(DialogCheckbox(guiRenderer, tr("selectWorld.backupEraseCache"), false)) else null
+        eraseCache = if (hasCheckbox) add(DialogCheckbox(guiRenderer, tr("selectWorld.backupEraseCache"), false, HudCanvas.argb(WorldListSpec.CHECKBOX_LABEL))) else null
         confirm = button(firstLabel) { onProceed(true, eraseCache?.checked == true) }
         button(tr("selectWorld.backupJoinSkipButton")) { onProceed(false, eraseCache?.checked == true) }
         button(tr("gui.cancel")) { onCancel() }
@@ -230,7 +230,7 @@ class BackupConfirmScreen(
 class RecoveryScreen(guiRenderer: GUIRenderer, private val save: Path, folder: String, report: () -> Unit, private val onRestore: () -> Unit, private val onBack: () -> Unit) : WorldScreen(guiRenderer), EscapeHandler {
     override val narrationTitle get() = WidgetNarration.join(title.plain, message.plain)
     val title: ChatComponent = TextComponent(tr("recover_world.title").message).bold()
-    val message = colored(tr("recover_world.message", folder), WorldListSpec.GRAY)
+    val message = tr("recover_world.message", TextComponent(folder, color = HudCanvas.argb(WorldListSpec.GRAY)))
     val issues: List<ChatComponent> = listOf(issue(WorldFiles.LEVEL), issue(WorldFiles.LEVEL_OLD))
     val restorable = WorldFiles.restorable(save)
     val report = button(tr("recover_world.bug_tracker"), WorldListSpec.Recovery.BUTTON) { report() }

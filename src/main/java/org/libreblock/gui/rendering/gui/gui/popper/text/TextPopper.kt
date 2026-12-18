@@ -38,8 +38,10 @@ open class TextPopper(
     protected val textElement = TextElement(guiRenderer, text, background = null, parent = this, properties = if (tooltip) LINES else TextRenderProperties.DEFAULT)
     override val tooltipSprites: Pair<String, String>? get() = DEFAULT_SPRITES
 
+    /** The width the text wraps at, or 0 or less when it does not wrap. */
+    val wrap = if (maxWidth <= 0 && widget != null) TooltipLayout.WRAP else maxWidth
+
     init {
-        val wrap = if (maxWidth <= 0 && widget != null) TooltipLayout.WRAP else maxWidth
         if (wrap > 0) textElement.prefMaxSize = Vec2f(wrap.toFloat(), -1.0f)
         forceSilentApply()
     }

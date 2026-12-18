@@ -186,11 +186,11 @@ class DialogItemElement(guiRenderer: GUIRenderer, private val stack: ItemStack?,
 class DialogTooltip(private val guiRenderer: GUIRenderer) {
     private var popper: TextPopper? = null
 
-    /** Shows [text] at the mouse [absolute] with the menu placement against [element], hovered at [position] in its own space. */
-    fun show(text: ChatComponent?, element: Element, position: Vec2f, absolute: Vec2f) {
+    /** Shows [text] at the mouse [absolute] with the menu placement against [element], hovered at [position] in its own space, or [besideCursor]. */
+    fun show(text: ChatComponent?, element: Element, position: Vec2f, absolute: Vec2f, maxWidth: Int = -1, besideCursor: Boolean = false) {
         hide()
         if (text == null) return
-        popper = TextPopper(guiRenderer, absolute, text, widget = Popper.widget(element, position, absolute)).apply { show() }
+        popper = TextPopper(guiRenderer, absolute, text, maxWidth, if (besideCursor) null else Popper.widget(element, position, absolute)).apply { show() }
     }
 
     fun hide() {
@@ -277,9 +277,9 @@ class DialogWarningButton(guiRenderer: GUIRenderer, private val tooltip: ChatCom
 }
 
 /** A 17 × 17 checkbox followed by its label (spec ui/dialogs statement 22). */
-class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponent, checked: Boolean) : Element(guiRenderer), NarratableWidget {
+class DialogCheckbox(guiRenderer: GUIRenderer, private val content: ChatComponent, checked: Boolean, val color: RGBAColor? = null) : Element(guiRenderer), NarratableWidget {
     private val layout = CheckboxLayout(content.plain, GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 })
-    private val label = DialogText(guiRenderer, TextComponent(layout.lines.joinToString("\n")), layout.width, DIALOG_TEXT, null)
+    private val label = DialogText(guiRenderer, TextComponent(layout.lines.joinToString("\n"), color = color), layout.width, DIALOG_TEXT, null)
     private var hovered = false
         set(value) {
             field = value

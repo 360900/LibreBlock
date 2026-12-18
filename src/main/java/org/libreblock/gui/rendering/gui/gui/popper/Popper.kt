@@ -35,7 +35,7 @@ abstract class Popper(
     guiRenderer: GUIRenderer,
     position: Vec2f,
     val background: Boolean = true,
-    private val widget: Rect? = null,
+    val widget: Rect? = null,
 ) : Element(guiRenderer), LayoutedElement {
     private val backgroundElement = ColorElement(guiRenderer, Vec2f.EMPTY, color = RGBAColor(10, 10, 20, 230))
     open var dead = false

@@ -52,6 +52,7 @@ import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.util.UUID
 import kotlin.time.Duration
@@ -88,6 +89,7 @@ class SingleplayerManager(
     var directory: Path? = null
         private set
     private var lock: WorldLock? = null
+    private var session: WorldLock? = null
     private var player = ""
     private var optimize: Optimize? = null
     private var safeMode = false
@@ -217,15 +219,15 @@ class SingleplayerManager(
             throw failure
         } catch (failure: IllegalArgumentException) {
             fail(failure.message ?: CrashKind.CONFIGURATION.message, CrashKind.CONFIGURATION.hint)
-            cleanup(keepLock = false)
+            abandon()
             throw SingleplayerException(failure.message ?: CrashKind.CONFIGURATION.message, CrashKind.CONFIGURATION.hint, cause = failure)
         } catch (failure: SingleplayerException) {
             fail(failure.message!!, failure.hint, report = failure.report)
-            cleanup(keepLock = false)
+            abandon()
             throw failure
         } catch (failure: Throwable) {
             fail(failure.message ?: "Could not start the world")
-            cleanup(keepLock = false)
+            abandon()
             throw SingleplayerException(failure.message ?: "Could not start the world", cause = failure)
         }
     }
@@ -248,6 +250,8 @@ class SingleplayerManager(
         cleanup(keepLock = true)
         lock?.close()
         lock = null
+        session?.close()
+        session = null
         world?.let {
             directory?.let { directory -> readLevel(it, directory) }
             it.lastExit = ExitRecord(server?.exitCode, expected = true)
@@ -522,7 +526,7 @@ class SingleplayerManager(
                 }
                 if (delay == null) {
                     fail(report.summary, report.hint, report = report, state = SingleplayerState.CRASHED)
-                    cleanup(keepLock = false)
+                    abandon()
                     throw SingleplayerCrashException(report)
                 }
                 if (kind == CrashKind.BIND_CONFLICT) bindRetries++
@@ -534,7 +538,7 @@ class SingleplayerManager(
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     fail("Interrupted while retrying", report = report, state = SingleplayerState.CRASHED)
-                    cleanup(keepLock = false)
+                    abandon()
                     throw SingleplayerCrashException(report)
                 }
             }
@@ -683,8 +687,25 @@ class SingleplayerManager(
         if (!keepLock) {
             lock?.close()
             lock = null
+            session?.close()
+            session = null
         }
         removeHook()
+    }
+
+    /**
+     * A start that failed releases the world. An optimizer that can not start keeps it locked for the session as Edit World held it:
+     * the client lock stays, and the save's `session.lock`, which no server holds any more, is taken here.
+     */
+    private fun abandon() {
+        val keep = optimize != null && lock != null
+        cleanup(keepLock = keep)
+        val save = world?.let { store.saveFolder(it) } ?: return
+        if (keep && session == null && Files.isDirectory(save, LinkOption.NOFOLLOW_LINKS)) session = try {
+            WorldLock.acquireSession(save)
+        } catch (_: IOException) {
+            null
+        }
     }
 
     private fun cleanupServers() {
