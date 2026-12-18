@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.libreblock.assets.IntegratedAssets
@@ -26,6 +27,7 @@ import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
 
@@ -647,14 +649,14 @@ class ItemComponentsSpecTest {
         val components = hoverComponents(mapOf(
             "minecraft:debug_stick_state" to mapOf("oak_log" to "axis"),
             "minecraft:custom_model_data" to mapOf("colors" to listOf(listOf(0.0f, 1.0f, 0.5f))),
-            "minecraft:profile" to mapOf("name" to "Steve", "texture" to "stone"),
+            "minecraft:profile" to mapOf("name" to "Tester", "texture" to "stone"),
             "minecraft:creative_slot_lock" to emptyMap<String, Any>(),
             "minecraft:consumable" to mapOf("consume_seconds" to 1.6f, "animation" to "eat"),
             "minecraft:equippable" to mapOf("slot" to "mainhand"),
         ))
         assertEquals(mapOf("minecraft:oak_log" to "axis"), components["minecraft:debug_stick_state"])
         assertEquals(mapOf("colors" to listOf(0xFF00FF7F.toInt())), components["minecraft:custom_model_data"])
-        assertEquals(mapOf("name" to "Steve", "texture" to "minecraft:stone"), components["minecraft:profile"])
+        assertEquals(mapOf("name" to "Tester", "texture" to "minecraft:stone"), components["minecraft:profile"])
         assertFalse(components.containsKey("minecraft:creative_slot_lock"))
         assertEquals(emptyMap<String, Any>(), components["minecraft:consumable"])
         assertEquals(mapOf("slot" to "mainhand"), components["minecraft:equippable"])
@@ -722,6 +724,112 @@ class ItemComponentsSpecTest {
         assertThrows(IllegalArgumentException::class.java) { read("minecraft:rabbit/variant", "toast") }
         assertThrows(IllegalArgumentException::class.java) { read("minecraft:tropical_fish/pattern", "nemo") }
         assertEquals(HashNode.StringNode("evil"), ComponentDataForm.of(ResourceLocation.of("minecraft:rabbit/variant"), 99, null))
+    }
+
+    @Test
+    fun `text hover uuid and player profile use canonical data forms`() {
+        val uuidString = "00000001-0000-0002-0000-000300000004"
+        val uuid = intArrayOf(1, 2, 3, 4)
+        val hover = TextDataForm.of(mapOf("text" to "x", "hover_event" to mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to uuidString))) as Map<*, *>
+        assertArrayEquals(uuid, ((hover["hover_event"] as Map<*, *>)["uuid"]) as IntArray)
+        val hoverNbt = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to uuid))
+        val hoverDecoded = ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(nbtBytes(hoverNbt)))
+        assertArrayEquals(uuid, (((hoverDecoded as Map<*, *>)["hover_event"] as Map<*, *>)["uuid"]) as IntArray)
+        assertEquals(ItemComponentHash.hash(TextDataForm.of(hoverNbt)), ItemComponentHash.hash(hoverDecoded))
+        ItemNbt.write(OutByteBuffer(), hoverDecoded)
+
+        val playerNbt = mapOf("object" to "player", "player" to mapOf("id" to uuid, "name" to "Tester", "texture" to "a:b"), "hat" to 0.toByte())
+        val player = ItemComponentCodecs["minecraft:custom_name"].read(InByteBuffer(nbtBytes(playerNbt))) as Map<*, *>
+        assertArrayEquals(uuid, (player["player"] as Map<*, *>)["id"] as IntArray)
+        assertEquals("a:b", (player["player"] as Map<*, *>)["texture"])
+        assertEquals(false, player["hat"])
+        assertEquals(true, player["hat"] is Boolean)
+        assertEquals(ItemComponentHash.hash(TextDataForm.of(playerNbt)), ItemComponentHash.hash(player))
+        ItemNbt.write(OutByteBuffer(), player)
+        assertThrows(IllegalArgumentException::class.java) {
+            TextDataForm.of(mapOf("object" to "player", "player" to mapOf("id" to uuidString)))
+        }
+    }
+
+    @Test
+    fun `text data form colors arguments and shadow numbers`() {
+        for (color in listOf("#--1", "#-+0", "#++1")) {
+            assertThrows(IllegalArgumentException::class.java) { TextDataForm.of(mapOf("text" to "x", "color" to color)) }
+        }
+        val withTrue = TextDataForm.of(mapOf("translate" to "k", "with" to listOf(true))) as Map<*, *>
+        assertEquals(listOf(true), withTrue["with"])
+        assertEquals(HashNode.BooleanNode(true), HashNode.of((withTrue["with"] as List<*>)[0]))
+        assertEquals(1, (TextDataForm.of(mapOf("text" to "x", "shadow_color" to 1.9f)) as Map<*, *>)["shadow_color"])
+        assertEquals(0, (TextDataForm.of(mapOf("text" to "x", "shadow_color" to Float.NaN)) as Map<*, *>)["shadow_color"])
+        assertEquals(-1, (TextDataForm.of(mapOf("text" to "x", "shadow_color" to -1.9)) as Map<*, *>)["shadow_color"])
+    }
+
+    @Test
+    fun `snbt data forms drop negative zero`() {
+        fun added(type: String, value: Any) = ComponentDataFormReader.patch(mapOf(type to value), null).added[ResourceLocation.of(type)]
+        val custom = added("minecraft:custom_data", "{a:-0.0f}") as Map<*, *>
+        assertEquals(0, (custom["a"] as Float).toRawBits())
+        val bucket = added("minecraft:bucket_entity_data", "{a:-0.0d}") as Map<*, *>
+        assertEquals(0L, (bucket["a"] as Double).toRawBits())
+        val predicate = (added("minecraft:can_break", mapOf("nbt" to "{a:-0.0f}")) as List<*>).single() as Map<*, *>
+        assertEquals(0, ((predicate["nbt"] as Map<*, *>)["a"] as Float).toRawBits())
+    }
+
+    @Test
+    fun `firework explosion data form always has shape`() {
+        val value = linkedMapOf("shape" to 0, "colors" to emptyList<Int>(), "fade_colors" to emptyList<Int>(), "has_trail" to false, "has_twinkle" to false)
+        assertEquals(
+            HashNode.MapNode(listOf(HashNode.StringNode("shape") to HashNode.StringNode("small_ball"))),
+            ComponentDataForm.of(ResourceLocation.of("minecraft:firework_explosion"), value, null),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            ComponentDataFormReader.patch(mapOf("minecraft:firework_explosion" to emptyMap<String, Any>()), null)
+        }
+    }
+
+    @Test
+    fun `string byte limits reject oversized prefixes before reading`() {
+        fun prefix(length: Int) = OutByteBuffer().apply { writeVarInt(length) }.toArray()
+        fun reject(id: String, vararg parts: ByteArray) {
+            val data = parts.reduce { all, part -> all + part }
+            assertThrows(IllegalArgumentException::class.java) { ItemComponentCodecs[id].read(InByteBuffer(data)) }
+        }
+        reject("minecraft:profile", bytes("00 00 00 01"), prefix(193))
+        reject("minecraft:profile", bytes("00 00 00 01 01 61"), prefix(98302))
+        reject("minecraft:profile", bytes("00 00 00 01 01 61 01 62 01"), prefix(3073))
+        reject("minecraft:profile", bytes("00 01"), prefix(49))
+        reject("minecraft:writable_book_content", bytes("01"), prefix(3073))
+        reject("minecraft:written_book_content", prefix(97))
+        reject("minecraft:written_book_content", bytes("01 54 00"), prefix(98302))
+    }
+
+    @Test
+    fun `data form patch removes beats adds and skips components without data forms`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ComponentDataFormReader.patch(mapOf("!minecraft:max_stack_size" to mapOf("a" to 1)), null)
+        }
+        val patch = ComponentDataFormReader.patch(linkedMapOf(
+            "minecraft:damage" to 5,
+            "!minecraft:max_stack_size" to emptyMap<String, Any>(),
+            "!minecraft:damage" to emptyMap<String, Any>(),
+            "minecraft:max_stack_size" to 64,
+        ), null)
+        assertEquals(emptyMap<String, Any>(), patch.added)
+        assertEquals(listOf(ResourceLocation.of("minecraft:damage"), ResourceLocation.of("minecraft:max_stack_size")), patch.removed.toList())
+        for (type in listOf("minecraft:creative_slot_lock", "minecraft:additional_trade_cost", "minecraft:map_post_processing")) {
+            assertTrue(ComponentDataFormReader.patch(mapOf(type to emptyMap<String, Any>()), null).added.isEmpty(), type)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ComponentDataFormReader.patch(mapOf("minecraft:use_remainder" to mapOf(
+                "id" to "minecraft:stone",
+                "components" to mapOf("!minecraft:max_stack_size" to mapOf("a" to 1)),
+            )), null)
+        }
+        val template = ComponentDataFormReader.patch(mapOf("minecraft:use_remainder" to mapOf(
+            "id" to "minecraft:stone",
+            "components" to mapOf("minecraft:creative_slot_lock" to emptyMap<String, Any>()),
+        )), null).added[ResourceLocation.of("minecraft:use_remainder")] as ItemStackTemplate
+        assertTrue(template.components.added.isEmpty())
     }
 
     @Test

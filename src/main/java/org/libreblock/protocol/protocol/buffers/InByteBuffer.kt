@@ -71,6 +71,14 @@ open class InByteBuffer : de.bixilon.kutil.buffer.bytes.`in`.InByteBuffer {
         return string
     }
 
+    fun readStringLimit(max: Int): String {
+        val length = readVarInt()
+        require(length in 0..max * 3) { "String too long: $length" }
+        val value = readString(length)
+        require(value.length <= max) { "String too long: ${value.length} > $max" }
+        return value
+    }
+
     fun readJson(): Map<String, Any> {
         return Jackson.MAPPER_LENIENT.readValue(readString(), Jackson.JSON_MAP_TYPE)
     }

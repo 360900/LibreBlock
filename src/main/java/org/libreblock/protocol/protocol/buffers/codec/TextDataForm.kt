@@ -14,6 +14,7 @@
 package org.libreblock.protocol.protocol.buffers.codec
 
 import org.libreblock.data.registries.registries.Registries
+import java.util.UUID
 
 /** The canonical data form of a text component; plain text with no style and no siblings is a string node. */
 object TextDataForm {
@@ -94,8 +95,7 @@ object TextDataForm {
 
     private fun argument(value: Any?, registries: Registries?, registryAccess: Boolean): Any? = when (value) {
         is Map<*, *>, is List<*> -> of(value, registries, registryAccess)
-        is Boolean -> if (value) 1.toByte() else 0.toByte()
-        is String, is Number -> value
+        is String, is Number, is Boolean -> value
         else -> throw IllegalArgumentException("Invalid translatable argument: $value")
     }
 
@@ -134,11 +134,42 @@ object TextDataForm {
             fields["sprite"] = requireNotNull(map["sprite"] as? String) { "Atlas object without sprite" }
             (map["atlas"] as String?)?.let { if (it != "minecraft:blocks") fields["atlas"] = it }
         } else {
-            fields["player"] = requireNotNull(map["player"]) { "Player object without player" }
-            if (map.containsKey("hat") && requireNotNull(map.bool("hat")) { "Illegal hat" } == false) fields["hat"] = 0.toByte()
+            fields["player"] = profile(requireNotNull(map["player"]) { "Player object without player" })
+            val hat = if (map.containsKey("hat")) requireNotNull(map.bool("hat")) { "Illegal hat" } else true
+            if (!hat) fields["hat"] = false
         }
         (map["fallback"] as Any?)?.let { fields["fallback"] = of(it, registries, registryAccess) }
         return Fields(fields)
+    }
+
+    private fun profile(value: Any?): Map<String, Any?> {
+        val profile = DataFormCodec.profile(value)
+        val out = linkedMapOf<String, Any?>()
+        profile.name?.let { out["name"] = it }
+        profile.uuid?.let { out["id"] = DataFormCodec.uuidInts(it) }
+        val properties = DataFormCodec.checkProfileProperties(profile.properties)
+        if (properties.isNotEmpty()) out["properties"] = properties.map { property ->
+            val entry = linkedMapOf<String, Any?>("name" to property["name"], "value" to property["value"])
+            (property["signature"] as String?)?.let { entry["signature"] = it }
+            entry
+        }
+        profile.texture?.let { out["texture"] = it }
+        profile.cape?.let { out["cape"] = it }
+        profile.elytra?.let { out["elytra"] = it }
+        profile.model?.let { out["model"] = if (it) "slim" else "wide" }
+        return out
+    }
+
+    private fun uuid(value: Any?, string: Boolean = false): IntArray {
+        val uuid = when (value) {
+            is UUID -> value
+            is String -> {
+                require(string) { "Illegal uuid $value" }
+                UUID.fromString(value)
+            }
+            else -> return DataFormCodec.uuid(value)
+        }
+        return DataFormCodec.uuidInts(uuid)
     }
 
     private fun color(value: String): String {
@@ -147,7 +178,7 @@ object TextDataForm {
         var text = value.substring(1)
         val negative = text.startsWith("-")
         if (text.startsWith("+") || text.startsWith("-")) text = text.substring(1)
-        require(text.isNotEmpty()) { "Illegal color $value" }
+        require(text.isNotEmpty() && text.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) { "Illegal color $value" }
         val parsed = text.toIntOrNull(16) ?: throw IllegalArgumentException("Illegal color $value")
         val number = if (negative) -parsed else parsed
         require(number in 0..0xFFFFFF) { "Illegal color $value" }
@@ -203,7 +234,7 @@ object TextDataForm {
                 out["shadow_color"] = color(floatChannel(shadow[0]), floatChannel(shadow[1]), floatChannel(shadow[2]), floatChannel(shadow[3]))
             }
 
-            is Byte, is Short, is Long -> out["shadow_color"] = (shadow as Number).toInt()
+            is Number -> out["shadow_color"] = if (shadow is Float || shadow is Double) shadow.toInt() else shadow.toLong().toInt()
             else -> throw IllegalArgumentException("Illegal shadow color")
         }
         for (key in listOf("bold", "italic", "underlined", "strikethrough", "obfuscated")) {
@@ -263,7 +294,15 @@ object TextDataForm {
                     item
                 }
 
-                "show_entity" -> event.also { requireNotNull(event["id"] as String?) { "show_entity without id" }; requireNotNull(event["uuid"]) { "show_entity without uuid" } }
+                "show_entity" -> {
+                    val entity = linkedMapOf<String, Any?>(
+                        "action" to "show_entity",
+                        "id" to DataFormCodec.identifier(requireNotNull(event["id"]) { "show_entity without id" }),
+                        "uuid" to uuid(requireNotNull(event["uuid"]) { "show_entity without uuid" }, string = true),
+                    )
+                    (event["name"] as Any?)?.let { entity["name"] = of(it, registries, registryAccess) }
+                    entity
+                }
                 else -> throw IllegalArgumentException("Unknown hover action ${event["action"]}")
             }
         }

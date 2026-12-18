@@ -33,6 +33,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
@@ -255,6 +256,14 @@ class ItemStackSpecTest {
         )))
         assertEquals(hashed(stack("minecraft:stone", components = model)), bytes("01 01 01 01 11 60 AD 41 56 00"))
         assertEquals(hashed(null), bytes("00"))
+    }
+
+    @Test
+    fun `hashed slot rejects more than 256 added or removed components`() {
+        val added = (0 until 257).associate { ResourceLocation.of("test:added$it") to 0 }
+        assertThrows(IllegalArgumentException::class.java) { hashed(stack("minecraft:stone", components = ItemComponents(added = added))) }
+        val removed = (0 until 257).map { ResourceLocation.of("test:removed$it") }.toSet()
+        assertThrows(IllegalArgumentException::class.java) { hashed(stack("minecraft:stone", components = ItemComponents(removed = removed))) }
     }
 
     @Test
@@ -489,6 +498,47 @@ class ItemStackSpecTest {
         assertFails { form("minecraft:weapon", linkedMapOf("item_damage_per_attack" to -1, "disable_blocking_for_seconds" to 0.0f)) }
         val profile = linkedMapOf("complete" to false, "name" to null, "uuid" to null, "properties" to listOf(mapOf("name" to "x".repeat(65), "value" to "v", "signature" to null)))
         assertFails { form("minecraft:profile", profile) }
+        val book = linkedMapOf<String, Any?>("title" to linkedMapOf("raw" to "T", "filtered" to null), "author" to "A", "generation" to 0, "pages" to emptyList<Any>(), "resolved" to false)
+        assertFails { form("minecraft:written_book_content", book + ("generation" to 4)) }
+        assertFails { form("minecraft:written_book_content", book + ("title" to linkedMapOf("raw" to "T".repeat(33), "filtered" to null))) }
+        assertEquals(
+            HashNode.StringNode("A".repeat(32768)),
+            entry(form("minecraft:written_book_content", book + ("author" to "A".repeat(32768))), "author"),
+        )
+        val explosion = linkedMapOf<String, Any?>("shape" to 0, "colors" to emptyList<Int>(), "fade_colors" to emptyList<Int>(), "has_trail" to false, "has_twinkle" to false)
+        assertFails { form("minecraft:fireworks", linkedMapOf("flight_duration" to 0, "explosions" to List(257) { explosion })) }
+        val sign = linkedMapOf<String, Any?>("messages" to listOf("a", "b", "c", "d"), "filtered_messages" to null, "color" to 0, "has_glowing_text" to false)
+        assertFails { form("minecraft:sign_text_front", sign + ("messages" to listOf("a"))) }
+        assertFails { form("minecraft:sign_text_front", sign + ("filtered_messages" to listOf("a"))) }
+    }
+
+    @Test
+    fun `attribute modifiers omit the default display`() {
+        val base = linkedMapOf<String, Any?>("attribute" to 0, "id" to "a:b", "amount" to 1.0, "operation" to 0, "slot" to 0, "display_type" to 0, "display_value" to null)
+        val node = (form("minecraft:attribute_modifiers", listOf(base)) as HashNode.ListNode).elements.single()
+        assertNull(entry(node, "slot"))
+        assertNull(entry(node, "display"))
+        val hidden = (form("minecraft:attribute_modifiers", listOf(base + ("display_type" to 1))) as HashNode.ListNode).elements.single()
+        assertEquals(HashNode.StringNode("hidden"), entry(entry(hidden, "display"), "type"))
+    }
+
+    @Test
+    fun `painting variant title and author are trusted without the nbt quota`() {
+        val large = List(53) { "a".repeat(20000) }
+        val out = OutByteBuffer().apply {
+            writeVarInt(0)
+            writeVarInt(1)
+            writeVarInt(1)
+            writeString("a:b")
+            writeBoolean(true)
+            writeNBTTag(large, true)
+            writeBoolean(true)
+            writeNBTTag(large, true)
+        }
+        val variant = ItemComponentCodecs["minecraft:painting/variant"].read(InByteBuffer(out.toArray())) as Codecs.IdOr<*>
+        val form = variant.value as Map<*, *>
+        assertTrue(form["title"] is Map<*, *>)
+        assertTrue(form["author"] is Map<*, *>)
     }
 
     private fun added(type: String, value: Any, registries: Registries? = session.registries) =

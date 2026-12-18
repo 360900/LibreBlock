@@ -135,15 +135,20 @@ object ItemDefaults {
             return value.indices.all { equals(value[it], default[it]) }
         }
         if (value is Map<*, *> && default is Map<*, *>) {
-            val valueSign = normalizeSignText(value)
-            val defaultSign = normalizeSignText(default)
-            val valueMap = valueSign ?: value
-            val defaultMap = defaultSign ?: default
+            val valueMap = normalizeSignText(value) ?: value
+            val defaultMap = normalizeSignText(default) ?: default
             val effect = valueMap["amplifier"] != null && valueMap["duration"] != null
-            val valueKeys = valueMap.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
-            val defaultKeys = defaultMap.keys.map { it.toString() }.filter { !(effect && it == "hidden_effect") }
-            if (valueKeys.toSet() != defaultKeys.toSet()) return false
-            return valueKeys.all { key -> equals(valueMap[key], defaultMap[key]) }
+            val valueEntries = valueMap.entries.filter { !(effect && it.key == "hidden_effect") }
+            val defaultEntries = defaultMap.entries.filter { !(effect && it.key == "hidden_effect") }
+            if (valueEntries.size != defaultEntries.size) return false
+            val remaining = defaultEntries.toMutableList()
+            for ((key, child) in valueEntries) {
+                val index = remaining.indexOfFirst { equals(key, it.key) }
+                if (index < 0) return false
+                val entry = remaining.removeAt(index)
+                if (!equals(child, entry.value)) return false
+            }
+            return true
         }
         return value == default
     }

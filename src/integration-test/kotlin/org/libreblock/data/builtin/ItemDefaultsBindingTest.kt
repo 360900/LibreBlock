@@ -178,6 +178,12 @@ class ItemDefaultsBindingTest {
         assertFalse(ItemDefaults.equals(different, base))
     }
 
+    fun `map equality compares entries with non-string keys`() {
+        assertTrue(ItemDefaults.equals(mapOf(1 to 2), mapOf(1 to 2)))
+        assertFalse(ItemDefaults.equals(mapOf(1 to 2), mapOf(1 to 3)))
+        assertFalse(ItemDefaults.equals(mapOf(1 to 2, 3 to 4), mapOf(1 to 2)))
+    }
+
     fun `damage requires max stack size one`() {
         val invalid = object : Item(libreblock("invalid_damage_item")) {
             init {

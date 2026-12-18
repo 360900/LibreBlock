@@ -61,6 +61,8 @@ object ContainerClicks {
      */
     fun hashError(container: Container, stack: ItemStack?): String? {
         if (stack == null) return null
+        if (stack.components.added.size > 256) return "too many added components"
+        if (stack.components.removed.size > 256) return "too many removed components"
         val registries = container.session.registries
         for ((type, value) in stack.components.added) {
             try {

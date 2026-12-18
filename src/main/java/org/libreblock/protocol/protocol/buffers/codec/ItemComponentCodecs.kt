@@ -64,6 +64,9 @@ object ItemComponentCodecs {
     /** A text component: codec NBT, read into its canonical data form. */
     val TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this)), registries) }, { ItemNbt.write(this, TextDataForm.of(it, registries)) })
 
+    /** A text component in the trusted NBT form, without the size quota. */
+    private val TRUSTED_TEXT = Codecs.of<Any?>({ TextDataForm.of(TextComponentDecoder.decode(ItemNbt.read(this, accounted = false)), registries) }, { ItemNbt.write(this, TextDataForm.of(it, registries)) })
+
     private val InByteBuffer.registries get() = (this as? PlayInByteBuffer)?.session?.registries
     private val OutByteBuffer.registries get() = (this as? PlayOutByteBuffer)?.session?.registries
 
@@ -146,11 +149,11 @@ object ItemComponentCodecs {
     private val ITEM = id("item")
 
     private val PROPERTY = Codecs.of<Map<String, Any?>>({
-        val name = readString()
+        val name = readStringLimit(32767)
         val exact = readBoolean()
-        val value = if (exact) readString() else null
-        val min = if (exact) null else if (readBoolean()) readString() else null
-        val max = if (exact) null else if (readBoolean()) readString() else null
+        val value = if (exact) readStringLimit(32767) else null
+        val min = if (exact) null else if (readBoolean()) readStringLimit(32767) else null
+        val max = if (exact) null else if (readBoolean()) readStringLimit(32767) else null
         linkedMapOf("name" to name, "exact" to exact, "value" to value, "min" to min, "max" to max)
     }, {
         writeString(it["name"] as String)
@@ -349,9 +352,9 @@ object ItemComponentCodecs {
     )
 
     private val PROFILE_PROPERTY = Codecs.of<Map<String, Any?>>({
-        val name = readString().also { require(it.length <= 64) { "Property name too long" } }
-        val value = readString().also { require(it.length <= 32767) { "Property value too long" } }
-        val signature = if (readBoolean()) readString().also { require(it.length <= 1024) { "Property signature too long" } } else null
+        val name = readStringLimit(64)
+        val value = readStringLimit(32767)
+        val signature = if (readBoolean()) readStringLimit(1024) else null
         linkedMapOf("name" to name, "value" to value, "signature" to signature)
     }, {
         writeString(it["name"] as String)
@@ -381,7 +384,7 @@ object ItemComponentCodecs {
         it.forEach { property -> PROFILE_PROPERTY.write(this, property) }
     })
 
-    private val PROFILE_NAME = Codecs.of<String>({ readString().also { require(it.length <= 16) { "Profile name too long" } } }, {
+    private val PROFILE_NAME = Codecs.of<String>({ readStringLimit(16) }, {
         require(it.length <= 16) { "Profile name too long" }
         writeString(it)
     })
@@ -434,8 +437,8 @@ object ItemComponentCodecs {
         "width" to Codecs.VAR_INT,
         "height" to Codecs.VAR_INT,
         "asset_id" to Codecs.IDENTIFIER,
-        "title" to Codecs.optional(TEXT),
-        "author" to Codecs.optional(TEXT),
+        "title" to Codecs.optional(TRUSTED_TEXT),
+        "author" to Codecs.optional(TRUSTED_TEXT),
     )
 
     private val LODESTONE_POSITION = Codecs.either(
@@ -497,8 +500,8 @@ object ItemComponentCodecs {
     })
 
     private val STRING_FILTERABLE = Codecs.of<Map<String, Any?>>({
-        val raw = readString().also { require(it.length <= BOOK_PAGE_LIMIT) { "Page too long" } }
-        val filtered = if (readBoolean()) readString().also { require(it.length <= BOOK_PAGE_LIMIT) { "Page too long" } } else null
+        val raw = readStringLimit(BOOK_PAGE_LIMIT)
+        val filtered = if (readBoolean()) readStringLimit(BOOK_PAGE_LIMIT) else null
         linkedMapOf("raw" to raw, "filtered" to filtered)
     }, {
         val raw = it["raw"] as String
@@ -865,11 +868,9 @@ object ItemComponentCodecs {
         )),
         "minecraft:writable_book_content" to Codecs.record("pages" to boundedList(STRING_FILTERABLE, 100)),
         "minecraft:written_book_content" to Codecs.of<Map<String, Any?>>({
-            val rawTitle = readString()
-            require(rawTitle.length <= BOOK_TITLE_LIMIT) { "Title too long" }
-            val filteredTitle = if (readBoolean()) readString().also { require(it.length <= BOOK_TITLE_LIMIT) } else null
-            val author = readString()
-            require(author.length <= 32767) { "Author too long" }
+            val rawTitle = readStringLimit(BOOK_TITLE_LIMIT)
+            val filteredTitle = if (readBoolean()) readStringLimit(BOOK_TITLE_LIMIT) else null
+            val author = readStringLimit(32767)
             val generation = readVarInt()
             require(generation in 0..3) { "Generation $generation outside 0..3" }
             val pages = Codecs.list(TEXT_FILTERABLE).read(this)

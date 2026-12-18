@@ -26,8 +26,8 @@ import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.util.json.Jackson
+import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
-import java.util.UUID
 
 /** Reads a component patch in data form (protocol/item-components) into network values; unsupported types fail. */
 object ComponentDataFormReader {
@@ -39,16 +39,26 @@ object ComponentDataFormReader {
     /** Without registries, names that nothing resolves are kept, as in [DataFormCodec.patch]. */
     fun patch(nbt: Map<String, Any>, registries: Registries?): ItemComponents = patch(nbt, DefaultComponentReader(registries, keepNames = true))
 
+    private object Removed
+
     internal fun patch(nbt: Map<String, Any>, reader: DefaultComponentReader): ItemComponents {
+        val entries = LinkedHashMap<ResourceLocation, Any?>()
+        for ((key, value) in nbt) {
+            val removal = key.startsWith("!")
+            val type = (if (removal) key.substring(1) else key).toResourceLocation()
+            if (!ComponentDataForm.hasDataForm(type.toString())) continue
+            if (removal) {
+                require((value as? Map<*, *>)?.isEmpty() == true) { "Removed component value must be empty" }
+                entries[type] = Removed
+            } else {
+                val parsed = read(type, value, reader)
+                if (entries[type] !== Removed) entries[type] = parsed
+            }
+        }
         val added = LinkedHashMap<ResourceLocation, Any?>()
         val removed = LinkedHashSet<ResourceLocation>()
-        for ((key, value) in nbt) {
-            if (key.startsWith("!")) {
-                removed += key.substring(1).toResourceLocation()
-                continue
-            }
-            val type = key.toResourceLocation()
-            added[type] = read(type, value, reader)
+        for ((type, value) in entries) {
+            if (value === Removed) removed += type else added[type] = value
         }
         return ItemComponents(added, removed)
     }
@@ -72,14 +82,10 @@ object ComponentDataFormReader {
     private fun componentId(name: Any?) = BuiltinRegistries["data_component_type"].id(DataFormCodec.identifier(name).toResourceLocation()).also { require(it >= 0) { "Unknown item component $name" } }
     private fun enumValue(value: Any?, names: List<String>) = names.indexOf(DataFormCodec.string(value).removePrefix("minecraft:")).also { require(it >= 0) { "Unknown value $value" } }
 
-    private fun uuid(value: Any?): UUID {
-        val parts = DataFormCodec.uuid(value).map { it.toLong() and 0xFFFFFFFFL }
-        return UUID((parts[0] shl 32) or parts[1], (parts[2] shl 32) or parts[3])
-    }
-
     private fun nbtCompound(value: Any?): Map<String, Any?> {
         val compound = if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("SNBT is not a compound") else compound(value, "NBT compound")
-        return compound.entries.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
+        val normalized = ItemNbt.normalize(compound) as? Map<*, *> ?: throw IllegalArgumentException("NBT is not a compound")
+        return normalized.entries.associateTo(LinkedHashMap()) { it.key.toString() to it.value }
     }
 
     private fun template(value: Any?, reader: DefaultComponentReader): ItemStackTemplate {
@@ -173,19 +179,23 @@ object ComponentDataFormReader {
         val map = compound(value, "firework explosion")
         fun colors(key: String) = (map[key]?.let(DataFormCodec::list) ?: emptyList<Any>()).map(DataFormCodec::int)
         fun flag(key: String) = map[key]?.let(DataFormCodec::bool) ?: false
-        val shape = ItemComponentCodecs.FIREWORK_SHAPES.indexOf((map["shape"] ?: "small_ball").toString().removePrefix("minecraft:")).also { require(it >= 0) { "Unknown firework shape ${map["shape"]}" } }
+        val rawShape = map["shape"] ?: throw IllegalArgumentException("Missing firework shape")
+        val shape = ItemComponentCodecs.FIREWORK_SHAPES.indexOf(rawShape.toString().removePrefix("minecraft:")).also { require(it >= 0) { "Unknown firework shape $rawShape" } }
         return linkedMapOf("shape" to shape, "colors" to colors("colors"), "fade_colors" to colors("fade_colors"), "has_trail" to flag("has_trail"), "has_twinkle" to flag("has_twinkle"))
     }
 
     /** A resolvable profile; property limits follow [DataFormCodec.profileProperties]. */
     private fun profile(value: Any?): Map<String, Any?> {
-        val raw = if (value is String) mapOf("name" to value) else compound(value, "profile")
-        val name = raw["name"]?.let(DataFormCodec::profileName)
-        val uuid = raw["id"]?.let(::uuid)
-        val model = raw["model"]?.let { mapOf("slim" to true, "wide" to false)[it] ?: throw IllegalArgumentException("Illegal profile model $it") }
+        val profile = DataFormCodec.profile(value)
         return linkedMapOf(
-            "complete" to (name != null && uuid != null), "name" to name, "uuid" to uuid, "properties" to DataFormCodec.profileProperties(raw["properties"] ?: emptyList<Any>()),
-            "body" to raw["texture"]?.let(DataFormCodec::identifier), "cape" to raw["cape"]?.let(DataFormCodec::identifier), "elytra" to raw["elytra"]?.let(DataFormCodec::identifier), "model" to model,
+            "complete" to (profile.name != null && profile.uuid != null),
+            "name" to profile.name,
+            "uuid" to profile.uuid,
+            "properties" to profile.properties,
+            "body" to profile.texture,
+            "cape" to profile.cape,
+            "elytra" to profile.elytra,
+            "model" to profile.model,
         )
     }
 

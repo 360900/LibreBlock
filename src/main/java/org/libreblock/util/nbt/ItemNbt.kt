@@ -21,8 +21,8 @@ import org.libreblock.util.nbt.tag.NBTUtil.nbtType
 /** NBT values as item components read them: one-empty-key list elements unwrapped and negative zero dropped. */
 object ItemNbt {
 
-    fun read(buffer: InByteBuffer, maxBytes: Int = 2097152, maxDepth: Int = 512): Any? {
-        val value = buffer.readNbt(maxBytes, maxDepth, accounted = true)
+    fun read(buffer: InByteBuffer, maxBytes: Int = 2097152, maxDepth: Int = 512, accounted: Boolean = true): Any? {
+        val value = buffer.readNbt(maxBytes, maxDepth, accounted)
         require(value != null) { "Empty NBT where a value is required" }
         return normalize(value)
     }

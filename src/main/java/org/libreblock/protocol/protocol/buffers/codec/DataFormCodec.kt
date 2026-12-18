@@ -23,6 +23,7 @@ import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.synced.SyncedSchemas
 import org.libreblock.util.nbt.ItemNbt
 import org.libreblock.util.nbt.Snbt
+import java.util.UUID
 
 /**
  * Data-form conversions shared by the reader, the codecs and the hash path (protocol/item-components). Without registries, names that nothing
@@ -57,6 +58,19 @@ object DataFormCodec {
         val ints = if (value is IntArray) value else list(value).map(::int).toIntArray()
         require(ints.size == 4) { "Invalid UUID $value" }
         return ints
+    }
+
+    fun uuidInts(value: UUID): IntArray = intArrayOf(
+        (value.mostSignificantBits shr 32).toInt(),
+        value.mostSignificantBits.toInt(),
+        (value.leastSignificantBits shr 32).toInt(),
+        value.leastSignificantBits.toInt(),
+    )
+
+    private fun uuidValue(value: Any?): UUID {
+        if (value is UUID) return value
+        val parts = uuid(value).map { it.toLong() and 0xFFFFFFFFL }
+        return UUID((parts[0] shl 32) or parts[1], (parts[2] shl 32) or parts[3])
     }
 
     private fun normalizedFloat(value: Any?) = float(value).let { if (it == 0.0f) 0.0f else it }
@@ -148,6 +162,36 @@ object DataFormCodec {
         val name = string(value)
         require(name.length <= 16 && name.all { it.code in 33..126 }) { "Illegal profile name $name" }
         return name
+    }
+
+    data class Profile(
+        val name: String?,
+        val uuid: UUID?,
+        val properties: List<Map<String, Any?>>,
+        val texture: String?,
+        val cape: String?,
+        val elytra: String?,
+        /** True for slim, false for wide, null when the skin does not specify a model. */
+        val model: Boolean?,
+    )
+
+    /** A resolvable profile read from its data form, before property limits are checked. */
+    fun profile(value: Any?): Profile {
+        val raw = if (value is String) mapOf("name" to value) else map(value)
+        val name = raw["name"]?.let(::profileName)
+        val uuid = raw["id"]?.let(::uuidValue)
+        val properties = profileProperties(raw["properties"] ?: emptyList<Any>())
+        val texture = raw["texture"]?.let(::identifier)
+        val cape = raw["cape"]?.let(::identifier)
+        val elytra = raw["elytra"]?.let(::identifier)
+        val model = raw["model"]?.let {
+            when (it) {
+                "slim" -> true
+                "wide" -> false
+                else -> throw IllegalArgumentException("Illegal profile model $it")
+            }
+        }
+        return Profile(name, uuid, properties, texture, cape, elytra, model)
     }
 
     /** Custom model data with all four lists, colors read as their int. */

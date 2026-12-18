@@ -655,6 +655,22 @@ class ContainerRecipeAndTooltipVectorsTest {
         assertNull(click.changes[36])
     }
 
+    fun `a stack over the hashed slot limit sends no click packet`() {
+        val s = session()
+        s.sounds()
+        val inv = s.player.items.inventory
+        val added = (0 until 257).associate { ResourceLocation.of("test:added$it") to 0 }
+        val removed = (0 until 257).map { ResourceLocation.of("test:removed$it") }.toSet()
+        assertNotNull(ContainerClicks.hashError(inv, s.item("stone", components = ItemComponents(added = added))))
+        assertNotNull(ContainerClicks.hashError(inv, s.item("stone", components = ItemComponents(removed = removed))))
+        inv.setItem(36, s.item("stone", components = ItemComponents(added = added)))
+        s.drain()
+        ContainerClicks.click(inv, 36, 0, Container.PICKUP)
+        assertNotNull(inv[36])
+        assertNull(inv.floating)
+        s.assertNoPacket()
+    }
+
     private companion object {
         const val PX = 100
         const val PY = 40

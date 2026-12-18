@@ -409,13 +409,10 @@ object ComponentDataForm {
         entries += HashNode.StringNode("operation") to HashNode.StringNode(enumNode(listOf("add_value", "add_multiplied_base", "add_multiplied_total"), map["operation"] as Int).let { (it as HashNode.StringNode).value })
         val slot = enumNode(listOf("any", "mainhand", "offhand", "hand", "feet", "legs", "chest", "head", "armor", "body", "saddle"), map["slot"] as Int).let { (it as HashNode.StringNode).value }
         if (slot != "any") entries += HashNode.StringNode("slot") to HashNode.StringNode(slot)
-        val displayType = map["display_type"] as Int
-        val display = when (displayType) {
-            1 -> nodeMap("type" to HashNode.StringNode("hidden"))
-            2 -> nodeMap("type" to HashNode.StringNode("override"), "value" to text(map["display_value"]))
-            else -> nodeMap("type" to HashNode.StringNode("default"))
+        when (map["display_type"] as Int) {
+            1 -> entries += HashNode.StringNode("display") to nodeMap("type" to HashNode.StringNode("hidden"))
+            2 -> entries += HashNode.StringNode("display") to nodeMap("type" to HashNode.StringNode("override"), "value" to text(map["display_value"]))
         }
-        entries += HashNode.StringNode("display") to display
         HashNode.MapNode(entries)
     }
 
@@ -650,9 +647,10 @@ object ComponentDataForm {
     private fun writtenBook(value: Any?): HashNode {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
-        entries += HashNode.StringNode("title") to filterable(map["title"])
-        entries += HashNode.StringNode("author") to HashNode.of(map["author"])
+        entries += HashNode.StringNode("title") to filterable(map["title"], ItemComponentCodecs.BOOK_TITLE_LIMIT)
+        entries += HashNode.StringNode("author") to HashNode.of(map["author"] as String)
         val generation = map["generation"] as Int
+        require(generation in 0..3) { "Generation $generation outside 0..3" }
         if (generation != 0) entries += HashNode.StringNode("generation") to HashNode.of(generation)
         @Suppress("UNCHECKED_CAST")
         val pages = map["pages"] as List<Map<String, Any?>>
@@ -661,8 +659,11 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun filterable(value: Any?): HashNode {
+    private fun filterable(value: Any?, max: Int? = null): HashNode {
         val map = value as Map<String, Any?>
+        if (max != null) {
+            require((map["raw"] as String).length <= max && ((map["filtered"] as String?)?.length ?: 0) <= max) { "String too long" }
+        }
         return nodeMap("raw" to HashNode.of(map["raw"]), "filtered" to map["filtered"]?.let { HashNode.of(it) })
     }
 
@@ -693,7 +694,7 @@ object ComponentDataForm {
         val map = value as Map<String, Any?>
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         val shape = enumNode(ItemComponentCodecs.FIREWORK_SHAPES, map["shape"] as Int).let { (it as HashNode.StringNode).value }
-        if (shape != "small_ball") entries += HashNode.StringNode("shape") to HashNode.StringNode(shape)
+        entries += HashNode.StringNode("shape") to HashNode.StringNode(shape)
         @Suppress("UNCHECKED_CAST")
         val colors = map["colors"] as List<Int>
         if (colors.isNotEmpty()) entries += HashNode.StringNode("colors") to HashNode.ListNode(colors.map { HashNode.of(it) })
@@ -715,6 +716,7 @@ object ComponentDataForm {
         }
         @Suppress("UNCHECKED_CAST")
         val explosions = map["explosions"] as List<Any?>
+        require(explosions.size <= 256) { "Too many fireworks explosions" }
         if (explosions.isNotEmpty()) entries += HashNode.StringNode("explosions") to HashNode.ListNode(explosions.map { fireworkExplosion(it) })
         return HashNode.MapNode(entries)
     }
@@ -750,12 +752,7 @@ object ComponentDataForm {
         return HashNode.MapNode(entries)
     }
 
-    private fun uuid(value: UUID): HashNode = HashNode.IntListNode(intArrayOf(
-        (value.mostSignificantBits shr 32).toInt(),
-        value.mostSignificantBits.toInt(),
-        (value.leastSignificantBits shr 32).toInt(),
-        value.leastSignificantBits.toInt(),
-    ))
+    private fun uuid(value: UUID): HashNode = HashNode.IntListNode(DataFormCodec.uuidInts(value))
 
     private fun potDecorations(value: Any?, registries: Registries?): HashNode {
         val map = value as Map<String, Any?>
@@ -795,8 +792,10 @@ object ComponentDataForm {
         val map = value as Map<String, Any?>
         @Suppress("UNCHECKED_CAST")
         val messages = map["messages"] as List<Any?>
+        require(messages.size == 4) { "Sign text needs 4 lines" }
         @Suppress("UNCHECKED_CAST")
         val filtered = map["filtered_messages"] as List<Any?>?
+        if (filtered != null) require(filtered.size == 4) { "Filtered sign text needs 4 lines" }
         val entries = mutableListOf<Pair<HashNode, HashNode>>()
         entries += HashNode.StringNode("messages") to HashNode.ListNode(messages.map { text(it) })
         if (filtered != null && filtered != messages) entries += HashNode.StringNode("filtered_messages") to HashNode.ListNode(filtered.map { text(it) })

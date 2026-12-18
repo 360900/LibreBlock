@@ -24,6 +24,8 @@ fun PlayOutByteBuffer.writeHashedSlot(stack: ItemStack?) {
         return
     }
     val types = session.registries.dataComponentType
+    require(stack.components.added.size <= 256) { "Too many added components in hashed slot" }
+    require(stack.components.removed.size <= 256) { "Too many removed components in hashed slot" }
     val added = stack.components.added.map { (type, value) ->
         val form = ComponentDataForm.of(type, value, session.registries) ?: throw IllegalArgumentException("Component $type has no data form")
         types.getId(type) to ItemComponentHash.hashNode(form)
