@@ -35,20 +35,28 @@ class OpenGlFramebuffer(
     texture: TextureModes? = null,
     depth: DepthModes? = null,
     stencil: StencilModes? = null,
+    depthTexture: Boolean = false,
+    private val sharedColor: Framebuffer? = null,
 ) : Framebuffer {
     private var scaled = size
     override var state: FramebufferState = FramebufferState.PREPARING
         private set
 
     private var id = -1
+    private var colorFbo = -1
+    private var colorFboTexture = -1
 
-    override val texture = texture?.let { OpenGlTextureAttachment(system, size, it) }
-    override val depth = depth?.let { OpenGlDepthAttachment(system, size, it) }
+    private val ownTexture = texture?.let { OpenGlTextureAttachment(system, size, it) }
+    override val texture: OpenGlTextureAttachment? = ownTexture ?: sharedColor?.let { source ->
+        (source as? OpenGlFramebuffer)?.texture ?: throw IllegalArgumentException("Can not share the color texture of $source")
+    }
+    override val depth = depth?.let { OpenGlDepthAttachment(system, size, it, depthTexture) }
     override val stencil = stencil?.let { OpenGlStencilAttachment(system, size, it) }
 
 
     init {
-        if (texture == null && depth == null && stencil == null) throw IllegalArgumentException("This framebuffer does nothing!")
+        if (ownTexture != null && sharedColor != null) throw IllegalArgumentException("A framebuffer can not have its own and a shared color texture!")
+        if (ownTexture == null && sharedColor == null && depth == null && stencil == null) throw IllegalArgumentException("This framebuffer does nothing!")
         if (scale <= 0.0f) throw IllegalArgumentException("Invalid scale: $scale")
         if (size.x <= 0 || size.y <= 0) throw IllegalArgumentException("Invalid framebuffer size: $size")
     }
@@ -61,9 +69,10 @@ class OpenGlFramebuffer(
 
         this.scaled = if (scale == 1.0f) size else Vec2i((size.x * scale).toInt(), (size.y * scale).toInt())
 
-        if (texture != null) {
-            texture.init()
-            attach(texture)
+        val color = this.texture
+        if (color != null) {
+            ownTexture?.init()
+            attach(color)
         }
 
         if (depth != null) {
@@ -76,6 +85,8 @@ class OpenGlFramebuffer(
             attach(stencil)
         }
 
+        if (this.texture == null) gl { glDrawBuffers(intArrayOf(GL_NONE)) }
+
         val state = gl { glCheckFramebufferStatus(GL_FRAMEBUFFER) }
         check(state == GL_FRAMEBUFFER_COMPLETE) { "Framebuffer is incomplete: $state" }
         this.state = FramebufferState.COMPLETE
@@ -84,6 +95,19 @@ class OpenGlFramebuffer(
     fun bind() {
         check(state == FramebufferState.COMPLETE) { "Framebuffer is incomplete: $state" }
         unsafeBind()
+        system.viewport = scaled
+    }
+
+    /** Binds a framebuffer with only this framebuffer's colour attachment, for post passes that may sample its depth. */
+    fun bindColorOnly() {
+        check(state == FramebufferState.COMPLETE) { "Framebuffer is incomplete: $state" }
+        val color = texture ?: throw IllegalStateException("Framebuffer has no colour attachment")
+        if (colorFbo < 0) colorFbo = gl { glGenFramebuffers() }
+        gl { glBindFramebuffer(GL_FRAMEBUFFER, colorFbo) }
+        if (colorFboTexture != color.id) {
+            gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color.id, 0) }
+            colorFboTexture = color.id
+        }
         system.viewport = scaled
     }
 
@@ -100,15 +124,26 @@ class OpenGlFramebuffer(
         gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture.id, 0) }
     }
 
+    private fun attach(depth: OpenGlDepthAttachment) {
+        if (depth.asTexture) {
+            gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth.id, 0) }
+        } else {
+            gl { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth.id) }
+        }
+    }
+
     override fun delete() {
         check(state == FramebufferState.COMPLETE) { "Framebuffer is incomplete: $state" }
 
-        texture?.unload()
+        if (sharedColor == null) this.texture?.unload()
         depth?.unload()
         stencil?.unload()
 
         gl { glDeleteFramebuffers(id) }
+        if (colorFbo >= 0) gl { glDeleteFramebuffers(colorFbo) }
         id = -1
+        colorFbo = -1
+        colorFboTexture = -1
         state = FramebufferState.DELETED
     }
 

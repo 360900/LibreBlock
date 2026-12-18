@@ -33,9 +33,9 @@ import org.libreblock.gui.rendering.system.opengl.shader.OpenGlNativeShader
 import org.lwjgl.opengl.GL33.*
 
 /**
- * The improved transparency targets (rendering/terrain rules 94 to 101, rendering/shaders-core 9 to 16) sharing the depth renderbuffer of the world framebuffer:
+ * The improved transparency targets sharing the depth attachment of the world framebuffer:
  * depth bounds (RGBA 32-bit float), culled depth bounds and the eight transmittance bins as texture arrays on their own units, the accumulation (RGBA 16-bit float),
- * and the cloud target (RGBA 8-bit with its own 32-bit float depth, rendering/sky rule 39b).
+ * and the cloud target (RGBA 8-bit with its own 32-bit float depth).
  */
 class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : TransparencyTargets {
     init {
@@ -55,6 +55,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
     private var vao = -1
     private var size = Vec2i.EMPTY
     private var depth = -1
+    private var depthAsTexture = false
     private var bounds = -1
     private var culled = -1
     private var bins = -1
@@ -98,7 +99,13 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             if (color.second < 0) gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, GL_TEXTURE_2D, color.first, 0) } else gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + index, color.first, 0, color.second) }
         }
         gl { glDrawBuffers(IntArray(colors.size) { GL_COLOR_ATTACHMENT0 + it }) }
-        if (depthTexture >= 0) gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthTexture, 0, 0) } else gl { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth) }
+        if (depthTexture >= 0) {
+            gl { glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthTexture, 0, 0) }
+        } else if (depthAsTexture) {
+            gl { glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0) }
+        } else {
+            gl { glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth) }
+        }
         val status = gl { glCheckFramebufferStatus(GL_FRAMEBUFFER) }
         check(status == GL_FRAMEBUFFER_COMPLETE) { "Transparency target is incomplete: $status" }
         return fbo
@@ -113,10 +120,12 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
             cloudShader.native.optionalUniforms = true
             cloudShader.load()
         }
-        val depth = (framebuffer.depth as OpenGlDepthAttachment).id
-        if (depth == this.depth && framebuffer.size == size) return
+        val attachment = framebuffer.depth as OpenGlDepthAttachment
+        val depth = attachment.id
+        if (depth == this.depth && depthAsTexture == attachment.asTexture && framebuffer.size == size) return
         delete()
         this.depth = depth
+        this.depthAsTexture = attachment.asTexture
         size = framebuffer.size
         bounds = create(GL_TEXTURE_2D, GL_RGBA32F, 1)
         culled = create(GL_TEXTURE_2D_ARRAY, GL_RGBA32F, 1, boundsUnit)
@@ -147,7 +156,7 @@ class OpenGlTransparencyTargets(private val system: OpenGlRenderSystem) : Transp
         system.boundTexture = -1
     }
 
-    /** Blending, depth and depth bias of the geometry stages, kept while [stage] draws (rendering/shaders-core 9) */
+    /** Blending, depth and depth bias of the geometry stages, kept while [stage] draws */
     private fun stage(stage: Int, equation: Int) {
         this.stage = 0
         system.transparency = null

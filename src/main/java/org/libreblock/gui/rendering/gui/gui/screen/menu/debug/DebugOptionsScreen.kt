@@ -42,7 +42,7 @@ import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import kotlin.math.roundToInt
 
-/** Debug Options screen (F3+F6) of spec ui/debug-overlay, Behavior 1.2, 6.5 and 7.3. */
+/** Debug Options screen (F3+F6). */
 class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED_WIDTH) {
     private val debug = guiRenderer.context.debug
     private val hud = guiRenderer.context.environment.profiles.gui.hud
@@ -71,9 +71,13 @@ class DebugOptionsScreen(guiRenderer: GUIRenderer) : Menu(guiRenderer, PREFERRED
         rebuild()
     }
 
-    /** The HUD pass skips the debug overlay while this screen is open; the screen draws it behind its menu blur so changes preview live (ui/debug-overlay 1.2). */
+    /** The HUD pass skips the debug overlay while this screen is open; the text columns blur with the menu background and the charts stay unblurred. */
     override fun drawBehindBlur() {
         guiRenderer.hud?.drawDebugPreview()
+    }
+
+    override fun drawAfterBlur() {
+        guiRenderer.hud?.drawDebugCharts()
     }
 
     private fun updateScaleLabel() {

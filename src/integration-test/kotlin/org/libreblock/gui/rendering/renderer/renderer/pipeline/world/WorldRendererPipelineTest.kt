@@ -68,6 +68,7 @@ import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntries
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryOptions
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugEntryStatus
 import org.libreblock.gui.rendering.particle.ParticleRenderer
+import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.RendererPipeline
@@ -261,6 +262,26 @@ class WorldRendererPipelineTest {
         manager.pipeline.world.draw()
 
         assertEquals(list, listOf("a", "b", "c"))
+    }
+
+    fun `always on top pass clears depth before drawing its layers`() {
+        val context = context()
+        val dummy = context.system as DummyRenderSystem
+        val events = mutableListOf<String>()
+        dummy.onClear = { buffers -> if (org.libreblock.gui.rendering.system.base.IntegratedBufferTypes.DEPTH_BUFFER in buffers) events += "clear" }
+        val manager = RendererManager(context)
+        val renderer = manager.register(renderer())
+        renderer.layers.register(OpaqueLayer, null, { events += "opaque" })
+        val top = object : RenderLayer {
+            override val settings = RenderSettings()
+            override val priority get() = 10000
+            override val oitPhase get() = RenderLayer.OitPhase.ON_TOP
+        }
+        renderer.layers.register(top, null, { events += "top" })
+        val pipeline = manager.pipeline.world
+        pipeline.rebuild()
+        pipeline.draw()
+        assertEquals(events, listOf("opaque", "clear", "top"))
     }
 
     fun `water mask geometry draws before the main pass and binds its texture unit`() {
@@ -908,6 +929,7 @@ class WorldRendererPipelineTest {
 
             this::context.forceSet(context)
         })
+        framebuffer::post.forceSet(PostEffectManager(context))
         context::framebuffer.forceSet(framebuffer)
         context::transparency.forceSet(ImprovedTransparency(context))
     }

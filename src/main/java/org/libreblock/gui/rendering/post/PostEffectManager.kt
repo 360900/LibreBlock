@@ -27,7 +27,9 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
+import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
+import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.post.OpenGlPostBackend
 import org.libreblock.util.logging.Log
@@ -39,12 +41,15 @@ import java.nio.ByteBuffer
  * Runs post effects of a frame: entity outline, the post effect list and the menu blur.
  */
 class PostEffectManager(private val context: RenderContext) {
-    private val backend = (context.system as? OpenGlRenderSystem)?.let { OpenGlPostBackend(it) }
+    private val backend: PostBackend? = (context.system as? OpenGlRenderSystem)?.let { OpenGlPostBackend(it) }
+    private val gl get() = backend as? OpenGlPostBackend
     val effects = backend?.let { PostEffects(it, ::read) { error -> PackService.run { PackService.reloads.runtimeFailure(error) } } }
     private var assets: Any? = null
     private var camera = Vec3d.EMPTY
     private var outline: PostRenderTarget? = null
     private var composite: PostProgram? = null
+    private var handDepth: Framebuffer? = null
+    private var onTopDepth: Framebuffer? = null
 
     private fun read(path: ResourceLocation) = context.environment.assets.getOrNull(path)?.readAsString()
 
@@ -66,7 +71,59 @@ class PostEffectManager(private val context: RenderContext) {
         outline = null
         composite?.delete()
         composite = null
+        unload()
     }
+
+    private val separateDepth get() = effects?.applied?.isNotEmpty() == true
+
+    /** Prepares this frame's applied post effect list before the world pass, so depth-target decisions see it. */
+    fun beginWorld() {
+        val effects = effects ?: return
+        val session = context.session
+        if (session == null) {
+            effects.clear()
+            return
+        }
+        update()
+        val backend = gl!!
+        try {
+            effects.apply(PostEffects.requested(session.player.postEffects, session.camera.effect.requested), context.framebuffer.world.framebuffer.size)
+        } finally {
+            backend.restore()
+        }
+    }
+
+    private fun depthTarget(current: Framebuffer?, world: Framebuffer, replace: (Framebuffer?) -> Unit): Framebuffer {
+        if (current != null && current.size == world.size && current.scale == world.scale && current.texture === world.texture) return current
+        current?.delete()
+        val target = context.system.createFramebuffer(world.size, world.scale, texture = null, depth = DepthModes.DEPTH32F, depthTexture = true, sharedColor = world)
+        target.init()
+        replace(target)
+        return target
+    }
+
+    private fun depthPass(hand: Boolean, draw: () -> Unit) {
+        val world = context.framebuffer.world.framebuffer
+        context.system.depthMask = true
+        if (!separateDepth) {
+            context.system.framebuffer = world
+            context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
+            draw()
+            return
+        }
+        val target = if (hand) depthTarget(handDepth, world) { handDepth = it } else depthTarget(onTopDepth, world) { onTopDepth = it }
+        context.system.framebuffer = target
+        context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
+        draw()
+        context.system.framebuffer = world
+        backend?.integrateDepth(world, target)
+    }
+
+    /** Draws the first-person hand and screen effects, against the separate hand depth target when effects are applied. */
+    fun drawHand(draw: () -> Unit) = depthPass(hand = true, draw)
+
+    /** Draws always-on-top world geometry, against its own depth target when effects are applied. */
+    fun drawOnTop(draw: () -> Unit) = depthPass(hand = false, draw)
 
     fun globals(world: Boolean): ByteBuffer {
         val session = context.session
@@ -84,7 +141,7 @@ class PostEffectManager(private val context: RenderContext) {
      */
     fun drawWorld(framebuffer: Framebuffer) {
         val effects = effects ?: return
-        val backend = backend!!
+        val backend = gl!!
         update()
         val session = context.session ?: return
         val main = backend.main(framebuffer)
@@ -97,7 +154,6 @@ class PostEffectManager(private val context: RenderContext) {
             backend.restore()
         }
         try {
-            effects.apply(PostEffects.requested(session.player.postEffects, session.camera.effect.requested), main.size)
             effects.run(main, globals)
         } finally {
             backend.restore()
@@ -108,13 +164,20 @@ class PostEffectManager(private val context: RenderContext) {
         effects?.clear()
     }
 
+    fun unload() {
+        handDepth?.delete()
+        handDepth = null
+        onTopDepth?.delete()
+        onTopDepth = null
+    }
+
     private fun composite(backend: OpenGlPostBackend) = composite ?: backend.compile(PostEffects.COMPOSITE).also { composite = it }
 
     /**
      * Copies the title background from the default framebuffer into [framebuffer].
      */
     fun copyScreen(framebuffer: Framebuffer) {
-        val backend = backend ?: return
+        val backend = gl ?: return
         try {
             backend.copyScreen(backend.main(framebuffer), context.window.size)
         } finally {
@@ -126,11 +189,11 @@ class PostEffectManager(private val context: RenderContext) {
      * Screen effects drawn into the world framebuffer keep its alpha.
      */
     fun screenEffects(draw: () -> Unit) {
-        backend?.alpha(false)
+        gl?.alpha(false)
         try {
             draw()
         } finally {
-            backend?.alpha(true)
+            gl?.alpha(true)
         }
     }
 
@@ -174,7 +237,7 @@ class PostEffectManager(private val context: RenderContext) {
      */
     fun blur(framebuffer: Framebuffer) {
         val effects = effects ?: return
-        val backend = backend!!
+        val backend = gl!!
         update()
         val chain = effects.special(PostEffects.BLUR, PostEffects.MAIN_ONLY) ?: return
         val main = backend.main(framebuffer)

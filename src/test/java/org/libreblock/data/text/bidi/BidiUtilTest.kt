@@ -51,9 +51,19 @@ class BidiUtilTest {
     }
 
     @Test
-    fun `lam alef shifts the following styles`() {
+    fun `lam alef keeps the following styles`() {
         val chars = BidiUtil.visual(listOf("a" to "red", "لا" to "blue", "b" to "green"), false)
-        assertEquals(listOf(VisualChar('a'.code, "red", 0), VisualChar(0xFEFB, "blue", 0), VisualChar('b'.code, "blue", 0)), chars)
+        assertEquals(listOf(VisualChar('a'.code, "red", 0), VisualChar(0xFEFB, "blue", 0), VisualChar('b'.code, "green", 0)), chars)
+    }
+
+    @Test
+    fun `Arabic shaping joins across style boundaries`() {
+        val joined = BidiUtil.visual(listOf("ب" to "red", "ب" to "blue"), false)
+        assertEquals(listOf(VisualChar(0xFE90, "blue", 0), VisualChar(0xFE91, "red", 0)), joined)
+        val ligature = BidiUtil.visual(listOf("ل" to "red", "ا" to "blue"), false)
+        assertEquals(listOf(VisualChar(0xFEFB, "red", 0)), ligature)
+        val following = BidiUtil.visual(listOf("ل" to "red", "ا" to "blue", "ب" to "green"), false)
+        assertEquals(listOf(VisualChar(0xFE8F, "green", 0), VisualChar(0xFEFB, "red", 0)), following)
     }
 
     @Test
@@ -68,8 +78,9 @@ class BidiUtilTest {
 
     @Test
     fun `raw strings`() {
-        assertEquals("א(", BidiUtil.reorder("א(", false))
+        assertEquals(")א", BidiUtil.reorder("א(", false))
         assertEquals(")א", BidiUtil.reorder("א(", true))
+        assertEquals("\uFEFB", BidiUtil.reorder("لا", false))
     }
 
     @Test

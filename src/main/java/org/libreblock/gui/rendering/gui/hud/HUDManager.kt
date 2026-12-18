@@ -74,6 +74,8 @@ class HUDManager(
     private var saving: Collection<HUDElement> = emptyList()
     private var debug: Collection<HUDElement> = emptyList()
     private var preview: Collection<HUDElement> = emptyList()
+    private var previewText: Collection<HUDElement> = emptyList()
+    private var previewCharts: Collection<HUDElement> = emptyList()
     private var toasts: Collection<HUDElement> = emptyList()
     private val pendingToggle = AtomicBoolean(false)
     private var backgroundCaptions = false
@@ -163,8 +165,11 @@ class HUDManager(
         this.saving = stages[1].mapNotNull { elements[it] }
         this.debug = stages[2].mapNotNull { elements[it] }
         this.backgroundCaptions = stages[3].isNotEmpty()
-        this.preview = preview(sorted.map { it.key }, top is DebugOptionsScreen).mapNotNull { elements[it] }
-        elements[DebugChartsElement.identifier]?.let { charts -> charts.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(charts in debug || charts in preview) }
+        val (text, charts) = previewStages(sorted.map { it.key }, top is DebugOptionsScreen)
+        this.preview = (text + charts).mapNotNull { elements[it] }
+        this.previewText = text.mapNotNull { elements[it] }
+        this.previewCharts = charts.mapNotNull { elements[it] }
+        elements[DebugChartsElement.identifier]?.let { element -> element.unsafeCast<LayoutedGUIElement<DebugChartsElement>>().layout.updateProfiler(element in debug || element in preview) }
         hudElements.lock.release()
         prepareElements(values + saving + debug + preview)
     }
@@ -188,9 +193,14 @@ class HUDManager(
         drawElements(debug)
     }
 
-    /** Draws the debug overlay preview; the Debug Options screen calls it behind its menu blur. */
+    /** Draws the debug text columns of the preview; the Debug Options screen calls it behind its menu blur. */
     fun drawDebugPreview() {
-        drawElements(preview)
+        drawElements(previewText)
+    }
+
+    /** Draws the debug charts of the preview after the menu blur, so they stay unblurred. */
+    fun drawDebugCharts() {
+        drawElements(previewCharts)
     }
 
     /** The toast stage: it follows the HUD block and the open screen and runs every frame, also when the loading-level screen skips the HUD block or the HUD is hidden. */
@@ -246,8 +256,14 @@ class HUDManager(
         /** A pending hide-HUD press is applied on a client tick only with no screen and no overlay open. */
         fun toggled(press: Boolean, screen: Boolean, overlay: Boolean, current: Boolean) = if (!press || screen || overlay) current else !current
 
-        /** The debug overlay the Debug Options screen previews behind its menu blur (ui/debug-overlay 1.2). */
+        /** The debug overlay the Debug Options screen previews behind its menu blur. */
         fun preview(ids: List<ResourceLocation>, debugOptions: Boolean): List<ResourceLocation> = if (debugOptions) ids.filter { it in DEBUG } else emptyList()
+
+        /** The two preview strata: the text columns blurred with the menu background, then the charts left unblurred. */
+        fun previewStages(ids: List<ResourceLocation>, debugOptions: Boolean): Pair<List<ResourceLocation>, List<ResourceLocation>> {
+            val preview = preview(ids, debugOptions)
+            return preview.filter { it == DebugHUDElement.identifier } to preview.filter { it == DebugChartsElement.identifier }
+        }
         val ATLASES = listOf(
             minecraft("hud/hud"),
             minecraft("hud/bossbar"),

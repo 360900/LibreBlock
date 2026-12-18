@@ -29,6 +29,7 @@ import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.framebuffer.world.WorldFramebuffer
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.FireOverlay
 import org.libreblock.gui.rendering.framebuffer.world.overlay.overlays.simple.SimpleOverlay
+import org.libreblock.gui.rendering.post.PostEffectManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
 import org.libreblock.gui.rendering.shader.Shader
@@ -87,8 +88,8 @@ class RetainedTextureDrawTest {
         val framebuffers = mutableListOf<TrackedFramebuffer>()
         val buffers = mutableListOf<TrackedVertexBuffer>()
 
-        override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?): Framebuffer {
-            return TrackedFramebuffer(delegate.createFramebuffer(size, scale, texture, depth, stencil)).also { framebuffers += it }
+        override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): Framebuffer {
+            return TrackedFramebuffer(delegate.createFramebuffer(size, scale, texture, depth, stencil, depthTexture, sharedColor)).also { framebuffers += it }
         }
 
         override fun createVertexBuffer(struct: MeshStruct, data: FloatBuffer, primitive: PrimitiveTypes, index: IntBuffer?, reused: Boolean): VertexBuffer {
@@ -185,6 +186,7 @@ class RetainedTextureDrawTest {
                 this::framebuffer.forceSet(world)
                 this::context.forceSet(this@SkyScene.context)
             })
+            framebuffers::post.forceSet(PostEffectManager(context))
             context::framebuffer.forceSet(framebuffers)
             context::transparency.forceSet(ImprovedTransparency(context))
             system.viewport = Vec2i(32, 18)

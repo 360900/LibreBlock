@@ -60,6 +60,7 @@ class FramebufferManager(
 
     fun unloadWorld() {
         if (!worldInitialized) return
+        post.unload()
         world.unload()
         worldInitialized = false
         worldPostInitialized = false

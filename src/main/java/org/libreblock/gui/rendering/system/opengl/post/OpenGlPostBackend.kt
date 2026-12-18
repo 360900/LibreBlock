@@ -14,14 +14,17 @@
 package org.libreblock.gui.rendering.system.opengl.post
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.post.*
+import org.libreblock.gui.rendering.system.base.DepthFunctions
 import org.libreblock.gui.rendering.system.base.PolygonModes
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem.Companion.gl
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.OpenGlFramebuffer
+import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.depth.OpenGlDepthAttachment
 import org.libreblock.gui.rendering.system.opengl.buffer.frame.attachment.texture.OpenGlTextureAttachment
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.util.logging.Log
@@ -102,7 +105,12 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     fun bind(target: PostRenderTarget) = (target as GlTarget).bindOutput()
 
-    fun alpha(write: Boolean) = gl { glColorMask(true, true, true, write) }
+    private var alphaWrites = true
+
+    fun alpha(write: Boolean) {
+        alphaWrites = write
+        gl { glColorMask(true, true, true, write) }
+    }
 
     fun copyScreen(target: PostRenderTarget, size: Vec2i) {
         bind(target)
@@ -231,7 +239,10 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
             if (unit < 0) continue
             val source = sampler.source
             val texture = when {
-                sampler.depth -> (source as Target).depthTexture
+                sampler.depth -> when (source) {
+                    is GlTarget -> source.depthTexture
+                    else -> throw IllegalArgumentException("Not an OpenGL depth texture: $source")
+                }
                 source is GlSampled -> source.color
                 else -> throw IllegalArgumentException("Not an OpenGL texture: $source")
             }
@@ -244,6 +255,60 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         system.boundVao = vao
         gl { glDrawArrays(GL_TRIANGLES, 0, 3) }
         gl { glUseProgram(0) }
+    }
+
+    private var integrate = -1
+
+    private fun integrateProgram(): Int {
+        if (integrate >= 0) return integrate
+        val vertex = compile(GL_VERTEX_SHADER, minecraft("core/screentriangle"), "vsh")
+        val fragment = try {
+            compile(GL_FRAGMENT_SHADER, minecraft("post/integrate_depth"), "fsh")
+        } catch (error: Throwable) {
+            gl { glDeleteShader(vertex) }
+            throw error
+        }
+        val program = gl { glCreateProgram() }
+        gl { glAttachShader(program, vertex) }
+        gl { glAttachShader(program, fragment) }
+        gl { glLinkProgram(program) }
+        gl { glDeleteShader(vertex) }
+        gl { glDeleteShader(fragment) }
+        if (gl { glGetProgrami(program, GL_LINK_STATUS) } == GL_FALSE) {
+            val log = glGetProgramInfoLog(program)
+            gl { glDeleteProgram(program) }
+            throw PostShaderException("Can not link depth integration shader: $log")
+        }
+        gl { glUseProgram(program) }
+        gl { glUniform1i(glGetUniformLocation(program, "InSampler"), 0) }
+        gl { glUseProgram(0) }
+        integrate = program
+        return program
+    }
+
+    override fun integrateDepth(target: Framebuffer, source: Framebuffer) {
+        init()
+        val depth = (source.depth as? OpenGlDepthAttachment)?.takeIf { it.asTexture }?.id ?: return
+        val destination = target as? OpenGlFramebuffer ?: return
+        system.shader.shader = null
+        destination.bind()
+        val program = integrateProgram()
+        gl { glUseProgram(program) }
+        system.reset(depthTest = true, depth = DepthFunctions.ALWAYS, depthMask = true, blending = false, faceCulling = false)
+        system.polygonMode = PolygonModes.FILL
+        gl { glColorMask(false, false, false, false) }
+        system.activeTexture(0)
+        gl { glBindTexture(GL_TEXTURE_2D, depth) }
+        system.boundTexture = depth
+        gl { glBindSampler(0, nearest) }
+        gl { glBindVertexArray(vao) }
+        system.boundVao = vao
+        gl { glDrawArrays(GL_TRIANGLES, 0, 3) }
+        gl { glBindSampler(0, 0) }
+        gl { glBindTexture(GL_TEXTURE_2D, 0) }
+        gl { glUseProgram(0) }
+        gl { glColorMask(true, true, true, alphaWrites) }
+        system.boundTexture = -1
     }
 
     private fun upload(slot: Int, data: ByteBuffer) {
@@ -277,6 +342,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
     }
 
     private interface GlTarget : PostRenderTarget {
+        val depthTexture: Int
         fun bindOutput()
     }
 
@@ -288,7 +354,7 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
         override fun delete() = gl { glDeleteTextures(color) }
     }
 
-    private inner class Target(override val size: Vec2i, override val color: Int, val depthTexture: Int, val fbo: Int) : GlTarget, GlSampled {
+    private inner class Target(override val size: Vec2i, override val color: Int, override val depthTexture: Int, val fbo: Int) : GlTarget, GlSampled {
         override val depth get() = depthTexture >= 0
 
         override fun bindOutput() {
@@ -305,10 +371,11 @@ class OpenGlPostBackend(private val system: OpenGlRenderSystem) : PostBackend {
 
     private class Main(val framebuffer: OpenGlFramebuffer) : GlTarget, GlSampled {
         override val size get() = framebuffer.size
-        override val depth get() = false
+        override val depth get() = depthTexture >= 0
         override val color get() = (framebuffer.texture as OpenGlTextureAttachment).id
+        override val depthTexture get() = (framebuffer.depth as? OpenGlDepthAttachment)?.takeIf { it.asTexture }?.id ?: -1
 
-        override fun bindOutput() = framebuffer.bind()
+        override fun bindOutput() = framebuffer.bindColorOnly()
     }
 
     private class Program(val handle: Int, val blocks: Map<String, Int>, val samplers: IntArray) : PostProgram {

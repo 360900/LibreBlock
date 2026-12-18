@@ -429,8 +429,8 @@ class OpenGlRenderSystem(
         return FloatOpenGlUniformBuffer(this, freeUniformBindings.pollFirst() ?: nextUniformBufferIndex++, data)
     }
 
-    override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?): OpenGlFramebuffer {
-        return OpenGlFramebuffer(this, size, scale, texture, depth, stencil)
+    override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): OpenGlFramebuffer {
+        return OpenGlFramebuffer(this, size, scale, texture, depth, stencil, depthTexture, sharedColor)
     }
 
     override fun createQuery(type: QueryTypes) = OpenGlQuery(type)

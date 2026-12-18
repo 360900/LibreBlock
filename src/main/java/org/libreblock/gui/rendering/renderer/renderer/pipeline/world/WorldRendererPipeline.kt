@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.renderer.renderer.pipeline.world
 
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
@@ -23,7 +24,9 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
     private val framebuffer = renderer.context.framebuffer.world
     private var elements: Array<PipelineElement> = emptyArray()
     private var classic: Array<PipelineElement> = emptyArray()
+    private var classicTop: Array<PipelineElement> = emptyArray()
     private var improved: Array<PipelineElement> = emptyArray()
+    private var improvedTop: Array<PipelineElement> = emptyArray()
 
 
     private fun build(): Array<PipelineElement> {
@@ -39,24 +42,40 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
 
     fun rebuild() {
         this.elements = build()
-        classic = elements.filter { it.layer.transparency.inOrder(false) }.sortedBy { it.layer.oitPhase == OitPhase.ON_TOP }.toTypedArray()
-        improved = elements.filter { it.layer.transparency != LayerTransparency.CLASSIC }.sortedBy { it.layer.oitPhase }.toTypedArray()
+        val (classicTop, classic) = elements.filter { it.layer.transparency.inOrder(false) }.partition { it.layer.oitPhase == OitPhase.ON_TOP }
+        this.classic = classic.toTypedArray()
+        this.classicTop = classicTop.toTypedArray()
+        val improvedSorted = elements.filter { it.layer.transparency != LayerTransparency.CLASSIC }.sortedBy { it.layer.oitPhase }
+        val (improvedTop, improved) = improvedSorted.partition { it.layer.oitPhase == OitPhase.ON_TOP }
+        this.improved = improved.toTypedArray()
+        this.improvedTop = improvedTop.toTypedArray()
     }
 
     fun clear() {
         this.elements = emptyArray()
         classic = emptyArray()
+        classicTop = emptyArray()
         improved = emptyArray()
+        improvedTop = emptyArray()
     }
 
+    private fun drawOnTop(context: RenderContext, elements: Array<PipelineElement>) {
+        if (elements.none { !it.skipped() }) return
+        context.framebuffer.post.drawOnTop { for (element in elements) element.draw(context) }
+    }
 
     override fun draw() {
-        if (elements.isEmpty()) return
         val context = renderer.context
+        if (elements.isEmpty()) {
+            context.framebuffer.post.clear()
+            return
+        }
+        context.framebuffer.post.beginWorld()
         context.transparency.waterMask.pass(framebuffer.framebuffer)
         framebuffer.bind()
         if (!context.transparency.active) {
             for (element in classic) element.draw(context)
+            drawOnTop(context, classicTop)
             return
         }
 
@@ -64,5 +83,6 @@ class WorldRendererPipeline(val renderer: RendererManager) : Drawable {
         for (element in improved) if (element.layer.oitPhase == OitPhase.SOLID) element.draw(context)
         context.transparency.draw(improved)
         for (element in improved) if (element.layer.oitPhase >= OitPhase.SEE_THROUGH) element.draw(context)
+        drawOnTop(context, improvedTop)
     }
 }

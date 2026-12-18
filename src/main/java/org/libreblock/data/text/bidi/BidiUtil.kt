@@ -66,6 +66,25 @@ object BidiUtil {
         return first == second
     }
 
+    private fun isAlef(char: Char) = char == '\u0622' || char == '\u0623' || char == '\u0625' || char == '\u0627'
+
+    /**
+     * Maps the per code unit [styles] of [logical] to the code units of its shaped form.
+     * Shaping only shrinks the text by joining lam and a following alef into one ligature, which takes the lam's style.
+     * Returns null if the shaped text does not line up with [logical].
+     */
+    private fun <S> shapedStyles(logical: String, shaped: String, styles: List<S>): List<S>? {
+        if (shaped.length == logical.length) return styles
+        val output: MutableList<S> = ArrayList(shaped.length)
+        var index = 0
+        for (char in shaped) {
+            if (index >= logical.length) return null
+            output += styles[index]
+            index += if (char in '\uFEF5'..'\uFEFC' && logical[index] == '\u0644' && index + 1 < logical.length && isAlef(logical[index + 1])) 2 else 1
+        }
+        return if (index == logical.length) output else null
+    }
+
     /** Shapes Arabic letters and reorders [pieces] into visual order, mirroring right to left runs */
     fun <S> visual(pieces: List<Pair<String, S>>, rightToLeft: Boolean): List<VisualChar<S>> {
         val output: MutableList<VisualChar<S>> = ArrayList()
@@ -76,16 +95,18 @@ object BidiUtil {
     /** Like [visual], also telling whether each character is in a right to left run */
     fun <S> visual(pieces: List<Pair<String, S>>, rightToLeft: Boolean, output: (VisualChar<S>, Boolean) -> Unit) {
         val buffer = StringBuilder()
-        val styles: MutableList<S> = ArrayList()
+        val logicalStyles: MutableList<S> = ArrayList()
         val codePoints: MutableList<Int> = ArrayList()
         for ((text, style) in pieces.take(MAX_PIECES)) {
             codePoints.clear(); codePoints.decompose(text)
             for (codePoint in codePoints) {
                 buffer.appendCodePoint(codePoint)
-                repeat(Character.charCount(codePoint)) { styles += style }
+                repeat(Character.charCount(codePoint)) { logicalStyles += style }
             }
         }
-        val shaped = shape(buffer.toString()) ?: buffer.toString()
+        val logical = buffer.toString()
+        var shaped = shape(logical) ?: logical
+        val styles = shapedStyles(logical, shaped, logicalStyles) ?: logicalStyles.also { shaped = logical }
         val bidi = Bidi()
         bidi.reorderingMode = Bidi.REORDER_DEFAULT.toInt()
         bidi.setPara(shaped, if (rightToLeft) Bidi.LEVEL_DEFAULT_RTL else Bidi.LEVEL_DEFAULT_LTR, null)
@@ -127,11 +148,10 @@ object BidiUtil {
 
     /** Shaping and reordering of a plain string, before legacy formatting codes are read */
     fun reorder(text: String, rightToLeft: Boolean): String {
-        if (!rightToLeft) return text
-        val shaped = shape(text) ?: return text
+        val shaped = shape(text) ?: text
         val bidi = Bidi()
         bidi.reorderingMode = Bidi.REORDER_DEFAULT.toInt()
-        bidi.setPara(shaped, Bidi.LEVEL_DEFAULT_RTL, null)
+        bidi.setPara(shaped, if (rightToLeft) Bidi.LEVEL_DEFAULT_RTL else Bidi.LEVEL_DEFAULT_LTR, null)
         return bidi.writeReordered(Bidi.DO_MIRRORING.toInt())
     }
 

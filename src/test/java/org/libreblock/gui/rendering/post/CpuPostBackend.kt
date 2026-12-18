@@ -30,6 +30,7 @@ class CpuPostBackend : PostBackend {
 
     class Image(override val size: Vec2i, override val depth: Boolean = true) : PostRenderTarget {
         val data = FloatArray(size.x * size.y * 4)
+        val depthData = FloatArray(size.x * size.y)
         var deleted = false
 
         operator fun get(x: Int, y: Int) = FloatArray(4) { data[(y * size.x + x) * 4 + it] }
@@ -44,7 +45,12 @@ class CpuPostBackend : PostBackend {
 
         fun bytes(x: Int, y: Int) = this[x, y].map { (it * 255.0f).roundToInt() }
 
-        fun sample(u: Float, v: Float, bilinear: Boolean): FloatArray {
+        fun sample(u: Float, v: Float, bilinear: Boolean, depth: Boolean = false): FloatArray {
+            if (depth) {
+                val x = floor(u * size.x).toInt().coerceIn(0, size.x - 1)
+                val y = floor(v * size.y).toInt().coerceIn(0, size.y - 1)
+                return floatArrayOf(depthData[y * size.x + x], 0.0f, 0.0f, 1.0f)
+            }
             if (!bilinear) return this[floor(u * size.x).toInt().coerceIn(0, size.x - 1), floor(v * size.y).toInt().coerceIn(0, size.y - 1)]
             val fx = u * size.x - 0.5f
             val fy = v * size.y - 0.5f
@@ -84,7 +90,7 @@ class CpuPostBackend : PostBackend {
     class Fragment(val u: Float, val v: Float, val samplers: List<PostSampler>, val blocks: Map<String, ByteBuffer>) {
         fun sample(index: Int, u: Float = this.u, v: Float = this.v): FloatArray {
             val sampler = samplers[index]
-            return (sampler.source as Image).sample(u, v, sampler.bilinear)
+            return (sampler.source as Image).sample(u, v, sampler.bilinear, sampler.depth)
         }
 
         fun float(block: String, offset: Int) = blocks[block]!!.getFloat(offset)

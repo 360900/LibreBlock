@@ -17,10 +17,6 @@ layout(std140) uniform uLightMapBuffer
 };
 
 
-lowp vec4 getLight(uint light) {
-    return uLightMap[light];
-}
-
 // block and sky in 0..240 (level * 16), filtered linearly between levels
 lowp vec4 getLight(float block, float sky) {
     vec2 level = clamp(vec2(block, sky) * (16.0f / 255.0f), 0.0f, 15.0f);
@@ -30,4 +26,9 @@ lowp vec4 getLight(float block, float sky) {
     vec4 bottom = mix(uLightMap[(low.y << 4u) | low.x], uLightMap[(low.y << 4u) | high.x], fraction.x);
     vec4 top = mix(uLightMap[(high.y << 4u) | low.x], uLightMap[(high.y << 4u) | high.x], fraction.x);
     return mix(bottom, top, fraction.y);
+}
+
+// packed block and sky light levels (each 4 bits)
+lowp vec4 getLight(uint light) {
+    return getLight(float((light & 0xFu) * 16u), float(((light >> 4u) & 0xFu) * 16u));
 }

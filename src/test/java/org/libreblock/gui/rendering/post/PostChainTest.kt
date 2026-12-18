@@ -114,6 +114,18 @@ class PostChainTest {
     }
 
     @Test
+    fun `main depth buffer is sampled through use_depth_buffer`() {
+        val definition = PostEffectParser.parse("""{"passes": [{"vertex_shader": "minecraft:core/screentriangle", "fragment_shader": "minecraft:post/blit", "inputs": [{"sampler_name": "In", "target": "minecraft:main", "use_depth_buffer": true}], "output": "minecraft:main", "uniforms": {"BlitConfig": [{"type": "vec4", "value": [1, 1, 1, 1]}]}}]}""")
+        val target = image(2) { _, _ -> grey(0.0f) }
+        target.depthData[0] = 1.0f
+        target.depthData[1] = 0.5f
+        chain(definition).run(mapOf(main to target), target.size, globals())
+        assertEquals(255, target.bytes(0, 0)[0])
+        assertEquals(128, target.bytes(1, 0)[0])
+        assertEquals(0, target.bytes(0, 0)[1])
+    }
+
+    @Test
     fun `box blur radius 2`() {
         val output = blur(2.0f, image(16) { x, _ -> grey(if (x == 8) 1.0f else 0.0f) })
         for (x in 0 until 16) assertEquals(if (x in 6..10) 51 else 0, output.bytes(x, 0)[0], "x=$x")

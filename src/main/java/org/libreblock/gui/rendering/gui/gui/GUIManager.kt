@@ -256,6 +256,7 @@ class GUIManager(
                         { below -> drawMesh { below.forceRender(Vec2f.EMPTY, it, null) } },
                         context.framebuffer::blurMenu,
                     )
+                    screen.drawAfterBlur()
                 }
             }
             if (element is Drawable && !element.skip) {

@@ -43,6 +43,8 @@ class DebugOverlayTest {
         assertEquals(overlay, last)
         assertTrue(HUDManager.stages(ids, hidden = false, screen = true, debugOptions = true, levelLoading = false).none { stage -> overlay.any { it in stage } })
         assertEquals(overlay, HUDManager.preview(ids, debugOptions = true))
+        assertEquals(listOf(DebugHUDElement.identifier) to listOf(DebugChartsElement.identifier), HUDManager.previewStages(ids, debugOptions = true))
+        assertEquals(emptyList<Any>() to emptyList<Any>(), HUDManager.previewStages(ids, debugOptions = false))
     }
 
     @Test

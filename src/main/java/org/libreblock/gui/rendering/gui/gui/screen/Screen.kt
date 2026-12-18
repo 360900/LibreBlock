@@ -96,6 +96,9 @@ abstract class Screen(
     /** Draws what the screen shows behind its menu blur, before the blur pass; called while the screen is the top one. */
     open fun drawBehindBlur() = Unit
 
+    /** Draws what stays unblurred after the menu blur pass, before the screen's own mesh. */
+    open fun drawAfterBlur() = Unit
+
     /** The relayout step of the current screen on a GUI resize, after its widgets were placed for the new size. */
     open fun onGuiResize() = Unit
 }

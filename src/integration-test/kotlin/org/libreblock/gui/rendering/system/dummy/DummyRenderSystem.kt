@@ -139,7 +139,7 @@ class DummyRenderSystem(
         drawnQuads += quads
     }
 
-    override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?): Framebuffer {
+    override fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes?, depth: DepthModes?, stencil: StencilModes?, depthTexture: Boolean, sharedColor: Framebuffer?): Framebuffer {
         return DummyFramebuffer(size, scale)
     }
 

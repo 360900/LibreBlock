@@ -26,7 +26,6 @@ import org.libreblock.gui.rendering.gui.hud.TotemActivation
 import org.libreblock.gui.rendering.models.item.DisplayContext
 import org.libreblock.gui.rendering.models.item.ItemOwnerView
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
-import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.TimeSource
@@ -60,13 +59,14 @@ class TotemOverlay(private val context: RenderContext) : Overlay {
         val size = Vec2f(context.window.size)
         val transform = totem.transform(TotemActivation.worldPartialTick(world.ticks.frozen, world.ticks.steps, false, live, live), size.x, size.y) ?: return
 
-        context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
-        context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
-        shader.use()
-        shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
-        shader.matrix = TotemActivation.matrix(transform)
-        shader.tint = context.light.map.buffer[LightLevel.MAX.index]
-        mesh.draw()
+        context.framebuffer.post.drawHand {
+            context.system.reset(faceCulling = false, depthTest = true, blending = true, depthMask = true)
+            shader.use()
+            shader.projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size)
+            shader.matrix = TotemActivation.matrix(transform)
+            shader.tint = context.light.map.buffer[LightLevel.MAX.index]
+            mesh.draw()
+        }
     }
 
     override fun unload() {

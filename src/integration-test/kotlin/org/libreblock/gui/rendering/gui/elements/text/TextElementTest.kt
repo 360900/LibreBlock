@@ -254,23 +254,24 @@ class TextElementTest {
     /** A JSON text component given as a string is a component, not a plain string */
     fun `json string is not a raw string`() {
         assertEquals(visual("""{"text":"א("}""", false), ")א")
-        assertEquals(visual("{א(", false), "{א(")
+        assertEquals(visual("{א(", false), ")א}")
     }
 
     /** A component set after a plain string ends the raw string mode, even when it equals the parsed string */
     fun `component set after a raw string`() {
         val element = element("א(", false)
-        assertEquals(element.visual(), "א(")
+        assertEquals(element.visual(), ")א")
         element._chatComponent = ChatComponent.of("א(")
         element.forceSilentApply()
         assertEquals(element.visual(), ")א")
         element.text = "א("
-        assertEquals(element.visual(), "א(")
+        assertEquals(element.visual(), ")א")
     }
 
-    /** Plain strings skip shaping and bidi in a left to right language */
+    /** Plain strings are shaped and reordered in a left to right language too */
     fun `raw string in left to right language`() {
-        assertEquals(visual("\u05D0(", false), "\u05D0(")
+        assertEquals(visual("\u05D0(", false), ")\u05D0")
+        assertEquals(visual("لا", false), "\uFEFB")
         assertEquals(visual(TextComponent("\u05D0("), false), ")\u05D0")
     }
 

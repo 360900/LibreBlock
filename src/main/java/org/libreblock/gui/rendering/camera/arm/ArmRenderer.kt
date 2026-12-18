@@ -58,7 +58,6 @@ import org.libreblock.gui.rendering.renderer.drawable.Drawable
 import org.libreblock.gui.rendering.renderer.renderer.Renderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.skeletal.baked.BakedSkeletalModel
-import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
@@ -125,27 +124,27 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val using = player.using
         if (using != null && context.camera.view.view.renderOverlays && player.items.inventory[using.hand]?.item?.identifier == UseAnimations.SPYGLASS_ITEM) return unloadMeshes()
 
-        context.system.clear(IntegratedBufferTypes.DEPTH_BUFFER)
-
-        val size = Vec2f(context.window.size)
-        val view = HandFog.rotation(context.camera.matrix.viewMatrix)
-        val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * view
-        val hands = player.hands
-        // rendering/camera rules 11 and 41: the pose of every hand turns by the view rotation at the partial tick.
-        val viewRotation = viewRotation(player, partial)
-        val pose = MMat4f(HandFog.pose(view, context.camera.matrix.shaking.hand)).apply {
-            rotateXAssign(((viewRotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
-            rotateYAssign(((viewRotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
-        }
-        val light = firstPerson.light
-
-        val draw = UseAnimations.hands(main, off, using?.hand)
-        for (hand in Hands.entries) {
-            if (hand !in draw) {
-                unloadMesh(hand)
-                continue
+        context.framebuffer.post.drawHand {
+            val size = Vec2f(context.window.size)
+            val view = HandFog.rotation(context.camera.matrix.viewMatrix)
+            val projection = context.camera.matrix.perspective(context.camera.matrix.handFov, size) * view
+            val hands = player.hands
+            // rendering/camera rules 11 and 41: the pose of every hand turns by the view rotation at the partial tick.
+            val viewRotation = viewRotation(player, partial)
+            val pose = MMat4f(HandFog.pose(view, context.camera.matrix.shaking.hand)).apply {
+                rotateXAssign(((viewRotation.pitch - (hands.armPitch0 + partial * (hands.armPitch - hands.armPitch0))) * 0.1f).rad)
+                rotateYAssign(((viewRotation.yaw - (hands.armYaw0 + partial * (hands.armYaw - hands.armYaw0))) * 0.1f).rad)
             }
-            drawHand(player, hand, MMat4f(pose), projection, partial, light)
+            val light = firstPerson.light
+
+            val draw = UseAnimations.hands(main, off, using?.hand)
+            for (hand in Hands.entries) {
+                if (hand !in draw) {
+                    unloadMesh(hand)
+                    continue
+                }
+                drawHand(player, hand, MMat4f(pose), projection, partial, light)
+            }
         }
     }
 

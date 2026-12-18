@@ -44,7 +44,7 @@ class PostShaderSourceTest {
 
     @Test
     fun `shipped shaders exist`() {
-        for (name in listOf("core/screentriangle.vsh", "post/rotscale.vsh", "post/box_blur.fsh", "post/entity_outline_box_blur.fsh", "post/entity_sobel.fsh", "post/blit.fsh", "post/color_convolve.fsh", "post/bits.fsh", "post/invert.fsh", "post/spiderclip.fsh")) {
+        for (name in listOf("core/screentriangle.vsh", "post/rotscale.vsh", "post/box_blur.fsh", "post/entity_outline_box_blur.fsh", "post/entity_sobel.fsh", "post/blit.fsh", "post/color_convolve.fsh", "post/bits.fsh", "post/invert.fsh", "post/spiderclip.fsh", "post/integrate_depth.fsh")) {
             val source = PostShaderSource.resolve(minecraft("shaders/$name"), HashSet()) { PostShaderSourceTest::class.java.getResourceAsStream("/assets/${it.namespace}/${it.path}")?.reader()?.readText() }
             assertTrue("#version 330 core" in source, name)
             assertTrue("#moj_import" !in source, name)

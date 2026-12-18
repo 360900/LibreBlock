@@ -30,6 +30,7 @@ import org.libreblock.gui.rendering.chunk.outline.BlockOutlineLogic
 import org.libreblock.gui.rendering.chunk.mesh.types.ChunkMeshTypes
 import org.libreblock.gui.rendering.chunk.transparency.ImprovedTransparency
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
+import org.libreblock.gui.rendering.post.PostShaderSource
 import org.libreblock.gui.rendering.skeletal.SkeletalManager
 import org.libreblock.gui.rendering.system.base.shader.NativeShader
 import org.libreblock.gui.rendering.system.base.shader.NativeShader.Companion.shader
@@ -264,6 +265,34 @@ class GLSLShaderCompileTest {
             assertEquals(setOf("uTextures"), samplers(code))
             checkInputs(code, "transparency_write")
         }
+    }
+
+    @Test
+    fun `non terrain lightmap sampling offsets and clamps the signed light levels`() {
+        val file = ResourceLocation("libreblock", "rendering/shader/includes/light.glsl")
+        val light = assets[file].readAsString()
+        assertFalse("uLightMap[light]" in light)
+        assertTrue("getLight(float((light & 0xFu) * 16u), float(((light >> 4u) & 0xFu) * 16u))" in light)
+        assertTrue("clamp(vec2(block, sky) * (16.0f / 255.0f), 0.0f, 15.0f)" in light)
+        for (path in listOf("skeletal/lightmap/lightmap.vsh", "entities/player/held_item/held_item.vsh")) {
+            val shader = ResourceLocation("libreblock", "rendering/shader/$path")
+            val code = preprocess(shader, assets[shader].readAsString())
+            assertTrue("uLightMap[light]" !in code, code)
+        }
+    }
+
+    @Test
+    fun `depth integration shader writes nonzero source depth and discards zero`() {
+        val file = ResourceLocation("minecraft", "rendering/shader/post/integrate_depth.fsh")
+        val shipped = PostShaderSource.resolve(ResourceLocation("minecraft", "shaders/post/integrate_depth.fsh"), HashSet()) { path ->
+            javaClass.getResourceAsStream("/assets/${path.namespace}/${path.path}")?.reader()?.readText()
+        }
+        assertNull(compile(file, shipped))
+        val main = shipped.substringAfter("void main")
+        assertTrue("float depth = texelFetch(InSampler, ivec2(gl_FragCoord.xy), 0).r;" in main, main)
+        assertTrue("if (depth == 0.0f) discard;" in main, main)
+        assertTrue("gl_FragDepth = depth;" in main, main)
+        assertTrue("fragColor = vec4(0.0f);" in main, main)
     }
 
     @Test

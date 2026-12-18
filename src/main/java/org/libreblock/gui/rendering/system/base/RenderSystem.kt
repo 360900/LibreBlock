@@ -162,7 +162,7 @@ interface RenderSystem {
         for (index in 0 until count) drawQuads(quads[index])
     }
 
-    fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes? = null, depth: DepthModes? = null, stencil: StencilModes? = null): Framebuffer
+    fun createFramebuffer(size: Vec2i, scale: Float, texture: TextureModes? = null, depth: DepthModes? = null, stencil: StencilModes? = null, depthTexture: Boolean = false, sharedColor: Framebuffer? = null): Framebuffer
 
     fun createQuery(type: QueryTypes): RenderQuery
 

@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.post
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.system.base.BlendingFunctions
+import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import java.nio.ByteBuffer
 
 interface PostBackend {
@@ -36,6 +37,9 @@ interface PostBackend {
      * Draws one full screen triangle into the colour of [output].
      */
     fun draw(program: PostProgram, output: PostRenderTarget, samplers: List<PostSampler>, blocks: Map<String, ByteBuffer>, blend: PostBlend = PostBlend.NONE)
+
+    /** Copies every nonzero depth texel of [source] into the depth attachment of [target]. */
+    fun integrateDepth(target: Framebuffer, source: Framebuffer) = Unit
 }
 
 interface PostSampled {
