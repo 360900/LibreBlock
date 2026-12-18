@@ -100,7 +100,7 @@ class SkullBlockEntityRenderer(
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         val skin = this.skin?.takeIf { it.state == DynamicTextureState.LOADED }
         val texture = crumblingTexture(kind, if (profiled) entity.profile else null)
-        return listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), texture, skin))
+        return listOf(BlockEntityRenderer.Crumbling(definition, blockMatrix().unsafe, poses(), texture, skin, profiled))
     }
 
     private fun blockMatrix() = MMat4f().apply {

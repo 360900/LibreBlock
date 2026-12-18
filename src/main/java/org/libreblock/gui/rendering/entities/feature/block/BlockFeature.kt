@@ -125,8 +125,12 @@ open class BlockFeature(
 
     override fun drawOutline(shader: OutlineBlockShader) {
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
-        shader.matrix = (transform ?: matrix).unsafe
+        val matrix = transform ?: matrix
+        shader.matrix = matrix.unsafe
         mesh.draw()
+        val cube = state?.let { BlockStateForms.endCube(it) } ?: return
+        shader.matrix = (matrix * cube).unsafe
+        BlockEntityRenderSystem.of(renderer.renderer.context).endCubeOutline.draw()
     }
 
     companion object {

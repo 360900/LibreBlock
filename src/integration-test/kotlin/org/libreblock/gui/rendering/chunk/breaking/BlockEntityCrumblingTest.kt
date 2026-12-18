@@ -17,6 +17,7 @@ import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
+import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.blocks.properties.BlockProperties.getFacing
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.positions.BlockPosition
@@ -26,10 +27,12 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.model.CodeModelRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.banner.BannerBlockEntityRenderer
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.SkullBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.storage.chest.ChestBlockEntityRenderer
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import kotlin.math.PI
@@ -60,6 +63,24 @@ class BlockEntityCrumblingTest {
         val crumbling = renderer.crumbling().single()
         assertMatrix(crumbling.matrix, BlockStateForms.chestMatrix(state.getFacing()))
         assertEquals(crumbling.poses["lid"]!!.rotation!!.x, BlockEntityRenderLogic.chestAngle(0.5f, true), 1.0E-6f)
+        assertFalse(crumbling.blending)
+    }
+
+    private fun skull(profiled: Boolean): SkullBlockEntityRenderer {
+        val head = SkullBlockEntity(session, BlockPosition(1, 2, 3), session.registries.block[minecraft("player_head")]!!.states.default)
+        val renderer = SkullBlockEntityRenderer::class.java.allocate()
+        renderer.set(SkullBlockEntityRenderer::class.java, "entity", head)
+        renderer.set(SkullBlockEntityRenderer::class.java, "context", context)
+        renderer.set(SkullBlockEntityRenderer::class.java, "kind", "player")
+        renderer.set(SkullBlockEntityRenderer::class.java, "definition", BlockEntityModels.HUMANOID_HEAD)
+        SkullBlockEntityRenderer::class.java.getDeclaredField("profiled").apply { isAccessible = true }.setBoolean(renderer, profiled)
+        return renderer
+    }
+
+    /** The overlay is translucent exactly when the base render type blends: entity translucent for a profiled player head, cutout otherwise. */
+    fun `crumbling blends with the base render type`() {
+        assertTrue(skull(true).crumbling().single().blending)
+        assertFalse(skull(false).crumbling().single().blending)
     }
 
     /** The body and the flag crumble, the flag swaying as drawn. */

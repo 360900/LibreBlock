@@ -18,6 +18,7 @@ import org.libreblock.data.direction.Directions
 import org.libreblock.data.registries.blocks.properties.ChestTypes
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.gui.rendering.chunk.entities.renderer.structure.StructureBoxRenderer
 import org.libreblock.gui.rendering.models.block.state.baked.BakedFace
 import org.libreblock.gui.rendering.models.block.state.baked.BakedModel
 import org.libreblock.gui.rendering.models.block.state.baked.Shades
@@ -38,6 +39,13 @@ import kotlin.math.PI
 class BlockEntityRenderLogicTest {
     private fun assertClose(expected: Float, actual: Float, epsilon: Float = 0.00001f) {
         assertTrue(kotlin.math.abs(expected - actual) < epsilon, "expected $expected, got $actual")
+    }
+
+    fun `test instance error text sits above the marker`() {
+        val label = StructureBoxRenderer.labelPosition(intArrayOf(10, 64, -3), BlockPosition(8, 60, 0))
+        assertClose(2.5f, label.x)
+        assertClose(5.2f, label.y)
+        assertClose(-2.5f, label.z)
     }
 
     fun `chest sprites follow material and type`() {

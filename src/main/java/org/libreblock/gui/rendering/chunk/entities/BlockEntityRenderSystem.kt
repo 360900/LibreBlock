@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
 import org.libreblock.gui.rendering.chunk.entities.shader.BeamShader
 import org.libreblock.gui.rendering.chunk.entities.shader.EndPortalShader
 import org.libreblock.gui.rendering.chunk.entities.shader.SignTextShader
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.BlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemShader
 import org.libreblock.gui.rendering.shader.Shader
@@ -47,6 +48,8 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     /** The unit cube with all six faces, for end portal and end gateway block-state forms. */
     private val cube = lazy { EndCubeRenderer.cube(context, Directions.VALUES.toSet())!!.apply { load() } }
     val endCube by cube
+    private val outlineCube = lazy { BlockMeshBuilder(context).apply { EndCubeRenderer.outline(this, context.textures.whiteTexture.texture) }.bake().apply { load() } }
+    val endCubeOutline by outlineCube
 
     @Volatile
     private var tick = now()
@@ -96,6 +99,7 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
     private fun unload() {
         session?.ticker?.minusAssign(ticker)
         if (cube.isInitialized()) cube.value.unload()
+        if (outlineCube.isInitialized()) outlineCube.value.unload()
         if (loaded) arrayOf<Shader>(block, item, beam, portal, text, line).forEach { it.unload() }
     }
 

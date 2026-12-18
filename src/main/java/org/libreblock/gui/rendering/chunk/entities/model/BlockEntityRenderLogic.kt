@@ -20,11 +20,13 @@ import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.block.DecoratedPotBlockEntity
 import org.libreblock.data.registries.blocks.properties.ChestTypes
+import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.models.block.state.render.BlockRender
+import org.libreblock.gui.rendering.particle.ParticleLight
 import org.libreblock.gui.rendering.system.base.settings.DefaultSettings
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
@@ -497,6 +499,12 @@ object BlockEntityRenderLogic {
             Directions.NORTH -> Vec3f(0.5f, 0.0f, 0.25f - completion)
             Directions.SOUTH -> Vec3f(0.5f, 0.0f, 0.73f + completion)
         }
+    }
+
+    /** The light at the block in the hit direction, with the brushable [state] supplying the emissive rendering and the light emission. */
+    fun brushableLight(state: BlockState, neighbour: LightLevel): LightLevel {
+        if (ParticleLight.emissive(state)) return LightLevel.MAX
+        return neighbour.with(block = maxOf(neighbour.block, state.luminance))
     }
 
     /** Total Y rotation in degrees: 75, then 11 more, plus 90 when hit from the east or west. */

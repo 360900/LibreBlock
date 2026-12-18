@@ -29,11 +29,15 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
 import org.libreblock.gui.rendering.chunk.markers.GizmoLogic
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextMeshBuilder
+import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.util.mesh.integrated.LineMeshBuilder
 import org.libreblock.gui.rendering.util.mesh.integrated.ScreenLineMeshBuilder
 
 /** Structure block and test instance bounding boxes, invisible block cells, test beams and error markers. */
 class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEntityRenderer<BlockEntity>(entity, context) {
+    private val widths = HashMap<String, Float>()
 
     override fun draw(system: BlockEntityRenderSystem) {
         val entity = entity
@@ -98,12 +102,26 @@ class StructureBoxRenderer(entity: BlockEntity, context: RenderContext) : MeshBl
             }
             builder.bake()
         } ?: return
-        context.renderer[BlockEntityGizmoRenderer]?.submit(mesh)
+        val gizmos = context.renderer[BlockEntityGizmoRenderer] ?: return
+        gizmos.submit(mesh)
+        for ((index, error) in entity.errors.withIndex()) {
+            val text = error.text ?: continue
+            val slot = "error-text-$index"
+            val label = mesh(slot, Pair(text, context.fontRevision)) {
+                val builder = BillboardTextMeshBuilder(context)
+                widths[slot] = ChatComponentRenderer.render3d(context, BillboardTextFeature.PROPERTIES, BillboardTextFeature.MAX_SIZE, builder, text, null).size.x
+                builder.bake()
+            } ?: continue
+            gizmos.text(label, labelPosition(error.position, offset), widths[slot] ?: 0.0f)
+        }
     }
 
     private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
 
-    private companion object {
-        val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
+    companion object {
+        private val ERROR_COLOR = RGBAColor(1.0f, 0.0f, 0.0f, 0.375f)
+
+        /** The camera relative center of an error marker's text: the block's lower corner plus 0.5, 1.2, 0.5. */
+        fun labelPosition(position: IntArray, offset: BlockPosition) = Vec3f((position[0] - offset.x) + 0.5f, (position[1] - offset.y) + 1.2f, (position[2] - offset.z) + 0.5f)
     }
 }

@@ -37,8 +37,8 @@ interface BlockEntityRenderer : Drawable {
     /** rendering/block-entity-models: the models its crumbling overlay redraws with the base model's transform and poses; empty when it draws none. */
     fun crumbling(): List<Crumbling> = emptyList()
 
-    /** A crumbling model; [matrix] is relative to the block origin and [texture] or a loaded [skin] replaces the model's own textures. */
-    data class Crumbling(val model: BlockEntityModel, val matrix: Mat4f, val poses: PoseMap = emptyMap(), val texture: ResourceLocation? = null, val skin: ShaderTexture? = null) {
+    /** A crumbling model; [matrix] is relative to the block origin, [texture] or a loaded [skin] replaces the model's own textures and [blending] is whether its base render type blends. */
+    data class Crumbling(val model: BlockEntityModel, val matrix: Mat4f, val poses: PoseMap = emptyMap(), val texture: ResourceLocation? = null, val skin: ShaderTexture? = null, val blending: Boolean = false) {
 
         companion object {
 

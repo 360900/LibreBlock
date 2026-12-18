@@ -64,7 +64,7 @@ abstract class CodeModelRenderer<E : BlockEntity>(
 
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         val matrix = MMat4f().apply { buildMatrix(this) }
-        return listOf(BlockEntityRenderer.Crumbling(definition, BlockEntityRenderer.Crumbling.blockSpace(matrix, cameraPosition()), partPoses(), texture()))
+        return listOf(BlockEntityRenderer.Crumbling(definition, BlockEntityRenderer.Crumbling.blockSpace(matrix, cameraPosition()), partPoses(), texture(), blending = blending()))
     }
 
     /** The texture file replacing the model's own textures, if the baked model samples another one. */

@@ -44,7 +44,6 @@ import org.libreblock.gui.rendering.system.base.layer.LayerTransparency
 import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.system.base.layer.TranslucentLayer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
-import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -115,6 +114,7 @@ class BlockBreakRenderer(
             builder.translucent = BreakingOverlayLogic.translucent(state)
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
         }
+        if (crumbling.any { it.blending }) builder.translucent = true
         val consumer = Origin(builder, origin)
         for (part in crumbling) {
             val skin = part.skin
@@ -153,7 +153,6 @@ class BlockBreakRenderer(
         override fun ensureSize(primitives: Int) = builder.ensureSize(primitives)
 
         override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
-            if (texture.transparency == TextureTransparencies.TRANSLUCENT) builder.translucent = true
             builder.addQuad(origin, BreakingOverlayLogic.flipQuad(positions), uv, texture, light, tint, ao)
         }
     }

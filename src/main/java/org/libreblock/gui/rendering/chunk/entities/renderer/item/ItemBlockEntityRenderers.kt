@@ -65,7 +65,7 @@ class BrushableBlockEntityRenderer(entity: BrushableBlockEntity, context: Render
         matrix.translateAssign(BlockEntityRenderLogic.brushableOffset(dust, hit))
         matrix.rotateYAssign(rad(BlockEntityRenderLogic.brushableRotation(hit)))
         matrix.scaleAssign(0.5f)
-        drawItem(item, item.place(matrix), system.light(entity.position + hit))
+        drawItem(item, item.place(matrix), BlockEntityRenderLogic.brushableLight(entity.state, system.light(entity.position + hit)))
     }
 }
 

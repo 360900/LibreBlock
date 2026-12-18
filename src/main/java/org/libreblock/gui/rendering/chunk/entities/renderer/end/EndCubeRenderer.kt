@@ -22,18 +22,22 @@ import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.ambient.BlockEmitters
 import org.libreblock.data.world.time.WorldTime
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.entities.renderer.beam.BeamDrawer
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
 import org.libreblock.gui.rendering.system.base.settings.RenderSettings
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer
 import org.libreblock.gui.rendering.util.mesh.integrated.PositionOnlyMeshBuilder
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -125,6 +129,14 @@ class EndCubeRenderer(entity: BlockEntity, context: RenderContext) : MeshBlockEn
                 index(builder)
             }
             return builder.bake()
+        }
+
+        /** The outline variant of the six faces: every vertex at UV 0,0 of the opaque [texture], colored by the outline pass. */
+        fun outline(consumer: BlockVertexConsumer, texture: ShaderTexture) {
+            for (positions in BlockEntityRenderLogic.END_CUBE_FACES.values) {
+                consumer.ensureSize(1)
+                consumer.addQuad(Vec3f.EMPTY, positions, PackedUVArray(), texture, 0, ChatColors.WHITE.rgb(), IntArray(4))
+            }
         }
 
         /** Rule 70 lists corners counter-clockwise seen from outside, the reverse of the engine's front quad order. */

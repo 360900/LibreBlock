@@ -13,20 +13,40 @@
 
 package org.libreblock.gui.rendering.chunk.entities
 
+import de.bixilon.kmath.vec.vec3.f.Vec3f
+import de.bixilon.kutil.latch.AbstractLatch
+import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.chunk.markers.GameTestHighlightRenderer
 import org.libreblock.gui.rendering.debug.GizmoMesh
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextShader
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
+import org.libreblock.gui.rendering.system.base.layer.RenderLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
 
-/** Draws the translucent gizmos block entities [submit] during the block entity layer in the translucent gizmo phase. */
+/** Draws the translucent gizmos block entities [submit] during the block entity layer in the translucent gizmo phase, and their always on top marker [text]. */
 class BlockEntityGizmoRenderer(override val context: RenderContext) : WorldRenderer {
     override val layers = LayerSettings()
+    private val textShader = context.system.shader.create(libreblock("entities/features/text"), ::BillboardTextShader)
     private val meshes: MutableList<Mesh> = mutableListOf()
+    private val texts: MutableList<Text> = mutableListOf()
+
+    private class Text(val mesh: Mesh, val position: Vec3f, val width: Float)
 
     fun submit(mesh: Mesh) {
         meshes += mesh
+    }
+
+    /** White text [mesh] of [width], centered at the camera relative [position]. */
+    fun text(mesh: Mesh, position: Vec3f, width: Float) {
+        texts += Text(mesh, position, width)
+    }
+
+    override fun postInit(latch: AbstractLatch) {
+        textShader.load()
     }
 
     override fun registerLayers() {
@@ -34,11 +54,34 @@ class BlockEntityGizmoRenderer(override val context: RenderContext) : WorldRende
             context.shaders.genericColorShader.useLayered(context)
             for (mesh in meshes) mesh.draw()
         }, skip = { meshes.isEmpty() })
+        layers.register(TextLayer, textShader, this::drawTexts, skip = { texts.isEmpty() })
     }
 
-    override fun prePrepareDraw() = meshes.clear()
+    private fun drawTexts() {
+        context.system.set(GameTestHighlightRenderer.TEXT)
+        textShader.tint = ChatColors.WHITE.rgb()
+        val rotation = context.camera.view.view.rotation
+        for (text in texts) {
+            textShader.matrix = GameTestHighlightRenderer.textMatrix(text.position, rotation, text.width)
+            text.mesh.draw()
+        }
+    }
 
-    override fun unload() = meshes.clear()
+    override fun prePrepareDraw() {
+        meshes.clear()
+        texts.clear()
+    }
+
+    override fun unload() {
+        meshes.clear()
+        texts.clear()
+    }
+
+    private object TextLayer : RenderLayer {
+        override val settings get() = GameTestHighlightRenderer.TEXT
+        override val priority get() = 10000
+        override val oitPhase get() = RenderLayer.OitPhase.ON_TOP
+    }
 
     companion object : RendererBuilder<BlockEntityGizmoRenderer> {
         override fun build(context: RenderContext) = BlockEntityGizmoRenderer(context)

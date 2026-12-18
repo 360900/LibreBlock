@@ -18,7 +18,15 @@ import de.bixilon.kutil.collections.primitive.ints.HeapIntList
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import de.bixilon.kmath.vec.vec2.f.Vec2f
+import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.data.world.time.WorldTime
+import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.models.block.element.FaceVertexData
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.util.mesh.builder.quad.IndexUtil
 import org.libreblock.gui.rendering.util.mesh.builder.quad.QuadConsumer
@@ -62,6 +70,31 @@ class EndCubeRendererTest {
                 assertTrue(normal.x * direction.vectorf.x + normal.y * direction.vectorf.y + normal.z * direction.vectorf.z > 0.0f, "$direction triangle $triangle")
             }
         }
+    }
+
+    /** The outline pass submits all six faces again, every vertex at UV 0,0. */
+    @Test
+    fun `outline variant covers the six faces at uv zero`() {
+        val texture = object : ShaderTexture {
+            override val shaderId = 1
+            override val transparency = TextureTransparencies.OPAQUE
+            override fun transformUV(uv: Vec2f) = uv
+            override fun transformUV(u: Float, v: Float) = PackedUV(u, v)
+            override fun transformU(u: Float) = u
+            override fun transformV(v: Float) = v
+            override fun transformUV(uv: PackedUV) = uv
+        }
+        val faces = ArrayList<FloatArray>()
+        EndCubeRenderer.outline(object : BlockVertexConsumer {
+            override fun ensureSize(primitives: Int) = Unit
+            override fun addQuad(offset: Vec3f, positions: FaceVertexData, uv: PackedUVArray, texture: ShaderTexture, light: Int, tint: RGBColor, ao: IntArray) {
+                for (vertex in 0 until 4) assertEquals(PackedUV(0.0f, 0.0f).raw, uv.raw[vertex])
+                assertEquals(Vec3f.EMPTY, offset)
+                faces += positions.copyOf()
+            }
+        }, texture)
+        assertEquals(BlockEntityRenderLogic.END_CUBE_FACES.values.map { it.toList() }.toSet(), faces.map { it.toList() }.toSet())
+        assertEquals(6, faces.size)
     }
 
     @Test

@@ -103,24 +103,16 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     }
 
     private fun drawTexts() {
-        context.system.set(TRANSLUCENT.copy(depth = DepthFunctions.ALWAYS))
+        context.system.set(TEXT)
         textShader.tint = RGBColor(GameTestHighlights.TEXT_COLOR and 0xFFFFFF)
         val rotation = context.camera.view.view.rotation
         val offset = context.camera.offset.offset
         for (highlight in highlights) {
             val text = texts[highlight.text] ?: continue
-            textShader.matrix = matrix(highlight.textPosition.let { Vec3f((it.x - offset.x).toFloat(), (it.y - offset.y).toFloat(), (it.z - offset.z).toFloat()) }, rotation, text.width)
+            textShader.matrix = textMatrix(highlight.textPosition.let { Vec3f((it.x - offset.x).toFloat(), (it.y - offset.y).toFloat(), (it.z - offset.z).toFloat()) }, rotation, text.width)
             text.mesh.draw()
         }
     }
-
-    private fun matrix(position: Vec3f, rotation: EntityRotation, width: Float) = MMat4f().apply {
-        translateAssign(position)
-        rotateYAssign((EntityRotation.HALF_CIRCLE_DEGREE - rotation.yaw).rad)
-        rotateXAssign((180.0f - rotation.pitch).rad)
-        scaleAssign(GameTestHighlights.TEXT_SCALE / 16.0f / BillboardTextMeshBuilder.SCALE)
-        translateXAssign(width / -2.0f * BillboardTextMeshBuilder.SCALE)
-    }.unsafe
 
     private fun color(argb: Int) = RGBAColor((argb ushr 16) and 0xFF, (argb ushr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
 
@@ -131,13 +123,23 @@ class GameTestHighlightRenderer(override val context: RenderContext) : WorldRend
     }
 
     private object TextLayer : RenderLayer {
-        override val settings = TRANSLUCENT.copy(depth = DepthFunctions.ALWAYS)
+        override val settings = TEXT
         override val priority get() = 10000
         override val oitPhase get() = RenderLayer.OitPhase.ON_TOP
     }
 
     companion object : RendererBuilder<GameTestHighlightRenderer> {
         private val TRANSLUCENT = RenderSettings(faceCulling = false, depthMask = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_ALPHA, destinationRGB = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA, sourceAlpha = BlendingFunctions.ONE, destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA)
+        internal val TEXT = TRANSLUCENT.copy(depth = DepthFunctions.ALWAYS)
+
+        /** Always on top marker text of [width] centered at the camera relative [position], facing the camera with [rotation], scaled 0.16. */
+        fun textMatrix(position: Vec3f, rotation: EntityRotation, width: Float) = MMat4f().apply {
+            translateAssign(position)
+            rotateYAssign((EntityRotation.HALF_CIRCLE_DEGREE - rotation.yaw).rad)
+            rotateXAssign((180.0f - rotation.pitch).rad)
+            scaleAssign(GameTestHighlights.TEXT_SCALE / 16.0f / BillboardTextMeshBuilder.SCALE)
+            translateXAssign(width / -2.0f * BillboardTextMeshBuilder.SCALE)
+        }.unsafe
 
         override fun build(context: RenderContext) = GameTestHighlightRenderer(context)
     }
