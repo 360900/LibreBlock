@@ -20,19 +20,24 @@ import com.github.ajalt.clikt.parameters.types.file
 import org.libreblock.assets.util.AssetsOptions
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.profile.ProfileOptions
+import org.libreblock.modding.loader.ModOptions
 import org.libreblock.terminal.RunConfiguration
+import java.io.File
 import kotlin.io.path.div
 
 class StorageArgument : OptionGroup(), AppliedArgument {
-    val home by option("--home").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(RunConfiguration.home.toFile())
-    val assets by option("--assets").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(AssetsOptions.path.toFile())
-    val profiles by option("--profiles", "--config").file(mustExist = false, canBeFile = false, mustBeReadable = true).default(ProfileOptions.path.toFile())
+    private val homeOption by option("--home").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    private val assetsOption by option("--assets").file(mustExist = false, canBeFile = false, mustBeReadable = true)
+    private val profilesOption by option("--profiles", "--config").file(mustExist = false, canBeFile = false, mustBeReadable = true)
     val resourcePacks by option("--resource-packs").file(mustExist = false, canBeFile = false)
+
+    val home: File get() = homeOption ?: RunConfiguration.home.toFile()
 
     override fun apply() {
         RunConfiguration.home = home.toPath()
-        AssetsOptions.path = assets.toPath()
-        ProfileOptions.path = profiles.toPath()
+        AssetsOptions.path = assetsOption?.toPath() ?: (RunConfiguration.home / "assets")
+        ProfileOptions.path = profilesOption?.toPath() ?: if (homeOption != null) RunConfiguration.home / "profiles" else ProfileOptions.path
+        ModOptions.path = RunConfiguration.home / "mods"
         PackService.folder = resourcePacks?.toPath() ?: (RunConfiguration.home / "resourcepacks")
     }
 }
