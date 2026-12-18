@@ -141,7 +141,7 @@ class ZombieVillagerRenderer(renderer: EntitiesRenderer, entity: ZombieVillager)
         submitBase(model.name, model.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         if (state.invisible) return
         for (overlay in VillagerOverlays.overlays("zombie_villager", entity.villagerData, state.baby, VillagerOverlays.hats(renderer.context.environment.assets))) {

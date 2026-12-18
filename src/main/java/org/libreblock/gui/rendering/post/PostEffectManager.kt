@@ -135,8 +135,10 @@ class PostEffectManager(private val context: RenderContext) {
     }
 
     private fun outline(backend: OpenGlPostBackend, effects: PostEffects, main: PostRenderTarget, globals: ByteBuffer) {
-        val outlines = context.renderer[EntitiesRenderer]?.drawer?.outlines() ?: return
-        if (outlines.isEmpty()) return
+        val entities = context.renderer[EntitiesRenderer] ?: return
+        val outlines = entities.drawer.outlines()
+        val meshes = entities.drawer.meshOutlines()
+        if (outlines.isEmpty() && meshes.isEmpty()) return
         var target = outline
         if (target == null || target.size != main.size) {
             target?.delete()
@@ -153,6 +155,14 @@ class PostEffectManager(private val context: RenderContext) {
             shader.texture = outline.texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
             outline.texture?.let { shader.textureScale = it.scale }
             outline.instance.draw(shader)
+        }
+        if (meshes.isNotEmpty()) {
+            val block = entities.features.block.outline
+            block.use()
+            for ((feature, color) in meshes) {
+                block.color = RGBColor(color)
+                feature.drawOutline(block)
+            }
         }
 
         effects.special(PostEffects.ENTITY_OUTLINE, PostEffects.OUTLINE_TARGETS)?.run(mapOf(PostEffectDefinition.MAIN to main, PostEffectDefinition.ENTITY_OUTLINE to target), main.size, globals)

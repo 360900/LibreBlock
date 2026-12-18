@@ -125,7 +125,7 @@ open class PlayerRenderer<E : PlayerEntity>(renderer: EntitiesRenderer, entity: 
     /** Behaviors 42 and 156: armor and held items; a used spyglass is drawn at the head instead. */
     private fun layers(state: LivingRenderState, base: MMat4f, pose: ModelPose, slim: Boolean) {
         armor.submit(this, base, pose, state.baby)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (slim) 0.5f else 0.0f) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (slim) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
         submitStuck(base, pose)
         shoulderParrot(state, base, entity.leftShoulderParrot, 0.4f)

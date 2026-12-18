@@ -23,10 +23,12 @@ class BlockRegister(renderer: EntitiesRenderer) : FeatureRegister {
     val shader = renderer.context.system.shader.create(libreblock("entities/features/block"), ::BlockShader)
     val flashing = renderer.context.system.shader.create(libreblock("entities/features/block/flashing"), ::FlashingBlockShader)
     val item = ItemShader(renderer.context.system.shader.create(vertex = libreblock("entities/player/held_item.vsh"), fragment = libreblock("entities/features/block.fsh")))
+    val outline = OutlineBlockShader(renderer.context.system.shader.create(vertex = libreblock("entities/features/block/outline.vsh"), fragment = libreblock("skeletal/outline.fsh")))
 
     override fun postInit() {
         shader.load()
         flashing.load()
         item.load()
+        outline.load()
     }
 }

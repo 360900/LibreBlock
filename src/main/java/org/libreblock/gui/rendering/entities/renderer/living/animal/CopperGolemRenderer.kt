@@ -124,7 +124,7 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
         submitBase(model.name, MESH, pose, base)
         if (oxidation == CopperGolem.Oxidation.UNAFFECTED) submit(EYES.name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX)
         val idle = entity.state == CopperGolem.States.IDLE
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.copperGolem(matrix, pose, arm, idle) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.copperGolem(matrix, pose, arm, idle) }
     }
 
     companion object {

@@ -23,7 +23,9 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.renderer.MeshBlockEntityRenderer
 import org.libreblock.gui.rendering.chunk.mesh.BlockVertexConsumer
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemCluster
@@ -41,6 +43,7 @@ import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
 import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 import kotlin.time.Duration
 
@@ -54,7 +57,7 @@ open class ItemFeature(
     display: DisplayPositions?,
     val many: Boolean = true,
     val lift: Boolean = false,
-) : MeshedFeature<Mesh>(renderer) {
+) : MeshedFeature<Mesh>(renderer), OutlinedMeshFeature {
     private var matrix = MMat4f()
     private var inRange = false
 
@@ -186,6 +189,12 @@ open class ItemFeature(
         shader.diffuse = resolved
         shader.lights = CardinalLights.of(renderer.entity.session.world.dimension)
         super.draw(mesh)
+    }
+
+    override fun drawOutline(shader: OutlineBlockShader) {
+        val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
+        shader.matrix = matrix.unsafe
+        mesh.draw()
     }
 
     /** Forwards quads transformed by [matrix] to [target], recording the minimum Y and the Z size of their bounding box. */

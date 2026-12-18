@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
@@ -21,21 +22,25 @@ import org.libreblock.data.entities.block.BlockEntityTypes
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModelRegistry
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
+import org.libreblock.gui.rendering.chunk.entities.renderer.skull.ProfileSkins
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.LivingModelRenderer
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.textures.TextureUtil.texture
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Behavior 41: the worn head layer. A player head with a profile draws the profile's default skin (the profile skin itself is not
- * fetched for worn heads).
- */
+/** The worn head layer. */
 object WornHead {
     private const val PI_F = PI.toFloat()
     private val PROFILE = minecraft("profile")
@@ -98,10 +103,30 @@ object WornHead {
         else -> BlockEntityModels.SKULL
     }
 
-    fun name(skull: Skull) = if (skull.kind == "player") {
-        BlockEntityModelRegistry.playerHead(if (skull.profile != null) BlockEntityRenderLogic.profileSkinIndex(skull.profile) else BlockEntityRenderLogic.DEFAULT_SKIN)
-    } else {
-        BlockEntityModelRegistry.skull(skull.kind)
+    private fun skinIndex(skull: Skull) = if (skull.profile != null) BlockEntityRenderLogic.profileSkinIndex(skull.profile) else BlockEntityRenderLogic.DEFAULT_SKIN
+
+    fun name(skull: Skull) = if (skull.kind == "player") BlockEntityModelRegistry.playerHead(skinIndex(skull)) else BlockEntityModelRegistry.skull(skull.kind)
+
+    /** A player head with a profile draws its loaded skin or texture override over the profile's default skin the model is built with. */
+    fun profileSkin(context: RenderContext, skull: Skull) = profileSkin(skull, { ProfileSkins.resolve(context, it) }) { index ->
+        context.textures.static[minecraft(BlockEntityModelRegistry.playerHeadTexture(index)).texture()]?.takeIf { it.uploaded }
+    }
+
+    /**
+     * The texture override of a player head with a profile: [resolve] gives the profile's skin or texture override, [default] the uploaded
+     * default skin of a skin index. Null, keeping the default skin, for other skulls, while the skin is not loaded and without the default skin.
+     */
+    fun profileSkin(skull: Skull, resolve: (Any) -> DynamicTexture?, default: (Int) -> ShaderTexture?): SkeletalInstance.TextureOverride? {
+        if (skull.kind != "player" || skull.profile == null) return null
+        val skin = resolve(skull.profile)?.takeIf { it.state == DynamicTextureState.LOADED } ?: return null
+        return skinOverride(skin, default(skinIndex(skull)) ?: return null)
+    }
+
+    /** [skin] in place of the [default] skin texture, mapping the model's texture coordinates into it. */
+    fun skinOverride(skin: ShaderTexture, default: ShaderTexture): SkeletalInstance.TextureOverride {
+        val end = skin.transformUV(Vec2f(1.0f, 1.0f))
+        val from = default.transformUV(Vec2f(1.0f, 1.0f))
+        return SkeletalInstance.TextureOverride(skin, Vec2f(end.x / from.x, end.y / from.y))
     }
 
     /** Dragon jaw and piglin ears at animation value [animation] (block-entity-models behaviors 39 and 40). */
@@ -139,7 +164,7 @@ object WornHead {
             val skullPose = poses.getOrPut(skull.kind) { ModelPose(definition) }
             animate(skullPose, skull.kind, animation)
             val matrix = MMat4f(head).apply { skullTransform(this, transform.k) }
-            renderer.submit(name(skull), definition, skullPose, matrix, ChatColors.WHITE.rgb(), translucent = skull.kind == "player" && skull.profile != null)
+            renderer.submit(name(skull), definition, skullPose, matrix, ChatColors.WHITE.rgb(), translucent = skull.kind == "player" && skull.profile != null, texture = profileSkin(renderer.renderer.context, skull))
         }
     }
 }

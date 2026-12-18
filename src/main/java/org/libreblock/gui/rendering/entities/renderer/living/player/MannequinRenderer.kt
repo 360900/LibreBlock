@@ -81,7 +81,7 @@ class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarR
         HumanoidAnimation.setup(pose, state)
         submitAvatar(state, base, pose, spectator = false, ears = false)
         armor.submit(this, base, pose, state.baby)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (model.type == SkinModel.SLIM) 0.5f else 0.0f) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, if (model.type == SkinModel.SLIM) 0.5f else 0.0f) }
         worn.submit(base, pose, state.baby, state.walkPosition)
         submitStuck(base, pose)
     }

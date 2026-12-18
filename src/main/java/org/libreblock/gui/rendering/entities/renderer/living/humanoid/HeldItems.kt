@@ -19,14 +19,17 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
+import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.SpearAnimation
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.math.PI
 
-/** Behavior 42: held-item layer transforms (stab and spear use item transforms are not applied: the swing kind is not tracked). */
+/** Held-item layer transforms (the spear use item transform is not applied). */
 object HeldItems {
     private const val PI_F = PI.toFloat()
 
@@ -111,6 +114,13 @@ object HeldItems {
         matrix.translateAssign(Vec3f(side(arm) * 2.5f / 16.0f, -1.0f / 16.0f, 0.0f))
     }
 
+    /** The stab item transform of a stab swing on [arm]; [mainHand] supplies the kinetic forward movement. */
+    fun stab(matrix: MMat4f, state: LivingRenderState, arm: Arms, mainHand: ItemStack?) {
+        if (!state.stab || arm != state.swingArm || state.swing <= 0.0f) return
+        val forward = (mainHand?.let(ItemData::kineticWeapon)?.get("forward_movement") as? Number)?.toFloat() ?: 0.0f
+        SpearAnimation.stabItem(matrix, state.swing, forward)
+    }
+
     /** The full item matrix of a hand: [hand] applies the model's hand transform, then steps 2 and 3. */
     fun matrix(base: MMat4f, arm: Arms, baby: Boolean, hand: (MMat4f, Arms) -> Unit) = MMat4f(base).apply {
         hand(this, arm)
@@ -135,13 +145,13 @@ object HeldItems {
         private fun feature(arm: Arms) = if (arm == Arms.RIGHT) right else left
 
         /** Draws both hands; [baby] selects the baby hand offset (never for an armor stand). */
-        fun submit(entity: LivingEntity, mainArm: Arms, base: MMat4f, baby: Boolean, hand: (MMat4f, Arms) -> Unit) {
+        fun submit(entity: LivingEntity, state: LivingRenderState, base: MMat4f, baby: Boolean = state.baby, hand: (MMat4f, Arms) -> Unit) {
             for (arm in ARMS) {
                 val feature = feature(arm)
-                val stack = item(entity, mainArm, arm)
+                val stack = item(entity, state.mainArm, arm)
                 feature.stack = stack
                 feature.display = context(arm)
-                if (stack != null) feature.transform = matrix(base, arm, baby, hand)
+                if (stack != null) feature.transform = matrix(base, arm, baby, hand).apply { stab(this, state, arm, entity.equipment[EquipmentSlots.MAIN_HAND]) }
             }
         }
 

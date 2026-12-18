@@ -68,6 +68,9 @@ object BlockEntityModelRegistry {
     fun conduitEye(open: Boolean) = libreblock("block/entities/conduit/eye_${if (open) "open" else "closed"}")
     fun skull(kind: String) = libreblock("block/entities/skull/$kind")
     fun playerHead(index: Int) = libreblock("block/entities/skull/player/$index")
+
+    /** The default skin texture the player head model [index] is built with. */
+    fun playerHeadTexture(index: Int) = "entity/player/${if (index < 9) "slim" else "wide"}/${arrayOf("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri")[index % 9]}"
     fun shield() = libreblock("block/entities/shield")
     fun golem(pose: String, oxidation: String) = libreblock("block/entities/copper_golem/${oxidation}/${pose}")
 
@@ -147,9 +150,7 @@ object BlockEntityModelRegistry {
             skeletal.register(skull(kind), SkeletalModelBuilder.build(model))
         }
         for (index in 0 until 18) {
-            val name = if (index < 9) "slim" else "wide"
-            val skin = arrayOf("alex", "ari", "efe", "kai", "makena", "noor", "steve", "sunny", "zuri")[index % 9]
-            skeletal.register(playerHead(index), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.HUMANOID_HEAD, "entity/player/$name/$skin")))
+            skeletal.register(playerHead(index), SkeletalModelBuilder.build(BlockEntityModels.retexture(BlockEntityModels.HUMANOID_HEAD, playerHeadTexture(index))))
         }
 
         skeletal.register(shield(), SkeletalModelBuilder.build(BlockEntityModels.SHIELD))

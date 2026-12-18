@@ -15,7 +15,9 @@
 package org.libreblock.gui.rendering.camera
 
 import de.bixilon.kutil.time.TimeUtil.now
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.gui.rendering.camera.fov.FieldOfView
+import org.libreblock.gui.rendering.camera.view.person.CameraPlacement
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 
 /** Renderer tick state of spec rendering/camera, rules 7 and 21: both start at 0 and are never reset. */
@@ -43,6 +45,9 @@ class CameraTicker {
     fun eye(partial: Float) = FieldOfView.lerp(partial, eye0, eye)
 
     fun fov(partial: Float) = FieldOfView.lerp(partial, fov0, fov)
+
+    /** The field of view of the camera [entity] this frame, at partial tick 1 while the tick rate freezes it. */
+    fun fov(entity: Entity) = fov(CameraPlacement.partial(entity.isFrozen, partial))
 
     companion object {
         const val EYE_SMOOTHING = 0.5f

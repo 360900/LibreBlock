@@ -68,7 +68,7 @@ class ZombieRenderer<E : Zombie>(renderer: EntitiesRenderer, entity: E, private 
         submitBase(model.name, model.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
         val outer = (if (state.baby) skin.babyOuter else skin.outer) ?: return
         if (!state.invisible) submit(outer.name, outer.mesh, pose, base, order = 1)

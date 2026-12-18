@@ -18,6 +18,7 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.primitive.FloatUtil.rad
 import org.libreblock.config.profile.profiles.rendering.camera.CameraC
+import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.registries.effects.vision.VisionEffect
@@ -28,6 +29,7 @@ import org.libreblock.util.math.SineTable
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /** Damage tilt, view bobbing and screen distortion of spec rendering/camera, rules 27 to 33. */
@@ -48,18 +50,8 @@ class CameraShaking(
     fun draw() {
         val session = camera.context.requireSession()
         val entity = session.camera.entity
-        val partial = TickTimer.GAME.since(TimeSource.Monotonic.markNow() - entity.lastTickTime)
         val matrix = MMat4f()
-        var shaking = false
-        if (entity is LivingEntity) {
-            val death = if (entity.isDeadOrDying) entity.deathTime + partial else null
-            shaking = damageTilt(matrix, entity.hurtTime - partial, entity.hurtDuration, entity.hurtDirection, death, profile.shaking.damageTilt)
-        }
-        val physics = entity.physics
-        if (profile.shaking.walking && entity is PlayerEntity && physics is PlayerPhysics<*>) {
-            bob(matrix, physics.walkDistance, physics.walkDistance0, physics.bob, physics.bob0, partial)
-            shaking = true
-        }
+        val shaking = shake(matrix, entity, TimeSource.Monotonic.markNow() - entity.lastTickTime, profile.shaking.damageTilt, profile.shaking.walking)
         hand = matrix.unsafe
 
         val distortion = session.player.distortion
@@ -70,6 +62,25 @@ class CameraShaking(
 
     companion object {
         private val AXIS = (sqrt(2.0) / 2.0).toFloat()
+
+        /**
+         * The damage tilt and, with [walking], the view bobbing of the camera [entity] a frame [elapsed] after its last tick,
+         * at partial tick 1 while the tick rate freezes it; returns whether anything was applied.
+         */
+        fun shake(matrix: MMat4f, entity: Entity, elapsed: Duration, damageTilt: Float, walking: Boolean): Boolean {
+            val partial = TickTimer.GAME.since(elapsed, entity.isFrozen)
+            var shaking = false
+            if (entity is LivingEntity) {
+                val death = if (entity.isDeadOrDying) entity.deathTime + partial else null
+                shaking = damageTilt(matrix, entity.hurtTime - partial, entity.hurtDuration, entity.hurtDirection, death, damageTilt)
+            }
+            val physics = entity.physics
+            if (walking && entity is PlayerEntity && physics is PlayerPhysics<*>) {
+                bob(matrix, physics.walkDistance, physics.walkDistance0, physics.bob, physics.bob0, partial)
+                shaking = true
+            }
+            return shaking
+        }
 
         /** Spec ui/hud statement 13 with rule 28 and entity/combat-visuals 8; returns whether anything was applied. */
         fun damageTilt(matrix: MMat4f, hurt: Float, duration: Int, direction: Float, deathTicks: Float?, strength: Float): Boolean {

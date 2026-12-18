@@ -207,7 +207,7 @@ class IllagerRenderer<E : AbstractIllager>(renderer: EntitiesRenderer, entity: E
         }
         IllagerAnimation.animate(pose, state, armPose(), MobItems.mainHandEmpty(entity), HumanoidAnimation.crossbowCharge(entity), showHat)
         worn.submit(base, pose, state.baby, state.walkPosition)
-        if (drawsHeld()) held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) } else held.hide()
+        if (drawsHeld()) held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) } else held.hide()
         if (entity is Illusioner) {
             copies = null
             if (!state.invisible) {

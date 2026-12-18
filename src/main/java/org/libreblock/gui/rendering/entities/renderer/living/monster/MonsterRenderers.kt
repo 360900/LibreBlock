@@ -632,7 +632,7 @@ class VexRenderer(renderer: EntitiesRenderer, entity: Vex) : LivingModelRenderer
         MonsterAnimation.vex(pose, state.headYaw, state.headPitch, state.age, entity.isAttacking, right, left)
         val model = if (entity.isAttacking) CHARGING else NORMAL
         submitBase(model.name, model.mesh, pose, base, translucent = true)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.vex(matrix, pose, arm) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.vex(matrix, pose, arm) }
     }
 
     companion object {

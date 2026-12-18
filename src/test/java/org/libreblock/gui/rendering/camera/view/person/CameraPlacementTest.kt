@@ -47,6 +47,12 @@ class CameraPlacementTest {
     }
 
     @Test
+    fun `other living camera entity turns by its head yaw`() {
+        assertEquals(175.0f, CameraPlacement.headYaw(0.25f, 170.0f, -170.0f))
+        assertEquals(-170.0f, CameraPlacement.headYaw(1.0f, 170.0f, -170.0f))
+    }
+
+    @Test
     fun `minecart camera follows the interpolated cart`() {
         val cart = Vec3d(3.0, 64.0, 5.0)
         val riding = Vec3d(3.0, 64.1875, 5.0)

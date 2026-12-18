@@ -25,6 +25,7 @@ import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
@@ -51,6 +52,7 @@ class LivingRenderState {
     var glowing = false
     var swing = 0.0f
     var swingArm = Arms.RIGHT
+    var stab = false
     var mainArm = Arms.RIGHT
     var passenger = false
     var crouching = false
@@ -109,6 +111,7 @@ class LivingRenderState {
         }
         swing = entity.swingAnimation(partial)
         swingArm = if (entity.swingingHand == Hands.MAIN) mainArm else mainArm.opposite()
+        stab = entity.swing.active?.type == SwingTypes.STAB
     }
 
     /** inventory/containers follow rule: the portrait's body yaw, head yaw and head pitch (0 while fall flying), drawn at entity scale 1. */

@@ -22,17 +22,19 @@ import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.chunk.entities.renderer.end.EndCubeRenderer
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.util.mesh.Mesh
+import org.libreblock.gui.rendering.util.mesh.MeshStates
 import kotlin.time.Duration
 
 open class BlockFeature(
     renderer: EntityRenderer<*>,
     state: BlockState?,
     val scale: Vec3f = DEFAULT_SCALE,
-) : MeshedFeature<Mesh>(renderer) {
+) : MeshedFeature<Mesh>(renderer), OutlinedMeshFeature {
     private var matrix = MMat4f()
     var state: BlockState? = state
         set(value) {
@@ -115,6 +117,12 @@ open class BlockFeature(
         val cube = BlockStateForms.endCube(state) ?: return
         val system = BlockEntityRenderSystem.of(renderer.renderer.context).apply { load() }
         EndCubeRenderer.draw(system, system.endCube, (matrix * cube).unsafe, state.block.identifier.path == "end_gateway")
+    }
+
+    override fun drawOutline(shader: OutlineBlockShader) {
+        val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
+        shader.matrix = (transform ?: matrix).unsafe
+        mesh.draw()
     }
 
     companion object {

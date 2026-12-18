@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.camera.view.person
 
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
+import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -39,6 +40,9 @@ object CameraPlacement {
 
     /** Rule 8: a camera entity frozen by the tick rate is placed at partial tick 1. */
     fun partial(frozen: Boolean, partial: Float) = if (frozen) 1.0f else partial
+
+    /** The head yaw of another living camera entity, by the shortest wrapped angle and the current value at partial tick 1. */
+    fun headYaw(partial: Float, previous: Float, current: Float) = if (partial == 1.0f) current else EntityRenderLogic.rotLerpDegrees(partial, previous, current)
 
     /** Rule 10: the eye of a rider of a minecart with a pending track step, from the cart's interpolated position [cart]. */
     fun minecart(cart: Vec3d, riding: Vec3d, cartPosition: Vec3d, attachment: Vec3d, eyeHeight: Double) = Vec3d(

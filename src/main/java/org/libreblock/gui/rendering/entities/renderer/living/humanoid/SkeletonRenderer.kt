@@ -52,7 +52,7 @@ class SkeletonRenderer<E : AbstractSkeleton>(renderer: EntitiesRenderer, entity:
         submitBase(skin.base.name, skin.base.mesh, pose, base)
         worn.submit(base, pose, state.baby, state.walkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, 1.0f) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm, 1.0f) }
         armor.submit(this, base, pose, state.baby)
         val clothing = skin.clothing ?: return
         if (!state.invisible) submit(clothing.name, clothing.mesh, pose, base, order = 1)

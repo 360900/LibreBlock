@@ -103,7 +103,7 @@ class AllayRenderer(renderer: EntitiesRenderer, entity: Allay) : LivingModelRend
         pose.reset()
         CreatureAnimation.allay(pose, state.headYaw, state.headPitch, state.walkSpeed, state.walkPosition, state.age, entity.isDancing, entity.isSpinning, entity.spinning(state.partial), entity.holding(state.partial))
         submitBase(MODEL.name, MODEL.mesh, pose, base, translucent = true)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, _ -> HeldItems.allay(matrix, pose) }
+        held.submit(entity, state, base) { matrix, _ -> HeldItems.allay(matrix, pose) }
     }
 
     companion object {

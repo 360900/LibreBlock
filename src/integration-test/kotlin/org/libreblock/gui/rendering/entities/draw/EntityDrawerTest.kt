@@ -13,8 +13,11 @@
 
 package org.libreblock.gui.rendering.entities.draw
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
+import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kutil.reflection.ReflectionUtil.field
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import de.bixilon.kutil.reflection.ReflectionUtil.getFieldOrNull
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
@@ -22,8 +25,16 @@ import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
+import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
+import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
+import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
+import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
+import org.libreblock.gui.rendering.util.mesh.Mesh
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import org.testng.Assert.assertEquals
 import org.testng.annotations.Test
@@ -123,6 +134,59 @@ class EntityDrawerTest {
         val e = drawer.feature(EntityLayer.Opaque, priority = 1, 2.0)
         drawer.prepare()
         assertEquals(drawer[EntityLayer.Opaque], listOf(b.drawable, d.drawable, c.drawable, a.drawable, e.drawable))
+    }
+
+    fun `items and blocks of a glowing entity are outlined`() {
+        val drawer = create()
+        val renderer = drawer.feature(EntityLayer.Opaque)
+        val item = ItemFeature(renderer, null, null)
+        val block = BlockFeature(renderer, null)
+        drawer += item
+        drawer += block
+        assertEquals(drawer.meshOutlines(), emptyList<Any>())
+        renderer.entity.data[Entity.FLAGS_DATA] = 0x40
+        assertEquals(drawer.meshOutlines(), listOf(item to 0xFFFFFFFF.toInt(), block to 0xFFFFFFFF.toInt()))
+    }
+
+    fun `outline draws loaded item and block meshes at their matrix`() {
+        val drawer = create()
+        val renderer = drawer.feature(EntityLayer.Opaque)
+        val context = drawer.renderer.context
+        context::thread.forceSet(Thread.currentThread())
+        val system = context.system as DummyRenderSystem
+        val draws = ArrayList<VertexBuffer>()
+        system.onDraw = { draws += it }
+        val shader = OutlineBlockShader(DummyNativeShader(context))
+        fun mesh() = BlockMeshBuilder(context).bake()
+
+        val block = object : BlockFeature(renderer, null) {
+            fun mesh(mesh: Mesh) = run { this.mesh = mesh }
+        }
+        val item = object : ItemFeature(renderer, null, null) {
+            fun mesh(mesh: Mesh) = run { this.mesh = mesh }
+        }
+        block.drawOutline(shader)
+        item.drawOutline(shader)
+        assertEquals(draws.size, 0)
+
+        val blockMesh = mesh()
+        block.mesh(blockMesh)
+        block.drawOutline(shader)
+        assertEquals(draws.size, 0, "a mesh that is not uploaded yet")
+
+        blockMesh.load()
+        val transform = MMat4f().apply { translateAssign(Vec3f(1.0f, 2.0f, 3.0f)) }
+        block.transform = transform
+        block.drawOutline(shader)
+        assertEquals(draws, listOf(blockMesh.buffer))
+        assertEquals(shader.matrix, transform.unsafe)
+
+        val itemMesh = mesh().apply { load() }
+        item.mesh(itemMesh)
+        item.drawOutline(shader)
+        assertEquals(draws, listOf(blockMesh.buffer, itemMesh.buffer))
+        assertEquals(shader.matrix, MMat4f().unsafe)
+        system.onDraw = null
     }
 
     // TODO: test if type is respected

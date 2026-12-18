@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
@@ -23,14 +24,21 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
 import org.libreblock.gui.rendering.camera.CameraUtil
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
+import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.ModelCube
 import org.libreblock.gui.rendering.chunk.entities.model.ModelPart
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh.find
 import org.libreblock.gui.rendering.entities.model.code.EquipmentLayers
+import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
 import org.libreblock.gui.rendering.entities.model.code.ModelPose
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.glint.ItemGlint
+import org.libreblock.gui.rendering.system.base.texture.TextureTransparencies
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
+import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
+import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
 import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -196,6 +204,69 @@ class HumanoidLayersTest {
         val slim = ModelPose(PlayerMeshes.SLIM)
         val slimRight = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { m, arm -> HeldItems.humanoid(m, slim, arm, 0.5f) }
         assertVec(Vec3f(-5.5f / 16.0f, 12.0f / 16.0f, -2.0f / 16.0f), origin(slimRight))
+    }
+
+    @Test
+    fun `worn player head draws the profile skin over its default skin`() {
+        fun texture(id: Int, end: Vec2f) = object : ShaderTexture {
+            override val shaderId = id
+            override val transparency = TextureTransparencies.OPAQUE
+            override fun transformUV(uv: Vec2f) = Vec2f(uv.x * end.x, uv.y * end.y)
+            override fun transformUV(u: Float, v: Float) = PackedUV(u * end.x, v * end.y)
+            override fun transformU(u: Float) = u * end.x
+            override fun transformV(v: Float) = v * end.y
+            override fun transformUV(uv: PackedUV) = uv
+        }
+        val skin = texture(1, Vec2f(1.0f, 1.0f))
+        val override = WornHead.skinOverride(skin, texture(2, Vec2f(0.5f, 0.25f)))
+        assertSame(skin, override.texture)
+        assertEquals(Vec2f(2.0f, 4.0f), override.scale)
+    }
+
+    @Test
+    fun `worn player head resolves its profile skin and falls back to the default skin`() {
+        class Skin(name: String, val end: Vec2f = Vec2f(1.0f, 1.0f)) : DynamicTexture(name) {
+            override val shaderId = 1
+            override fun transformUV(uv: Vec2f) = Vec2f(uv.x * end.x, uv.y * end.y)
+        }
+        val profile = mapOf("name" to "Alex", "id" to "0f3b1c2d-1111-2222-3333-444455556666")
+        val skin = Skin("skin")
+        val default = Skin("default", Vec2f(0.5f, 0.25f))
+        val indices = ArrayList<Int>()
+        val resolved = ArrayList<Any>()
+        fun resolve(skull: WornHead.Skull, texture: DynamicTexture?, fallback: ShaderTexture? = default) = WornHead.profileSkin(skull, { resolved += it; texture }) { indices += it; fallback }
+
+        val player = WornHead.Skull("player", profile)
+        assertNull(resolve(player, skin), "the skin is still loading")
+        assertEquals(listOf<Any>(profile), resolved)
+        skin.state = DynamicTextureState.LOADED
+        val override = resolve(player, skin)!!
+        assertSame(skin, override.texture)
+        assertEquals(Vec2f(2.0f, 4.0f), override.scale)
+        assertEquals(listOf(BlockEntityRenderLogic.profileSkinIndex(profile)), indices.distinct())
+
+        assertNull(resolve(player, null), "an unresolved profile keeps the default skin")
+        assertNull(resolve(player, skin, null), "a missing default skin keeps the default skin")
+        resolved.clear()
+        assertNull(resolve(WornHead.Skull("player", null), skin), "a head without a profile")
+        assertNull(resolve(WornHead.Skull("zombie", profile), skin), "not a player head")
+        assertTrue(resolved.isEmpty())
+    }
+
+    @Test
+    fun `stab swing turns the swinging hand item`() {
+        val state = LivingRenderState().apply { stab = true; swing = 0.2f; swingArm = Arms.RIGHT }
+        val right = MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, null) }
+        val expected = MMat4f().apply { translateAssign(Vec3f(0.0f, -0.125f, 0.125f)); rotateXAssign(-70.0f * pi / 180.0f); translateAssign(Vec3f(0.0f, 0.125f, -0.125f)) }
+        fun assertMatrix(expected: MMat4f, actual: MMat4f) = (0 until 16).forEach { assertEquals(expected.unsafe[it / 4, it % 4], actual.unsafe[it / 4, it % 4], 1.0E-6f) }
+        assertMatrix(expected, right)
+        val spear = ItemStack(object : Item(minecraft("iron_spear")) {}, components = ItemComponents(added = mapOf(minecraft("kinetic_weapon") to mapOf("forward_movement" to 0.5f))))
+        assertMatrix(MMat4f(expected).apply { translateAssign(Vec3f(0.0f, 0.5f, 0.0f)) }, MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, spear) })
+        val defaulted = ItemStack(object : Item(minecraft("wooden_spear")) {}.apply { defaults = mapOf("minecraft:kinetic_weapon" to mapOf("forward_movement" to 0.25f)) })
+        assertMatrix(MMat4f(expected).apply { translateAssign(Vec3f(0.0f, 0.25f, 0.0f)) }, MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, defaulted) })
+        assertEquals(MMat4f().unsafe, MMat4f().apply { HeldItems.stab(this, state, Arms.LEFT, spear) }.unsafe)
+        state.stab = false
+        assertEquals(MMat4f().unsafe, MMat4f().apply { HeldItems.stab(this, state, Arms.RIGHT, spear) }.unsafe)
     }
 
     @Test

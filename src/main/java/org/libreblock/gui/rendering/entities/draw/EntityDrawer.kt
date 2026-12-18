@@ -20,6 +20,8 @@ import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
+import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.post.EntityOutline
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 
@@ -70,18 +72,29 @@ class EntityDrawer(
      * Skeletal draws of this frame that carry a nonzero outline colour, with that colour.
      */
     fun outlines(): List<Pair<OutlinedFeature.Outline, Int>> {
+        val outlines = ArrayList<Pair<OutlinedFeature.Outline, Int>>()
+        outlined<OutlinedFeature>({ it.renderer }) { feature, color -> for (instance in feature.outlineInstances) outlines += instance to color }
+        return outlines
+    }
+
+    /** Item and block meshes of this frame that carry a nonzero outline colour, with that colour. */
+    fun meshOutlines(): List<Pair<OutlinedMeshFeature, Int>> {
+        val outlines = ArrayList<Pair<OutlinedMeshFeature, Int>>()
+        outlined<OutlinedMeshFeature>({ it.renderer }) { feature, color -> outlines += feature to color }
+        return outlines
+    }
+
+    private inline fun <reified F> outlined(owner: (F) -> EntityRenderer<*>, add: (F, Int) -> Unit) {
         val scoreboard = renderer.session.scoreboard
         val localSpectator = renderer.session.player.gamemode == Gamemodes.SPECTATOR
         val outlinesKeyHeld = renderer.context.input.bindings.isDown(BindingsManager.SPECTATOR_OUTLINES)
-        val outlines = ArrayList<Pair<OutlinedFeature.Outline, Int>>()
         for (features in this.layers.values) {
             for (feature in features) {
-                if (feature !is OutlinedFeature) continue
-                val color = EntityOutline.color(feature.renderer.entity, scoreboard, localSpectator, outlinesKeyHeld)
-                if (color != 0) for (instance in feature.outlineInstances) outlines += instance to color
+                if (feature !is F) continue
+                val color = EntityOutline.color(owner(feature).entity, scoreboard, localSpectator, outlinesKeyHeld)
+                if (color != 0) add(feature, color)
             }
         }
-        return outlines
     }
 
 

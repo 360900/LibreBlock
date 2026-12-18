@@ -13,6 +13,7 @@
 
 package org.libreblock.gui.rendering.entities.feature
 
+import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
 
@@ -23,4 +24,12 @@ interface OutlinedFeature {
 
     /** One outlined draw: its geometry and the texture it was drawn with, [texture] when it replaced the mesh's own (rendering/post-effects 27). */
     class Outline(val instance: SkeletalInstance, val texture: SkeletalInstance.TextureOverride? = null)
+}
+
+/** A feature whose block-format mesh of this frame, such as an item or a block, receives the entity outline. */
+interface OutlinedMeshFeature {
+    val renderer: EntityRenderer<*>
+
+    /** Draws the loaded mesh, if any, with [shader] at the matrix it was drawn with. */
+    fun drawOutline(shader: OutlineBlockShader)
 }

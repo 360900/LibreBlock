@@ -92,7 +92,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
         )
         submitBase(model.name, model.mesh, pose, base)
         armor.submit(this, base, pose, isSmall)
-        held.submit(entity, state.mainArm, base, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        held.submit(entity, state, base, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         wings.submit(this, base, isSmall, state.partial, state.crouching)
         worn.submit(base, pose, false, state.walkPosition)
     }
@@ -119,7 +119,7 @@ class GiantRenderer(renderer: EntitiesRenderer, entity: Giant) : LivingModelRend
         HumanoidAnimation.bob(pose, Arms.RIGHT, state.age)
         HumanoidAnimation.bob(pose, Arms.LEFT, state.age)
         submitBase(MODEL.name, MODEL.mesh, pose, base)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
     }
 

@@ -163,7 +163,7 @@ class PiglinRenderer<E : LivingEntity>(
         submitBase(model.name, model.mesh, pose, base, translucent = true)
         worn.submit(base, pose, isBaby, state.walkPosition)
         wings.submit(this, base, state.baby, state.partial, state.crouching)
-        held.submit(entity, state.mainArm, base, state.baby) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        held.submit(entity, state, base) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
         armor.submit(this, base, pose, state.baby)
     }
 

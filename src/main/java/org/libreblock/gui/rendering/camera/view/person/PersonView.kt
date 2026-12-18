@@ -37,9 +37,14 @@ interface PersonView : CameraView {
     fun place(detached: Boolean): Pair<Vec3d, EntityRotation> {
         val entity = camera.context.requireSession().camera.entity
         val ticker = camera.ticker
-        val eye = ticker.eye(CameraPlacement.partial(entity.isFrozen, ticker.partial)).toDouble()
+        val partial = CameraPlacement.partial(entity.isFrozen, ticker.partial)
+        val eye = ticker.eye(partial).toDouble()
         val position = minecart(entity, eye) ?: entity.renderInfo.position.plus(y = eye)
-        val rotation = if (entity is LocalPlayerEntity) entity.physics.rotation else entity.renderInfo.rotation
+        val rotation = when (entity) {
+            is LocalPlayerEntity -> entity.physics.rotation
+            is LivingEntity -> EntityRotation(CameraPlacement.headYaw(partial, entity.oldHeadYaw, entity.physics.headYaw), entity.renderInfo.rotation.pitch)
+            else -> entity.renderInfo.rotation
+        }
         if (detached || entity !is LivingEntity || !entity.isSleeping) return Pair(position, rotation)
         val yaw = entity.bedFacing?.let { BED_YAW[it] }
         return Pair(CameraPlacement.sleeping(position), CameraPlacement.sleeping(yaw))
