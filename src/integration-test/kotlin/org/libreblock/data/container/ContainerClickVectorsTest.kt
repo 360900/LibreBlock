@@ -41,6 +41,7 @@ import org.libreblock.protocol.protocol.buffers.play.ItemSlotDisplay
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.*
 import org.testng.annotations.Test
 import java.nio.file.Files
@@ -150,7 +151,7 @@ class ContainerClickVectorsTest {
         // Vector 617: creative middle click clone
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val inv = s.player.items.inventory
             inv.setItem(36, s.stone(1))
             ContainerClicks.click(inv, 36, 2, Container.CLONE)
@@ -276,7 +277,7 @@ class ContainerClickVectorsTest {
         // Vector 649: creative pick-item bound to left button -> clone drag type 2
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val chest = ContainerTestUtil.createChest(s, id = 1)
             chest.floating = s.stone(3)
             val input = ContainerInput(chest)
@@ -295,7 +296,7 @@ class ContainerClickVectorsTest {
         // Vector 650: creative pick-item bound to right button -> greedy type 1 wins over clone
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val chest = ContainerTestUtil.createChest(s, id = 1)
             chest.floating = s.stone(3)
             val input = ContainerInput(chest)
@@ -476,7 +477,7 @@ class ContainerClickVectorsTest {
         // Vector 667 & 668: Alt+Control+Return in creative
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val chest = ContainerTestUtil.createChest(s, id = 1)
             chest.setItem(0, s.stone(1))
             val input = ContainerInput(chest)
@@ -489,7 +490,7 @@ class ContainerClickVectorsTest {
         }
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val chest = ContainerTestUtil.createChest(s, id = 1)
             chest.floating = s.stone(3)
             val input = ContainerInput(chest)
@@ -668,7 +669,7 @@ class ContainerClickVectorsTest {
             // Vector 760: cost 40 not takeable in survival
             menu.setData(0, 40)
             assertFalse(menu.takeable)
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             assertTrue(menu.takeable)
         }
         // Vectors 827, 828: brewing stand blaze powder shift-click
@@ -722,7 +723,7 @@ class ContainerClickVectorsTest {
         // Vectors 673, 674, 779: creative locked placeholder, disabled item, hotbar load
         run {
             val s = createSession()
-            s.player.testEntryGamemode(Gamemodes.CREATIVE)
+            s.player.testInfiniteMaterials()
             val creative = ContainerTestUtil.createCreative(s)
             // Vector 673: paper placeholder with creative_slot_lock
             val locked = s.item("paper", 1, ItemComponents(added = mapOf(ItemRules.CREATIVE_SLOT_LOCK to Unit)))

@@ -43,11 +43,7 @@ class ContainerItemS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
                 container.serverRevision = revision
             }
         }
-        if (sync.attached) {
-            // Any window's set-slot also updates the inventory menu, without its state id or pop time
-            if (containerId != PlayerInventory.CONTAINER_ID) items.inventory.lock.locked { items.inventory.setItem(slot, stack) }
-            sync.broadcast()
-        }
+        if (sync.attached) sync.broadcast()
     }
 
     override fun log(reducedLog: Boolean) {

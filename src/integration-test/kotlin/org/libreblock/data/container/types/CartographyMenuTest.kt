@@ -14,7 +14,6 @@
 
 package org.libreblock.data.container.types
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.ContainerClicks
 import org.libreblock.data.container.ContainerTestUtil
@@ -25,7 +24,7 @@ import org.libreblock.protocol.network.network.client.test.TestNetwork
 import org.libreblock.protocol.network.session.play.PacketTestUtil.assertNoPacket
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
-import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertSame
@@ -155,7 +154,7 @@ class CartographyMenuTest {
         menu[1].assertStack("glass_pane", 2)
 
         val creative = menu()
-        creative.session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        creative.session.player.testInfiniteMaterials()
         creative.put(creative.map(), creative.stack("glass_pane", 3), creative.map(locked = true))
         val packet = creative.send(2, 2, Container.CLONE)!!
         creative.floating.assertStack("filled_map", 64)

@@ -41,7 +41,7 @@ abstract class Container(
     val slots: MutableList<MenuSlot> = ArrayList()
     val data = IntArray(dataSlots)
     var serverRevision = 0
-    var floating: ItemStack? by observed(null)
+    open var floating: ItemStack? by observed(null)
     var revision by observed(0L)
         private set
 
@@ -58,7 +58,7 @@ abstract class Container(
         protected set
 
     open val inventory: PlayerInventory get() = session.player.items.inventory
-    val infiniteMaterials get() = session.player.gamemode == Gamemodes.CREATIVE
+    val infiniteMaterials get() = session.player.abilities.infiniteMaterials
     val spectator get() = session.player.gamemode == Gamemodes.SPECTATOR
 
     val size get() = slots.size

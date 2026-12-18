@@ -57,6 +57,11 @@ fun PlayerEntity.testGamemode(gamemode: Gamemodes) {
     (this as? LocalPlayerEntity)?.localGamemode = gamemode
 }
 
+/** Sets the instant-build ability flag of the abilities packet, leaving every game mode untouched. */
+fun LocalPlayerEntity.testInfiniteMaterials(value: Boolean = true) {
+    abilities = abilities.copy(infiniteMaterials = value)
+}
+
 /** Gives the player a tab list entry with [gamemode], leaving the local game mode untouched. */
 fun PlayerEntity.testEntryGamemode(gamemode: Gamemodes) {
     val id = uuid

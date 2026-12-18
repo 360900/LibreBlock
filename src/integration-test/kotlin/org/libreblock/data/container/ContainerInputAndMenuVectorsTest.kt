@@ -49,6 +49,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -338,7 +339,7 @@ class ContainerInputAndMenuVectorsTest {
 
     fun `vector 650 greedy drag wins over the pick-item clone on the right button`() {
         val s = createSession()
-        s.player.testEntryGamemode(Gamemodes.CREATIVE)
+        s.player.testInfiniteMaterials()
         val chest = ContainerTestUtil.createChest(s, id = 1)
         chest.floating = s.stone(3)
         val input = ContainerInput(chest)
@@ -379,7 +380,7 @@ class ContainerInputAndMenuVectorsTest {
 
     fun `vector 668 Control wins over Alt for a keyboard drag`() {
         val s = createSession()
-        s.player.testEntryGamemode(Gamemodes.CREATIVE)
+        s.player.testInfiniteMaterials()
         val chest = ContainerTestUtil.createChest(s, id = 1)
         chest.floating = s.stone(3)
         val input = ContainerInput(chest)

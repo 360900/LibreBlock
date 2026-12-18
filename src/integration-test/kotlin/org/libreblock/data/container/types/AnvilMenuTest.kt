@@ -43,6 +43,7 @@ import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
 import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -105,7 +106,7 @@ class AnvilMenuTest {
     private fun AnvilMenu.drain() = generateSequence { (session.connection as TestNetwork).take() }.toList()
 
     private fun AnvilMenu.creative() {
-        session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        session.player.testInfiniteMaterials()
     }
 
     private fun AnvilMenu.take() {
@@ -354,6 +355,18 @@ class AnvilMenuTest {
         assertEquals(creative.result!!.customName, "X")
         assertEquals(creative.result!!.int("repair_cost"), 79)
         assertEquals(creative.cost, 41)
+    }
+
+    fun `infinite materials follow the ability flag, not the tab list game mode`() {
+        val menu = anvil()
+        menu.session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        menu.put(menu.sword("repair_cost" to 39, "damage" to 1000), menu.stack("diamond"), "X")
+        assertNull(menu.result)
+        menu.session.player.testEntryGamemode(Gamemodes.SURVIVAL)
+        menu.creative()
+        menu.put(menu.sword("repair_cost" to 39, "damage" to 1000), menu.stack("diamond"), "X")
+        assertEquals(menu.result!!.int("damage"), 610)
+        assertTrue(menu.takeable)
     }
 
     fun `cost and repair cost stop at the integer maximum`() {

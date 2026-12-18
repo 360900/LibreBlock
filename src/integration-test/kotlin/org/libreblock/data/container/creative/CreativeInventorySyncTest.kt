@@ -13,7 +13,6 @@
 
 package org.libreblock.data.container.creative
 
-import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.data.container.Container
 import org.libreblock.data.container.creative.CreativeTestUtil.id
 import org.libreblock.data.container.creative.CreativeTestUtil.stack
@@ -25,11 +24,12 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.PlayC2SPacket
 import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.play.container.ContainerItemS2CP
+import org.libreblock.protocol.packets.s2c.play.container.ContainerItemsS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
-import org.libreblock.test.testEntryGamemode
+import org.libreblock.test.testInfiniteMaterials
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -209,7 +209,7 @@ class CreativeInventorySyncTest {
 
     fun `a mouse drag over the hotbar row distributes the carried stack and broadcasts at its end`() {
         val session = session()
-        session.player.testEntryGamemode(Gamemodes.CREATIVE)
+        session.player.testInfiniteMaterials()
         val menu = CreativeMenu(session, session.inventory)
         menu.selectTab(CreativeTabs.BUILDING_BLOCKS)
         session.sync.attach()
@@ -252,15 +252,46 @@ class CreativeInventorySyncTest {
         CreativeInventory.selected = CreativeTabs.DEFAULT
     }
 
-    fun `set slot for another container updates the player inventory while creative is open`() {
+    fun `set slot for another container changes no slot while creative is open`() {
         val session = session()
         session.sync.attach()
         session.inventory.serverRevision = 3
         session.setSlot(5, 36, "stone", revision = 7)
-        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
-        assertEquals(session.inventory.items[36]?.id, "stone")
-        assertEquals(session.inventory.items[36]?.popTime, 0)
+        assertEquals(session.sent(), emptyList<String>())
+        assertNull(session.inventory.items[36])
         assertEquals(session.inventory.serverRevision, 3)
+    }
+
+    fun `set slot for window 0 is echoed back when it differs from the last-broadcast copy`() {
+        val session = session()
+        session.sync.attach()
+        session.setSlot(0, 36, "stone", revision = 7)
+        assertEquals(session.inventory.items[36]?.id, "stone")
+        assertEquals(session.inventory.serverRevision, 7)
+        assertEquals(session.sent(), listOf("39 00 24 01 01 00 00"))
+        session.setSlot(0, 36, "stone")
+        assertEquals(session.sent(), emptyList<String>())
+    }
+
+    fun `set slot without infinite materials updates the last-broadcast copy but sends nothing`() {
+        val session = session()
+        session.sync.attach()
+        session.player.testInfiniteMaterials(false)
+        session.setSlot(0, 36, "stone")
+        assertEquals(session.sent(), emptyList<String>())
+        session.player.testInfiniteMaterials()
+        session.sync.broadcast()
+        assertEquals(session.sent(), emptyList<String>())
+    }
+
+    fun `set content of window 0 replaces the carried stack shared with the creative picker`() {
+        val session = session()
+        val menu = CreativeMenu(session, session.inventory)
+        val item = session.registries.item.getId(session.registries.stack("stone").item)
+        ContainerItemsS2CP(PlayInByteBuffer(byteArrayOf(0, 0, 0, 1, item.toByte(), 0, 0), session)).handle(session)
+        assertEquals(menu.floating?.id, "stone")
+        menu.floating = null
+        assertNull(session.inventory.floating)
     }
 
     fun `drop key on an inventory tab slot sends the remainder without updating the copy`() {
