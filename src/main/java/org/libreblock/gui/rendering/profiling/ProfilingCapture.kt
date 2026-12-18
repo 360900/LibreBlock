@@ -40,6 +40,7 @@ class ProfilingCapture(
 ) {
     class Sampler(val name: String, val category: String) {
         val values: MutableMap<Int, Double> = LinkedHashMap()
+        val samples: MutableMap<Int, Int> = HashMap()
     }
 
     private val samplers: MutableMap<String, Sampler> = LinkedHashMap()
@@ -53,7 +54,11 @@ class ProfilingCapture(
 
     fun sample(name: String, category: String, value: Double) {
         if (frame < 1) return
-        samplers.getOrPut(name) { Sampler(name, category) }.values[frame] = value
+        val sampler = samplers.getOrPut(name) { Sampler(name, category) }
+        val count = sampler.samples[frame] ?: 0
+        val previous = sampler.values[frame]
+        sampler.values[frame] = if (previous == null) value else (previous * count + value) / (count + 1)
+        sampler.samples[frame] = count + 1
     }
 
     fun register(name: String, category: String) {
@@ -104,6 +109,7 @@ class ProfilingCapture(
         const val CPU = "cpu"
         const val JVM = "jvm"
         const val EVENT_LOOPS = "event-loops"
+        const val CONSECUTIVE_EXECUTORS = "consecutive-executors"
         const val CHUNK_RENDERING = "chunk rendering"
         const val CHUNK_DISPATCHING = "chunk rendering dispatching"
         const val GPU = "gpu"

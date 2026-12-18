@@ -93,6 +93,16 @@ class ProfilingCaptureTest {
     }
 
     @Test
+    fun `same named samplers are averaged within a frame`() {
+        val capture = ProfilingCapture(0)
+        capture.register("shared-queue-size", "consecutive-executors")
+        capture.startFrame(10)
+        capture.sample("shared-queue-size", "consecutive-executors", 2.0)
+        capture.sample("shared-queue-size", "consecutive-executors", 4.0)
+        assertEquals("@tick,shared-queue-size\r\n1,3.0\r\n", capture.metrics()["client/metrics/consecutive-executors.csv"])
+    }
+
+    @Test
     fun `metrics by category`() {
         val capture = ProfilingCapture(0)
         capture.register("gpuUtilization", "gpu")

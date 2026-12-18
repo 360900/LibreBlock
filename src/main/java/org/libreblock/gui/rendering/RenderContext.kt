@@ -55,6 +55,7 @@ import org.libreblock.gui.rendering.light.RenderLight
 import org.libreblock.gui.rendering.map.MapDecorationsAtlas
 import org.libreblock.gui.rendering.map.WorldMapDrawer
 import org.libreblock.gui.rendering.models.loader.ModelLoader
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.reload.LoadingOverlayState
 import org.libreblock.gui.rendering.reload.ResourceReloadManager
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
@@ -207,7 +208,7 @@ class RenderContext(
     val glint = GlintManager(this)
     val textures = system.createTextureManager()
 
-    val queue = Queue(runner = ClientCrashes::runTask)
+    val queue = Queue(runner = ClientCrashes::runTask).also { ProfilingSources.taskLoop("Client", it) }
 
     val shaders = ShaderManager(this)
     val framebuffer = FramebufferManager(this)

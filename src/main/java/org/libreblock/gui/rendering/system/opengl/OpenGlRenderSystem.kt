@@ -161,6 +161,15 @@ class OpenGlRenderSystem(
         uniformBufferAlignment = gl { glGetInteger(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT) }.coerceAtLeast(1)
         this.gpuType = gl { glGetString(GL_RENDERER) } ?: "UNKNOWN"
         this.extensions = gl { (0 until glGetInteger(GL_NUM_EXTENSIONS)).mapNotNull { glGetStringi(GL_EXTENSIONS, it) } }
+        val extensions = this.extensions.toSet()
+        features = GpuDeviceFeatures(
+            wireframeFillMode = true,
+            shaderDrawParameters = "GL_ARB_shader_draw_parameters" in extensions,
+            multiDrawIndirect = "GL_ARB_multi_draw_indirect" in extensions,
+            drawIndirect = "GL_ARB_draw_indirect" in extensions,
+            nonZeroFirstInstance = "GL_ARB_base_instance" in extensions,
+            persistentMapping = "GL_ARB_buffer_storage" in extensions,
+        )
 
         val capabilities = GL.getCapabilities()
         if (capabilities.OpenGL45 || capabilities.GL_ARB_clip_control) {
@@ -312,6 +321,8 @@ class OpenGlRenderSystem(
         private set
     override lateinit var gpuType: String
         private set
+    private var features = GpuDeviceFeatures()
+    override val deviceFeatures get() = features
 
     override fun readPixels(start: Vec2i, size: Vec2i): TextureBuffer {
         val buffer = RGBA8Buffer(size)

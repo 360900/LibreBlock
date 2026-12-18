@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.renderer.renderer.AsyncRenderer
 import org.libreblock.gui.rendering.renderer.renderer.RendererBuilder
 import org.libreblock.gui.rendering.renderer.renderer.world.LayerSettings
 import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.renderer.renderer.world.WorldRenderer
 import org.libreblock.protocol.network.session.play.PlaySession
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,7 +46,7 @@ class EntitiesRenderer(
     val drawer = EntityDrawer(this)
     val pickups = PickupAnimations(this)
     val trims = TrimTextures(context)
-    val queue = Queue()
+    val queue = Queue().also { ProfilingSources.taskLoop("Entities", it) }
 
 
     /** Run after the world entities are collected, before sorting. */

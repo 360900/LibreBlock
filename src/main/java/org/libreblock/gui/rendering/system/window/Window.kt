@@ -26,8 +26,16 @@ import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.util.delegate.RenderingDelegate.observeRendering
 import org.libreblock.util.system.SystemUtil
 
+data class SurfaceState(
+    val presentMode: String? = null,
+    val width: Int = 0,
+    val height: Int = 0,
+)
+
 interface Window : ObserverOwner {
     val systemScale: Vec2f
+
+    val surface: SurfaceState get() = SurfaceState(presentMode = if (swapInterval == 0) "IMMEDIATE" else "FIFO", width = size.x, height = size.y)
 
     var size: Vec2i
     var minSize: Vec2i

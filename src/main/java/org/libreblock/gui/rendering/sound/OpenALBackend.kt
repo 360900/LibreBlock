@@ -19,6 +19,7 @@ import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.stream.InputStreamUtil.readAll
 import org.libreblock.assets.AssetsManager
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.sound.sounds.ResolvedSound
 import org.libreblock.gui.rendering.sound.sounds.VorbisDecoder
 import org.libreblock.util.logging.Log
@@ -43,7 +44,6 @@ import org.lwjgl.openal.SOFTOutputLimiter.ALC_OUTPUT_LIMITER_SOFT
 import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** OpenAL 1.1 / OpenAL Soft voices; every OpenAL call runs on the audio thread through [queue] (sound/engine 4.4, 7, 9 and 12.5). */
@@ -68,7 +68,7 @@ class OpenALBackend(
     private var staticLimit = 0
     private var streamingLimit = 0
     private val buffers: MutableMap<ResourceLocation, CompletableFuture<StaticBuffer?>> = HashMap()
-    private val decoder = Executors.newSingleThreadExecutor { Thread(it, "Sound decoding").apply { isDaemon = true } }
+    private val decoder = ProfilingSources.newSingleThreadExecutor("Sound decoding") { Thread(it, "Sound decoding").apply { isDaemon = true } }
 
     val staticCount: Int get() = static.get()
     val staticCapacity: Int get() = staticLimit

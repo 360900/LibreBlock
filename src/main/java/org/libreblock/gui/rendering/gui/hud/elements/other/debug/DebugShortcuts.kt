@@ -47,6 +47,7 @@ import org.libreblock.gui.rendering.input.key.DebugKeyBindings
 import org.libreblock.gui.rendering.input.key.KeyDisplayNames
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
 import org.libreblock.gui.rendering.profiling.ProfilingCapture
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.textures.TextureDump
 import org.libreblock.input.controls.DebugActions
 import org.libreblock.protocol.packets.c2s.play.block.BlockNbtC2SP
@@ -146,6 +147,7 @@ class DebugShortcuts(
     private var cpuBaseline: Array<LongArray>? = null
     private var cpuLoad = DoubleArray(0)
     private var cpuRead = 0L
+    private var profilingSources: List<ProfilingSources.Source> = emptyList()
 
     fun crashSuppressing() = crash.suppressing(now())
 
@@ -256,7 +258,9 @@ class DebugShortcuts(
         ClientCrashes.clientDetails(report.system, Client.active)
         val system = report.system.entries.toList()
         val capture = ProfilingCapture(System.nanoTime(), { system }, if (GameOptionsManager.enabled) GameOptionsManager.options.profilingDump() else emptyList())
-        for (sampler in listOf(ProfilingCapture.TICKTIME to ProfilingCapture.TICKING, HEAP to ProfilingCapture.JVM, PENDING_TASKS to ProfilingCapture.EVENT_LOOPS, "totalChunks" to ProfilingCapture.CHUNK_RENDERING, "renderedChunks" to ProfilingCapture.CHUNK_RENDERING, "lastViewDistance" to ProfilingCapture.CHUNK_RENDERING, "gpuUtilization" to ProfilingCapture.GPU)) capture.register(sampler.first, sampler.second)
+        profilingSources = ProfilingSources.snapshot()
+        for (source in profilingSources) capture.register(source.column, source.category)
+        for (sampler in listOf(ProfilingCapture.TICKTIME to ProfilingCapture.TICKING, HEAP to ProfilingCapture.JVM, "totalChunks" to ProfilingCapture.CHUNK_RENDERING, "renderedChunks" to ProfilingCapture.CHUNK_RENDERING, "lastViewDistance" to ProfilingCapture.CHUNK_RENDERING, "gpuUtilization" to ProfilingCapture.GPU)) capture.register(sampler.first, sampler.second)
         if (context.renderer[ChunkRenderer] != null) for (sampler in listOf("freeBufferCount", "compileQueueSize")) capture.register(sampler, ProfilingCapture.CHUNK_DISPATCHING)
         for (cpu in 0 until Runtime.getRuntime().availableProcessors()) capture.register("cpu#$cpu", ProfilingCapture.CPU)
         // The first CPU sample measures the load since this capture started, not since some older reading.
@@ -272,6 +276,7 @@ class DebugShortcuts(
         val capture = capture ?: return
         if (context.session !== session || !session.world.loaded) {
             this.capture = null
+            profilingSources = emptyList()
             return
         }
         capture.startFrame(now)
@@ -317,9 +322,10 @@ class DebugShortcuts(
         if (cpuRead != Long.MIN_VALUE) for ((index, load) in cpuLoad.withIndex()) capture.sample("cpu#$index", ProfilingCapture.CPU, load)
         val runtime = Runtime.getRuntime()
         capture.sample(HEAP, ProfilingCapture.JVM, ((runtime.totalMemory() - runtime.freeMemory()) / 1048576.0f).toDouble())
-        capture.sample(PENDING_TASKS, ProfilingCapture.EVENT_LOOPS, context.queue.size.toDouble())
+        for (source in profilingSources) source.sample()?.let { capture.sample(source.column, source.category, it.toDouble()) }
         if (!capture.endFrame(now, segment)) return
         this.capture = null
+        profilingSources = emptyList()
         stopProfiling(capture, now)
     }
 
@@ -398,7 +404,6 @@ class DebugShortcuts(
         const val PROFILING_DURATION_MS = 10_000L
         const val MANUAL_CRASH = "Manually triggered debug crash"
         const val HEAP = "heap MiB"
-        const val PENDING_TASKS = "Client-pending-tasks"
         const val CPU_REREAD_MS = 501L
         val PROCESSOR: CentralProcessor by lazy { SystemInfo().hardware.processor }
 

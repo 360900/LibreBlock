@@ -30,6 +30,7 @@ import org.libreblock.config.profile.profiles.gui.chat.NarratorModes
 import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.gui.rendering.sound.AudioPlayer
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
+import org.libreblock.gui.rendering.system.window.SurfaceState
 import org.libreblock.modding.loader.ModLoader
 import org.libreblock.properties.LibreBlockProperties
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -359,13 +360,16 @@ object ClientCrashes {
             players(world.entities.snapshot().filterIsInstance<PlayerEntity>().map { player ->
                 val position = player.physics.position
                 val permission = if (player === session.player) session.player.permissionLevel else 0
-                player(player.javaClass.simpleName, player.additional.name, world.entities.getId(player), position.x, position.y, position.z, player.gamemode.name, permission)
+                player(player.javaClass.simpleName, player.additional.name, world.entities.getId(player), position.x, position.y, position.z, player.listGamemode?.name, permission)
             })
         }
         section.detail("Chunk stats") { "${world.chunks.capacity}, ${world.chunks.chunks.size}" }
         section.detail("Level dimension") { world.name ?: world.dimension.effects }
         section.detail("Level time") { "${world.time.age} game time, ${world.time.clock} day time" }
-        spawn(section) { session.player.compass?.position?.let { location(it.x, it.y, it.z, world.dimension.minY, world.dimension.maxY) } }
+        spawn(section) {
+            val position = session.player.compass.position
+            location(position.x, position.y, position.z, world.dimension.minY, world.dimension.maxY)
+        }
         section.detail("Server brand") { session.serverInfo.brand }
         section["Server type"] = if (SingleplayerSessions.manager(session) != null) "Integrated singleplayer server" else "Non-integrated multiplayer server"
         section.detail("Tracked entity count") { world.entities.size }
@@ -422,6 +426,8 @@ object ClientCrashes {
         return builder.toString()
     }
 
+    fun surface(state: SurfaceState) = surface(false, false, false, state.presentMode?.let { Triple(it, state.width, state.height) })
+
     /**
      * The client entries of the system details; without [client] the conditional ones are left out. [language] is the selected language
      * code, null while no language is loaded.
@@ -431,7 +437,7 @@ object ClientCrashes {
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
         section.detail("Window size") { context?.window?.size?.let { "${it.x}x${it.y}" } ?: "<not initialized>" }
-        section.detail("Surface Info") { context?.window?.let { surface(false, false, false, Triple(if (it.swapInterval == 0) "IMMEDIATE" else "FIFO", it.size.x, it.size.y)) } ?: "<no surface>" }
+        section.detail("Surface Info") { context?.window?.let { surface(it.surface) } ?: "<no surface>" }
         section.detail("SDL Platform") { context?.window?.platform ?: "unknown platform" }
         val system = context?.system
         if (system == null || !system.active) {
@@ -442,6 +448,8 @@ object ClientCrashes {
             section["Graphics Vendor"] = system.vendorString
             section["Graphics Drivers"] = system.version
             section["Graphics Device Extensions"] = system.extensions.joinToString(", ")
+            section["Graphics Device Type"] = system.deviceType
+            section["Graphics Device Features"] = system.deviceFeatures.text()
         }
         section["GL debug messages"] = if (system == null || !system.active) "<no renderer available>" else GlDebugMessages.active?.text() ?: "<debugging unavailable>"
         section.detail("Is Modded") { ModLoader.mods.mods.size.let { if (it > 0) "Definitely; $it mods loaded" else "Probably not. No mods loaded" } }
@@ -449,6 +457,10 @@ object ClientCrashes {
         section["Type"] = "Client"
         val options = GameOptionsManager.options
         if (GameOptionsManager.enabled) {
+            if (client != null && system != null && system.active) {
+                val warnings = GpuWarnings.evaluate(system.gpuType, system.version, system.vendorString, GpuWarnings.NONE)
+                if (warnings.isNotEmpty()) section["GPU Warnings"] = warnings
+            }
             section["Transparency"] = if (options.improvedTransparency.value) "shader" else "regular"
             section.detail("Render Distance") {
                 val option = options.renderDistance.value

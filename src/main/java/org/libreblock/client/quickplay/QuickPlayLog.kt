@@ -14,6 +14,7 @@
 package org.libreblock.client.quickplay
 
 import org.libreblock.data.abilities.Gamemodes
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -21,7 +22,6 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 /** The quick play log file (spec ui/world-options-remote statement 31). */
@@ -38,7 +38,7 @@ object QuickPlayLog {
     @Volatile
     var world: WorldData? = null
 
-    private val IO = Executors.newSingleThreadExecutor { Thread(it, "Quick play log IO").apply { isDaemon = true } }
+    private val IO = ProfilingSources.newSingleThreadExecutor("Quick play log IO") { Thread(it, "Quick play log IO").apply { isDaemon = true } }
 
     /** A play login: queues a write that reads the world data, the instant and the game mode when it runs. */
     fun login(gamemode: () -> Gamemodes?, path: Path? = this.path, clock: () -> Instant = Instant::now): Future<*>? {

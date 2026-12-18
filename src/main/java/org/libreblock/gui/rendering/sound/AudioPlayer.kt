@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.Rendering
 import org.libreblock.gui.rendering.events.CameraPositionChangeEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.hud.elements.captions.SoundCaptions
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.logging.Log
@@ -56,7 +57,7 @@ class AudioPlayer(
     private val environment get() = rendering.context.environment
     private val assets get() = environment.assets
     private val profile = environment.profiles.audio
-    private val queue = Queue()
+    private val queue = Queue().also { ProfilingSources.taskLoop("Audio", it) }
     private val session get() = rendering.context.session
     val definitions = SoundManager()
     override fun knownSounds() = definitions.sounds.keys

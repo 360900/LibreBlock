@@ -21,6 +21,7 @@ import org.libreblock.data.accounts.Account
 import org.libreblock.data.accounts.AccountCapabilities
 import org.libreblock.data.entities.entities.player.properties.ResolvableProfile
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.network.session.play.PlaySessionStates.Companion.disconnected
@@ -52,7 +53,6 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
-import java.util.concurrent.Executors
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.nanoseconds
@@ -105,7 +105,7 @@ class SingleplayerManager(
     private var lan = false
     private var broadcast: LanHost.Broadcast? = null
     private val promoted = mutableSetOf<UUID>()
-    private val tasks = Executors.newSingleThreadExecutor { Thread(it, "singleplayer-host").apply { isDaemon = true } }
+    private val tasks = ProfilingSources.newSingleThreadExecutor("singleplayer-host") { Thread(it, "singleplayer-host").apply { isDaemon = true } }
 
     @Volatile
     private var attached: PlaySession? = null

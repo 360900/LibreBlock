@@ -92,6 +92,10 @@ abstract class PlayerEntity(
     open val gamemode: Gamemodes
         get() = resolveAdditional()?.gamemode ?: Gamemodes.SURVIVAL
 
+    /** The player-list entry's game mode, null when there is no entry. */
+    open val listGamemode: Gamemodes?
+        get() = resolveAdditional()?.gamemode
+
     @get:SynchronizedEntityData
     val playerAbsorptionHearts: Float
         get() = data.get(ABSORPTION_HEARTS_DATA, 0.0f)

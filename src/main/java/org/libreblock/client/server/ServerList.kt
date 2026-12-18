@@ -13,6 +13,7 @@
 
 package org.libreblock.client.server
 
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.protocol.buffers.InByteBuffer
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
 import org.libreblock.terminal.RunConfiguration
@@ -22,7 +23,6 @@ import org.libreblock.util.logging.LogMessageType
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
 /** The saved servers in `servers.dat` (spec ui/multiplayer-realms section 1). */
@@ -113,7 +113,7 @@ class ServerList(val directory: Path = RunConfiguration.home) {
         const val MAX_HIDDEN = 16
         private const val RETRIES = 10
 
-        private val IO = Executors.newSingleThreadExecutor { Thread(it, "Server list IO").apply { isDaemon = true } }
+        private val IO = ProfilingSources.newSingleThreadExecutor("Server list IO") { Thread(it, "Server list IO").apply { isDaemon = true } }
 
         /** Saves one entry on the background I/O queue (play `server_data`, resource pack and code of conduct decisions). */
         fun saveSingle(server: ServerData, directory: Path = RunConfiguration.home): Future<*> {

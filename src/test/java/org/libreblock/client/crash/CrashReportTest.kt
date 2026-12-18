@@ -19,7 +19,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugCrashHold
+import org.libreblock.gui.rendering.system.base.GpuDeviceFeatures
 import org.libreblock.gui.rendering.system.opengl.GlDebugMessages
+import org.libreblock.gui.rendering.system.window.SurfaceState
 import java.io.File
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -278,6 +280,20 @@ class CrashReportTest {
     fun `surface info`() {
         assertEquals("acquired, FIFO, 1920 x 1080", ClientCrashes.surface(false, true, false, Triple("FIFO", 1920, 1080)))
         assertEquals("unconfigured", ClientCrashes.surface(false, false, false, null))
+        assertEquals("MAILBOX, 800 x 600", ClientCrashes.surface(SurfaceState(presentMode = "MAILBOX", width = 800, height = 600)))
+        assertEquals("unconfigured", ClientCrashes.surface(SurfaceState()))
+    }
+
+    @Test
+    fun `gpu warnings and device features`() {
+        val patterns = GpuWarnings.Patterns(renderer = listOf(Regex("Foo")), vendor = listOf(Regex("Bar")))
+        assertEquals("renderer: Foovendor: Bar", GpuWarnings.evaluate("Foo GPU", "1.0", "Bar Inc", patterns))
+        assertEquals("version: 123.45", GpuWarnings.evaluate("GPU", "123.45", "Vendor", GpuWarnings.Patterns(version = listOf(Regex("\\d+\\.\\d+")))))
+        assertEquals("", GpuWarnings.evaluate("GPU", "1.0", "Vendor", GpuWarnings.NONE))
+        assertEquals(
+            "DeviceFeatures[dxgiSurface=false, wireframeFillMode=true, shaderDrawParameters=false, multiDrawDirectInterleaved=false, multiDrawDirectSeparate=false, multiDrawIndirect=false, drawIndirect=false, nonZeroFirstInstance=false, persistentMapping=false]",
+            GpuDeviceFeatures(wireframeFillMode = true).text(),
+        )
     }
 
     @Test

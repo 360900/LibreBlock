@@ -23,6 +23,7 @@ import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.StartingWorldScreen
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.singleplayer.LanHost
 import org.libreblock.singleplayer.SingleplayerManager
@@ -32,12 +33,11 @@ import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as Spec
 
 /** Apply on a hosted world (spec ui/lan-host statements 32 to 36): the host calls run in order off the render thread, the scope change last. */
 object HostedWorld {
-    private val executor = Executors.newSingleThreadExecutor { Thread(it, "world-options-host").apply { isDaemon = true } }
+    private val executor = ProfilingSources.newSingleThreadExecutor("world-options-host") { Thread(it, "world-options-host").apply { isDaemon = true } }
 
     /** Statement 32 steps 1, 3 and 4. */
     fun apply(host: WorldHost, changes: Spec.Changes, scope: (Spec.Scope) -> Unit) {

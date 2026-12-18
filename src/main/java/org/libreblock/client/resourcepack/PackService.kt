@@ -38,6 +38,7 @@ import org.libreblock.assets.pack.server.ServerPackUi
 import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.config.options.GameOptionsManager
 import org.libreblock.config.profile.profiles.resources.ResourcesProfile
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.ResourcepackC2SP
 import org.libreblock.terminal.RunConfiguration
@@ -50,7 +51,6 @@ import java.nio.file.Path
 import java.util.Collections
 import java.util.UUID
 import java.util.WeakHashMap
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.io.path.div
 
@@ -78,7 +78,7 @@ object PackService {
 
     /** The "main thread" of the server pack manager and of reloads */
     private var thread: Thread? = null
-    private val executor = Executors.newSingleThreadExecutor { Thread(it, "PackService").apply { isDaemon = true; thread = this } }
+    private val executor = ProfilingSources.newSingleThreadExecutor("PackService") { Thread(it, "PackService").apply { isDaemon = true; thread = this } }
 
     private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(profile?.let(storeRoot), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
     val server = ServerPackSource()

@@ -13,6 +13,7 @@
 
 package org.libreblock.assets.pack.server
 
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.util.json.Jackson
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -35,7 +36,6 @@ import java.time.Instant
 import java.util.HexFormat
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.math.floor
@@ -180,7 +180,7 @@ class ServerPackDownloader(
     private val progress: () -> DownloadProgress = { object : DownloadProgress {} },
     private val fetch: (URL, Map<String, String>) -> Pair<InputStream, Long?> = ::httpFetch,
 ) : ServerPackDownloads {
-    private val worker = Executors.newSingleThreadExecutor { Thread(it, "ServerPackDownloader").apply { isDaemon = true } }
+    private val worker = ProfilingSources.newSingleThreadExecutor("ServerPackDownloader") { Thread(it, "ServerPackDownloader").apply { isDaemon = true } }
 
     private class Cancelled : Exception(null, null, false, false)
 

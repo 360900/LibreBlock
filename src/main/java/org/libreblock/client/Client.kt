@@ -53,6 +53,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.title.TitleScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.ConnectScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.connect.DisconnectedScreen
 import org.libreblock.gui.rendering.gui.gui.screen.title.multiplayer.MultiplayerScreen
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.title.ReloadOverlay
 import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.listener.CallbackEventListener
@@ -111,7 +112,7 @@ class Client(
     private var tasksThread: Thread? = null
 
     /** Attaches, detaches and disconnects in order, off the render thread and the shared pool. */
-    private val tasks = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { Thread(it, "Client session").apply { isDaemon = true; tasksThread = this } }
+    private val tasks = ThreadPoolExecutor(0, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue<Runnable>()) { Thread(it, "Client session").apply { isDaemon = true; tasksThread = this } }.also { ProfilingSources.orderedExecutor("Client session", it) }
     private var packs: ClientPacks? = null
 
     /** Spec other/gaps-9 Part 3. */

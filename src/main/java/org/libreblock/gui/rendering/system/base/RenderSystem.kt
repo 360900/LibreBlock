@@ -127,6 +127,8 @@ interface RenderSystem {
     val textureUnits: TextureUnits
     val version: String
     val gpuType: String
+    val deviceType: String get() = "OTHER"
+    val deviceFeatures: GpuDeviceFeatures get() = GpuDeviceFeatures()
 
     /** Largest anisotropy the device filters with, 1 without anisotropic filtering */
     val maxAnisotropy: Float get() = 1.0f

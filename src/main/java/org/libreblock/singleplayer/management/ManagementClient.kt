@@ -14,6 +14,7 @@
 package org.libreblock.singleplayer.management
 
 import com.fasterxml.jackson.databind.JsonNode
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
 import org.libreblock.util.logging.LogMessageType
@@ -26,7 +27,6 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
@@ -40,7 +40,7 @@ class ManagementClient private constructor(
 ) : AutoCloseable {
     private val pending = ConcurrentHashMap<Long, CompletableFuture<JsonNode>>()
     private val ids = AtomicLong()
-    private val events = Executors.newSingleThreadExecutor { Thread(it, "management-notifications").apply { isDaemon = true } }
+    private val events = ProfilingSources.newSingleThreadExecutor("management-notifications") { Thread(it, "management-notifications").apply { isDaemon = true } }
     private val closed = CompletableFuture<Unit>()
     private lateinit var socket: WebSocket
 

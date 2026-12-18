@@ -14,6 +14,7 @@
 package org.libreblock.gui.rendering
 
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.concurrent.queue.Queue
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.client.Client
 import org.libreblock.client.crash.ClientCrashes
@@ -29,6 +30,7 @@ import org.libreblock.gui.rendering.chunk.entities.BlockEntityRenderSystem
 import org.libreblock.gui.rendering.framebuffer.FramebufferShader
 import org.libreblock.gui.rendering.gui.hud.elements.other.debug.DebugShortcuts
 import org.libreblock.gui.rendering.input.key.manager.InputTestUtil.simulate
+import org.libreblock.gui.rendering.profiling.ProfilingSources
 import org.libreblock.gui.rendering.renderer.renderer.RendererManager
 import org.libreblock.gui.rendering.renderer.renderer.pipeline.world.WorldRendererPipeline
 import org.libreblock.gui.rendering.sky.SkyRenderer
@@ -351,6 +353,25 @@ class RenderingSessionTest {
         val size = RenderTestUtil.context.window.size
         assertEquals(section["Surface Info"], "FIFO, ${size.x} x ${size.y}")
         assertEquals(section["Graphics Device Extensions"], "GL_dummy_a, GL_dummy_b")
+        assertEquals(section["Graphics Device Type"], "OTHER")
+        assertEquals(section["Graphics Device Features"], "DeviceFeatures[dxgiSurface=false, wireframeFillMode=false, shaderDrawParameters=false, multiDrawDirectInterleaved=false, multiDrawDirectSeparate=false, multiDrawIndirect=false, drawIndirect=false, nonZeroFirstInstance=false, persistentMapping=false]")
+        assertNull(section["Backend failure reason"])
+    }
+
+    fun `profiling samples other live task loops and ordered executors`() {
+        val queue = Queue()
+        ProfilingSources.taskLoop("Probe", queue)
+        val executor = ProfilingSources.newSingleThreadExecutor("Probe") { Thread(it, "Probe") }
+        try {
+            val profiled = profile(listOf(cpuTicks(100, 900), cpuTicks(125, 975), cpuTicks(175, 1000)), listOf(1_000_000L, 1_000_002L, 1_000_004L))
+            val loops = profiled.metrics["client/metrics/event-loops.csv"]!!.split("\r\n").first().split(',').toSet()
+            assertTrue("Client-pending-tasks" in loops)
+            assertTrue("Probe-pending-tasks" in loops)
+            val executors = profiled.metrics["client/metrics/consecutive-executors.csv"]!!.split("\r\n").first().split(',').toSet()
+            assertTrue("Probe-queue-size" in executors)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     /** One reading of every CPU's tick counters in OSHI's order: user, nice, system, idle, IO wait, IRQ, soft IRQ, steal. */

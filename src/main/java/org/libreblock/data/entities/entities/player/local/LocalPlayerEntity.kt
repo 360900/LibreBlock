@@ -94,9 +94,6 @@ class LocalPlayerEntity(
     var previousGamemode: Gamemodes? = null
     /** The local game mode, separate from the player-list entry's. */
     var localGamemode: Gamemodes by observed(Gamemodes.SURVIVAL)
-    /** The own player-list entry's game mode, looked up until found and then kept even if the entry is removed. */
-    val listGamemode: Gamemodes?
-        get() = resolveAdditional()?.gamemode
     var permissionLevel by observed(0)
     var using: ItemUsing? by observed(null)
     override var reducedDebugInfo by observed(false)
