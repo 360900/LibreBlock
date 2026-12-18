@@ -711,7 +711,7 @@
   "minecraft:chest_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -851,7 +851,7 @@
   "minecraft:command_block_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -1465,7 +1465,7 @@
   "minecraft:falling_block": {
     "width": 0.98,
     "height": 0.98,
-    "eye_height": 0.833,
+    "eye_height": 0.83300006,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 10,
@@ -1637,7 +1637,7 @@
   "minecraft:furnace_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -1926,7 +1926,7 @@
   "minecraft:hoglin": {
     "width": 1.3964844,
     "height": 1.4,
-    "eye_height": 1.1899999,
+    "eye_height": 1.19,
     "category": "monster",
     "fire_immune": false,
     "tracking_range": 8,
@@ -1973,7 +1973,7 @@
   "minecraft:hopper_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -2433,7 +2433,7 @@
   "minecraft:minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -2608,7 +2608,7 @@
   "minecraft:ocelot": {
     "width": 0.6,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "creature",
     "fire_immune": false,
     "tracking_range": 10,
@@ -3054,7 +3054,7 @@
   "minecraft:polar_bear": {
     "width": 1.4,
     "height": 1.4,
-    "eye_height": 1.1899999,
+    "eye_height": 1.19,
     "category": "creature",
     "fire_immune": false,
     "tracking_range": 10,
@@ -3235,7 +3235,7 @@
   "minecraft:ravager": {
     "width": 1.95,
     "height": 2.2,
-    "eye_height": 1.87,
+    "eye_height": 1.8700001,
     "category": "monster",
     "fire_immune": false,
     "tracking_range": 10,
@@ -3700,7 +3700,7 @@
   "minecraft:spawner_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -4027,7 +4027,7 @@
   "minecraft:tnt_minecart": {
     "width": 0.98,
     "height": 0.7,
-    "eye_height": 0.59499997,
+    "eye_height": 0.595,
     "category": "misc",
     "fire_immune": false,
     "tracking_range": 8,
@@ -4455,7 +4455,7 @@
   "minecraft:wither": {
     "width": 0.9,
     "height": 3.5,
-    "eye_height": 2.975,
+    "eye_height": 2.9750001,
     "category": "monster",
     "fire_immune": true,
     "tracking_range": 10,
@@ -4599,7 +4599,7 @@
   "minecraft:zoglin": {
     "width": 1.3964844,
     "height": 1.4,
-    "eye_height": 1.1899999,
+    "eye_height": 1.19,
     "category": "monster",
     "fire_immune": true,
     "tracking_range": 8,

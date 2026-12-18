@@ -287,15 +287,15 @@ class EntityTypeTest {
             "1.9" to 1, "3.5" to 1, "2.4" to 1,
         ))
         assertEquals(types.groupingBy { it.eyeHeight.toString() }.eachCount(), mapOf(
-            "0.5625" to 22, "0.2125" to 14, "0.0" to 10, "1.74" to 9, "0.59499997" to 8, "0.425" to 5, "0.13" to 5,
-            "1.62" to 5, "1.6575" to 4, "1.52" to 4, "0.26" to 3, "0.2751" to 3, "0.4" to 3, "1.1899999" to 3,
+            "0.5625" to 22, "0.2125" to 14, "0.0" to 10, "1.74" to 9, "0.595" to 8, "0.425" to 5, "0.13" to 5,
+            "1.62" to 5, "1.6575" to 4, "1.52" to 4, "0.26" to 3, "0.2751" to 3, "0.4" to 3, "1.19" to 3,
             "1.79" to 3, "0.265625" to 3, "0.45" to 2, "0.3" to 2, "2.275" to 2, "1.3" to 2, "1.445" to 2,
             "0.85" to 2, "1.7" to 2, "2.6" to 2, "1.7765" to 2, "0.325" to 2, "0.175" to 2, "0.68" to 2,
             "0.36" to 1, "1.7775" to 1, "1.53" to 1, "1.3452" to 1, "0.35" to 1, "0.644" to 1, "0.195" to 1,
-            "0.8125" to 1, "2.3" to 1, "1.425" to 1, "0.99875" to 1, "6.8" to 1, "2.55" to 1, "0.833" to 1,
+            "0.8125" to 1, "2.3" to 1, "1.425" to 1, "0.99875" to 1, "6.8" to 1, "2.55" to 1, "0.83300006" to 1,
             "10.44" to 1, "1.105" to 1, "2.295" to 1, "0.0625" to 1, "1.0625" to 1, "0.54" to 1, "0.765" to 1,
-            "0.455" to 1, "0.59" to 1, "1.87" to 1, "1.235" to 1, "0.5" to 1, "1.05" to 1, "0.19500001" to 1,
-            "0.15" to 1, "0.34" to 1, "0.65" to 1, "0.51875" to 1, "2.4650002" to 1, "2.975" to 1, "2.1" to 1,
+            "0.455" to 1, "0.59" to 1, "1.8700001" to 1, "1.235" to 1, "0.5" to 1, "1.05" to 1, "0.19500001" to 1,
+            "0.15" to 1, "0.34" to 1, "0.65" to 1, "0.51875" to 1, "2.4650002" to 1, "2.9750001" to 1, "2.1" to 1,
         ))
     }
 
@@ -404,6 +404,17 @@ class EntityTypeTest {
         assertEquals(horse[MinecraftAttributes.MAX_HEALTH], 53.0)
         assertEquals(horse[MinecraftAttributes.MOVEMENT_SPEED], 0.22499999403953552)
         assertEquals(horse[MinecraftAttributes.HORSE_JUMP_STRENGTH]!!, 0.7)
+    }
+
+    fun `jump strength default is the single precision literal`() {
+        assertEquals(MinecraftAttributes.HORSE_JUMP_STRENGTH.fallback, 0.41999998688697815)
+    }
+
+    fun `derived eye heights are single precision products`() {
+        for (name in listOf("chest_minecart", "command_block_minecart", "furnace_minecart", "hopper_minecart", "minecart", "ocelot", "spawner_minecart", "tnt_minecart", "hoglin", "polar_bear", "zoglin", "falling_block", "ravager", "wither", "blaze")) {
+            val type = type(name)
+            assertEquals(type.eyeHeight, type.height * 0.85f, name)
+        }
     }
 
 
@@ -801,7 +812,7 @@ class EntityTypeTest {
         bear.init()
         bear.data[18] = true
         assertEquals(bear.dimensions.y, 1.4f)
-        assertEquals(bear.eyeHeight, 1.1899999f)
+        assertEquals(bear.eyeHeight, 1.19f)
         bear.forceTick()
         assertEquals(bear.dimensions.y, 1.4f)
         bear.forceTick()

@@ -36,7 +36,7 @@ object MinecraftAttributes : MinecraftDefaults<AttributeType>() {
     val FOLLOW_RANGE = AttributeType(minecraft("follow_range"), 32.0, 0.0, 2048.0).register()
     val FRICTION_MODIFIER = AttributeType(minecraft("friction_modifier"), 1.0, 0.0, 2048.0).register()
     val GRAVITY = AttributeType(minecraft("gravity"), 0.08, -1.0, 1.0).register()
-    val HORSE_JUMP_STRENGTH = AttributeType(minecraft("jump_strength"), 0.42, 0.0, 32.0).register()
+    val HORSE_JUMP_STRENGTH = AttributeType(minecraft("jump_strength"), 0.42f.toDouble(), 0.0, 32.0).register()
     val KNOCKBACK_RESISTANCE = AttributeType(minecraft("knockback_resistance"), 0.0, -2.0, 1.0).register()
     val LUCK = AttributeType(minecraft("luck"), 0.0, -1024.0, 1024.0).register()
     val MAX_ABSORPTION = AttributeType(minecraft("max_absorption"), 0.0, 0.0, 2048.0).register()
