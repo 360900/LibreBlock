@@ -56,6 +56,7 @@ class Rendering(
     var loop: RenderLoop? = null
         private set
     private val started = SimpleLatch(1)
+    @Volatile private var failure: Throwable? = null
     private var renderThread: Thread? = null
     private var audioThread: Thread? = null
     private var playListeners: Set<EventListener> = emptySet()
@@ -101,7 +102,7 @@ class Rendering(
             } finally {
                 ignoreAll { audioPlayer.exit() }
             }
-        }, "Audio")
+        }, "Sound engine")
         audioThread = thread
         thread.start()
     }
@@ -137,6 +138,7 @@ class Rendering(
             started.dec()
             loop.startLoop()
         } catch (exception: Throwable) {
+            if (loop == null) failure = exception
             if (started.count > 0) {
                 started.dec()
             }
@@ -175,7 +177,7 @@ class Rendering(
 
     fun awaitStarted(): RenderLoop {
         started.await()
-        return loop ?: throw IllegalStateException("The render loop is not running")
+        return loop ?: throw failure ?: IllegalStateException("The render loop is not running")
     }
 
     fun stop() {

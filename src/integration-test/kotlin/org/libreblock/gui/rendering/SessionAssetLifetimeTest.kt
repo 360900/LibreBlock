@@ -111,6 +111,22 @@ class SessionAssetLifetimeTest {
         }
     }
 
+    /** The error that kept the window from starting is the one the startup report gets. */
+    fun `a failed window start keeps its error`() {
+        LibreBlockSIT.setup()
+        LibreBlockPropertiesLoader.load()
+        val base = ClientAssets.createIntegrated(createProfiles())
+        val rendering = Rendering(base)
+        rendering.context::renderer.forceSet(null)
+        try {
+            rendering.start(SimpleLatch(1), audio = false)
+            assertTrue(runCatching { rendering.awaitStarted() }.exceptionOrNull() is NullPointerException)
+        } finally {
+            rendering.stop()
+            base.assets.unload()
+        }
+    }
+
     /** A private dummy context with its own running render loop. */
     private fun withRunningSession(test: (Rendering, PlaySession, Child) -> Unit) {
         LibreBlockSIT.setup()

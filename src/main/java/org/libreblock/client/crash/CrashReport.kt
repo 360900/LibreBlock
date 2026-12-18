@@ -111,6 +111,8 @@ class CrashReport(val title: String, val error: Throwable) {
     companion object {
         const val PRODUCT = "LibreBlock"
         const val UNKNOWN = "Unknown"
+        /** The version entries every report's system section starts with. */
+        const val VERSION_ENTRIES = 2
         /** Bounds of the report text in chars, so a report made when memory ran out stays small. */
         const val MAX_TRACE = 256 * 1024
         const val MAX_TEXT = 1024 * 1024

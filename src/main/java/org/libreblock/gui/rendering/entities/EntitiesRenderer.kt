@@ -18,7 +18,7 @@ import de.bixilon.kutil.latch.AbstractLatch
 import de.bixilon.kutil.observer.DataObserver.Companion.observe
 import de.bixilon.kutil.profiler.stack.StackedProfiler.Companion.invoke
 import de.bixilon.kutil.time.TimeUtil.now
-import org.libreblock.gui.eros.crash.ErosCrashReport.Companion.crash
+import org.libreblock.client.crash.ClientCrashes
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.renderer.living.mount.TrimTextures
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
@@ -102,8 +102,7 @@ class EntitiesRenderer(
 
                 it.collect(drawer)
             } catch (error: Throwable) {
-                error.printStackTrace()
-                Exception("Exception while rendering entity (session=${session.id}, entity=${it.entity})", error).crash()
+                if (!ClientCrashes.forward(error)) ClientCrashes.poolError(Exception("Exception while rendering entity (session=${session.id}, entity=${it.entity})", error))
             }
         }
         this.invalid = false

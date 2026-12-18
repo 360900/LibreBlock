@@ -229,7 +229,7 @@ object ClientCrashes {
     /** A crash recorded by the client, filled at once and replacing any stored one (statement 1.4). */
     fun record(title: String, error: Throwable) {
         val report = CrashReport.of(error, title)
-        fill(report)
+        fill(report, hostEntries = false)
         synchronized(this) { stored = report }
     }
 
@@ -403,17 +403,30 @@ object ClientCrashes {
         }
     }
 
-    /** The sections and system entries of statement 4, in fill order; a failure stops filling silently. */
-    fun fill(report: CrashReport, client: Client? = Client.active) {
+    /**
+     * The sections and system entries the crash sequence attaches, in fill order; a failure stops filling silently. A recorded crash is
+     * filled again by the crash sequence, so its first fill leaves out the host entries ([hostEntries] false) and the second writes them.
+     */
+    fun fill(report: CrashReport, client: Client? = Client.active, hostEntries: Boolean = true) {
         try {
             uptime(report)
             report.section("Window", 1)["Error section"] = phase
             val session = client?.session?.takeIf { it.world.loaded }
             if (session != null) level(report.section("Affected level", 1), session)
             lastReload(report)
-            CrashSystemDetails.fill(report.system)
+            if (hostEntries) host(report)
             clientDetails(report.system, client)
         } catch (_: Throwable) {
+        }
+    }
+
+    /** The host entries, placed right after the version entries, so they precede the client entries of an earlier fill. Entries written before a failure stay. */
+    private fun host(report: CrashReport) {
+        val host = CrashReportSection(report.system.title)
+        try {
+            CrashSystemDetails.fill(host)
+        } finally {
+            report.system.entries.addAll(minOf(CrashReport.VERSION_ENTRIES, report.system.entries.size), host.entries)
         }
     }
 
@@ -430,9 +443,9 @@ object ClientCrashes {
 
     /**
      * The client entries of the system details; without [client] the conditional ones are left out. [language] is the selected language
-     * code, null while no language is loaded.
+     * code, null while no language is loaded; [optionsLoaded] whether the options entries are written.
      */
-    fun clientDetails(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client)) {
+    fun clientDetails(section: CrashReportSection, client: Client?, language: String? = selectedLanguage(client), optionsLoaded: Boolean = GameOptionsManager.enabled) {
         section.detail("Launched Version") { LibreBlockProperties.general.name }
         section.detail("Backend library") { "LWJGL version ${Version.getVersion()}" }
         val context = client?.context
@@ -456,7 +469,7 @@ object ClientCrashes {
         section["Universe"] = if (client != null) "400921fb54442d18" else "404"
         section["Type"] = "Client"
         val options = GameOptionsManager.options
-        if (GameOptionsManager.enabled) {
+        if (optionsLoaded) {
             if (client != null && system != null && system.active) {
                 val warnings = GpuWarnings.evaluate(system.gpuType, system.version, system.vendorString, GpuWarnings.NONE)
                 if (warnings.isNotEmpty()) section["GPU Warnings"] = warnings
@@ -572,16 +585,21 @@ object ClientCrashes {
         if (enabled) closing(-6) { shutdownReport(error) }
     }
 
-    fun shutdownReport(error: Throwable) = CrashReport.of(error, "Game shutdown")
+    fun shutdownReport(error: Throwable) = closingDetails(CrashReport.of(error, "Game shutdown"))
+
+    /** The host and client entries of the startup and shutdown reports, written once when the report is made; there is no client object, options or language manager yet. */
+    private fun closingDetails(report: CrashReport): CrashReport {
+        catchAll {
+            host(report)
+            clientDetails(report.system, null, null, optionsLoaded = false)
+        }
+        return report
+    }
 
     private fun closing(code: Int, make: () -> CrashReport): Nothing {
         release()
         arm()
         val report = catchAll { make() }
-        if (report != null) catchAll {
-            CrashSystemDetails.fill(report.system)
-            clientDetails(report.system, null)
-        }
         val file = report?.let { catchAll { print(it, Log.SYSTEM_OUT_STREAM) } }
         exit(if (file != null) code else -2)
     }
@@ -589,7 +607,7 @@ object ClientCrashes {
     fun startupReport(stage: String, error: Throwable): CrashReport {
         val report = CrashReport.of(error, stage)
         report.section("Initialization", 1)["Modules"] = ""
-        return report
+        return closingDetails(report)
     }
 
     /** A pack reload failed and no pack can be dropped to recover: the client crashes with the failure's message as title. */

@@ -309,6 +309,43 @@ class CrashReportTest {
     }
 
     @Test
+    fun `startup and shutdown reports have no options entries`() {
+        val enabled = GameOptionsManager.enabled
+        try {
+            GameOptionsManager.enabled = true
+            for (report in listOf(ClientCrashes.startupReport("Bootstrap", RuntimeException()), ClientCrashes.shutdownReport(RuntimeException()))) {
+                val keys = report.system.entries.map { it.first }
+                for (key in listOf("Transparency", "Render Distance", "Narrator config")) assertFalse(key in keys, key)
+                assertEquals("<not initialized>", report.system["Window size"])
+                assertEquals("404", report.system["Universe"])
+            }
+        } finally {
+            GameOptionsManager.enabled = enabled
+        }
+    }
+
+    @Test
+    fun `recorded crash has the host entries once and the client entries twice`() {
+        ClientCrashes.record("Batching sections", RuntimeException())
+        val report = (runCatching { ClientCrashes.check() }.exceptionOrNull() as ReportedException).report
+        ClientCrashes.fill(report, null)
+        val keys = report.system.entries.map { it.first }
+        assertEquals(listOf("Uptime", "Window", "Last reload", "Uptime", "Window", "Last reload"), report.titles())
+        for (key in listOf("Operating System", "Memory", "CPUs")) assertEquals(1, keys.count { it == key }, key)
+        for (key in listOf("Launched Version", "Type", "CPU")) assertEquals(2, keys.count { it == key }, key)
+        assertEquals(listOf("LibreBlock Version", "LibreBlock Version ID", "Operating System"), keys.take(3))
+        assertTrue(keys.indexOf("CPUs") < keys.indexOf("Launched Version"))
+    }
+
+    @Test
+    fun `startup report has the host entries before the client entries`() {
+        val keys = ClientCrashes.startupReport("Bootstrap", RuntimeException()).system.entries.map { it.first }
+        assertEquals(listOf("LibreBlock Version", "LibreBlock Version ID", "Operating System"), keys.take(3))
+        for (key in listOf("Operating System", "Launched Version", "CPU")) assertEquals(1, keys.count { it == key }, key)
+        assertTrue(keys.indexOf("CPUs") < keys.indexOf("Launched Version"))
+    }
+
+    @Test
     fun `options entries need only the loaded options`() {
         val enabled = GameOptionsManager.enabled
         try {
