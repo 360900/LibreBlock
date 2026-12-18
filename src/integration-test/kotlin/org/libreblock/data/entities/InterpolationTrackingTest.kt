@@ -242,6 +242,21 @@ class InterpolationTrackingTest {
         assertFalse(handler.interpolating)
     }
 
+    fun `pushed and server and client self moves shift the target`() {
+        val session = createSession()
+        val zombie = spawn<Entity>(session, "zombie", Vec3d(0.0, 64.0, 0.0))
+        zombie.moveOrInterpolate(InterpolationPath.linear(Vec3d(3.0, 64.0, 0.0)), 0.0f, 0.0f)
+        zombie.physics.move(Vec3d(0.0, 0.0, 1.0), true)
+        assertEquals(zombie.interpolator!!.targetPosition, Vec3d(3.0, 64.0, 1.0))
+        zombie.physics.move(Vec3d(0.0, 0.0, 1.0))
+        assertEquals(zombie.interpolator!!.targetPosition, Vec3d(3.0, 64.0, 1.0))
+
+        val hook = spawn<Entity>(session, "fishing_bobber", Vec3d(0.0, 64.0, 0.0))
+        hook.moveOrInterpolate(InterpolationPath.linear(Vec3d(3.0, 64.0, 0.0)), 0.0f, 0.0f)
+        hook.physics.move(Vec3d(0.0, 0.0, 1.0))
+        assertEquals(hook.interpolator!!.targetPosition, Vec3d(3.0, 64.0, 1.0))
+    }
+
     fun `remote player at 40 ticks per second`() {
         val session = createSession()
         session.world.ticks.state(40.0f, false)

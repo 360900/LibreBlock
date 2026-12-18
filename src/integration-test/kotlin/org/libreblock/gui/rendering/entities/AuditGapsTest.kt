@@ -99,7 +99,14 @@ class AuditGapsTest {
         val holderPartial = pig.entity.renderInfo.partial(renderer.time)
         assertEquals(feature.lights.single().first, EntityLight.leash(wolf.entity, partial, wolf.entity.session.world::getLight))
         assertEquals(feature.lights.single().second, EntityLight.leash(pig.entity, holderPartial, pig.entity.session.world::getLight))
-        assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, pig.entity, partial).single())
+        assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, pig.entity, partial, holderPartial).single())
+        val player = renderer.session.player
+        player.init()
+        renderer.session.camera.entity = player
+        wolf.entity.attachment.attached = player
+        wolf.frame()
+        feature.collect(EntityDrawer(renderer))
+        assertEquals(feature.ropes.single(), Leash.ropes(wolf.entity, player, partial, player.renderInfo.partial(renderer.time), true).single())
         val horse = renderer.create(Horse)
         val ghast = renderer.create(HappyGhast)
         horse.entity.attachment.attached = ghast.entity

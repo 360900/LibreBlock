@@ -30,7 +30,7 @@ import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Parrot(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : ShoulderRidingAnimal(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.5f * eyeHeight, 0.4f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.5f * eyeHeight, 0.4f * dimensions.x)
 
     override val walkOmnidirectional: Boolean get() = true
 

@@ -28,7 +28,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 class Bee(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.5f * eyeHeight, 0.2f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.5f * eyeHeight, 0.2f * dimensions.x)
 
     override val walkOmnidirectional: Boolean get() = true
 

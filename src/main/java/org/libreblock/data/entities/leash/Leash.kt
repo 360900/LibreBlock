@@ -69,17 +69,17 @@ object Leash {
         return -(old + partial * (entity.physics.rotation.yaw - old))
     }
 
-    fun start(leashed: Entity, partial: Float) = position(leashed, partial) + EntityAngles.rotateY(leashed.leashOffset, yaw(leashed, partial))
+    fun start(leashed: Entity, partial: Float) = position(leashed, partial) + EntityAngles.rotateY(leashed.leashOffset(partial), yaw(leashed, partial))
 
     /** Rope start and end points: one single rope, or four quad ropes without slack. */
-    fun ropes(leashed: Entity, holder: Entity, partial: Float, firstPerson: Boolean = false): List<Pair<Vec3d, Vec3d>> {
+    fun ropes(leashed: Entity, holder: Entity, partial: Float, holderPartial: Float = partial, firstPerson: Boolean = false): List<Pair<Vec3d, Vec3d>> {
         val leashedQuad = leashed.quadLeash
         val holderQuad = holder.quadHolder
-        if (leashedQuad == null || holderQuad == null) return listOf(start(leashed, partial) to ropePoint(holder, partial, firstPerson))
+        if (leashedQuad == null || holderQuad == null) return listOf(start(leashed, partial) to ropePoint(holder, holderPartial, firstPerson))
         val leashedPosition = position(leashed, partial)
-        val holderPosition = position(holder, partial)
+        val holderPosition = position(holder, holderPartial)
         val leashedYaw = yaw(leashed, partial)
-        val holderYaw = yaw(holder, partial)
+        val holderYaw = yaw(holder, holderPartial)
         val starts = leashedQuad.offsets(leashed.dimensions.x, leashed.dimensions.y)
         val ends = holderQuad.offsets(holder.dimensions.x, holder.dimensions.y)
         return starts.indices.map { leashedPosition + EntityAngles.rotateY(starts[it], leashedYaw) to holderPosition + EntityAngles.rotateY(ends[it], holderYaw) }

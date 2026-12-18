@@ -73,7 +73,7 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
         portrait?.let { state.portrait(it) }
         state.light = light
         state.shaking = isShaking()
-        state.ghost = state.invisible && isVisibleTo(session.camera.entity)
+        state.ghost = state.invisible && isVisibleTo(session.player)
         val placement = state.placement(flip)
         val base = MMat4f(matrix).apply { offset(state, this); this *= EntityRenderLogic.placement(placement, { rotations(it, placement) }, ::scale) }
         submit(state, base)

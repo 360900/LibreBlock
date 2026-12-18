@@ -34,7 +34,7 @@ import java.util.*
 import kotlin.math.min
 
 class Fox(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Animal(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.55f * eyeHeight, 0.4f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.55f * eyeHeight, 0.4f * dimensions.x)
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {

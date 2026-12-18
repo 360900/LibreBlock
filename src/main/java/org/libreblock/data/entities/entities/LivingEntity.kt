@@ -407,7 +407,7 @@ abstract class LivingEntity(session: PlaySession, entityType: EntityType, data: 
         oldBodyYaw = EntityAngles.rebase(bodyYaw, oldBodyYaw)
         oldHeadYaw = EntityAngles.rebase(physics.headYaw, oldHeadYaw)
         fallFlyTicks = if (isFlyingWithElytra) fallFlyTicks + 1 else 0
-        if (pose == Poses.SLEEPING) physics.setRotation(physics.rotation.yaw, 0.0f)
+        if (bedPosition != null) physics.setRotation(physics.rotation.yaw, 0.0f)
         elytra.tick(this)
         tickAfterBody()
         val scale = sizeScale

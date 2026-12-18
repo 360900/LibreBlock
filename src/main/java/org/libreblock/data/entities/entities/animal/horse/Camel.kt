@@ -40,7 +40,7 @@ import kotlin.math.min
 open class Camel(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractHorse(session, entityType, data, position, rotation) {
     override val walkFactor: Float get() = 0.2f
 
-    override fun walkTarget(distance: Float) = if (pose == Poses.STANDING && !dashing) min(distance * 6.0f, 1.0f) else 0.0f
+    override fun walkTarget(distance: Float) = if (pose == Poses.STANDING && !dash.started) min(distance * 6.0f, 1.0f) else 0.0f
 
     override val isTame: Boolean get() = true
     override val canSprint: Boolean get() = true
@@ -76,7 +76,7 @@ open class Camel(session: PlaySession, entityType: EntityType, data: EntityData,
 
     private val ageScale: Float get() = if (isBabyForSize) 0.6f else 1.0f
 
-    override val leashOffset: Vec3d get() = leashOffset(frontAnchorHeight(0.0f) - 0.2f * ageScale, 0.56f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(frontAnchorHeight(partial) - 0.2f * ageScale, 0.56f * dimensions.x)
 
     /** Front anchor height (entity/client-entities 60). */
     fun frontAnchorHeight(partial: Float) = dimensions.y - (if (isBabyForSize) 0.09375f else 0.375f) + poseOffset(partial, true, ageScale)

@@ -22,6 +22,7 @@ import de.bixilon.kutil.time.TimeUtil
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.LivingEntity
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
+import org.libreblock.data.entities.entities.player.PlayerEntity
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.text.formatting.color.RGBColor
@@ -178,9 +179,9 @@ abstract class EntityRenderer<E : Entity>(
         if (name.isVisible()) name.collect(drawer)
     }
 
-    open fun isHidden() = !isVisibleTo(renderer.context.requireSession().camera.entity)
+    open fun isHidden() = !isVisibleTo(renderer.context.requireSession().player)
 
-    open fun isVisibleTo(camera: Entity) = entity.isVisibleTo(camera)
+    open fun isVisibleTo(player: PlayerEntity) = entity.isVisibleTo(player)
     open fun isVisible() = visibility >= EntityVisibilityLevels.VISIBLE && display?.drawn != false && isCameraVisible()
 
     /** Spec rendering/camera rule 38, other/gaps-8 statements 21.3 and 21.4. */

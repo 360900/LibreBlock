@@ -27,7 +27,7 @@ import org.libreblock.physics.entities.item.PrimedTNTPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class PrimedTNT(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation) {
-    override val isSimulated: Boolean get() = true
+    override val simulatedEverywhere: Boolean get() = true
     override val hasBaseTick: Boolean get() = false
 
     @get:SynchronizedEntityData

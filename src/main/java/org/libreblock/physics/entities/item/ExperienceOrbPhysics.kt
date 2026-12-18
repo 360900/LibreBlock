@@ -83,9 +83,7 @@ class ExperienceOrbPhysics(entity: ExperienceOrb) : EntityPhysics<ExperienceOrb>
         target?.let { follow(it.physics.position.plus(y = it.eyeHeight / 2.0)) }
 
         val vertical = velocity.y
-        val start = position
         move()
-        entity.interpolator?.predict(position - start)
         var drag = 0.98
         if (onGround) drag *= (entity.session.world[BlockPosition(position.x.floor, (position.y - 0.999999).floor, position.z.floor)]?.block?.friction ?: BlockBase.DEFAULT_FRICTION).toDouble()
         velocity *= drag

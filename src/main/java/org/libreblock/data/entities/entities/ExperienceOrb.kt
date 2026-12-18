@@ -29,7 +29,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ExperienceOrb : Entity {
     override fun createInterpolator(): EntityInterpolator = LinearInterpolator(this)
 
-    override val isSimulated: Boolean get() = true
+    override val simulatedEverywhere: Boolean get() = true
 
     override fun createPhysics() = ExperienceOrbPhysics(this)
 

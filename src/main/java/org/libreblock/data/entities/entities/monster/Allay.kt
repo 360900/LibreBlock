@@ -28,7 +28,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class Allay(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : PathfinderMob(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.1f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.6f * eyeHeight, 0.1f * dimensions.x)
 
     override fun handleEvent(id: Int): Boolean {
         when (id) {

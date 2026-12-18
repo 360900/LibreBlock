@@ -39,7 +39,7 @@ class ItemEntity(
     rotation: EntityRotation,
     bobOffset: Float? = null,
 ) : Entity(session, entityType, data, position, rotation) {
-    override val isSimulated: Boolean get() = true
+    override val simulatedEverywhere: Boolean get() = true
 
     /** Bob and spin phase, drawn at spawn (rendering/entity-models behavior 90). */
     val bobOffset = bobOffset ?: (random.nextFloat() * (2 * PI).toFloat())

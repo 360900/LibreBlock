@@ -23,7 +23,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class IronGolem(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractGolem(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.875f * eyeHeight, 0.4f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.875f * eyeHeight, 0.4f * dimensions.x)
 
     var attackTicks = 0
         private set

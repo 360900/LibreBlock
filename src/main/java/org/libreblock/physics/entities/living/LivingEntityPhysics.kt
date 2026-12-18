@@ -86,13 +86,7 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         controlled = entity.clientControlled
         entity.bedPosition?.let { updateSleepPosition(it) }
         super.tick()
-
-        if (canMove) {
-            tickMovement()
-        } else {
-            input.reset()
-            velocity.clear()
-        }
+        tickMovement()
     }
 
     open fun jump() {
@@ -237,17 +231,9 @@ open class LivingEntityPhysics<E : LivingEntity>(entity: E) : EntityPhysics<E>(e
         entity.tickHeadLerp()
         zero()
 
-        if (this !is LocalPlayerPhysics) {
-            tryJump()
-            this.input.applyAirResistance()
-        } else {
-            if (entity.isSleeping) {
-                input.sideways = 0.0f
-                input.forwards = 0.0f
-                input.jumping = false
-            }
-            tryJump()
-        }
+        if (!canMove) input.reset()
+        tryJump()
+        if (this !is LocalPlayerPhysics) this.input.applyAirResistance()
         updateGliding()
 
         travel(this.input)

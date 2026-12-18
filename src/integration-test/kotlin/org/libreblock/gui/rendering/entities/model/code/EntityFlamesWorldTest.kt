@@ -87,6 +87,16 @@ class EntityFlamesWorldTest {
         assertFalse(EntityRendererTestUtil.create().create(RemotePlayerEntity).apply { entity.setInvisible(true) }.isHidden())
     }
 
+    fun `invisibility is tested against the local player while spectating a mob`() {
+        val entities = EntityRendererTestUtil.create()
+        val zombie = entities.session.spawn("zombie")
+        val renderer = DummyEntityRenderer(entities, zombie)
+        zombie.setInvisible(true)
+        entities.session.player.testEntryGamemode(Gamemodes.SPECTATOR)
+        entities.session.camera.entity = entities.session.spawn("pig")
+        assertFalse(renderer.isHidden())
+    }
+
     fun `spectator and falling block get no flame`() {
         val session = createSession()
         val player = session.player

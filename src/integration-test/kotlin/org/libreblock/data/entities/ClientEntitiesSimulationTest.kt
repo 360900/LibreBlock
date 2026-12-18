@@ -17,11 +17,13 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import de.bixilon.kutil.cast.CastUtil.unsafeCast
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.entities.data.EntityData
+import org.libreblock.data.entities.data.EntityDataField
 import org.libreblock.data.entities.entities.AreaEffectCloud
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.ExperienceOrb
 import org.libreblock.data.entities.entities.LightningBolt
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.animal.horse.Camel
 import org.libreblock.data.entities.entities.decoration.armorstand.ArmorStand
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.entities.entities.item.PrimedTNT
@@ -47,6 +49,7 @@ import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.world.WorldTestUtil.fill
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.world.time.WorldTime
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.physics.entities.item.ExperienceOrbPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -84,6 +87,8 @@ class ClientEntitiesSimulationTest {
         init()
         session.world.entities.add(id, UUID.randomUUID(), this)
     }
+
+    private val bed = LivingEntity::class.java.getDeclaredField("BED_POSITION_DATA").apply { isAccessible = true }.get(null) as EntityDataField
 
     private class Counting : Random() {
         var gaussians = 0
@@ -244,7 +249,7 @@ class ClientEntitiesSimulationTest {
     fun `vector 20 wolf leash offset`() {
         val (session, _) = session()
         val wolf = spawn<LivingEntity>(session, "wolf")
-        val offset = wolf.leashOffset
+        val offset = wolf.leashOffset(0.5f)
         assertEquals(offset.y, (0.6f * wolf.eyeHeight).toDouble())
         wolf.bodyYaw = 90.0f
         wolf.oldBodyYaw = 90.0f
@@ -296,6 +301,88 @@ class ClientEntitiesSimulationTest {
         assertTrue(zombie.handleEvent(3))
         assertTrue(zombie.isDeadOrDying)
         assertEquals(zombie.pose, Poses.DYING)
+    }
+
+    fun `dead mob still runs its movement step`() {
+        val (session, _) = session()
+        val zombie = spawn<LivingEntity>(session, "zombie")
+        assertTrue(zombie.handleEvent(3))
+        zombie.walk.hurt()
+        zombie.lerpHeadTo(90.0f)
+        zombie.physics.velocity.put(Vec3d(1.0, 0.0, 0.0))
+        zombie.tick()
+        assertEquals(zombie.walk.speed, 0.0f)
+        assertEquals(zombie.physics.headYaw, 30.0f, 1.0E-4f)
+        assertEquals(zombie.physics.velocity.x, 0.98, 1.0E-9)
+    }
+
+    fun `sleeping remote player still lerps its velocity`() {
+        val (session, _) = session()
+        val player = player(session)
+        player.data[bed] = BlockPosition(0, 0, 0)
+        player.setVelocityFromPacket(Vec3d(3.0, 0.0, 0.0))
+        player.tick()
+        assertEquals(player.physics.velocity.x, 1.0, 1.0E-9)
+    }
+
+    fun `sleeping pitch reset keys on the bed position`() {
+        val (session, _) = session()
+        val zombie = spawn<LivingEntity>(session, "zombie")
+        zombie.data[Entity.POSE_DATA] = Poses.SLEEPING
+        zombie.physics.setRotation(0.0f, 30.0f)
+        zombie.tick()
+        assertEquals(zombie.physics.rotation.pitch, 30.0f)
+        zombie.data[bed] = BlockPosition(0, 0, 0)
+        zombie.data[Entity.POSE_DATA] = Poses.STANDING
+        zombie.tick()
+        assertEquals(zombie.physics.rotation.pitch, 0.0f)
+    }
+
+    fun `item keeps falling far below the world`() {
+        val (session, _) = session()
+        val y = session.world.dimension.minY - 30.0
+        val item = spawn<ItemEntity>(session, "item", Vec3d(0.0, y, 0.0))
+        item.physics.tick()
+        assertTrue(item.physics.position.y < y)
+    }
+
+    fun `camel walk target follows the dash animation state`() {
+        val (session, _) = session()
+        val camel = spawn<Camel>(session, "camel")
+        val target = Camel::class.java.getDeclaredMethod("walkTarget", Float::class.java).apply { isAccessible = true }
+        camel.dashing = true
+        assertEquals(target.invoke(camel, 0.1f) as Float, 0.6f, 1.0E-6f)
+        camel.dash.start(0)
+        assertEquals(target.invoke(camel, 0.1f) as Float, 0.0f)
+    }
+
+    fun `camel leash offset uses the partial tick`() {
+        val (session, _) = session()
+        val camel = spawn<Camel>(session, "camel")
+        camel.lastPoseTick = session.world.time.age
+        assertNotEquals(Leash.start(camel, 0.0f).y, Leash.start(camel, 1.0f).y)
+    }
+
+    fun `camel leash offset follows its front anchor`() {
+        val (session, _) = session()
+        session.world.time = WorldTime(age = 200L)
+        val camel = spawn<Camel>(session, "camel")
+        camel.lastPoseTick = 100L
+        val settled = camel.leashOffset(0.5f)
+        assertEquals(settled.x, 0.0)
+        assertEquals(settled.y, (2.375f - 0.375f - 0.2f).toDouble(), 1.0E-6)
+        assertEquals(settled.z, (0.56f * 1.7f).toDouble(), 1.0E-6)
+        camel.lastPoseTick = 200L
+        assertEquals(camel.leashOffset(0.0f).y, 0.57, 1.0E-5)
+        assertEquals(camel.leashOffset(1.0f).y, 0.60075, 1.0E-5)
+    }
+
+    fun `holder end uses the holder partial tick`() {
+        val (session, _) = session()
+        val wolf = spawn<Entity>(session, "wolf")
+        val holder = spawn<Entity>(session, "zombie")
+        holder.physics.forceTeleport(Vec3d(1.0, 0.0, 0.0))
+        assertEquals(Leash.ropes(wolf, holder, 0.0f, 1.0f).single().second.x, 1.0)
     }
 
     fun `spawn head yaw`() {

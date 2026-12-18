@@ -37,7 +37,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import kotlin.math.min
 
 class Wolf(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : TamableAnimal(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.6f * eyeHeight, 0.4f * dimensions.x)
 
     var shaking = false
         private set

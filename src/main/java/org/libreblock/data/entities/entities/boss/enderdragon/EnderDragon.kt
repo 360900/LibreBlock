@@ -40,7 +40,7 @@ import kotlin.math.sqrt
 
 class EnderDragon(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Mob(session, entityType, data, position, rotation) {
     override val soundSource: SoundCategories get() = SoundCategories.HOSTILE
-    override val isSimulated: Boolean get() = isDeadOrDying || super.isSimulated
+    override val simulatedEverywhere: Boolean get() = isDeadOrDying
 
     var dragonDeathTime = 0
 

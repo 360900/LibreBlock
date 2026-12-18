@@ -26,7 +26,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.protocol.network.session.play.PlaySession
 
 open class Llama(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : AbstractChestedHorse(session, entityType, data, position, rotation) {
-    override val leashOffset: Vec3d get() = leashOffset(0.75f * eyeHeight, 0.5f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.75f * eyeHeight, 0.5f * dimensions.x)
     override val quadLeash: QuadLeash? get() = null
 
     override val rears: Boolean get() = false

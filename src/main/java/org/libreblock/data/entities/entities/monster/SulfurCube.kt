@@ -28,7 +28,7 @@ import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.protocol.network.session.play.PlaySession
 
 class SulfurCube(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Slime(session, entityType, data, position, rotation), Ageable {
-    override val leashOffset: Vec3d get() = leashOffset(dimensions.y / 2.0f, 0.0f)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(dimensions.y / 2.0f, 0.0f)
 
     override val walkOmnidirectional: Boolean get() = equipment[EquipmentSlots.BODY] != null
 

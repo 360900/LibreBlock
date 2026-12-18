@@ -419,6 +419,7 @@ open class EntityPhysics<E : Entity>(val entity: E) : BasicPhysicsEntity(), Abst
         val start = position
         if (length2 > 1.0E-7 || adjusted.length2() - length2 < 1.0E-7) {
             forceTeleport(position + collisionMovement.unsafe)
+            if (pushed || entity.simulatedEverywhere) entity.interpolator?.predict(position - start)
             if (deferInsideBlocks && !pushed) moves += start to position
         }
         if (entity.attachment.vehicle == null) walkDistance += collisionMovement.xz.length().toFloat() * 0.6f

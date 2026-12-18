@@ -22,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.camera.fog.FogManager
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
@@ -72,12 +73,14 @@ class LeashFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer) 
         }
         val partial = entity.renderInfo.partial(renderer.renderer.time)
         val holderPartial = holder.renderInfo.partial(renderer.renderer.time)
-        val pairs = Leash.ropes(entity, holder, partial)
+        val context = renderer.renderer.context
+        val firstPerson = holder === entity.session.player && holder === entity.session.camera.entity && context.camera.view.view is FirstPersonView
+        val pairs = Leash.ropes(entity, holder, partial, holderPartial, firstPerson)
         val startLight = EntityLight.leash(entity, partial, entity.session.world::getLight)
         val endLight = EntityLight.leash(holder, holderPartial, holder.session.world::getLight)
         ropes = pairs
         lights = pairs.map { startLight to endLight }
-        val offset = renderer.renderer.context.camera.offset.offset
+        val offset = context.camera.offset.offset
         placements = renderer.copyOffsets.map { copy ->
             pairs.map { pair ->
                 val start = pair.first + Vec3d(copy.x.toDouble(), copy.y.toDouble(), copy.z.toDouble())

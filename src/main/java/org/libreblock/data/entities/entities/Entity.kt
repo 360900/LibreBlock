@@ -124,7 +124,8 @@ abstract class Entity(
     fun carries(passenger: Entity) = passenger.isPassengerOf(this)
 
     /** Whether the client simulates this entity (entity/client-entities 15). */
-    open val isSimulated: Boolean get() = isLocallyAuthoritative
+    open val isSimulated: Boolean get() = simulatedEverywhere || isLocallyAuthoritative
+    open val simulatedEverywhere: Boolean get() = false
 
     val interpolator: EntityInterpolator? = unsafeNull()
 
@@ -203,7 +204,7 @@ abstract class Entity(
     open fun createInterpolator(): EntityInterpolator? = null
 
     /** Single leash offset (entity/client-entities 58). */
-    open val leashOffset: Vec3d get() = leashOffset(eyeHeight, 0.4f * dimensions.x)
+    open fun leashOffset(partial: Float): Vec3d = leashOffset(eyeHeight, 0.4f * dimensions.x)
     open val quadLeash: QuadLeash? get() = null
     open val quadHolder: QuadLeash? get() = null
 
@@ -582,11 +583,10 @@ abstract class Entity(
     open val team: Team? get() = uuid?.let { session.scoreboard.getTeam(it.toString()) }
 
     /** entity/client-entities 55: visible to a spectator and to a player of its own team that sees friendly invisibles, else unless invisible. */
-    open fun isVisibleTo(camera: Entity) = when {
-        camera is PlayerEntity && camera.gamemode == Gamemodes.SPECTATOR -> true
+    open fun isVisibleTo(player: PlayerEntity) = when {
+        player.gamemode == Gamemodes.SPECTATOR -> true
         !isInvisible -> true
-        camera !is PlayerEntity -> false
-        else -> team?.canSee(camera.additional.team) == true
+        else -> team?.canSee(player.additional.team) == true
     }
 
 

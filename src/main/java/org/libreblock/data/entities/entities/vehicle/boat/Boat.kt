@@ -43,7 +43,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 open class Boat(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) : Entity(session, entityType, data, position, rotation), InputSteerable {
-    override val leashOffset: Vec3d get() = leashOffset(0.88f * dimensions.y, 0.64f * dimensions.x)
+    override fun leashOffset(partial: Float): Vec3d = leashOffset(0.88f * dimensions.y, 0.64f * dimensions.x)
     override val quadLeash: QuadLeash get() = QuadLeash.BOAT
 
     val paddlePhases = FloatArray(2)
