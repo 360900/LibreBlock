@@ -590,6 +590,18 @@ class MobClientTicksTest {
         assertEquals(lying.lieDownTail, 0.56f, 1.0E-5f)
     }
 
+    fun `fox eat particles use the table sine look vector`() {
+        val (session, recorder) = session()
+        val fox = spawn<Fox>(session, "fox")
+        fox.forceRotate(EntityRotation(57.29578f, 0.0f))
+        fox.equipment[EquipmentSlots.MAIN_HAND] = ItemStack(session.registries.item[minecraft("stone")]!!)
+        assertTrue(fox.handleEvent(45))
+        val spawns = recorder.spawns.filter { it.type == minecraft("item") }
+        assertEquals(spawns.size, 8)
+        val angle = -57.29578f * VanillaMath.DEGREES_TO_RADIANS
+        for (spawn in spawns) assertVec(spawn.position, VanillaMath.sin(angle) / 2.0, 0.0, VanillaMath.cos(angle) / 2.0, 0.0)
+    }
+
     fun `fox interest and crouch trackers`() {
         val (session, _) = session()
         val fox = spawn<Fox>(session, "fox")
