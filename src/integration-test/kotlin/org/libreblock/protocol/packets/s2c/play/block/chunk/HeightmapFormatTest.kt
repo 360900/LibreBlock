@@ -13,7 +13,10 @@
 
 package org.libreblock.protocol.packets.s2c.play.block.chunk
 
+import de.bixilon.kmath.vec.vec3.d.Vec3d
+import org.libreblock.data.entities.EntityEffects.inRain
 import org.libreblock.data.entities.block.BlockEntity
+import org.libreblock.data.physics.PhysicsTestUtil.createPlayer
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.TestBlocks
@@ -21,25 +24,32 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.blocks.types.entity.BlockWithEntity
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.world.biome.source.DummyBiomeSource
 import org.libreblock.data.world.chunk.ChunkSize
 import org.libreblock.data.world.chunk.chunk.BlockEntityData
 import org.libreblock.data.world.chunk.chunk.Chunk
 import org.libreblock.data.world.chunk.chunk.ChunkData
 import org.libreblock.data.world.chunk.chunk.ChunkSectionData
+import org.libreblock.data.world.chunk.light.LightData
 import org.libreblock.data.world.container.palette.PalettedArray
 import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
+import org.libreblock.data.world.weather.WorldWeather
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.bytes
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.concat
 import org.libreblock.protocol.packets.s2c.play.block.chunk.ChunkFormatTestUtil.long
 import org.libreblock.test.IT
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.BitSet
 
 @Test(groups = ["chunk-format"])
 class HeightmapFormatTest {
@@ -156,6 +166,33 @@ class HeightmapFormatTest {
         assertEquals(Precipitation.height(world, 30_000_000, 0), world.seaLevel + 1)
         assertEquals(Precipitation.height(world, 0, -30_000_001), world.seaLevel + 1)
         assertEquals(Precipitation.height(world, 29_999_999, 0), world.dimension.minY)
+    }
+
+    fun `rain test requires sky visibility`() {
+        val dimension = DimensionProperties(minY = 0, height = 16)
+        val session = createSession(dimension = dimension)
+        val world = session.world
+        world.dimension = world.dimension.copy(light = true, skyLight = true)
+        val rain = Biome(minecraft("rainy"), 0.5f, 0.5f, precipitation = BiomePrecipitation.RAIN)
+        val blocks = arrayOfNulls<Array<BlockState?>?>(dimension.sections)
+        blocks[0] = arrayOfNulls<BlockState?>(ChunkSize.BLOCKS_PER_SECTION).also { it[InSectionPosition(15, 0, 15).index] = IT.BLOCK_1 }
+        val heights = IntArray(256).also {
+            it[0] = 2
+            it[(1 shl 4) or 1] = 2
+        }
+        world.chunks.update(ChunkPosition(0, 0), ChunkData(blocks = blocks, biomeSource = DummyBiomeSource(rain), heightmaps = mapOf(4 to heights)), false)
+        world.weather = WorldWeather.SUNNY.withRain(1.0f)
+
+        val light = ByteArray(LightData.ARRAY_SIZE) { 0xFF.toByte() }
+        for (y in 0 until 16) light[y * 128] = (light[y * 128].toInt() and 0xF0).toByte()
+        world.lightTasks.chunk(ChunkPosition(0, 0), LightData(BitSet().apply { set(1) }, BitSet(), BitSet(), BitSet(), listOf(light), emptyList()))
+        world.lightTasks.frame()
+
+        val player = createPlayer(session)
+        player.forceTeleport(Vec3d(0.5, 2.0, 0.5))
+        assertFalse(player.inRain)
+        player.forceTeleport(Vec3d(1.5, 2.0, 1.5))
+        assertTrue(player.inRain)
     }
 
     fun `unloaded chunks use plains precipitation`() {

@@ -118,7 +118,9 @@ object EntityEffects {
 
     private fun Entity.rainsAt(x: Int, y: Int, z: Int): Boolean {
         val world = session.world
-        if (y !in BlockPosition.MIN_Y..BlockPosition.MAX_Y || Precipitation.height(world, x, z) > y) return false
+        if (y !in BlockPosition.MIN_Y..BlockPosition.MAX_Y) return false
+        if (world.getLight(BlockPosition(x, y, z)).sky < 15) return false
+        if (Precipitation.height(world, x, z) > y) return false
         return Precipitation.at(world, x, y, z) == BiomePrecipitation.RAIN
     }
 

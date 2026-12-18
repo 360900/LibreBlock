@@ -76,9 +76,6 @@ class SecureChat(
     var toast: SystemToastEvent? = null
         private set
 
-    @Volatile var enforcing = false
-        private set
-
     @Volatile var choice: SigningChoices? = null
         private set
 
@@ -90,7 +87,7 @@ class SecureChat(
     val signing: Boolean
         get() = session.profiles.gui.chat.signChat || session.server?.signChat == true || choice == SigningChoices.SIGN || choice == SigningChoices.SESSION
 
-    val enforced get() = enforcing || session.server?.enforcesSecureChat == true
+    val enforced get() = enforce
 
     private val integrated get() = SingleplayerSessions.manager(session) != null
 
@@ -104,7 +101,6 @@ class SecureChat(
         tracker = LastSeenTracker(::ack)
         cache = SignatureCache()
         enforce = enforcesSecureChat && !keys.empty
-        enforcing = enforcesSecureChat
         session.player.keyManagement.forget()
         if (onlineMode || SingleplayerSessions.manager(session)?.published == true) session.player.keyManagement.startPending()
         if (enforce || toastShown || integrated) return

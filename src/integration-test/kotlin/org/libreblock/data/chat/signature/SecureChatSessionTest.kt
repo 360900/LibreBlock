@@ -240,6 +240,7 @@ class SecureChatSessionTest {
         session.secureChat.tick()
         session.assertNoPacket()
         assertNull(manager.pair)
+        assertNull(keys.pair)
         assertTrue(session.secureChat.local === local)
     }
 
@@ -335,6 +336,7 @@ class SecureChatSessionTest {
         session.secureChat.login(false, true)
         assertNull(session.secureChat.local)
         assertFalse(session.secureChat.enforce)
+        assertFalse(session.secureChat.enforced)
         assertEquals(toasts.size, 1)
         assertEquals(toasts[0].time, 10000L)
         session.secureChat.login(false, false)
@@ -343,6 +345,7 @@ class SecureChatSessionTest {
         session.secureChat.keys = Keys(true)
         session.secureChat.login(false, true)
         assertTrue(session.secureChat.enforce)
+        assertTrue(session.secureChat.enforced)
     }
 
     fun `bad chat index`() {

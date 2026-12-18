@@ -163,7 +163,6 @@ class ServerPinger {
                 server.players = emptyList()
                 server.playerCount = null
             }
-            server.enforcesSecureChat = status.enforcesSecureChat
             val icon = status.favicon ?: return false
             if (server.icon?.contentEquals(icon) == true) return false
             server.icon = if (ServerIcons.validHeader(icon)) icon else null

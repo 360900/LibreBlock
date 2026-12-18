@@ -21,6 +21,7 @@ import org.libreblock.LibreBlockSIT
 import org.libreblock.client.Client
 import org.libreblock.client.server.ServerData
 import org.libreblock.client.server.ServerList
+import org.libreblock.client.server.ServerPinger
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.LiteralNode
@@ -59,6 +60,7 @@ import org.libreblock.protocol.packets.s2c.common.KickS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.read
 import org.libreblock.protocol.protocol.ProtocolStates
+import org.libreblock.protocol.status.ServerStatus
 import org.libreblock.util.json.Jackson
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -88,6 +90,16 @@ class SignChatTest {
     private val blocked by lazy { IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("chat.signing.blocked")).message }
     private val kicked by lazy { IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("chat.signing.kicked")).message }
 
+    private object PresentKeys : ProfileKeySet {
+        override val empty get() = false
+        override fun verify(payload: ByteArray, signature: ByteArray) = false
+    }
+
+    private object AbsentKeys : ProfileKeySet {
+        override val empty get() = true
+        override fun verify(payload: ByteArray, signature: ByteArray) = false
+    }
+
     @BeforeClass(alwaysRun = true)
     fun language() {
         LibreBlockSIT.setup()
@@ -108,6 +120,7 @@ class SignChatTest {
         ready: Boolean = true,
         clock: () -> Instant = { now },
         save: ((ServerData) -> Unit)? = null,
+        profileKeys: ProfileKeySet = PresentKeys,
     ): Setup {
         val session = PlayPacketTestUtil.session()
         session::profiles.forceSet(createProfiles())
@@ -124,6 +137,7 @@ class SignChatTest {
         session::secureChat.forceSet(SecureChat(session, { setup.prompts++ }, { setup.saved += it; save?.invoke(it) }))
         setup = Setup(session, messages)
         session.secureChat.clock = { now }
+        session.secureChat.keys = profileKeys
         session.player.keyManagement.manager = ProfileKeyManager(fetch, null, clock, executor)
         if (ready) {
             session.player.keyManagement.startPending()
@@ -232,18 +246,28 @@ class SignChatTest {
         assertEquals(setup.prompts, 2)
     }
 
-    fun `prompt on a server whose status enforces secure chat`() {
-        val setup = setup(ServerData("A", "a").apply { enforcesSecureChat = true })
+    fun `status enforcing flag does not enforce secure chat`() {
+        val server = ServerData("A", "a")
+        ServerPinger.apply(server, ServerStatus(mapOf("enforcesSecureChat" to true)))
+        val setup = setup(server)
         setup.chat.login(false, false)
         setup.session.type("hello")
-        setup.session.assertNoPacket()
-        assertEquals(setup.prompts, 1)
+        assertNull(setup.session.assertPacket(SignedChatMessageC2SP::class.java).signature)
+        assertEquals(setup.prompts, 0)
     }
 
-    fun `a ping reset clears the status flag`() {
-        val server = ServerData("A", "a").apply { enforcesSecureChat = true }
+    fun `login flag without profile keys does not enforce secure chat`() {
+        val setup = setup(profileKeys = AbsentKeys)
+        setup.chat.login(false, true)
+        setup.session.type("hello")
+        assertNull(setup.session.assertPacket(SignedChatMessageC2SP::class.java).signature)
+        assertEquals(setup.prompts, 0)
+    }
+
+    fun `a ping reset after an enforcing status does not enforce secure chat`() {
+        val server = ServerData("A", "a")
+        ServerPinger.apply(server, ServerStatus(mapOf("enforcesSecureChat" to true)))
         server.resetPing()
-        assertFalse(server.enforcesSecureChat)
         val setup = setup(server)
         setup.chat.login(false, false)
         setup.session.type("hello")
@@ -572,7 +596,7 @@ class SignChatTest {
         assertEquals(setup.saved, listOf(server))
     }
 
-    fun `a kept key pair is refreshed while chat is not signed`() {
+    fun `a key pair is refreshed only with a chat session`() {
         val other = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         var time = now
         val fresh = PlayerPrivateKey(other.private, PlayerPublicKey(now.plusSeconds(90000L), other.public, byteArrayOf(2)), now.plusSeconds(10800L))
@@ -584,12 +608,15 @@ class SignChatTest {
         assertEquals(session.player.keyManagement.pair, pair)
         time = now.plusSeconds(7200L)
         session.secureChat.tick()
-        assertEquals(session.player.keyManagement.pair, fresh)
-        assertTrue(responses.isEmpty())
-        session.assertNoPacket()
+        assertEquals(session.player.keyManagement.pair, pair)
+        assertEquals(responses.size, 1)
         session.profiles.gui.chat.signChat = true
         session.secureChat.tick()
+        assertSession(session, pair)
+        session.secureChat.tick()
+        assertEquals(session.player.keyManagement.pair, fresh)
         assertSession(session, fresh)
+        assertTrue(responses.isEmpty())
     }
 
     fun `chat signed without a chat session counts as unsigned`() {

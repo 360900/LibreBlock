@@ -28,7 +28,7 @@ class SignatureKeyManagement(
     @Volatile
     private var pending: CompletableFuture<PlayerPrivateKey?>? = null
 
-    /** The pair of this connection's last finished preparation; one that finishes without a pair keeps it. */
+    /** The pair of this connection's last finished preparation. */
     @Volatile
     var pair: PlayerPrivateKey? = null
         private set
@@ -49,13 +49,13 @@ class SignatureKeyManagement(
         pair = null
     }
 
-    /** Refreshes when due (with a local chat session or a kept [pair]), then consumes a finished pending result into [pair]. */
+    /** Refreshes when due with a local chat session, then consumes a finished pending result into [pair]. */
     @Synchronized
     fun tick(session: Boolean) {
         val manager = manager ?: return
-        if ((session || pair != null) && manager.refreshDue()) pending = manager.prepare()
+        if (session && manager.refreshDue()) pending = manager.prepare()
         val pending = pending?.takeIf { it.isDone } ?: return
-        pending.getNow(null)?.let { pair = it }
+        pair = pending.getNow(null)
         this.pending = null
     }
 }
