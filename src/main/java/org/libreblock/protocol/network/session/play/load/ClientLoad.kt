@@ -32,7 +32,7 @@ import org.libreblock.protocol.network.session.play.tick.TickUtil
 import org.libreblock.protocol.packets.c2s.play.PlayerLoadedC2SP
 import kotlin.math.floor
 
-/** Keeps the session spawning until the client is loaded, then sends player_loaded (spec ui/title-loading, statement 24). */
+/** Keeps the session spawning until the client is loaded, then sends player_loaded. */
 class ClientLoad(private val session: PlaySession) {
     @Volatile
     var tracker: ClientLoadTracker? = null
@@ -41,7 +41,7 @@ class ClientLoad(private val session: PlaySession) {
     var reason = WorldLoadReasons.OTHER
         private set
 
-    /** The close delay of the next load only: 500 ms when the world was just created (spec ui/lan-host statement 41 item 4). */
+    /** The close delay of the next load only: 500 ms when the world was just created. */
     @Volatile
     var nextCloseDelay = 0L
 
@@ -98,7 +98,6 @@ class ClientLoad(private val session: PlaySession) {
             val block = BlockPosition(x, y, z)
             return VisibilityManager.sectionGate(false, renderer.sections.hasMesh(block.sectionPosition), renderer.getSectionVisibility(block))
         }
-        // No render context, e.g. headless play: fall back to the loaded chunk check.
         return session.world.chunks[ChunkPosition(x shr 4, z shr 4)] != null
     }
 

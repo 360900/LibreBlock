@@ -36,7 +36,7 @@ class BossbarManager {
         }
     }
 
-    /** The bars in arrival order by UUID; a bar added again under a known UUID keeps its place (ui/hud statement 45). */
+    /** The bars in arrival order by UUID; a bar added again under a known UUID keeps its place (ui/hud). */
     fun ordered(): List<Bossbar> = _bossbar.lock.acquired { _bossbar.unsafe.values.toList() }
 
     /** Combines darken-screen and world-fog by OR over all active bars (ui/hud, rendering/sky). */

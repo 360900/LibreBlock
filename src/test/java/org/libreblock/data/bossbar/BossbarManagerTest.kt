@@ -19,7 +19,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Spec ui/hud statement 45: bars are kept in arrival order by UUID. */
+/** ui/hud: bars are kept in arrival order by UUID. */
 class BossbarManagerTest {
     private val flags = BossbarFlags(darkSky = false, dragonBar = false, fog = false)
 
@@ -95,7 +95,7 @@ class BossbarManagerTest {
         assertFalse(manager.fog)
     }
 
-    /** rendering/sky rule 57: 0x01 darkens, 0x02 marks the dragon bar, only 0x04 requests the world fog that skips the sky (rule 7). */
+    /** rendering/sky: 0x01 darkens, 0x02 marks the dragon bar, only 0x04 requests the world fog that skips the sky. */
     @Test
     fun `flag bits`() {
         assertEquals(BossbarFlags(darkSky = true, dragonBar = false, fog = false), BossbarFlags(0x01))
