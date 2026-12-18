@@ -117,8 +117,6 @@ class EntityNameFeature(renderer: EntityRenderer<*>) : BillboardTextFeature(rend
         if (!entity.isNameVisible && (entity.customName == null || !isTargeted())) return null
         if (entity is LivingEntity) {
             if (!livingAdmitted(entity, camera, view)) return null
-        } else if (view.hudHidden) {
-            return null
         }
         return entity.selectedName()
     }

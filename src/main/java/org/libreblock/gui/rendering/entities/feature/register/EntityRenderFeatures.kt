@@ -18,6 +18,7 @@ import org.libreblock.gui.rendering.entities.feature.beam.BeamRegister
 import org.libreblock.gui.rendering.entities.feature.block.BlockRegister
 import org.libreblock.gui.rendering.entities.feature.flame.FlameRegister
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxManager
+import org.libreblock.gui.rendering.entities.feature.leash.LeashRegister
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowRegister
 import org.libreblock.gui.rendering.entities.feature.text.BillboardTextRegister
 import org.libreblock.gui.rendering.entities.feature.text.score.ScoreRegister
@@ -36,6 +37,7 @@ class EntityRenderFeatures(renderer: EntitiesRenderer) : Initializable {
     val lightning = LightningRegister(renderer).register()
     val shadow = ShadowRegister(renderer).register()
     val flame = FlameRegister(renderer).register()
+    val leash = LeashRegister(renderer).register()
     val beam = BeamRegister(renderer).register()
 
 

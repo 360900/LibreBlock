@@ -403,6 +403,12 @@ class EntityTeamNamesTest {
         }
     }
 
+    fun `hud hidden keeps non-living names`() = with(Scene()) {
+        hud(false)
+        world("item", "Drop").main("[Drop]")
+        world("pig", "Pip", team = null).main(null)
+    }
+
     fun `profession is used only for villagers and only without a custom name`() = with(Scene()) {
         val villager = world("villager")
         val zombie = world("zombie_villager")
@@ -1079,8 +1085,8 @@ class EntityTeamNamesTest {
         assertEquals(score.text?.message, secondary)
     }
 
-    fun `hidden HUD hides every label except the living team branch`() = with(Scene()) {
-        for ((type, label) in listOf("armor_stand" to "Stand", "interaction" to "Use", "area_effect_cloud" to "Cloud", "item_display" to "Display", "painting" to "Art", "ender_dragon" to "Drake")) {
+    fun `hidden HUD hides every living label except the team branch`() = with(Scene()) {
+        for ((type, label) in listOf("armor_stand" to "Stand", "ender_dragon" to "Drake")) {
             val renderer = world(type, label, team = null)
             score(renderer)
             renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
@@ -1089,6 +1095,16 @@ class EntityTeamNamesTest {
             hud(false)
             renderer.labels(null, null)
             assertFalse(renderer.score.isVisible())
+        }
+        for ((type, label) in listOf("interaction" to "Use", "area_effect_cloud" to "Cloud", "item_display" to "Display", "painting" to "Art")) {
+            val renderer = world(type, label, team = null)
+            score(renderer)
+            renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)
+            hud(true)
+            renderer.labels(label, "3 Points")
+            hud(false)
+            renderer.labels(label, "3 Points")
+            assertTrue(renderer.score.isVisible())
         }
         for (type in listOf("item_frame", "glow_item_frame")) {
             val frame = world(type, "Frame")

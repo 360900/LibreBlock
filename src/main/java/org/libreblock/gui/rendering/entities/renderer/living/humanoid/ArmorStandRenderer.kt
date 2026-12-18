@@ -75,6 +75,8 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
     private val held = HeldItems.Layer(this)
     private val worn = WornHead.Layer(this)
 
+    override val writesOutline get() = !entity.isMarker
+
     override fun rotations(matrix: MMat4f, placement: EntityRenderLogic.Placement) {
         matrix.rotateYAssign(rad(180.0f - placement.bodyRotation))
         val wiggle = (entity.session.world.time.age - entity.lastHit).toFloat() + state.partial
@@ -82,6 +84,7 @@ class ArmorStandRenderer(renderer: EntitiesRenderer, entity: ArmorStand) : Livin
     }
 
     override fun submit(state: LivingRenderState, base: MMat4f) {
+        if (entity.isMarker && state.invisible && !state.ghost) return
         val isSmall = entity.isSmall
         val model = if (isSmall) SMALL else ADULT
         val pose = if (isSmall) small else adult

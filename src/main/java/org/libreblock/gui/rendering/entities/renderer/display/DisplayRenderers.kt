@@ -23,7 +23,6 @@ import org.libreblock.data.entities.entities.display.ItemDisplayEntity
 import org.libreblock.data.entities.entities.display.TextDisplayEntity
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.chunk.light.types.LightLevel
-import org.libreblock.gui.rendering.camera.frustum.FrustumCulling
 import org.libreblock.gui.rendering.chunk.entities.model.BlockStateForms
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
@@ -31,7 +30,6 @@ import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
-import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
@@ -63,7 +61,7 @@ abstract class DisplayRenderer<E : DisplayEntity>(renderer: EntitiesRenderer, en
         return AABB(position.x - half, position.y, position.z - half, position.x + half, position.y + entity.cullingHeight, position.z + half)
     }
 
-    override fun cullingVisible(partial: Float, frustum: FrustumCulling) = VisibilityManager.visible(frustum, cullingBox(partial), entity.physics.position)
+    override val usesCullingBox get() = true
     override val shadowStrength get() = state?.shadowStrength ?: 0.0f
 
     override fun update(time: ValueTimeMark, delta: Duration) {

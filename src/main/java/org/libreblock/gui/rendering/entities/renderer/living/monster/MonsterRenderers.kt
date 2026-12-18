@@ -109,7 +109,7 @@ class CreeperRenderer(renderer: EntitiesRenderer, entity: Creeper) : LivingModel
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (entity.isCharged) {
             val offset = MonsterAnimation.creeperSwirlOffset(state.age)
-            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true, light = LightLevel.MAX, swirl = swirl(CHARGED, offset, offset), order = 1)
+            submit(CHARGED.name, CHARGED.mesh, pose, base, RGBColor(0x808080), translucent = true, swirl = swirl(CHARGED, offset, offset), order = 1)
         }
     }
 
@@ -129,7 +129,7 @@ open class SpiderRenderer<E : Spider>(renderer: EntitiesRenderer, entity: E, pri
         pose.reset()
         MonsterAnimation.spider(pose, state.headYaw, state.headPitch, state.walkPosition, state.walkSpeed)
         submitBase(baseModel.name, baseModel.mesh, pose, base)
-        submit(eyesModel.name, eyesModel.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
+        submit(eyesModel.name, eyesModel.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
     }
 
     companion object {
@@ -333,6 +333,10 @@ class GhastRenderer(renderer: EntitiesRenderer, entity: Ghast) : LivingModelRend
 /** Behaviors 71 and 141: happy ghast renderer with harness and ropes layers. */
 class HappyGhastRenderer(renderer: EntitiesRenderer, entity: HappyGhast) : LivingModelRenderer<HappyGhast>(renderer, entity) {
     private val poses = PoseCache()
+
+    override fun cullingBox(partial: Float): AABB? = super.cullingBox(partial)?.let { AABB(it.min.x, it.min.y - (it.max.y - it.min.y) * 0.5, it.min.z, it.max.x, it.max.y, it.max.z) }
+
+    override val usesCullingBox get() = true
     private val harnessPose = ModelPose(HARNESS.mesh)
     private val babyHarnessPose = ModelPose(BABY_HARNESS.mesh)
 
@@ -494,7 +498,7 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
         for ((layer, alpha) in MonsterAnimation.wardenLayers(state.age, entity.tendril(state.partial), entity.heart(state.partial))) {
             if (alpha <= 0.00001f) continue
             val m = LAYERS.getValue(layer)
-            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX, alpha = alpha, overlay = layerOverlay, order = 1)
+            submit(m.name, m.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, alpha = alpha, overlay = layerOverlay, order = 1, emissive = true)
         }
     }
 
@@ -509,6 +513,7 @@ class WardenRenderer(renderer: EntitiesRenderer, entity: Warden) : LivingModelRe
 
 /** Breeze renderer with base, eyes and wind models and 6 keyframe animations driven by the entity's trackers. */
 class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRenderer<Breeze>(renderer, entity) {
+    override val hidesInvisible get() = false
     private val basePose = ModelPose(BASE.mesh)
     private val eyesPose = ModelPose(EYES.mesh)
     private val windPose = ModelPose(WIND.mesh)
@@ -530,8 +535,8 @@ class BreezeRenderer(renderer: EntitiesRenderer, entity: Breeze) : ModelEntityRe
             translateAssign(Vec3f(0.0f, -1.501f, 0.0f))
         }
         animate(basePose); animate(eyesPose); animate(windPose)
-        submit(BASE.name, BASE.mesh, basePose, matrix, translucent = true)
-        submit(EYES.name, EYES.mesh, eyesPose, matrix, light = LightLevel.MAX, order = 1)
+        if (!entity.isInvisible) submit(BASE.name, BASE.mesh, basePose, matrix, translucent = true)
+        submit(EYES.name, EYES.mesh, eyesPose, matrix, translucent = true, order = 1, eyes = true)
         submit(WIND.name, WIND.mesh, windPose, matrix, translucent = true, scroll = ModelDrawFeature.offset(renderer.context, WIND, MonsterAnimation.breezeWindOffset(age), 0.0f), order = 1)
     }
 
@@ -561,7 +566,7 @@ class CreakingRenderer(renderer: EntitiesRenderer, entity: Creaking) : LivingMod
         MonsterKeyframes.CREAKING_DEATH.apply(pose, entity.death, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
         if (eyesGlow(entity.isActive, entity.isTearingDown, entity.eyesGlowing)) {
-            submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX, order = 1)
+            submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, overlay = layerOverlay, order = 1, eyes = true)
         }
     }
 
@@ -610,7 +615,7 @@ class PhantomRenderer(renderer: EntitiesRenderer, entity: Phantom) : LivingModel
         pose.reset()
         MonsterAnimation.phantom(pose, state.age)
         submitBase(BASE.name, BASE.mesh, pose, base)
-        submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX)
+        submit(EYES.name, EYES.mesh, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
     }
 
     companion object {

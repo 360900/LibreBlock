@@ -13,10 +13,13 @@
 
 package org.libreblock.gui.rendering.entities.renderer.living
 
+import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.WornHead
 
 abstract class LivingEntityRenderer<E : LivingEntity>(renderer: EntitiesRenderer, entity: E) : EntityRenderer<E>(renderer, entity) {
     open val whiteOverlayProgress: Float get() = 0.0f
@@ -25,4 +28,10 @@ abstract class LivingEntityRenderer<E : LivingEntity>(renderer: EntitiesRenderer
 
     /** rendering/entity-models behavior 15: a coloured cutout copy keeps only the red hurt overlay flag. */
     val layerOverlay: Int get() = OverlayTexture.pack(0.0f, entity.redOverlay)
+
+    private val dragonHead get() = WornHead.skull(entity.equipment[EquipmentSlots.HEAD])?.kind == "dragon"
+
+    override fun cullingBox(partial: Float): AABB? = super.cullingBox(partial)?.let { if (dragonHead) it.grow(0.5) else it }
+
+    override val usesCullingBox get() = dragonHead
 }

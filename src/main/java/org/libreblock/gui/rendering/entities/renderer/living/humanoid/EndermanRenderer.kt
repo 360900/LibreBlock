@@ -17,7 +17,6 @@ import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.monster.Enderman
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
@@ -49,7 +48,7 @@ class EndermanRenderer(renderer: EntitiesRenderer, entity: Enderman) : LivingMod
     override fun submit(state: LivingRenderState, base: MMat4f) {
         EndermanAnimation.animate(pose, state, entity.carriedBlock != null, entity.isScreaming)
         submitBase(BODY.name, BODY.mesh, pose, base)
-        submit(EYES.name, EYES.mesh, pose, base, tint = ChatColors.WHITE.rgb(), translucent = false, light = LightLevel.MAX, order = 1)
+        submit(EYES.name, EYES.mesh, pose, base, tint = ChatColors.WHITE.rgb(), translucent = true, order = 1, eyes = true)
         val carried = entity.carriedBlock
         block.state = carried
         if (carried != null) block.transform = MMat4f(base).apply { EndermanAnimation.carried(this) }

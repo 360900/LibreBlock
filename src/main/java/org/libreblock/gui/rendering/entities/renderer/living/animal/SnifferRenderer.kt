@@ -118,6 +118,10 @@ object SnifferAnimation {
 /** Behavior 108: sniffer and snifflet. The baby fall table has no trigger in the spec and is not played. */
 class SnifferRenderer(renderer: EntitiesRenderer, entity: Sniffer) : LivingModelRenderer<Sniffer>(renderer, entity) {
     private val poses = PoseCache()
+
+    override fun cullingBox(partial: Float) = super.cullingBox(partial)?.grow(0.6)
+
+    override val usesCullingBox get() = true
     private val states = SnifferAnimation.States(entity.digging, entity.sniffing, entity.rising, entity.feelingHappy, entity.scenting)
 
     override fun submit(state: LivingRenderState, base: MMat4f) {

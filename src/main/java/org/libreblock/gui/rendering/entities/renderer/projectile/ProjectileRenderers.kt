@@ -81,6 +81,9 @@ class ArrowRenderer(renderer: EntitiesRenderer, entity: AbstractArrow) : ModelEn
 
 /** Behavior 83: the thrown trident, with the entity glint when its synced foil flag is set (rendering/item-glint-dye rules 1 and 6). */
 class TridentRenderer(renderer: EntitiesRenderer, entity: ThrownTrident) : ModelEntityRenderer<ThrownTrident>(renderer, entity) {
+    override fun cullingBox(partial: Float) = super.cullingBox(partial)?.grow(1.5)
+
+    override val usesCullingBox get() = true
 
     override fun submit(base: MMat4f) {
         submit(MODEL.name, MODEL.mesh, null, MMat4f(base).apply { turn(this, entity.renderInfo.rotation.yaw, entity.renderInfo.rotation.pitch) }, glint = ItemGlint.thrownTridentMode(entity.isEnchanted))

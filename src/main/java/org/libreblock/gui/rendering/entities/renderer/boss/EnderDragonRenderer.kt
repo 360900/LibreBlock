@@ -20,7 +20,6 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import org.libreblock.data.entities.entities.boss.enderdragon.EndCrystal
 import org.libreblock.data.entities.entities.boss.enderdragon.EnderDragon
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.feature.beam.BeamFeature
@@ -71,7 +70,7 @@ class EnderDragonRenderer(renderer: EntitiesRenderer, entity: EnderDragon) : Mod
         val death = if (entity.dragonDeathTime > 0) entity.dragonDeathTime + partial else 0.0f
         val mask = if (death > 0.0f) dissolveMask() else null
         if (mask != null) submit(DRAGON.name, DRAGON.mesh, pose, matrix, alpha = dissolveAlpha(death), dissolve = mask) else submit(DRAGON.name, DRAGON.mesh, pose, matrix, overlay = OverlayTexture.pack(0.0f, entity.redOverlay))
-        submit(EYES.name, EYES.mesh, pose, matrix, ChatColors.WHITE.rgb(), light = LightLevel.MAX)
+        submit(EYES.name, EYES.mesh, pose, matrix, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
         rays.commit(if (death > 0.0f) rayVertices(MMat4f(matrix).apply { translateAssign(Vec3f(0.0f, -1.0f, -2.0f)) }.unsafe, death) else emptyList())
         healing.commit(entity.nearestCrystal?.let { healingBeam(base, it) } ?: emptyList(), packedLight)
     }

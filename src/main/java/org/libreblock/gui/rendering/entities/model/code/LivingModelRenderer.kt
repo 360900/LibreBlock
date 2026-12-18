@@ -43,6 +43,9 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
     /** The death fall angle of behavior 12. */
     open val flip get() = 90.0f
 
+    /** Whether submitted models write to the entity outline buffer (a marker armor stand does not). */
+    open val writesOutline get() = true
+
     /** The renderer's extra scale applied after the −1 flip. */
     protected open fun scale(matrix: MMat4f) = Unit
 
@@ -92,13 +95,13 @@ abstract class LivingModelRenderer<E : LivingEntity>(renderer: EntitiesRenderer,
 
     /**
      * Submits a model; without an explicit [tint] it is the base model in white with the living [overlay] of behavior 13, an explicit tint
-     * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy (behavior 15, [layerOverlay]). A [swirl] draw is the energy swirl (emissive: callers pass full light).
+     * draws without overlay unless one is given, such as the hurt row of a coloured cutout copy ([layerOverlay]).
      */
     fun submit(
         name: ResourceLocation, definition: BlockEntityModel, pose: ModelPose?, matrix: MMat4f, tint: RGBColor? = null, translucent: Boolean = state.ghost, light: LightLevel = state.light, alpha: Float = 1.0f, mode: ModelDrawFeature.Mode = ModelDrawFeature.Mode.DRAW, overlay: Int = if (tint == null) packedOverlay else OverlayTexture.NO_OVERLAY,
-        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = true, swirl: Vec2f? = null, order: Int = 0,
+        glint: Int = 0, texture: SkeletalInstance.TextureOverride? = null, decal: Boolean = false, outline: Boolean = writesOutline, swirl: Vec2f? = null, order: Int = 0, eyes: Boolean = false, emissive: Boolean = false,
     ) {
-        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl, order = order)
+        val draw = ModelDrawFeature.Draw(name, definition, pose?.poses() ?: emptyMap(), MMat4f(matrix).unsafe, tint ?: ChatColors.WHITE.rgb(), light, alpha, mode, overlay, glint, texture, decal, outline, swirl = swirl, order = order, eyes = eyes, emissive = emissive)
         val feature = if (translucent && !draw.separate) this.translucent else opaque
         feature.submit(draw)
     }

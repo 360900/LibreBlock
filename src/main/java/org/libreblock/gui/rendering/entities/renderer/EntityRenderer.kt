@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureManager
 import org.libreblock.gui.rendering.entities.feature.flame.FlameFeature
 import org.libreblock.gui.rendering.entities.feature.hitbox.HitboxFeature
+import org.libreblock.gui.rendering.entities.feature.leash.LeashFeature
 import org.libreblock.gui.rendering.entities.feature.shadow.ShadowFeature
 import org.libreblock.gui.rendering.entities.feature.text.name.EntityNameFeature
 import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeature
@@ -59,6 +60,7 @@ abstract class EntityRenderer<E : Entity>(
     val name = EntityNameFeature(this).register()
     val score = EntityScoreFeature(this).register()
     val flame = FlameFeature(this).register()
+    val leash = LeashFeature(this).register()
     val shadow = ShadowFeature(this).register()
 
     /** The packed entity light of this frame (rendering/entity-light-shadows A1). */
@@ -172,6 +174,7 @@ abstract class EntityRenderer<E : Entity>(
     open fun collect(drawer: EntityDrawer) {
         if (!isHidden()) return features.collect(drawer)
         if (flame.isVisible()) flame.collect(drawer)
+        if (leash.isVisible()) leash.collect(drawer)
         if (name.isVisible()) name.collect(drawer)
     }
 
@@ -192,8 +195,12 @@ abstract class EntityRenderer<E : Entity>(
     /** The renderer's culling box at [partial] before the 0.5 block growth (rendering/entity-models): the interpolated bounding box. */
     open fun cullingBox(partial: Float): AABB? = entity.defaultAABB?.plus(interpolatedPosition(partial))
 
+    /** Whether [cullingVisible] tests [cullingBox] because the renderer changes the box beyond the generic interpolation. */
+    protected open val usesCullingBox: Boolean get() = false
+
     /** Whether the grown [cullingBox] at [partial] touches [frustum] (VisibilityManager statement 22.3), without allocating the interpolated bounding box. */
     open fun cullingVisible(partial: Float, frustum: FrustumCulling): Boolean {
+        if (usesCullingBox) return VisibilityManager.visible(frustum, cullingBox(partial), entity.physics.position)
         val box = entity.defaultAABB ?: return VisibilityManager.visible(frustum, null, entity.physics.position)
         val delta = partial.toDouble()
         val old = entity.physics.oldPosition

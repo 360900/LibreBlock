@@ -29,6 +29,7 @@ import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.feature.block.flashing.FlashingBlockFeature
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
@@ -50,6 +51,14 @@ import kotlin.math.sqrt
 /** Behaviors 82 and 126: every minecart with its display block, placed by the old (default) rail rule or the new experimental one. */
 class MinecartRenderer(renderer: EntitiesRenderer, entity: AbstractMinecart) : ModelEntityRenderer<AbstractMinecart>(renderer, entity) {
     private val block = FlashingBlockFeature(this, null).register()
+
+    override fun cullingBox(partial: Float): AABB? {
+        val box = super.cullingBox(partial) ?: return null
+        if (displayBlock() == null) return box
+        return box.extend(y = entity.blockYOffset * 0.75 / 16.0)
+    }
+
+    override val usesCullingBox get() = true
 
     /** New-behaviour render position: the interpolated cart position minus the entity render position while track steps run. */
     override val renderOffset: Vec3f get() = step()?.let { offset(it.position, entity.renderInfo.position) } ?: Vec3f.EMPTY

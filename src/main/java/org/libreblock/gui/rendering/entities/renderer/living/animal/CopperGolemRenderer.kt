@@ -18,7 +18,6 @@ import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.animal.CopperGolem
 import org.libreblock.data.entities.entities.animation.AnimationState as TrackerState
 import org.libreblock.data.text.formatting.color.ChatColors
-import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.model.code.EntityMesh
 import org.libreblock.gui.rendering.entities.model.code.EntityModels.Factory
@@ -122,7 +121,7 @@ class CopperGolemRenderer(renderer: EntitiesRenderer, entity: CopperGolem) : Liv
         val oxidation = entity.oxidation
         val model = SKINS.getValue(oxidation)
         submitBase(model.name, MESH, pose, base)
-        if (oxidation == CopperGolem.Oxidation.UNAFFECTED) submit(EYES.name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, light = LightLevel.MAX)
+        if (oxidation == CopperGolem.Oxidation.UNAFFECTED) submit(EYES.name, MESH, pose, base, ChatColors.WHITE.rgb(), translucent = true, eyes = true)
         val idle = entity.state == CopperGolem.States.IDLE
         held.submit(entity, state, base) { matrix, arm -> HeldItems.copperGolem(matrix, pose, arm, idle) }
     }

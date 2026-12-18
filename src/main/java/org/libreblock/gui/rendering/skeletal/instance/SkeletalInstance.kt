@@ -93,10 +93,12 @@ class SkeletalInstance(
      * blending). A [decal] writes no depth and passes at equal depth only. A [dissolve] mask discards where [alpha] is below its alpha and
      * draws the rest opaque (rendering/shaders-core rule 27, entity cutout dissolve). A [swirl] draws in the energy swirl render type: additive,
      * without cardinal lighting and with the texture translated by [swirl] in the coordinates of the mesh's layer. A [scroll] is the breeze wind
-     * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll].
+     * render type: lit and blended as given, without cardinal lighting and with the texture translated by [scroll]. [eyes] and [emissive] are the
+     * emissive render types: eyes additionally has no cardinal light and no overlay and culls back faces.
      */
-    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null) {
+    fun draw(light: LightLevel, tint: RGBColor, blending: Boolean = false, alpha: Float = 1.0f, overlay: Int = OverlayTexture.NO_OVERLAY, glint: Int = 0, texture: TextureOverride? = null, decal: Boolean = false, dissolve: TextureOverride? = null, swirl: Vec2f? = null, scroll: Vec2f? = null, eyes: Boolean = false, emissive: Boolean = false) {
         when {
+            eyes -> context.system.set(EYES)
             swirl != null -> context.system.set(ADDITIVE)
             glint and ItemGlint.OVERLAY != 0 -> context.system.reset(faceCulling = false, blending = true, sourceRGB = BlendingFunctions.SOURCE_COLOR, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, depth = DepthFunctions.EQUAL, depthMask = false)
             decal -> context.system.reset(faceCulling = false, blending = blending, depth = DepthFunctions.EQUAL, depthMask = false)
@@ -104,16 +106,16 @@ class SkeletalInstance(
         }
         val shader = if (swirl != null) context.skeletal.swirlShader else context.skeletal.lightmapShader
         shader.use()
-        shader.light = light.raw.toInt()
+        shader.light = effectiveLight(light, eyes, emissive, swirl != null)
         shader.tint = tint
         shader.alpha = alpha
-        shader.overlay = OverlayTexture.color(overlay)
+        shader.overlay = OverlayTexture.color(if (eyes || swirl != null) OverlayTexture.NO_OVERLAY else overlay)
         shader.glint = glint
         shader.texture = texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (texture != null) shader.textureScale = texture.scale
         shader.dissolve = dissolve?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
         if (dissolve != null) shader.dissolveScale = dissolve.scale
-        shader.swirl(swirl ?: scroll)
+        shader.swirl(swirl ?: scroll, eyes)
         draw(shader)
     }
 
@@ -180,6 +182,9 @@ class SkeletalInstance(
         /** rendering/shaders-core, Blend functions: the entity translucent pipelines blend translucent with culling off. */
         val TRANSLUCENT = DefaultSettings.TRANSLUCENT.copy(faceCulling = false)
 
+        /** The eyes render type: translucent blend, back faces culled. */
+        val EYES = DefaultSettings.TRANSLUCENT.copy(faceCulling = true)
+
         /** The energy swirl's additive blend preserves destination alpha. */
         val ADDITIVE = RenderSettings(blending = true, sourceRGB = BlendingFunctions.ONE, destinationRGB = BlendingFunctions.ONE, sourceAlpha = BlendingFunctions.ZERO, destinationAlpha = BlendingFunctions.ONE, faceCulling = false)
 
@@ -194,10 +199,14 @@ class SkeletalInstance(
             return matrix.unsafe
         }
 
-        /** Sets the texture matrix and cardinal lighting of an energy swirl translated by [offset], or of every other draw without one. */
-        fun LightmapSkeletalShader.swirl(offset: Vec2f?) {
+        /** The effective shader light of a draw: full-bright for eyes, emissive layers and energy swirls, otherwise [light]. */
+        fun effectiveLight(light: LightLevel, eyes: Boolean = false, emissive: Boolean = false, swirl: Boolean = false) =
+            if (eyes || emissive || swirl) 0xFF else light.raw.toInt()
+
+        /** Sets the texture matrix and cardinal lighting of an energy swirl or wind scroll translated by [offset], or of [eyes] without cardinal lighting. */
+        fun LightmapSkeletalShader.swirl(offset: Vec2f?, eyes: Boolean = false) {
             textureMatrix = swirlMatrix(offset)
-            cardinalLight = offset == null
+            cardinalLight = !eyes && offset == null
         }
     }
 }
