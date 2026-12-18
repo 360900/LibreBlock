@@ -21,9 +21,9 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
 import org.libreblock.test.ITUtil.allocate
@@ -50,7 +50,7 @@ class BitmapFontTypeTest {
             }
         }
         val definition = BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, chars.toList())
-        return BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), definition, missing)
+        return BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), definition, missing)
     }
 
     private fun BitmapFontType.assert(char: Char, advance: Float, right: Float = 8.0f, bottom: Float = 8.0f) {
@@ -80,8 +80,25 @@ class BitmapFontTypeTest {
         font.assert('A', 2.0f)
         font.assert('H', 9.0f)
         font.assert('a', 2.0f)
+        // the cells are copied in order into a 256 pixel page, 28 to a row: b, the 18th cell, is the 18th glyph of the first row
         val glyph = font['b'.code] as TextureGlyph
-        assertEquals(glyph.uvStart.y, 0.5f, 0.001f)
+        assertEquals(glyph.uvStart.x * GlyphAtlas.PAGE_SIZE, 17 * 9 + GlyphAtlas.UV_INSET, 0.001f)
+        assertEquals(glyph.uvStart.y * GlyphAtlas.PAGE_SIZE, GlyphAtlas.UV_INSET, 0.001f)
+        assertEquals(glyph.uvEnd.y * GlyphAtlas.PAGE_SIZE, 8 - GlyphAtlas.UV_INSET, 0.001f)
+        val page = (glyph.texture.loader as MemoryLoader).loader()
+        assertEquals(page.size, Vec2i(GlyphAtlas.PAGE_SIZE))
+        // its cell has opaque columns 0 and 1 in its middle row
+        for (x in 0 until 8) assertEquals(page.getA(17 * 9 + x, 4), if (x <= 1) 0xFF else 0x00, "column $x")
+        assertEquals(page.getA(17 * 9, 3), 0x00)
+    }
+
+    fun `cells of a texture larger than a page are split over pages`() {
+        // 32 cells of 64 x 64 pixels in a 512 x 256 texture: 9 of 65 pixels wide cells fit a page, 3 x 3, so 4 pages
+        val chars = arrayOf(IntArray(8) { 'A'.code + it }, IntArray(8) { 'I'.code + it }, IntArray(8) { 'Q'.code + it }, IntArray(8) { 'a'.code + it })
+        val font = load(IntArray(32) { it % 64 }, width = 64, height = 64, ascent = 7, chars = chars)
+        val pages = chars.flatMap { it.toList() }.map { (font[it] as TextureGlyph).texture }.distinct()
+        assertEquals(pages.size, 4)
+        for (page in pages) assertEquals((page.loader as MemoryLoader).loader().size, Vec2i(GlyphAtlas.PAGE_SIZE))
     }
 
     fun `12 px height`() {

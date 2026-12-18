@@ -52,9 +52,7 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import java.io.IOException
 
@@ -62,7 +60,7 @@ import java.io.IOException
 class FontSpecTest {
     private val missing = MissingGlyph.create(null)
 
-    private fun bitmap(buffer: RGBA8Buffer, height: Int, ascent: Int, vararg rows: IntArray) = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, rows.toList()), missing)
+    private fun bitmap(buffer: RGBA8Buffer, height: Int, ascent: Int, vararg rows: IntArray) = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), height, ascent, rows.toList()), missing)
 
     private fun unihex(line: String, overrides: List<SizeOverride> = emptyList()): Pair<FontType, Int> {
         val glyphs = Int2ObjectOpenHashMap<HexGlyph>()

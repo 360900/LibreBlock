@@ -20,7 +20,7 @@ out lowp vec4 foutColor;
 
 flat in uint finFlat;
 
-uniform uint uFontArray;
+uniform uint uFontArrays;
 
 #include "libreblock:tint"
 #include "libreblock:texture"
@@ -32,7 +32,7 @@ void main() {
     applyDefaults();
     applyTint();
     applyTexel();
-    if ((finTextureArray & TEXTURE_ARRAY_MASK) == uFontArray && foutColor.a < 0.1f) discard;
+    if (((1u << (finTextureArray & TEXTURE_ARRAY_MASK)) & uFontArrays) != 0u && foutColor.a < 0.1f) discard;
     if (finFlat != 0u) foutColor.rgb = (finGlint & GLINT_OVERLAY) != 0u ? vec3(0.0f) : finTintColor.rgb;// a flat quad with the overlay glint is a separate glint pass
     glint_alpha();
     glint_apply();

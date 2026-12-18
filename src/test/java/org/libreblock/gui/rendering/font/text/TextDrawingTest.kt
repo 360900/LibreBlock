@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
@@ -47,8 +48,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTexture
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import kotlin.math.roundToInt
@@ -56,7 +55,7 @@ import kotlin.math.roundToInt
 class TextDrawingTest {
     private val missing = MissingGlyph.create(null)
     private val buffer = RGBA8Buffer(Vec2i(8, 8)).apply { setRGBA(4, 0, 0xFF, 0xFF, 0xFF, 0xFF) }
-    private val ascii = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), missing)
+    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), missing)
     private val t = EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f, 'b'.code to 3.0f, 'e'.code to 4.0f, ' '.code to 4.0f, 'i'.code to 1.5f, 'w'.code to 9.0f)
     private val fonts = FontManager(Font(listOf(FontProvider(ascii), FontProvider(t)), missing))
 

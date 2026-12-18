@@ -187,7 +187,7 @@ class GUIRenderer(
 
     override fun postInit(latch: AbstractLatch) {
         shader.load()
-        shader.fontArray = context.textures.font.index
+        shader.fontArrays = context.textures.font.units
 
         context.window::size.observeRendering(this, true) { // TODO: updateResolution changes the state of the mesh (crosshair). Don't do that, call it async
             updateResolution(Vec2f(it))
@@ -239,7 +239,10 @@ class GUIRenderer(
             destinationAlpha = GuiBlend.NORMAL.destinationAlpha,
             faceCulling = false,
         )
+        context.textures.font.flush()
         shader.use()
+        // glyph pages added to a new array since the last frame
+        shader.fontArrays = context.textures.font.units
     }
 
     override fun onMouseMove(position: Vec2f): Boolean {

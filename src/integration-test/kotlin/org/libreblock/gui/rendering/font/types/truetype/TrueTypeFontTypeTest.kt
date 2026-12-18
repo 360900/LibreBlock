@@ -14,21 +14,32 @@
 
 package org.libreblock.gui.rendering.font.types.truetype
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import java.io.IOException
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.code.RasterizedCodePointRenderer
+import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
+import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.empty.EmptyCodeRenderer
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyFontTextureArray
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNull
+import org.testng.Assert.assertSame
 import org.testng.Assert.assertThrows
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
-import java.io.IOException
 
 @Test(groups = ["font"])
 class TrueTypeFontTypeTest {
@@ -39,7 +50,9 @@ class TrueTypeFontTypeTest {
         DummyFontTextureArray(context)
     }
 
-    private fun load(vararg data: Pair<String, Any>) = TrueTypeFontType.load(font, TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", *data)), DynamicGlyphAtlas(array), missing)
+    private fun load(vararg data: Pair<String, Any>, atlas: DynamicGlyphAtlas = DynamicGlyphAtlas(array)) = TrueTypeFontType.load(font, TrueTypeFontType.parse(mapOf("file" to "test:boxes.ttf", *data)), atlas, missing)
+
+    private fun CodePointRenderer.draw() = render(Vec2f(), TextRenderProperties.DEFAULT, ChatColors.WHITE, null, false, false, 1.0f, DummyComponentConsumer(), null)
 
     fun `loads mapped glyphs`() {
         val type = load()
@@ -63,6 +76,84 @@ class TrueTypeFontTypeTest {
 
     fun `skipped code points`() {
         assertNull(load("skip" to listOf("A", "B"))['A'.code])
+    }
+
+    /** A new array, so its pages and uploads are only those of one test */
+    private fun array() = DummyFontTextureArray(array.context)
+
+    /** The left pixel column of [glyph] in its page */
+    private fun column(glyph: CodePointRenderer) = Math.round((glyph as RasterizedCodePointRenderer).uvStart.x * DynamicGlyphAtlas.PAGE_SIZE - GlyphAtlas.UV_INSET)
+
+    fun `glyphs are rasterized once, when first drawn`() {
+        val array = array()
+        val type = load(atlas = DynamicGlyphAtlas(array))
+        val a = type['A'.code]!!
+        val b = type['B'.code]!!
+        array.flush()
+        assertEquals(array.added, emptyList<Int>(), "reading the metrics rasterizes nothing")
+        assertEquals(array.written, emptyList<Int>())
+        a.draw()
+        array.flush()
+        assertEquals(array.added.size, 1)
+        assertEquals(array.written, array.added)
+        // drawing it again changes no page
+        a.draw()
+        assertSame(type['A'.code], a)
+        array.flush()
+        assertEquals(array.written, array.added)
+        b.draw()
+        array.flush()
+        assertEquals(array.written, List(2) { array.added[0] })
+        // B is placed right after the only copy of A
+        assertEquals(column(a), 0)
+        assertEquals(column(b), (a as GlyphRenderer).pixelWidth + GlyphAtlas.SPACING)
+        type.close()
+    }
+
+    fun `glyphs drawn from many threads are rasterized once`() {
+        val array = array()
+        val type = load(atlas = DynamicGlyphAtlas(array))
+        val threads = 8
+        val barrier = CyclicBarrier(threads)
+        val executor = Executors.newFixedThreadPool(threads)
+        val uvs = try {
+            List(threads) {
+                executor.submit<List<Any>> {
+                    barrier.await()
+                    List(200) { index ->
+                        val glyph = type[if (index % 2 == 0) 'A'.code else 'B'.code]!!
+                        glyph.draw()
+                        (glyph as RasterizedCodePointRenderer).uvStart
+                    }
+                }
+            }.map { it.get(1, TimeUnit.MINUTES) }
+        } finally {
+            executor.shutdownNow()
+        }
+        for (thread in uvs) assertEquals(thread, uvs[0])
+        // both glyphs share one page, uploaded once; a second copy of either would push the later one further right
+        array.flush()
+        assertEquals(array.added.size, 1)
+        assertEquals(array.written, array.added)
+        val a = type['A'.code]!!
+        val b = type['B'.code]!!
+        val (first, second) = if (column(a) == 0) a to b else b to a
+        assertEquals(column(first), 0)
+        assertEquals(column(second), (first as GlyphRenderer).pixelWidth + GlyphAtlas.SPACING)
+        type.close()
+    }
+
+    fun `a closed font draws the missing glyph and rasterizes nothing`() {
+        val array = array()
+        val type = load(atlas = DynamicGlyphAtlas(array))
+        val glyph = type['A'.code]!!
+        type.close()
+        type.close()
+        glyph.draw()
+        array.flush()
+        assertEquals(array.added, emptyList<Int>())
+        assertEquals(array.written, emptyList<Int>())
+        assertSame((glyph as RasterizedCodePointRenderer).texture, (missing as RasterizedCodePointRenderer).texture)
     }
 
     fun `not a true type font`() {

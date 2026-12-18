@@ -66,7 +66,7 @@ class TrueTypeFontType private constructor(
     private val cleanable = CLEANER.register(this, face)
     override val codePoints: IntSet get() = indices.keys
 
-    /** Frees the Freetype face now; does nothing once it is freed */
+    /** Frees the Freetype face now, after the glyph being rasterized is added to the atlas; does nothing once it is freed */
     override fun close() = cleanable.clean()
 
     override fun get(codePoint: Int): CodePointRenderer? = synchronized(face) { metrics(codePoint) }
@@ -120,8 +120,9 @@ class TrueTypeFontType private constructor(
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not render glyph $index: $error" }
                 missing
             }
+            // the epoch read before adding: if the atlas was cleared meanwhile, the glyph is rasterized again on its next draw
             this.rendered = glyph
-            this.epoch = atlas.epoch()
+            this.epoch = epoch
             return glyph
         }
 

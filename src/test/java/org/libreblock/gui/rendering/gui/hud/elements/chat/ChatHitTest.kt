@@ -21,11 +21,10 @@ import org.libreblock.data.text.events.click.CopyToClipboardClickEvent
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,7 +33,7 @@ import kotlin.test.assertTrue
 /** Hit areas of text glyphs and the chat click target. */
 class ChatHitTest {
     private val buffer = RGBA8Buffer(Vec2i(8, 8)).apply { setRGBA(4, 0, 0xFF, 0xFF, 0xFF, 0xFF) }
-    private val ascii = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), MissingGlyph.create(null))
+    private val ascii = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/ascii.png".toResourceLocation(), 8, 7, listOf(intArrayOf('A'.code))), MissingGlyph.create(null))
     private val glyph = ascii['A'.code]!!
     private val space = EmptyFontType.of(' '.code to 4.0f)[' '.code]!!
 

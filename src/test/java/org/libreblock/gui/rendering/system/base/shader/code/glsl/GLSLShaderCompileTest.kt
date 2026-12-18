@@ -376,12 +376,12 @@ class GLSLShaderCompileTest {
         assertTrue(main.indexOf("applyTexel()") in 0 until main.indexOf("if (foutColor.a < 0.1f) discard;"), main)
     }
 
-    /** GUI glyph fragments with alpha below 0.1 are discarded after texturing, other GUI quads keep theirs */
+    /** GUI glyph fragments with alpha below 0.1 are discarded after texturing, on any of the texture units of the glyph pages; other GUI quads keep theirs */
     @Test
     fun `gui glyphs discard alpha below 0 point 1`() {
         val file = ResourceLocation("libreblock", "rendering/shader/gui/gui.fsh")
         val main = preprocess(file, assets[file].readAsString()).substringAfter("void main")
-        val discard = main.indexOf("if ( (finTextureArray & 31u) == uFontArray && foutColor.a < 0.1f) discard;")
+        val discard = main.indexOf("if ( ( (1u << (finTextureArray & 31u)) & uFontArrays) != 0u && foutColor.a < 0.1f) discard;")
         assertTrue(main.indexOf("applyTexel()") in 0 until discard, main)
     }
 

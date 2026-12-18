@@ -13,8 +13,10 @@
 
 package org.libreblock.gui.rendering.system.dummy.texture
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.shader.types.TextureShader
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressions
@@ -22,13 +24,8 @@ import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureAr
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 
-class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
+class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, GlyphAtlas.PAGE_SIZE, FontCompressions.NONE) {
     override val index = context.system.textureUnits.allocate()
-
-    override fun prepare(pages: List<Texture>) {
-        super.prepare(pages)
-        for (page in pages) page.renderData = DummyTextureRenderData
-    }
 
     override fun upload(pages: List<Texture>) {
         for (texture in pages) {
@@ -41,13 +38,15 @@ class DummyFontTextureArray(context: RenderContext) : FontTextureArray(context, 
     override fun load(latch: AbstractLatch?) {
     }
 
-    override val pageSize get() = 256
-
-    override fun assign(page: Texture, layer: Int) {
+    override fun place(page: Texture, array: Int, layer: Int, uvEnd: Vec2f?) {
         page.renderData = DummyTextureRenderData
     }
 
-    /** The layers cleared for glyphs and the layers glyphs were written to, in order */
+    override fun assign(page: Texture, layer: Int, uvEnd: Vec2f?) {
+        page.renderData = DummyTextureRenderData
+    }
+
+    /** The layers added for glyph pages and the layers uploads were written to, in order */
     val added = mutableListOf<Int>()
     val written = mutableListOf<Int>()
 

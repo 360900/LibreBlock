@@ -35,7 +35,7 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
     val pages: List<Texture> get() = synchronized(_pages) { _pages.toList() }
 
     /** The atlas of every glyph of this build rendered on its first draw; its providers drop their glyphs together, when the options change or [array] is uploaded again */
-    val atlas by lazy { DynamicGlyphAtlas(array) }
+    val atlas = DynamicGlyphAtlas(array)
 
     val missingGlyph: CodePointRenderer = MissingGlyph.create(this)
     val missing: FontType = Font(emptyList(), missingGlyph)
@@ -53,7 +53,10 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
         synchronized(resources) { resources += resource }
     }
 
-    /** Frees the native resources of every font of this build; their glyphs draw as the missing glyph afterwards */
+    /**
+     * Frees the native resources of every font of this build, then the glyph pixels its atlas keeps; their glyphs draw as the missing glyph afterwards.
+     * Closing a font waits for the glyph it is rasterizing, so the atlas is only cleared once no glyph can be added to it any more.
+     */
     override fun close() {
         val resources = synchronized(resources) { resources.toList().also { resources.clear() } }
         for (resource in resources) {
@@ -63,5 +66,6 @@ class FontBuild(val assets: AssetsManager, val array: FontTextureArray) : AutoCl
                 Log.log(LogMessageType.RENDERING, LogLevels.WARN) { "Can not close $resource: $error" }
             }
         }
+        atlas.clear()
     }
 }

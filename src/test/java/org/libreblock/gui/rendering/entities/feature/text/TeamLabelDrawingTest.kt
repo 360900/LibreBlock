@@ -26,14 +26,13 @@ import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,7 +43,7 @@ class TeamLabelDrawingTest {
     private val pixels = RGBA8Buffer(Vec2i(40, 8)).apply {
         for ((i, width) in listOf(3, 4, 4, 4, 3).withIndex()) for (x in 0 until width) setRGBA(i * 8 + x, 0, 255, 255, 255, 255)
     }
-    private val bitmap = BitmapFontType.load(pixels, Texture(MemoryLoader { pixels }), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf("[ABC]".codePoints().toArray())), missing)
+    private val bitmap = BitmapFontType.load(pixels, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf("[ABC]".codePoints().toArray())), missing)
     private val font = Font(listOf(FontProvider(bitmap)), missing)
     private val fonts = FontManager(font)
 
@@ -60,7 +59,8 @@ class TeamLabelDrawingTest {
         }
 
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
-            glyphs += "[ABC]"[(uvStart.x * 5.0f + 0.5f).toInt()]
+            // the 8 pixel cells sit side by side in their glyph page, one pixel apart
+            glyphs += "[ABC]"[Math.round(uvStart.x * GlyphAtlas.PAGE_SIZE / 9.0f)]
             colors += tint
         }
     }

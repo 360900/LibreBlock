@@ -13,10 +13,11 @@
 
 package org.libreblock.gui.rendering.system.base.texture.array.font
 
+import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.latch.AbstractLatch
 import org.libreblock.gui.rendering.RenderContext
-import org.libreblock.gui.rendering.Rendering
+import org.libreblock.gui.rendering.font.types.DynamicGlyphAtlas
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.array.TextureArrayStates
 import org.libreblock.gui.rendering.system.base.texture.data.TextureData
@@ -24,8 +25,10 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.A8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 
 abstract class FontTextureArray(
@@ -40,9 +43,18 @@ abstract class FontTextureArray(
     var state: TextureArrayStates = TextureArrayStates.PREPARING
         protected set
 
-    /** Decodes [pages] for an upload; needs no GL context */
+    /** The most layers of one array before [upload] knows those of the GPU */
+    protected open val arrayLayers: Int get() = ShaderTextureIds.MAX_LAYERS
+
+    /** Decodes [pages] and gives them render data before [upload], without a GL context; refuses pages larger than [resolution], which would be cut off */
     open fun prepare(pages: List<Texture>) {
         pages.parallelStream().forEach { it.load(context) }
+        for ((index, page) in pages.withIndex()) {
+            val size = page.size
+            require(size.x <= resolution && size.y <= resolution) { "Glyph page $index is ${size.x} x ${size.y} pixels, larger than the $resolution pixel layers of the font texture array" }
+        }
+        val each = arrayLayers
+        for ((index, page) in pages.withIndex()) place(page, index / each, index % each, uvEnd(page.size, resolution))
     }
 
     /** The pages of the first [upload] */
@@ -60,76 +72,87 @@ abstract class FontTextureArray(
             textures = pages
             dynamic.clear()
             generation++
+            uploaded()
         }
         state = TextureArrayStates.UPLOADED
     }
 
-    /** Uploads [pages] to a new array, used only once all of them are uploaded */
+    /** Uploads [pages] to a new array, used only once all of them are uploaded; throws, keeping the uploaded array, if the GPU can not hold them */
     protected abstract fun upload(pages: List<Texture>)
+
+    /** The array of the last [upload] replaces the previous one; under the lock of this array */
+    protected open fun uploaded() = Unit
+
+    /** The texture units of the glyph pages, as a mask of their bits */
+    open val units: Int get() = 1 shl index
 
     private val pending = ConcurrentLinkedQueue<() -> Unit>()
     private val dynamic = IdentityHashMap<Texture, Int>()
+    private val changed = ConcurrentHashMap.newKeySet<DynamicGlyphAtlas>()
+    private val flushing = Any()
 
     /** Changes with every upload: the pages added after an upload only belong to its array */
     @Volatile
     var generation = 0
         private set
 
-    /** The size of the pages added after the upload */
-    abstract val pageSize: Int
-
-    /** An empty page behind the uploaded ones, filled glyph by glyph with [write] */
+    /** An empty page of [DynamicGlyphAtlas.PAGE_SIZE] pixels behind the uploaded ones, filled by a [DynamicGlyphAtlas] */
     @Synchronized
     fun page(): Texture {
-        val size = pageSize
-        val page = Texture(MemoryLoader { A8Buffer(Vec2i(size)) }, 0)
+        val size = Vec2i(DynamicGlyphAtlas.PAGE_SIZE)
+        val page = Texture(MemoryLoader { A8Buffer(size) }, 0)
         page.load(context)
         page.data = TextureData.NULL
         val layer = textures.size + dynamic.size
+        assign(page, layer, uvEnd(size, resolution))
         dynamic[page] = layer
-        assign(page, layer)
         post { add(layer) }
         return page
     }
 
-    /** Clears [page] for new glyphs */
-    fun clear(page: Texture) {
-        val layer = synchronized(this) { dynamic[page] } ?: return
-        post { add(layer) }
+    /** [atlas] has pages to upload; they are uploaded by the next [flush] */
+    fun changed(atlas: DynamicGlyphAtlas) {
+        changed += atlas
     }
 
-    /** Writes the coverage of [glyph] into [page] at [x], [y] */
-    fun write(page: Texture, x: Int, y: Int, glyph: A8Buffer) {
+    /** Writes [rows] into [page], from its row [y]; on the render thread */
+    fun write(page: Texture, y: Int, rows: TextureBuffer) {
         val layer = synchronized(this) { dynamic[page] } ?: return
-        post { write(layer, x, y, glyph) }
+        write(layer, 0, y, rows)
     }
 
     private fun post(action: () -> Unit) {
         val generation = generation
         pending += { if (generation == this.generation) action() }
-        schedule()
     }
 
-    /** Runs [flush] on the render thread */
-    private fun schedule() {
-        if (Rendering.currentContext === context) flush() else context.queue += ::flush
-    }
-
-    /** Applies the page changes in order; on the render thread */
-    @Synchronized
+    /** Adds the new layers and uploads the changed pages, in order; on the render thread before the glyph pages are drawn */
     fun flush() {
-        while (true) pending.poll()?.invoke() ?: break
+        synchronized(flushing) {
+            while (true) pending.poll()?.invoke() ?: break
+            while (true) {
+                val atlas = changed.firstOrNull() ?: break
+                changed -= atlas
+                atlas.upload()
+            }
+        }
     }
 
-    /** Gives [page] its [layer], before the layer exists */
-    protected abstract fun assign(page: Texture, layer: Int)
+    /** Gives a [page] of the next upload its [layer] in its [array] until [upload] places it; [uvEnd] is the part of the layer it covers, null if all of it */
+    protected abstract fun place(page: Texture, array: Int, layer: Int, uvEnd: Vec2f?)
 
-    /** Makes [layer] an empty page */
+    /** Gives [page], added after the upload, its [layer] in the sequence of all layers, before the layer exists */
+    protected abstract fun assign(page: Texture, layer: Int, uvEnd: Vec2f?)
+
+    /** Makes room for [layer]; its pixels are written before they are drawn */
     protected abstract fun add(layer: Int)
 
     protected abstract fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer)
 
     companion object {
+
+        /** The part of a layer of [layer] pixels that a page of [size] pixels covers from its top left corner, null if all of it */
+        fun uvEnd(size: Vec2i, layer: Int) = if (size.x == layer && size.y == layer) null else Vec2f(size) / layer
 
         /** Glyph textures as RGBA: colored glyphs keep their colors, grayscale coverage goes into all four channels */
         fun rgba(buffer: TextureBuffer): RGBA8Buffer {

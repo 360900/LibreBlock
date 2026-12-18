@@ -33,8 +33,6 @@ import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType
 import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType.HexGlyph
 import org.libreblock.gui.rendering.font.types.unicode.unihex.UnihexFontType.SizeOverride
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 import java.io.IOException
 
@@ -47,7 +45,7 @@ class GlyphMetricsTest {
         val buffer = RGBA8Buffer(Vec2i(128, 128))
         for (x in 0..lastColumn) buffer.setRGBA(x, 3, 0xFF, 0xFF, 0xFF, 0xFF)
         val rows = List(16) { row -> IntArray(16) { 0x100 + row * 16 + it } }
-        val font = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, rows), missing)
+        val font = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, rows), missing)
         return font[0x100] as TextureGlyph
     }
 
@@ -79,7 +77,7 @@ class GlyphMetricsTest {
     @Test
     fun `oversized glyphs are missing`() {
         val buffer = RGBA8Buffer(Vec2i(300, 10))
-        val font = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf(intArrayOf('a'.code))), missing)
+        val font = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/test.png".toResourceLocation(), 8, 7, listOf(intArrayOf('a'.code))), missing)
         assertSame(missing, font['a'.code])
         assertSame(missing, TestGlyphAtlas.with { TrueTypeFontType.glyph(10.0f, 0, 0, 300, 10, 1.0f, it, missing) { _, _ -> 0 } })
         assertEquals(6.0f, missing.advance)

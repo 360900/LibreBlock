@@ -220,6 +220,7 @@ class RendererManager(
 
     override fun draw() {
         context.profiler("prepare") { prepare() }
+        context.profiler("glyphs") { context.textures.font.flush() }
         if (context.session != null) context.debugShortcuts?.profilingExtract()
         context.profiler("draw") { pipeline.draw() }
         for (renderer in list) context.profiler(names(renderer).frame) { renderer.postFrameDraw() }

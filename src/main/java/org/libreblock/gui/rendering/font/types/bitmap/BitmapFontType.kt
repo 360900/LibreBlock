@@ -14,18 +14,14 @@
 
 package org.libreblock.gui.rendering.font.types.bitmap
 
-import de.bixilon.kmath.vec.vec2.f.MVec2f
 import de.bixilon.kutil.json.JsonObject
 import de.bixilon.kutil.latch.AbstractLatch
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.IntSet
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.gui.rendering.RenderUtil.fixUVEnd
-import org.libreblock.gui.rendering.RenderUtil.fixUVStart
 import org.libreblock.gui.rendering.font.manager.FontBuild
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
-import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.GlyphAtlas.Companion.updateArray
 import org.libreblock.gui.rendering.font.types.PostInitFontType
@@ -34,8 +30,6 @@ import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Compan
 import org.libreblock.gui.rendering.font.types.factory.FontCodecException.Companion.location
 import org.libreblock.gui.rendering.font.types.factory.FontTypeFactory
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.gui.rendering.textures.TextureUtil.readPng
 import org.libreblock.gui.rendering.textures.TextureUtil.texture
 
@@ -89,9 +83,7 @@ class BitmapFontType(
         override fun build(build: FontBuild, data: JsonObject): BitmapFontType {
             val definition = parse(data)
             val buffer = build.assets[definition.file.texture()].readPng()
-            val texture = Texture(MemoryLoader { buffer }, 0)
-            build += texture
-            return load(buffer, texture, definition, build.missingGlyph)
+            return load(buffer, GlyphAtlas(build, colored = true), definition, build.missingGlyph)
         }
 
         fun actualWidth(buffer: TextureBuffer, x: Int, y: Int, width: Int, height: Int): Int {
@@ -105,7 +97,8 @@ class BitmapFontType(
 
         fun advance(actualWidth: Int, scale: Float) = (0.5 + (actualWidth * scale).toDouble()).toInt() + 1
 
-        fun load(buffer: TextureBuffer, texture: Texture, definition: Definition, missing: CodePointRenderer): BitmapFontType {
+        /** The glyphs of the cells of [buffer], copied into the pages of [atlas], so no page is larger than a layer of the font texture array however large the texture is */
+        fun load(buffer: TextureBuffer, atlas: GlyphAtlas, definition: Definition, missing: CodePointRenderer): BitmapFontType {
             val columns = definition.rows[0].size
             val cellWidth = buffer.size.x / columns
             val cellHeight = buffer.size.y / definition.rows.size
@@ -120,11 +113,9 @@ class BitmapFontType(
                     }
                     val x = column * cellWidth
                     val y = row * cellHeight
-                    val uvStart = MVec2f(x.toFloat() / buffer.size.x, y.toFloat() / buffer.size.y).apply { fixUVStart() }
-                    val uvEnd = MVec2f((x + cellWidth).toFloat() / buffer.size.x, (y + cellHeight).toFloat() / buffer.size.y).apply { fixUVEnd() }
                     val advance = advance(actualWidth(buffer, x, y, cellWidth, cellHeight), scale)
 
-                    chars[codePoint] = TextureGlyph(texture, uvStart.unsafe, uvEnd.unsafe, advance.toFloat(), cellWidth, cellHeight, 1.0f / scale, 0.0f, definition.ascent.toFloat())
+                    chars[codePoint] = atlas.copy(buffer, x, y, cellWidth, cellHeight, advance.toFloat(), 1.0f / scale, 0.0f, definition.ascent.toFloat())
                 }
             }
             chars.trim()

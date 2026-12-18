@@ -27,6 +27,7 @@ import org.libreblock.gui.rendering.font.renderer.element.TextOffset
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderInfo
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.bitmap.BitmapFontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.empty.EmptyFontType
 import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.font.types.font.Font
@@ -34,9 +35,7 @@ import org.libreblock.gui.rendering.font.types.font.FontProvider
 import org.libreblock.gui.rendering.gui.mesh.GUIVertexOptions
 import org.libreblock.gui.rendering.gui.mesh.consumer.CharVertexConsumer
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.RGBA8Buffer
-import org.libreblock.gui.rendering.system.base.texture.loader.MemoryLoader
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
-import org.libreblock.gui.rendering.system.base.texture.texture.Texture
 import org.libreblock.util.KUtil.toResourceLocation
 
 /** Obfuscated glyphs drawn by the text renderer: test vectors of rendering/text statement 31 (font T, with a, c and e as visible bitmap glyphs). */
@@ -47,7 +46,7 @@ class ObfuscatedDrawingTest {
     private val buffer = RGBA8Buffer(Vec2i(24, 8)).apply {
         for ((cell, width) in listOf(4, 4, 3).withIndex()) for (x in 0 until width) setRGBA(cell * 8 + x, 0, 0xFF, 0xFF, 0xFF, 0xFF)
     }
-    private val bitmap = BitmapFontType.load(buffer, Texture(MemoryLoader { buffer }), BitmapFontType.Definition("font/t.png".toResourceLocation(), 8, 7, listOf("ace".codePoints().toArray())), missing)
+    private val bitmap = BitmapFontType.load(buffer, GlyphAtlas(null, colored = true), BitmapFontType.Definition("font/t.png".toResourceLocation(), 8, 7, listOf("ace".codePoints().toArray())), missing)
     private val fonts = FontManager(Font(listOf(FontProvider(bitmap), FontProvider(EmptyFontType.of(' '.code to 4.0f))), missing))
 
     private class Recorder : CharVertexConsumer {
@@ -55,7 +54,8 @@ class ObfuscatedDrawingTest {
         override fun layer(z: Float) = Unit
         override fun addQuad(start: Vec2f, end: Vec2f, tint: RGBAColor, options: GUIVertexOptions?) = Unit
         override fun addChar(start: Vec2f, end: Vec2f, texture: ShaderTexture, uvStart: Vec2f, uvEnd: Vec2f, topShift: Float, bottomShift: Float, tint: RGBAColor, options: GUIVertexOptions?) {
-            cells += "ace"[(uvStart.x * 3.0f + 0.5f).toInt().coerceAtMost(2)]
+            // the 8 pixel cells sit side by side in their glyph page, one pixel apart
+            cells += "ace"[Math.round(uvStart.x * GlyphAtlas.PAGE_SIZE / 9.0f)]
         }
     }
 

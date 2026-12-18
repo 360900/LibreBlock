@@ -24,41 +24,54 @@ import org.libreblock.gui.rendering.system.base.texture.array.font.FontCompressi
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.texture.Texture
-import org.libreblock.gui.rendering.system.base.texture.texture.TextureRenderData
-import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
+import org.libreblock.gui.rendering.system.opengl.texture.OpenGlTextureData
+import java.util.IdentityHashMap
 
 /** Glyph atlases for unit tests, whose pages belong to a font texture array without a GPU */
 object TestGlyphAtlas {
 
-    /** Runs [action] with an atlas of a new array, on a thread that counts as its render thread so page changes apply at once */
+    /** Runs [action] with an atlas of a new array, on a thread that counts as its render thread, and uploads the pages it changed */
     fun <T> with(action: (DynamicGlyphAtlas) -> T): T {
-        val context = UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext
-        return Rendering.runInContext(context) { action(DynamicGlyphAtlas(PageArray(context))) }
+        val array = array()
+        return Rendering.runInContext(array.context) { action(DynamicGlyphAtlas(array)).also { array.flush() } }
     }
 
-    private class PageArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
-        override val index get() = 0
-        override val pageSize get() = GlyphAtlas.MAX_GLYPH_SIZE
+    /** A new array without a GPU, of [resolution] pixel layers */
+    fun array(resolution: Int = GlyphAtlas.PAGE_SIZE) = PageArray(UnsafeUtil.UNSAFE.allocateInstance(RenderContext::class.java) as RenderContext, resolution)
 
-        override fun upload(pages: List<Texture>) = Unit
+    /** Records the layers it adds and the uploads it writes */
+    class PageArray(context: RenderContext, resolution: Int) : FontTextureArray(context, resolution, FontCompressions.NONE) {
+        override val index get() = 0
+        val added = mutableListOf<Int>()
+        /** The layer of every page in the sequence of all layers, and the array and layer in it the render data of the page addresses */
+        val layers = IdentityHashMap<Texture, Int>()
+        val placed = IdentityHashMap<Texture, Pair<Int, Int>>()
+
+        /** The layer, first row and pixels of every upload, in order */
+        val written = mutableListOf<Triple<Int, Int, TextureBuffer>>()
+
+        /** Places every page at its layer, as the GPU array does */
+        override fun upload(pages: List<Texture>) {
+            for ((layer, page) in pages.withIndex()) place(page, layer / arrayLayers, layer % arrayLayers, uvEnd(page.size, resolution))
+        }
+
         override fun load(latch: AbstractLatch?) = Unit
         override fun use(shader: TextureShader, name: String) = Unit
-        override fun add(layer: Int) = Unit
-        override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) = Unit
-
-        override fun assign(page: Texture, layer: Int) {
-            page.renderData = Layer
+        override fun add(layer: Int) {
+            added += layer
         }
-    }
 
-    /** The layer of a page, with uvs as they are */
-    private object Layer : TextureRenderData {
-        override val shaderTextureId = 0
+        override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) {
+            written += Triple(layer, y, glyph)
+        }
 
-        override fun transformUV(uv: Vec2f) = uv
-        override fun transformUV(u: Float, v: Float) = PackedUV(u, v)
-        override fun transformU(u: Float) = u
-        override fun transformV(v: Float) = v
-        override fun transformUV(uv: PackedUV) = uv
+        /** The render data of the OpenGL array, so the uvs are transformed as on the GPU */
+        override fun place(page: Texture, array: Int, layer: Int, uvEnd: Vec2f?) {
+            page.renderData = OpenGlTextureData(array, layer, uvEnd)
+            layers[page] = array * arrayLayers + layer
+            placed[page] = array to layer
+        }
+
+        override fun assign(page: Texture, layer: Int, uvEnd: Vec2f?) = place(page, layer / arrayLayers, layer % arrayLayers, uvEnd)
     }
 }

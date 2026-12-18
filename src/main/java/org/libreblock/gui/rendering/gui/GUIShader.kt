@@ -23,5 +23,6 @@ class GUIShader(
     native: NativeShader,
 ) : Shader(native), TextureShader, GlintShader {
     override var textures: TextureManager by textureManager()
-    var fontArray by uniform("uFontArray", 0, NativeShader::setUInt)
+    /** The texture units of the glyph pages, as a mask of their bits */
+    var fontArrays by uniform("uFontArrays", 0, NativeShader::setUInt)
 }

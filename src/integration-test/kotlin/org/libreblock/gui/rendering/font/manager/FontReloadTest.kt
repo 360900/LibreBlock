@@ -40,6 +40,7 @@ import org.libreblock.gui.rendering.font.renderer.code.TextureGlyph
 import org.libreblock.gui.rendering.font.renderer.component.DummyComponentConsumer
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.GlyphAtlas
 import org.libreblock.gui.rendering.font.types.font.Font
 import org.libreblock.gui.rendering.font.types.font.FontOptions
 import org.libreblock.gui.rendering.font.types.font.FontProvider
@@ -161,10 +162,11 @@ class FontReloadTest {
         assertEquals(array.added.size, 1)
         assertEquals(array.written, array.added)
 
+        // the dropped glyphs' page is used again
         context.font.options = setOf(FontOptions.UNIFORM)
         context.draw(glyph)
-        assertEquals(array.added, List(2) { array.added[0] })
-        assertEquals(array.written, array.added)
+        assertEquals(array.added.size, 1)
+        assertEquals(array.written, List(2) { array.added[0] })
     }
 
     /** The TrueType providers of a build render into one atlas, so they fill one glyph page together and drop their glyphs together */
@@ -187,7 +189,7 @@ class FontReloadTest {
         context.font.options = setOf(FontOptions.UNIFORM)
         context.draw(first)
         context.draw(second)
-        assertEquals(array.added, List(2) { array.added[0] })
+        assertEquals(array.added.size, 1)
         assertEquals(array.written, List(4) { array.added[0] })
     }
 
@@ -203,9 +205,10 @@ class FontReloadTest {
 
     private fun FontType?.trueType() = (this as Font).providers.map { it.type }.filterIsInstance<TrueTypeFontType>().single()
 
-    /** Draws [glyph] on the render thread of this context, so the glyph pages it changes are written at once */
+    /** Draws [glyph] on the render thread of this context and uploads the glyph pages it changed, as a frame does before drawing */
     private fun RenderContext.draw(glyph: CodePointRenderer) = Rendering.runInContext(this) {
         glyph.render(Vec2f(), TextRenderProperties.DEFAULT, ChatColors.WHITE, null, false, false, 1.0f, DummyComponentConsumer(), null)
+        textures.font.flush()
     }
 
     /** Whether the Freetype face of [font] is freed: its glyph [codePoint], drawn for the first time, renders nothing into the glyph pages */
@@ -328,15 +331,45 @@ class FontReloadTest {
         context.font.close()
     }
 
+    /** A glyph rasterized while its build is closed by a reload lands before the atlas is cleared, so nothing of it is uploaded and it draws as the missing glyph afterwards */
+    fun `closing a build waits for the glyph being rasterized`() {
+        val context = trueTypeContext()
+        context.font = FontManager.create(context, SimpleLatch(0))
+        val array = context.textures.font as DummyFontTextureArray
+        val build = context.font.build(context, context.environment.assets)
+        val font = build.fonts[FontLoader.DEFAULT].trueType()
+        val glyph = font['A'.code]!!
+        val written = array.written.size
+        // holding the face is what a rasterization in progress on another thread does
+        val face = TrueTypeFontType::class.java.getDeclaredField("face").apply { isAccessible = true }.get(font)
+        val closing = Thread { build.close() }
+        synchronized(face) {
+            closing.start()
+            val deadline = System.nanoTime() + 60_000_000_000L
+            while (closing.state != Thread.State.BLOCKED) {
+                assertTrue(closing.isAlive && System.nanoTime() < deadline, "the close did not wait for the face")
+                Thread.onSpinWait()
+            }
+            Rendering.runInContext(context) { glyph.render(Vec2f(), TextRenderProperties.DEFAULT, ChatColors.WHITE, null, false, false, 1.0f, DummyComponentConsumer(), null) }
+        }
+        closing.join(60_000)
+        assertFalse(closing.isAlive)
+        Rendering.runInContext(context) { array.flush() }
+        assertEquals(array.written.size, written, "a glyph added during the close was uploaded")
+        context.draw(glyph)
+        assertEquals(array.written.size, written)
+        assertSame((glyph as RasterizedCodePointRenderer).texture, (build.missingGlyph as RasterizedCodePointRenderer).texture)
+    }
+
     /** A font texture array whose uploads fail */
-    private class FailingFontTextureArray(context: RenderContext) : FontTextureArray(context, 1024, FontCompressions.NONE) {
+    private class FailingFontTextureArray(context: RenderContext) : FontTextureArray(context, GlyphAtlas.PAGE_SIZE, FontCompressions.NONE) {
         override val index = context.system.textureUnits.allocate()
-        override val pageSize get() = 256
 
         override fun upload(pages: List<Texture>) = throw IllegalStateException("The upload failed")
         override fun load(latch: AbstractLatch?) = Unit
         override fun use(shader: TextureShader, name: String) = Unit
-        override fun assign(page: Texture, layer: Int) = Unit
+        override fun place(page: Texture, array: Int, layer: Int, uvEnd: Vec2f?) = Unit
+        override fun assign(page: Texture, layer: Int, uvEnd: Vec2f?) = Unit
         override fun add(layer: Int) = Unit
         override fun write(layer: Int, x: Int, y: Int, glyph: TextureBuffer) = Unit
     }
