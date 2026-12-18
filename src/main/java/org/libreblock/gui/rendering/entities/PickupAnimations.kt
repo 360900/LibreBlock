@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.entities
 
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.gui.rendering.entities.draw.EntityDrawer
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.particle.ParticleRenderer
@@ -22,11 +23,12 @@ import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
 /**
- * rendering/particles rules 144 and 145: each item-pickup animation draws its item entity with its own renderer at the animation's position,
- * without frustum or distance culling or outline, with the name tag captured at the start; it outlives the item entity, which the server removes right after the pickup.
+ * Each pickup animation draws its entity (item, arrow, experience orb or other) with its own renderer at the animation's position,
+ * without frustum or distance culling or outline, with the name tag captured at the start; it outlives the entity, which the server removes right after the pickup.
  */
 class PickupAnimations(private val renderer: EntitiesRenderer) {
-    private val items = HashMap<ItemPickupParticle, ItemEntityRenderer>()
+    /** The renderer of each running animation, or null when its entity has none; a miss is kept so it is not retried every frame. */
+    private val items = HashMap<ItemPickupParticle, EntityRenderer<*>?>()
 
     fun collect(time: ValueTimeMark, drawer: EntityDrawer) {
         val particles = renderer.context.renderer[ParticleRenderer]
@@ -40,28 +42,31 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
         }
     }
 
-    /** Keeps one renderer per running animation of an item entity, placed at the animation's position at [partial]; ended ones are unloaded. */
-    fun sync(particles: List<ItemPickupParticle>, partial: Float): Collection<ItemEntityRenderer> {
-        val active = particles.filter { !it.removed && it.item is ItemEntity }
+    /** Keeps one renderer per running animation, placed at the animation's position at [partial]; ended ones are unloaded. */
+    fun sync(particles: List<ItemPickupParticle>, partial: Float): Collection<EntityRenderer<*>> {
+        val active = particles.filterTo(HashSet()) { !it.removed }
         val iterator = items.iterator()
         for ((particle, copy) in iterator) {
             if (particle in active) continue
             iterator.remove()
-            renderer.queue += { copy.unload() }
+            if (copy != null) renderer.queue += { copy.unload() }
         }
-        for (particle in active) items.getOrPut(particle) { create(particle) }.positionOverride = particle.interpolatedPosition(partial)
-        return items.values
+        for (particle in active) {
+            if (particle !in items) items[particle] = create(particle)
+            items[particle]?.positionOverride = particle.interpolatedPosition(partial)
+        }
+        return items.values.filterNotNull()
     }
 
     fun unload() {
-        items.values.forEach { it.unload() }
+        items.values.forEach { it?.unload() }
         items.clear()
     }
 
-    private fun create(particle: ItemPickupParticle): ItemEntityRenderer {
-        val entity = particle.item as ItemEntity
+    private fun create(particle: ItemPickupParticle): EntityRenderer<*>? {
+        val entity = particle.item
         if (particle.invisible) entity.isInvisible = true
-        return ItemEntityRenderer(renderer, entity).apply {
+        return (if (entity is ItemEntity) ItemEntityRenderer(renderer, entity) else renderer.renderers.create(entity))?.apply {
             flame.frozen = particle.burning
             lightOverride = particle.light
             name.capture(particle.name, particle.discrete, particle.score)

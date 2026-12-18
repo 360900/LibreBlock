@@ -26,6 +26,8 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import org.testng.annotations.Test
 
 /** Chunk packets are applied in packet order behind the batch packets, which are handled on arrival; other ordered packets wait for earlier chunks. */
@@ -33,9 +35,11 @@ import org.testng.annotations.Test
 class PacketReceiverOrderTest {
     private val events: MutableList<String> = Collections.synchronizedList(ArrayList())
 
+    private lateinit var session: PlaySession
+
     private fun receiver(): PacketReceiver {
         events.clear()
-        val session = createSession(version = "1.20.4")
+        session = createSession(version = "1.20.4")
         val connection = NetworkConnection(ServerAddress("test"), false)
         session::connection.forceSet(connection)
         val client = NettyClient(connection, session)
@@ -71,5 +75,19 @@ class PacketReceiverOrderTest {
             receiver.receive(name) { events += if (Thread.currentThread() === receiving) name else "$name off thread" }
             assertEquals(events, listOf("chunk", name))
         }
+    }
+
+    fun `entity data and attributes wait for the ticks of a running frame`() {
+        val receiver = receiver()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val frame = thread { session.ticker.exclusive { started.countDown(); release.await(); events += "ticks" } }
+        started.await()
+        val network = thread { receiver.receive("set_entity_data"); receiver.receive("update_attributes") }
+        network.join(100)
+        assertEquals(events, emptyList<String>())
+        release.countDown()
+        frame.join(); network.join()
+        assertEquals(events, listOf("ticks", "set_entity_data", "update_attributes"))
     }
 }

@@ -18,6 +18,7 @@ import de.bixilon.kutil.concurrent.lock.LockUtil.locked
 import org.libreblock.data.abilities.Gamemodes
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.input.key.manager.binding.BindingsManager
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.OutlinedFeature
 import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
@@ -48,10 +49,12 @@ class EntityDrawer(
             sort = a.distance2.compareTo(b.distance2) * order.sign
             if (sort != 0) return@sortWith sort
 
-            return@sortWith 0
+            return@sortWith a.sequence.compareTo(b.sequence)
 
         }
     }
+
+    private val FeatureDrawable.sequence get() = (this as? EntityRenderFeature)?.renderer?.sequence ?: 0L
 
     private fun ArrayList<FeatureDrawable>.draw() = forEach { it.draw() }
 

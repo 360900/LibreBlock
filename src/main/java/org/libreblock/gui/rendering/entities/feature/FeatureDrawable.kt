@@ -20,7 +20,10 @@ interface FeatureDrawable : Drawable, Comparable<FeatureDrawable> {
     val layer: EntityLayer get() = EntityLayer.Opaque
     val priority: Int get() = 0
 
-    /** The order bucket: drawables of a layer run in ascending bucket, then by [priority] and [sort]. */
+    /** The run of the layer: translucent blocks and items run after every bucket's other drawables, name tags included. */
+    val run: Int get() = 0
+
+    /** The order bucket: drawables of a run run in ascending bucket, then by [priority] and [sort]. */
     val order: Int get() = 0
     val sort: Int // sorting purposes
     val distance2: Double
@@ -28,7 +31,10 @@ interface FeatureDrawable : Drawable, Comparable<FeatureDrawable> {
     fun prepare() = Unit
 
     override fun compareTo(other: FeatureDrawable): Int {
-        var compare = order.compareTo(other.order)
+        var compare = run.compareTo(other.run)
+        if (compare != 0) return compare
+
+        compare = order.compareTo(other.order)
         if (compare != 0) return compare
 
         compare = priority.compareTo(other.priority)

@@ -181,10 +181,6 @@ class LocalPlayerEntity(
 
     override fun tick() {
         if (session.load.tracker != null) return
-        if (session.world.chunks[physics.positionInfo.chunkPosition] == null) { // TODO: Optimize
-            // chunk not loaded, so we don't tick?
-            return
-        }
         if (strength.tick(items.inventory[EquipmentSlots.MAIN_HAND])) hands.resetSwap()
         items.cooldown.tick()
         items.inventory.tick()
@@ -292,7 +288,7 @@ class LocalPlayerEntity(
             nextPhysics.forceSetRotation(rotation); nextPhysics.resetOld(); nextPhysics.sender.respawn(oldSprinting, oldInput)
         } else {
             next.forceRotate(EntityRotation(-180.0f, 0.0f)); next.physics.resetOld()
-            next.physics().sender.respawn(false, 0); next.physics().moveToFreeStandingY()
+            next.physics().sender.respawn(false, 0)
         }
         attributes.copyTo(next.attributes, modifiers); session.player = next
         if (inWorld || oldId != null) session.world.entities.add(oldId, oldUuid, next)

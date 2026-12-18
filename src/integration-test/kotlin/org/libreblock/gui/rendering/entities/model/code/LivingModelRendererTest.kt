@@ -18,6 +18,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.animal.Pig
+import org.libreblock.data.entities.entities.projectile.Arrow
 import org.libreblock.data.entities.entities.item.ItemEntity
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -29,8 +30,11 @@ import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.createEntity
+import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.entities.OverlayTexture
 import org.libreblock.gui.rendering.entities.PickupAnimations
+import org.libreblock.gui.rendering.entities.factory.RegisteredEntityModelFactory
+import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
@@ -159,6 +163,41 @@ class LivingModelRendererTest {
         pickup.tick()
         assertTrue(pickup.removed)
         assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+    }
+
+    fun `picked up arrow flies to its collector with its own renderer`() {
+        val renderer = EntityRendererTestUtil.create()
+        val collector = renderer.createEntity(Pig).apply { forceTeleport(Vec3d(4.0, 64.0, 0.0)) }
+        val arrow = renderer.createEntity(Arrow).apply { forceTeleport(Vec3d(0.0, 64.0, 0.0)) }
+        val pickup = ItemPickupParticle(renderer.session, arrow, collector)
+        val copy = PickupAnimations(renderer).sync(listOf(pickup), 0.0f).single()
+        assertTrue(copy.entity === arrow)
+        assertFalse(copy === arrow.renderer)
+        assertEquals(copy.positionOverride, Vec3d(0.0, 64.0, 0.0))
+    }
+
+    fun `pickup of an entity without a renderer is tried once and left alone after that`() {
+        val renderer = EntityRendererTestUtil.create()
+        val source = renderer.createEntity(Pig).apply { isInvisible = true }
+        val entity = renderer.createEntity(Pig)
+        var tries = 0
+        entity.type.modelFactory = object : RegisteredEntityModelFactory<Pig> {
+            override val identifier = Pig.identifier
+            override fun create(renderer: EntitiesRenderer, entity: Pig): EntityRenderer<Pig> {
+                tries++
+                throw IllegalStateException("no model")
+            }
+        }
+        val pickup = ItemPickupParticle(renderer.session, entity, renderer.createEntity(Pig), source = source)
+        val animations = PickupAnimations(renderer)
+        assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+        assertEquals(tries, 1)
+        assertTrue(entity.isInvisible)
+        entity.isInvisible = false
+        assertTrue(animations.sync(listOf(pickup), 0.0f).isEmpty())
+        assertTrue(animations.sync(listOf(pickup), 0.5f).isEmpty())
+        assertEquals(tries, 1)
+        assertFalse(entity.isInvisible)
     }
 
     fun `pickup copies the invisible flag so the shadow stays hidden`() {

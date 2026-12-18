@@ -58,6 +58,7 @@ open class BlockFeature(
     var outlineOnly = false
 
     override val layer get() = EntityLayer.Translucent // TODO
+    override val run get() = 1
 
     override fun update(delta: Duration) {
         super.update(delta)

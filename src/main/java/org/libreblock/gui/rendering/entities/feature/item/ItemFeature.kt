@@ -97,6 +97,7 @@ open class ItemFeature(
     private var outlineKey: List<Any?>? = null
 
     override val layer get() = if (translucent) EntityLayer.Translucent else EntityLayer.Opaque
+    override val run get() = if (translucent) 1 else 0
 
     override fun update(delta: Duration) {
         super.update(delta)

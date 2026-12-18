@@ -124,6 +124,15 @@ class LocalHeadYawIT {
         }
     }
 
+    fun `player in a chunk that is not loaded still ticks`() {
+        val player = world().spawn(x = 1000.5, z = 1000.5, yaw = 40.0f)
+        player.head(0.0f, 0.0f)
+        val attack = player.attackCounter
+        player.tick()
+        assertEquals(player.physics.headYaw, 40.0f)
+        assertEquals(player.attackCounter, attack + 1)
+    }
+
     fun `uncontrolled boat clamps yaw but not head`() {
         val session = world()
         val player = session.spawn(yaw = -100.0f)

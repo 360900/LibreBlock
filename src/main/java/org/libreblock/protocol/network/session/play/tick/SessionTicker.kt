@@ -35,6 +35,8 @@ import org.libreblock.util.logging.LogMessageType
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Runs the client ticks at the timer's target interval, at most 10 per run (world/time-weather-sync, rules 18 to 20). */
@@ -44,6 +46,7 @@ class SessionTicker(private val session: PlaySession) {
     private val level: MutableSet<Runnable> = HashSet()
     private val lock = Lock.lock()
     private val running = AtomicBoolean(false)
+    private val frame = ReentrantLock()
     private val driver = RepeatedTask(POLL, priority = ThreadPool.Priorities.HIGH) { run() }
     private var registered = false
     val timer get() = TickTimer.GAME
@@ -108,6 +111,9 @@ class SessionTicker(private val session: PlaySession) {
         tasks += skipPaused(level(Runnable { session.world.environment.tick() }))
     }
 
+    /** Runs [block] outside the ticks of a frame, so received packets land before the next frame's ticks. */
+    fun <T> exclusive(block: () -> T): T = frame.withLock(block)
+
     private fun level(runnable: Runnable) = runnable.also { level += it }
 
     private fun skipPaused(runnable: Runnable) = runnable.also { skipPaused += it }
@@ -117,7 +123,7 @@ class SessionTicker(private val session: PlaySession) {
         try {
             val world = session.world
             val ticks = timer.advance(TickTimer.millis(), TickTimer.target(world.loaded, world.runsNormally, world.ticks.millisPerTick))
-            for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick()
+            exclusive { for (i in 0 until minOf(TickTimer.MAX_TICKS, ticks)) tick() }
             timer.frozen = world.loaded && !world.runsNormally
         } finally {
             running.set(false)

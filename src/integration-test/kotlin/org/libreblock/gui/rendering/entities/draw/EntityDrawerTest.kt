@@ -24,11 +24,13 @@ import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.Entity
 import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.feature.EntityRenderFeature
 import org.libreblock.gui.rendering.entities.feature.FeatureDrawable
 import org.libreblock.gui.rendering.entities.feature.block.BlockFeature
 import org.libreblock.gui.rendering.entities.feature.block.BlockMeshBuilder
 import org.libreblock.gui.rendering.entities.feature.block.OutlineBlockShader
 import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
+import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
@@ -55,20 +57,22 @@ class EntityDrawerTest {
         return entity
     }
 
-    private fun EntityDrawer.feature(layer: EntityLayer, priority: Int = 0, distance: Double = 0.0) = object : EntityRenderer<Entity>(this.renderer, entity()) {
+    private fun EntityDrawer.feature(layer: EntityLayer, priority: Int = 0, distance: Double = 0.0, order: Int = 0, collect: Boolean = true) = object : EntityRenderer<Entity>(this.renderer, entity()) {
 
-        val drawable = object : FeatureDrawable {
+        val drawable = object : EntityRenderFeature(this), FeatureDrawable {
             override val layer = layer
             override val priority = priority
+            override val order = order
             override val sort get() = 0
             override val distance2 = distance
 
+            override fun collect(drawer: EntityDrawer) = Unit
             override fun draw() = Unit
         }
 
         init {
             this.distance2 = distance
-            collect(this@feature)
+            if (collect) collect(this@feature)
         }
 
         override fun collect(drawer: EntityDrawer) {
@@ -134,6 +138,27 @@ class EntityDrawerTest {
         val e = drawer.feature(EntityLayer.Opaque, priority = 1, 2.0)
         drawer.prepare()
         assertEquals(drawer[EntityLayer.Opaque], listOf(b.drawable, d.drawable, c.drawable, a.drawable, e.drawable))
+    }
+
+    fun `translucent items and blocks run after the name tags and models of every bucket`() {
+        val drawer = create()
+        val tag = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY)
+        val item = ItemFeature(tag, null, null).also { drawer += it }
+        val block = BlockFeature(tag, null).also { drawer += it }
+        val collar = drawer.feature(EntityLayer.Translucent, order = 1)
+        drawer.prepare()
+        val drawn = drawer[EntityLayer.Translucent]
+        assertEquals(drawn.subList(0, 2), listOf(tag.drawable, collar.drawable))
+        assertEquals(drawn.subList(2, 4).toSet(), setOf(item, block))
+    }
+
+    fun `tied drawables keep the creation order of their entities whatever the collection order`() {
+        val drawer = create()
+        val first = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY, collect = false)
+        val second = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY)
+        first.collect(drawer)
+        drawer.prepare()
+        assertEquals(drawer[EntityLayer.Translucent], listOf(first.drawable, second.drawable))
     }
 
     fun `items and blocks of a glowing entity are outlined`() {

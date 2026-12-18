@@ -45,6 +45,7 @@ import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.TimeSource.Monotonic.ValueTimeMark
 
@@ -56,6 +57,9 @@ abstract class EntityRenderer<E : Entity>(
     val features = FeatureManager(this)
     val info = entity.renderInfo
     var distance2 = 0.0
+
+    /** The creation order, so drawables that tie keep one order every frame however the entities were collected. */
+    val sequence = SEQUENCE.incrementAndGet()
 
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()
@@ -224,3 +228,4 @@ abstract class EntityRenderer<E : Entity>(
 }
 
 private val SINGLE = arrayOf(Vec3f.EMPTY)
+private val SEQUENCE = AtomicLong()
