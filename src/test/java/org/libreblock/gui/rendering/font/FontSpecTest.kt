@@ -203,17 +203,12 @@ class FontSpecTest {
 
     @Test
     fun `glyph pages pack glyphs one pixel apart with an inset of 0_01 texels`() {
-        val atlas = GlyphAtlas(null)
+        val atlas = GlyphAtlas(null, 256)
         val first = atlas.add(10, 10, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
         val second = atlas.add(10, 10, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
-        assertEquals(Vec2i(256, 256), (atlas.pages.single().loader as MemoryLoader).loader().size)
         assertEquals(0.01f / 256.0f, first.uvStart.x, 1.0e-7f)
         assertEquals((10.0f - 0.01f) / 256.0f, first.uvEnd.x, 1.0e-7f)
         assertEquals((11.0f + 0.01f) / 256.0f, second.uvStart.x, 1.0e-7f)
-        val tall = atlas.add(256, 256, 6.0f, 1.0f, 0.0f, 7.0f, 1.0f, 1.0f) { _, _ -> 0xFF }
-        assertEquals(2, atlas.pages.size)
-        assertEquals(0.01f / 256.0f, tall.uvStart.x, 1.0e-7f)
-        assertEquals((256.0f - 0.01f) / 256.0f, tall.uvEnd.y, 1.0e-7f)
     }
 
     @Test

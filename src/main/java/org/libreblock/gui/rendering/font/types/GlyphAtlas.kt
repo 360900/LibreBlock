@@ -28,7 +28,7 @@ import org.libreblock.gui.rendering.system.base.texture.texture.Texture
  */
 class GlyphAtlas(
     private val build: FontBuild?,
-    private val size: Int = 256,
+    private val size: Int = 1024,
 ) {
     private var buffer: A8Buffer? = null
     private var texture: Texture? = null
