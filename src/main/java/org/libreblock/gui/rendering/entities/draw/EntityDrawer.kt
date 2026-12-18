@@ -56,6 +56,12 @@ class EntityDrawer(
 
     private val FeatureDrawable.sequence get() = (this as? EntityRenderFeature)?.renderer?.sequence ?: 0L
 
+    /** Every translucent drawable of a pickup animation copy, whatever its entity, draws in [EntityLayer.Pickup], after the particle billboards. */
+    private fun EntityLayer.forPickup(drawable: FeatureDrawable): EntityLayer {
+        if (this != EntityLayer.Translucent && this != EntityLayer.TranslucentBelow) return this
+        return if ((drawable as? EntityRenderFeature)?.renderer?.pickup == true) EntityLayer.Pickup else this
+    }
+
     private fun ArrayList<FeatureDrawable>.draw() = forEach { it.draw() }
 
     fun prepare() {
@@ -109,7 +115,7 @@ class EntityDrawer(
     }
 
     operator fun plusAssign(drawable: FeatureDrawable) = lock.locked {
-        val layer = drawable.layer
+        val layer = drawable.layer.forPickup(drawable)
         this.layers.getOrPut(layer) { ArrayList(100) } += drawable
     }
 }

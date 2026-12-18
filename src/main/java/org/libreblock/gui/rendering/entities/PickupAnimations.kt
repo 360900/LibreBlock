@@ -71,6 +71,7 @@ class PickupAnimations(private val renderer: EntitiesRenderer) {
             lightOverride = particle.light
             name.capture(particle.name, particle.discrete, particle.score)
             hitbox.enabled = false
+            pickup = true
         }
     }
 }

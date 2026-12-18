@@ -55,6 +55,14 @@ interface EntityLayer : RenderLayer {
         override val sort get() = EntitySortOrders.FURTHEST_FIRST
     }
 
+    /** Translucent item-pickup animations: after the translucent particle billboards, before the elder guardians. */
+    object Pickup : EntityLayer {
+        override val settings = Translucent.settings
+        override val priority: Int get() = TranslucentLayer.priority + 1
+        override val transparency get() = LayerTransparency.TRANSLUCENT
+        override val sort get() = EntitySortOrders.FURTHEST_FIRST
+    }
+
     /** other/gaps-14 statements 7 and 11: every see-through world text, after all world geometry, clouds, weather and the world border; colour only, farthest first. */
     object SeeThrough : EntityLayer {
         override val settings = TranslucentLayer.settings.copy(faceCulling = false, depthMask = false, depth = DepthFunctions.ALWAYS)
@@ -72,6 +80,6 @@ interface EntityLayer : RenderLayer {
     }
 
     companion object {
-        val LAYERS by lazy { arrayOf(Opaque, OpaqueText, TranslucentBelow, Shadow, Translucent, SeeThrough) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
+        val LAYERS by lazy { arrayOf(Opaque, OpaqueText, TranslucentBelow, Shadow, Translucent, Pickup, SeeThrough) } // This is screwed, the companion instance is null during initialization since kotlin 2.3
     }
 }

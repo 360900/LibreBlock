@@ -348,11 +348,7 @@ class BoatPhysics(entity: Boat) : EntityPhysics<Boat>(entity), SwimmingVehicle {
             entity.session.world.audio?.play(SWIM_SPLASH_SOUND, position, 1.0f, pitch, SoundCategories.NEUTRAL, seed)
             val dx = entity.random.nextFloat().toDouble()
             val dz = entity.random.nextFloat().toDouble()
-            entity.session.world.particle?.let { particles ->
-                entity.session.registries.particleType[SPLASH_PARTICLE]?.let { type ->
-                    particles.spawn(entity.session, type, Vec3d(position.x + dx, position.y + 0.7, position.z + dz))
-                }
-            }
+            entity.session.world.particle?.insert(entity.session, SPLASH_PARTICLE, position.x + dx, position.y + 0.7, position.z + dz)
         }
     }
 

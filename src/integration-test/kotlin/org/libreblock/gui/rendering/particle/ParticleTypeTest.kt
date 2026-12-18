@@ -42,6 +42,7 @@ import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -249,6 +250,13 @@ class ParticleTypeTest {
         val particle = create(session, "falling_dust", 0.5, 64.5, 0.5, data = BlockParticleData(null, type)) as FallingDustParticle
         assertEquals(particle.red, 0.0f); assertEquals(particle.green, 0.0f); assertEquals(particle.blue, 0.0f)
         assertEquals(sprite(particle), "generic_7")
+    }
+
+    fun `falling dust interpolates its first roll from 0`() {
+        val (session, _) = session()
+        val particle = FallingDustParticle(session, 0.5, 70.5, 0.5, Scripted(0.0f, 0.0f, 0.0f, 1.0f, 0.25f), 0.0f, 0.0f, 0.0f)
+        assertEquals(particle.roll, PI.toFloat() / 2.0f, 1.0E-6f)
+        assertEquals(particle.previousRoll, 0.0f)
     }
 
     fun `falling dust roll on the ground`() {

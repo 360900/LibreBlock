@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.entities.renderer.item.ItemEntityRenderer
 import org.libreblock.gui.rendering.entities.renderer.living.mount.MountEquipment
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.particle.ParticleRenderer
 import org.libreblock.gui.rendering.glint.ItemGlint
 import org.libreblock.gui.rendering.particle.types.ItemPickupParticle
 import org.libreblock.gui.rendering.system.dummy.buffer.DummyVertexBuffer
@@ -198,6 +199,21 @@ class LivingModelRendererTest {
         assertTrue(animations.sync(listOf(pickup), 0.5f).isEmpty())
         assertEquals(tries, 1)
         assertFalse(entity.isInvisible)
+    }
+
+    fun `every pickup copy draws after the particle billboards and before the elder guardians`() {
+        val renderer = EntityRendererTestUtil.create()
+        val session = renderer.session
+        val collector = renderer.createEntity(Pig)
+        val item = ItemEntity(session, session.registries.entityType[minecraft("item")]!!, EntityData(session), Vec3d(0.0, 64.0, 0.0), EntityRotation.EMPTY).apply { init() }
+        val arrow = renderer.createEntity(Arrow)
+        val copies = PickupAnimations(renderer).sync(listOf(ItemPickupParticle(session, item, collector), ItemPickupParticle(session, arrow, collector)), 0.0f)
+        assertEquals(copies.map { it.entity }.toSet(), setOf(item, arrow))
+        assertTrue(copies.all { it.pickup })
+        assertFalse(ItemEntityRenderer(renderer, item).pickup)
+        assertTrue(ParticleRenderer.PARTICLE_TRANSLUCENT.priority < EntityLayer.Pickup.priority)
+        assertTrue(EntityLayer.Pickup.priority < ParticleRenderer.GUARDIANS.priority)
+        assertTrue(EntityLayer.Pickup in EntityLayer.LAYERS)
     }
 
     fun `pickup copies the invisible flag so the shadow stays hidden`() {

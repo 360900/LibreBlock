@@ -176,7 +176,7 @@ class ModelDrawFeature(renderer: EntityRenderer<*>, val layer: EntityLayer = Ent
                         continue
                     }
                 }
-                if (draw.outline) drawn += OutlinedFeature.Outline(instance, draw.texture)
+                if (draw.outline) drawn += OutlinedFeature.Outline(instance, draw.texture, draw.eyes)
             }
             outlineInstances = drawn
         }

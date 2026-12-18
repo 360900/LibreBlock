@@ -69,7 +69,7 @@ class PlayerModel(
 
     override fun isVisible() = super.isVisible() && frame != null
 
-    override val outlineInstances get() = if (frame != null) listOf(OutlinedFeature.Outline(instance)) else emptyList()
+    override val outlineInstances get() = frame?.let { listOf(OutlinedFeature.Outline(instance, faceCulling = it.alpha < 1.0f)) } ?: emptyList()
 
     override fun prepare() {
         if (instance.state == SkeletalModelStates.PREPARING) instance.load()

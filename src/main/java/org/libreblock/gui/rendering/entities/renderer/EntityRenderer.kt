@@ -42,6 +42,7 @@ import org.libreblock.gui.rendering.entities.feature.text.score.EntityScoreFeatu
 import org.libreblock.gui.rendering.entities.model.code.EntityLight
 import org.libreblock.gui.rendering.entities.model.code.EntityShadows
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
+import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
 import org.libreblock.gui.rendering.entities.visibility.VisibilityManager
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
@@ -60,6 +61,9 @@ abstract class EntityRenderer<E : Entity>(
 
     /** The creation order, so drawables that tie keep one order every frame however the entities were collected. */
     val sequence = SEQUENCE.incrementAndGet()
+
+    /** Set on the copy a pickup animation draws: its translucent drawables go to [EntityLayer.Pickup], after the particle billboards. */
+    var pickup = false
 
     val hitbox = HitboxFeature(this).register()
     val name = EntityNameFeature(this).register()

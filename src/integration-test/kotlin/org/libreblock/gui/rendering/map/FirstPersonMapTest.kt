@@ -15,6 +15,9 @@ package org.libreblock.gui.rendering.map
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
+import de.bixilon.kutil.observer.DataObserver
+import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.test.ITUtil.allocate
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.entities.EntityRotation
@@ -28,6 +31,15 @@ import org.libreblock.data.world.map.MapTextureBackend
 import org.libreblock.data.world.map.MapTextureEntry
 import org.libreblock.data.world.map.WorldMaps
 import org.libreblock.gui.rendering.camera.arm.ArmRenderer
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.renderer.renderer.RendererManager
+import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.camera.view.CameraView
+import org.libreblock.gui.rendering.camera.view.ViewManager
+import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
+import org.libreblock.gui.rendering.camera.view.person.ThirdPersonView
+import org.libreblock.gui.rendering.gui.GUIRenderer
+import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -184,5 +196,48 @@ class FirstPersonMapTest {
         // Second frame without packet -> not re-uploaded
         FirstPersonMapLayout.extractHandMaps(maps, mapStack, null)
         assertEquals(uploads, 1)
+    }
+
+    /** Draws the arm renderer once with a held map and returns how many map uploads it caused. */
+    private fun armDrawUploads(state: Boolean, thirdPerson: Boolean, hudHidden: Boolean): Int {
+        val context = EntityRendererTestUtil.createContext()
+        val renderers = RendererManager::class.java.allocate()
+        val map = linkedMapOf<Any, Any>(GUIRenderer to GUIRenderer::class.java.allocate().apply { this.hudHidden = hudHidden })
+        RendererManager::class.java.getDeclaredField("renderers").apply { isAccessible = true }.set(renderers, map)
+        context::renderer.forceSet(renderers)
+        if (state) context::firstPerson.forceSet(RenderContext.FirstPersonState(0.0f, LightLevel.MAX))
+        if (thirdPerson) {
+            @Suppress("UNCHECKED_CAST")
+            val view = ViewManager::class.java.getDeclaredField("view\$delegate").apply { isAccessible = true }.get(context.camera.view) as DataObserver<CameraView>
+            view.set(ThirdPersonView(context.camera, true))
+        }
+        val session = context.requireSession()
+        assertFalse(ArmRenderer.shouldDraw(context.firstPerson, context.camera.view.view is FirstPersonView, !hudHidden, session.camera.entity, session.player))
+        val maps = session.world.maps
+        var uploads = 0
+        maps.textures.backend = object : MapTextureBackend {
+            override fun upload(entry: MapTextureEntry, record: MapRecord) { uploads++ }
+            override fun freeAll() = Unit
+        }
+        maps.getOrCreate(7, 0, false)
+        maps.flag(7)
+        session.player.hands.shown[Hands.OFF.ordinal] = ItemStack(DummyItem("filled_map"), components = ItemComponents(mapOf(minecraft("map_id") to 7)))
+        ArmRenderer(context).draw()
+        return uploads
+    }
+
+    @Test
+    fun `arm renderer extracts held maps when the hand is not drawn`() {
+        assertEquals(armDrawUploads(state = false, thirdPerson = false, hudHidden = false), 1)
+    }
+
+    @Test
+    fun `arm renderer extracts held maps in third person`() {
+        assertEquals(armDrawUploads(state = true, thirdPerson = true, hudHidden = false), 1)
+    }
+
+    @Test
+    fun `arm renderer extracts held maps with the HUD hidden`() {
+        assertEquals(armDrawUploads(state = true, thirdPerson = false, hudHidden = true), 1)
     }
 }

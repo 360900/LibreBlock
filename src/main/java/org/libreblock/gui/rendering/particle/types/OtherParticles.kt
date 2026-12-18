@@ -76,7 +76,6 @@ class FallingDustParticle(session: PlaySession, x: Double, y: Double, z: Double,
         lifetime = max(((32.0f / (random.nextFloat() * 0.8f + 0.2f)).toInt() * 0.9f).toInt(), 1)
         rotationSpeed = (random.nextFloat() - 0.5f) * 0.1f
         roll = random.nextFloat() * (2.0f * PI.toFloat())
-        previousRoll = roll
     }
 
     override fun quadSize(partial: Float) = quadSize * growth(partial)

@@ -98,7 +98,7 @@ class ParticleRenderer(
     override fun registerLayers() {
         for (layer in OPAQUE_LAYERS) layers.register(OpaqueLayer, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
         for (layer in TRANSLUCENT_LAYERS) layers.register(PARTICLE_TRANSLUCENT, shader, renderer = { meshes[layer]?.draw() }, skip = { meshes[layer] == null })
-        layers.register(PARTICLE_TRANSLUCENT, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
+        layers.register(GUARDIANS, null, renderer = ::drawGuardians, skip = { guardians.isEmpty() })
     }
 
     /** The elder guardian group of rule 126: drawn after the billboards, without frustum culling, as the elder guardian model in camera space. */
@@ -251,6 +251,13 @@ class ParticleRenderer(
                 destinationAlpha = BlendingFunctions.ONE_MINUS_SOURCE_ALPHA,
             )
             override val priority get() = TranslucentLayer.priority
+            override val transparency get() = LayerTransparency.TRANSLUCENT
+        }
+
+        /** The elder guardian group: after the translucent billboards and the item-pickup animations. */
+        val GUARDIANS = object : RenderLayer {
+            override val settings get() = PARTICLE_TRANSLUCENT.settings
+            override val priority get() = TranslucentLayer.priority + 2
             override val transparency get() = LayerTransparency.TRANSLUCENT
         }
 

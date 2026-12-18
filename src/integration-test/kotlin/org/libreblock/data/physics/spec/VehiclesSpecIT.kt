@@ -76,7 +76,9 @@ import org.libreblock.physics.entities.vehicle.boat.BoatPhysics
 import org.libreblock.physics.input.MovementInput
 import org.libreblock.physics.parts.climbing.ClimbingPhysics.isClimbing
 import org.libreblock.data.registries.registries.registry.RegistryItem
+import org.libreblock.gui.rendering.particle.ParticleTestUtil
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.MoveVehicleC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.move.vehicle.SteerBoatC2SP
@@ -801,6 +803,27 @@ class VehiclesSpecIT {
 
         boat.forceTick()
         assertEquals(boat.physics().bubbleSplashChecks, 2)
+    }
+
+    fun `boat bubble column splash uses the world insertion routine`() {
+        val session = world(floor = false)
+        session.world.entities.add(0, null, session.player)
+        session.player.forceTeleport(Vec3d(0.5, 64.0, 0.5))
+        val particles = ParticleTestUtil.recorder(session)
+        val boat = session.spawnEntity("oak_boat", Vec3d(0.5, 64.0, 0.5)) as Boat
+        session.profiles.particle.status = ParticleStatuses.ALL
+        boat.random = ParticleTestUtil.Scripted(0)
+        boat.physics().onAboveBubbleColumn(false)
+        assertEquals(particles.count("splash"), 1)
+        session.profiles.particle.status = ParticleStatuses.MINIMAL
+        boat.random = ParticleTestUtil.Scripted(0)
+        boat.physics().onAboveBubbleColumn(false)
+        assertEquals(particles.count("splash"), 1)
+        session.profiles.particle.status = ParticleStatuses.ALL
+        session.player.forceTeleport(Vec3d(40.5, 64.0, 0.5))
+        boat.random = ParticleTestUtil.Scripted(0)
+        boat.physics().onAboveBubbleColumn(false)
+        assertEquals(particles.count("splash"), 1)
     }
 
     fun `32 horse jump rearing gated by no-AI flag`() {

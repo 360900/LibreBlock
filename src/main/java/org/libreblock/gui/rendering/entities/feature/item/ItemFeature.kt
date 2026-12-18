@@ -44,6 +44,7 @@ import org.libreblock.gui.rendering.models.item.ItemRenderState
 import org.libreblock.gui.rendering.models.item.ItemRenderUtil.getModel
 import org.libreblock.gui.rendering.models.item.ItemStackDrawer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
@@ -207,6 +208,7 @@ open class ItemFeature(
     override fun drawOutline(shader: OutlineBlockShader) {
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         shader.matrix = matrix.unsafe
+        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = layer.settings.faceCulling
         mesh.draw()
         if (endCubes.isEmpty()) return
         val context = renderer.renderer.context

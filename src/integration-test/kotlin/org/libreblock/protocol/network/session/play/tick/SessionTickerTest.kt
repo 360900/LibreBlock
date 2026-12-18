@@ -68,6 +68,19 @@ class SessionTickerTest {
         }
     }
 
+    fun `a tick without a level clears the spectated effect`() {
+        val session = createSession()
+        val ticker = SessionTicker(session).apply { init() }
+        session.world.loaded = true
+        session.camera.effect.choose(minecraft("creeper"))
+        tick(ticker)
+        assertEquals(session.camera.effect.requested, minecraft("creeper"))
+        session.world.loaded = false
+        tick(ticker)
+        assertNull(session.camera.effect.id)
+        assertEquals(session.camera.effect.active, false)
+    }
+
     fun `paused ticks still tick interactions`() {
         val player = create(floor = true)
         val session = player.session

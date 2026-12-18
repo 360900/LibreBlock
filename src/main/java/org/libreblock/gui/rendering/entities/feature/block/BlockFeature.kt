@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.entities.feature.OutlinedMeshFeature
 import org.libreblock.gui.rendering.entities.feature.mesh.MeshedFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.gui.rendering.util.mesh.MeshStates
 import kotlin.time.Duration
@@ -128,6 +129,7 @@ open class BlockFeature(
         val mesh = mesh?.takeIf { it.state == MeshStates.LOADED } ?: return
         val matrix = transform ?: matrix
         shader.matrix = matrix.unsafe
+        renderer.renderer.context.system[RenderingCapabilities.FACE_CULLING] = layer.settings.faceCulling
         mesh.draw()
         val cube = state?.let { BlockStateForms.endCube(it) } ?: return
         shader.matrix = (matrix * cube).unsafe

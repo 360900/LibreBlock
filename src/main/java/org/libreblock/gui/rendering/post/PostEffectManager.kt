@@ -28,6 +28,7 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.entities.EntitiesRenderer
 import org.libreblock.gui.rendering.skeletal.shader.LightmapSkeletalShader
 import org.libreblock.gui.rendering.system.base.IntegratedBufferTypes
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.base.buffer.frame.Framebuffer
 import org.libreblock.gui.rendering.system.base.buffer.frame.attachment.depth.DepthModes
 import org.libreblock.gui.rendering.system.opengl.OpenGlRenderSystem
@@ -219,6 +220,7 @@ class PostEffectManager(private val context: RenderContext) {
             shader.color = RGBColor(color)
             shader.texture = outline.texture?.texture?.shaderId ?: LightmapSkeletalShader.NO_TEXTURE
             outline.texture?.let { shader.textureScale = it.scale }
+            context.system[RenderingCapabilities.FACE_CULLING] = outline.faceCulling
             outline.instance.draw(shader)
         }
         if (meshes.isNotEmpty()) {

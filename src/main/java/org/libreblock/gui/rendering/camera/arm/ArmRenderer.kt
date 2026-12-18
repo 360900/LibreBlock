@@ -112,13 +112,11 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         val session = context.session ?: return
         val player = session.player
         val state = context.firstPerson
+        FirstPersonMapLayout.extractHandMaps(session.world.maps, player.hands.shown[Hands.MAIN.ordinal], player.hands.shown[Hands.OFF.ordinal])
         if (!shouldDraw(state, player)) {
             unloadMeshes()
             return
         }
-        val shownMain = player.hands.shown[Hands.MAIN.ordinal]
-        val shownOff = player.hands.shown[Hands.OFF.ordinal]
-        FirstPersonMapLayout.extractHandMaps(session.world.maps, shownMain, shownOff)
 
         val firstPerson = state!!
         val partial = firstPerson.partial

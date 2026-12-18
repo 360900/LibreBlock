@@ -34,6 +34,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillboardTextFeature
 import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.system.base.buffer.vertex.VertexBuffer
+import org.libreblock.gui.rendering.system.base.RenderingCapabilities
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.shader.DummyNativeShader
 import org.libreblock.gui.rendering.util.mesh.Mesh
@@ -152,6 +153,27 @@ class EntityDrawerTest {
         assertEquals(drawn.subList(2, 4).toSet(), setOf(item, block))
     }
 
+    fun `translucent drawables of every pickup copy go to the pickup layer`() {
+        val drawer = create()
+        val world = drawer.feature(EntityLayer.Translucent)
+        val worldItem = ItemFeature(world, null, null).also { drawer += it }
+        val model = drawer.feature(EntityLayer.Translucent, collect = false).apply { pickup = true }
+        val below = drawer.feature(EntityLayer.TranslucentBelow, order = -1, collect = false).apply { pickup = true }
+        val opaque = drawer.feature(EntityLayer.Opaque, collect = false).apply { pickup = true }
+        model.collect(drawer)
+        below.collect(drawer)
+        opaque.collect(drawer)
+        val item = ItemFeature(model, null, null).also { drawer += it }
+        val block = BlockFeature(model, null).also { drawer += it }
+        drawer.prepare()
+        assertEquals(drawer[EntityLayer.Translucent], listOf(world.drawable, worldItem))
+        assertEquals(drawer[EntityLayer.TranslucentBelow], emptyList<FeatureDrawable>())
+        assertEquals(drawer[EntityLayer.Opaque], listOf(opaque.drawable))
+        val pickups = drawer[EntityLayer.Pickup]
+        assertEquals(pickups.subList(0, 2), listOf(below.drawable, model.drawable))
+        assertEquals(pickups.subList(2, 4).toSet(), setOf(item, block))
+    }
+
     fun `tied drawables keep the creation order of their entities whatever the collection order`() {
         val drawer = create()
         val first = drawer.feature(EntityLayer.Translucent, priority = BillboardTextFeature.PRIORITY, collect = false)
@@ -211,6 +233,31 @@ class EntityDrawerTest {
         item.drawOutline(shader)
         assertEquals(draws, listOf(blockMesh.buffer, itemMesh.buffer))
         assertEquals(shader.matrix, MMat4f().unsafe)
+        system.onDraw = null
+    }
+
+    fun `mesh outlines use their own face culling`() {
+        val drawer = create()
+        val renderer = drawer.feature(EntityLayer.Opaque)
+        val context = drawer.renderer.context
+        context::thread.forceSet(Thread.currentThread())
+        val system = context.system as DummyRenderSystem
+        val culling = ArrayList<Boolean>()
+        system.onDraw = { culling += system[RenderingCapabilities.FACE_CULLING] }
+        val shader = OutlineBlockShader(DummyNativeShader(context))
+        val block = object : BlockFeature(renderer, null) {
+            fun mesh(mesh: Mesh) = run { this.mesh = mesh }
+        }
+        val item = object : ItemFeature(renderer, null, null) {
+            fun mesh(mesh: Mesh) = run { this.mesh = mesh }
+        }
+        block.mesh(BlockMeshBuilder(context).bake().apply { load() })
+        item.mesh(BlockMeshBuilder(context).bake().apply { load() })
+        system[RenderingCapabilities.FACE_CULLING] = true
+        block.drawOutline(shader)
+        system[RenderingCapabilities.FACE_CULLING] = true
+        item.drawOutline(shader)
+        assertEquals(culling, listOf(block.layer.settings.faceCulling, item.layer.settings.faceCulling))
         system.onDraw = null
     }
 
