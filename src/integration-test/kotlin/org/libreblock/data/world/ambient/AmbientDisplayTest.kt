@@ -17,6 +17,7 @@ import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.builtin.CorePackTable
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.entities.block.EndGatewayBlockEntity
 import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.biomes.BiomePrecipitation
 import org.libreblock.data.registries.blocks.properties.Attachments
@@ -43,7 +44,6 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
@@ -193,7 +193,7 @@ class AmbientDisplayTest {
         assertEquals(random.draws, 4)
     }
 
-    fun `end gateway does not create a block entity`() {
+    fun `end gateway display tick creates its missing block entity`() {
         val (session, particles) = session()
         val gateway = util.customState("end_gateway")
         session.world[origin] = gateway
@@ -202,7 +202,7 @@ class AmbientDisplayTest {
         BlockEmitters.emit(AmbientEmit(session, origin, gateway, Scripted()))
         assertEquals(particles.spawns.size, 6)
         assertTrue(particles.spawns.all { it.type == minecraft("portal") })
-        assertNull(session.world.getBlockEntityOrNull(origin))
+        assertEquals((session.world.getBlockEntityOrNull(origin) as EndGatewayBlockEntity).age, 0L)
     }
 
     fun `leaves drip at single precision 0_2 rain`() {

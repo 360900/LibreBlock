@@ -113,7 +113,7 @@ class Chunk(
             light.onBlockChange(position, empty, isEmpty, previous, state)
             if (empty != isEmpty) world.chunks?.recordSectionEmptiness(this, sectionHeight, isEmpty)
             if (previous?.block != state?.block) {
-                val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(previous.block.identifier, state.block.identifier)
+                val keep = previous != null && state != null && BlockEntityTypes.keepsEntity(world.session.tags, previous, state)
                 if (!keep) {
                     section.entities[position.inSectionPosition]?.onRemoved()
                     section.entities[position.inSectionPosition] = null
@@ -148,7 +148,6 @@ class Chunk(
     fun getOrPut(height: Int) = sections.create(height)
 
     override fun tick() {
-        if (!neighbours.complete) return
         sections.forEach { it.tick() }
     }
 

@@ -74,14 +74,16 @@ class BlockEntityRenderSystem private constructor(val context: RenderContext) {
         loaded = true
     }
 
-    /** Whether the local player is looking through a spyglass in first person. */
-    val scoping: Boolean
+    /** Whether the local player is using a spyglass, in any view. */
+    val usingSpyglass: Boolean
         get() {
             val player = context.session?.player ?: return false
             val hand = player.using?.hand ?: return false
-            if (context.camera.view.view !is FirstPersonView) return false
             return player.items.inventory[hand]?.item?.identifier == SPYGLASS
         }
+
+    /** Whether the local player is looking through a spyglass in first person. */
+    val scoping: Boolean get() = usingSpyglass && context.camera.view.view is FirstPersonView
 
     fun camera(position: BlockPosition): Vec3f {
         val offset = context.camera.offset.offset

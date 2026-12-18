@@ -36,6 +36,7 @@ import org.libreblock.data.world.positions.ChunkPosition
 import org.libreblock.data.world.positions.InSectionPosition
 import org.libreblock.modding.event.master.EventMaster
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.TagManager
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
 import org.testng.annotations.Test
@@ -52,6 +53,7 @@ class ChunkSectionTest {
 
         val session = PlaySession::class.java.allocate()
         session::events.forceSet(EventMaster())
+        session::tags.forceSet(TagManager())
         world::session.forceSet(session)
 
         val chunk = Chunk(world, ChunkPosition(0, 0))

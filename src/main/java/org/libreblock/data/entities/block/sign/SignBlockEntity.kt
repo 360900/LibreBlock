@@ -29,6 +29,7 @@ import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.protocol.ProtocolVersions
 
 class SignBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     val front = SignTextProperties()
@@ -40,12 +41,13 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         allowOpFeatures = nbt["allow_op_features"]?.toBoolean() ?: false
         waxed = nbt["is_waxed"]?.toBoolean() ?: false
         val front = nbt["front_text"]?.toJsonObject()
-        if (front == null) {
+        val back = nbt["back_text"]?.toJsonObject()
+        if (front == null && back == null) {
             updateLegacy(nbt)
             return
         }
         this.front.update(front, session, allowOpFeatures)
-        this.back.update(nbt["back_text"]?.toJsonObject(), session, allowOpFeatures)
+        this.back.update(back, session, allowOpFeatures)
     }
 
     private fun updateLegacy(nbt: JsonObject) {
@@ -64,8 +66,11 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
         SignSides.BACK -> back
     }
 
-    fun replace(side: SignSides, lines: Array<ChatComponent>) {
+    fun replace(side: SignSides, lines: Array<ChatComponent>, color: RGBAColor?, dye: DyeColors, glowing: Boolean) {
         val properties = this[side]
+        properties.color = color
+        properties.dye = dye
+        properties.glowing = glowing
         for (index in 0 until LINES) {
             properties.text[index] = lines[index]
             properties.filtered[index] = lines[index]
@@ -83,6 +88,7 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
     ) {
 
         private fun parseText(line: Any?, session: PlaySession): ChatComponent {
+            if (session.version >= ProtocolVersions.V_26_4) return ChatComponent.ofTree(line, session.languageView, null, restricted = true)
             if (line is String && line.startsWith("\"")) {
                 return ChatComponent.of(line.removeSurrounding("\""))
             }
@@ -105,9 +111,9 @@ class SignBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
                     this.text[index] = parseText(line, session)
                 }
             }
-            val filtered = data["filtered_messages"]?.asJsonList()
+            val filtered = data["filtered_messages"]?.asJsonList()?.takeIf { it.size == LINES }
             for (index in 0 until LINES) {
-                this.filtered[index] = if (allowOpFeatures || filtered == null || index >= filtered.size) {
+                this.filtered[index] = if (allowOpFeatures || filtered == null) {
                     text[index]
                 } else {
                     parseText(filtered[index], session)

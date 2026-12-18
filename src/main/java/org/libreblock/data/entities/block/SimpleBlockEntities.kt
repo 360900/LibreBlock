@@ -38,6 +38,7 @@ import org.libreblock.gui.rendering.chunk.entities.renderer.pot.DecoratedPotBloc
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.util.math.SineTable
 import kotlin.math.PI
+import kotlin.math.abs
 
 class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state: BlockState) : BlockEntity(session, position, state) {
     var hitDirection: Directions? = null
@@ -46,7 +47,7 @@ class BrushableBlockEntity(session: PlaySession, position: BlockPosition, state:
     var lootTableSeed = 0L
 
     override fun read(nbt: JsonObject) {
-        hitDirection = (nbt["hit_direction"] as? Number)?.toInt()?.let { Directions[Math.floorMod(it, 6)] }
+        hitDirection = (nbt["hit_direction"] as? Number)?.let { Directions[abs(it.toInt().toByte() % 6)] }
         val table = nbt.stringOrNull("LootTable")?.let { AdventurePredicates.normalizeIdentifier(it) }
         lootTable = table
         lootTableSeed = nbt.long("LootTableSeed", 0)

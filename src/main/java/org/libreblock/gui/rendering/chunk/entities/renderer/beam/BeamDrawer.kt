@@ -43,7 +43,7 @@ object BeamDrawer {
         val camera = context.requireSession().camera.entity.renderInfo.position
         val x = camera.x - (position.x + 0.5)
         val z = camera.z - (position.z + 0.5)
-        return BlockEntityRenderLogic.beaconRadiusScale(sqrt(x * x + z * z).toFloat(), BlockEntityRenderSystem.of(context).scoping)
+        return BlockEntityRenderLogic.beaconRadiusScale(sqrt(x * x + z * z).toFloat(), BlockEntityRenderSystem.of(context).usingSpyglass)
     }
 
     /** Draws one beam segment: the turning solid layer, then the translucent glow layer. */

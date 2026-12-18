@@ -101,15 +101,14 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
         if (state != "erupting" && state != "continuous") return
         val start = eruptionStart ?: return
         val e = gameTime - start
-        if (source != null) {
-            if (e % 20L == 0L && particle != null) {
-                val type = session.registries.particleType[GEYSER]
-                if (type != null) particle.insert(session, type, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), MVec3d(), CodecParticleData(type, mapOf("water_blocks" to source.w)))
-            }
-            if (e % 40L == 0L) {
-                val sound = if (state == "erupting") ERUPTION_ACTIVE else CONTINUOUS_ACTIVE
-                world.audio?.play(sound, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5), 1.0f, 1.0f)
-            }
+        if (source == null) return
+        if (e % 20L == 0L && particle != null) {
+            val type = session.registries.particleType[GEYSER]
+            if (type != null) particle.insert(session, type, Vec3d(position.x + 0.5, source.y.toDouble(), position.z + 0.5), MVec3d(), CodecParticleData(type, mapOf("water_blocks" to source.w)))
+        }
+        if (e % 40L == 0L) {
+            val sound = if (state == "erupting") ERUPTION_ACTIVE else CONTINUOUS_ACTIVE
+            world.audio?.play(sound, Vec3d(position.x + 0.5, source.y + 0.5, position.z + 0.5), 1.0f, 1.0f)
         }
         launch(source)
     }
@@ -127,11 +126,11 @@ class PotentSulfurBlockEntity(session: PlaySession, position: BlockPosition, sta
 
     fun speedLimit(source: Source?): Double = 0.3f.toDouble() + (source?.w ?: 0) * 0.1
 
-    private fun launch(source: Source?) {
+    private fun launch(source: Source) {
         val h = launchHeight(source)
         val box = AABB(
-            Vec3d(position.x.toDouble(), (position.y + 1).toDouble(), position.z.toDouble()),
-            Vec3d(position.x + 1.0, (position.y + 1 + if (h == 0) 1 else h).toDouble(), position.z + 1.0),
+            Vec3d(position.x.toDouble(), (position.y + if (h == 0) 0 else 1).toDouble(), position.z.toDouble()),
+            Vec3d(position.x + 1.0, (position.y + if (h == 0) 2 else 1 + h).toDouble(), position.z + 1.0),
         )
         val speedLimit = speedLimit(source)
         val candidates = ArrayList<Entity>()

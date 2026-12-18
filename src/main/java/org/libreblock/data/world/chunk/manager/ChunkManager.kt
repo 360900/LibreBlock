@@ -249,8 +249,8 @@ class ChunkManager(
     operator fun set(position: ChunkPosition, data: ChunkData) = update(position, data, true)
 
 
-    fun tick(simulationDistance: Int, cameraPosition: ChunkPosition) {
-        ticker.tick(simulationDistance, cameraPosition)
+    fun tick() {
+        ticker.tick()
     }
 
     /** Re-render marks for every layer of [position]'s column and of its eight neighbours, loaded or not (world/client-chunks 6.2). */

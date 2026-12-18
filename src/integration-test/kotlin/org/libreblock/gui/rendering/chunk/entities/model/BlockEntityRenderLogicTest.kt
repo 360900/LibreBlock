@@ -79,6 +79,8 @@ class BlockEntityRenderLogicTest {
         val phase = BlockEntityRenderLogic.bannerPhase(1, 0, 0, 0, 0.0f)
         assertClose(0.07f, phase)
         assertClose(-0.010844f, BlockEntityRenderLogic.bannerFlagXRotation(phase), 0.000001f)
+        assertEquals(BlockEntityRenderLogic.bannerFlagXRotation(0.64f), -0.059295267f)
+        assertEquals(BlockEntityRenderLogic.bookHeight(3.7f), 0.10361594f)
     }
 
     fun `banner tints`() {
@@ -256,7 +258,7 @@ class BlockEntityRenderLogicTest {
         assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[0]) and 0xFFFFFF, 0xE56A6A)
         assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[1]) and 0xFFFFFF, 0x6AE56A)
         assertEquals(BlockEntityRenderLogic.structureTint(BlockEntityRenderLogic.STRUCTURE_ORIGIN_EDGES[2]) and 0xFFFFFF, 0x6A6AE5)
-        assertEquals(BlockEntityRenderLogic.structureCellColor("air"), 0xFF8080FF.toInt())
+        assertEquals(BlockEntityRenderLogic.structureCellColor("air"), 0xFF7F7FFF.toInt())
         assertEquals(BlockEntityRenderLogic.structureCellColor("structure_void"), 0xFFFFBFBF.toInt())
         assertNull(BlockEntityRenderLogic.structureCellColor("stone"))
         assertEquals(BlockEntityRenderLogic.structureCellColor("barrier"), -65536)

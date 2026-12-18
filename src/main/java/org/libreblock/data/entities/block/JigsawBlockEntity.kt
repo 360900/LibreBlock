@@ -16,10 +16,12 @@ package org.libreblock.data.entities.block
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.entities.block.BlockEntityNbt.int
 import org.libreblock.data.entities.block.BlockEntityNbt.string
+import org.libreblock.data.entities.block.BlockEntityNbt.stringOrNull
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.Orientations
 import org.libreblock.data.registries.blocks.state.BlockState
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
 
@@ -45,16 +47,22 @@ class JigsawBlockEntity(session: PlaySession, position: BlockPosition, state: Bl
     }
 
     override fun read(nbt: JsonObject) {
-        name = nbt.string("name", "minecraft:empty")
-        target = nbt.string("target", "minecraft:empty")
-        pool = nbt.string("pool", "minecraft:empty")
+        name = nbt.identifier("name")
+        target = nbt.identifier("target")
+        pool = nbt.identifier("pool")
         finalState = nbt.string("final_state", "minecraft:air")
-        joint = nbt.string("joint", loadJoint())
+        joint = nbt.string("joint", "").takeIf { it == "rollable" || it == "aligned" } ?: loadJoint()
         placementPriority = nbt.int("placement_priority", 0)
         selectionPriority = nbt.int("selection_priority", 0)
     }
 
+    private fun JsonObject.identifier(key: String): String {
+        val value = stringOrNull(key) ?: return EMPTY
+        return runCatching { ResourceLocationUtil.identifier(value).toString() }.getOrNull() ?: EMPTY
+    }
+
     companion object : BlockEntityFactory<JigsawBlockEntity> {
+        private const val EMPTY = "minecraft:empty"
         override val identifier = minecraft("jigsaw")
 
         fun verticalFront(orientation: Orientations): Boolean = orientation.name.startsWith("UP_") || orientation.name.startsWith("DOWN_")

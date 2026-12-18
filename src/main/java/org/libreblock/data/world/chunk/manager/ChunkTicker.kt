@@ -17,8 +17,6 @@ import de.bixilon.kutil.collections.iterator.AsyncIteration.async
 import de.bixilon.kutil.concurrent.lock.LockUtil.acquired
 import de.bixilon.kutil.concurrent.pool.ThreadPool
 import org.libreblock.data.entities.block.BlockEntity
-import org.libreblock.data.world.chunk.ChunkUtil.isInViewDistance
-import org.libreblock.data.world.positions.ChunkPosition
 
 class ChunkTicker(val manager: ChunkManager) {
     private val ticking = ArrayDeque<BlockEntity>()
@@ -46,8 +44,8 @@ class ChunkTicker(val manager: ChunkManager) {
         if (chunk.getBlockEntity(position.inChunkPosition) === entity && entity.accepts(state)) entity.tick()
     }
 
-    fun tick(simulationDistance: Int, cameraPosition: ChunkPosition) {
-        val chunks = manager.world.lock.acquired { manager.chunks.unsafe.values.filter { it.position.isInViewDistance(simulationDistance, cameraPosition) } }
+    fun tick() {
+        val chunks = manager.world.lock.acquired { manager.chunks.unsafe.values.toList() }
         // Workers take the monitor, so its owner ticks inline.
         if (Thread.holdsLock(manager)) chunks.forEach { it.tick() } else chunks.async(priority = ThreadPool.Priorities.HIGH) { it.tick() }
     }

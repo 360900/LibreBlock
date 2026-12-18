@@ -66,17 +66,7 @@ object BlockEntityNbt {
 
     fun JsonObject.list(key: String): List<Any?>? = this[key]?.listCast<Any?>()
 
-    fun JsonObject.intArray(key: String): IntArray? {
-        val raw = this[key] ?: return null
-        if (raw is IntArray) return raw.copyOf()
-        val list = raw.listCast<Any?>() ?: return null
-        val out = IntArray(list.size)
-        for ((index, value) in list.withIndex()) {
-            val number = value as? Number ?: return null
-            out[index] = number.toInt()
-        }
-        return out
-    }
+    fun JsonObject.intArray(key: String): IntArray? = (this[key] as? IntArray)?.copyOf()
 
     fun JsonObject.stringList(key: String): List<String>? = this[key]?.listCast<Any?>()?.mapNotNull { it as? String }
 
@@ -99,9 +89,8 @@ object BlockEntityNbt {
             is Number -> session.registries.item[id.toInt()]
             else -> null
         } ?: return null
-        val count = data.int("count", 1)
-        val components = data.itemComponents(session)
-        return if (count <= 0) ItemStack(item, 1, components = components) else ItemStack(item, count.coerceAtMost(99), components = components)
+        val count = data.int("count", 1).takeIf { it in 1..99 } ?: return null
+        return ItemStack(item, count, components = data.itemComponents(session))
     }
 
     fun itemTemplate(session: PlaySession, tag: Any?): ItemStack? {

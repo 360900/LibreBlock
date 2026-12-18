@@ -68,7 +68,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
             }
         }
 
-        if (ticks >= 5 && resonation == 0 && nearbyList().any { it is LivingEntity && it.isAlive && isRaider(it) && within(it, 32.0) }) {
+        if (ticks >= 5 && resonation == 0 && nearby.orEmpty().any { it is LivingEntity && it.isAlive && isRaider(it) && within(it, 32.0) }) {
             resonating = true
         }
 
@@ -118,7 +118,7 @@ class BellBlockEntity(session: PlaySession, position: BlockPosition, state: Bloc
 
     private fun spawnParticles() {
         val particle = session.world.particle ?: return
-        val list = nearbyList()
+        val list = nearby.orEmpty()
         val n = list.count { within(it, 48.0) }
         var color = 0x00fed639
         for (entity in list) {

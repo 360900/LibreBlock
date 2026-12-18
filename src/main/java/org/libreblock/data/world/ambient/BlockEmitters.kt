@@ -290,6 +290,8 @@ object BlockEmitters {
     // rule 26
     private fun endGateway(emit: AmbientEmit) = with(emit) {
         val state = state ?: return
+        // Creates the block entity when it is missing.
+        session.world.getBlockEntity(position)
         for (direction in Directions.VALUES) {
             if (!canCull(state, neighbour(direction), direction)) gatewayPortal(emit)
         }

@@ -489,7 +489,8 @@ class BlockEntityModelVectorTest {
     }
 
     fun `spawner display placement`() {
-        assertClose(15.0f, BlockEntityRenderLogic.spawnerSpin(1.0f, 2.0f, 0.5f))
+        assertClose(15.0f, BlockEntityRenderLogic.spawnerSpin(1.0, 2.0, 0.5f))
+        assertEquals(BlockEntityRenderLogic.spawnerSpin(274.42082968485914, 274.4313599516147, 0.44538718f), 2744.2551f)
         val transform = BlockEntityRenderLogic.spawnerTransform(0.0f, 0.6f, 1.8f)
         val origin = CodeModelEmitter.transform(transform, 0.0f, 0.0f, 0.0f)
         assertEquals(origin, Vec3f(0.0f, -0.2f, 0.0f))
@@ -535,7 +536,8 @@ class BlockEntityModelVectorTest {
 
     fun `campfire item seed`() {
         val position = BlockPosition(1, 2, 3)
-        assertEquals(201326595, BlockEntityRenderLogic.campfireSeed(position, 2))
+        assertEquals(12292, BlockEntityRenderLogic.campfireSeed(position, 2))
+        assertEquals(BlockEntityRenderLogic.campfireSeed(BlockPosition(-1, -1, -1), 0), -1)
     }
 
     fun `block state model seed 42`() {

@@ -30,7 +30,6 @@ import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityModels
 import org.libreblock.gui.rendering.chunk.entities.model.BlockEntityRenderLogic
 import org.libreblock.gui.rendering.chunk.entities.model.updateModel
 import org.libreblock.gui.rendering.skeletal.instance.SkeletalInstance
-import kotlin.math.sin
 
 abstract class BookBlockEntityRenderer(
     override val entity: BlockEntity,
@@ -82,7 +81,7 @@ class EnchantingTableBookRenderer(entity: EnchantingTableBlockEntity, context: R
     override fun buildMatrix(matrix: MMat4f) {
         val time = (entity as EnchantingTableBlockEntity).time + partial
         matrix.translateAssign(positionVector() + Vec3f(0.5f, 0.75f, 0.5f))
-        matrix.translateYAssign(0.1f + 0.01f * sin(0.1f * time))
+        matrix.translateYAssign(BlockEntityRenderLogic.bookHeight(time))
         matrix.rotateYAssign((entity as EnchantingTableBlockEntity).bookY(partial))
         matrix.rotateZAssign(Math.toRadians(80.0).toFloat())
     }

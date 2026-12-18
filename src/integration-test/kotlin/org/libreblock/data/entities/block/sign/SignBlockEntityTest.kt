@@ -22,6 +22,7 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.test.IT
 import org.libreblock.test.ITUtil.allocate
 import org.testng.Assert.*
@@ -30,8 +31,9 @@ import org.testng.annotations.Test
 @Test(groups = ["block_entity"])
 class SignBlockEntityTest {
 
-    private fun create(): SignBlockEntity {
+    private fun create(version: String = "1.20.4"): SignBlockEntity {
         val session = PlaySession::class.java.allocate()
+        session::version.forceSet(Versions[version]!!)
         session::language.forceSet(LanguageFile("", Namespaces.MINECRAFT, mutableMapOf()))
         session::languageView.forceSet(DynamicTranslator { session.language })
         return SignBlockEntity(session, BlockPosition.EMPTY, IT.BLOCK_1)
@@ -119,5 +121,30 @@ class SignBlockEntityTest {
         assertEquals(entity.front.text[0].message, "First")
         entity.session::language.forceSet(LanguageFile("second", Namespaces.MINECRAFT, mutableMapOf("sign.line" to "Second")))
         assertEquals(entity.front.text[0].message, "Second")
+    }
+
+    fun `string lines are literal text`() {
+        val entity = create("26.4")
+        entity.updateNBT(mapOf("front_text" to mapOf("messages" to listOf("\"q\"", """{"text":"x"}""", "", ""))))
+        assertEquals(entity.front.text[0].message, "\"q\"")
+        assertEquals(entity.front.text[1].message, """{"text":"x"}""")
+    }
+
+    fun `a side without front text still loads its back text`() {
+        val entity = create("26.4")
+        entity.updateNBT(mapOf("back_text" to mapOf("messages" to listOf("a", "b", "c", "d"), "color" to "red", "has_glowing_text" to 1.toByte())))
+        assertEquals(entity.back.text.map { it.message }, listOf("a", "b", "c", "d"))
+        assertTrue(entity.back.glowing)
+        assertEquals(entity.back.color, ChatColors.RED)
+        assertEquals(entity.front.text.map { it.message }, listOf("", "", "", ""))
+        assertFalse(entity.front.glowing)
+    }
+
+    fun `filtered messages need exactly four lines`() {
+        val entity = create("26.4")
+        for (filtered in listOf(listOf("B", "B"), listOf("B", "B", "B", "B", "B"))) {
+            entity.updateNBT(mapOf("front_text" to mapOf("messages" to listOf("A", "A", "A", "A"), "filtered_messages" to filtered)))
+            assertEquals(entity.front.filtered.map { it.message }, listOf("A", "A", "A", "A"))
+        }
     }
 }

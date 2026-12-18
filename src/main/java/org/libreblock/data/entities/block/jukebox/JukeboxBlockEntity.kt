@@ -44,6 +44,7 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     var elapsed = 0L
         private set
     var playlistPosition: Int? = null
+    private var advancing = false
 
     data class Song(val id: ResourceLocation, val lengthSeconds: Float) {
         val lengthTicks get() = JukeboxSong.lengthTicks(lengthSeconds)
@@ -152,10 +153,12 @@ class JukeboxBlockEntity(session: PlaySession, position: BlockPosition, state: B
     override fun onRemoved() = LevelEventHandler.handle(session, LevelEventHandler.RECORD_STOP, position, 0, false)
 
     private fun songChanged() {
+        if (!advancing && song == null && playlistCondition()) {
+            advancing = true
+            try { advance() } finally { advancing = false }
+        }
         BlockEntityNeighbours.changed(session.world, position)
     }
-
-    private fun comparatorStep() = songChanged()
 
     companion object : BlockEntityFactory<JukeboxBlockEntity> {
         override val identifier = minecraft("jukebox")

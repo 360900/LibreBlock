@@ -18,6 +18,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.tags.TagManager
+import org.libreblock.tags.block.MinecraftBlockTags.isIn
 
 /** The block groups of block/entities, Data and identifiers. */
 object BlockEntityTypes {
@@ -106,10 +108,13 @@ object BlockEntityTypes {
 
     fun typeOf(block: ResourceLocation): BlockEntityFactory<*>? = BLOCKS[block]?.let { DefaultBlockDataFactory[it] }
 
-    fun keepsEntity(old: ResourceLocation, new: ResourceLocation): Boolean {
-        if (new in COPPER_CHESTS && old in COPPER_CHESTS) return true
-        return new in COPPER_GOLEM_STATUES && old in COPPER_GOLEM_STATUES
+    fun keepsEntity(tags: TagManager, old: BlockState, new: BlockState): Boolean {
+        if (new.block.identifier in COPPER_CHESTS && old.isIn(tags, COPPER_CHESTS_TAG)) return true
+        return new.block.identifier in COPPER_GOLEM_STATUES && old.isIn(tags, COPPER_GOLEM_STATUES_TAG)
     }
+
+    private val COPPER_CHESTS_TAG = minecraft("copper_chests")
+    private val COPPER_GOLEM_STATUES_TAG = minecraft("copper_golem_statues")
 
     private val COPPER_CHESTS = listOf(
         "copper_chest", "exposed_copper_chest", "weathered_copper_chest", "oxidized_copper_chest",

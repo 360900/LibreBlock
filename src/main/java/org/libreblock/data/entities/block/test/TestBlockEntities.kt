@@ -46,7 +46,7 @@ class TestBlockBlockEntity(session: PlaySession, position: BlockPosition, state:
     }
 
     override fun read(nbt: JsonObject) {
-        mode = runCatching { Mode.valueOf(nbt.string("mode", "").uppercase()) }.getOrDefault(Mode.FAIL)
+        mode = nbt.string("mode", "").let { name -> Mode.entries.firstOrNull { it.name.lowercase() == name } } ?: Mode.FAIL
         message = nbt.string("message", "")
         powered = nbt.boolean("powered", false)
     }
@@ -88,7 +88,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
 
     private data class Data(val test: String?, val size: IntArray, val rotation: Rotation, val ignoreEntities: Boolean, val status: Status, val errorMessage: ChatComponent?)
 
-    private fun rotation(name: String?): Rotation? = when (name?.lowercase()) {
+    private fun rotation(name: String?): Rotation? = when (name) {
         "none" -> Rotation.NONE
         "clockwise_90" -> Rotation.CLOCKWISE_90
         "180" -> Rotation.CLOCKWISE_180
@@ -101,7 +101,7 @@ class TestInstanceBlockBlockEntity(session: PlaySession, position: BlockPosition
         val rotation = rotation(data["rotation"] as? String) ?: return null
         if (data["ignore_entities"] !is Number) return null
         val ignoreEntities = data.boolean("ignore_entities", false)
-        val status = when ((data["status"] as? String)?.lowercase()) {
+        val status = when (data["status"] as? String) {
             "cleared" -> Status.CLEARED
             "running" -> Status.RUNNING
             "finished" -> Status.FINISHED

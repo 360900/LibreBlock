@@ -129,7 +129,6 @@ class CommandBlockEditor(val session: PlaySession, val entity: CommandBlockEntit
     }
 
     fun done() {
-        entity.command = command
         entity.trackOutput = trackOutput
         if (!trackOutput) entity.lastOutput = null
         close()

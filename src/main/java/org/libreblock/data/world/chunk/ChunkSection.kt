@@ -79,7 +79,7 @@ class ChunkSection(
         }
 
         if (previous?.block != normalized?.block) {
-            val keep = previous != null && normalized != null && BlockEntityTypes.keepsEntity(previous.block.identifier, normalized.block.identifier)
+            val keep = previous != null && normalized != null && BlockEntityTypes.keepsEntity(chunk.world.session.tags, previous, normalized)
             if (!keep) {
                 entities[position]?.onRemoved()
                 entities[position] = null

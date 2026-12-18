@@ -60,7 +60,7 @@ class SpawnerDisplayRenderer(override val entity: BlockEntity, private val conte
         }
         val renderer = renderer ?: return
         display.light = entities.session.world.getLight(entity.position)
-        val rotation = BlockEntityRenderLogic.spawnerSpin(previous.toFloat(), spin.toFloat(), BlockEntityRenderSystem.of(context).partial)
+        val rotation = BlockEntityRenderLogic.spawnerSpin(previous, spin, BlockEntityRenderSystem.of(context).partial)
         display.draw(BlockEntityRenderLogic.spawnerTransform(rotation, mob.dimensions.x, mob.dimensions.y))
         // The block passed its own gate, so a zero-sized marker draws here too.
         renderer.updateVisibility(EntityVisibilityLevels.VISIBLE)

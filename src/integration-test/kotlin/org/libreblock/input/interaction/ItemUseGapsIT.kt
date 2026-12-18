@@ -529,6 +529,7 @@ class ItemUseGapsIT {
         val properties = arrayOf("facing" to "west", "copper_golem_pose" to "sitting", "waterlogged" to "false")
         val statue = session.state("copper_golem_statue", *properties)
         val waxed = session.state("waxed_copper_golem_statue", *properties)
+        session.tags("copper_golem_statues" to setOf("copper_golem_statue", "waxed_copper_golem_statue"))
         session.world[position] = statue
         val entity = session.world.getBlockEntityOrNull(position)
         assertTrue(entity is CopperGolemStatueBlockEntity)

@@ -176,7 +176,7 @@ object BlockEntityRenderLogic {
         return (sum + partial) / 100.0f
     }
 
-    fun bannerFlagXRotation(phase: Float) = PI.toFloat() * (-0.0125f + 0.01f * cos(2 * PI.toFloat() * phase))
+    fun bannerFlagXRotation(phase: Float) = PI.toFloat() * (-0.0125f + 0.01f * SineTable.cos((2 * PI.toFloat() * phase).toDouble()))
 
     // signs
 
@@ -351,6 +351,8 @@ object BlockEntityRenderLogic {
 
     // enchanting table and lectern books
 
+    fun bookHeight(time: Float) = 0.1f + 0.01f * SineTable.sin((0.1f * time).toDouble())
+
     fun bookOpenness(time: Float, open: Float) = (1.25f + 0.1f * sin(0.02f * time)) * open
 
     fun bookPageFlip(flip: Float, second: Boolean): Float = ((flip + if (second) 0.75f else 0.25f) - floor(flip + if (second) 0.75f else 0.25f)) * 1.6f - 0.3f
@@ -474,7 +476,7 @@ object BlockEntityRenderLogic {
 
     // campfires
 
-    fun campfireSeed(position: BlockPosition, slot: Int) = position.raw.toInt() + slot
+    fun campfireSeed(position: BlockPosition, slot: Int) = packedPosition(position).toInt() + slot
 
     fun campfireDirection(slot: Int, facing: Directions): Directions {
         val facingId = when (facing) {
@@ -516,9 +518,11 @@ object BlockEntityRenderLogic {
 
     /** The low 32 bits of the mixed block position long plus the slot index. */
     fun shelfSeed(position: BlockPosition, slot: Int): Int {
-        val packed = (position.x.toLong() and 0x3FFFFFF shl 38) or (position.z.toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF)
+        val packed = packedPosition(position)
         return (packed xor (packed ushr 32)).toInt() + slot
     }
+
+    private fun packedPosition(position: BlockPosition) = (position.x.toLong() and 0x3FFFFFF shl 38) or (position.z.toLong() and 0x3FFFFFF shl 12) or (position.y.toLong() and 0xFFF)
 
     fun shelfOffset(index: Int, alignToBottom: Boolean) = Vec3f((index - 1) * 0.3125f, if (alignToBottom) -0.25f else 0.0f, -0.25f)
 
@@ -532,7 +536,7 @@ object BlockEntityRenderLogic {
         return if (larger > 1.0f) 0.53125f / larger else 0.53125f
     }
 
-    fun spawnerSpin(previous: Float, current: Float, partial: Float) = 10.0f * (previous + (current - previous) * partial)
+    fun spawnerSpin(previous: Double, current: Double, partial: Float) = (previous + (current - previous) * partial).toFloat() * 10.0f
 
     /** Display mob placement after the translation to 0.5, 0.4, 0.5: Y rotation by [spin] degrees, down 0.2, X rotation -30 degrees, then the scale. */
     fun spawnerTransform(spin: Float, width: Float, height: Float): Mat4f = MMat4f().apply {
@@ -608,7 +612,7 @@ object BlockEntityRenderLogic {
 
     /** Invisible block cell outline color as ARGB, or null for an unclassified cell. */
     fun structureCellColor(path: String): Int? = when (path) {
-        "air", "cave_air", "void_air" -> 0xFF8080FF.toInt()
+        "air", "cave_air", "void_air" -> 0xFF7F7FFF.toInt()
         "structure_void" -> 0xFFFFBFBF.toInt()
         "barrier" -> -65536
         "light" -> -256

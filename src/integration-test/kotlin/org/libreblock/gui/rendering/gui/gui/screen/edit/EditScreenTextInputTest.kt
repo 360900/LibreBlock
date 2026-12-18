@@ -15,8 +15,10 @@ package org.libreblock.gui.rendering.gui.gui.screen.edit
 
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.config.key.KeyCodes
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.sign.SignBlockEntity
 import org.libreblock.data.entities.block.sign.SignSides
+import org.libreblock.data.text.formatting.color.ChatColors
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.font.renderer.element.TextRenderProperties
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -131,5 +133,22 @@ class EditScreenTextInputTest {
         screen.onCharPress('a'.code)
         assertEquals(second.value, "a")
         assertEquals(entity[SignSides.FRONT].text[1].message, "a")
+    }
+
+    fun `a sign line edit writes the color and glow captured when the editor opened`() {
+        val renderer = renderer()
+        val session = renderer.context.requireSession()
+        val position = BlockPosition(3, 64, 3)
+        val entity = SignBlockEntity(session, position, IT.REGISTRIES.block["minecraft:oak_sign"]!!.states.default)
+        entity[SignSides.FRONT].update("red", true)
+        val screen = SignEditScreen(renderer, position, SignSides.FRONT, entity)
+        renderer.widgetInput.setType(InputType.MOUSE)
+        screen.forceSilentApply()
+        entity[SignSides.FRONT].update("blue", false)
+        screen.onCharPress('a'.code)
+        val side = entity[SignSides.FRONT]
+        assertEquals(side.dye, DyeColors.RED)
+        assertEquals(side.color, ChatColors.RED)
+        assertTrue(side.glowing)
     }
 }

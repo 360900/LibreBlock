@@ -38,6 +38,9 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
     val wall = "wall" in path
     val wood = path.removeSuffix("_sign").removeSuffix("_hanging").removeSuffix("_wall").takeIf { it in EditScreenSprites.WOODS } ?: "oak"
     private val text = entity[side]
+    private val textColor = text.color
+    private val dye = text.dye
+    private val glowing = text.glowing
     private val color = EditScreenSpec.signTextColor(text.dye, text.glowing)
     private val maxWidth = EditScreenSpec.signMaxWidth(hanging)
     private val properties = TextRenderProperties(shadow = false, allowNewLine = false, charSpacing = COMPACT_SPACING, fallbackColor = argb(color))
@@ -73,7 +76,7 @@ class SignEditScreen(guiRenderer: GUIRenderer, val position: BlockPosition, val 
     }
 
     private fun changed() {
-        entity.replace(side, Array<ChatComponent>(SignBlockEntity.LINES) { TextComponent(lines[it].value) })
+        entity.replace(side, Array<ChatComponent>(SignBlockEntity.LINES) { TextComponent(lines[it].value) }, textColor, dye, glowing)
         cacheUpToDate = false
     }
 
