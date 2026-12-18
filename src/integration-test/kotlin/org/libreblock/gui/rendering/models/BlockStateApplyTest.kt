@@ -74,6 +74,7 @@ class BlockStateApplyTest {
                     "all" to texture,
                 ),
                 BlockModelTest.CUBE_ALL_MODEL.ambientOcclusion,
+                slots = BlockModelTest.CUBE_ALL_MODEL.slots + ("all" to BlockModel.Slot(null, false)),
             ),
             x = 0,
             y = 0,

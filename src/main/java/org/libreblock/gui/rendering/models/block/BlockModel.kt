@@ -43,9 +43,11 @@ data class BlockModel(
     val elements: List<ModelElement>?,
     val textures: Map<String, Any>?, // either String or ResourceLocation
     val ambientOcclusion: Boolean = true,
-    val forcedTranslucent: Set<String> = emptySet(),
+    val slots: Map<String, Slot> = emptyMap(),
 ) {
     val loadedTextures: HashMap<String, Texture> = hashMapOf()
+
+    data class Slot(val reference: String?, val forcedTranslucent: Boolean)
 
     fun resolve(name: String): Any? {
         if (!name.startsWith("#")) return name.toResourceLocation()
@@ -59,11 +61,12 @@ data class BlockModel(
     }
 
     fun isForcedTranslucent(name: String): Boolean {
-        if (forcedTranslucent.isEmpty() || !name.startsWith("#")) return false
+        if (!name.startsWith("#")) return false
         var slot = name.substring(1)
         for (i in 0 until MAX_REFERENCES) {
-            if (slot in forcedTranslucent) return true
-            slot = this.textures?.get(slot) as? String ?: return false
+            val value = slots[slot] ?: return false
+            if (value.forcedTranslucent) return true
+            slot = value.reference ?: return false
         }
         return false
     }
@@ -166,12 +169,17 @@ data class BlockModel(
             return textures.resolveTextures()
         }
 
-        private fun forcedTranslucent(data: JsonObject, parent: Set<String>?): Set<String> {
-            val forced = parent?.toMutableSet() ?: mutableSetOf()
+        private fun parseSlots(data: JsonObject?, parent: Map<String, Slot>): Map<String, Slot> {
+            if (data == null) return parent
+            val slots = parent.toMutableMap()
             for ((name, value) in data) {
-                if ((value as? Map<*, *>)?.get("force_translucent")?.toBoolean() == true) forced += name else forced -= name
+                val raw = (value as? Map<*, *>)?.get("sprite") ?: value
+                val string = raw.toString()
+                val reference = if (string.startsWith('#')) string.substring(1) else null
+                val forced = (value as? Map<*, *>)?.get("force_translucent")?.toBoolean() == true
+                slots[name] = Slot(reference, forced)
             }
-            return forced
+            return slots
         }
 
         private fun Map<String, Any>.resolve(value: Any, output: MutableMap<String, Any>): Any {
@@ -199,10 +207,9 @@ data class BlockModel(
             val elements = data["elements"]?.toJsonList()?.let { elements(it.unsafeCast()) } ?: parent?.elements
             val textures = data["textures"]?.toJsonObject()?.let { textures(it, parent?.textures) } ?: parent?.textures
             val ambientOcclusion = data["ambientocclusion"]?.toBoolean() ?: parent?.ambientOcclusion ?: true
-            val forced = data["textures"]?.toJsonObject()?.let { forcedTranslucent(it, parent?.forcedTranslucent) } ?: parent?.forcedTranslucent ?: emptySet()
+            val slots = parseSlots(data["textures"]?.toJsonObject(), parent?.slots ?: emptyMap())
 
-
-            return BlockModel(guiLight, display, elements, textures, ambientOcclusion, forced)
+            return BlockModel(guiLight, display, elements, textures, ambientOcclusion, slots)
         }
     }
 }

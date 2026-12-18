@@ -206,6 +206,15 @@ class BlockModelTest {
                     "west" to "all"
                 ),
                 ambientOcclusion = true,
+                slots = mapOf(
+                    "particle" to BlockModel.Slot("all", false),
+                    "down" to BlockModel.Slot("all", false),
+                    "up" to BlockModel.Slot("all", false),
+                    "north" to BlockModel.Slot("all", false),
+                    "east" to BlockModel.Slot("all", false),
+                    "south" to BlockModel.Slot("all", false),
+                    "west" to BlockModel.Slot("all", false),
+                ),
             )
         }
     }
