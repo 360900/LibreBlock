@@ -62,7 +62,7 @@ object ChatText {
         val raw = text.raw ?: return text
         if (PREFIX !in raw) return text
         val stripped = stripColors(raw)
-        return LegacyComponentReader.parse(text.rawParent, stripped, restricted = true).apply { if (this is TextComponent) this.raw = stripped }
+        return LegacyComponentReader.parse(text.rawParent, stripped, restricted = true, links = false).apply { if (this is TextComponent) this.raw = stripped }
     }
 
     /** Strips each section sign with the code unit after it and replaces lone surrogates (statement 9). */

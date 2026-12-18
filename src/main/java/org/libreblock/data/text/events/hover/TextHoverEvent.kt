@@ -15,6 +15,7 @@ package org.libreblock.data.text.events.hover
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.GUIRenderer
@@ -58,8 +59,10 @@ class TextHoverEvent(
     companion object : HoverEventFactory<TextHoverEvent> {
         override val name: String = "show_text"
 
-        override fun build(json: JsonObject, restricted: Boolean): TextHoverEvent {
-            return TextHoverEvent(ChatComponent.of(json.data))
+        override fun build(json: JsonObject, restricted: Boolean) = build(json, restricted, null)
+
+        override fun build(json: JsonObject, restricted: Boolean, translator: Translator?): TextHoverEvent {
+            return TextHoverEvent(ChatComponent.of(json.data, translator, restricted = restricted))
         }
     }
 }

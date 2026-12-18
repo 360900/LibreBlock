@@ -14,6 +14,7 @@
 package org.libreblock.data.text.events.hover
 
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.factory.name.DefaultNameFactory
 
 object HoverEvents : DefaultNameFactory<HoverEventFactory<*>>(
@@ -23,8 +24,8 @@ object HoverEvents : DefaultNameFactory<HoverEventFactory<*>>(
     AchievementHoverEvent,
 ) {
 
-    fun build(data: JsonObject, restricted: Boolean): HoverEvent? {
+    fun build(data: JsonObject, restricted: Boolean, translator: Translator? = null): HoverEvent? {
         val action = data["action"].toString().lowercase()
-        return this[action]?.build(data, restricted) // ?: throw IllegalArgumentException("Unknown hover event action: $action")
+        return this[action]?.build(data, restricted, translator) // ?: throw IllegalArgumentException("Unknown hover event action: $action")
     }
 }

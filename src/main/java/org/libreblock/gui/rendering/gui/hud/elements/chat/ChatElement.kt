@@ -385,7 +385,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private fun hits(pieces: List<TextComponent>, x: Float, y: Float, action: (TextComponent) -> Unit) = ChatLayout.hits(pieces, x, y, { piece, codePoint ->
         val font = context.font.resolve(piece.font)
         val glyph = context.font.glyph(piece, codePoint, font)
-        if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(font, codePoint, glyph) else glyph
+        if (FormattingCodes.OBFUSCATED in piece.formatting) context.font.obfuscate(piece, font, codePoint, glyph) else glyph
     }, action)
 
     /** The style of the last hit glyph a click acts on. */

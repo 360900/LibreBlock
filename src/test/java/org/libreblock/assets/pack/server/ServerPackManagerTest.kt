@@ -311,7 +311,7 @@ class ServerPackManagerTest {
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(2, callbacks.size)
         assertFalse(currents[0]())
-        callbacks[1](BatchResult(mapOf(c to TestPacks.zip(root / "c.zip", mapOf("pack.mcmeta" to TestPacks.META))), emptySet()))
+        callbacks[1](BatchResult(listOf(a, c).associateWith { TestPacks.zip(root / "$it.zip", mapOf("pack.mcmeta" to TestPacks.META)) }, emptySet()))
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(ActivationState.ACTIVE, mgr.entries.single { it.id == c }.activation)
         val before = repliesB.toList()
@@ -323,7 +323,7 @@ class ServerPackManagerTest {
     }
 
     @Test
-    fun `a play transfer keeps active packs but fences old batches from new replies`() {
+    fun `a play transfer keeps active and downloading packs but fences old batches from new replies`() {
         val callbacks = mutableListOf<(BatchResult) -> Unit>()
         val queued = ArrayDeque<() -> Unit>()
         val stored = object : ServerPackDownloads {
@@ -349,15 +349,17 @@ class ServerPackManagerTest {
         h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
         while (queued.isNotEmpty()) queued.removeFirst()()
 
+        assertEquals(2, callbacks.size)
+
         callbacks[0](BatchResult(emptyMap(), setOf(a)))
         while (queued.isNotEmpty()) queued.removeFirst()()
         assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesB)
-        assertEquals(listOf(b), mgr.entries.map { it.id })
-        assertEquals(ActivationState.ACTIVE, mgr.entries.single().activation)
+        assertEquals(listOf(b, a), mgr.entries.map { it.id })
+        assertEquals(ActivationState.ACTIVE, mgr.entries.first().activation)
     }
 
     @Test
-    fun `a queued old update cannot start an unstarted pack for a replacement connection`() {
+    fun `an unstarted pack kept across a transfer downloads for the replacement connection`() {
         val downloadsStarted = mutableListOf<List<UUID>>()
         val callbacks = mutableListOf<(BatchResult) -> Unit>()
         val queued = ArrayDeque<() -> Unit>()
@@ -379,8 +381,8 @@ class ServerPackManagerTest {
         val repliesB = mutableListOf<Pair<UUID, PackResponse>>()
         h.connect({ id, response -> repliesB += id to response }, ServerPackStatus.ENABLED)
         while (queued.isNotEmpty()) queued.removeFirst()()
-        assertEquals(emptyList<List<UUID>>(), downloadsStarted)
-        assertEquals(emptyList<UUID>(), mgr.entries.map { it.id })
+        assertEquals(listOf(listOf(a)), downloadsStarted)
+        assertEquals(listOf(a), mgr.entries.map { it.id })
         assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesB)
         assertEquals(emptyList<Pair<UUID, PackResponse>>(), repliesA.drop(1))
     }

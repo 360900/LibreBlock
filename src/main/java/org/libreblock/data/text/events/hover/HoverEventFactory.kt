@@ -14,10 +14,12 @@
 package org.libreblock.data.text.events.hover
 
 import de.bixilon.kutil.json.JsonObject
+import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.factory.name.NameFactory
 import org.libreblock.data.text.events.ChatEventFactory
 
 interface HoverEventFactory<T : HoverEvent> : NameFactory<T>, ChatEventFactory {
 
     fun build(json: JsonObject, restricted: Boolean): T
+    fun build(json: JsonObject, restricted: Boolean, translator: Translator?): T = build(json, restricted)
 }

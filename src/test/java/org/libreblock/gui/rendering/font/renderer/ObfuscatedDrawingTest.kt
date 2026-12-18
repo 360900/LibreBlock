@@ -17,10 +17,12 @@ import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.RGBAColor
 import org.libreblock.gui.rendering.font.manager.FontManager
 import org.libreblock.gui.rendering.font.renderer.code.MissingGlyph
+import org.libreblock.gui.rendering.font.renderer.code.ObjectCodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.component.ChatComponentRenderer
 import org.libreblock.gui.rendering.font.renderer.element.CharSpacing
 import org.libreblock.gui.rendering.font.renderer.element.TextOffset
@@ -111,15 +113,25 @@ class ObfuscatedDrawingTest {
     }
 
     @Test
-    fun `every font object draws from its own random`() {
+    fun `every unfiltered font draws from the renderer random`() {
         val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing))
         val other = Font(listOf(FontProvider(EmptyFontType.of('a'.code to 5.0f, 'c'.code to 5.0f))), missing)
         val first = fonts.obfuscator.random(fonts.default)
-        assertTrue(first !== fonts.obfuscator.random(other))
-        assertTrue(first === fonts.obfuscator.random(fonts.default))
-        val expected = java.util.Random(7).nextInt()
+        assertTrue(first === fonts.obfuscator.random(other))
+        val expected = java.util.Random(7).apply { nextInt(2) }.nextInt()
         first.setSeed(7)
-        repeat(20) { fonts.obfuscate(other, 'a'.code, other['a'.code]!!) }
+        fonts.obfuscate(other, 'a'.code, other['a'.code]!!)
         assertEquals(expected, first.nextInt())
+    }
+
+    @Test
+    fun `an obfuscated object of an unknown atlas draws no random number`() {
+        val fonts = FontManager(Font(listOf(FontProvider(EmptyFontType.of('a'.code to 6.0f))), missing))
+        fonts.objects = { ObjectCodePointRenderer.MISSING }
+        val component = ChatComponent.ofTree(mapOf("object" to "atlas", "atlas" to "foo:bar", "sprite" to "baz:qux", "obfuscated" to true), null, null, false)
+        val expected = java.util.Random(5).nextInt()
+        fonts.obfuscator.random(fonts.default).setSeed(5)
+        val info = TextRenderInfo(Vec2f.MAX); ChatComponentRenderer.render(TextOffset(), fonts, TextRenderProperties(hitTest = true), info, null, null, component)
+        assertEquals(expected, fonts.obfuscator.random(fonts.default).nextInt())
     }
 }

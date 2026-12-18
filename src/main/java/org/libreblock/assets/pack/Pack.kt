@@ -165,6 +165,9 @@ object PackSources {
         return Path.of(uri).parent.parent
     }
 
+    /** The vanilla pack's root `pack.mcmeta` of LibreBlock's own files, read when the asset store has none */
+    fun ownVanillaRoot(): ByteArray? = PackSources::class.java.getResourceAsStream("/assets_defaults/minecraft/pack.mcmeta")?.use { it.readBytes() }
+
     fun builtInTitle(id: String): Any = when (id) {
         PROGRAMMER_ART -> PackText("resourcePack.programmer_art.name")
         HIGH_CONTRAST -> PackText("resourcePack.high_contrast.name")

@@ -115,7 +115,8 @@ interface ChatComponent {
 
             if (!ignoreJson) json(string)?.let { return ofJson(it, translator, parent, restricted) }
 
-            return LegacyComponentReader.parse(parent, string.removeSurrounding("\""), restricted).trim() ?: EmptyComponent
+            // restricted strings come from the network: their text never gains link click events
+            return LegacyComponentReader.parse(parent, string.removeSurrounding("\""), restricted, links = !restricted).trim() ?: EmptyComponent
         }
 
         /** The JSON value of [string] when it is a JSON text component: an object or array after leading whitespace, else null */
@@ -137,7 +138,7 @@ interface ChatComponent {
         /** A plain text piece: legacy codes apply within it, starting from and resetting to [parent]. Empty text emits no piece. */
         fun plain(text: String, parent: TextComponent?, restricted: Boolean): ChatComponent {
             if (text.isEmpty()) return EMPTY
-            return LegacyComponentReader.parse(parent, text, restricted).trim() ?: EMPTY
+            return LegacyComponentReader.parse(parent, text, restricted, links = false).trim() ?: EMPTY
         }
 
         /** A text component tree node: strings are plain text, lists are a component followed by its siblings. */

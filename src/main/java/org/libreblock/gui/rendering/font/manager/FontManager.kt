@@ -67,7 +67,9 @@ class FontManager(default: FontType? = null) {
 
     fun glyph(font: FontType, codePoint: Int): CodePointRenderer = font[codePoint] ?: missingGlyph
 
-    /** A random glyph of the same width for obfuscated text, from the random of [font], or [glyph] itself for sprites and spaces */
+    /** A random glyph of the same width for obfuscated text, from the random of [font], or [glyph] itself for objects, sprites and spaces */
+    fun obfuscate(text: TextComponent, font: FontType, codePoint: Int, glyph: CodePointRenderer): CodePointRenderer = if (text is ObjectComponent) glyph else obfuscate(font, codePoint, glyph)
+
     fun obfuscate(font: FontType, codePoint: Int, glyph: CodePointRenderer): CodePointRenderer {
         if (glyph.isSprite) return glyph
         return obfuscator.replace(font, codePoint, glyph) ?: missingGlyph

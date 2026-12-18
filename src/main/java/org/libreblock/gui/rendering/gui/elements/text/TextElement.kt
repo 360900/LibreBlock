@@ -375,7 +375,7 @@ open class TextElement private constructor(
             val obfuscated = FormattingCodes.OBFUSCATED in piece.formatting
             TextLayout.forEachCodePoint(TextLayout.glyphs(piece)) { _, _, codePoint ->
                 val glyph = fonts.glyph(piece, codePoint, font)
-                val drawn = if (obfuscated) fonts.obfuscate(font, codePoint, glyph) else glyph
+                val drawn = if (obfuscated) fonts.obfuscate(piece, font, codePoint, glyph) else glyph
                 if (TextLayout.hit(drawn, pen, bold, italic, shadow, x, top)) hit = Pair(piece, Vec2f((x - start) * scale, y))
                 pen += drawn.getAdvance(bold)
                 true

@@ -24,13 +24,14 @@ import it.unimi.dsi.fastutil.ints.IntList
 import java.util.*
 import kotlin.math.ceil
 
-/** Random glyph replacement for obfuscated text: a glyph of the same rounded up advance, drawn from the random of the font object, or from [shared] for every font when it is given. */
+/** Random glyph replacement for obfuscated text: a glyph of the same rounded up advance, drawn from the random of the font renderer, or from [shared] for every font when it is given. */
 class Obfuscator(private val shared: Random? = null) {
     private val buckets: MutableMap<FontType, Int2ObjectMap<IntList>> = Collections.synchronizedMap(WeakHashMap())
-    private val randoms: MutableMap<FontType, Random> = Collections.synchronizedMap(WeakHashMap())
+    private val unfiltered = Random()
+    private val filtered = Random()
 
-    /** The unseeded random of [font]: every font object has its own */
-    fun random(font: FontType): Random = shared ?: randoms.getOrPut(font) { Random() }
+    /** The unseeded random of the renderer drawing [font]: one for every unfiltered font, one for the filtered chat input font */
+    fun random(font: FontType): Random = shared ?: if (font is FilteredFont) filtered else unfiltered
 
     /** The replacement for [original], the glyph of [codePoint] in [font]; null means the missing glyph. A space stays a space. */
     fun replace(font: FontType, codePoint: Int, original: CodePointRenderer): CodePointRenderer? {

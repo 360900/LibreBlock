@@ -49,7 +49,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     constructor(translator: Translator? = null, parent: TextComponent? = null, json: Map<String, Any>, restricted: Boolean = false) {
-        val style = style(json, parent, restricted)
+        val style = style(json, parent, translator, restricted)
         val extraData = json["extra"].toJsonList() ?: emptyList()
         fun extras(): List<ChatComponent> = extraData.map { ChatComponent.ofTree(it, translator, style, restricted) }
 
@@ -289,7 +289,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         /** A component whose parts follow the active language or key binding without mutating shared old snapshots. */
         fun dynamic(token: () -> Any?, content: () -> ChatComponent): BaseComponent = BaseComponent().also { it.dynamic = Dynamic(token) { _ -> flatten(content()) } }
 
-        private fun style(json: Map<String, Any>, parent: TextComponent?, restricted: Boolean): TextComponent {
+        private fun style(json: Map<String, Any>, parent: TextComponent?, translator: Translator?, restricted: Boolean): TextComponent {
             val formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
             for (code in FormattingCodes.VALUES) {
                 if (code == FormattingCodes.RESET) continue
@@ -300,7 +300,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
                 formatting = formatting,
                 font = json["font"]?.toResourceLocation() ?: parent?.font,
                 clickEvent = json["click_event", "clickEvent"]?.toJsonObject()?.let { ClickEvents.build(it, restricted) } ?: parent?.clickEvent,
-                hoverEvent = json["hover_event", "hoverEvent"]?.toJsonObject()?.let { HoverEvents.build(it, restricted) } ?: parent?.hoverEvent,
+                hoverEvent = json["hover_event", "hoverEvent"]?.toJsonObject()?.let { HoverEvents.build(it, restricted, translator) } ?: parent?.hoverEvent,
                 shadowColor = json["shadow_color"]?.let { runCatching { TextComponentDecoder.shadowColor(it) }.getOrNull() } ?: parent?.shadowColor,
                 insertion = json["insertion"]?.nullCast<String>() ?: parent?.insertion,
             )

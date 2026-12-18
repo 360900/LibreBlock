@@ -22,6 +22,8 @@ import org.libreblock.data.language.placeholder.PlaceholderUtil
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
+import org.libreblock.data.text.events.hover.EntityHoverEvent
+import org.libreblock.data.text.events.hover.TextHoverEvent
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.TextColors
 import org.libreblock.data.text.formatting.color.ChatColors
@@ -671,6 +673,49 @@ class NbtTextComponentsTest {
     fun `styled message extraction stops after 65536 pieces`() {
         val component = BaseComponent((List(TextVisit.MAX_PIECES) { TextComponent("a") } + TextComponent("b")).toMutableList())
         assertEquals(TextVisit.MAX_PIECES, component.message.length); assertTrue(component.message.all { it == 'a' })
+    }
+    @Test
+    fun `hover text and entity names translate with the active language`() {
+        val language = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf("a.b" to "Translated"))
+        fun hover(event: Map<String, Any>) = (ChatComponent.ofTree(TextComponentDecoder.decode(mapOf("text" to "x", "hover_event" to event)), language, null, true) as TextComponent).hoverEvent
+        assertEquals("Translated", assertIs<TextHoverEvent>(hover(mapOf("action" to "show_text", "value" to mapOf("translate" to "a.b", "fallback" to "f")))).text.message)
+        assertEquals("Translated", assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to mapOf("translate" to "a.b")))).name.message)
+    }
+    @Test
+    fun `text containing a url is one piece without a click event`() {
+        val texts = decode(mapOf("text" to "see https://example.org now")).texts()
+        assertEquals(listOf("see https://example.org now"), texts.map { it.message })
+        assertNull(texts.single().clickEvent)
+        assertNull(decode(mapOf("text" to "https://example.org")).texts().single().clickEvent)
+    }
+    @Test
+    fun `network legacy strings never gain link click events`() {
+        for (string in listOf("see https://example.org now", "https://example.org now", "§asee https://example.org")) {
+            val texts = ChatComponent.of(string, restricted = true).texts()
+            assertEquals(ChatText.stripColors(string), texts.joinToString("") { it.message })
+            assertTrue(texts.all { it.clickEvent == null }, string)
+        }
+        // local strings still detect links
+        assertNotNull(ChatComponent.of("see https://example.org now").texts().firstNotNullOfOrNull { it.clickEvent })
+    }
+    @Test
+    fun `string hover values from the network never gain link click events`() {
+        fun hover(event: Map<String, Any>) = (decode(mapOf("text" to "x", "hover_event" to event)) as TextComponent).hoverEvent
+        for (value in listOf("see https://example.org", "https://example.org")) {
+            val texts = assertIs<TextHoverEvent>(hover(mapOf("action" to "show_text", "value" to value))).text.texts()
+            assertEquals(value, texts.joinToString("") { it.message })
+            assertTrue(texts.all { it.clickEvent == null }, value)
+        }
+        val entity = assertIs<EntityHoverEvent>(hover(mapOf("action" to "show_entity", "id" to "minecraft:pig", "uuid" to intArrayOf(0, 0, 0, 1), "name" to "https://example.org")))
+        assertEquals("https://example.org", entity.name.message)
+        assertTrue(entity.name.texts().all { it.clickEvent == null })
+    }
+    @Test
+    fun `chat without colors keeps network text free of links`() {
+        val stripped = ChatText.withoutColors(ChatComponent.of("§ahttps://example.org §bsee https://example.org", restricted = true))
+        val texts = stripped.texts()
+        assertEquals("https://example.org see https://example.org", texts.joinToString("") { it.message })
+        assertTrue(texts.all { it.clickEvent == null })
     }
     private fun countPieces(component: ChatComponent): Int {
         var pieces = 0

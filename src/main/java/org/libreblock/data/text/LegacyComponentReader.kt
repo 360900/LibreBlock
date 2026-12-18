@@ -32,16 +32,16 @@ private typealias PartList = MutableList<ChatComponent>
 object LegacyComponentReader {
 
 
-    private fun PartList.push(sequence: SequenceBuilder, parent: TextComponent?, restricted: Boolean) {
+    private fun PartList.push(sequence: SequenceBuilder, parent: TextComponent?, restricted: Boolean, links: Boolean) {
         if (sequence.text.isEmpty()) return
         val first = size
 
-        val split = sequence.text.split(' ')
+        val split = if (links) sequence.text.split(' ') else listOf(sequence.text.toString())
 
         val text = StringBuilder()
 
         for ((index, part) in split.withIndex()) {
-            val event = getClickEvent(part, restricted)
+            val event = if (links) getClickEvent(part, restricted) else null
             if (event == null) {
                 text.append(part)
 
@@ -87,7 +87,7 @@ object LegacyComponentReader {
      * Applies legacy formatting codes; the reset code restores [parent], the style of the piece.
      * A color code also clears every formatting flag, a code at the end of the text is dropped and unknown codes are ignored.
      */
-    fun parse(parent: TextComponent? = null, legacy: String = "", restricted: Boolean = false): ChatComponent {
+    fun parse(parent: TextComponent? = null, legacy: String = "", restricted: Boolean = false, links: Boolean = true): ChatComponent {
         val parts: PartList = mutableListOf()
 
         val sequence = SequenceBuilder(color = parent?.color, formatting = parent?.formatting?.copy() ?: FormattingCodes.set())
@@ -110,7 +110,7 @@ object LegacyComponentReader {
 
             val color = COLORS.indexOf(code)
             if (color >= 0) {
-                parts.push(sequence, parent, restricted)
+                parts.push(sequence, parent, restricted, links)
                 sequence.color = ChatColors[color]
                 sequence.formatting.clear()
                 sequence.wrap?.clear()
@@ -119,7 +119,7 @@ object LegacyComponentReader {
             }
             val formatting = FormattingCodes[code]
             if (formatting != null) {
-                parts.push(sequence, parent, restricted)
+                parts.push(sequence, parent, restricted, links)
                 if (formatting == FormattingCodes.RESET) {
                     sequence.color = parent?.color
                     sequence.formatting = parent?.formatting?.copy() ?: FormattingCodes.set()
@@ -134,7 +134,7 @@ object LegacyComponentReader {
             sequence.raw.append(rawCode)
         }
 
-        parts.push(sequence, parent, restricted)
+        parts.push(sequence, parent, restricted, links)
         if (sequence.raw.isNotEmpty()) {
             if (parts.isEmpty()) parts += sequence.component("", parent, parent?.clickEvent).apply { rawParent = parent }
             parts.last().unsafeCast<TextComponent>().let { it.raw = (it.raw ?: it.message) + sequence.raw }

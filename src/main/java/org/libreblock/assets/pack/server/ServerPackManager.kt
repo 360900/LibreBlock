@@ -102,10 +102,11 @@ class ServerPackManager(
 
     val activationPending get() = activation != null
 
-    /** A new connection owns replies and batches; downloads the previous one had not finished are dropped silently */
+    /** A new connection owns replies and batches; kept packs whose download the previous one had not finished download again */
     fun rebind() {
         binding = Any()
-        entries.removeAll { it.download != DownloadState.DONE }
+        for (entry in entries) if (entry.download == DownloadState.PENDING) entry.download = DownloadState.REQUESTED
+        scheduleUpdate()
     }
 
     private fun reply(entry: ServerPackEntry, response: PackResponse) = replies(entry.id, response)

@@ -80,7 +80,7 @@ object PackService {
     private var thread: Thread? = null
     private val executor = ProfilingSources.newSingleThreadExecutor("PackService") { Thread(it, "PackService").apply { isDaemon = true; thread = this } }
 
-    private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(profile?.let(storeRoot), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
+    private fun vanilla(profile: ResourcesProfile?) = PackSources.vanilla(PackMetadata.vanilla(profile?.let(storeRoot) ?: PackSources.ownVanillaRoot(), PackSources.VANILLA_METADATA)) { throw IllegalStateException("The vanilla pack is opened by its assets manager") }
     val server = ServerPackSource()
     val repository = PackRepository(listOf(
         PackSourceProvider { consumer -> storeProfile.let { PackSources.builtIn(vanilla(it), builtInRoots, detector, it?.let(store) ?: emptyMap()) }.discover(consumer) },

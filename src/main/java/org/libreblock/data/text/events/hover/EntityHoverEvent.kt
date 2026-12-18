@@ -81,7 +81,9 @@ data class EntityHoverEvent(
         override val name: String = "show_entity"
         private val TYPE = minecraft("gui.entity_tooltip.type")
 
-        override fun build(json: JsonObject, restricted: Boolean): EntityHoverEvent {
+        override fun build(json: JsonObject, restricted: Boolean) = build(json, restricted, null)
+
+        override fun build(json: JsonObject, restricted: Boolean, translator: Translator?): EntityHoverEvent {
             val data = json.data
             var json: JsonObject = if (data is String) {
                 Jackson.MAPPER.readValue(data, Jackson.JSON_MAP_TYPE)
@@ -100,7 +102,7 @@ data class EntityHoverEvent(
             val rawUUID = if (modern) json["uuid"] else json["id"]
             val uuid = if (rawUUID is IntArray) InByteBuffer(OutByteBuffer().apply { writeBareIntArray(rawUUID) }.toArray()).readUUID() else rawUUID.toString().toUUID()
 
-            return EntityHoverEvent(uuid, type, ChatComponent.of(json["name"]))
+            return EntityHoverEvent(uuid, type, ChatComponent.of(json["name"], translator, restricted = restricted))
         }
     }
 }

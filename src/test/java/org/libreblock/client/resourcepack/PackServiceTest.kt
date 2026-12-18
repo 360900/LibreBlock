@@ -78,6 +78,12 @@ class PackServiceTest {
         assertEquals(listOf("vanilla"), PackService.repository.selectedIds)
     }
 
+    @Test
+    fun `the vanilla pack metadata falls back to the own root file`() {
+        PackService.refresh()
+        assertEquals("English", PackService.repository["vanilla"]!!.metadata.languages["en_us"]?.name)
+    }
+
     private fun profiles() = SelectedProfiles(
         eros = ErosProfile(), account = AccountProfile(), particle = ParticleProfile(), audio = AudioProfile(), entity = EntityProfile(), resources = ResourcesProfile(),
         rendering = RenderingProfile(), block = BlockProfile(), session = SessionProfile(), gui = GUIProfile(), controls = ControlsProfile(), other = OtherProfile(),
