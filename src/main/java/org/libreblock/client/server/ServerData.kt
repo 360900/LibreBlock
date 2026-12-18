@@ -27,6 +27,9 @@ class ServerData(
     @Volatile var resourcePackPolicy = ResourcePackPolicy.PROMPT
     @Volatile var acceptedCodeOfConduct = 0
 
+    /** Signs chat on this server although the chat option is off. */
+    @Volatile var signChat = false
+
     @Volatile var state = ServerPingState.INITIAL
     @Volatile var motd: ChatComponent = ChatComponent.EMPTY
     @Volatile var status: ChatComponent = ChatComponent.EMPTY
@@ -52,13 +55,15 @@ class ServerData(
             ResourcePackPolicy.PROMPT -> Unit
         }
         if (acceptedCodeOfConduct != 0) put(CODE_OF_CONDUCT, acceptedCodeOfConduct)
+        if (signChat) put(SIGN_CHAT, 1.toByte())
     }
 
-    /** Copies the stored fields (name, address, icon, resource pack policy and accepted code of conduct). */
+    /** Copies the stored fields (name, address, icon, resource pack policy, accepted code of conduct and chat signing). */
     fun copyFrom(other: ServerData) {
         copyNameIconFrom(other)
         resourcePackPolicy = other.resourcePackPolicy
         acceptedCodeOfConduct = other.acceptedCodeOfConduct
+        signChat = other.signChat
     }
 
     fun copyNameIconFrom(other: ServerData) {
@@ -69,6 +74,7 @@ class ServerData(
 
     fun resetPing() {
         state = ServerPingState.INITIAL
+        enforcesSecureChat = false
         motd = ChatComponent.EMPTY
         status = ChatComponent.EMPTY
         players = emptyList()
@@ -96,6 +102,7 @@ class ServerData(
     companion object {
         const val PROTOCOL = 778
         const val CODE_OF_CONDUCT = "acceptedCodeOfConduct"
+        const val SIGN_CHAT = "libreblockSignChat"
 
         fun fromNbt(nbt: Map<String, Any>): ServerData {
             val server = ServerData(nbt["name"] as? String ?: "", nbt["ip"] as? String ?: "")
@@ -106,6 +113,7 @@ class ServerData(
                 else -> ResourcePackPolicy.ENABLED
             }
             server.acceptedCodeOfConduct = (nbt[CODE_OF_CONDUCT] as? Number)?.toInt() ?: 0
+            server.signChat = (nbt[SIGN_CHAT] as? Number)?.toInt()?.let { it != 0 } ?: false
             return server
         }
 

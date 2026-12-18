@@ -25,7 +25,15 @@ class SignatureKeyManagement(
 ) {
     var manager: ProfileKeyManager? = null
         get() = field ?: if (ClientOptions.offlineDeveloperMode || session.profiles.session.signature.disableKeys) null else ProfileKeyManager.of(account).also { field = it }
+    @Volatile
     private var pending: CompletableFuture<PlayerPrivateKey?>? = null
+
+    /** The pair of this connection's last finished preparation; one that finishes without a pair keeps it. */
+    @Volatile
+    var pair: PlayerPrivateKey? = null
+        private set
+
+    val preparing: Boolean get() = pending != null
 
     val key: PlayerPrivateKey? get() = manager?.pair
 
@@ -36,13 +44,18 @@ class SignatureKeyManagement(
         return pending
     }
 
-    /** Refreshes when due (only with a local chat session), then consumes a finished pending result. */
+    /** Forgets [pair] at a play login, which starts without a chat session. */
+    fun forget() {
+        pair = null
+    }
+
+    /** Refreshes when due (with a local chat session or a kept [pair]), then consumes a finished pending result into [pair]. */
     @Synchronized
-    fun tick(session: Boolean): PlayerPrivateKey? {
-        val manager = manager ?: return null
-        if (session && manager.refreshDue()) pending = manager.prepare()
-        val pending = pending?.takeIf { it.isDone } ?: return null
+    fun tick(session: Boolean) {
+        val manager = manager ?: return
+        if ((session || pair != null) && manager.refreshDue()) pending = manager.prepare()
+        val pending = pending?.takeIf { it.isDone } ?: return
+        pending.getNow(null)?.let { pair = it }
         this.pending = null
-        return pending.getNow(null)
     }
 }

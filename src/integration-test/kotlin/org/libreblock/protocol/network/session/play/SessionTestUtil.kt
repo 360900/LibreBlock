@@ -149,7 +149,7 @@ object SessionTestUtil {
         DEBUG_SUBSCRIBER.set(session, DebugSubscriber())
         BOSSBARS.set(session, BossbarManager())
         CHAT.set(session, SessionChat(session))
-        SECURE_CHAT.set(session, SecureChat(session))
+        SECURE_CHAT.set(session, SecureChat(session, {}, {}))
         COOKIES.set(session, CookieStorage())
         DEFERRED.set(session, DeferredPackets { session.connection.send(it) })
         DIALOGS.set(session, DialogRegistry { tag, lookup -> DialogCodec.decode(tag, session.registries, session.languageView, lookup) })

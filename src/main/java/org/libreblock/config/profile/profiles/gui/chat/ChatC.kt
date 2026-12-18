@@ -92,6 +92,11 @@ class ChatC(profile: GUIProfile) {
     var onlyShowSecureChat by BooleanDelegate(profile, false)
 
     /**
+     * Signs sent chat messages and commands and sends the chat session to every server
+     */
+    var signChat by BooleanDelegate(profile, false)
+
+    /**
      * Hides system messages that name a blocked player
      */
     var hideMatchedNames by BooleanDelegate(profile, true)

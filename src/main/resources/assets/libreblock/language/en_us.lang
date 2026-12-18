@@ -535,6 +535,15 @@ libreblock:menu.options.clouds.layers=Cloud Layers
 
 libreblock:menu.options.chat.title=Chat Settings
 libreblock:menu.options.chat.hidden=Hidden
+libreblock:menu.options.chat.sign=Sign Chat Messages
+libreblock:menu.chat.signing.title=This server wants signed chat
+libreblock:menu.chat.signing.message=Sign Chat Messages is off, so LibreBlock sends your chat without a signature. This server may disconnect you for unsigned messages. Signed messages carry your profile key and can be reported to the account service.
+libreblock:menu.chat.signing.sign=Always Sign Here
+libreblock:menu.chat.signing.session=Sign This Time
+libreblock:menu.chat.signing.off=Keep Chat Off
+libreblock:chat.signing.blocked=Chat is off on this server because it wants signed chat and Sign Chat Messages is off.
+libreblock:chat.signing.kicked=LibreBlock sent chat or commands without a signature here because Sign Chat Messages was off. If this server requires signed chat, turn it on in Chat Settings.
+libreblock:chat.signing.no_key=Your message was not sent: LibreBlock could not get your profile key to sign it.
 libreblock:menu.options.chat.text_filtering=Text Filtering
 libreblock:menu.options.chat.colors=Chat Colors
 libreblock:menu.options.chat.mode=Chat Mode

@@ -36,7 +36,7 @@ class KickS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
         if (!session.connection.active) {
             return // already disconnected, maybe timed out?
         }
-        session.events.fire(KickEvent(session, reason))
+        session.events.fire(KickEvent(session, session.secureChat.kickReason(reason)))
         // got kicked
         session.terminate()
         if (session.connection.unsafeCast<NetworkConnection>().state == ProtocolStates.LOGIN) {

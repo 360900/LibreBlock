@@ -22,7 +22,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsListScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.OptionsSpec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
 
-/** Chat Settings (spec ui/screens statement 45), bound to `options.txt`; LibreBlock's Hide Chat toggle sits at the end. */
+/** Chat Settings (spec ui/screens statement 45), bound to `options.txt`; LibreBlock's Hide Chat and Sign Chat Messages toggles sit at the end. */
 class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer, ScreenText.tr(guiRenderer.context, "options.chat.title")) {
     private val chat = guiRenderer.context.environment.profiles.gui.chat
 
@@ -47,6 +47,7 @@ class ChatSettingsMenu(guiRenderer: GUIRenderer) : OptionsListScreen(guiRenderer
             toggleOption("options.onlyShowSecureChat", options.onlyShowSecureChat),
             toggleOption("options.chat.drafts", options.saveChatDrafts),
             toggle(tr("menu.options.chat.hidden").message, { chat.hidden }) { chat.hidden = it },
+            toggle(tr("menu.options.chat.sign").message, { chat.signChat }) { chat.signChat = it },
         )
     }
 

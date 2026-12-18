@@ -31,7 +31,6 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.gui.rendering.gui.hud.spec.HudSpec
 import org.libreblock.modding.event.events.chat.ChatMessageSendEvent
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.ClientActionC2SP
 import org.libreblock.util.logging.Log
 import org.libreblock.util.logging.LogLevels
@@ -80,14 +79,14 @@ class SessionUtil(
             return session.secureChat.sendCommand(trimmed, if (session.profiles.session.signature.signCommands) arguments else emptyList())
         }
         if (stack.size == 0) {
-            session.connection.send(CommandC2SP(trimmed))
+            session.secureChat.sendUnsignedCommand(trimmed)
             Log.log(LogMessageType.OTHER, LogLevels.WARN) { "Command $trimmed failed to parse!" }
             throw IllegalArgumentException("Empty command stack! Did the command fail to parse?")
         }
         session.secureChat.sendCommand(trimmed, if (session.profiles.session.signature.signCommands) stack.signableArguments() else emptyList())
     }
 
-    /** Sends a command the player did not type, never signed; false when it needs a signature (spec protocol/secure-chat statement 17). */
+    /** Sends a command the player did not type, never signed; false when it needs a signature, or when it was held for the signing prompt or blocked. */
     fun runCommand(command: String): Boolean {
         val stack = CommandStack(session)
         val valid = try {
@@ -96,8 +95,7 @@ class SessionUtil(
             false
         }
         if (valid && stack.signableArguments().isNotEmpty()) return false
-        session.connection.send(CommandC2SP(command))
-        return true
+        return session.secureChat.sendUnsignedCommand(command)
     }
 
     fun prepareSpawn() {

@@ -27,7 +27,6 @@ import org.libreblock.gui.rendering.gui.elements.spacer.SpacerElement
 import org.libreblock.gui.rendering.gui.elements.text.TextElement
 import org.libreblock.gui.rendering.gui.gui.screen.menu.Menu
 import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatElement
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.util.system.SystemUtil
 
 /** Rule 13: Confirmation screen for unattended commands. */
@@ -62,7 +61,7 @@ class ConfirmCommandDialog(
         val primary = when (val btn = outcome.primaryButton) {
             is UnattendedCommandOutcome.Confirm.PrimaryButton.RunCommand -> {
                 ButtonElement(guiRenderer, tr(btn.key)) {
-                    guiRenderer.context.requireSession().connection.send(CommandC2SP(outcome.command))
+                    guiRenderer.context.requireSession().secureChat.sendUnsignedCommand(outcome.command)
                     close()
                     followUp?.invoke()
                 }

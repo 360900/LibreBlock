@@ -31,6 +31,7 @@ import org.libreblock.camera.SessionCamera
 import org.libreblock.client.Client
 import org.libreblock.client.DisconnectMessages
 import org.libreblock.client.server.ServerData
+import org.libreblock.client.server.ServerList
 import org.libreblock.commands.arguments.CommandDispatcher
 import org.libreblock.commands.arguments.CommandParseContext
 import org.libreblock.commands.arguments.CustomChatCompletions
@@ -68,6 +69,7 @@ import org.libreblock.data.dialog.DialogRegistry
 import org.libreblock.data.world.World
 import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
+import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignChatScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
@@ -141,7 +143,7 @@ class PlaySession(
     val debugSamples = DebugSamples()
     val debugSubscriber = DebugSubscriber()
     val util = SessionUtil(this)
-    val secureChat = SecureChat(this)
+    val secureChat: SecureChat = SecureChat(this, prompt = { Client.active?.openScreen { SignChatScreen(it, secureChat::choose).show() } }, save = { ServerList.saveSingle(it) })
     val ticker = SessionTicker(this)
     val channels = SessionChannelHandler(this)
     val serverInfo = ServerInfo()
@@ -160,6 +162,7 @@ class PlaySession(
 
     lateinit var assets: SessionAssetsManager
         private set
+    val assetsOrNull: SessionAssetsManager? get() = if (this::assets.isInitialized) assets else null
 
     @Volatile
     var language: Translator = UNLOADED_LANGUAGE

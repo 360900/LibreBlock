@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.gui.hud.elements.chat.ChatLayout
 import org.libreblock.protocol.network.NetworkConnection
 import org.libreblock.protocol.network.network.client.netty.exceptions.PacketHandleException
 import org.libreblock.protocol.network.session.play.PlaySession
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.util.logging.Log
@@ -123,7 +122,7 @@ object DialogActions {
             return
         }
         val send = {
-            session.connection.send(CommandC2SP(command))
+            session.secureChat.sendUnsignedCommand(command)
             DialogScreens.switch(screen, target)
         }
         val check = CommandCheck.check(session, command)

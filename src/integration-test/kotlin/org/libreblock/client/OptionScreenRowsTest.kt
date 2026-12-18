@@ -268,7 +268,7 @@ class OptionScreenRowsTest {
             narrator(), on("options.autoSuggestCommands", true),
             on("options.hideMatchedNames", true), on("options.reducedDebugInfo", false),
             on("options.onlyShowSecureChat", false), on("options.chat.drafts", false),
-            on("menu.options.chat.hidden", false),
+            on("menu.options.chat.hidden", false), on("menu.options.chat.sign", false),
         ))
         assertEquals(profiles.gui.chat.delay, 1.5)
         press(screen, choice("options.chat.visibility", "options.chat.visibility.full"))
@@ -277,12 +277,14 @@ class OptionScreenRowsTest {
         press(screen, on("options.reducedDebugInfo", false))
         press(screen, on("options.onlyShowSecureChat", false))
         press(screen, on("options.chat.drafts", false))
+        press(screen, on("menu.options.chat.sign", false))
         assertEquals(profiles.gui.chat.chatMode.ordinal, 1)
         assertFalse(profiles.gui.chat.autoSuggestions)
         assertFalse(profiles.gui.chat.hideMatchedNames)
         assertTrue(profiles.gui.hud.reducedDebugInfo)
         assertTrue(profiles.gui.chat.onlyShowSecureChat)
         assertTrue(profiles.gui.chat.saveDrafts)
+        assertTrue(profiles.gui.chat.signChat)
         assertTrue(rows(screen).contains(choice("options.chat.visibility", "options.chat.visibility.system")))
         fire { gui.gui.pop() }
         awaitFrames(2)

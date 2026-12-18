@@ -16,6 +16,7 @@ package org.libreblock.data.chat.signature
 import de.bixilon.kutil.observer.DataObserver
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
 import org.libreblock.client.ClientOptions
+import org.libreblock.client.server.ServerData
 import org.libreblock.commands.nodes.ArgumentNode
 import org.libreblock.commands.nodes.ChatNode
 import org.libreblock.commands.nodes.LiteralNode
@@ -91,6 +92,7 @@ class SecureChatSessionTest {
         val session = PlayPacketTestUtil.session()
         session.language = TRANSLATOR
         session.secureChat.clock = { now }
+        session.server = ServerData("Signing", "signing.test").apply { signChat = true }
         session::util.forceSet(SessionUtil(session))
         val messages = mutableListOf<ChatMessage>()
         session.events.listen<ChatMessageEvent> { messages += it.message }

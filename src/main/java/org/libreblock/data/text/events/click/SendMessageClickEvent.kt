@@ -22,7 +22,6 @@ import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.ConfirmCommandDialog
 import org.libreblock.gui.rendering.gui.input.mouse.MouseActions
 import org.libreblock.gui.rendering.gui.input.mouse.MouseButtons
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 
 class SendMessageClickEvent(
     val message: String,
@@ -53,7 +52,7 @@ class SendMessageClickEvent(
             val session = guiRenderer.context.session ?: return
             val screen = guiRenderer.gui.elementOrder.isNotEmpty()
             when (val outcome = UnattendedCommandChecker.check(command, session.commandDispatcher, session.createCommandContext(), hasFollowUpScreen = screen)) {
-                is UnattendedCommandOutcome.SendUnsigned -> session.connection.send(CommandC2SP(outcome.command))
+                is UnattendedCommandOutcome.SendUnsigned -> session.secureChat.sendUnsignedCommand(outcome.command)
                 is UnattendedCommandOutcome.Confirm -> ConfirmCommandDialog(guiRenderer, outcome).show()
             }
         }

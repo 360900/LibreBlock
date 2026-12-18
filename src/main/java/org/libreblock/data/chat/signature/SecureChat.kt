@@ -13,6 +13,7 @@
 
 package org.libreblock.data.chat.signature
 
+import org.libreblock.client.server.ServerData
 import org.libreblock.data.chat.signature.ChatDisconnectException.Companion.BAD_CHAT_INDEX
 import org.libreblock.data.chat.signature.ChatDisconnectException.Companion.GENERIC_REASON
 import org.libreblock.data.chat.signature.ChatDisconnectException.Companion.INVALID_PACKET
@@ -21,7 +22,11 @@ import org.libreblock.data.chat.signature.lastSeen.LastSeenTracker
 import org.libreblock.data.chat.signature.signer.MessageSigner3
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.PlayerPrivateKey
+import org.libreblock.data.language.IntegratedLanguage
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.text.BaseComponent
+import org.libreblock.data.text.ChatComponent
 import org.libreblock.modding.event.events.SystemToastEvent
 import org.libreblock.protocol.ProtocolUtil.encodeNetwork
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -45,8 +50,14 @@ class LocalChatSession(val sessionId: UUID, val pair: PlayerPrivateKey, index: I
     fun sign(sender: UUID, body: MessageBody) = signer.sign(pair.private, sender, body)
 }
 
-/** A connection's secure chat state (spec protocol/secure-chat). */
-class SecureChat(private val session: PlaySession) {
+/** A connection's secure chat state; chat is signed only while the Sign Chat Messages option, the server entry or this connection's answer to [prompt] says so. */
+class SecureChat(
+    private val session: PlaySession,
+    /** Asks the player whether to sign chat on this server; the answer comes back through [choose]. */
+    private val prompt: () -> Unit,
+    /** Stores a server entry after the player chose to always sign there. */
+    private val save: (ServerData) -> Unit,
+) {
     private val random = SecureRandom()
     var keys: ProfileKeySet = ProfileKeySet.Services
     var clock: () -> Instant = Instant::now
@@ -65,6 +76,22 @@ class SecureChat(private val session: PlaySession) {
     var toast: SystemToastEvent? = null
         private set
 
+    @Volatile var enforcing = false
+        private set
+
+    @Volatile var choice: SigningChoices? = null
+        private set
+
+    private val held = ArrayDeque<() -> Unit>()
+
+    @Volatile var sentUnsigned = false
+        private set
+
+    val signing: Boolean
+        get() = session.profiles.gui.chat.signChat || session.server?.signChat == true || choice == SigningChoices.SIGN || choice == SigningChoices.SESSION
+
+    val enforced get() = enforcing || session.server?.enforcesSecureChat == true
+
     private val integrated get() = SingleplayerSessions.manager(session) != null
 
     private fun ack(offset: Int) = session.connection.send(MessageAcknowledgementC2SP(offset))
@@ -77,6 +104,8 @@ class SecureChat(private val session: PlaySession) {
         tracker = LastSeenTracker(::ack)
         cache = SignatureCache()
         enforce = enforcesSecureChat && !keys.empty
+        enforcing = enforcesSecureChat
+        session.player.keyManagement.forget()
         if (onlineMode || SingleplayerSessions.manager(session)?.published == true) session.player.keyManagement.startPending()
         if (enforce || toastShown || integrated) return
         toastShown = true
@@ -89,7 +118,41 @@ class SecureChat(private val session: PlaySession) {
 
     /** Statements 6 and 7. */
     fun tick() {
-        session.player.keyManagement.tick(local != null)?.let { use(it) }
+        session.player.keyManagement.tick(local != null)
+        settle()
+    }
+
+    /**
+     * Starts the chat session once chat is signed here, then remembers an answer to always sign and releases the held messages.
+     * Without a session and with no preparation left that could bring one, the held messages are dropped and the answer is forgotten.
+     */
+    private fun settle() {
+        if (!signing) return
+        val keys = session.player.keyManagement
+        val release = synchronized(this) {
+            keys.pair?.let { use(it) }
+            if (local != null) {
+                held.toList().also { held.clear() }
+            } else {
+                if (held.isEmpty() || keys.preparing) return
+                held.clear()
+                choice = null
+                null
+            }
+        }
+        if (release == null) return session.util.sendSystem(text("chat.signing.no_key"))
+        val server = session.server
+        if (choice == SigningChoices.SIGN && server != null && !server.signChat) {
+            server.signChat = true
+            save(server)
+        }
+        for (send in release) send()
+    }
+
+    /** Prepares a key pair when chat is signed here without a session and no pair is held or coming. */
+    private fun request() {
+        val keys = session.player.keyManagement
+        if (local == null && keys.pair == null && !keys.preparing) keys.startPending()
     }
 
     private fun fail(error: Throwable) {
@@ -100,7 +163,7 @@ class SecureChat(private val session: PlaySession) {
     /** Statement 8. */
     @Synchronized
     fun use(pair: PlayerPrivateKey) {
-        if (session.player.uuid != session.account.uuid) return
+        if (!signing || session.player.uuid != session.account.uuid) return
         if (local?.pair == pair) return
         val local = LocalChatSession(UUID.randomUUID(), pair)
         this.local = local
@@ -109,20 +172,75 @@ class SecureChat(private val session: PlaySession) {
 
     private fun now() = Instant.ofEpochMilli(clock().toEpochMilli())
 
-    private fun sign(body: MessageBody) = local?.sign(session.player.uuid, body)
+    private val signer get() = local?.takeIf { signing }
+
+    private fun sign(body: MessageBody) = signer?.sign(session.player.uuid, body)
+
+    /** False when [send] is held for the prompt or the chat session, or dropped because chat is off or no key pair came. */
+    private fun allowed(send: () -> Unit): Boolean {
+        if (integrated || !enforced) return true
+        val action = synchronized(this) {
+            when {
+                signing -> {
+                    if (local != null && held.isEmpty()) return true
+                    held += send
+                    if (local != null) return false
+                    request()
+                    ::settle
+                }
+                choice == SigningChoices.OFF -> ({ session.util.sendSystem(text("chat.signing.blocked")) })
+                else -> {
+                    held.clear()
+                    held += send
+                    prompt
+                }
+            }
+        }
+        action()
+        return false
+    }
+
+    /**
+     * Applies the player's answer to the prompt; null when it was closed without one, which drops the held message.
+     * Signing starts the chat session (preparing a key pair when none is held) and sends the held message after it.
+     */
+    fun choose(choice: SigningChoices?) {
+        if (choice == null || choice == SigningChoices.OFF) {
+            synchronized(this) {
+                held.clear()
+                if (choice != null) this.choice = choice
+            }
+            if (choice != null) session.util.sendSystem(text("chat.signing.blocked"))
+            return
+        }
+        this.choice = choice
+        request()
+        settle()
+    }
+
+    /** The kick [reason], with a note naming the option when chat or a command went out unsigned. */
+    fun kickReason(reason: ChatComponent): ChatComponent {
+        if (!sentUnsigned) return reason
+        return BaseComponent(reason, "\n\n", text("chat.signing.kicked"))
+    }
+
+    private fun text(key: String) = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock(key))
 
     /** Statement 13. */
     fun sendChat(message: String) {
+        if (!allowed { sendChat(message) }) return
         val time = now()
         val salt = random.nextLong()
         val acknowledgement = tracker.generate()
         val signature = sign(MessageBody(message, time, salt, acknowledgement.lastSeen))
+        if (signature == null) sentUnsigned = true
         session.connection.send(SignedChatMessageC2SP(message.encodeNetwork(), time, salt, signature?.bytes, acknowledgement))
     }
 
     /** Statements 15 and 16; [arguments] are (name, value) in parse order. */
     fun sendCommand(command: String, arguments: List<Pair<String, String>>) {
-        if (arguments.isEmpty()) return session.connection.send(CommandC2SP(command))
+        if (!allowed { sendCommand(command, arguments) }) return
+        if (arguments.isEmpty()) return send(command)
         val time = now()
         val salt = random.nextLong()
         val acknowledgement = tracker.generate()
@@ -135,7 +253,21 @@ class SecureChat(private val session: PlaySession) {
         } catch (error: IllegalArgumentException) {
             return fail(ChatDisconnectException(GENERIC_REASON, error.toString(), cause = error))
         }
+        if (signatures.isEmpty()) sentUnsigned = true
         session.connection.send(packet)
+    }
+
+    /** Sends [command] with nothing to sign, as a clicked, dialog or lectern command; false when it was held for the prompt or the chat session, or dropped. */
+    fun sendUnsignedCommand(command: String): Boolean {
+        if (!allowed { sendUnsignedCommand(command) }) return false
+        send(command)
+        return true
+    }
+
+    /** A command packet carries no signature; it counts as unsigned when no chat session could have signed it. */
+    private fun send(command: String) {
+        if (signer == null) sentUnsigned = true
+        session.connection.send(CommandC2SP(command))
     }
 
     /** Statement 20. */
@@ -185,4 +317,16 @@ class SecureChat(private val session: PlaySession) {
         tracker.ignore(signature)
         session.chat.delete(signature.bytes)
     }
+}
+
+/** The answers of the signing prompt. */
+enum class SigningChoices {
+    /** Sign on this server, remembered in its server list entry. */
+    SIGN,
+
+    /** Sign on this server until disconnecting. */
+    SESSION,
+
+    /** Stay connected without sending chat or commands. */
+    OFF,
 }

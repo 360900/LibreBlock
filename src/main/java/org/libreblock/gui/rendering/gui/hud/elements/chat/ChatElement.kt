@@ -89,7 +89,6 @@ import org.libreblock.modding.event.events.chat.ChatDeleteEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ChatModes
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CustomClickActionC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.EntityActionC2SP
 import org.libreblock.util.Initializable
@@ -683,7 +682,7 @@ class ChatElement(guiRenderer: GUIRenderer) : Element(guiRenderer), AbstractLayo
     private fun runCommand(command: String) {
         val session = session ?: return
         val back = { guiRenderer.gui.pop() }
-        val send = { session.connection.send(CommandC2SP(command)) }
+        val send = { session.secureChat.sendUnsignedCommand(command) }
         val result = CommandCheck.check(session, command)
         val suggest = session.createCommandContext().canSendCommands()
         val (message, accept) = ChatLayout.commandConfirmation(result, suggest) ?: run {

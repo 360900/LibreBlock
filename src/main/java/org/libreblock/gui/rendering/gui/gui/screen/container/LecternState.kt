@@ -22,7 +22,6 @@ import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips.tr
 import org.libreblock.gui.rendering.gui.gui.screen.edit.BookViewModel
 import org.libreblock.gui.rendering.gui.gui.screen.edit.EditScreenSpec
-import org.libreblock.protocol.packets.c2s.play.chat.CommandC2SP
 
 /** Lectern book view state and buttons, shared by the lectern book view screen (Animated widgets, Lectern; geometry from ui/book-sign-edit). */
 class LecternState(val menu: LecternMenu) {
@@ -152,7 +151,7 @@ class LecternState(val menu: LecternMenu) {
     /** Handles a run_command click event (Lectern rule 8): closes from client first, then runs command without leading '/'. */
     fun handleRunCommand(command: String) {
         close()
-        menu.session.connection.send(CommandC2SP(command.removePrefix("/")))
+        menu.session.secureChat.sendUnsignedCommand(command.removePrefix("/"))
     }
 
     companion object {
