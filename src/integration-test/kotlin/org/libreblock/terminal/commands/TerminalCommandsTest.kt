@@ -26,6 +26,7 @@ import org.libreblock.protocol.network.session.play.SessionTestUtil.createSessio
 import org.libreblock.protocol.packets.c2s.play.item.ItemStackCreateC2SP
 import org.libreblock.terminal.commands.rendering.ReloadCommand
 import org.libreblock.terminal.commands.session.ItemCommand
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -48,21 +49,21 @@ class TerminalCommandsTest {
 
     fun `item create outside of creative`() {
         val session = createSession()
-        session.player.additional.gamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
         assertTrue("Not in creative mode!" in execute(ItemCommand, "item create minecraft:stone", session))
         session.assertNoPacket()
     }
 
     fun `item create unknown item`() {
         val session = createSession()
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         assertTrue("Item type not found: minecraft:no_such_item" in execute(ItemCommand, "item create minecraft:no_such_item", session))
         session.assertNoPacket()
     }
 
     fun `item create in creative`() {
         val session = createSession()
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         assertEquals(execute(ItemCommand, "item create minecraft:stone", session), "")
         val packet = session.test().take() as ItemStackCreateC2SP
         assertEquals(packet.item!!.item, session.registries.item[minecraft("stone")])

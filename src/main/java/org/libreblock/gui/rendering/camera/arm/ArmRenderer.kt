@@ -33,7 +33,7 @@ import org.libreblock.gui.rendering.RenderContext.FirstPersonState
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.libreblock
-import org.libreblock.data.registries.identified.Namespaces.minecraft
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.camera.view.person.FirstPersonView
@@ -266,10 +266,8 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
 
     private fun spearUse(stack: ItemStack, time: Float): SpearAnimation.Use? {
         if (time <= 0.0f) return null
-        val data = stack.components[KINETIC_WEAPON] as? Map<*, *>
-        fun duration(key: String) = ((data?.get(key) as? Map<*, *>)?.get("max_duration_ticks") as? Number)?.toInt() ?: 0
-        val delay = (data?.get("delay_ticks") as? Number)?.toInt() ?: 0
-        return SpearAnimation.Use(time, delay, duration("dismount_conditions"), duration("knockback_conditions"), duration("damage_conditions"))
+        val kinetic = ItemData.kineticWeaponData(stack) ?: return null
+        return SpearAnimation.Use(time, kinetic.delay, kinetic.dismount ?: 0, kinetic.knockback ?: 0, kinetic.damage ?: 0)
     }
 
     private fun swapScale(stack: ItemStack?): Float = swapScale(context.models.item.models, stack)
@@ -384,7 +382,6 @@ class ArmRenderer(override val context: RenderContext) : Renderer, Drawable {
         private val RIGHT_ARM_WIDE = libreblock("right_arm_wide")
         private val LEFT_ARM_SLIM = libreblock("left_arm_slim")
         private val RIGHT_ARM_SLIM = libreblock("right_arm_slim")
-        private val KINETIC_WEAPON = minecraft("kinetic_weapon")
         private const val SPEAR_SWAP_SCALE = 1.95f
 
         /** The item's model swap animation scale, falling back to legacy spears. */

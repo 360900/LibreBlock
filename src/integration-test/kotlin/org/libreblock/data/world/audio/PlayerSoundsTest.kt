@@ -30,6 +30,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -115,7 +116,7 @@ class PlayerSoundsTest {
         session.player.sounds.underwater(false)
         assertEquals(audio.played.last(), PlayerSounds.EXIT)
         audio.played.clear()
-        session.player.additional.gamemode = Gamemodes.SPECTATOR
+        session.player.testEntryGamemode(Gamemodes.SPECTATOR)
         session.player.sounds.underwater(true)
         assertTrue(audio.played.isEmpty())
     }

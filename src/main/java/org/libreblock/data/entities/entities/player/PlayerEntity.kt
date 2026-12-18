@@ -51,11 +51,18 @@ abstract class PlayerEntity(
     rotation: EntityRotation = EntityRotation.EMPTY,
     additional: PlayerAdditional,
 ) : Avatar(session, entityType, data, position, rotation) {
+    private var resolvedAdditional: PlayerAdditional? = null
+
+    /** Looks the player list entry up on demand and keeps the first entry it finds. */
+    protected fun resolveAdditional(): PlayerAdditional? {
+        resolvedAdditional?.let { return it }
+        val found = uuid?.let { session.tabList.uuid[it] } ?: return null
+        resolvedAdditional = found
+        return found
+    }
+
     var additional: PlayerAdditional = additional
-        get() {
-            uuid?.let { session.tabList.uuid[it] }?.let { field = it }
-            return field
-        }
+        get() = resolveAdditional() ?: field
         private set
     override val soundSource: SoundCategories get() = SoundCategories.PLAYER
 
@@ -83,7 +90,7 @@ abstract class PlayerEntity(
     /** The entry's game mode; survival, which is neither spectator nor creative, without an entry. */
     @get:SynchronizedEntityData
     open val gamemode: Gamemodes
-        get() = additional.gamemode
+        get() = resolveAdditional()?.gamemode ?: Gamemodes.SURVIVAL
 
     @get:SynchronizedEntityData
     val playerAbsorptionHearts: Float
@@ -155,22 +162,25 @@ abstract class PlayerEntity(
         SPEAR,
     }
 
-    /** rendering/entity-models 34: a charged crossbow holds; the using hand with use ticks left takes its use animation's pose. */
+    /** A charged crossbow holds; the using hand with use ticks left takes its use animation's pose; otherwise the spear use rule selects spear. */
     fun armPose(hand: Hands): ArmPose {
         val stack = equipment[hand.slot] ?: return ArmPose.EMPTY
         if (stack.item.identifier == CROSSBOW && ItemData.templates(stack, "minecraft:charged_projectiles").isNotEmpty() && swing.active == null) return ArmPose.CROSSBOW_HOLD
-        if (usingHand != hand || PerItemPredictions.useDuration(stack, session.registries) - usingTicks <= 0) return ArmPose.ITEM
-        return when (PerItemPredictions.useAnimation(stack)) {
-            "block" -> ArmPose.BLOCK
-            "bow" -> ArmPose.BOW_AND_ARROW
-            "trident" -> ArmPose.THROW_TRIDENT
-            "crossbow" -> ArmPose.CROSSBOW_CHARGE
-            "spyglass" -> ArmPose.SPYGLASS
-            "toot_horn" -> ArmPose.TOOT_HORN
-            "brush" -> ArmPose.BRUSH
-            "spear" -> ArmPose.SPEAR
-            else -> ArmPose.ITEM
+        if (usingHand == hand && PerItemPredictions.useDuration(stack, session.registries) - usingTicks > 0) {
+            return when (PerItemPredictions.useAnimation(stack)) {
+                "block" -> ArmPose.BLOCK
+                "bow" -> ArmPose.BOW_AND_ARROW
+                "trident" -> ArmPose.THROW_TRIDENT
+                "crossbow" -> ArmPose.CROSSBOW_CHARGE
+                "spyglass" -> ArmPose.SPYGLASS
+                "toot_horn" -> ArmPose.TOOT_HORN
+                "brush" -> ArmPose.BRUSH
+                "spear" -> ArmPose.SPEAR
+                else -> ArmPose.ITEM
+            }
         }
+        if (ItemData.kineticWeaponUse(stack, hand, usingHand, usingTicks) != null) return ArmPose.SPEAR
+        return ArmPose.ITEM
     }
 
     fun stopSleepingWithoutWakeUpdate() {

@@ -23,6 +23,7 @@ import org.libreblock.protocol.network.session.play.PacketTestUtil.test
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.packets.c2s.play.container.ContainerClickC2SP
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -125,7 +126,7 @@ class CartographyResultTakeTest {
 
     fun `creative middle press clones a stripped stack without using inputs`() {
         val s = createSession()
-        s.player.additional.gamemode = Gamemodes.CREATIVE
+        s.player.testEntryGamemode(Gamemodes.CREATIVE)
         val menu = menu(s, 1, s.item("glass_pane", 3), s.map(post = 0))
         ContainerClicks.click(menu, 2, 2, Container.CLONE)
         assertEquals(menu.floating, s.map(64))

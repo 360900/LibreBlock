@@ -49,6 +49,7 @@ import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.entity.player.PlayerActionC2SP.Actions
 import org.libreblock.protocol.packets.c2s.play.entity.player.PunchC2SP
 import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -193,7 +194,7 @@ class AttackIT {
 
     fun `creative miss sets no timer`() {
         val player = create(floor = true)
-        player.additional.gamemode = org.libreblock.data.abilities.Gamemodes.CREATIVE
+        player.testEntryGamemode(org.libreblock.data.abilities.Gamemodes.CREATIVE)
         player.press(Keys.ATTACK)
         assertTrue(player.clientTick().single() is PunchC2SP)
         player.press(Keys.ATTACK)

@@ -15,8 +15,10 @@ package org.libreblock.gui.rendering.entities.renderer.living.humanoid
 
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.entities.entities.LivingEntity
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.entities.entities.player.Arms
+import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation.ArmPose
@@ -34,8 +36,10 @@ object MobItems {
 
     fun offHandEmpty(entity: LivingEntity) = entity.equipment[EquipmentSlots.OFF_HAND] == null
 
-    /** Behavior 44: the arm pose of a humanoid mob for the item in [slot], spear for an item in the item tag spears, otherwise empty. */
+    /** The arm pose of a humanoid mob for the item in [slot]: spear for a stab swing on that arm or an item in the item tag spears, otherwise empty. */
     fun pose(entity: LivingEntity, slot: EquipmentSlots): ArmPose {
+        val hand = if (slot == EquipmentSlots.MAIN_HAND) Hands.MAIN else Hands.OFF
+        if (entity.swing.active?.type == SwingTypes.STAB && entity.swingingHand == hand) return ArmPose.SPEAR
         val item = entity.equipment[slot]?.item ?: return ArmPose.EMPTY
         return if (entity.session.tags[MinecraftTagTypes.ITEM]?.isIn(SPEARS, item) == true) ArmPose.SPEAR else ArmPose.EMPTY
     }

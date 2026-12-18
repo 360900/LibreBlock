@@ -118,6 +118,7 @@ import org.libreblock.protocol.packets.s2c.play.scoreboard.format.FixedFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.format.StyledFormat
 import org.libreblock.protocol.packets.s2c.play.scoreboard.objective.CreateObjectiveS2CP.ObjectiveUnits
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -1117,11 +1118,11 @@ class EntityTeamNamesTest {
         dragon.entity.setInvisible(true)
         dragon.labels(null, null)
         dragon.entity.setInvisible(false)
-        session.player.additional.gamemode = Gamemodes.SPECTATOR
+        session.player.testEntryGamemode(Gamemodes.SPECTATOR)
         session.camera.entity = dragon.entity
         dragon.labels(null, null)
         session.camera.entity = session.player
-        session.player.additional.gamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
         val rider = world("pig", team = null).entity
         dragon.entity.attachment.passengers.add(rider)
         dragon.labels(null, null)

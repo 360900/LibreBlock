@@ -31,6 +31,7 @@ import org.libreblock.data.world.audio.UnderwaterLoopSound
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.entities.living.player.local.LocalPlayerPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -72,7 +73,7 @@ class AmbientSoundHandlersTest {
         val session = util.session()
         val audio = Audio()
         session.world.audio = audio
-        session.player.additional.gamemode = gamemode
+        session.player.testEntryGamemode(gamemode)
         session.player.forceTeleport(Vec3d(0.0, 64.0, 0.0))
         return session to audio
     }
@@ -187,7 +188,7 @@ class AmbientSoundHandlersTest {
         handlers.tickBubbleColumn(outside)
         handlers.tickBubbleColumn(standing)
         assertTrue(audio.played.isEmpty())
-        session.player.additional.gamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
         handlers.tickBubbleColumn(outside)
         handlers.tickBubbleColumn(standing)
         assertEquals(audio.played.single().sound, PlayerSounds.WHIRLPOOL)

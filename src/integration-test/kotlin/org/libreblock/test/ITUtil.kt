@@ -53,6 +53,18 @@ object ITUtil {
 }
 
 fun PlayerEntity.testGamemode(gamemode: Gamemodes) {
-    additional.gamemode = gamemode
+    testEntryGamemode(gamemode)
     (this as? LocalPlayerEntity)?.localGamemode = gamemode
+}
+
+/** Gives the player a tab list entry with [gamemode], leaving the local game mode untouched. */
+fun PlayerEntity.testEntryGamemode(gamemode: Gamemodes) {
+    val id = uuid
+    val entry = id?.let { session.tabList.uuid[it] }
+    if (entry != null) {
+        entry.gamemode = gamemode
+    } else {
+        additional.gamemode = gamemode
+        if (id != null) session.tabList.uuid[id] = additional
+    }
 }

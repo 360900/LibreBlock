@@ -34,6 +34,7 @@ import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.registries.shapes.aabb.AABB
 import org.libreblock.physics.entities.EntityPhysics
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
 import java.util.UUID
 import org.libreblock.data.entities.entities.player.local.Abilities
@@ -231,7 +232,7 @@ class ContainerReactionsIT {
     fun `creative counts`() {
         val player = player()
         val session = player.session
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(invulnerable = true, infiniteMaterials = true)
         session.tag(MinecraftTagTypes.ITEM, "candles", "candle")
         session.world[position] = session.state("respawn_anchor", "charges" to "0")
@@ -265,7 +266,7 @@ class ContainerReactionsIT {
         session.place("command_block")
         var opened = 0
         session.events.listen<OpenBlockEditorEvent> { opened++ }
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(infiniteMaterials = true, invulnerable = true)
         player.permissionLevel = 2
         assertEquals(session.use(Directions.NORTH).kinds(), listOf(BlockInteractC2SP::class))
@@ -284,7 +285,7 @@ class ContainerReactionsIT {
         val player = player()
         val session = player.session
         val light = session.place("light", "level" to "15", "waterlogged" to "false")
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(infiniteMaterials = true, invulnerable = true)
         player.hold("light")
         assertEquals(session.use(Directions.NORTH).kinds(), listOf(BlockInteractC2SP::class))
@@ -490,7 +491,7 @@ class ContainerReactionsIT {
         assertEquals(session.world[position], cake)
 
         player.hold(null)
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(invulnerable = true, infiniteMaterials = true)
         player.food(20, 19.8f)
         session.use(Directions.NORTH)
@@ -702,8 +703,8 @@ class ContainerReactionsIT {
     private fun PlaySession.remote(id: Int, gamemode: Gamemodes = Gamemodes.SURVIVAL, at: Vec3d = Vec3d(3.5, 64.0, 3.5)): RemotePlayerEntity {
         val remote = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), at, EntityRotation.EMPTY, PlayerAdditional("Other"))
         remote.init()
-        remote.testGamemode(gamemode)
         world.entities.add(id, UUID.randomUUID(), remote)
+        remote.testGamemode(gamemode)
         AABB_FIELD.set(remote.physics, AABB(at.x - 0.3, at.y, at.z - 0.3, at.x + 0.3, at.y + 1.8, at.z + 0.3))
         return remote
     }
@@ -810,7 +811,7 @@ class ContainerReactionsIT {
         val session = player.session
         val draws = session.draws()
         val bee = session.bee(20)
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = Abilities(invulnerable = true, infiniteMaterials = true)
         session.use(Directions.NORTH)
         assertEquals(draws.bounds, listOf(1))
@@ -908,7 +909,7 @@ class ContainerReactionsIT {
         stone.hold("azalea", 2)
         stone.session.use()
         assertEquals(stone.session.world[position], stone.session.state("potted_azalea_bush"))
-        stone.additional.gamemode = Gamemodes.CREATIVE
+        stone.testEntryGamemode(Gamemodes.CREATIVE)
         stone.abilities = Abilities(invulnerable = true, infiniteMaterials = true)
         stone.session.place("flower_pot")
         stone.hold("flowering_azalea", 2)

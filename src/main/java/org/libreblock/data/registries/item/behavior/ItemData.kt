@@ -125,6 +125,26 @@ object ItemData {
 
     fun kineticWeapon(stack: ItemStack): Map<String, Any?>? = map(stack, "minecraft:kinetic_weapon")
 
+    data class KineticWeapon(val delay: Int, val dismount: Int?, val knockback: Int?, val damage: Int?, val forward: Float)
+
+    fun kineticWeaponData(stack: ItemStack?): KineticWeapon? {
+        val data = stack?.let(::kineticWeapon) ?: return null
+        fun condition(key: String) = ((data[key] as? Map<*, *>)?.get("max_duration_ticks") as? Number)?.toInt()
+        return KineticWeapon(
+            delay = (data["delay_ticks"] as? Number)?.toInt() ?: 0,
+            dismount = condition("dismount_conditions"),
+            knockback = condition("knockback_conditions"),
+            damage = condition("damage_conditions"),
+            forward = (data["forward_movement"] as? Number)?.toFloat() ?: 0.0f,
+        )
+    }
+
+    /** The spear use rule: the kinetic weapon data of [stack] when [ticks] are positive and [using] is absent or matches [holding]. */
+    fun <T> kineticWeaponUse(stack: ItemStack?, holding: T, using: T?, ticks: Int): KineticWeapon? {
+        if (ticks <= 0 || (using != null && using != holding)) return null
+        return kineticWeaponData(stack)
+    }
+
     fun equippable(stack: ItemStack): Equippable? {
         val map = map(stack, "minecraft:equippable") ?: return null
         val slot = when (val value = map["slot"]) {

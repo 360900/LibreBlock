@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.test.ITUtil.allocate
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertNotNull
 import org.testng.Assert.assertSame
@@ -163,7 +164,7 @@ class BlockMarkerTest {
         val session = LevelEventTestUtil.session()
         val (particles, _) = LevelEventTestUtil.setup(session)
         session.registries.particleType.add(null, ParticleType(minecraft("block_marker")))
-        session.player.additional.gamemode = gamemode
+        session.player.testEntryGamemode(gamemode)
         session.player.equipment[EquipmentSlots.MAIN_HAND] = main?.let { ItemStack(session.registries.item[minecraft(it)]!!) }
         session.player.equipment[EquipmentSlots.OFF_HAND] = off?.let { ItemStack(session.registries.item[minecraft(it)]!!) }
         val position = BlockPosition(3, 64, -2)

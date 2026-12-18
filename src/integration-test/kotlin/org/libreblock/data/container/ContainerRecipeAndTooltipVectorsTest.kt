@@ -65,6 +65,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.*
 import org.testng.annotations.Test
 
@@ -272,9 +273,9 @@ class ContainerRecipeAndTooltipVectorsTest {
         // Hidden book or spectator: Escape always closes
         val narrow = book(s, menu, width = 300, entries = entries)
         narrow.openOverlay(0, narrow.buttonX(0), narrow.buttonY(0))
-        s.player.additional.gamemode = Gamemodes.SPECTATOR
+        s.player.testEntryGamemode(Gamemodes.SPECTATOR)
         assertFalse(narrow.escape())
-        s.player.additional.gamemode = Gamemodes.SURVIVAL
+        s.player.testEntryGamemode(Gamemodes.SURVIVAL)
         s.player.recipeBook.setOpen(RecipeBookTypes.CRAFTING, false)
         narrow.tick()
         s.drain()

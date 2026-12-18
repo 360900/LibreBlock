@@ -43,6 +43,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.physics.parts.EntityPushPhysics
 import org.libreblock.physics.parts.OutOfBlockPusher.tryPushOutOfBlock
 import org.libreblock.physics.parts.EntityPushPhysics.isPushable
+import org.libreblock.physics.parts.EntityPushPhysics.isSpectator
 import org.libreblock.physics.parts.EntityPushPhysics.pushBy
 import org.libreblock.physics.parts.climbing.ClimbingPhysics
 import org.libreblock.protocol.network.session.play.PlaySession
@@ -136,6 +137,19 @@ class PushableSpecIT {
         assertTrue(session.remote(Gamemodes.SURVIVAL).isPushable())
         assertTrue(session.remote(null).isPushable())
         for (name in listOf("shulker", "happy_ghast", "ender_dragon", "pig")) assertTrue(session.entity(name).isPushable(), name)
+    }
+
+    fun `player game mode comes from the entry only`() {
+        val session = world()
+        for (mode in listOf(Gamemodes.SPECTATOR, Gamemodes.CREATIVE)) {
+            val additional = PlayerAdditional("remote", gamemode = mode)
+            val player = RemotePlayerEntity(session, session.registries.entityType[PlayerEntity]!!, EntityData(session), Vec3d(8.5, FLOOR, 8.5), EntityRotation.EMPTY, additional)
+            player.init()
+            assertFalse(player.isSpectator)
+            assertFalse(player.gamemode == Gamemodes.SPECTATOR)
+            assertFalse(player.gamemode == Gamemodes.CREATIVE)
+            assertTrue(player.isPushable())
+        }
     }
 
     fun `the local player on a ladder`() {

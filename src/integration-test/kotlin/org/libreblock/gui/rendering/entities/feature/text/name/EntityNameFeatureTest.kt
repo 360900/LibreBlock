@@ -46,6 +46,7 @@ import org.libreblock.gui.rendering.entities.feature.text.BillbaordTextTestUtil.
 import org.libreblock.gui.rendering.entities.renderer.EntityDisplay
 import org.libreblock.gui.rendering.entities.visibility.EntityLayer
 import org.libreblock.gui.rendering.entities.visibility.EntityVisibilityLevels
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotEquals
@@ -574,7 +575,7 @@ class EntityNameFeatureTest {
         val name = create(RemotePlayerEntity)
         name.isInvisible(true)
         val session = name.renderer.renderer.session
-        session.player.additional.gamemode = Gamemodes.SPECTATOR
+        session.player.testEntryGamemode(Gamemodes.SPECTATOR)
         session.camera.entity = session.player
         name.updateName()
         name.assertText()

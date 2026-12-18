@@ -96,6 +96,7 @@ import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
 import org.libreblock.test.IT
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.math.ApproxMath
 import org.testng.Assert.*
 import org.testng.annotations.Test
@@ -909,10 +910,10 @@ class MobClientTicksTest {
 
         val frame = spawn<ItemFrame>(session, "item_frame")
         assertTrue(ProjectileMotion.hurts(frame, null, DamageSource(arrowType)))
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         assertTrue(ProjectileMotion.hurts(frame, session.player, arrow(session.player)))
         assertTrue(ProjectileMotion.hurts(frame, null, DamageSource(bypassType)))
-        session.player.additional.gamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
 
         val painting = spawn<Painting>(session, "painting")
         assertTrue(ProjectileMotion.hurts(painting, null, DamageSource(arrowType)))
@@ -921,9 +922,9 @@ class MobClientTicksTest {
 
         val cushion = spawn<Cushion>(session, "cushion")
         assertTrue(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
-        session.player.additional.gamemode = Gamemodes.ADVENTURE
+        session.player.testEntryGamemode(Gamemodes.ADVENTURE)
         assertFalse(ProjectileMotion.hurts(cushion, session.player, arrow(session.player)))
-        session.player.additional.gamemode = Gamemodes.SURVIVAL
+        session.player.testEntryGamemode(Gamemodes.SURVIVAL)
 
         val item = spawn<ItemEntity>(session, "item")
         val stone = ItemStack(session.registries.item[minecraft("stone")]!!)

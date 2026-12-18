@@ -64,6 +64,7 @@ import org.libreblock.protocol.protocol.buffers.codec.NetworkCodec
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNotNull
@@ -149,7 +150,7 @@ class AdventureActionIT {
     )
 
     private fun LocalPlayerEntity.adventure() {
-        additional.gamemode = Gamemodes.ADVENTURE
+        testEntryGamemode(Gamemodes.ADVENTURE)
         abilities = abilities.copy(mayBuild = false)
     }
 
@@ -299,7 +300,7 @@ class AdventureActionIT {
         assertEquals(player.swing.active?.hand, Hands.MAIN)
         assertEquals(player.hands.height[0], 1.0f)
 
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.abilities = player.abilities.copy(infiniteMaterials = true)
         player.give(stack(session, "stone", 2))
         player.aim(BlockPosition(2, 63, 2), Directions.UP)
@@ -714,7 +715,7 @@ class AdventureActionIT {
         if (!creativeOperator) {
             // survival can build
         } else {
-            player.additional.gamemode = Gamemodes.CREATIVE
+            player.testEntryGamemode(Gamemodes.CREATIVE)
             player.abilities = player.abilities.copy(infiniteMaterials = true, mayBuild = true)
             player.permissionLevel = 2
         }

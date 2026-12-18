@@ -29,6 +29,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -208,7 +209,7 @@ class CreativeInventorySyncTest {
 
     fun `a mouse drag over the hotbar row distributes the carried stack and broadcasts at its end`() {
         val session = session()
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         val menu = CreativeMenu(session, session.inventory)
         menu.selectTab(CreativeTabs.BUILDING_BLOCKS)
         session.sync.attach()

@@ -30,7 +30,6 @@ import org.libreblock.data.entities.entities.monster.Phantom
 import org.libreblock.data.entities.entities.monster.Spider
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.vehicle.AbstractMinecart
 import org.libreblock.data.entities.entities.vehicle.boat.Boat
 import org.libreblock.data.registries.shapes.aabb.AABB
@@ -62,11 +61,10 @@ object EntityPushPhysics {
         return true
     }
 
-    /** Statement 22: the local player by its own game mode, another player by its tab list entry. */
+    /** Whether the entity is a spectator. */
     val Entity.isSpectator: Boolean
         get() = when (this) {
-            is LocalPlayerEntity -> gamemode == Gamemodes.SPECTATOR
-            is PlayerEntity -> uuid?.let { session.tabList.uuid[it] }?.gamemode == Gamemodes.SPECTATOR
+            is PlayerEntity -> gamemode == Gamemodes.SPECTATOR
             else -> false
         }
 

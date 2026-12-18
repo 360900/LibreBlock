@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.particle.ParticleTestUtil.create
 import org.libreblock.gui.rendering.particle.ParticleTestUtil.ticks
 import org.libreblock.gui.rendering.particle.types.*
 import org.libreblock.protocol.network.session.play.PlaySession
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -479,14 +480,14 @@ class ParticleTypeTest {
 
     fun `cloud skips spectators`() {
         val (session, _) = session()
-        session.player.additional.gamemode = org.libreblock.data.abilities.Gamemodes.SPECTATOR
+        session.player.testEntryGamemode(org.libreblock.data.abilities.Gamemodes.SPECTATOR)
         session.player.forceTeleport(Vec3d(0.0, 64.5, 0.0))
         val cloud = CloudParticle(session, 0.0, 65.0, 0.0, Vec3d.EMPTY, Scripted(0.0f, 0.75f, 0.5f, 0.5f))
         cloud.setVelocity(0.0, 0.0, 0.0)
         cloud.ticks(1)
         assertEquals(cloud.y, 65.0)
         val survival = RemotePlayerEntity(session, session.registries.entityType["player"]!!, EntityData(session, Int2ObjectOpenHashMap()), additional = PlayerAdditional("survival")).apply { init() }
-        survival.additional.gamemode = org.libreblock.data.abilities.Gamemodes.SURVIVAL
+        survival.testEntryGamemode(org.libreblock.data.abilities.Gamemodes.SURVIVAL)
         session.world.entities.add(1, null, survival)
         survival.forceTeleport(Vec3d(0.0, 64.0, 0.0))
         val second = CloudParticle(session, 0.0, 65.0, 0.0, Vec3d.EMPTY, Scripted(0.0f, 0.75f, 0.5f, 0.5f))

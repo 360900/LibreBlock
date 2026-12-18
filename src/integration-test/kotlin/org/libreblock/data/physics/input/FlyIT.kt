@@ -26,6 +26,7 @@ import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.input.camera.PlayerMovementInput
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.test.IT
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -104,7 +105,7 @@ class FlyIT {
 
     fun spectatorStopFly() {
         val player = createPlayer(createSession(3))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         player.abilities = Abilities(allowFly = true, flying = true)
         player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1
@@ -121,7 +122,7 @@ class FlyIT {
     fun spectatorNotAllowedFly() {
         // maybe not vanilla
         val player = createPlayer(createSession(3))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         player.abilities = Abilities(allowFly = false, flying = false)
         player.forceTeleport(Vec3d(17.0, 9.5, 8.0))
         player.session.world[BlockPosition(17, 8, 8)] = IT.BLOCK_1

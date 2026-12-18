@@ -131,7 +131,7 @@ object HumanoidAnimation {
 
     fun easeOutQuart(value: Float) = 1.0f - (1.0f - value).pow(4)
 
-    /** Behavior 23, the whack swing. */
+    /** The whack or spear stab swing. */
     fun swing(pose: ModelPose, state: LivingRenderState) {
         val swing = state.swing
         if (swing <= 0.0f) return
@@ -149,6 +149,10 @@ object HumanoidAnimation {
         left.yaw += yaw
         left.pitch += yaw
         val arm = pose.arm(state.swingArm)
+        if (state.stab) {
+            SpearAnimation.stab(pose, arm, swing)
+            return
+        }
         val ease = sin(easeOutQuart(swing) * PI_F)
         val head = sin(swing * PI_F) * -(pose["head"].pitch - 0.7f) * 0.75f
         arm.pitch -= ease * 1.2f + head
@@ -175,7 +179,7 @@ object HumanoidAnimation {
         val sign = if (arm == Arms.RIGHT) 1.0f else -1.0f
         when (poseOf(input, arm)) {
             ArmPose.EMPTY -> Unit
-            ArmPose.SPEAR -> SpearAnimation.arm(part, sign, head.yaw, head.pitch, state.fallFlying || input.swimAmount > 0.0f, null)
+            ArmPose.SPEAR -> SpearAnimation.arm(part, sign, head.yaw, head.pitch, state.fallFlying || input.swimAmount > 0.0f, state.spearUse(arm))
             ArmPose.ITEM -> part.pitch = part.pitch * 0.5f - PI_F / 10.0f
             ArmPose.BLOCK -> {
                 part.pitch = part.pitch * 0.5f - 0.9424779f + head.pitch.coerceIn(-4.0f * PI_F / 9.0f, 0.43633232f)

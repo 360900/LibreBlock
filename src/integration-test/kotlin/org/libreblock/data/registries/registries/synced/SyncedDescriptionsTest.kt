@@ -31,6 +31,7 @@ import org.libreblock.data.text.formatting.color.RGBColor
 import org.libreblock.gui.rendering.font.text.TextLayout
 import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.gui.rendering.gui.gui.screen.container.EnchantmentScreen
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.DataProvider
@@ -113,7 +114,7 @@ class SyncedDescriptionsTest {
     /** inventory/containers, Enchantment table: the clue takes the full name at the supplied level. */
     fun `clue uses the synchronized name and omits only level one of one`() {
         val session = enchantment(mapOf("text" to "Signal", "color" to "aqua"), maxLevel = 1)
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         val menu = EnchantmentMenu(session, ContainerTestUtil.menuType("enchantment"), null, 1)
         menu.setData(0, 5)
         menu.setData(4, 0)

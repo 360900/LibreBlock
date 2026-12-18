@@ -24,6 +24,8 @@ import org.libreblock.data.entities.entities.monster.Allay
 import org.libreblock.data.entities.entities.monster.Skeleton
 import org.libreblock.data.entities.entities.monster.Warden
 import org.libreblock.data.entities.entities.monster.Zombie
+import org.libreblock.data.entities.entities.player.Hands
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
 import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
@@ -101,6 +103,14 @@ class MobModelStateTest {
         val right = zombie.draw(0.0f).rotation("root.right_arm")
         assertEquals(right.x, (-PI / 2.0 + 0.8).toFloat(), 1.0E-5f)
         assertEquals(right.y, -0.1f, 1.0E-5f)
+        assertEquals(zombie.draw(0.0f).rotation("root.left_arm").x, 0.0f, 1.0E-5f)
+    }
+
+    fun `a zombie stab swing takes the spear arm pose`() {
+        val zombie = EntityRendererTestUtil.create().create(Zombie) as LivingModelRenderer<Zombie>
+        zombie.entity.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
+        val right = zombie.draw(0.0f).rotation("root.right_arm")
+        assertEquals(right.x, (-PI / 2.0 + 0.8).toFloat(), 1.0E-5f)
         assertEquals(zombie.draw(0.0f).rotation("root.left_arm").x, 0.0f, 1.0E-5f)
     }
 

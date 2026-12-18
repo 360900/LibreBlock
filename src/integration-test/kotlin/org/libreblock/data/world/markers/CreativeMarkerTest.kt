@@ -23,6 +23,7 @@ import org.libreblock.data.registries.particle.ParticleType
 import org.libreblock.data.registries.particle.data.BlockParticleData
 import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.data.world.positions.BlockPosition
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
@@ -36,7 +37,7 @@ class CreativeMarkerTest {
         val session = LevelEventTestUtil.session()
         val (particles, _) = LevelEventTestUtil.setup(session)
         session.registries.particleType.add(null, ParticleType(minecraft("block_marker")))
-        session.player.additional.gamemode = gamemode
+        session.player.testEntryGamemode(gamemode)
         session.player.equipment[EquipmentSlots.MAIN_HAND] = held?.let { ItemStack(session.registries.item[minecraft(it)]!!) }
         val position = BlockPosition(5, 64, -3)
         session.world[position] = session.registries.block[minecraft(block)]!!.states.default

@@ -42,6 +42,7 @@ import org.libreblock.protocol.packets.s2c.play.container.ContainerPropertiesS2C
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -104,7 +105,7 @@ class AnvilMenuTest {
     private fun AnvilMenu.drain() = generateSequence { (session.connection as TestNetwork).take() }.toList()
 
     private fun AnvilMenu.creative() {
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
     }
 
     private fun AnvilMenu.take() {

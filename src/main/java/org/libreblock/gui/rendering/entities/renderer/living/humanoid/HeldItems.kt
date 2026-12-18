@@ -29,7 +29,7 @@ import org.libreblock.gui.rendering.entities.renderer.EntityRenderer
 import org.libreblock.gui.rendering.models.raw.display.DisplayPositions
 import kotlin.math.PI
 
-/** Held-item layer transforms (the spear use item transform is not applied). */
+/** Held-item layer transforms, including the stab and spear use item transforms. */
 object HeldItems {
     private const val PI_F = PI.toFloat()
 
@@ -117,8 +117,14 @@ object HeldItems {
     /** The stab item transform of a stab swing on [arm]; [mainHand] supplies the kinetic forward movement. */
     fun stab(matrix: MMat4f, state: LivingRenderState, arm: Arms, mainHand: ItemStack?) {
         if (!state.stab || arm != state.swingArm || state.swing <= 0.0f) return
-        val forward = (mainHand?.let(ItemData::kineticWeapon)?.get("forward_movement") as? Number)?.toFloat() ?: 0.0f
+        val forward = ItemData.kineticWeaponData(mainHand)?.forward ?: 0.0f
         SpearAnimation.stabItem(matrix, state.swing, forward)
+    }
+
+    /** The spear use item transform applied to the held item of [arm] when the spear use rule selects it. */
+    fun useItem(matrix: MMat4f, state: LivingRenderState, arm: Arms) {
+        val use = state.spearUse(arm) ?: return
+        SpearAnimation.useItem(matrix, use.kinetic, use.ticks, side(arm), state.swing, state.sinceKineticHit)
     }
 
     /** The full item matrix of a hand: [hand] applies the model's hand transform, then steps 2 and 3. */
@@ -151,7 +157,10 @@ object HeldItems {
                 val stack = item(entity, state.mainArm, arm)
                 feature.stack = stack
                 feature.display = context(arm)
-                if (stack != null) feature.transform = matrix(base, arm, baby, hand).apply { stab(this, state, arm, entity.equipment[EquipmentSlots.MAIN_HAND]) }
+                if (stack != null) feature.transform = matrix(base, arm, baby, hand).apply {
+                    stab(this, state, arm, entity.equipment[EquipmentSlots.MAIN_HAND])
+                    useItem(this, state, arm)
+                }
             }
         }
 

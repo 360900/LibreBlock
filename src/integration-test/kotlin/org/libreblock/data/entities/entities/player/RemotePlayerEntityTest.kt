@@ -34,5 +34,7 @@ class RemotePlayerEntityTest {
     fun `check correct physics`() {
         val player = create()
         assertTrue(player.physics is PlayerPhysics)
+        // Remote players have no physics.
+        assertTrue(player.noPhysics)
     }
 }

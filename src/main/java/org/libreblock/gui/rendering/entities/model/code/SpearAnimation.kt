@@ -16,6 +16,7 @@ package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.f.Vec3f
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.deg
 import org.libreblock.gui.rendering.entities.model.code.EntityRenderLogic.rad
 import kotlin.math.PI
@@ -61,8 +62,16 @@ object SpearAnimation {
     /** Kinetic weapon timing: delay ticks and the optional maximum durations of the dismount, knockback and damage conditions. */
     class Kinetic(val delay: Float, val dismount: Float? = null, val knockback: Float? = null, val damage: Float? = null, val forward: Float = 0.0f)
 
+    fun kinetic(data: ItemData.KineticWeapon) = Kinetic(
+        delay = data.delay.toFloat(),
+        dismount = data.dismount?.toFloat(),
+        knockback = data.knockback?.toFloat(),
+        damage = data.damage?.toFloat(),
+        forward = data.forward,
+    )
+
     /** The use parameters derived from the used or held ticks. */
-    class Use(kinetic: Kinetic, val ticks: Float) {
+    class Use(val kinetic: Kinetic, val ticks: Float) {
         val raise = inverseLerp(ticks, 0.0f, kinetic.delay)
         val raiseStart = inverseLerp(raise, 0.0f, 0.5f)
         val raiseMiddle = inverseLerp(raise, 0.5f, 0.8f)

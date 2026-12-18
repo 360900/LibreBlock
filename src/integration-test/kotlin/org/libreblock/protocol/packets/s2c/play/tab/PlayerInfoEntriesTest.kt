@@ -128,7 +128,7 @@ class PlayerInfoEntriesTest {
         assertEquals(session.player.physics.velocity.y, -0.5)
     }
 
-    fun `a looked up entry is kept after removal and refreshed on re-add`() {
+    fun `a looked up entry is kept after removal and not refreshed on re-add`() {
         val session = session()
         session.update(0x09, u to "${add("Al")} 01")
         session.update(0x04, u to varInt(1))
@@ -139,7 +139,8 @@ class PlayerInfoEntriesTest {
         assertSame(session.world.entities[u], player)
         assertEquals(player.gamemode, Gamemodes.CREATIVE)
         session.update(0x05, u to "${add("Al")} ${varInt(3)}")
-        assertEquals(player.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(session.tabList.uuid[u]!!.gamemode, Gamemodes.SPECTATOR)
+        assertEquals(player.gamemode, Gamemodes.CREATIVE)
     }
 
     fun `an entity that never looked its entry up finds none after removal`() {

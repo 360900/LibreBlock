@@ -39,6 +39,7 @@ import org.libreblock.gui.rendering.system.dummy.texture.DummyTexture
 import org.libreblock.gui.rendering.util.mesh.Mesh
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
@@ -91,7 +92,7 @@ class EntityFlamesWorldTest {
         val player = session.player
         player.burningTime = 100
         assertTrue(EntityLight.flame(player))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         assertFalse(EntityLight.flame(player))
 
         val block = session.spawn("falling_block")

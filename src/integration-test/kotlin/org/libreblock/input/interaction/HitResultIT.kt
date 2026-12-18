@@ -51,6 +51,7 @@ import org.libreblock.input.interaction.InteractionSpecUtil.spawn
 import org.libreblock.input.interaction.InteractionSpecUtil.stone
 import org.libreblock.protocol.packets.c2s.play.entity.interact.AttackC2SP
 import org.libreblock.protocol.packets.c2s.play.item.PickItemFromEntityC2SP
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -223,7 +224,7 @@ class HitResultIT {
         val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
         pig.forceTeleport(Vec3d(2.5, 64.0, 0.5))
         pig.physics.setOld(Vec3d(0.5, 64.0, 0.5), pig.physics.rotation)
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         session.camera.set(pig)
         for (x in 0..2) session.world[BlockPosition(x, 64, 4)] = stone(session)
         session.camera.target.update()
@@ -242,7 +243,7 @@ class HitResultIT {
         val pig = session.spawn(Pig, Vec3d(0.5, 64.0, 0.5))
         pig.physics.forceSetRotation(EntityRotation(0.0f, 90.0f))
         pig.physics.setOld(pig.physics.position, EntityRotation(0.0f, 0.0f))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         session.camera.set(pig)
         session.world[BlockPosition(0, 63, 0)] = stone(session)
         session.world[BlockPosition(0, 63, 1)] = stone(session)

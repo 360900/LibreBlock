@@ -24,9 +24,6 @@ import org.libreblock.data.entities.EntityRotation
 import org.libreblock.data.entities.StatusEffectInstance
 import org.libreblock.data.entities.data.EntityData
 import org.libreblock.data.entities.entities.LivingEntity
-import org.libreblock.data.entities.entities.player.PlayerEntity
-import org.libreblock.data.entities.entities.player.RemotePlayerEntity
-import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.projectile.FireworkRocketEntity
@@ -81,11 +78,13 @@ import org.libreblock.protocol.packets.s2c.play.entity.move.PositionRotationS2CP
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
 import org.libreblock.test.IT
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
+import java.util.UUID
 
 @Test(groups = ["physics"], dependsOnGroups = ["block"])
 class MovementSpecIT {
@@ -523,11 +522,15 @@ class MovementSpecIT {
         player.velocity(-0.1, 0.0, 0.1, 0.0)
     }
 
-    private fun PlaySession.pusher(x: Double, team: Team? = null): RemotePlayerEntity {
-        val other = RemotePlayerEntity(this, registries.entityType[PlayerEntity]!!, EntityData(this), Vec3d(x, FLOOR, 0.5), EntityRotation.EMPTY, PlayerAdditional("pusher"))
-        other.init()
-        other.additional.team = team
-        return other
+    private fun PlaySession.pusher(x: Double, team: Team? = null): LivingEntity {
+        val uuid = UUID.randomUUID()
+        val mob = registries.entityType[minecraft("zombie")]!!.build(this, Vec3d(x, FLOOR, 0.5), EntityRotation.EMPTY, EntityData(this), null)!!.apply { init() } as LivingEntity
+        mob._uuid = uuid
+        if (team != null) {
+            scoreboard.teams[team.name] = team
+            team.members += uuid.toString()
+        }
+        return mob
     }
 
     fun `77 team rules for living pushes`() {
@@ -999,7 +1002,7 @@ class MovementSpecIT {
     fun `105 camera on another entity decays the input`() {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
         val other = LocalPlayerEntity(player.session.account, player.session, SignatureKeyManagement(player.session, player.session.account))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         player.session.camera.entity = other
         player.physics().input.forwards = 0.98f
         player.physics().input.jumping = true
@@ -1109,7 +1112,7 @@ class MovementSpecIT {
         val player = world().spawn(velocity = Vec3d(0.0, -0.0784, 0.0), onGround = true)
         player.tick()
         player.velocity(0.0, -0.0784, 0.0)
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         player.abilities = Gamemodes.SPECTATOR.rewrite(player.abilities)
         player.tick()
         player.position(0.5, FLOOR - 0.0784, 0.5)

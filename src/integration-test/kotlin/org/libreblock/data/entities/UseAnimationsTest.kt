@@ -13,14 +13,17 @@
 
 package org.libreblock.data.entities
 
+import de.bixilon.kmath.mat.mat4.f.MMat4f
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.container.equipment.EquipmentSlots
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.container.stack.ItemStack
+import org.libreblock.data.entities.entities.animal.Pig
 import org.libreblock.data.entities.entities.player.Arms
 import org.libreblock.data.entities.entities.player.Hands
 import org.libreblock.data.entities.entities.player.PlayerEntity.ArmPose
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
+import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.physics.spec.MovementSpecUtil.set
 import org.libreblock.data.physics.spec.MovementSpecUtil.spawn
 import org.libreblock.data.physics.spec.MovementSpecUtil.state
@@ -28,7 +31,15 @@ import org.libreblock.data.physics.spec.MovementSpecUtil.tick
 import org.libreblock.data.physics.spec.MovementSpecUtil.world
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.item.items.Item
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil
+import org.libreblock.gui.rendering.entities.EntityRendererTestUtil.create
+import org.libreblock.gui.rendering.entities.feature.item.ItemFeature
 import org.libreblock.gui.rendering.entities.model.code.HumanoidAnimation
+import org.libreblock.gui.rendering.entities.model.code.LivingRenderState
+import org.libreblock.gui.rendering.entities.model.code.ModelPose
+import org.libreblock.gui.rendering.entities.model.code.SpearAnimation
+import org.libreblock.gui.rendering.entities.renderer.living.humanoid.HeldItems
+import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerMeshes
 import org.libreblock.gui.rendering.entities.renderer.living.player.PlayerRenderer
 import org.libreblock.gui.rendering.models.item.EntityItemOwner
 import org.libreblock.physics.ItemUsing
@@ -39,7 +50,7 @@ import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 import java.util.*
 
-/** Third-person use poses (rendering/entity-models 25 and 34), the crossbow pull (rendering/items) and the riptide spin (physics/movement 90 to 92, 99). */
+/** Third-person use poses, the crossbow pull and the riptide spin. */
 @Test(groups = ["entities"])
 class UseAnimationsTest {
 
@@ -51,6 +62,11 @@ class UseAnimationsTest {
     }
 
     private val horn = stack("goat_horn", mapOf("instrument" to mapOf("use_duration" to 7.0f, "range" to 256.0f)))
+    private val kineticSpear = stack("wooden_spear", mapOf("kinetic_weapon" to mapOf("delay_ticks" to 10, "forward_movement" to 2.0f)))
+
+    private fun assertMatrix(expected: MMat4f, actual: MMat4f) {
+        for (row in 0 until 4) for (column in 0 until 4) assertEquals(expected.unsafe[row, column], actual.unsafe[row, column], 1.0E-5f, "[$row,$column]")
+    }
 
     fun `goat horn toots while its use duration lasts`() {
         val player = world().spawn()
@@ -99,6 +115,83 @@ class UseAnimationsTest {
         assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BLOCK)
         player.use(stack("stick", mapOf("consumable" to mapOf("consume_seconds" to 2.0f, "animation" to "brush"))), 5)
         assertEquals(PlayerRenderer.armPose(player, Arms.RIGHT, Arms.RIGHT), HumanoidAnimation.ArmPose.BRUSH)
+    }
+
+    fun `third person spear use pose follows the used ticks`() {
+        val player = world().spawn()
+        player.use(kineticSpear, 5)
+        val state = LivingRenderState().apply { extract(player, 0.0f, 0.0f, 0.0f, false) }
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        HumanoidAnimation.setup(pose, state, HumanoidAnimation.Input(rightArm = HumanoidAnimation.ArmPose.SPEAR, using = Arms.RIGHT))
+
+        val expected = ModelPose(PlayerMeshes.WIDE).apply {
+            reset()
+            SpearAnimation.arm(this["right_arm"], 1.0f, 0.0f, 0.0f, false, SpearAnimation.Use(SpearAnimation.Kinetic(10.0f, forward = 2.0f), 5.0f))
+            HumanoidAnimation.bob(this, Arms.RIGHT, 0.0f)
+        }
+        val actual = pose["right_arm"]
+        val wanted = expected["right_arm"]
+        assertEquals(actual.pitch, wanted.pitch, 1.0E-5f)
+        assertEquals(actual.yaw, wanted.yaw, 1.0E-5f)
+        assertEquals(actual.roll, wanted.roll, 1.0E-5f)
+    }
+
+    fun `spear rule selects spear only for the using hand with kinetic data`() {
+        val player = world().spawn()
+        val offSpear = stack("wooden_spear", mapOf("kinetic_weapon" to mapOf("delay_ticks" to 10)))
+        player.equipment[EquipmentSlots.MAIN_HAND] = kineticSpear
+        player.equipment[EquipmentSlots.OFF_HAND] = offSpear
+        player.using = ItemUsing(Hands.MAIN, kineticSpear, 0).apply { tick = 72000 }
+        assertEquals(player.armPose(Hands.MAIN), ArmPose.SPEAR)
+        assertEquals(player.armPose(Hands.OFF), ArmPose.ITEM)
+    }
+
+    fun `third person stab swing uses the spear attack instead of a whack`() {
+        val player = world().spawn()
+        player.startSwing(Hands.MAIN, SwingTypes.STAB, 10)
+        repeat(3) { player.swing.tick() }
+        val state = LivingRenderState().apply { extract(player, 1.0f, 0.0f, 0.0f, false) }
+        assertTrue(state.stab)
+        assertEquals(state.swing, 0.2f, 1.0E-6f)
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        HumanoidAnimation.setup(pose, state, HumanoidAnimation.Input(rightArm = HumanoidAnimation.ArmPose.ITEM), bob = false)
+        assertEquals(pose["right_arm"].pitch, -kotlin.math.PI.toFloat() / 10.0f - kotlin.math.PI.toFloat() / 6.0f, 1.0E-5f)
+        assertEquals(pose["right_arm"].yaw, 0.0f, 1.0E-5f)
+        assertEquals(pose["left_arm"].pitch, 0.0f, 1.0E-5f)
+    }
+
+    fun `third person spear use pose transforms the held item`() {
+        val renderer = EntityRendererTestUtil.create().create(Pig)
+        val layer = HeldItems.Layer(renderer)
+        val player = world().spawn()
+        player.equipment[EquipmentSlots.MAIN_HAND] = kineticSpear
+        player.use(kineticSpear, 5)
+        val state = LivingRenderState().apply { extract(player, 0.0f, 0.0f, 0.0f, false) }
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+
+        val feature = HeldItems.Layer::class.java.getDeclaredField("right").apply { isAccessible = true }.get(layer) as ItemFeature
+        val expected = HeldItems.matrix(MMat4f(), Arms.RIGHT, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }.apply {
+            SpearAnimation.useItem(this, SpearAnimation.Kinetic(10.0f, forward = 2.0f), 5.0f, 1.0f, 0.0f, 0.0f)
+        }
+        assertMatrix(expected, feature.transform!!)
+    }
+
+    fun `third person spear use item pose is limited to the using arm`() {
+        val renderer = EntityRendererTestUtil.create().create(Pig)
+        val layer = HeldItems.Layer(renderer)
+        val player = world().spawn()
+        val offSpear = stack("wooden_spear", mapOf("kinetic_weapon" to mapOf("delay_ticks" to 10, "forward_movement" to 2.0f)))
+        player.equipment[EquipmentSlots.MAIN_HAND] = kineticSpear
+        player.equipment[EquipmentSlots.OFF_HAND] = offSpear
+        player.use(kineticSpear, 5)
+        val state = LivingRenderState().apply { extract(player, 0.0f, 0.0f, 0.0f, false) }
+        val pose = ModelPose(PlayerMeshes.WIDE).apply { reset() }
+        layer.submit(player, state, MMat4f()) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+
+        val left = HeldItems.Layer::class.java.getDeclaredField("left").apply { isAccessible = true }.get(layer) as ItemFeature
+        val expected = HeldItems.matrix(MMat4f(), Arms.LEFT, false) { matrix, arm -> HeldItems.humanoid(matrix, pose, arm) }
+        assertMatrix(expected, left.transform!!)
     }
 
     fun `use ticks of the item owner follow the entity`() {

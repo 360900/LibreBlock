@@ -15,6 +15,8 @@
 package org.libreblock.gui.rendering.entities.model.code
 
 import de.bixilon.kmath.mat.mat4.f.MMat4f
+import org.libreblock.data.container.equipment.EquipmentSlots
+import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.direction.Directions
 import org.libreblock.data.entities.Poses
 import org.libreblock.data.entities.entities.LivingEntity
@@ -27,6 +29,7 @@ import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.properties.EntityAttachments
 import org.libreblock.data.entities.entities.swing.SwingTypes
 import org.libreblock.data.registries.effects.attributes.MinecraftAttributes
+import org.libreblock.data.registries.item.behavior.ItemData
 import org.libreblock.data.world.chunk.light.types.LightLevel
 import org.libreblock.gui.rendering.entities.portrait.EntityPortrait
 
@@ -56,6 +59,11 @@ class LivingRenderState {
     var swingArm = Arms.RIGHT
     var stab = false
     var mainArm = Arms.RIGHT
+    var mainHand: ItemStack? = null
+    var offHand: ItemStack? = null
+    var usingArm: Arms? = null
+    var usingTicks = 0
+    var sinceKineticHit = 0.0f
     var passenger = false
     var crouching = false
     var sleeping = false
@@ -112,9 +120,23 @@ class LivingRenderState {
             is Mob -> if (entity.isLeftHanded) Arms.LEFT else Arms.RIGHT
             else -> Arms.RIGHT
         }
+        mainHand = entity.equipment[EquipmentSlots.MAIN_HAND]
+        offHand = entity.equipment[EquipmentSlots.OFF_HAND]
+        usingArm = entity.usingHand?.getArm(mainArm)
+        usingTicks = entity.usingTicks
+        sinceKineticHit = if (entity.lastKineticHit < 0) 0.0f else (entity.session.world.time.age - entity.lastKineticHit).toFloat() + partial
         swing = entity.swingAnimation(partial)
         swingArm = if (entity.swingingHand == Hands.MAIN) mainArm else mainArm.opposite()
         stab = entity.swing.active?.type == SwingTypes.STAB
+    }
+
+    /** The held stack of [arm]: the main hand on the main arm, otherwise the off hand. */
+    fun hand(arm: Arms): ItemStack? = if (arm == mainArm) mainHand else offHand
+
+    /** The spear use parameters of [arm] when the spear use rule selects it. */
+    fun spearUse(arm: Arms): SpearAnimation.Use? {
+        val data = ItemData.kineticWeaponUse(hand(arm), arm, usingArm, usingTicks) ?: return null
+        return SpearAnimation.Use(SpearAnimation.kinetic(data), usingTicks.toFloat())
     }
 
     /** inventory/containers follow rule: the portrait's body yaw, head yaw and head pitch (0 while fall flying), drawn at entity scale 1. */

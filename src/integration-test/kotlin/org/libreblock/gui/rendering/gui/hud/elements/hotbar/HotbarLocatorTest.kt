@@ -49,6 +49,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.packets.s2c.play.world.WaypointS2CP
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.MonotonicClock
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertTrue
@@ -191,7 +192,7 @@ class HotbarLocatorTest {
 
     fun `locator bar without camera entity draws only its background`() {
         val session = createSession()
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         session.waypoints.track(WaypointManager.Waypoint("home", ResourceLocation("minecraft", "default"), null, WaypointS2CP.Data.Position(Vec3i(10, 64, 10))))
         val (_, hotbar) = renderer(session)
         session.camera::entity.forceSet(DataObserver<Entity?>(null))
@@ -206,7 +207,7 @@ class HotbarLocatorTest {
 
     fun `snapped waypoint target uses the frame game-time partial tick`() {
         val session = createSession()
-        session.player.additional.gamemode = Gamemodes.CREATIVE
+        session.player.testEntryGamemode(Gamemodes.CREATIVE)
         session.player.lastTickTime = TimeSource.Monotonic.markNow()
         val (renderer, hotbar) = renderer(session)
         val uuid = UUID(1, 2)

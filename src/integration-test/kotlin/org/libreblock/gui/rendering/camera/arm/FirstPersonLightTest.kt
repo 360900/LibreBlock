@@ -45,6 +45,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.tick.TickTimer
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.network.session.play.tick.Ticks.Companion.ticks
+import org.libreblock.test.testEntryGamemode
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
@@ -167,7 +168,7 @@ class FirstPersonLightTest {
         session[0, 64, 0] = session.state("fire")
         val player = session.spawn(onGround = true)
         player.abilities = Abilities(invulnerable = true)
-        player.additional.gamemode = Gamemodes.CREATIVE
+        player.testEntryGamemode(Gamemodes.CREATIVE)
         player.forceTick()
         assertFalse(player.isOnFire)
         assertEquals(player.burningTime, 1)
@@ -246,7 +247,7 @@ class FirstPersonLightTest {
         val session = createSession()
         val player = player(session = session)
         val zombie = spawn(session, "zombie", Vec3d(20.5, 64.0, 20.5))
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         assertFalse(ArmRenderer.shouldDraw(true, true, zombie, player))
     }
 

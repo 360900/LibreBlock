@@ -31,6 +31,11 @@ class RemotePlayerEntity(
     rotation: EntityRotation = EntityRotation.EMPTY,
     additional: PlayerAdditional,
 ) : PlayerEntity(session, entityType, data, position, rotation, additional) {
+    init {
+        // Remote players have no physics.
+        noPhysics = true
+    }
+
     private var velocityTarget = Vec3d.EMPTY
 
     override fun rendersAt(distance2: Double, viewScale: Double) = EntityDistanceGates.far(distance2, averageEdge, viewScale)

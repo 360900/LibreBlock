@@ -51,6 +51,7 @@ import org.libreblock.tags.MinecraftTagTypes
 import org.libreblock.tags.Tag
 import org.libreblock.tags.TagList
 import org.libreblock.tags.TagManager
+import org.libreblock.test.testEntryGamemode
 import org.testng.Assert.assertEquals
 import org.testng.Assert.assertFalse
 import org.testng.Assert.assertTrue
@@ -953,7 +954,7 @@ class StepFallSoundsIT {
     fun `26 a spectator runs no inside-block pass`() {
         val setup = setup(null)
         val player = setup.honey()
-        player.additional.gamemode = Gamemodes.SPECTATOR
+        player.testEntryGamemode(Gamemodes.SPECTATOR)
         val level = Draws(ints = listOf(0))
         LevelEventTestUtil.setRandom(setup.session, level)
         player.forceTick()
