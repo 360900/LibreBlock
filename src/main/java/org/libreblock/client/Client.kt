@@ -128,6 +128,10 @@ class Client(
     @Volatile
     private var startup: AssetsProgress? = null
 
+    /** Run-once guard for leaving the startup title. */
+    @Volatile
+    private var startupFinished = false
+
     fun start(audio: Boolean = true, assets: Boolean = true, boot: AbstractLatch? = null) {
         MonotonicClock.unfreeze()
         ClientCrashes.created = System.currentTimeMillis()
@@ -147,6 +151,7 @@ class Client(
 
         val progress = if (assets) AssetsProgress() else null
         startup = progress
+        startupFinished = false
         context.assetsProgress = progress
         openTitle()
         if ((boot?.count ?: 0) > 0 || progress != null) startupOverlay(boot, progress)
@@ -666,7 +671,13 @@ class Client(
     internal fun abortPackReload(bound: PlaySession?) {
         val conn = current
         val leaving = if (bound != null) conn?.session === bound else state == ClientStates.DISCONNECTED
-        if (leaving && returnToMenu(conn)) openTitle()
+        if (leaving && returnToMenu(conn)) {
+            openTitle()
+            return
+        }
+        val assets = startup ?: return
+        if (state != ClientStates.TITLE || context.assetsProgress !== assets || assets.finished) return
+        context.queue += { gui()?.let { finishStartup(it, assets) } }
     }
 
     /** Disconnects from [session] and shows [reason] on the disconnect screen */
@@ -685,27 +696,31 @@ class Client(
         val booted = { if (boot == null || boot.total <= 0) 1.0f else (boot.total - boot.count).toFloat() / boot.total }
         val progress = { if (assets == null) booted() else (booted() + if (assets.finished) 1.0f else assets.fraction) / 2.0f }
         gui.overlay = ReloadOverlay(gui, fadeIn = false, progress, complete = { (boot?.count ?: 0) <= 0 && assets?.finished != false }) {
-            context.queue += queue@{
-                // Only a startup still owning the title goes on from it.
-                if (state != ClientStates.TITLE || startup !== assets || context.assetsProgress !== assets) return@queue
-                if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return@queue
-                if (GameOptionsManager.options.onboardAccessibility.value) {
-                    AccessibilityOnboardingScreen.openOrNext(gui) {
-                        if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
-                            TitleScreen.fadeNext = true
-                            TitleScreen.logoOpaqueNext = true
-                            TitleScreen.afterOnboarding = true
-                            gui.gui.open(TitleScreen)
-                        }
-                    }
-                    return@queue
-                }
-                if (QuickPlayJoin.run(gui, QuickPlay.requested)) return@queue
-                TitleScreen.fadeNext = true
-                TitleScreen.afterOnboarding = false
-                gui.gui.open(TitleScreen)
-            }
+            context.queue += { gui()?.let { finishStartup(it, assets) } }
         }
+    }
+
+    private fun finishStartup(gui: GUIRenderer, assets: AssetsProgress?) {
+        // Only a startup still owning the title goes on from it.
+        if (state != ClientStates.TITLE || startup !== assets || context.assetsProgress !== assets) return
+        if ((gui.gui.elementOrder.singleOrNull() as? LayoutedGUIElement<*>)?.layout !is TitleScreen) return
+        if (startupFinished) return
+        startupFinished = true
+        if (GameOptionsManager.options.onboardAccessibility.value) {
+            AccessibilityOnboardingScreen.openOrNext(gui) {
+                if (!QuickPlayJoin.run(gui, QuickPlay.requested)) {
+                    TitleScreen.fadeNext = true
+                    TitleScreen.logoOpaqueNext = true
+                    TitleScreen.afterOnboarding = true
+                    gui.gui.open(TitleScreen)
+                }
+            }
+            return
+        }
+        if (QuickPlayJoin.run(gui, QuickPlay.requested)) return
+        TitleScreen.fadeNext = true
+        TitleScreen.afterOnboarding = false
+        gui.gui.open(TitleScreen)
     }
 
     private fun openTitle() {

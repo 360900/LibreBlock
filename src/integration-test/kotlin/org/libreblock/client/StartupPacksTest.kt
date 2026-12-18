@@ -29,6 +29,8 @@ import org.libreblock.assets.pack.PackSource
 import org.libreblock.assets.pack.PackSources
 import org.libreblock.assets.pack.PackStackAssetsManager
 import org.libreblock.client.notifications.PeriodicNotifications.Notification
+import org.libreblock.client.quickplay.QuickPlay
+import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.resourcepack.PackService
 import org.libreblock.config.options.GameOptions
 import org.libreblock.config.options.GameOptionsManager
@@ -50,6 +52,7 @@ import org.libreblock.properties.LibreBlockPropertiesLoader
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.PlaySessionStates
 import org.libreblock.protocol.versions.Versions
+import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
 import org.libreblock.util.KUtil.startInit
 import org.testng.Assert.assertEquals
@@ -63,6 +66,7 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.div
@@ -407,6 +411,63 @@ class StartupPacksTest {
             assertTrue("incompatibleResourcePacks:[]" in saved)
             assertTrue("startedCleanly:true" in saved)
             assertEquals(toasts, listOf("resourcePack.load_fail" to null))
+        }
+    }
+
+    private fun resetQuickPlay() {
+        val ran = QuickPlayJoin::class.java.getDeclaredField("ran").apply { isAccessible = true }.get(null) as AtomicBoolean
+        ran.set(false)
+    }
+
+    fun `failed recovery at startup runs quick play`() {
+        val previousRequested = QuickPlay.requested
+        val previousHome = RunConfiguration.home
+        fixture("gone.zip") {
+            try {
+                RunConfiguration.home = root / "home"
+                QuickPlay.requested = QuickPlay.Variant.Singleplayer("Missing")
+                resetQuickPlay()
+                val failing = required { throw NoSuchFileException("required") }
+                start(failing)
+                finish()
+                val frames = client.context.renderStats.totalFrames
+                await("startup completion") { client.context.renderStats.totalFrames >= frames + 3 }
+                val screen = client.context.renderer[GUIRenderer]!!.gui.screens.firstOrNull()
+                assertTrue(screen is DisconnectedScreen, "quick play did not run after failed recovery: $screen")
+            } finally {
+                QuickPlay.requested = previousRequested
+                resetQuickPlay()
+                RunConfiguration.home = previousHome
+            }
+        }
+    }
+
+    fun `failed recovery while startup assets load keeps the startup owner and commits`() {
+        val previousRequested = QuickPlay.requested
+        val previousHome = RunConfiguration.home
+        fixture("gone.zip") {
+            try {
+                RunConfiguration.home = root / "home"
+                QuickPlay.requested = QuickPlay.Variant.Singleplayer("Missing")
+                resetQuickPlay()
+                start(required = null)
+                val gui = client.context.renderer[GUIRenderer]!!
+                PackService.abort()
+                await("startup completion") { gui.gui.screens.firstOrNull() is DisconnectedScreen }
+                assertFalse(progress.finished, "startup assets finished before recovery completion")
+                resume.countDown()
+                await("startup worker") { progress.finished }
+                assertSame(client.environment.assets.packs, candidate)
+                assertTrue(candidate.loaded)
+                assertTrue(client.environment.assets.loaded)
+                assertTrue(defaults.loaded)
+                assertFalse(initial.assets.loaded)
+                assertSame(client.context.environment, client.environment)
+            } finally {
+                QuickPlay.requested = previousRequested
+                resetQuickPlay()
+                RunConfiguration.home = previousHome
+            }
         }
     }
 

@@ -63,7 +63,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
     private val glyphs = GlyphWidths { guiRenderer.context.font.default[it]?.advance?.toInt() ?: 0 }
     var rows: List<Row> = emptyList()
         private set
-    var scroll = 0
+    var scroll = 0.0
         private set
     private var requested = false
     private var opened = false
@@ -106,7 +106,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
                 is GameRules.Entry.Rule -> Row.Rule(entry.rule, TextWidgets.multiLine(tr(entry.rule.key).message, glyphs, LABEL_WIDTH).take(2)).also { it.element = add(control(it)) }
             }
         }
-        scroll = 0
+        scroll = 0.0
         forceSilentApply()
     }
 
@@ -173,7 +173,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     private fun listHeight(height: Int) = max(0, height - HEADER - ScreenSpec.FOOTER)
     private fun contentLeft(width: Int) = width / 2 - ROW_WIDTH / 2 + 2
-    private fun entryTop(index: Int) = HEADER + 2 + ENTRY_HEIGHT * index - scroll
+    private fun entryTop(index: Int) = HEADER + 2 + ENTRY_HEIGHT * index - scroll.toInt()
     private fun maxScroll(height: Int) = max(0, ENTRY_HEIGHT * rows.size + 4 - listHeight(height))
     private fun stackWidth() = max(SEARCH_WIDTH, HudCanvas.width(guiRenderer, tr("editGamerule.title")))
 
@@ -184,7 +184,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         }
         val stack = (width - stackWidth()) / 2
         move(search, stack + (stackWidth() - SEARCH_WIDTH) / 2, STACK_TOP + ScreenSpec.FONT_HEIGHT + STACK_SPACING)
-        scroll = scroll.coerceIn(0, maxScroll(height))
+        scroll = scroll.coerceIn(0.0, maxScroll(height).toDouble())
         val clip = Rect(0, HEADER, width, listHeight(height))
         val left = contentLeft(width)
         for ((index, row) in rows.withIndex()) {
@@ -203,7 +203,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
 
     override fun onScroll(position: Vec2f, scrollOffset: Vec2f): Boolean {
         if (!edits.received || position.y < HEADER || position.y >= HEADER + listHeight(height)) return true
-        scroll = (scroll - scrollOffset.y * ENTRY_HEIGHT / 2).toInt().coerceIn(0, maxScroll(height))
+        scroll = (scroll - scrollOffset.y * (ENTRY_HEIGHT / 2)).coerceIn(0.0, maxScroll(height).toDouble())
         hide()
         forceSilentApply()
         return true
@@ -232,7 +232,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         val left = width / 2 - ROW_WIDTH / 2
         val y = position.y.toInt()
         val inside = position.x >= left && position.x < left + ROW_WIDTH && y >= HEADER && y < HEADER + listHeight(height)
-        val index = Math.floorDiv(y - HEADER - 2 + scroll, ENTRY_HEIGHT)
+        val index = Math.floorDiv(y - HEADER - 2 + scroll.toInt(), ENTRY_HEIGHT)
         val row = if (inside) rows.getOrNull(index) as? Row.Rule else null
         if (row === hovered) return true
         hide()
@@ -268,7 +268,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
     override fun drawBackground(canvas: HudCanvas) {
         super.drawBackground(canvas)
         if (!edits.received) return
-        ScreenBackground.tile(canvas, if (session == null) LanguageSettingsMenu.LIST else LanguageSettingsMenu.LIST_IN_WORLD, 0, HEADER, width, listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll % ScreenSpec.MENU_TILE))
+        ScreenBackground.tile(canvas, if (session == null) LanguageSettingsMenu.LIST else LanguageSettingsMenu.LIST_IN_WORLD, 0, HEADER, width, listHeight(height), ScreenSpec.MENU_TILE, 0, -(scroll.toInt() % ScreenSpec.MENU_TILE))
     }
 
     override fun drawForeground(canvas: HudCanvas) {
@@ -286,7 +286,7 @@ class GameRulesScreen(guiRenderer: GUIRenderer, private val creation: Creation? 
         ScreenBackground.tile(canvas, if (session == null) ScreenSprites.HEADER_SEPARATOR else LanguageSettingsMenu.HEADER_IN_WORLD, 0, HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, if (session == null) ScreenSprites.FOOTER_SEPARATOR else LanguageSettingsMenu.FOOTER_IN_WORLD, 0, HEADER + listHeight(height), width, 2, ScreenSpec.MENU_TILE)
         val bar = ScrollArea(0, HEADER, width, listHeight(height), ENTRY_HEIGHT * rows.size + 4)
-        bar.amount = scroll.toDouble()
+        bar.amount = scroll
         if (!bar.canScroll) return
         val barX = (width / 2 + ROW_WIDTH / 2 + 8).toFloat()
         canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], barX, HEADER.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), listHeight(height).toFloat())

@@ -92,8 +92,10 @@ object WorldOptionsSpec {
 
         val asksLock get() = wantedLock != initialLock
 
+        fun next(reverse: Boolean = false) = Difficulties[Math.floorMod(shown.ordinal + if (reverse) -1 else 1, Difficulties.VALUES.size)]
+
         fun cycle(reverse: Boolean) {
-            shown = Difficulties[Math.floorMod(shown.ordinal + if (reverse) -1 else 1, Difficulties.VALUES.size)]
+            shown = next(reverse)
             wantedDifficulty = shown
             evaluate()
         }

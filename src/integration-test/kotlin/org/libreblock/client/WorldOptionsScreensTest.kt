@@ -29,6 +29,7 @@ import org.libreblock.test.ITUtil.allocate
 import org.libreblock.test.testGamemode
 import java.util.concurrent.CopyOnWriteArrayList
 import org.libreblock.assets.AssetsLoader
+import org.libreblock.config.key.KeyCodes
 import org.libreblock.config.profile.ProfileTestUtil.createProfiles
 import org.libreblock.data.entities.event.EntityEventHandler
 import org.libreblock.data.language.IntegratedLanguage
@@ -36,7 +37,12 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.world.difficulty.Difficulties
 import org.libreblock.data.world.difficulty.WorldDifficulty
 import org.libreblock.data.world.gamerule.GameRules
+import org.libreblock.gui.narrator.NarrationElements
+import org.libreblock.gui.narrator.NarrationOutput
+import org.libreblock.gui.narrator.NarrationTriggers
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.events.input.KeyInputEvent
+import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.input.button.ButtonElement
 import org.libreblock.gui.rendering.gui.elements.input.textbox.TextBoxElement
@@ -46,6 +52,7 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.GameRulesScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostedWorld
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.PopupScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsScreen
+import org.libreblock.gui.rendering.gui.gui.screen.menu.world.WorldOptionsSpec as Spec
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ConfirmScreen
 import org.libreblock.gui.rendering.gui.gui.screen.spec.IconButtonElement
 import org.libreblock.gui.rendering.gui.gui.screen.spec.ScreenText
@@ -163,6 +170,14 @@ class WorldOptionsScreensTest {
 
     private fun difficulty(name: String) = "${t("options.difficulty")}: ${t("options.difficulty.$name")}"
 
+    private class Recorder : NarrationOutput {
+        val parts = mutableListOf<String>()
+        override val trigger get() = NarrationTriggers.KEYBOARD
+        override fun tr(key: String, vararg data: Any?) = if (data.isEmpty()) key else "$key(${data.joinToString()})"
+        override fun add(type: NarrationElements, vararg text: String) { parts += "$type ${text.joinToString()}" }
+        override fun nest() = this
+    }
+
     fun `world options layout`() = run {
         val screen = options()
         assertEquals(pos(screen, screen.difficulty), Vec2f(59, 62))
@@ -218,6 +233,36 @@ class WorldOptionsScreensTest {
         assertTrue(screen.lock.locked)
         assertEquals(screen.difficulty.tooltip!!.message, t("options.worldOptions.difficulty.disabled.hardcore.tooltip"))
         assertFalse(screen.gameRules.disabled)
+    }
+
+    fun `world options difficulty button is a cycle button`() = run {
+        val screen = options()
+        val narration = Recorder()
+        fire { screen.difficulty.narrate(narration, true) }
+        assertEquals(narration.parts, listOf(
+            "TITLE gui.narrate.button(options.generic_value(${t("options.difficulty")}, ${t("options.difficulty.normal")}))",
+            "USAGE narration.cycle_button.usage.focused(options.generic_value(${t("options.difficulty")}, ${t("options.difficulty.hard")}))",
+        ))
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.PRESS)) }
+        fire { screen.difficulty.onKey(KeyCodes.KEY_ENTER, KeyChangeTypes.PRESS) }
+        fire { context.events.fire(KeyInputEvent(context, KeyCodes.KEY_LEFT_SHIFT, KeyChangeTypes.RELEASE)) }
+        assertEquals(label(screen.difficulty), difficulty("easy"))
+        assertFalse(screen.apply.disabled)
+        press(screen.difficulty)
+        assertEquals(label(screen.difficulty), difficulty("normal"))
+        assertTrue(screen.apply.disabled)
+    }
+
+    fun `world options wheel deltas accumulate fractionally`() = run {
+        val screen = hosted(FakeHost())
+        fire { screen.onScroll(Vec2f(200, 100), Vec2f(0.0f, -0.25f)) }
+        assertEquals(screen.scroll.toDouble(), 2.5)
+        fire { screen.layout(427, 240) }
+        assertEquals(pos(screen, screen.defaultMode!!), Vec2f(59, Spec.rowY(1, 2)))
+        fire { screen.onScroll(Vec2f(200, 100), Vec2f(0.0f, -0.25f)) }
+        assertEquals(screen.scroll.toDouble(), 5.0)
+        fire { screen.layout(427, 240) }
+        assertEquals(pos(screen, screen.defaultMode!!), Vec2f(59, Spec.rowY(1, 5)))
     }
 
     fun `world options apply`() = run {
@@ -334,11 +379,21 @@ class WorldOptionsScreensTest {
         assertEquals(screen.rows[1].element.size, Vec2f(44, 20))
         assertEquals((screen.rows[1] as GameRulesScreen.Row.Rule).rule.id, "command_block_output")
         fire { screen.onScroll(Vec2f(200, 100), Vec2f(0, -1000)) }
-        assertEquals(screen.scroll, 1393)
+        assertEquals(screen.scroll, 1393.0)
 
         fire { GameRulesScreen.receive(gui, mapOf(minecraft("pvp") to "false")) }
         assertEquals(screen.rows.size, 65)
         assertEquals(sent(), emptyList<String>())
+    }
+
+    fun `game rules wheel deltas accumulate fractionally`() = run {
+        val screen = rules()
+        fire { GameRulesScreen.receive(gui, GameRules.enabled(session.features).associate { it.identifier to GameRules.format(it.default) }) }
+        fire { repeat(6) { screen.onScroll(Vec2f(200, 100), Vec2f(0.0f, -0.05f)) } }
+        assertEquals(screen.scroll, 3.6, 1.0e-5)
+        fire { screen.layout(427, 240) }
+        val header = screen.rows[0].element
+        assertEquals(pos(screen, header), Vec2f(213 - header.size.x.toInt() / 2, 39))
     }
 
     private fun row(screen: GameRulesScreen, path: String) = screen.rows.first { it is GameRulesScreen.Row.Rule && it.rule.id == path }.element
@@ -503,7 +558,7 @@ class WorldOptionsScreensTest {
         assertEquals(pos(screen, screen.cancel), Vec2f(217, 214))
 
         fire { screen.onScroll(Vec2f(200, 100), Vec2f(0, -10)) }
-        assertEquals(screen.scroll, 44)
+        assertEquals(screen.scroll, 44.0)
         fire { screen.layout(427, 240) }
         assertEquals(pos(screen, screen.force!!), Vec2f(217, 179))
         assertEquals(pos(screen, screen.widgets.first()).y, -3.0f)

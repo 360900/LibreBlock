@@ -19,6 +19,7 @@ import org.libreblock.data.text.BaseComponent
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.world.difficulty.Difficulties
+import org.libreblock.gui.narrator.CycleNarration
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.elements.Element
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
@@ -33,7 +34,6 @@ import org.libreblock.gui.rendering.gui.gui.screen.menu.world.HostOptionsSpec as
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipButton
 import org.libreblock.gui.rendering.gui.gui.screen.title.singleplayer.TipTextBox
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
-import org.libreblock.gui.rendering.gui.input.ModifierKeys
 import org.libreblock.gui.rendering.gui.widgets.Rect
 import org.libreblock.gui.rendering.gui.widgets.ScrollArea
 import org.libreblock.singleplayer.LanHost
@@ -66,7 +66,10 @@ class WorldOptionsScreen(
     val defaultMode = host?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(it.default) }) { reverse -> it.cycleDefault(reverse); changed() }) }
     val personal = host?.personal?.let { add(TipButton(guiRenderer, Spec.GRID_WIDTH, { tip(host.personal) }) { reverse -> host.cyclePersonal(reverse); changed() }) }
     val allow = host?.let { add(TipButton(guiRenderer, ScreenSpec.BUTTON_WIDTH, { tip(it.allow) }) { _ -> it.toggleAllow(); refreshDifficulty(); changed() }) }
-    val difficulty = add(TooltipButtonElement(guiRenderer, "", Spec.DIFFICULTY_WIDTH) { cycle() })
+    val difficulty = add(TooltipButtonElement(guiRenderer, "", Spec.DIFFICULTY_WIDTH) { cycleDifficulty(false) }.apply {
+        previousStep = { cycleDifficulty(true) }
+        cycle = { CycleNarration(tr("options.difficulty").plain, name(state.shown).plain, name(state.next()).plain) }
+    })
     val lock = add(LockButtonElement(guiRenderer, { BaseComponent(tr("narrator.button.difficulty_lock"), TextComponent(", "), tr(if (it) "narrator.button.difficulty_lock.locked" else "narrator.button.difficulty_lock.unlocked")) }) { toggleLock() })
     val gameRules = add(TooltipButtonElement(guiRenderer, tr("editGamerule.inGame.button"), ScreenSpec.BUTTON_WIDTH) { GameRulesScreen.open(guiRenderer) })
     private val multiplayer = host?.let { add(OptionsListScreen.HeaderElement(guiRenderer, TextComponent(tr(Host.MULTIPLAYER_TITLE).message).bold().underline())) }
@@ -79,7 +82,7 @@ class WorldOptionsScreen(
     private val content: List<Element> = listOfNotNull(section, defaultMode, personal, allow, difficulty, lock, gameRules, multiplayer, lan, port, access, force)
     private val contentHeight = Spec.contentHeight(host != null, personal != null)
     private var syncing = false
-    var scroll = 0
+    var scroll = 0.0
         private set
 
     override val keepsState get() = true
@@ -138,8 +141,8 @@ class WorldOptionsScreen(
 
     private fun name(difficulty: Difficulties) = tr("options.difficulty.${difficulty.name.lowercase()}")
 
-    private fun cycle() {
-        state.cycle(guiRenderer.isKeyDown(ModifierKeys.SHIFT))
+    private fun cycleDifficulty(reverse: Boolean) {
+        state.cycle(reverse)
         changed()
     }
 
@@ -253,28 +256,29 @@ class WorldOptionsScreen(
     }
 
     override fun layout(width: Int, height: Int) {
-        scroll = scroll.coerceIn(0, Spec.maxScroll(height, contentHeight))
+        scroll = scroll.coerceIn(0.0, Spec.maxScroll(height, contentHeight).toDouble())
+        val offset = scroll.toInt()
         val clip = Rect(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height))
         val left = Spec.columnX(width, 0)
         val right = Spec.columnX(width, 1)
         var row = 1
-        move(section, Spec.sectionX(width, section.size.x.toInt()), Spec.rowY(0, scroll), clip = clip)
-        defaultMode?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
-        personal?.let { move(it, left, Spec.rowY(row++, scroll), clip = clip) }
+        move(section, Spec.sectionX(width, section.size.x.toInt()), Spec.rowY(0, offset), clip = clip)
+        defaultMode?.let { move(it, left, Spec.rowY(row++, offset), clip = clip) }
+        personal?.let { move(it, left, Spec.rowY(row++, offset), clip = clip) }
         val cells = listOfNotNull(allow, difficulty, gameRules)
         for ((index, cell) in cells.withIndex()) {
             val x = if (index % 2 == 0) left else right
-            val y = Spec.rowY(row + index / 2, scroll)
+            val y = Spec.rowY(row + index / 2, offset)
             move(cell, x, y, clip = clip)
             if (cell === difficulty) move(lock, x + Spec.DIFFICULTY_WIDTH, y, clip = clip)
         }
         multiplayer?.let { header ->
             val grid = Spec.multiplayerGrid(personal != null)
-            move(header, Spec.sectionX(width, header.size.x.toInt()), Spec.rowY(0, scroll, grid), clip = clip)
-            move(lan!!, left, Spec.rowY(1, scroll, grid), clip = clip)
-            move(port!!, right, Spec.rowY(1, scroll, grid), clip = clip)
-            move(access!!, left, Spec.rowY(2, scroll, grid), clip = clip)
-            move(force!!, right, Spec.rowY(2, scroll, grid), clip = clip)
+            move(header, Spec.sectionX(width, header.size.x.toInt()), Spec.rowY(0, offset, grid), clip = clip)
+            move(lan!!, left, Spec.rowY(1, offset, grid), clip = clip)
+            move(port!!, right, Spec.rowY(1, offset, grid), clip = clip)
+            move(access!!, left, Spec.rowY(2, offset, grid), clip = clip)
+            move(force!!, right, Spec.rowY(2, offset, grid), clip = clip)
         }
         val footer = ScreenSpec.HeaderFooter(width, height, Spec.HEADER, Spec.FOOTER)
         val buttons = footer.centerX(2 * ScreenSpec.BUTTON_WIDTH + Spec.COLUMN_SPACING)
@@ -288,12 +292,12 @@ class WorldOptionsScreen(
         val y = position.y - Spec.HEADER
         if (x < 0 || y < 0 || x >= Spec.SCROLL_WIDTH || y >= Spec.scrollHeight(height)) return true
         if (contentHeight <= Spec.scrollHeight(height)) return true
-        scrollTo((scroll - scrollOffset.y * Spec.WHEEL_STEP).toInt())
+        scrollTo(scroll - scrollOffset.y * Spec.WHEEL_STEP)
         return true
     }
 
-    private fun scrollTo(value: Int) {
-        scroll = value.coerceIn(0, Spec.maxScroll(height, contentHeight))
+    private fun scrollTo(value: Double) {
+        scroll = value.coerceIn(0.0, Spec.maxScroll(height, contentHeight).toDouble())
         forceSilentApply()
     }
 
@@ -311,7 +315,7 @@ class WorldOptionsScreen(
 
     override fun drawBackground(canvas: HudCanvas) {
         super.drawBackground(canvas)
-        val (u, v) = Spec.textureStart(width, height, scroll)
+        val (u, v) = Spec.textureStart(width, height, scroll.toInt())
         ScreenBackground.tile(canvas, LanguageSettingsMenu.LIST_IN_WORLD, 0, Spec.HEADER, width, height - Spec.HEADER - Spec.FOOTER, ScreenSpec.MENU_TILE, -u, -v)
     }
 
@@ -321,7 +325,7 @@ class WorldOptionsScreen(
         ScreenBackground.tile(canvas, LanguageSettingsMenu.HEADER_IN_WORLD, 0, Spec.HEADER - 2, width, 2, ScreenSpec.MENU_TILE)
         ScreenBackground.tile(canvas, LanguageSettingsMenu.FOOTER_IN_WORLD, 0, height - Spec.FOOTER, width, 2, ScreenSpec.MENU_TILE)
         val bar = ScrollArea(Spec.scrollX(width), Spec.HEADER, Spec.SCROLL_WIDTH, Spec.scrollHeight(height), contentHeight)
-        bar.amount = scroll.toDouble()
+        bar.amount = scroll
         if (!bar.canScroll) return
         canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller_background"], bar.barX.toFloat(), bar.y.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.height.toFloat())
         canvas.sprite(ScreenSprites[guiRenderer, "widget/scroller"], bar.barX.toFloat(), bar.handleTop.toFloat(), ScrollArea.BAR_WIDTH.toFloat(), bar.handleHeight.toFloat())
