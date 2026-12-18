@@ -272,6 +272,18 @@ class DynamicTextureArrayTest {
         assertEquals(texture.state, DynamicTextureState.LOADED)
     }
 
+    fun `a single level texture is uploaded without mipmaps and samples level zero`() {
+        val array = DummyDynamicTextureArray(context(), mipmaps = 4)
+        val texture = array.pushSingle("x", async = false) { buffer(16, RED) }
+        assertEquals(texture.data!!.collect().size, 1)
+        assertEquals(array.layers[0]!!.size, 1)
+        assertEquals(texture.sampler, TextureSampler.STANDALONE)
+        assertEquals(texture.shaderId, ShaderTextureIds.of(array.index, 0, ShaderTextureIds.SINGLE_LEVEL))
+        array.reload()
+        assertEquals(array.layers[0]!!.size, 1)
+        assertEquals(texture.state, DynamicTextureState.LOADED)
+    }
+
     fun `standalone layers are filled and flagged as their sampler says`() {
         val array = DummyDynamicTextureArray(context(), initialSize = 2, resolution = 4)
         val row = RGBA8Buffer(Vec2i(2, 1)).apply { setRGBA(0, 0, 255, 0, 0, 255); setRGBA(1, 0, 0, 0, 255, 255) }

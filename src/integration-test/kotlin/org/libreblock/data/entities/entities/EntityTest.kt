@@ -22,10 +22,13 @@ import org.libreblock.data.registries.entities.EntityType
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.TextComponent
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.gui.rendering.entities.easteregg.EntityEasterEggs.isFlipped
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertSame
+import org.testng.Assert.assertTrue
 import org.testng.annotations.Test
 
 @Test(groups = ["entities"])
@@ -65,5 +68,18 @@ class EntityTest {
             override fun build(session: PlaySession, entityType: EntityType, data: EntityData, position: Vec3d, rotation: EntityRotation) = Broken()
             override val identifier = libreblock("test")
         }
+    }
+
+    fun `mannequin upside down check keeps legacy formatting codes`() {
+        val session = createSession()
+        val mannequin = Mannequin(session, EntityType(Mannequin.identifier, null, 0.6f, 1.8f, factory = Mannequin), EntityData(session), Vec3d.EMPTY, EntityRotation.EMPTY)
+        mannequin.data[Entity.CUSTOM_NAME_DATA] = "§4Dinnerbone"
+        assertFalse(mannequin.isFlipped())
+        mannequin.data[Entity.CUSTOM_NAME_DATA] = "§4Grumm"
+        assertFalse(mannequin.isFlipped())
+        mannequin.data[Entity.CUSTOM_NAME_DATA] = TextComponent("Dinnerbone").color(ChatColors.RED)
+        assertTrue(mannequin.isFlipped())
+        mannequin.data[Entity.CUSTOM_NAME_DATA] = "Grumm"
+        assertTrue(mannequin.isFlipped())
     }
 }

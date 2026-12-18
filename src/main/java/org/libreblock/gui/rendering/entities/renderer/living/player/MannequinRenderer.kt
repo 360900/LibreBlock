@@ -60,7 +60,7 @@ class MannequinRenderer(renderer: EntitiesRenderer, entity: Mannequin) : AvatarR
             lookup = null
             return
         }
-        val shared = skins.lookup(ResolvableProfile.of(profile), entity.session.tabList, fresh = true)
+        val shared = skins.lookup(ResolvableProfile.of(profile), entity.session.tabList)
         val result = CompletableFuture<PlayerSkin?>()
         shared.whenComplete { value, error -> if (error == null) result.complete(value) else result.completeExceptionally(error) }
         lookup = result

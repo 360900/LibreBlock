@@ -34,7 +34,7 @@ class DefaultSkinProvider(
     private fun load(index: Int): PlayerSkin? {
         val path = DefaultSkins.texture(index)
         val data = assets.getOrNull(path)?.readTexture() ?: return null
-        return PlayerSkin(array.push(path, false) { data }, null, null, DefaultSkins.model(index), true)
+        return PlayerSkin(array.pushSingle(path, false) { data }, null, null, DefaultSkins.model(index), true)
     }
 
     operator fun get(index: Int): PlayerSkin? = skins[index] ?: skins[DefaultSkins.NO_PROFILE] ?: skins.firstNotNullOfOrNull { it }

@@ -26,6 +26,7 @@ import org.libreblock.gui.rendering.system.base.texture.array.TextureArray
 import org.libreblock.gui.rendering.system.base.texture.data.MipmapTextureData
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.loader.TextureLoader
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.textures.TextureUtil.readTexture
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 import org.libreblock.util.logging.Log
@@ -77,7 +78,7 @@ abstract class DynamicTextureArray(
         return null
     }
 
-    private fun DynamicTexture.load(index: Int, creator: () -> TextureBuffer) {
+    private fun DynamicTexture.load(index: Int, creator: () -> TextureBuffer, single: Boolean = false) {
         val buffer = try {
             creator.invoke()
         } catch (error: Throwable) {
@@ -87,9 +88,13 @@ abstract class DynamicTextureArray(
             return
         }
 
-        val data = MipmapTextureData(buffer, mipmaps)
+        val data = MipmapTextureData(buffer, if (single) 0 else mipmaps)
         this.data = data
         this.transparency = data.buffer.getTransparency()
+        if (single) {
+            sampler = TextureSampler.STANDALONE
+            samplerFlags = sampler.flags(buffer.size.x, buffer.size.y, resolution) or ShaderTextureIds.SINGLE_LEVEL
+        }
         upload(index, this)
     }
 
@@ -117,6 +122,9 @@ abstract class DynamicTextureArray(
     }
 
     fun push(identifier: Any, async: Boolean = true, creator: () -> TextureBuffer) = push(identifier, async, null) { load(it, creator) }
+
+    /** A single-mip texture with nearest filtering and repeat addressing, uploaded as an external texture that survives resource reloads. */
+    fun pushSingle(identifier: Any, async: Boolean = true, creator: () -> TextureBuffer) = push(identifier, async, null) { load(it, creator, true) }
 
     /** A standalone texture file: one mip level, sampled as its metadata says and read again on every [reload]. */
     fun pushStandalone(identifier: Any, loader: TextureLoader, async: Boolean = true) = push(identifier, async, loader) { loadStandalone(it, false) }

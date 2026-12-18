@@ -22,14 +22,17 @@ import org.libreblock.assets.MemoryAssetsManager
 import org.libreblock.data.entities.entities.player.RemotePlayerEntity
 import org.libreblock.data.entities.entities.player.additional.PlayerAdditional
 import org.libreblock.data.entities.entities.player.properties.PlayerProperties
+import org.libreblock.data.entities.entities.player.properties.textures.PlayerTexture
 import org.libreblock.data.entities.entities.player.properties.textures.PlayerTextures
 import org.libreblock.data.entities.entities.player.properties.textures.SkinPlayerTexture
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinMetadata
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.text.formatting.color.RGBAColor.Companion.rgba
 import org.libreblock.gui.rendering.RenderContext
+import org.libreblock.gui.rendering.system.base.texture.TextureSampler
 import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffer
 import org.libreblock.gui.rendering.system.base.texture.dynamic.DynamicTextureState
+import org.libreblock.gui.rendering.system.base.texture.shader.ShaderTextureIds
 import org.libreblock.gui.rendering.system.base.texture.skin.vanilla.DefaultSkinProvider
 import org.libreblock.gui.rendering.system.dummy.DummyRenderSystem
 import org.libreblock.gui.rendering.system.dummy.texture.DummyTextureManager
@@ -118,5 +121,26 @@ class SkinManagerTest {
         val buffer = skin?.texture?.data?.buffer!!
         // assertEquals(buffer.getRGBA(9, 0), 0x0F00FA_FF)
         assertEquals(buffer.getRGBA(9, 0), 0x0D00FA_FF.rgba()) // TODO: wrong? should be the value above
+    }
+
+    fun `downloaded avatar textures are single level nearest repeat`() {
+        val context = RenderContext::class.java.allocate()
+        context::system.forceSet(DummyRenderSystem(context))
+        val textures = DummyTextureManager(context, mipmaps = 4, initialSize = 8)
+        val skins = SkinManager(textures)
+        skins::default.forceSet(DefaultSkinProvider(textures.dynamic, MemoryAssetsManager()))
+        val data = SkinManager::class.java.getResourceAsStream("/skins/5065405b55a729be5a442832b895d4352b3fdcc61c8c57f4b8abad64344194d3.png")!!.readAll()
+        fun texture(path: String) = PlayerTexture("https://textures.minecraft.net/$path".toURL()).apply { this::data.forceSet(data) }
+        val properties = PlayerProperties(PlayerTextures(
+            skin = SkinPlayerTexture("https://textures.minecraft.net/skin".toURL(), metadata = SkinMetadata(SkinModel.SLIM)).apply { this::data.forceSet(data) },
+            cape = texture("cape"),
+            elytra = texture("elytra"),
+        ))
+        val skin = skins.getSkin(UUID(1L, 2L), properties, async = false)!!
+        for (texture in listOfNotNull(skin.texture, skin.cape, skin.elytra)) {
+            assertEquals(texture.data!!.collect().size, 1)
+            assertEquals(texture.sampler, TextureSampler.STANDALONE)
+            assertEquals(texture.shaderId and ShaderTextureIds.HANDLE_MASK, ShaderTextureIds.SINGLE_LEVEL)
+        }
     }
 }

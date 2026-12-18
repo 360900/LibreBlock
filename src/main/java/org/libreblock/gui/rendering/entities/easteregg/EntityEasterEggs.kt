@@ -26,7 +26,7 @@ object EntityEasterEggs {
     fun Entity.isFlipped(): Boolean {
         if (!FLIP_ENABLED || this !is LivingEntity) return false
         val player = this is PlayerEntity
-        return isUpsideDown(player, flipName(player, (this as? PlayerEntity)?.additional?.name, customName?.message), this is Avatar, this is Avatar && SkinParts.CAPE in skinParts)
+        return isUpsideDown(player, flipName(player, (this as? PlayerEntity)?.additional?.name, customName?.plain), this is Avatar, this is Avatar && SkinParts.CAPE in skinParts)
     }
 
     /** The name compared: a player's game profile name, every other entity's custom name. */

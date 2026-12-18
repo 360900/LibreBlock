@@ -17,8 +17,8 @@ import org.libreblock.gui.rendering.RenderContext
 import org.libreblock.gui.rendering.system.base.texture.TextureManager
 import org.libreblock.gui.rendering.system.base.texture.array.font.FontTextureArray
 
-class DummyTextureManager(val context: RenderContext) : TextureManager() {
-    override val dynamic = DummyDynamicTextureArray(context)
+class DummyTextureManager(val context: RenderContext, mipmaps: Int = 0, initialSize: Int = 1) : TextureManager() {
+    override val dynamic = DummyDynamicTextureArray(context, initialSize = initialSize, mipmaps = mipmaps)
     override val maps = DummyDynamicTextureArray(context)
     override val static = DummyStaticTextureArray(context)
     override val font: FontTextureArray = DummyFontTextureArray(context)
