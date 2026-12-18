@@ -15,7 +15,6 @@
 package org.libreblock.data.language.placeholder
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.libreblock.data.language.lang.GameLanguage
 import org.libreblock.data.language.translate.Translator
@@ -23,6 +22,7 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
+import org.libreblock.data.text.formatting.color.ChatColors
 
 class PlaceholderUtilTest {
 
@@ -126,11 +126,11 @@ class PlaceholderUtilTest {
     }
 
     @Test
-    fun `invalid template is one raw literal piece`() {
+    fun `invalid template is one literal piece with legacy codes`() {
         val result = PlaceholderUtil.format("§a50% off", null, false, "A")
-        val piece = result as org.libreblock.data.text.TextComponent
-        assertEquals("§a50% off", piece.message)
+        val piece = result as TextComponent
+        assertEquals("50% off", piece.message)
         assertEquals("§a50% off", piece.plain)
-        assertNull(piece.color)
+        assertEquals(ChatColors.GREEN, piece.color)
     }
 }

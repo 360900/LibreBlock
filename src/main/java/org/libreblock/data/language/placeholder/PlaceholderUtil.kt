@@ -18,7 +18,6 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.EmptyComponent
 import org.libreblock.data.text.EmptyPiece
 import org.libreblock.data.text.TextComponent
-import org.libreblock.data.text.formatting.FormattingCodes
 
 object PlaceholderUtil {
     private val PLACEHOLDER = Regex("%(?:([0-9]+)\\$)?([A-Za-z%]|$)")
@@ -62,7 +61,7 @@ object PlaceholderUtil {
     }
 
     fun format(template: String, parent: TextComponent? = null, restricted: Boolean = false, vararg data: Any?): ChatComponent {
-        val parts = decompose(template, data.size) ?: return literal(template, parent)
+        val parts = decompose(template, data.size) ?: return ChatComponent.plain(template, parent, restricted)
         val component = BaseComponent()
         for (part in parts) {
             component += when (part) {
@@ -71,24 +70,6 @@ object PlaceholderUtil {
             }
         }
         return component.trim() ?: EmptyComponent
-    }
-
-    private fun literal(template: String, parent: TextComponent?): ChatComponent {
-        if (template.isEmpty()) return EmptyComponent
-        val text = TextComponent(
-            "",
-            parent?.color,
-            parent?.formatting?.copy() ?: FormattingCodes.set(),
-            parent?.font,
-            parent?.clickEvent,
-            parent?.hoverEvent,
-            parent?.shadowColor,
-            parent?.insertion,
-        )
-        text.message = template
-        text.raw = template
-        text.rawParent = parent
-        return text
     }
 
     private fun argument(argument: Any?, parent: TextComponent?, restricted: Boolean): ChatComponent = when (argument) {
