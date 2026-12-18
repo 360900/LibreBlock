@@ -31,7 +31,6 @@ import org.libreblock.gui.rendering.util.mesh.uv.array.PackedUVArray
 
 /** Breaking overlay quads: model texture coordinates are replaced by the sheeted decal projection of the block-space positions. */
 class BreakingMeshBuilder(context: RenderContext, private val sorted: Boolean = false) : QuadMeshBuilder(context, Struct), BlockVertexConsumer {
-    var translucent = false
     private class Quad(val positions: FloatArray, val uv: FloatArray)
     private val quads = ArrayList<Quad>()
 

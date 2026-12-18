@@ -109,6 +109,9 @@ class RenderContext(
     lateinit var camera: Camera
     val cameraOrNull: Camera? get() = if (this::camera.isInitialized) camera else null
 
+    @Volatile
+    var panoramic = false
+
     val input = InputManager(this)
     /** Survives disconnects and world changes (ui/spectator-menu statement 2). */
     val spectatorMenu = SpectatorMenu()

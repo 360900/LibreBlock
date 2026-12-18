@@ -96,6 +96,7 @@ import org.libreblock.protocol.network.session.play.tick.SessionTicker
 import org.libreblock.protocol.network.session.play.util.SessionUtil
 import org.libreblock.protocol.packets.c2s.handshake.HandshakeC2SP
 import org.libreblock.protocol.packets.c2s.login.StartC2SP
+import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
 import org.libreblock.protocol.packets.c2s.play.chat.CommandSuggestionsC2SP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.versions.Version
@@ -145,6 +146,11 @@ class PlaySession(
     val waypoints = WaypointManager()
     val debugSamples = DebugSamples()
     val debugSubscriber = DebugSubscriber()
+
+    fun requestDebugSubscription(id: Int, active: Boolean) {
+        val subscriptions = debugSubscriber.subscription(id, active) ?: return
+        connection.send(DebugSubscriptionRequestC2SP(subscriptions))
+    }
     val util = SessionUtil(this)
     val secureChat: SecureChat = SecureChat(this, prompt = { Client.active?.openScreen { SignChatScreen(it, secureChat::choose).show() } }, save = { ServerList.saveSingle(it) })
     val ticker = SessionTicker(this)

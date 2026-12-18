@@ -38,6 +38,8 @@ object BlockOutlineLogic {
 
     fun air(block: ResourceLocation) = block in AIR
 
+    fun visible(enabled: Boolean, player: Boolean, hudHidden: Boolean, panoramic: Boolean) = enabled && player && !hudHidden && !panoramic
+
     fun spectatorInteractable(block: ResourceLocation, menu: Boolean) = menu || block in MENU_BLOCKS || block in PORTALS
 
     /** The restricted-build gate: [interactable] is asked in spectator mode, [predicates] in any other mode without the build ability. */

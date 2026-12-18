@@ -17,6 +17,7 @@ package org.libreblock.data.debug
 import org.libreblock.data.world.markers.GameTestHighlights
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
+import org.libreblock.protocol.protocol.buffers.play.DebugStructureInfo
 import org.libreblock.protocol.protocol.buffers.play.DebugSubscriptionData
 
 /** Values and events of the debug subscriptions (spec ui/debug-overlay, Behavior 9.1 to 9.4). */
@@ -27,6 +28,7 @@ class DebugSubscriber {
     private val events: MutableList<Event> = mutableListOf()
     private val highlights = GameTestHighlights()
     private val tagQueries: MutableMap<Int, (Any?) -> Unit> = mutableMapOf()
+    private val subscriptions: MutableSet<Int> = sortedSetOf()
     private var nextTransactionId = 0
     var tick = 0L
         private set
@@ -75,6 +77,16 @@ class DebugSubscriber {
     @Synchronized
     fun entityValues(type: Int): Map<Int, DebugSubscriptionData> = entities.entries.filter { it.key.first == type }.associate { it.key.second to it.value.data }
 
+    /** Updates one needed subscription; returns the complete active set when it changed, else null. */
+    @Synchronized
+    fun subscription(id: Int, active: Boolean): IntArray? {
+        val changed = if (active) subscriptions.add(id) else subscriptions.remove(id)
+        return if (changed) subscriptions.toIntArray() else null
+    }
+
+    @Synchronized
+    fun structures(): List<DebugStructureInfo> = chunks.entries.filter { it.key.first == STRUCTURES }.flatMap { (it.value.data as? DebugSubscriptionData.Structure)?.structures.orEmpty() }
+
     fun highlight(absolute: BlockPosition, relative: BlockPosition, now: Long = GameTestHighlights.now()) = highlights.add(absolute, relative, now)
 
     fun highlights(now: Long = GameTestHighlights.now()) = highlights.extract(now)
@@ -120,6 +132,8 @@ class DebugSubscriber {
     }
 
     companion object {
+        const val TICK_TIME = 0
+        const val STRUCTURES = 12
         val EXPIRY = mapOf(6 to 100, 9 to 200, 14 to 200, 15 to 60)
     }
 }

@@ -74,7 +74,8 @@ class BannerBlockEntityRenderer(
     /** The body and the flag, with the swaying flag of this frame. */
     override fun crumbling(): List<BlockEntityRenderer.Crumbling> {
         val matrix = blockMatrix().unsafe
-        return listOf(BlockEntityRenderer.Crumbling(bodyDefinition, matrix), BlockEntityRenderer.Crumbling(flagDefinition, matrix, poses()))
+        val order = minOf(entity.patterns.size, 16) + 2
+        return listOf(BlockEntityRenderer.Crumbling(bodyDefinition, matrix, order = order), BlockEntityRenderer.Crumbling(flagDefinition, matrix, poses(), order = order))
     }
 
     private fun origin(): Vec3f {

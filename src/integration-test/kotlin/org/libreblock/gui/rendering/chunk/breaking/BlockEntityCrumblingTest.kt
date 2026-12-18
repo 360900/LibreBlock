@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.chunk.breaking
 
 import de.bixilon.kmath.mat.mat4.f.Mat4f
 import de.bixilon.kutil.reflection.ReflectionUtil.forceSet
+import org.libreblock.data.colors.DyeColors
 import org.libreblock.data.entities.block.banner.BannerBlockEntity
 import org.libreblock.data.entities.block.container.storage.ChestBlockEntity
 import org.libreblock.data.entities.block.skull.SkullBlockEntity
@@ -105,5 +106,34 @@ class BlockEntityCrumblingTest {
         val end = BlockEntityRenderLogic.bannerFlagXRotation(BlockEntityRenderLogic.bannerPhase(position.x, position.y, position.z, age, 1.0f))
         assertTrue(rotation in minOf(start, end) - 1.0E-6f..maxOf(start, end) + 1.0E-6f, "$rotation")
         assertTrue(abs(rotation - BlockEntityRenderLogic.bannerFlagXRotation(0.0f)) > PI.toFloat() * 0.005f, "$rotation")
+    }
+
+    fun `banner crumbling order follows the pattern layers`() {
+        val state = session.registries.block[minecraft("white_banner")]!!.states.default
+        val banner = BannerBlockEntity(session, BlockPosition(0, 0, 25), state)
+        repeat(3) { banner.patterns += BannerBlockEntity.Layer("minecraft:creeper", DyeColors.RED) }
+        val renderer = BannerBlockEntityRenderer::class.java.allocate()
+        renderer.set(BannerBlockEntityRenderer::class.java, "entity", banner)
+        renderer.set(BannerBlockEntityRenderer::class.java, "context", context)
+        renderer.set(BannerBlockEntityRenderer::class.java, "wall", false)
+        renderer.set(BannerBlockEntityRenderer::class.java, "bodyDefinition", BlockEntityModels.BANNER_STANDING)
+        renderer.set(BannerBlockEntityRenderer::class.java, "flagDefinition", BlockEntityModels.BANNER_FLAG_STANDING)
+        assertTrue(renderer.crumbling().all { it.order == 5 && !it.blending })
+        repeat(20) { banner.patterns += BannerBlockEntity.Layer("minecraft:creeper", DyeColors.RED) }
+        assertTrue(renderer.crumbling().all { it.order == 18 })
+    }
+
+    fun `crumbling order defaults to one`() {
+        val state = session.registries.block[minecraft("chest")]!!.states.default
+        val chest = ChestBlockEntity(session, BlockPosition(4, 5, 6), state)
+        val chestRenderer = ChestBlockEntityRenderer::class.java.allocate()
+        chestRenderer.set(ChestBlockEntityRenderer::class.java, "entity", chest)
+        chestRenderer.set(CodeModelRenderer::class.java, "entity", chest)
+        chestRenderer.set(CodeModelRenderer::class.java, "context", context)
+        CodeModelRenderer::class.java.getDeclaredField("position").apply { isAccessible = true }.setLong(chestRenderer, chest.position.raw)
+        chestRenderer.set(CodeModelRenderer::class.java, "definition", BlockEntityRenderLogic.chestModel(ChestBlockEntityRenderer.type(chest)))
+        val chestCrumbling = chestRenderer.crumbling().single()
+        assertEquals(chestCrumbling.order, 1)
+        assertFalse(chestCrumbling.blending)
     }
 }

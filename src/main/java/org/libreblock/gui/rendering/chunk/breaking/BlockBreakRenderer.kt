@@ -58,7 +58,8 @@ class BlockBreakRenderer(
     override val layers = LayerSettings()
     private val lock = Lock.lock()
 
-    private class Instance(val key: Any, val mesh: Mesh, val translucent: Boolean) {
+    private class Part(val mesh: Mesh, val translucent: Boolean)
+    private class Instance(val key: Any, val parts: List<Part>) {
         var stage = 0
     }
 
@@ -70,8 +71,8 @@ class BlockBreakRenderer(
     }
 
     override fun registerLayers() {
-        layers.register(SolidDestroyLayer, shader, { draw(false) }, skip = { instances.values.none { !it.translucent } })
-        layers.register(TranslucentDestroyLayer, shader, { draw(true) }, skip = { instances.values.none { it.translucent } })
+        layers.register(SolidDestroyLayer, shader, { draw(false) }, skip = { instances.values.none { instance -> instance.parts.any { !it.translucent } } })
+        layers.register(TranslucentDestroyLayer, shader, { draw(true) }, skip = { instances.values.none { instance -> instance.parts.any { it.translucent } } })
     }
 
     override fun prepareDrawAsync() {
@@ -95,15 +96,16 @@ class BlockBreakRenderer(
             next[position] = instance
         }
         lock.locked {
-            for ((position, instance) in previous) if (next[position] !== instance) unloading += instance.mesh
+            for ((position, instance) in previous) if (next[position] !== instance) unloading += instance.parts.map { it.mesh }
             instances = next
         }
     }
 
     private fun build(position: BlockPosition, state: BlockState, key: Any, model: Boolean, crumbling: List<BlockEntityRenderer.Crumbling>, offset: BlockPosition, sorted: Boolean): Instance? {
-        val builder = BreakingMeshBuilder(context, sorted)
         val origin = Vec3f(position - offset)
+        val parts = ArrayList<Part>()
         if (model) {
+            val builder = BreakingMeshBuilder(context, sorted)
             var randomOffset = Vec3f.EMPTY
             if (BlockStateFlags.OFFSET in state.flags && state.block is OffsetBlock) {
                 val raw = state.block.getModelOffset(position)
@@ -111,40 +113,43 @@ class BlockBreakRenderer(
             }
             val random = RANDOM.get().apply { setSeed(TerrainSeeds.seedPosition(state, position).hash) }
             val blockModel = state.model ?: state.block.model
-            builder.translucent = BreakingOverlayLogic.translucent(state)
             blockModel?.render(builder, state, null, origin + randomOffset, null, random)
+            parts += Part(builder.bake(), BreakingOverlayLogic.translucent(state))
         }
-        if (crumbling.any { it.blending }) builder.translucent = true
-        val consumer = Origin(builder, origin)
-        for (part in crumbling) {
+        for (part in crumbling.sortedBy { it.order }) {
+            val builder = BreakingMeshBuilder(context, sorted)
+            val consumer = Origin(builder, origin)
             val skin = part.skin
             if (skin != null) CodeModelEmitter.emit(part.model, part.matrix, consumer, skin, poses = part.poses)
             else CodeModelEmitter.emit(context.textures.static, part.model, part.matrix, consumer, poses = part.poses, texture = part.texture)
+            parts += Part(builder.bake(), part.blending)
         }
-        return Instance(key, builder.bake(), builder.translucent)
+        return Instance(key, parts)
     }
 
     override fun unload() = lock.locked {
         for (mesh in unloading) mesh.dispose()
         unloading.clear()
-        for (instance in instances.values) instance.mesh.dispose()
+        for (instance in instances.values) for (part in instance.parts) part.mesh.dispose()
         instances = emptyMap()
     }
 
     override fun postPrepareDraw() = lock.locked {
         for (mesh in unloading) if (mesh.state == MeshStates.LOADED) mesh.unload() else if (mesh.state == MeshStates.PREPARING) mesh.drop()
         unloading.clear()
-        for (instance in instances.values) if (instance.mesh.state == MeshStates.PREPARING) instance.mesh.load()
+        for (instance in instances.values) for (part in instance.parts) if (part.mesh.state == MeshStates.PREPARING) part.mesh.load()
     }
 
     private fun draw(translucent: Boolean) = lock.locked {
         val oit = context.transparency.active
         for (instance in instances.values) {
-            if (instance.translucent != translucent || instance.mesh.state != MeshStates.LOADED) continue
-            val texture = animation[instance.stage, oit, translucent]?.takeIf { it.uploaded } ?: continue
-            shader.texture = texture.shaderId
-            shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
-            instance.mesh.draw()
+            for (part in instance.parts) {
+                if (part.translucent != translucent || part.mesh.state != MeshStates.LOADED) continue
+                val texture = animation[instance.stage, oit, part.translucent]?.takeIf { it.uploaded } ?: continue
+                shader.texture = texture.shaderId
+                shader.textureEnd = texture.transformUV(Vec2f(1.0f, 1.0f))
+                part.mesh.draw()
+            }
         }
     }
 

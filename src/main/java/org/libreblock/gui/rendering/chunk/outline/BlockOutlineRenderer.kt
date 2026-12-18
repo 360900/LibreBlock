@@ -155,8 +155,7 @@ class BlockOutlineRenderer(
 
     private fun visible(): Boolean {
         val camera = session.camera.entity
-        if (!profile.enabled || camera !is PlayerEntity) return false
-        return context.renderer[GUIRenderer]?.hudHidden != true
+        return BlockOutlineLogic.visible(profile.enabled, camera is PlayerEntity, context.renderer[GUIRenderer]?.hudHidden != true, context.panoramic)
     }
 
     private fun predicates(player: LocalPlayerEntity, target: BlockTarget): Boolean =

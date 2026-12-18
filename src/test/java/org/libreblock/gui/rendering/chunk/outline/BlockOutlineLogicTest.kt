@@ -119,4 +119,13 @@ class BlockOutlineLogicTest {
         assertTrue(BlockOutlineLogic.air(minecraft("void_air")))
         assertFalse(BlockOutlineLogic.air(minecraft("stone")))
     }
+
+    @Test
+    fun `outline visibility gate`() {
+        assertTrue(BlockOutlineLogic.visible(true, true, false, false))
+        assertFalse(BlockOutlineLogic.visible(true, true, false, true))
+        assertFalse(BlockOutlineLogic.visible(false, true, false, false))
+        assertFalse(BlockOutlineLogic.visible(true, false, false, false))
+        assertFalse(BlockOutlineLogic.visible(true, true, true, false))
+    }
 }

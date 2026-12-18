@@ -36,9 +36,13 @@ class TechnicalMarkersTest {
         assertEquals(emptyList(), GizmoLogic.structures(info, false))
         val boxes = GizmoLogic.structures(info, true)
         assertEquals(2, boxes.size)
+        assertBox(AABB(10.0, 64.0, -5.0, 16.0, 71.0, 0.0), boxes[0].box)
+        assertBox(AABB(10.0, 64.0, -5.0, 16.0, 71.0, 0.0), boxes[1].box)
         assertEquals(GizmoLogic.Cuboid(AABB(10.0, 64.0, -5.0, 16.0, 71.0, 0.0), 0xFF00FF00.toInt(), 2.5f), boxes[1])
         assertEquals(0xFFFFFFFF.toInt(), boxes[0].color)
         val other = GizmoLogic.structures(DebugStructureInfo(BlockPosition(0, 0, 0), BlockPosition(0, 0, 0), listOf(DebugStructureInfo.Piece(BlockPosition(0, 0, 0), BlockPosition(0, 0, 0), false))), true)
+        assertBox(AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0), other[0].box)
+        assertBox(AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0), other[1].box)
         assertEquals(0xFF0000FF.toInt(), other[1].color)
     }
 

@@ -19,6 +19,7 @@ import org.libreblock.config.key.KeyActions
 import org.libreblock.config.key.KeyBinding
 import org.libreblock.config.key.KeyCodes
 import org.libreblock.data.debug.DebugSamples
+import org.libreblock.data.debug.DebugSubscriber
 import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
@@ -35,7 +36,6 @@ import org.libreblock.gui.rendering.gui.mesh.consumer.GuiVertexConsumer
 import org.libreblock.gui.rendering.renderer.drawable.AsyncDrawable
 import org.libreblock.gui.rendering.system.window.KeyChangeTypes
 import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
-import org.libreblock.protocol.packets.c2s.play.DebugSubscriptionRequestC2SP
 import org.libreblock.protocol.packets.c2s.play.PingC2SP
 import org.libreblock.singleplayer.SingleplayerSessions
 import org.libreblock.util.Initializable
@@ -50,7 +50,6 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     var profilerPath = "root"
         private set
     private var lastChildren: List<HudSpec.ProfilerChild> = emptyList()
-    private var subscribed = false
 
     override val layoutOffset: Vec2f get() = Vec2f.EMPTY
 
@@ -96,11 +95,7 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
     }
 
     override fun tick() {
-        val fps = overlayShown && toggles.fps
-        if (fps != subscribed) {
-            subscribed = fps
-            session.connection.send(DebugSubscriptionRequestC2SP(if (fps) intArrayOf(TICK_TIME_SUBSCRIPTION) else IntArray(0)))
-        }
+        session.requestDebugSubscription(DebugSubscriber.TICK_TIME, overlayShown && toggles.fps)
         if (overlayShown && toggles.network) session.connection.send(PingC2SP(DebugSamples.millis()))
     }
 
@@ -303,8 +298,6 @@ class DebugChartsElement(guiRenderer: GUIRenderer) : Element(guiRenderer), Layou
         private const val TICK = 1
         private const val TASKS = 2
         private const val IDLE = 3
-        private const val TICK_TIME_SUBSCRIPTION = 0
-
         fun digit(code: KeyCodes): Int? = when (code) {
             KeyCodes.KEY_0, KeyCodes.KEY_KP_0 -> 0
             KeyCodes.KEY_1, KeyCodes.KEY_KP_1 -> 1
