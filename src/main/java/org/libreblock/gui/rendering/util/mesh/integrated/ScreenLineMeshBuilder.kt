@@ -45,6 +45,14 @@ class ScreenLineMeshBuilder(context: RenderContext, estimate: Int = 48) : QuadMe
 
     fun addLine(start: Vec3f, end: Vec3f, width: Float, color: RGBAColor) = addLine(start.x, start.y, start.z, end.x, end.y, end.z, end.x - start.x, end.y - start.y, end.z - start.z, width, color)
 
+    /** A square screen-space point [width] line widths across at [position]: zero direction, the side numbers its corners. */
+    fun addPoint(position: Vec3f, width: Float, color: RGBAColor) {
+        ensureSize(1)
+        val packed = color.rgba.buffer()
+        for (corner in 0 until 4) data.add(position.x, position.y, position.z, 0.0f, 0.0f, 0.0f, corner.toFloat(), width, packed)
+        addIndexQuad()
+    }
+
     /** The twelve edges of the box from [min] to [max]. */
     fun addBox(min: Vec3f, max: Vec3f, width: Float, color: RGBAColor) {
         for (y in floatArrayOf(min.y, max.y)) {

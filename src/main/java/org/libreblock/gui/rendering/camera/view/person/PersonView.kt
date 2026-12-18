@@ -41,7 +41,7 @@ interface PersonView : CameraView {
         val eye = ticker.eye(partial).toDouble()
         val position = minecart(entity, eye) ?: entity.renderInfo.position.plus(y = eye)
         val rotation = when (entity) {
-            is LocalPlayerEntity -> entity.physics.rotation
+            is LocalPlayerEntity -> CameraPlacement.rotation(partial, entity.physics.oldRotation, entity.physics.rotation)
             is LivingEntity -> EntityRotation(CameraPlacement.headYaw(partial, entity.oldHeadYaw, entity.physics.headYaw), entity.renderInfo.rotation.pitch)
             else -> entity.renderInfo.rotation
         }

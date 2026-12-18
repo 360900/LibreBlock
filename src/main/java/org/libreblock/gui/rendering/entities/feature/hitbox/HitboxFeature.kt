@@ -81,8 +81,7 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         val mesh = ScreenLineMeshBuilder(renderer.renderer.context)
 
         mesh.box(aabb, HitboxGeometry.WHITE)
-        val point = position.f()
-        mesh.addBox(point - POINT, point + POINT, POINT_WIDTH, HitboxGeometry.WHITE)
+        mesh.addPoint(position.f(), POINT_WIDTH, HitboxGeometry.WHITE)
 
         val vehicle = entity.attachment.vehicle
         if (vehicle != null) {
@@ -131,9 +130,8 @@ class HitboxFeature(renderer: EntityRenderer<*>) : MeshedFeature<Mesh>(renderer)
         const val PASSENGER_BOX_HEIGHT = 0.0625
         /** Rule 70: lines are 2.5 pixels wide. */
         const val LINE_WIDTH = 2.5f
-        /** Rule 65: the feet point, about 2 pixels wide, as a tiny box of 2-pixel strokes. */
+        /** The feet point is 2 pixels wide. */
         private const val POINT_WIDTH = 2.0f / LINE_WIDTH
-        private const val POINT = 0.01f
         private const val FEET_POINT = 0.02
 
         /** Entity hitbox exclusion of Behavior 8.3 and Edge case 7. */

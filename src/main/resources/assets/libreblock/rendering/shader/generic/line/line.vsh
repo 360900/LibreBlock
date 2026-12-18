@@ -54,6 +54,12 @@ void main() {
         }
         position += along * ((CLIP_Z - position.z) / along.z);
     }
+    if (vinDirection == vec3(0.0f)) {
+        vec4 clip = uProjectionMatrix * vec4(position, 1.0f);
+        vec2 corner = vec2(vinSide == 1.0f || vinSide == 2.0f ? 1.0f : -1.0f, vinSide >= 2.0f ? 1.0f : -1.0f);
+        gl_Position = clip + vec4(corner * uLineWidth * vinWidth / uScreenSize * clip.w, 0.0f, 0.0f);
+        return;
+    }
     vec4 start = uProjectionMatrix * vec4(position, 1.0f);
     vec4 end = uProjectionMatrix * vec4(position + (along.z > 0.0f ? -along : along), 1.0f);
     vec3 ndc1 = start.xyz / start.w;

@@ -53,6 +53,14 @@ class CameraPlacementTest {
     }
 
     @Test
+    fun `local player rotation interpolates by the partial tick`() {
+        val previous = EntityRotation(170.0f, 10.0f)
+        val current = EntityRotation(-170.0f, 30.0f)
+        assertEquals(EntityRotation(175.0f, 15.0f), CameraPlacement.rotation(0.25f, previous, current))
+        assertEquals(current, CameraPlacement.rotation(1.0f, previous, current))
+    }
+
+    @Test
     fun `minecart camera follows the interpolated cart`() {
         val cart = Vec3d(3.0, 64.0, 5.0)
         val riding = Vec3d(3.0, 64.1875, 5.0)

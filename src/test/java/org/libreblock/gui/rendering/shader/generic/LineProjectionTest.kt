@@ -84,6 +84,26 @@ class LineProjectionTest {
     }
 
     @Test
+    fun `point is a square of its width in pixels`() {
+        val position = Vec3f(1.0f, -1.0f, 6.0f)
+        val corners = (0 until 4).map { pixels(assertNotNull(LineProjection.vertex(view(0.3f), projection, screen, 2.5f, 1.0f, position, Vec3f(0.0f, 0.0f, 0.0f), it.toFloat(), 0.8f))) }
+        assertEquals(2.0f, corners[2].x - corners[0].x, 1.0E-3f)
+        assertEquals(2.0f, corners[2].y - corners[0].y, 1.0E-3f)
+        assertEquals(corners[0].y, corners[1].y, 1.0E-3f)
+        assertEquals(corners[0].x, corners[3].x, 1.0E-3f)
+        val center = pixels(projection * (view(0.3f) * Vec4f(position.x, position.y, position.z, 1.0f)))
+        assertEquals(center.x, (corners[0].x + corners[2].x) / 2.0f, 1.0E-3f)
+        assertEquals(center.y, (corners[0].y + corners[2].y) / 2.0f, 1.0E-3f)
+        assertNull(LineProjection.vertex(view(0.0f), projection, screen, 2.5f, 1.0f, Vec3f(0.0f, 0.0f, -3.0f), Vec3f(0.0f, 0.0f, 0.0f), 0.0f, 0.8f))
+    }
+
+    @Test
+    fun `shader expands points by their corner`() {
+        val source = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
+        assertTrue("if (vinDirection == vec3(0.0f))" in source)
+    }
+
+    @Test
     fun `shader uses the same clip plane`() {
         val source = LineShader::class.java.getResourceAsStream("/assets/libreblock/rendering/shader/generic/line/line.vsh")!!.use { it.readAllBytes().decodeToString() }
         assertTrue("#define CLIP_Z ${LineProjection.CLIP_Z}f" in source)

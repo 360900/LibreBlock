@@ -19,7 +19,7 @@ import de.bixilon.kmath.vec.vec3.f.Vec3f
 import de.bixilon.kmath.vec.vec4.f.Vec4f
 import kotlin.math.sqrt
 
-/** The vertex math of generic/line/line.vsh (rendering/shaders-core 38): the endpoint is clipped against the view-space plane z = [CLIP_Z], so a line that passes behind the camera keeps its screen width, then moved [side] half widths across the line in screen space. */
+/** The vertex math of generic/line/line.vsh: the endpoint is clipped against the view-space plane z = [CLIP_Z], so a line that passes behind the camera keeps its screen width, then moved [side] half widths across the line in screen space. A zero [direction] is a square point of [width] line widths, [side] 0 to 3 numbering its corners. */
 object LineProjection {
     const val CLIP_Z = -0.05f
 
@@ -39,6 +39,12 @@ object LineProjection {
             x += dx * t
             y += dy * t
             z += dz * t
+        }
+        if (dx == 0.0f && dy == 0.0f && dz == 0.0f) {
+            val clip = projection * Vec4f(x, y, z, 1.0f)
+            val cx = if (side == 1.0f || side == 2.0f) 1.0f else -1.0f
+            val cy = if (side >= 2.0f) 1.0f else -1.0f
+            return Vec4f(clip.x + cx * lineWidth * width / screen.x * clip.w, clip.y + cy * lineWidth * width / screen.y * clip.w, clip.z, clip.w)
         }
         val away = if (dz > 0.0f) -1.0f else 1.0f
         val start = projection * Vec4f(x, y, z, 1.0f)

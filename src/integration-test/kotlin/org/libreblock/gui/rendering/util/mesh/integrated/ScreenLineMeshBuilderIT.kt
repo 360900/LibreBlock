@@ -45,6 +45,18 @@ class ScreenLineMeshBuilderIT {
         builder.drop()
     }
 
+    fun `point has four numbered corners without direction`() {
+        val builder = ScreenLineMeshBuilder(RenderTestUtil.context)
+        builder.addPoint(Vec3f(1.0f, 2.0f, 3.0f), 0.8f, RGBAColor(0xFF, 0xFF, 0xFF, 0xFF))
+        assertEquals(builder.data.size, 4 * stride)
+        for (vertex in 0 until 4) {
+            assertEquals((0 until 6).map { builder.data[vertex * stride + it] }, listOf(1.0f, 2.0f, 3.0f, 0.0f, 0.0f, 0.0f))
+            assertEquals(builder.data[vertex * stride + 6], vertex.toFloat())
+            assertEquals(builder.data[vertex * stride + 7], 0.8f)
+        }
+        builder.drop()
+    }
+
     fun `zero length line adds nothing`() {
         val builder = ScreenLineMeshBuilder(RenderTestUtil.context)
         builder.addLine(Vec3f(1.0f, 1.0f, 1.0f), Vec3f(1.0f, 1.0f, 1.0f), 1.0f, RGBAColor(0xFF, 0xFF, 0xFF, 0xFF))

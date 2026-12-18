@@ -44,6 +44,10 @@ object CameraPlacement {
     /** The head yaw of another living camera entity, by the shortest wrapped angle and the current value at partial tick 1. */
     fun headYaw(partial: Float, previous: Float, current: Float) = if (partial == 1.0f) current else EntityRenderLogic.rotLerpDegrees(partial, previous, current)
 
+    /** The local player's yaw by the shortest wrapped angle and its pitch linearly, the current values at partial tick 1. */
+    fun rotation(partial: Float, previous: EntityRotation, current: EntityRotation) =
+        if (partial == 1.0f) current else EntityRotation(EntityRenderLogic.rotLerpDegrees(partial, previous.yaw, current.yaw), previous.pitch + partial * (current.pitch - previous.pitch))
+
     /** Rule 10: the eye of a rider of a minecart with a pending track step, from the cart's interpolated position [cart]. */
     fun minecart(cart: Vec3d, riding: Vec3d, cartPosition: Vec3d, attachment: Vec3d, eyeHeight: Double) = Vec3d(
         cart.x + (riding.x - cartPosition.x - attachment.x),
