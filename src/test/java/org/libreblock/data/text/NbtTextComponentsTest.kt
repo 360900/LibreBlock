@@ -258,6 +258,15 @@ class NbtTextComponentsTest {
     }
 
     @Test
+    fun `codec validation falls through failed content candidates`() {
+        NbtComponents.requireDecodable(mapOf("selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s"))
+        NbtComponents.requireDecodable(mapOf("text" to 1, "translate" to "x"))
+        NbtComponents.requireDecodable(mapOf("nbt" to "a.b", "storage" to "t:s", "interpret" to 1.toByte(), "plain" to 1.toByte(), "object" to "atlas", "sprite" to "minecraft:block/stone"))
+        assertThrows<IllegalArgumentException> { NbtComponents.requireDecodable(mapOf("type" to "selector", "selector" to "@p", "separator" to 1, "nbt" to "a.b", "storage" to "t:s")) }
+        assertThrows<IllegalArgumentException> { NbtComponents.requireDecodable(mapOf("selector" to 1, "nbt" to "a.b", "source" to "bad", "object" to "atlas", "sprite" to "minecraft:block/stone")) }
+    }
+
+    @Test
     fun `empty root text uses no budget`() {
         val component = decode(mapOf("text" to "", "extra" to List(TextVisit.MAX_PIECES) { "a" }))
         assertEquals(TextVisit.MAX_PIECES, component.message.length)

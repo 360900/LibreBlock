@@ -51,18 +51,34 @@ object NbtComponents {
     }
 
     private fun requireComponent(map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
-        when (val type = map["type"]) {
-            null -> when {
-                "text" in map -> string(map, "text")
-                "translate" in map -> translatable(map, dialogValidator)
-                "keybind" in map -> string(map, "keybind")
-                "score" in map -> score(map)
-                "selector" in map -> selector(map, dialogValidator)
-                "nbt" in map -> nbt(map)
-                "object" in map || "sprite" in map || "player" in map -> objectContent(map, dialogValidator)
-                else -> throw IllegalArgumentException("No matching codec found")
+        val declared = map["type"]
+        if (declared != null && (declared !is String || declared !in TextComponentDecoder.CONTENTS)) throw IllegalArgumentException("Unknown content type: $declared")
+        val type = TextComponentDecoder.contentType(map) ?: throw IllegalArgumentException(if (declared != null) "Unknown content type: $declared" else "No matching codec found")
+        if (declared != null) {
+            requireContent(type, map, dialogValidator)
+        } else {
+            var current = type
+            var error: Exception? = null
+            while (true) {
+                try {
+                    requireContent(current, map, dialogValidator)
+                    break
+                } catch (exception: Exception) {
+                    if (current == "nbt" && "source" in map || current == "object" && "object" in map) throw exception
+                    error = exception
+                    current = nextContentType(map, current) ?: throw IllegalArgumentException("No matching codec found", error)
+                }
             }
+        }
+        map["extra"]?.let {
+            require(it is List<*> && it.isNotEmpty()) { "Invalid extra: $it" }
+            it.forEach { requireDecodable(it, dialogValidator) }
+        }
+        requireStyle(map, dialogValidator = dialogValidator)
+    }
 
+    private fun requireContent(type: String, map: Map<*, *>, dialogValidator: ((Any?) -> Unit)?) {
+        when (type) {
             "text" -> string(map, "text")
             "translatable" -> translatable(map, dialogValidator)
             "keybind" -> string(map, "keybind")
@@ -70,13 +86,23 @@ object NbtComponents {
             "selector" -> selector(map, dialogValidator)
             "nbt" -> nbt(map)
             "object" -> objectContent(map, dialogValidator)
-            else -> throw IllegalArgumentException("Unknown content type: $type")
         }
-        map["extra"]?.let {
-            require(it is List<*> && it.isNotEmpty()) { "Invalid extra: $it" }
-            it.forEach { requireDecodable(it, dialogValidator) }
+    }
+
+    private fun nextContentType(map: Map<*, *>, after: String): String? {
+        val contents = TextComponentDecoder.CONTENTS
+        for (index in contents.indexOf(after) + 1 until contents.size) {
+            val candidate = contents[index]
+            if (present(candidate, map)) return candidate
         }
-        requireStyle(map, dialogValidator = dialogValidator)
+        return null
+    }
+
+    private fun present(type: String, map: Map<*, *>): Boolean = when (type) {
+        "text" -> "text" in map
+        "translatable" -> "translate" in map
+        "object" -> "object" in map || "sprite" in map || "player" in map
+        else -> type in map
     }
 
     private fun string(map: Map<*, *>, key: String): String = map[key] as? String ?: throw IllegalArgumentException("Not a string: $key")
@@ -221,8 +247,9 @@ object NbtComponents {
             val list = value as? List<*> ?: throw IllegalArgumentException("Invalid text component $key")
             list.forEach { if (key == "extra" || it !is Number) validate(it, registries, reference, registryAccess) }
         }
-        component["separator"]?.let { validate(it, registries, reference, registryAccess) }
-        component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, reference, registryAccess) }
+        val type = TextComponentDecoder.contentType(component)
+        if (type == "selector") component["separator"]?.let { validate(it, registries, reference, registryAccess) }
+        if (type == "object") component["fallback"]?.let { if (it is Map<*, *> || it is List<*>) validate(it, registries, reference, registryAccess) }
     }
 
     private fun scanItem(item: Map<*, *>, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {

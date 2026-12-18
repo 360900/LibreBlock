@@ -23,10 +23,11 @@ import org.libreblock.gui.rendering.font.types.FontType
  */
 class FilteredFont(private val manager: () -> FontManager) : FontType {
 
-    override val codePoints get() = manager().default.codePoints
-    override val missingGlyph get() = manager().default.missingGlyph
+    val delegate: FontType get() = manager().default
+    override val codePoints get() = delegate.codePoints
+    override val missingGlyph get() = delegate.missingGlyph
 
-    override fun get(codePoint: Int): CodePointRenderer? = when (val font = manager().default) {
+    override fun get(codePoint: Int): CodePointRenderer? = when (val font = delegate) {
         is Font -> font.getFiltered(codePoint)
         else -> font[codePoint]
     }

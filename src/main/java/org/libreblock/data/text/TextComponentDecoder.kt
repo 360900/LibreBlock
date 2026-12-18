@@ -26,6 +26,18 @@ import java.util.*
 object TextComponentDecoder {
     const val MAX_DEPTH = 512
     val CONTENTS = arrayOf("text", "translatable", "keybind", "score", "selector", "nbt", "object")
+
+    fun contentType(map: Map<*, *>): String? = (map["type"] as? String)?.takeIf { it in CONTENTS } ?: when {
+        "text" in map || "" in map -> "text"
+        "translate" in map -> "translatable"
+        "keybind" in map -> "keybind"
+        "score" in map -> "score"
+        "selector" in map -> "selector"
+        "nbt" in map -> "nbt"
+        "object" in map || "sprite" in map || "player" in map -> "object"
+        else -> null
+    }
+
     private val SOURCES = arrayOf("entity", "block", "storage")
     private val OBJECTS = arrayOf("atlas", "player")
     private val FLAGS = arrayOf("bold", "italic", "underlined", "strikethrough", "obfuscated")

@@ -53,7 +53,7 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
         val extraData = json["extra"].toJsonList() ?: emptyList()
         fun extras(): List<ChatComponent> = extraData.map { ChatComponent.ofTree(it, translator, style, restricted) }
 
-        when (contentType(json)) {
+        when (TextComponentDecoder.contentType(json)) {
             "text" -> this += ChatComponent.plain(json["text", ""]?.nullCast<String>() ?: "", style, restricted)
             "translatable" -> if (translator?.dynamic == true) {
                 val key = ResourceLocation(Namespaces.MINECRAFT, json["translate"].toString()); val fallback = json["fallback"]?.nullCast<String>(); val with = json["with"]
@@ -286,21 +286,8 @@ class BaseComponent : ChatComponent, Iterable<ChatComponent> {
     }
 
     companion object {
-        private val CONTENTS = TextComponentDecoder.CONTENTS.toSet()
-
         /** A component whose parts follow the active language or key binding without mutating shared old snapshots. */
         fun dynamic(token: () -> Any?, content: () -> ChatComponent): BaseComponent = BaseComponent().also { it.dynamic = Dynamic(token) { _ -> flatten(content()) } }
-
-        private fun contentType(json: Map<String, Any>): String? = json["type"]?.nullCast<String>()?.takeIf { it in CONTENTS } ?: when {
-            "text" in json || "" in json -> "text"
-            "translate" in json -> "translatable"
-            "keybind" in json -> "keybind"
-            "score" in json -> "score"
-            "selector" in json -> "selector"
-            "nbt" in json -> "nbt"
-            "object" in json || "sprite" in json || "player" in json -> "object"
-            else -> null
-        }
 
         private fun style(json: Map<String, Any>, parent: TextComponent?, restricted: Boolean): TextComponent {
             val formatting = parent?.formatting?.copy() ?: FormattingCodes.set()

@@ -15,6 +15,7 @@ package org.libreblock.gui.rendering.font.renderer
 import org.libreblock.gui.rendering.font.renderer.code.CodePointRenderer
 import org.libreblock.gui.rendering.font.renderer.code.GlyphRenderer.Companion.isSuspicious
 import org.libreblock.gui.rendering.font.types.FontType
+import org.libreblock.gui.rendering.font.types.font.FilteredFont
 import org.libreblock.gui.rendering.font.types.font.Font
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
@@ -45,14 +46,15 @@ class Obfuscator(private val shared: Random? = null) {
     }
 
     fun buckets(font: FontType): Int2ObjectMap<IntList> {
-        if (font is Font) return font.widths
+        val resource = if (font is FilteredFont) font.delegate else font
+        if (resource is Font) return resource.widths
         return buckets.getOrPut(font) {
             val buckets = Int2ObjectOpenHashMap<IntList>()
-            val missing = font.missingGlyph
-            val iterator = font.codePoints.iterator()
+            val missing = resource.missingGlyph
+            val iterator = resource.codePoints.iterator()
             while (iterator.hasNext()) {
                 val codePoint = iterator.nextInt()
-                val glyph = font[codePoint] ?: continue
+                val glyph = resource[codePoint] ?: continue
                 if (glyph === missing) continue
                 buckets.getOrPut(ceil(glyph.advance).toInt()) { IntArrayList() }.add(codePoint)
             }

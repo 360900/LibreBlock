@@ -110,12 +110,32 @@ class ObfuscatorTest {
     }
 
     @Test
-    fun `filtered font obfuscation uses its filtered width buckets`() {
+    fun `filtered font obfuscation uses the resource font width buckets`() {
         val manager = FontManager(font); val filtered = FilteredFont { manager }; val buckets = Obfuscator().buckets(filtered)
-        assertEquals(setOf('a'.code, 'c'.code, 'd'.code), buckets[5].toSet()); assertEquals(setOf('e'.code, ' '.code), buckets[4].toSet()); assertNull(buckets[40])
+        assertEquals(setOf('a'.code, 'c'.code, 'd'.code), buckets[5].toSet()); assertEquals(setOf('e'.code, ' '.code), buckets[4].toSet()); assertEquals(setOf('x'.code), buckets[40].toSet())
         val random = CountingRandom(); val glyph = Obfuscator(random).replace(filtered, 'a'.code, filtered['a'.code]!!)
         assertEquals(1, random.draws)
         assertTrue(glyph === glyphs['a'.code] || glyph === glyphs['c'.code] || glyph === glyphs['d'.code])
+    }
+
+    @Test
+    fun `filtered font obfuscation keeps suspicious glyph widths in the font table`() {
+        val wide = Glyph(40.0f); val narrow = Glyph(5.0f)
+        val two = Font(listOf(
+            FontProvider(object : FontType {
+                override val codePoints: IntSet = IntOpenHashSet(intArrayOf('s'.code, 'a'.code))
+                override fun get(codePoint: Int) = when (codePoint) { 's'.code -> wide; 'a'.code -> narrow; else -> null }
+            }),
+            FontProvider(object : FontType {
+                override val codePoints: IntSet = IntOpenHashSet(intArrayOf('s'.code, 'r'.code))
+                override fun get(codePoint: Int) = if (codePoint == 's'.code) narrow else if (codePoint == 'r'.code) narrow else null
+            }),
+        ), EmptyCodeRenderer(MissingGlyph.ADVANCE))
+        val filtered = FilteredFont { FontManager(two) }
+        val buckets = Obfuscator().buckets(filtered)
+        assertEquals(setOf('a'.code, 'r'.code), buckets[5].toSet()); assertEquals(setOf('s'.code), buckets[40].toSet())
+        val random = CountingRandom(); val glyph = Obfuscator(random).replace(filtered, 's'.code, filtered['s'.code]!!)
+        assertEquals(1, random.draws); assertSame(narrow, glyph)
     }
     private class SingleProvider(val glyph: Glyph) : FontType {
         override val codePoints: IntSet get() = IntOpenHashSet(intArrayOf('x'.code))

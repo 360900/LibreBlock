@@ -36,6 +36,15 @@ class NbtTextComponentsIntegrationTest {
         assertEquals("0.0", PlayInByteBuffer(bytes, session).readNbtChatComponent().message)
     }
     @Test
+    fun `context free components ignore lenient nbt separators and translatable fallbacks`() {
+        val session = createSession()
+        fun read(component: Any?) = PlayInByteBuffer(OutByteBuffer().apply { writeNBTTag(component, true) }.toArray(), session).readNbtChatComponent(512, registryAccess = false)
+        assertEquals("!", read(mapOf("nbt" to "a.b", "storage" to "t:s", "separator" to 1, "extra" to listOf("!"))).message)
+        assertEquals("!", read(mapOf("nbt" to "a.b", "storage" to "t:s", "separator" to mapOf("text" to "x", "color" to "bad"), "extra" to listOf("!"))).message)
+        assertEquals("x.y", read(mapOf("translate" to "x.y", "fallback" to mapOf("text" to "bad", "color" to "bad"))).message)
+        assertEquals("x.y", read(mapOf("translate" to "x.y", "fallback" to listOf("bad"))).message)
+    }
+    @Test
     fun `written book data form rejects pages whose json encoding exceeds 32767 characters`() {
         val session = createSession()
         fun data(page: String) = book("written_book_content", mapOf("title" to mapOf("raw" to "T", "filtered" to null), "author" to "A", "generation" to 0, "pages" to listOf(mapOf("raw" to page, "filtered" to null)), "resolved" to false))
