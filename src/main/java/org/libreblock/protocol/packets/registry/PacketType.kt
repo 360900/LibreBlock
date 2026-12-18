@@ -34,6 +34,8 @@ class PacketType(
     val lowPriority: Boolean,
     val extra: PacketExtraHandler?,
     var factory: PacketFactory?,
+    val world: Boolean = false,
+    val arrival: Boolean = false,
 ) {
 
     fun create(data: ArbitraryByteArray, session: Session): Packet {

@@ -33,6 +33,7 @@ class PacketReceiver(
 ) {
     private val listener: MutableList<C2SPacketListener> = ArrayList()
     private val queue: MutableList<QueuedS2CP<*>> = ArrayList(0)
+    private val world = WorldPacketQueue()
     private val bundles = PlayPacketBundles(apply = { deliver(it.type, it.packet, async = false) }, close = { network.disconnect() })
     var paused = false
         set(value) {
@@ -88,11 +89,16 @@ class PacketReceiver(
     }
 
     private fun tryHandle2(type: PacketType, packet: S2CPacket) {
-        if (type.handleAsync()) {
-            DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = if (type.lowPriority) ThreadPool.Priorities.NORMAL else ThreadPool.Priorities.HIGH) { tryHandle(type, packet) }
-        } else {
-            tryHandle(type, packet)
+        when {
+            type.handleAsync() -> DefaultThreadPool += ThreadPoolRunnable(forcePool = true, priority = if (type.lowPriority) ThreadPool.Priorities.NORMAL else ThreadPool.Priorities.HIGH) { tryHandle(type, packet) }
+            type.world -> world += { tryHandle(type, packet) }
+            else -> handleInline(type, packet)
         }
+    }
+
+    private fun handleInline(type: PacketType, packet: S2CPacket) {
+        if (!type.threadSafe && !type.arrival) world.drain()
+        tryHandle(type, packet)
     }
 
     private fun notify(packet: S2CPacket): Boolean {
@@ -121,14 +127,14 @@ class PacketReceiver(
         } else if (async) {
             tryHandle2(type, packet)
         } else {
-            tryHandle(type, packet)
+            handleInline(type, packet)
         }
     }
 
     private fun process() {
         while (queue.isNotEmpty()) {
             val (type, packet) = queue.removeAt(0)
-            tryHandle(type, packet)
+            handleInline(type, packet)
         }
     }
 

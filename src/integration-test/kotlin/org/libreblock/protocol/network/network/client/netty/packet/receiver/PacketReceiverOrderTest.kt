@@ -24,12 +24,14 @@ import org.libreblock.protocol.packets.registry.DefaultPackets
 import org.libreblock.protocol.packets.s2c.PlayS2CPacket
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertTrue
+import java.util.Collections
 import org.testng.annotations.Test
 
-/** Chunk and world-changing play packets are handled on the receiving thread, in packet order. */
+/** Chunk packets are applied in packet order behind the batch packets, which are handled on arrival; other ordered packets wait for earlier chunks. */
 @Test(groups = ["network"])
 class PacketReceiverOrderTest {
-    private val events: MutableList<String> = ArrayList()
+    private val events: MutableList<String> = Collections.synchronizedList(ArrayList())
 
     private fun receiver(): PacketReceiver {
         events.clear()
@@ -48,14 +50,17 @@ class PacketReceiverOrderTest {
         })
     }
 
-    fun `chunk batch packets are handled in packet order`() {
+    fun `chunk batch packets are handled on arrival before earlier chunks are applied`() {
         val receiver = receiver()
         receiver.receive("chunk_batch_start")
         receiver.receive("forget_level_chunk")
         repeat(3) { index -> receiver.receive("level_chunk_with_light") { Thread.sleep(10); events += "chunk $index" } }
         receiver.receive("light_update")
         receiver.receive("chunk_batch_finished")
-        assertEquals(events, listOf("chunk_batch_start", "forget_level_chunk", "chunk 0", "chunk 1", "chunk 2", "light_update", "chunk_batch_finished"))
+        assertTrue("chunk 2" !in events, events.toString())
+        receiver.receive("set_time")
+        assertEquals(events.filter { it != "chunk_batch_finished" }, listOf("chunk_batch_start", "forget_level_chunk", "chunk 0", "chunk 1", "chunk 2", "light_update", "set_time"))
+        assertTrue(events.indexOf("chunk_batch_finished") < events.indexOf("chunk 2"), events.toString())
     }
 
     fun `world changing packets run on the receiving thread after earlier chunks`() {

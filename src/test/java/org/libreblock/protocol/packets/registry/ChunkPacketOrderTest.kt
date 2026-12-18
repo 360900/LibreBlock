@@ -19,7 +19,7 @@ import org.libreblock.protocol.protocol.ProtocolStates
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
-/** Chunk storage, block changes and light tasks keep packet order: protocol/chunk-format 8.8, world/client-chunks 2.3 and 4. */
+/** Chunk storage, block changes and light tasks keep packet order; batch start and finish are handled on arrival, ahead of queued chunks. */
 class ChunkPacketOrderTest {
 
     @Test
@@ -33,5 +33,12 @@ class ChunkPacketOrderTest {
             val type = assertNotNull(play[name], name)
             assertEquals(false, type.threadSafe, "$name must not be handled out of packet order")
         }
+    }
+
+    @Test
+    fun `chunk packets are queued behind batch packets handled on arrival`() {
+        val play = DefaultPackets.S2C[ProtocolStates.PLAY]!!
+        for (name in listOf("level_chunk_with_light", "light_update", "forget_level_chunk", "chunks_biomes")) assertEquals(true, play[name]!!.world, name)
+        for (name in listOf("chunk_batch_start", "chunk_batch_finished")) assertEquals(true, play[name]!!.arrival, name)
     }
 }

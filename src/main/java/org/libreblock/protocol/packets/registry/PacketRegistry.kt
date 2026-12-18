@@ -31,7 +31,7 @@ open class PacketRegistry(
     val names: Set<String> get() = name.keys
 
 
-    fun register(name: String, clazz: KClass<out Packet>? = null, factory: PacketFactory? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra): PacketRegistry {
+    fun register(name: String, clazz: KClass<out Packet>? = null, factory: PacketFactory? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra, world: Boolean = false, arrival: Boolean = false): PacketRegistry {
         /*
         3 cases:
          - packet not registered before -> create packet type
@@ -39,7 +39,7 @@ open class PacketRegistry(
          - packet is registered before (set factory)
          */
         val nameType = this.name[name]
-        val type = clazz?.let { register(clazz) { nameType ?: PacketType(name, threadSafe, lowPriority, extra, null) } } ?: PacketType(name, threadSafe, lowPriority, extra, null)
+        val type = clazz?.let { register(clazz) { nameType ?: PacketType(name, threadSafe, lowPriority, extra, null, world, arrival) } } ?: PacketType(name, threadSafe, lowPriority, extra, null, world, arrival)
 
         if (factory != null) {
             if (type.factory != null) throw IllegalStateException("Ambiguous packet factory: $name")
@@ -53,8 +53,8 @@ open class PacketRegistry(
         return this
     }
 
-    fun registerPlay(name: String, factory: PlayPacketFactory? = null, clazz: KClass<out Packet>? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra): PacketRegistry {
-        return register(name, clazz, factory, threadSafe, lowPriority, extra)
+    fun registerPlay(name: String, factory: PlayPacketFactory? = null, clazz: KClass<out Packet>? = null, threadSafe: Boolean = this.threadSafe, lowPriority: Boolean = false, extra: PacketExtraHandler? = this.extra, world: Boolean = false, arrival: Boolean = false): PacketRegistry {
+        return register(name, clazz, factory, threadSafe, lowPriority, extra, world, arrival)
     }
 
     private fun register(clazz: KClass<*>, type: () -> PacketType): PacketType {
