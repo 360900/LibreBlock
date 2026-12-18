@@ -16,6 +16,7 @@ import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.identified.ResourceLocationUtil
 import org.libreblock.data.registries.registries.Registries
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import java.net.URI
 
 /** Validates NBT text components; registry-bound references are reported to [reference] or fail unless [registryAccess] is true. */
@@ -166,6 +167,16 @@ object NbtComponents {
         }
     }
 
+    /** Checks a show_item component patch as component data; without [registryAccess], every registry-bound reference or reference set fails. */
+    fun checkItemComponents(components: Any?, registries: Registries?, registryAccess: Boolean): Map<*, *> {
+        try {
+            DataFormCodec.patch(components, registries, registryAccess)
+        } catch (error: ClassCastException) {
+            throw IllegalArgumentException("Invalid show_item components", error)
+        }
+        return components as Map<*, *>
+    }
+
     private fun requireHoverEvent(value: Any?, registries: Registries?, reference: ((String, String) -> Unit)?, registryAccess: Boolean) {
         val event = value as? Map<*, *> ?: throw IllegalArgumentException("Invalid hover event")
         when (val action = event["action"]) {
@@ -177,7 +188,7 @@ object NbtComponents {
                 item["count"]?.let { count ->
                     require(count is Number && count.toInt() in 1..99) { "Invalid show_item count $count" }
                 }
-                item["components"]?.let { components -> require(components is Map<*, *>) { "Invalid show_item components" } }
+                item["components"]?.let { components -> checkItemComponents(components, registries, registryAccess || reference != null) }
             }
 
             "show_entity" -> {

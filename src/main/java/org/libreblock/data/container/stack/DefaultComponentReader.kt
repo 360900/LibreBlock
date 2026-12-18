@@ -35,19 +35,27 @@ import org.libreblock.tags.TagManager
  * Binds a default component in its data form (spec `data/item-defaults`) to the network value a received patch is compared with:
  * ids against [registries], tags against [tags]. Without registries only the built-in tables resolve; an entry that does not resolve is id -1,
  * which no received value equals. With [keepNames], a name that neither the session nor a built-in table can resolve is kept as its string.
+ * With [contextFree], every registry-bound reference or reference set fails, even one into a built-in registry.
  */
-class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false) {
+class DefaultComponentReader(val registries: Registries?, private val tags: TagManager? = null, private val keepNames: Boolean = false, val contextFree: Boolean = false) {
+
+    /** Fails a registry-bound reference into [registry] when reading without registry context. */
+    fun requireRegistryContext(registry: String) {
+        require(!contextFree) { "A $registry reference needs registry context" }
+    }
+
+    private fun text(value: Any?) = TextDataForm.of(value, registries, !contextFree)
 
     fun read(type: String, value: Any?): Any? = when (type) {
         "minecraft:max_stack_size", "minecraft:max_damage", "minecraft:damage", "minecraft:repair_cost", "minecraft:ominous_bottle_amplifier", "minecraft:map_id", "minecraft:dyed_color" -> int(value)
         "minecraft:enchantable" -> int(map(value)["value"])
         "minecraft:villager_food" -> int(map(value)["nutrition"])
         "minecraft:minimum_attack_charge", "minecraft:potion_duration_scale" -> float(value)
-        "minecraft:enchantment_glint_override" -> value as Boolean
+        "minecraft:enchantment_glint_override" -> bool(value, false)
         "minecraft:unbreakable", "minecraft:glider", "minecraft:waxed", "minecraft:creative_slot_lock" -> Unit
         "minecraft:intangible_projectile" -> emptyMap<String, Any>()
-        "minecraft:item_name", "minecraft:custom_name" -> TextDataForm.of(value)
-        "minecraft:lore" -> list(value).map { TextDataForm.of(it) }
+        "minecraft:item_name", "minecraft:custom_name" -> text(value)
+        "minecraft:lore" -> list(value).map { text(it) }
         "minecraft:item_model", "minecraft:tooltip_style", "minecraft:note_block_sound" -> value as String
         "minecraft:rarity" -> index(RARITIES, value)
         "minecraft:dye", "minecraft:base_color", "minecraft:cushion/color" -> index(ComponentDataForm.DYE_COLORS, value)
@@ -65,7 +73,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         "minecraft:provides_banner_patterns" -> holderSet(value, "banner_pattern")
         "minecraft:tool" -> map(value).let { map ->
             linkedMapOf(
-                "rules" to list(map["rules"]).map { rule -> map(rule).let { linkedMapOf("blocks" to holderSet(it["blocks"], "block"), "speed" to it["speed"]?.let(::float), "correct_for_drops" to it["correct_for_drops"] as Boolean?) } },
+                "rules" to list(map["rules"]).map { rule -> map(rule).let { linkedMapOf("blocks" to holderSet(it["blocks"], "block"), "speed" to it["speed"]?.let(::float), "correct_for_drops" to it["correct_for_drops"]?.let { value -> bool(value, false) }) } },
                 "default_mining_speed" to float(map["default_mining_speed"], 1.0f),
                 "damage_per_block" to int(map["damage_per_block"] ?: 1),
                 "can_destroy_blocks_in_creative" to bool(map["can_destroy_blocks_in_creative"], true),
@@ -111,8 +119,9 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         "minecraft:compostable" -> mapOf("layers" to resolvable(map(value)["layers"], false))
         "minecraft:mob_visibility" -> map(value).let { linkedMapOf("targeting_entity_types" to holderSet(it["targeting_entity_types"], "entity_type"), "visibility" to float(it["visibility"])) }
         "minecraft:sign_text_front", "minecraft:sign_text_back" -> map(value).let { map ->
-            val messages = list(map["messages"]).map { TextDataForm.of(it) }
-            val filtered = map["filtered_messages"]?.let { messages -> list(messages).map { TextDataForm.of(it) } }?.takeIf { it != messages }
+            fun lines(raw: Any?) = list(raw).also { require(it.size == 4) { "Sign text needs 4 lines" } }.map { text(it) }
+            val messages = lines(map["messages"])
+            val filtered = map["filtered_messages"]?.let { raw -> runCatching { lines(raw) }.getOrNull() }?.takeIf { it != messages }
             linkedMapOf(
                 "messages" to messages,
                 "filtered_messages" to filtered,
@@ -126,7 +135,9 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         "minecraft:bundle_contents", "minecraft:charged_projectiles" -> list(value).map(::template)
         "minecraft:banner_patterns", "minecraft:bees" -> list(value).also { require(it.isEmpty()) { "Entries in $type" } }
         "minecraft:suspicious_stew_effects" -> list(value).map { effect -> map(effect).let { linkedMapOf("type_id" to id("mob_effect", it["id"]), "duration" to int(it["duration"] ?: 160)) } }
-        "minecraft:potion_contents" -> map(value).let { map ->
+        "minecraft:potion_contents" -> if (value is String) {
+            linkedMapOf("potion_id" to id("potion", value), "custom_color" to null, "custom_effects" to emptyList<Any>(), "custom_name" to null)
+        } else map(value).let { map ->
             linkedMapOf(
                 "potion_id" to map["potion"]?.let { id("potion", it) },
                 "custom_color" to map["custom_color"]?.let(::int),
@@ -152,7 +163,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
             "operation" to index(OPERATIONS, map["operation"]),
             "slot" to index(SLOT_GROUPS, map["slot"] ?: "any"),
             "display_type" to index(DISPLAYS, display?.get("type") ?: "default"),
-            "display_value" to display?.get("value")?.let { TextDataForm.of(it) },
+            "display_value" to display?.get("value")?.let { text(it) },
         )
     }
 
@@ -231,19 +242,33 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
         return ItemStackTemplate(id("item", map["id"]), int(map["count"] ?: 1), patch)
     }
 
-    private fun sound(value: Any?): Codecs.IdOr<Map<String, Any?>> = when (value) {
-        is String -> Codecs.IdOr(id("sound_event", SoundEvents.identifier(value)), null)
-        else -> SoundEvents.of(value, registries?.soundEvent ?: BuiltinRegistries.find("sound_event")?.registry)
+    private fun sound(value: Any?): Codecs.IdOr<Any?> = when (value) {
+        is String -> {
+            val name = SoundEvents.identifier(value)
+            val id = id("sound_event", name)
+            when {
+                id >= 0 -> Codecs.IdOr<Any?>(id, null)
+                keepNames && registries == null -> Codecs.IdOr<Any?>(-1, name)
+                else -> Codecs.IdOr<Any?>(-1, null)
+            }
+        }
+        else -> {
+            val sound = SoundEvents.of(value, registries?.soundEvent ?: BuiltinRegistries.find("sound_event")?.registry)
+            Codecs.IdOr<Any?>(sound.id, sound.value)
+        }
     }
 
-    private fun holderSet(value: Any?, registry: String): Codecs.IdSet = when {
-        value is String && value.startsWith("#") -> {
-            val name = ResourceLocation.of(value.substring(1))
-            val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
-            Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
+    private fun holderSet(value: Any?, registry: String): Codecs.IdSet {
+        requireRegistryContext(registry)
+        return when {
+            value is String && value.startsWith("#") -> {
+                val name = ResourceLocation.of(value.substring(1))
+                val type = if (registry.contains(':')) ResourceLocation.of(registry) else minecraft(registry)
+                Codecs.IdSet(name.toString(), null, tags?.tag(type, name))
+            }
+            value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))
+            else -> Codecs.IdSet(null, list(value).map { id(registry, it) }.toIntArray())
         }
-        value is String -> Codecs.IdSet(null, intArrayOf(id(registry, value)))
-        else -> Codecs.IdSet(null, list(value).map { id(registry, it) }.toIntArray())
     }
 
     private fun resolvable(value: Any?, float: Boolean): Any = when (value) {
@@ -259,6 +284,7 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
 
     /** The id of [name], or with [keepNames] its canonical name when no session or built-in registry [registry] exists to resolve it. */
     fun ref(registry: String, name: Any?): Any {
+        requireRegistryContext(registry)
         val id = id(registry, name)
         val unresolvable = registry != "item" && registry != "block" && BuiltinRegistries.find(registry)?.registry == null && registries?.synced?.get(minecraft(registry)) == null
         return if (id < 0 && keepNames && unresolvable) ResourceLocation.of(name as String).toString() else id
@@ -310,7 +336,12 @@ class DefaultComponentReader(val registries: Registries?, private val tags: TagM
 
         fun float(value: Any?, default: Float) = (value as Number?)?.toFloat() ?: default
 
-        fun bool(value: Any?, default: Boolean) = value as Boolean? ?: default
+        fun bool(value: Any?, default: Boolean) = when (value) {
+            null -> default
+            is Boolean -> value
+            is Number -> value.toDouble() != 0.0
+            else -> throw IllegalArgumentException("Expected a boolean: $value")
+        }
 
         fun index(names: List<String>, value: Any?): Int {
             val name = value.toString().removePrefix("minecraft:")

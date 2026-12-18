@@ -18,6 +18,7 @@ import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.ItemStackUtil
 import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.container.stack.ItemComponents
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
 import org.libreblock.protocol.protocol.buffers.codec.ItemComponentCodecs
 import org.libreblock.data.container.stack.ItemStack
 import org.libreblock.data.registries.identified.Namespaces.minecraft
@@ -30,7 +31,7 @@ import org.libreblock.protocol.network.session.play.PlaySession
 class ItemHoverEvent(val template: Map<String, Any?>) : HoverEvent {
     private var popper: ItemInfoPopper? = null
 
-    /** Shows the item tooltip of the stack at the pointer; nothing outside a play session or when the template makes no stack */
+    /** Shows the item tooltip of the stack at the pointer; nothing outside a play session */
     override fun onMouseEnter(guiRenderer: GUIRenderer, position: Vec2f, absolute: Vec2f): Boolean {
         val stack = guiRenderer.context.session?.let { stack(it) } ?: return false
         this.popper?.let { guiRenderer.popper -= it }
@@ -47,7 +48,25 @@ class ItemHoverEvent(val template: Map<String, Any?>) : HoverEvent {
 
     override fun serialize(json: Boolean): JsonObject = mutableMapOf<String, Any>("action" to name).apply { for ((key, value) in template) if (value != null) this[key] = value }
 
-    fun stack(session: PlaySession): ItemStack? {
+    /**
+     * The stack built from the template; a template that fails strict stack validation gives an empty (air) stack instead,
+     * which keeps the template's tooltip_style when that value is a valid identifier.
+     */
+    fun stack(session: PlaySession): ItemStack? = build(session) ?: fallback(session)
+
+    private fun fallback(session: PlaySession): ItemStack? {
+        val air = session.registries.item[minecraft("air")] ?: return null
+        val style = tooltipStyle() ?: return ItemStack(air)
+        return ItemStack(air, components = ItemComponents(mapOf(TOOLTIP_STYLE to style), emptySet()))
+    }
+
+    private fun tooltipStyle(): String? {
+        val components = template["components"] as? Map<*, *> ?: return null
+        val raw = components.entries.lastOrNull { (key, _) -> key is String && !key.startsWith("!") && runCatching { ResourceLocation.of(key) == TOOLTIP_STYLE }.getOrDefault(false) }?.value
+        return runCatching { DataFormCodec.identifier(raw) }.getOrNull()
+    }
+
+    private fun build(session: PlaySession): ItemStack? {
         return try {
             val id = template["id"] as? String ?: return null
             if (id == "minecraft:air") return null
@@ -74,6 +93,7 @@ class ItemHoverEvent(val template: Map<String, Any?>) : HoverEvent {
 
     companion object : HoverEventFactory<ItemHoverEvent> {
         override val name: String = "show_item"
+        private val TOOLTIP_STYLE = minecraft("tooltip_style")
 
         override fun build(json: JsonObject, restricted: Boolean): ItemHoverEvent {
             val data = json["contents"] ?: json["value"]

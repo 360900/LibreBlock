@@ -12,20 +12,23 @@
  */
 package org.libreblock.data.text
 
+import org.libreblock.assets.IntegratedAssets
 import org.libreblock.data.chat.ChatText
 import org.libreblock.data.container.stack.ItemComponents
 import org.libreblock.data.entities.entities.player.properties.textures.metadata.SkinModel
 import org.libreblock.data.language.lang.LanguageFile
 import org.libreblock.data.language.manager.LanguageManager
 import org.libreblock.data.language.placeholder.PlaceholderUtil
-import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.data.registries.identified.Namespaces
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.formatting.FormattingCodes
 import org.libreblock.data.text.formatting.TextColors
 import org.libreblock.data.text.formatting.color.ChatColors
+import org.libreblock.protocol.protocol.buffers.codec.DataFormCodec
+import org.libreblock.protocol.protocol.buffers.codec.TextDataForm
 import org.libreblock.util.json.Jackson
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.util.*
@@ -39,6 +42,14 @@ import kotlin.test.assertTrue
 
 /** Test vectors of data/nbt-text-components. */
 class NbtTextComponentsTest {
+    companion object {
+        @JvmStatic
+        @BeforeAll
+        fun assets() {
+            if (!IntegratedAssets.DEFAULT.loaded) IntegratedAssets.DEFAULT.load()
+        }
+    }
+
     private val language = LanguageFile("en_us", Namespaces.MINECRAFT, mutableMapOf())
 
     private fun decode(value: Any) = ChatComponent.ofTree(TextComponentDecoder.decode(value), language, null, restricted = true)
@@ -303,6 +314,148 @@ class NbtTextComponentsTest {
     fun `show item rejects air and bad counts`() {
         assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:air"))) }
         assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(mapOf("text" to "a", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "count" to 100))) }
+    }
+
+    @Test
+    fun `show item components patch is validated as component data`() {
+        fun show(components: Any?) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        assertNotNull(TextComponentDecoder.decode(show(mapOf("minecraft:max_stack_size" to 2))))
+        assertNotNull(TextComponentDecoder.decode(show(mapOf("!minecraft:max_stack_size" to emptyMap<String, Any>()))))
+        assertNotNull(TextComponentDecoder.decode(show(mapOf("minecraft:food" to mapOf("nutrition" to 4, "saturation" to 0.5f, "can_always_eat" to false)))))
+        val invalid = listOf(
+            show(mapOf("minecraft:unknown" to 1)),
+            show(mapOf("minecraft:max_stack_size" to 0)),
+            show(mapOf("minecraft:food" to mapOf("nutrition" to -1, "saturation" to 0.5f, "can_always_eat" to false))),
+            show(mapOf("minecraft:stored_enchantments" to mapOf("minecraft:sharpness" to 0))),
+            show(mapOf("!minecraft:max_stack_size" to 1)),
+            show(mapOf("!minecraft:max_stack_size" to mapOf("a" to 1))),
+            show("bad"),
+        )
+        for (component in invalid) {
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(component) }
+            assertThrows<IllegalArgumentException> { TextDataForm.of(component) }
+            assertThrows<IllegalArgumentException> { NbtComponents.validate(component, null) }
+        }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(show(mapOf("minecraft:enchantments" to mapOf("minecraft:sharpness" to 1))), registries = false) }
+    }
+
+    @Test
+    fun `repeated direct partial predicates are rejected`() {
+        val damage = mapOf("damage" to 1)
+        fun predicates(vararg entries: Pair<String, Any?>) = DataFormCodec.RepeatedKeyMap(entries.toList())
+        fun canBreak(predicates: Map<String, Any?>) = mapOf("minecraft:can_break" to mapOf("predicates" to predicates))
+        fun lock(predicates: Map<String, Any?>) = mapOf("minecraft:lock" to mapOf("predicates" to predicates))
+        for (patch in listOf(::canBreak, ::lock)) {
+            assertNotNull(DataFormCodec.patch(patch(predicates("minecraft:damage" to damage, "minecraft:max_stack_size" to emptyMap<String, Any>(), "minecraft:max_stack_size" to emptyMap<String, Any>()))))
+            assertThrows<IllegalArgumentException> { DataFormCodec.patch(patch(predicates("minecraft:damage" to damage, "minecraft:damage" to damage))) }
+        }
+    }
+
+    @Test
+    fun `invalid sign messages fail and invalid filtered messages count as absent`() {
+        val lines = listOf("a", "", "", "")
+        fun sign(vararg fields: Pair<String, Any?>) = DataFormCodec.patch(mapOf("minecraft:sign_text_front" to mapOf("messages" to lines, *fields)))["minecraft:sign_text_front"] as Map<*, *>
+        assertEquals(4, (sign("filtered_messages" to listOf("b", "", "", ""))["filtered_messages"] as List<*>).size)
+        for (invalid in listOf(listOf("b", "", ""), listOf(mapOf("text" to "b", "hover_event" to mapOf("action" to "unknown")), "", "", ""), "bad")) {
+            val side = sign("filtered_messages" to invalid)
+            assertTrue("filtered_messages" !in side, "filtered $invalid")
+            assertEquals(sign(), side)
+        }
+        assertThrows<IllegalArgumentException> { DataFormCodec.patch(mapOf("minecraft:sign_text_front" to mapOf("messages" to listOf("a")))) }
+    }
+
+    @Test
+    fun `context-free show item rejects block lists even with built-in block ids`() {
+        fun show(components: Any?) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        val blockLists = listOf(
+            mapOf("minecraft:can_break" to mapOf("blocks" to "minecraft:stone")),
+            mapOf("minecraft:can_place_on" to mapOf("blocks" to listOf("minecraft:stone", "minecraft:dirt"))),
+            mapOf("minecraft:can_place_on" to listOf(mapOf("blocks" to "#minecraft:logs"))),
+        )
+        for (components in blockLists) {
+            assertNotNull(TextComponentDecoder.decode(show(components)))
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(show(components), registries = false) }
+            assertThrows<IllegalArgumentException> { NbtComponents.validate(show(components), null) }
+        }
+        assertNotNull(TextComponentDecoder.decode(show(mapOf("minecraft:can_break" to mapOf("state" to mapOf("facing" to "north")))), registries = false))
+    }
+
+    @Test
+    fun `context-free show item rejects registry-bound sets inside partial and item predicates`() {
+        fun show(components: Any?) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        val bound = listOf(
+            mapOf("minecraft:can_break" to mapOf("predicates" to mapOf("minecraft:enchantments" to listOf(mapOf("enchantments" to "minecraft:sharpness"))))),
+            mapOf("minecraft:can_place_on" to mapOf("predicates" to mapOf("minecraft:potion_contents" to mapOf("potions" to "#minecraft:any")))),
+            mapOf("minecraft:can_break" to mapOf("predicates" to mapOf("minecraft:bundle_contents" to mapOf("items" to mapOf("contains" to listOf(mapOf("items" to "minecraft:stone"))))))),
+            mapOf("minecraft:lock" to mapOf("items" to "minecraft:stone")),
+            mapOf("minecraft:lock" to mapOf("predicates" to mapOf("minecraft:trim" to mapOf("material" to "minecraft:gold")))),
+        )
+        for (components in bound) {
+            assertNotNull(DataFormCodec.patch(components))
+            assertNotNull(TextComponentDecoder.decode(show(components)))
+            assertThrows<IllegalArgumentException> { DataFormCodec.patch(components, registryAccess = false) }
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(show(components), registries = false) }
+            assertThrows<IllegalArgumentException> { TextDataForm.of(show(components), registryAccess = false) }
+            assertThrows<IllegalArgumentException> { NbtComponents.validate(show(components), null) }
+        }
+        val unbound = mapOf("minecraft:can_break" to mapOf("predicates" to mapOf("minecraft:damage" to mapOf("damage" to 1))))
+        assertNotNull(TextComponentDecoder.decode(show(unbound), registries = false))
+        assertNotNull(DataFormCodec.patch(unbound, registryAccess = false))
+    }
+
+    @Test
+    fun `context-free show item rejects a nested show item with registry-bound components`() {
+        fun show(components: Any?) = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to components))
+        val inner = show(mapOf("minecraft:can_break" to mapOf("blocks" to "minecraft:stone")))
+        val nested = listOf(
+            mapOf("minecraft:custom_name" to inner),
+            mapOf("minecraft:item_name" to inner),
+            mapOf("minecraft:lore" to listOf("a", inner)),
+            mapOf("minecraft:sign_text_front" to mapOf("messages" to listOf(inner, "", "", ""))),
+            mapOf("minecraft:custom_name" to mapOf("text" to "y", "extra" to listOf(show(mapOf("minecraft:custom_name" to inner))))),
+        )
+        for (components in nested) {
+            assertNotNull(TextComponentDecoder.decode(show(components)))
+            assertNotNull(DataFormCodec.patch(components))
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(show(components), registries = false) }
+            assertThrows<IllegalArgumentException> { DataFormCodec.patch(components, registryAccess = false) }
+            assertThrows<IllegalArgumentException> { NbtComponents.validate(show(components), null) }
+        }
+        val plain = mapOf("minecraft:custom_name" to show(mapOf("minecraft:max_stack_size" to 2)), "minecraft:lore" to listOf(show(mapOf("minecraft:max_stack_size" to 3))))
+        assertNotNull(TextComponentDecoder.decode(show(plain), registries = false))
+        assertNotNull(DataFormCodec.patch(plain, registryAccess = false))
+    }
+
+    @Test
+    fun `context-free inline show dialog rejects dialog references and registry-bound contents`() {
+        fun notice(vararg fields: Pair<String, Any?>) = mapOf("type" to "minecraft:notice", "title" to "T", *fields)
+        fun list(dialogs: Any?) = mapOf("type" to "minecraft:dialog_list", "title" to "T", "dialogs" to dialogs)
+        fun click(dialog: Any?) = mapOf("text" to "x", "click_event" to mapOf("action" to "show_dialog", "dialog" to dialog))
+        val itemBody = mapOf("type" to "minecraft:item", "item" to mapOf("id" to "minecraft:stone", "components" to mapOf("minecraft:can_break" to mapOf("blocks" to "minecraft:stone"))))
+        val bound = listOf(
+            list(listOf("minecraft:other")),
+            list("#minecraft:pause_screen_additions"),
+            list(listOf(list(listOf("minecraft:other")))),
+            notice("action" to mapOf("label" to "OK", "action" to mapOf("type" to "minecraft:show_dialog", "dialog" to "minecraft:other"))),
+            notice("body" to listOf(itemBody)),
+        )
+        for (dialog in bound) {
+            assertNotNull(DataFormCodec.dialogDataForm(dialog))
+            assertNotNull(TextDataForm.of(click(dialog)))
+            assertNotNull(TextComponentDecoder.decode(click(dialog)))
+            assertThrows<IllegalArgumentException> { DataFormCodec.dialogDataForm(dialog, registryAccess = false) }
+            assertThrows<IllegalArgumentException> { TextDataForm.of(click(dialog), registryAccess = false) }
+            assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(click(dialog), registries = false) }
+        }
+        assertThrows<IllegalArgumentException> { TextDataForm.of(click("minecraft:other"), registryAccess = false) }
+        assertThrows<IllegalArgumentException> { TextComponentDecoder.decode(click("minecraft:other"), registries = false) }
+
+        val free = listOf(notice(), list(listOf(notice())), notice("body" to listOf(mapOf("type" to "minecraft:plain_message", "contents" to "b"))))
+        for (dialog in free) {
+            assertEquals(DataFormCodec.dialogDataForm(dialog), DataFormCodec.dialogDataForm(dialog, registryAccess = false))
+            assertEquals(TextDataForm.of(click(dialog)), TextDataForm.of(click(dialog), registryAccess = false))
+            assertNotNull(TextComponentDecoder.decode(click(dialog), registries = false))
+        }
     }
 
     @Test

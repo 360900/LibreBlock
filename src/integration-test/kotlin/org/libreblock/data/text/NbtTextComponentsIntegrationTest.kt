@@ -15,11 +15,13 @@ package org.libreblock.data.text
 import org.libreblock.data.container.creative.ComponentDataFormReader
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.events.hover.ItemHoverEvent
+import org.libreblock.gui.rendering.gui.gui.screen.container.ContainerTooltips
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
 import org.libreblock.protocol.protocol.buffers.OutByteBuffer
+import org.libreblock.protocol.protocol.buffers.codec.Codecs
+import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.testng.Assert.assertEquals
-import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
 import org.testng.annotations.Test
 
@@ -42,13 +44,61 @@ class NbtTextComponentsIntegrationTest {
         assertEquals((((pages["pages"] as List<*>).single() as Map<*, *>)["raw"]), "a".repeat(32765))
     }
     @Test
-    fun `show item builds a strict stack and calls that failed get null`() {
+    fun `show item builds a strict stack and falls back to an empty stack`() {
         val session = createSession()
         fun stack(vararg pairs: Pair<String, Any?>) = ItemHoverEvent(mapOf("id" to "minecraft:stone") + pairs).stack(session)
         val valid = stack("count" to 2)!!; assertEquals("stone", valid.item.identifier.path); assertEquals(2, valid.count)
         val named = stack("components" to mapOf("minecraft:custom_name" to mapOf("text" to "Renamed")))!!
         assertEquals("stone", named.item.identifier.path); assertEquals("Renamed", named.display.displayName?.message)
-        assertNull(stack("count" to 100)); assertNull(stack("components" to mapOf("minecraft:max_stack_size" to "bad"))); assertNull(stack("components" to mapOf("minecraft:unknown" to 1)))
+        for (failed in listOf(
+            stack("count" to 100),
+            stack("components" to mapOf("minecraft:max_stack_size" to "bad")),
+            stack("components" to mapOf("minecraft:unknown" to 1)),
+            ItemHoverEvent(mapOf("id" to "minecraft:unknown")).stack(session),
+            ItemHoverEvent(mapOf("id" to "minecraft:air")).stack(session),
+        )) assertEquals("air", failed!!.item.identifier.path)
+    }
+    @Test
+    fun `empty stack fallback keeps a valid tooltip style`() {
+        val session = createSession()
+        val style = ResourceLocation.of("minecraft:tooltip_style")
+        fun fallback(vararg components: Pair<String, Any?>) = ItemHoverEvent(mapOf("id" to "minecraft:stone", "count" to 100, "components" to mapOf(*components))).stack(session)!!
+        val styled = fallback("minecraft:tooltip_style" to "example:fancy")
+        assertEquals("air", styled.item.identifier.path)
+        assertEquals("example:fancy", styled.components.added[style])
+        assertEquals(Pair("example:tooltip/fancy_background", "example:tooltip/fancy_frame"), ContainerTooltips.styleSprites(session, styled))
+        val unknown = fallback("minecraft:tooltip_style" to "example:fancy", "minecraft:unknown" to 1)
+        assertEquals("example:fancy", unknown.components.added[style])
+        for (stack in listOf(fallback("minecraft:tooltip_style" to "Not Valid"), fallback("minecraft:tooltip_style" to 3), fallback())) {
+            assertEquals("air", stack.item.identifier.path)
+            assertEquals(null, stack.components.added[style])
+        }
+    }
+    @Test
+    fun `show item components patch fails packet decode`() {
+        val session = createSession()
+        val component = mapOf("text" to "x", "hover_event" to mapOf("action" to "show_item", "id" to "minecraft:stone", "components" to mapOf("minecraft:max_stack_size" to 0)))
+        val bytes = OutByteBuffer().apply { writeNBTTag(component, true) }.toArray()
+        assertThrows(IllegalArgumentException::class.java) { PlayInByteBuffer(bytes, session).readNbtChatComponent() }
+    }
+    @Test
+    fun `show item components hold network values`() {
+        val session = createSession()
+        val components = mapOf(
+            "minecraft:can_break" to mapOf("blocks" to "minecraft:stone"),
+            "minecraft:use_remainder" to mapOf(
+                "id" to "minecraft:stone", "count" to 2,
+                "components" to mapOf("minecraft:max_stack_size" to 3),
+            ),
+        )
+        val stack = ItemHoverEvent(mapOf("id" to "minecraft:stone", "components" to components)).stack(session)!!
+        val predicates = stack.components.added[ResourceLocation.of("minecraft:can_break")] as List<*>
+        val blocks = (predicates.single() as Map<*, *>)["blocks"] as Codecs.IdSet
+        val stone = session.registries.block[ResourceLocation.of("minecraft:stone")]!!
+        assertEquals(session.registries.block.getId(stone), blocks.ids!!.single())
+        val template = stack.components.added[ResourceLocation.of("minecraft:use_remainder")] as ItemStackTemplate
+        assertEquals(2, template.count)
+        assertEquals(3, template.components[ResourceLocation.of("minecraft:max_stack_size")])
     }
     @Test
     fun `writable book data form limits pages to 100`() {

@@ -14,6 +14,7 @@
 package org.libreblock.commands.arguments
 
 import de.bixilon.kutil.bit.BitByte.isBitMask
+import org.libreblock.data.dialog.DialogCodec
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.text.ChatComponent
@@ -461,7 +462,16 @@ open class InlineOrReferenceArgumentType(
         return ParsedInlineOrRef.Inline(value)
     }
 
-    protected open fun validateInline(value: Any): String? = null
+    protected open fun validateInline(value: Any): String? = if (registry.path == "dialog") {
+        try {
+            DialogCodec.decode(value, null, null, DialogCodec.ANY, registryAccess = true)
+            null
+        } catch (error: Exception) {
+            error.message ?: "Invalid ${registry.path}"
+        }
+    } else {
+        null
+    }
 
     override fun listSuggestions(context: CommandParseContext, builder: SuggestionCollector): SuggestionResult =
         SuggestionMatcher.suggestRegistry(registry, RegistrySuggestionKind.ELEMENTS, context, builder)
@@ -521,7 +531,7 @@ object ComponentArgumentType : CommandArgumentType<Any> {
         val value = SnbtGrammar.parseValue(reader)
         try {
             NbtComponents.requireDecodable(value)
-            NbtComponents.validate(value, null)
+            NbtComponents.validate(value, null, registryAccess = true)
         } catch (e: Exception) {
             CommandSyntaxError.resetAndThrow(reader, start, "argument.component.invalid", e.message ?: value.toString())
         }

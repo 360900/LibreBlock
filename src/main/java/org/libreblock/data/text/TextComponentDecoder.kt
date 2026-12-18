@@ -369,7 +369,7 @@ object TextComponentDecoder {
                     if (count !in 1..99) fail("Item count out of range $count")
                     out["id"] = id
                     out["count"] = count
-                    event["components"]?.let { out["components"] = it as? Map<*, *> ?: fail("Invalid components") }
+                    event["components"]?.let { out["components"] = NbtComponents.checkItemComponents(it, registries, registryAccess) }
                 }
 
                 "show_entity" -> {

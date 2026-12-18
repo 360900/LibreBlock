@@ -180,21 +180,34 @@ object DataFormCodec {
 
     private fun entries(value: Any?): List<Pair<Any?, Any?>> = map(value).entries.map { it.key to it.value }
 
-    fun itemPredicate(value: Any?, registries: Registries?): Map<String, Any?> = fields(
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]. */
+    fun itemPredicate(value: Any?, registries: Registries?, registryAccess: Boolean = true): Map<String, Any?> = fields(
         value,
-        "items" to ::holderSet,
+        "items" to holderSets(registryAccess),
         "count" to ::intRange,
         "components" to { raw ->
             entries(raw).map { componentId(it.first) to it.second }.filter { ComponentDataForm.hasDataForm(it.first) }
-                .associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries) }
+                .associateTo(LinkedHashMap()) { (id, child) -> id to componentValue(id, child, registries, registryAccess) }
         },
         "predicates" to { raw ->
             keyed(entries(raw).map { (key, child) ->
                 val id = identifier(key.toString())
-                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries) else componentId(id) to presence(child)
-            })
+                if (id in PREDICATE_TYPES) id to partialPredicate(id, child, registries, registryAccess) else componentId(id) to presence(child)
+            }.also { requireDistinctPredicates(it.map { (id, _) -> id }) })
         },
     )
+
+    /** Reads a holder set, which is always registry-bound, so it fails without [registryAccess]. */
+    private fun holderSets(registryAccess: Boolean): (Any?) -> Any = { value ->
+        require(registryAccess) { "A holder set needs registry context" }
+        holderSet(value)
+    }
+
+    /** A repeated predicate type is an error; repeated presence-form entries are kept. */
+    fun requireDistinctPredicates(ids: List<String>) {
+        val direct = ids.filter { it in PREDICATE_TYPES }
+        require(direct.size == direct.toSet().size) { "Repeated predicate type" }
+    }
 
     private fun collection(value: Any?, element: (Any?) -> Any?): Map<String, Any?> = fields(
         value,
@@ -213,52 +226,60 @@ object DataFormCodec {
 
     private fun enumName(value: Any?, names: Collection<String>, what: String) = string(value).removePrefix("minecraft:").also { require(it in names) { "Unknown $what $it" } }
 
-    fun partialPredicate(name: String, value: Any?, registries: Registries?): Any? = when (identifier(name).removePrefix("minecraft:")) {
-        "damage" -> fields(value, "durability" to ::intRange, "damage" to ::intRange)
-        "enchantments", "stored_enchantments" -> list(value).map { fields(it, "enchantments" to ::holderSet, "levels" to ::intRange) }
-        "potion_contents" -> fields(value, "potions" to ::holderSet, "effects" to { raw ->
-            collection(raw) { effects ->
-                map(effects).entries.associateTo(LinkedHashMap()) { (key, effect) ->
-                    identifier(key.toString()) to fields(effect, "amplifier" to ::intRange, "duration" to ::intRange, "ambient" to ::bool, "visible" to ::bool)
+    /** Without [registryAccess], every registry-bound reference or reference set fails, as in [patch]. */
+    fun partialPredicate(name: String, value: Any?, registries: Registries?, registryAccess: Boolean = true): Any? {
+        val holderSet = holderSets(registryAccess)
+        return when (identifier(name).removePrefix("minecraft:")) {
+            "damage" -> fields(value, "durability" to ::intRange, "damage" to ::intRange)
+            "enchantments", "stored_enchantments" -> list(value).map { fields(it, "enchantments" to holderSet, "levels" to ::intRange) }
+            "potion_contents" -> fields(value, "potions" to holderSet, "effects" to { raw ->
+                collection(raw) { effects ->
+                    map(effects).entries.associateTo(LinkedHashMap()) { (key, effect) ->
+                        require(registryAccess) { "A mob effect reference needs registry context" }
+                        identifier(key.toString()) to fields(effect, "amplifier" to ::intRange, "duration" to ::intRange, "ambient" to ::bool, "visible" to ::bool)
+                    }
                 }
-            }
-        })
-        "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("custom_data SNBT is not a compound") else map(value))!!)
-        "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries) } })
-        "firework_explosion" -> explosion(value)
-        "fireworks" -> fields(value, "explosions" to { collection(it, ::explosion) }, "flight_duration" to ::intRange)
-        "writable_book_content" -> fields(value, "pages" to { collection(it, ::string) })
-        "written_book_content" -> fields(
-            value,
-            "pages" to { raw -> collection(raw) { TextDataForm.of(it, registries) } },
-            "author" to ::string,
-            "title" to ::string,
-            "generation" to ::intRange,
-            "resolved" to ::bool,
-        )
-        "attribute_modifiers" -> fields(value, "modifiers" to { raw ->
-            collection(raw) {
-                fields(
-                    it, "attribute" to ::holderSet, "id" to ::identifier, "amount" to ::doubleRange,
-                    "operation" to { op -> enumName(op, SyncedSchemas.OPERATIONS, "attribute operation") }, "slot" to { slot -> enumName(slot, SyncedSchemas.SLOTS, "equipment slot") },
-                )
-            }
-        })
-        "trim" -> fields(value, "material" to ::holderSet, "pattern" to ::holderSet)
-        "jukebox_playable" -> fields(value, "song" to ::holderSet)
-        "villager/variant" -> holderSet(value)
-        else -> throw IllegalArgumentException("Unknown partial predicate $name")
+            })
+            "custom_data" -> Snbt.write(ItemNbt.normalize(if (value is String) Snbt.read(value) as? Map<*, *> ?: throw IllegalArgumentException("custom_data SNBT is not a compound") else map(value))!!)
+            "container", "bundle_contents" -> fields(value, "items" to { raw -> collection(raw) { itemPredicate(it, registries, registryAccess) } })
+            "firework_explosion" -> explosion(value)
+            "fireworks" -> fields(value, "explosions" to { collection(it, ::explosion) }, "flight_duration" to ::intRange)
+            "writable_book_content" -> fields(value, "pages" to { collection(it, ::string) })
+            "written_book_content" -> fields(
+                value,
+                "pages" to { raw -> collection(raw) { TextDataForm.of(it, registries, registryAccess) } },
+                "author" to ::string,
+                "title" to ::string,
+                "generation" to ::intRange,
+                "resolved" to ::bool,
+            )
+            "attribute_modifiers" -> fields(value, "modifiers" to { raw ->
+                collection(raw) {
+                    fields(
+                        it, "attribute" to holderSet, "id" to ::identifier, "amount" to ::doubleRange,
+                        "operation" to { op -> enumName(op, SyncedSchemas.OPERATIONS, "attribute operation") }, "slot" to { slot -> enumName(slot, SyncedSchemas.SLOTS, "equipment slot") },
+                    )
+                }
+            })
+            "trim" -> fields(value, "material" to holderSet, "pattern" to holderSet)
+            "jukebox_playable" -> fields(value, "song" to holderSet)
+            "villager/variant" -> holderSet(value)
+            else -> throw IllegalArgumentException("Unknown partial predicate $name")
+        }
     }
 
     /** Canonical data form of a component value: read through the shared schema, then written back from its hash tree. */
-    private fun componentValue(type: String, value: Any?, registries: Registries?): Any? {
+    private fun componentValue(type: String, value: Any?, registries: Registries?, registryAccess: Boolean = true): Any? {
         val id = ResourceLocation.of(type)
-        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = true))
+        val network = ComponentDataFormReader.read(id, value, DefaultComponentReader(registries, keepNames = registryAccess, contextFree = !registryAccess))
         return ComponentDataForm.of(id, network, registries)?.toDataForm() ?: emptyMap<String, Any>()
     }
 
-    /** Canonical data form of a component patch; types without a data form are left out. */
-    fun patch(value: Any?, registries: Registries? = null): Map<String, Any?> {
+    /**
+     * Canonical data form of a component patch; types without a data form are left out. Without [registryAccess], every registry-bound reference
+     * or reference set fails, even into a built-in registry, as in a text component decoded without registry context.
+     */
+    fun patch(value: Any?, registries: Registries? = null, registryAccess: Boolean = true): Map<String, Any?> {
         val result = LinkedHashMap<String, Any?>()
         for ((key, child) in map(value)) {
             val id = componentId(string(key).removePrefix("!"))
@@ -267,7 +288,7 @@ object DataFormCodec {
                 require(map(child).isEmpty()) { "Removed component value must be empty" }
                 result["!$id"] = emptyMap<String, Any>()
             } else {
-                result[id] = componentValue(id, child, registries)
+                result[id] = componentValue(id, child, registries, registryAccess)
             }
         }
         return result
@@ -290,7 +311,10 @@ object DataFormCodec {
         is HashNode.LongListNode -> value
     }
 
-    /** Canonical data form of an inline dialog: decoded and written back by [DialogCodec]; dialog references are not looked up. */
-    fun dialogDataForm(value: Any?, registries: Registries? = null): Map<String, Any?> =
-        DialogCodec.encode(DialogCodec.decode(value, registries, lookup = DialogCodec.ANY), { TextDataForm.of(it.toNbt(), registries) }, { patch(it, registries) })
+    /**
+     * Canonical data form of an inline dialog: decoded and written back by [DialogCodec]. With registry access, dialog
+     * references are accepted without a lookup; without it, references and registry-backed values are rejected.
+     */
+    fun dialogDataForm(value: Any?, registries: Registries? = null, registryAccess: Boolean = true): Map<String, Any?> =
+        DialogCodec.encode(DialogCodec.decode(value, registries, lookup = if (registryAccess) DialogCodec.ANY else null, registryAccess = registryAccess), { TextDataForm.of(it.toNbt(), registries, registryAccess) }, { patch(it, registries, registryAccess) })
 }
