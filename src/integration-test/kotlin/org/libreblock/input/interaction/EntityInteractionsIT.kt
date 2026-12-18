@@ -953,6 +953,18 @@ class EntityInteractionsIT {
         }
         run {
             val setup = setup()
+            val armadillo: Entity = setup.spawn("armadillo")
+            armadillo.baby()
+            armadillo.set("ENTITY_SILENT", true)
+            val draws = armadillo.draws()
+            val seeds = setup.seeds()
+            setup.hold("spider_eye")
+            assertEquals(setup.interact(armadillo), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 0)
+        }
+        run {
+            val setup = setup()
             val cod: LivingEntity = setup.spawn("cod")
             cod.health(3.0f, 3.0)
             val seeds = setup.seeds()
@@ -1038,6 +1050,18 @@ class EntityInteractionsIT {
             setup.hold("bucket")
             assertEquals(setup.interact(empty), Results.SUCCESS)
             assertEquals(seeds.values.size, 3)
+        }
+        run {
+            val setup = setup()
+            val baby: SulfurCube = setup.spawn("sulfur_cube")
+            baby.baby()
+            baby.set("ENTITY_SILENT", true)
+            val draws = baby.draws()
+            val seeds = setup.seeds()
+            setup.hold("slime_ball")
+            assertEquals(setup.interact(baby), Results.SUCCESS)
+            assertEquals(draws, listOf('f', 'f'))
+            assertEquals(seeds.values.size, 0)
         }
         run {
             val setup = setup()
