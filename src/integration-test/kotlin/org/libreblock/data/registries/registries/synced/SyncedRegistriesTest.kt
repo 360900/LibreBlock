@@ -610,12 +610,31 @@ class SyncedRegistriesTest {
         assertEquals(listOf(sound["volume"], sound["pitch"]), listOf(1.5f, 0.5f))
     }
 
-    fun `provider block states fall back to the default state for malformed properties`() {
+    fun `provider block states resolve defaults and drop unknown properties`() {
         val provider = rl("worldgen/block_state_provider")
-        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to "axis=x")), mapOf("id" to "minecraft:oak_log"))
-        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to listOf("x"))), mapOf("id" to "minecraft:oak_log"))
-        val simple = SyncedSchemas.decode(provider, mapOf("type" to "minecraft:simple", "state" to mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to 1, "unknown" to "x")))) as Map<*, *>
-        assertEquals((simple["state"] as Map<*, *>)["properties"], mapOf("unknown" to "x"))
+        val defaultLog = mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "y"))
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to "axis=x")), defaultLog)
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to listOf("x"))), defaultLog)
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to 1, "unknown" to "x"))), defaultLog)
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "bad"))), defaultLog)
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x", "unknown" to "x"))),
+            mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x")))
+        assertEquals(SyncedSchemas.decode(provider, mapOf("id" to "minecraft:stone", "properties" to mapOf("x" to "y"))), mapOf("id" to "minecraft:stone"))
+
+        fun simple(state: Any?) = SyncedSchemas.decode(provider, mapOf("type" to "minecraft:simple", "state" to state)) as Map<*, *>
+        assertEquals(simple(mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to 1, "unknown" to "x")))["state"], "minecraft:oak_log")
+        assertEquals(simple(mapOf("id" to "minecraft:oak_sign", "properties" to mapOf("rotation" to "3", "extra" to "1")))["state"],
+            mapOf("id" to "minecraft:oak_sign", "properties" to mapOf("rotation" to "3", "waterlogged" to "false")))
+        assertEquals(simple(mapOf("id" to "minecraft:oak_sign", "properties" to mapOf("rotation" to "bad")))["state"], "minecraft:oak_sign")
+
+        val weighted = SyncedSchemas.decode(provider, mapOf("type" to "minecraft:weighted", "entries" to listOf(
+            mapOf("data" to mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x")), "weight" to 1),
+            mapOf("data" to mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "y")), "weight" to 1),
+        ))) as Map<*, *>
+        assertEquals((weighted["entries"] as List<*>).map { (it as Map<*, *>)["data"] }, listOf(
+            mapOf("id" to "minecraft:oak_log", "properties" to mapOf("axis" to "x")),
+            "minecraft:oak_log",
+        ))
     }
 
     fun `environment attributes validate non-syncable entries and timeline schemas`() {

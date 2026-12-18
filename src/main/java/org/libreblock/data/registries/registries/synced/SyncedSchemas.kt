@@ -562,7 +562,7 @@ object SyncedSchemas {
         val map = provider.compound()
         val type = map.stringOrNull("type")?.removePrefix("minecraft:")
         require((type == null) != ("id" !in map)) { "Expected a block state or a typed block state provider: $map" }
-        if (type == null) return blockState(map, references)
+        if (type == null) return blockState(map, references, compact = false)
         require(type in PROVIDER_TYPES) { "Unknown block state provider type ${map["type"]}" }
         fun nested(key: String) = provider(map[key] ?: throw IllegalArgumentException("Missing $key"), references)
         fun states(key: String) = (map[key] as? List<*>)?.takeIf { it.isNotEmpty() }?.map { blockState(it, references) } ?: throw IllegalArgumentException("Missing $key")
@@ -633,20 +633,22 @@ object SyncedSchemas {
         }
     }
 
-    private fun blockState(state: Any?, references: SyncedReferences): Any {
-        if (state is String) {
-            val id = identifier(state, "block state")
-            references.element(BLOCK, id)
-            return id
-        }
-        val map = state.compound()
-        val id = identifier(map["id"] ?: throw IllegalArgumentException("Missing block id: $map"), "block state id")
+    private fun blockState(state: Any?, references: SyncedReferences, compact: Boolean = true): Any {
+        val map = state as? Map<*, *>
+        val id = identifier(if (map != null) map["id"] ?: throw IllegalArgumentException("Missing block id: $map") else state, "block state id")
         references.element(BLOCK, id)
-        val out = linkedMapOf<String, Any?>("id" to id)
-        (map["properties"] as? Map<*, *>)?.let { properties ->
-            out["properties"] = properties.entries.filter { it.key is String && it.value is String }.associateTo(LinkedHashMap()) { it.key as String to it.value }
+        val block = BlockStateTable[ResourceLocation.of(id)] ?: return if (compact) id else linkedMapOf("id" to id)
+        val schema = block.schema
+        if (schema.properties.isEmpty()) return if (compact) id else linkedMapOf("id" to id)
+        val defaults = schema.values(schema.default)
+        val given = map?.get("properties") as? Map<*, *>
+        val properties = linkedMapOf<String, String>()
+        for (property in schema.properties) {
+            val value = given?.get(property.name) as? String
+            properties[property.name] = if (value != null && property.index(value) >= 0) value else defaults[property.name]!!
         }
-        return out
+        if (compact && schema.offset(properties) == schema.default) return id
+        return linkedMapOf("id" to id, "properties" to properties)
     }
 
     private fun holderSet(registry: ResourceLocation, value: Any?, references: SyncedReferences): Any = when (value) {
@@ -857,7 +859,7 @@ object SyncedSchemas {
             }
 
             "replace_disk" -> {
-                blockState(effect["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references)
+                blockState(effect["block_state"] ?: throw IllegalArgumentException("Missing block_state"), references, compact = false)
                 levelBased(effect["radius"] ?: throw IllegalArgumentException("Missing radius"))
                 levelBased(effect["height"] ?: throw IllegalArgumentException("Missing height"))
                 val offset = effect["offset"] as? List<*> ?: throw IllegalArgumentException("Missing offset")
