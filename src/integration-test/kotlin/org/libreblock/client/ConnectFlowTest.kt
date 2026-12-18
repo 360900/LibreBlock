@@ -1340,6 +1340,7 @@ class ConnectFlowTest {
             assets.load()
             val memory = widgetAssets()
             memory.push(minecraft("textures/gui/sprites/hud/hotbar.png"), png(182, 22, 0xFF336699.toInt()))
+            memory.push(minecraft("atlases/gui.json"), """{"sources":[{"type":"single","resource":"gui/sprites/hud/hotbar","sprite":"hud/hotbar"}]}""")
             assets += memory
             session::assets.forceSet(assets)
             session::error.forceSet(DataObserver(null))

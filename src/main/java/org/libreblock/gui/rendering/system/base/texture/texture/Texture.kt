@@ -36,6 +36,7 @@ import org.libreblock.gui.rendering.textures.atlas.AtlasSprite
 import org.libreblock.gui.rendering.textures.atlas.MipmapGenerator
 import org.libreblock.gui.rendering.textures.atlas.MipmapStrategy
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
+import org.libreblock.gui.rendering.textures.atlas.SpriteLevels
 import org.libreblock.gui.rendering.textures.atlas.SpriteTransparency
 import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
 import org.libreblock.gui.rendering.util.mesh.uv.PackedUV
@@ -148,11 +149,12 @@ class Texture(
     private fun load(context: RenderContext, sprite: AtlasSprite) {
         this._size = Vec2i(sprite.width, sprite.height)
         this.transparency = sprite.transparency.toLegacy()
+        val levels = if (sprite.mipChain.size == 1) 0 else context.textures.static.mipmaps
         if (sprite.animation == null) {
-            this.data = LevelTextureData(sprite.mipChain)
+            this.data = LevelTextureData(if (levels == 0) sprite.mipChain else SpriteLevels.fit(sprite.mipChain, levels))
             return
         }
-        val frames = Array<TextureBuffer>(sprite.mipChain.size) { RGBA8Buffer(Vec2i(sprite.width shr it, sprite.height shr it)) }.takeWhile { it.size.x > 0 && it.size.y > 0 }.toTypedArray()
+        val frames = SpriteLevels.sizes(Vec2i(sprite.width, sprite.height), if (levels == 0) sprite.mipChain.size - 1 else levels).map<Vec2i, TextureBuffer> { RGBA8Buffer(it) }.toTypedArray()
         this.data = LevelTextureData(frames)
         this.animation = TextureAnimation(this, sprite, frames)
     }

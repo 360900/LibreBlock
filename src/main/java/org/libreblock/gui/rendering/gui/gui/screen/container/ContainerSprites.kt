@@ -14,7 +14,6 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.container
 
-import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.container.stack.ItemStack
@@ -24,12 +23,10 @@ import org.libreblock.data.text.ChatComponent
 import org.libreblock.data.text.TextComponent
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.gui.hud.HudCanvas
 import org.libreblock.gui.rendering.gui.widgets.GuiSpriteScaling
 import org.libreblock.gui.rendering.system.base.texture.TextureStates
-import org.libreblock.gui.rendering.textures.atlas.TextureAtlasRegistry
-import org.libreblock.gui.rendering.textures.atlas.TextureAtlasType
-import java.util.WeakHashMap
 
 /** The sprites and backgrounds of container screens, with the nine-slice scaling of their sprite metadata. */
 object ContainerSprites {
@@ -141,39 +138,17 @@ object ContainerSprites {
         gui.atlas.load(ATLAS, data)
     }
 
-    private class Cache {
-        var atlases: TextureAtlasRegistry? = null
-        var initialized = false
-        val elements: MutableMap<String, AtlasElement?> = HashMap()
-    }
-
-    private val cache = WeakHashMap<GUIRenderer, Cache>()
-
+    /** The GUI atlas sprite [path] once its texture is uploaded; until then this atlas's element when it has one, else the uploading GUI atlas sprite. Backgrounds always come from this atlas. */
     operator fun get(gui: GUIRenderer, path: String): AtlasElement? {
-        gui.atlas.getOrNull(ATLAS)?.get(path)?.let { return it }
-        val context = gui.context
-        val atlases = context.textures.atlases
-        synchronized(cache) {
-            val entry = cache.getOrPut(gui) { Cache() }
-            if (!entry.initialized || entry.atlases !== atlases) {
-                entry.initialized = true
-                entry.atlases = atlases
-                entry.elements.clear()
-            }
-            if (entry.elements.containsKey(path)) return entry.elements[path]
-            val id = ResourceLocation.of(path)
-            val sprite = atlases?.get(TextureAtlasType.GUI)?.sprites?.get(id)
-            if (sprite == null) {
-                entry.elements[path] = null
-                return null
-            }
-            val texture = context.textures.static.sprite(TextureAtlasType.GUI, id)
-            val element = AtlasElement(texture, Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2i(sprite.width, sprite.height), null, null, GuiSpriteScaling.of(sprite.metadata.gui.scaling))
-            entry.elements[path] = element
-            if (!texture.uploaded) context.queue += { context.textures.static.load(null); context.textures.static.upload(null) }
-            return element
-        }
+        val own = gui.atlas.getOrNull(ATLAS)
+        if (path.startsWith("bg/")) return own?.get(path)
+        val sprite = GuiAtlasSprites[gui, ResourceLocation.of(path), SPRITES[path]?.let { Vec2i(it.first, it.second) }]
+        if (sprite != null && sprite.texture.uploaded) return sprite
+        return own?.get(path) ?: sprite
     }
+
+    /** Whether the GUI atlas has sprite [path], so that a tooltip style can fall back to the default sprites. */
+    fun contains(gui: GUIRenderer, path: String) = GuiAtlasSprites.contains(gui, ResourceLocation.of(path)) ?: (gui.atlas.getOrNull(ATLAS)?.get(path) != null)
 
     /** Draws sprites of this atlas onto a [HudCanvas]. */
     class Canvas(val hud: HudCanvas) {

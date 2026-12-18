@@ -349,8 +349,8 @@ object ContainerTooltips {
         }
 
         // Background & frame (rule 9.6); fallback to default tooltip sprites when custom style isn't loaded
-        val bg = if (ContainerSprites[hud.gui, style.first] != null) style.first else "tooltip/background"
-        val frame = if (ContainerSprites[hud.gui, style.second] != null) style.second else "tooltip/frame"
+        val bg = if (ContainerSprites.contains(hud.gui, style.first)) style.first else "tooltip/background"
+        val frame = if (ContainerSprites.contains(hud.gui, style.second)) style.second else "tooltip/frame"
         canvas.sprite(bg, x - 12, y - 12, w + 24, h + 24)
         canvas.sprite(frame, x - 12, y - 12, w + 24, h + 24)
 

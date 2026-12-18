@@ -20,7 +20,7 @@ import org.libreblock.gui.rendering.system.base.texture.data.buffer.TextureBuffe
 /** Fits a sprite's mip chain into the texture array's fixed level count. */
 object SpriteLevels {
 
-    /** The first [count] + 1 levels; levels past the chain sample its last level as nearest filtering of it would. */
+    /** Exactly [count] + 1 levels; levels past the chain sample its last level as nearest filtering of it would, and once a level cannot be halved any more it repeats. */
     fun fit(chain: Array<RGBA8Buffer>, count: Int): Array<TextureBuffer> {
         val levels = ArrayList<TextureBuffer>(count + 1)
         for (level in chain) {
@@ -29,19 +29,27 @@ object SpriteLevels {
         }
         var last = levels.last() as RGBA8Buffer
         while (levels.size <= count) {
-            last = nearestHalf(last) ?: break
+            last = nearestHalf(last) ?: last
             levels += last
         }
         return levels.toTypedArray()
     }
 
-    /** Overwrites [levels] from index [from] on with nearest halvings of the level before. */
+    /** The sizes of [count] + 1 levels of a [size] texture: each halves the one before, or repeats it once a side would reach 0. */
+    fun sizes(size: Vec2i, count: Int): Array<Vec2i> {
+        var current = size
+        return Array(count + 1) { if (it > 0) current = (current shr 1).takeIf { half -> half.x > 0 && half.y > 0 } ?: current; current }
+    }
+
+    /** Overwrites [levels] from index [from] on with nearest halvings of the level before, or copies of it where the level repeats its size. */
     fun refill(levels: Array<TextureBuffer>, from: Int) {
         for (k in maxOf(from, 1) until levels.size) {
             val source = levels[k - 1]
             val target = levels[k]
+            val sx = source.size.x / target.size.x
+            val sy = source.size.y / target.size.y
             for (y in 0 until target.size.y) for (x in 0 until target.size.x) {
-                target.setRGBA(x, y, source.getR(2 * x, 2 * y), source.getG(2 * x, 2 * y), source.getB(2 * x, 2 * y), source.getA(2 * x, 2 * y))
+                target.setRGBA(x, y, source.getR(sx * x, sy * y), source.getG(sx * x, sy * y), source.getB(sx * x, sy * y), source.getA(sx * x, sy * y))
             }
         }
     }

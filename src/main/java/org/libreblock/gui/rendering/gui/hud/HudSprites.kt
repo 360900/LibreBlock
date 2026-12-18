@@ -14,10 +14,13 @@
 
 package org.libreblock.gui.rendering.gui.hud
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import de.bixilon.kutil.json.JsonObject
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.textures.atlas.MissingTexture
 
 /** GUI sprites of the 26.4 HUD (spec ui/hud, Data and identifiers), keyed by sprite id path. */
@@ -86,5 +89,8 @@ object HudSprites {
     }
 
     /** The sprite [path], or the missing sprite when the atlas does not contain it (rendering/textures rule 41). */
-    operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.let { it[path] ?: it[MISSING] }
+    operator fun get(gui: GUIRenderer, path: String): AtlasElement? {
+        GuiAtlasSprites[gui, ResourceLocation.of(path), SPRITES[path]?.let { Vec2i(it.first, it.second) }]?.takeIf { it.texture.uploaded }?.let { return it }
+        return gui.atlas.getOrNull(ATLAS)?.let { it[path] ?: it[MISSING] }
+    }
 }

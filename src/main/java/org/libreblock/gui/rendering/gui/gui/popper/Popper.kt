@@ -57,7 +57,7 @@ abstract class Popper(
         if (!background) return
         val sprites = tooltipSprites ?: return backgroundElement.render(offset, consumer, options)
         val canvas = ContainerSprites.Canvas(HudCanvas(guiRenderer, offset, consumer, options))
-        for (sprite in tooltip(sprites, size.x.toInt(), size.y.toInt()) { ContainerSprites[guiRenderer, it] != null }) canvas.draw(sprite)
+        for (sprite in tooltip(sprites, size.x.toInt(), size.y.toInt()) { ContainerSprites.contains(guiRenderer, it) }) canvas.draw(sprite)
     }
 
     override fun forceSilentApply() {

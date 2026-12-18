@@ -14,9 +14,12 @@
 
 package org.libreblock.gui.rendering.gui.gui.screen.spec
 
+import de.bixilon.kmath.vec.vec2.i.Vec2i
 import org.libreblock.data.registries.identified.Namespaces.libreblock
+import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.gui.rendering.gui.GUIRenderer
 import org.libreblock.gui.rendering.gui.atlas.AtlasElement
+import org.libreblock.gui.rendering.gui.atlas.GuiAtlasSprites
 import org.libreblock.gui.rendering.gui.gui.screen.menu.debug.GameModeSwitcherScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageSettingsMenu
 
@@ -36,6 +39,7 @@ object ScreenSprites {
     const val PANORAMA = "textures/gui/title/background/panorama_"
     const val CREDITS_VIGNETTE = "textures/misc/credits_vignette"
     private val WHOLE = Pair(Pair(1, 1), Pair(1, 1))
+    private val WHOLE_SIZE = Vec2i(1, 1)
 
     /** Whole textures: path to (resolution, used part). Resolution 1 by 1 takes the whole image whatever its size. */
     private val TEXTURES: Map<String, Pair<Pair<Int, Int>, Pair<Int, Int>>> = mapOf(
@@ -87,5 +91,9 @@ object ScreenSprites {
         gui.atlas.load(ATLAS, data)
     }
 
-    operator fun get(gui: GUIRenderer, path: String): AtlasElement? = gui.atlas.getOrNull(ATLAS)?.get(path)
+    /** The GUI atlas sprite [path] once its texture is uploaded, otherwise this atlas's element; whole textures and the icons always come from this atlas. */
+    operator fun get(gui: GUIRenderer, path: String): AtlasElement? {
+        if (path !in TEXTURES && path != LIBREBLOCK_ICON && path != LIBREBLOCK_PIXEL_ICON) GuiAtlasSprites[gui, ResourceLocation.of(path), WHOLE_SIZE]?.takeIf { it.texture.uploaded }?.let { return it }
+        return gui.atlas.getOrNull(ATLAS)?.get(path)
+    }
 }

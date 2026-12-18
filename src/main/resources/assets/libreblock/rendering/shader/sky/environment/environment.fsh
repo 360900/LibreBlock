@@ -32,6 +32,7 @@ uniform uint uFlags;
 void main() {
     if ((uFlags & FLAG_DISCARD_CLEAR) != 0u && finColor.a == 0.0f) discard;
     vec4 texel = getTexture(finTextureArray, vec3(finTextureUV, finTextureLayer));
+    if (finColor.a * texel.a == 0.0f) discard;
     foutColor = finColor * uTint * texel;
     if ((uFlags & FLAG_FOG) != 0u) {
         float spherical = length(finPosition);
