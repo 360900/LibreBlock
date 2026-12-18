@@ -215,7 +215,7 @@ class CorePackTest {
         val nether = resolved.dimension[rl("the_nether")]!!.properties
         assertEquals(listOf(nether.minY, nether.height, nether.skyLight, nether.ambientLight.base, nether.defaultClock, nether.environment.skybox, nether.cardinalLight), listOf(0, 256, false, 0.1f, null, SkyBox.NONE, CardinalLight.NETHER))
         assertEquals(nether.environment.attributes[EnvironmentAttributes.SKY_LIGHT_LEVEL], AttributeModifier.Override(4.0f))
-        assertEquals(listOf(nether.waterEvaporates, nether.defaultDripstoneParticle), listOf(true, rl("dripping_dripstone_lava")))
+        assertEquals(listOf(nether.environment.attributes[EnvironmentAttributes.WATER_EVAPORATES], nether.environment.attributes[EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE]), listOf(AttributeModifier.Override(true), AttributeModifier.Override(rl("dripping_dripstone_lava"))))
         assertEquals(resolved.data("dimension_type", "the_nether").map()["attributes"].map().size, 10)
 
         val end = resolved.dimension[rl("the_end")]!!.properties

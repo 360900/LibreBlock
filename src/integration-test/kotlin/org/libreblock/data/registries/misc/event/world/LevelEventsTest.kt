@@ -16,15 +16,23 @@ package org.libreblock.data.registries.misc.event.world
 import de.bixilon.kmath.vec.vec3.d.Vec3d
 import org.libreblock.data.SoundCategories
 import org.libreblock.data.direction.Directions
+import org.libreblock.data.registries.biomes.Biome
 import org.libreblock.data.registries.blocks.properties.BlockProperties
 import org.libreblock.data.registries.blocks.properties.VerticalDirections
 import org.libreblock.data.registries.dimension.DimensionProperties
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.jukebox.JukeboxSong
 import org.libreblock.data.text.ChatComponent
+import org.libreblock.data.world.WorldTestUtil.initialize
+import org.libreblock.data.world.biome.source.DummyBiomeSource
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.DimensionEnvironment
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.input.interaction.use.UseHandler
+import org.libreblock.modding.event.events.NowPlayingEvent
+import org.libreblock.modding.event.listener.CallbackEventListener.Companion.listen
 import org.libreblock.test.IT
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.packets.c2s.common.SettingsC2SP.ParticleStatuses
@@ -127,6 +135,8 @@ class LevelEventsTest {
         val position = BlockPosition(10, 64, 20)
         val inside = util.parrot(session, Vec3d(10.5, 64.0, 23.0))
         val outside = util.parrot(session, Vec3d(30.0, 64.0, 30.0))
+        val nowPlaying = mutableListOf<ChatComponent>()
+        session.events.listen<NowPlayingEvent> { nowPlaying += it.description }
         sound(session, 1010, position, 1)
         val started = audio.started.single()
         assertEquals(started.sound, minecraft("music_disc.cat"))
@@ -139,18 +149,20 @@ class LevelEventsTest {
         assertFalse(started.looping)
         assertTrue(audio.played.isEmpty())
         assertEquals(session.world.records[position], started)
-        assertEquals(session.world.nowPlaying?.message, "jukebox_song.minecraft.cat")
+        assertEquals(nowPlaying.map { it.message }, listOf("jukebox_song.minecraft.cat"))
         assertEquals(inside.jukeboxPosition, position)
         assertTrue(inside.jukeboxPlaying)
         assertNull(outside.jukeboxPosition)
 
-        val description = session.world.nowPlaying
         sound(session, 1011, position)
         assertTrue(started in audio.stopped)
         assertNull(session.world.records[position])
         assertFalse(inside.jukeboxPlaying)
         assertEquals(inside.jukeboxPosition, position)
-        assertTrue(session.world.nowPlaying === description)
+        assertEquals(nowPlaying.size, 1)
+        sound(session, 1010, position, 1)
+        sound(session, 1010, BlockPosition(12, 64, 20), 1)
+        assertEquals(nowPlaying.size, 3)
     }
 
     fun `1010 out of range data is ignored`() {
@@ -158,10 +170,12 @@ class LevelEventsTest {
         val (_, audio) = util.setup(session)
         songs(session)
         val parrot = util.parrot(session, Vec3d(10.5, 64.0, 21.0))
+        val nowPlaying = mutableListOf<ChatComponent>()
+        session.events.listen<NowPlayingEvent> { nowPlaying += it.description }
         for (data in intArrayOf(-1, 999)) sound(session, 1010, BlockPosition(10, 64, 20), data)
         assertTrue(audio.started.isEmpty())
         assertTrue(session.world.records.isEmpty())
-        assertNull(session.world.nowPlaying)
+        assertTrue(nowPlaying.isEmpty())
         assertNull(parrot.jukeboxPosition)
     }
 
@@ -335,11 +349,12 @@ class LevelEventsTest {
         particles.counts.clear(); particles.spawns.clear()
         for (y in 64..73) session.world[BlockPosition(0, y, 0)] = drip
         session.world[BlockPosition(0, 75, 0)] = null
-        session.world.dimension = session.world.dimension.copy(defaultDripstoneParticle = minecraft("ash"))
+        val environment = session.world.dimension.environment
+        session.world.dimension = session.world.dimension.copy(environment = DimensionEnvironment(attributes = mapOf(EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(minecraft("ash")))))
         sound(session, 1504)
         assertEquals(particles.counts[minecraft("ash")], 1)
         particles.counts.clear(); particles.spawns.clear()
-        session.world.dimension = session.world.dimension.copy(defaultDripstoneParticle = null)
+        session.world.dimension = session.world.dimension.copy(environment = environment)
         session.block(BlockPosition(0, 75, 0), "lava", org.libreblock.data.registries.blocks.types.fluid.FluidBlock.LEVEL to 1)
         sound(session, 1504)
         assertEquals(particles.counts[minecraft("dripping_dripstone_lava")], 1)
@@ -348,11 +363,11 @@ class LevelEventsTest {
         sound(session, 1504)
         assertEquals(particles.counts[minecraft("dripping_dripstone_water")], 1)
         particles.counts.clear(); particles.spawns.clear()
-        session.world.dimension = session.world.dimension.copy(waterEvaporates = true)
+        session.world.dimension = session.world.dimension.copy(environment = DimensionEnvironment.SHIPPED[DimensionEnvironment.NETHER]!!)
         sound(session, 1504)
-        assertEquals(particles.counts[minecraft("dripping_dripstone_water")], 1)
+        assertEquals(particles.counts[minecraft("dripping_dripstone_lava")], 1)
         particles.counts.clear(); particles.spawns.clear()
-        session.world.dimension = session.world.dimension.copy(waterEvaporates = null)
+        session.world.dimension = session.world.dimension.copy(environment = environment)
         session.world[BlockPosition(0, 64, 0)] = util.state(session, "pointed_dripstone", BlockProperties.VERTICAL_DIRECTION to VerticalDirections.UP)
         sound(session, 1504)
         assertEquals(particles.counts.size, 0)
@@ -361,6 +376,24 @@ class LevelEventsTest {
         session.world[BlockPosition(0, 65, 0)] = bad
         sound(session, 1504)
         assertEquals(particles.counts.size, 0)
+    }
+
+    fun `1504 dripstone biome attributes`() {
+        val session = util.session(DimensionProperties(minY = -64, height = 384))
+        val (particles, _) = util.setup(session)
+        session.camera(0.5, 64.5, 0.5)
+        val biome = Biome(minecraft("evaporating"), 0.5f, 0.5f, attributes = mapOf(EnvironmentAttributes.WATER_EVAPORATES to AttributeModifier.Override(true), EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(minecraft("ash"))))
+        session.registries.biome.add(0, biome)
+        session.world.initialize(1) { DummyBiomeSource(biome) }
+        val drip = util.state(session, "pointed_dripstone", BlockProperties.VERTICAL_DIRECTION to VerticalDirections.DOWN)
+        for (y in 64..73) session.world[BlockPosition(0, y, 0)] = drip
+        session.block(BlockPosition(0, 75, 0), "mud")
+        sound(session, 1504)
+        assertEquals(particles.counts[minecraft("ash")], 1)
+        particles.counts.clear(); particles.spawns.clear()
+        session.block(BlockPosition(0, 75, 0), "water")
+        sound(session, 1504)
+        assertEquals(particles.counts[minecraft("dripping_dripstone_water")], 1)
     }
 
     fun `1504 root outside build height`() {

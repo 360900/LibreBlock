@@ -14,7 +14,6 @@
 package org.libreblock.data.registries.dimension
 
 import de.bixilon.kutil.cast.CastUtil.nullCast
-import de.bixilon.kutil.json.JsonUtil.asJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.FloatUtil.toFloat
 import de.bixilon.kutil.primitive.IntUtil.toInt
@@ -47,8 +46,6 @@ data class DimensionProperties(
     val height: Int = DEFAULT_HEIGHT,
     val supports3DBiomes: Boolean = true,
     val defaultClock: ResourceLocation? = null,
-    val waterEvaporates: Boolean? = null,
-    val defaultDripstoneParticle: ResourceLocation? = null,
     val environment: DimensionEnvironment = DimensionEnvironment(),
 ) {
     val maxY = height + minY - 1
@@ -68,8 +65,6 @@ data class DimensionProperties(
         const val DEFAULT_HEIGHT = 256
 
         fun deserialize(identifier: ResourceLocation? = null, data: Map<String, Any>, registries: Registries? = null): DimensionProperties {
-            val attributes = data["attributes"]?.asJsonObject()
-            fun attribute(name: String) = attributes?.get("minecraft:$name")
             return DimensionProperties(
                 //piglinSafe = data["piglin_safe"]?.toBoolean() ?: false,
                 //natural = data["natural"]?.toBoolean() ?: false,
@@ -89,8 +84,6 @@ data class DimensionProperties(
                 height = data["height"]?.toInt() ?: DEFAULT_HEIGHT,
                 supports3DBiomes = data["supports_3d_biomes"]?.toBoolean() ?: true,
                 defaultClock = data["default_clock"]?.toString()?.toResourceLocation(),
-                waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
-                defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.let { (it as? Map<*, *>)?.get("type") ?: it }?.toString()?.toResourceLocation(),
                 environment = DimensionEnvironment.deserialize(identifier, data, registries),
             )
         }

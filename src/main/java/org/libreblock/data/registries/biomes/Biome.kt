@@ -16,7 +16,6 @@ import de.bixilon.kutil.json.JsonUtil.toJsonObject
 import de.bixilon.kutil.primitive.BooleanUtil.toBoolean
 import de.bixilon.kutil.primitive.FloatUtil.toFloat
 import org.libreblock.data.registries.identified.ResourceLocation
-import org.libreblock.util.KUtil.toResourceLocation
 import org.libreblock.data.registries.registries.Registries
 import org.libreblock.data.registries.registries.registry.RegistryItem
 import org.libreblock.data.registries.registries.registry.codec.IdentifierCodec
@@ -43,8 +42,6 @@ data class Biome(
     val dryFoliageColor: RGBColor? = null,
     val grassModifier: GrassColorModifiers = GrassColorModifiers.BIOME_MAP[identifier] ?: GrassColorModifiers.NONE,
     val precipitation: BiomePrecipitation? = null,
-    val waterEvaporates: Boolean? = null,
-    val defaultDripstoneParticle: ResourceLocation? = null,
     val attributes: AttributeMap = emptyMap(),
     val hasPrecipitation: Boolean = precipitation != null,
     val frozen: Boolean = false,
@@ -91,8 +88,6 @@ data class Biome(
                 grassModifier = grassModifier ?: if (effects != null) GrassColorModifiers.NONE else GrassColorModifiers.BIOME_MAP[identifier] ?: GrassColorModifiers.NONE,
                 precipitation = data["precipitation"]?.let { if (it is Int) BiomePrecipitation.getOrNull(it - 1) else if (it.toString().lowercase() == "none") null else BiomePrecipitation[it] }
                     ?: data["has_precipitation"]?.toBoolean()?.takeIf { it }?.let { if ((data["temperature"]?.toFloat() ?: 0.0f) >= 0.15f) BiomePrecipitation.RAIN else BiomePrecipitation.SNOW },
-                waterEvaporates = attribute("gameplay/water_evaporates")?.toBoolean(),
-                defaultDripstoneParticle = attribute("visual/default_dripstone_particle")?.toString()?.toResourceLocation(),
                 attributes = attributeMap,
                 hasPrecipitation = data["has_precipitation"]?.toBoolean() ?: data["precipitation"]?.let { it != 0 && it.toString().lowercase() != "none" } ?: false,
                 frozen = data["temperature_modifier"]?.toString()?.removePrefix("minecraft:") == "frozen",

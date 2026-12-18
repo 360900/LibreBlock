@@ -52,6 +52,7 @@ import org.libreblock.data.registries.shapes.shape.Shape
 import org.libreblock.data.registries.sound.BlockSoundSet
 import org.libreblock.data.world.audio.SoundAttenuation
 import org.libreblock.data.world.audio.SoundInstance
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.BlockPositionUtil.center
 import org.libreblock.data.world.positions.BlockPositionUtil.entityPosition
@@ -60,6 +61,7 @@ import org.libreblock.gui.rendering.sound.SoundEngine
 import org.libreblock.gui.rendering.particle.types.BillboardParticle
 import org.libreblock.gui.rendering.particle.types.Particle
 import org.libreblock.gui.rendering.util.vec.vec3.Vec3dUtil
+import org.libreblock.modding.event.events.NowPlayingEvent
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.protocol.buffers.play.ItemStackTemplate
 import org.libreblock.util.KUtil.toResourceLocation
@@ -300,7 +302,7 @@ object LevelEventHandler {
         val sound = SoundInstance.record(song.soundEvent, position)
         session.world.records[position] = sound
         session.world.audio?.play(sound)
-        session.world.nowPlaying = song.translatedDescription(session.language)
+        session.events.fire(NowPlayingEvent(session, song.translatedDescription(session.language)))
         notifyEntities(session, position) { it.setJukebox(position, true) }
     }
 
@@ -426,11 +428,9 @@ object LevelEventHandler {
         return Vec3d(position.x + 0.5 + off.x, position.y + 0.25, position.z + 0.5 + off.z)
     }
 
-    private fun waterEvaporates(session: PlaySession, position: BlockPosition): Boolean =
-        session.world.biomes.lookup(position)?.waterEvaporates ?: session.world.dimension.waterEvaporates ?: false
+    private fun waterEvaporates(session: PlaySession, position: BlockPosition) = session.world.environment.evaluateAtBlock(EnvironmentAttributes.WATER_EVAPORATES, position)
 
-    private fun defaultDripstoneParticle(session: PlaySession, position: BlockPosition): ResourceLocation =
-        session.world.biomes.lookup(position)?.defaultDripstoneParticle ?: session.world.dimension.defaultDripstoneParticle ?: minecraft("dripping_dripstone_water")
+    private fun defaultDripstoneParticle(session: PlaySession, position: BlockPosition) = session.world.environment.evaluateAtBlock(EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE, position)
 
     private fun boneMeal(session: PlaySession, position: BlockPosition, data: Int) {
         val state = session.world[position]

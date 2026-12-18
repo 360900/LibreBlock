@@ -25,6 +25,8 @@ import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.misc.event.world.LevelEventTestUtil
 import org.libreblock.data.world.ambient.AmbientDisplay
 import org.libreblock.data.world.chunk.chunk.ChunkData
+import org.libreblock.data.world.environment.AttributeModifier
+import org.libreblock.data.world.environment.EnvironmentAttributes
 import org.libreblock.data.world.environment.Precipitation
 import org.libreblock.data.world.positions.BlockPosition
 import org.libreblock.data.world.positions.ChunkPosition
@@ -251,6 +253,7 @@ class BlockStateFailuresTest {
         session.world.environment.tick()
         assertTrue(session.error is PacketHandleException)
 
+        session.registries.biome.add(0, Biome(minecraft("evaporating"), 0.8f, 0.4f, attributes = mapOf(EnvironmentAttributes.WATER_EVAPORATES to AttributeModifier.Override(true), EnvironmentAttributes.DEFAULT_DRIPSTONE_PARTICLE to AttributeModifier.Override(minecraft("ash")))))
         val tipPosition = BlockPosition(position.x, position.y - 2, position.z)
         session.world[tipPosition] = LevelEventTestUtil.customState(
             "pointed_dripstone",
