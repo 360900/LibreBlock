@@ -185,11 +185,10 @@ class ChatWrapperTest {
 
     @Test
     fun `command confirmations`() {
-        assertNull(ChatLayout.commandConfirmation(CommandCheck.Results.NO_ISSUES, true))
-        assertEquals(Pair("multiplayer.confirm_command.signature_required", "chat.copy"), ChatLayout.commandConfirmation(CommandCheck.Results.SIGNATURE_REQUIRED, false))
-        assertEquals(Pair("multiplayer.confirm_command.signature_required", "multiplayer.confirm_command.suggest_command"), ChatLayout.commandConfirmation(CommandCheck.Results.SIGNATURE_REQUIRED, true))
-        assertEquals(Pair("multiplayer.confirm_command.parse_errors", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PARSE_ERRORS, true))
-        assertEquals(Pair("multiplayer.confirm_command.permissions_required", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PERMISSIONS_REQUIRED, false))
+        assertNull(ChatLayout.commandConfirmation(CommandCheck.Results.NO_ISSUES))
+        assertEquals(Pair("multiplayer.confirm_command.signature_required", "chat.copy"), ChatLayout.commandConfirmation(CommandCheck.Results.SIGNATURE_REQUIRED))
+        assertEquals(Pair("multiplayer.confirm_command.parse_errors", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PARSE_ERRORS))
+        assertEquals(Pair("multiplayer.confirm_command.permissions_required", "multiplayer.confirm_command.run_command"), ChatLayout.commandConfirmation(CommandCheck.Results.PERMISSIONS_REQUIRED))
     }
 
     @Test
@@ -197,7 +196,7 @@ class ChatWrapperTest {
         if (!IntegratedAssets.DEFAULTS.loaded) IntegratedAssets.DEFAULTS.load()
         val lang = IntegratedAssets.DEFAULTS[minecraft("lang/en_us.json")].readJsonObject()
         for (result in listOf(CommandCheck.Results.PARSE_ERRORS, CommandCheck.Results.PERMISSIONS_REQUIRED)) {
-            val message = lang[ChatLayout.commandConfirmation(result, false)!!.first].toString()
+            val message = lang[ChatLayout.commandConfirmation(result)!!.first].toString()
             assertFalse(message.contains("can't run"), message)
             assertTrue(message.contains("Run it anyway?"), message)
         }
