@@ -50,7 +50,12 @@ import java.util.*
 class LevelEventsTest {
     private val util = LevelEventTestUtil
 
-    private fun PlaySession.camera(x: Double, y: Double, z: Double) = player.forceTeleport(Vec3d(x, y, z))
+    private fun PlaySession.camera(x: Double, y: Double, z: Double) {
+        val position = Vec3d(x, y, z)
+        player.forceTeleport(position)
+        world.environment.camera = { position }
+    }
+
     private fun PlaySession.block(position: BlockPosition, id: String, vararg properties: Pair<org.libreblock.data.registries.blocks.properties.BlockProperty<*>, Any>) {
         world[position] = LevelEventTestUtil.state(this, id, *properties)
     }
@@ -264,6 +269,21 @@ class LevelEventsTest {
         val before = audio.played.size
         sound(session, 1023, BlockPosition(0, 0, 10), global = false)
         sound(session, 1000, global = true)
+        assertEquals(audio.played.size, before)
+    }
+
+    fun `camera sounds use the main camera, not the camera entity's feet`() {
+        val session = util.session()
+        val (_, audio) = util.setup(session)
+        session.player.forceTeleport(Vec3d(40.5, 0.5, 0.0))
+        session.world.environment.camera = { Vec3d(0.5, 0.5, 0.0) }
+        sound(session, 1023, BlockPosition(0, 0, 10), global = true)
+        assertEquals(audio.played.last().position, Vec3d(0.5, 0.5, 2.0))
+        sound(session, 3013, BlockPosition(0, 0, 100))
+        assertEquals(audio.played.last().delay, 50)
+        session.world.environment.camera = { null }
+        val before = audio.played.size
+        sound(session, 1023, BlockPosition(0, 0, 10), global = true)
         assertEquals(audio.played.size, before)
     }
 
@@ -1041,6 +1061,13 @@ class LevelEventsTest {
         assertEquals(particles.counts[minecraft("vault_connection")], null)
         assertEquals(particles.counts[minecraft("smoke")], 20)
         particles.counts.clear(); audio.played.clear()
+        val bare = BlockPosition(0, 64, 2)
+        session.block(bare, "vault")
+        section.entities[bare.inSectionPosition] = null
+        sound(session, 3015, bare)
+        assertEquals(particles.counts.size, 0)
+        assertEquals(audio.played.size, 0)
+        assertNull(session.world.getBlockEntityOrNull(bare))
         session.world[BlockPosition(0, 64, 0)] = null
         sound(session, 3015)
         assertEquals(particles.counts.size, 0)

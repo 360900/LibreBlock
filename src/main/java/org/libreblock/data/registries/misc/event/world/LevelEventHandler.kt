@@ -251,7 +251,7 @@ object LevelEventHandler {
         }
     }
 
-    private fun camera(session: PlaySession): Vec3d? = session.camera.entity?.physics?.position
+    private fun camera(session: PlaySession): Vec3d? = session.world.environment.camera()
 
     private fun globalEvent(session: PlaySession, eventId: Int, position: BlockPosition) {
         val camera = camera(session) ?: return
@@ -954,7 +954,7 @@ object LevelEventHandler {
     }
 
     private fun vault(session: PlaySession, position: BlockPosition, data: Int) {
-        val vault = session.world.getBlockEntity(position) as? org.libreblock.data.entities.block.vault.VaultBlockEntity ?: return
+        val vault = session.world.getBlockEntityOrNull(position) as? org.libreblock.data.entities.block.vault.VaultBlockEntity ?: return
         val random = session.world.random
         val state = session.world[position]
         val facing = state?.getFacingOrNull() ?: Directions.NORTH
