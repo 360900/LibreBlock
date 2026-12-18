@@ -48,12 +48,14 @@ import org.libreblock.data.chat.signature.SecureChat
 import org.libreblock.data.entities.entities.player.local.LocalPlayerEntity
 import org.libreblock.data.entities.entities.player.local.SignatureKeyManagement
 import org.libreblock.data.entities.entities.player.tab.TabList
+import org.libreblock.data.language.IntegratedLanguage
 import org.libreblock.data.language.LanguageUtil
 import org.libreblock.data.language.manager.Language
 import org.libreblock.data.language.translate.DynamicTranslator
 import org.libreblock.data.language.translate.Translator
 import org.libreblock.data.registries.fallback.tags.FallbackTags
 import org.libreblock.data.registries.fixer.RegistriesFixer
+import org.libreblock.data.registries.identified.Namespaces.libreblock
 import org.libreblock.data.registries.identified.Namespaces.minecraft
 import org.libreblock.data.registries.identified.ResourceLocation
 import org.libreblock.data.registries.registries.Registries
@@ -71,6 +73,7 @@ import org.libreblock.data.world.time.ClockManager
 import org.libreblock.data.world.waypoint.WaypointManager
 import org.libreblock.gui.rendering.gui.gui.screen.menu.confirmation.SignChatScreen
 import org.libreblock.gui.rendering.gui.gui.screen.menu.options.LanguageErrorMenu
+import org.libreblock.modding.event.events.KickEvent
 import org.libreblock.modding.event.events.LanguageChangeEvent
 import org.libreblock.modding.event.events.chat.ChatMessageEvent
 import org.libreblock.modding.event.events.loading.RegistriesLoadEvent
@@ -284,6 +287,7 @@ class PlaySession(
                 when (state) {
                     ProtocolStates.STATUS -> Broken("Invalid state!")
                     ProtocolStates.LOGIN -> {
+                        if (rejectLongUsername()) return@observe
                         this.state = PlaySessionStates.LOGGING_IN
                         connection.send(StartC2SP(this.player, this.sessionId))
                     }
@@ -312,9 +316,22 @@ class PlaySession(
     }
 
 
+    private fun rejectLongUsername(): Boolean {
+        if (account.username.length <= StartC2SP.MAX_NAME_LENGTH) return false
+        val reason = IntegratedLanguage.LANGUAGE.forceTranslate(libreblock("disconnect.name_too_long"))
+        Log.log(LogMessageType.GENERAL, LogLevels.WARN) { "Cannot join as ${account.username}: ${reason.message}" }
+        events.fire(KickEvent(this, reason))
+        terminate()
+        return true
+    }
+
     fun connect(latch: AbstractLatch? = null) {
         check(!established) { "Session was already connected!" }
         if (closed) {
+            latch?.dec()
+            return
+        }
+        if (rejectLongUsername()) {
             latch?.dec()
             return
         }

@@ -45,22 +45,22 @@ object ConnectCommand : Command {
                 if (version == null) {
                     stack.print.print("Pinging server to get version...")
                     val ping = StatusSession(address)
-                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, ping.connection!!.address, Versions[VersionLoader.VANILLA]!!, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
+                    ping::status.observe(this) { if (it == null) return@observe; connect(stack.print, address, ping.connection!!.address, Versions[VersionLoader.VANILLA]!!, account, it.protocolId ?: ProtocolDefinition.PROTOCOL_VERSION) }
                     ping::error.observe(this) { stack.print.print("Could not ping $address: $it") }
                     ping.ping()
                     return@add
                 }
 
-                connect(stack.print, DNSUtil.resolve(address).first(), version, account)
+                connect(stack.print, address, DNSUtil.resolve(address).first(), version, account)
             }
         }.addChild(ArgumentNode("version", StringParser(StringParser.StringModes.QUOTED), executable = true)))
 
 
-    private fun connect(print: PrintTarget, address: ServerAddress, version: Version, account: Account, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) {
+    private fun connect(print: PrintTarget, typed: String, address: ServerAddress, version: Version, account: Account, protocol: Int = ProtocolDefinition.PROTOCOL_VERSION) {
         print.print("Connecting to $address")
 
         val create = {
-            PlaySession(NetworkConnection(address, true, serverProtocol = protocol), account, version).apply {
+            PlaySession(NetworkConnection(address, true, typed, serverProtocol = protocol), account, version).apply {
                 server = ServerData(address.toString(), address.toString()).also { it.protocol = protocol }
             }
         } // TODO: native network

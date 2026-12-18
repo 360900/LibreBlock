@@ -323,6 +323,7 @@ libreblock:connect.failed=Couldn't connect to the server.
 libreblock:connect.joining=Joining the world...
 libreblock:connect.negotiating=Setting up the connection...
 libreblock:disconnect.endOfStream=The server closed the connection
+libreblock:disconnect.name_too_long=Player name is too long (maximum 16 characters)
 libreblock:disconnect.genericReason=%1$s
 libreblock:disconnect.lost=Lost connection to the server
 libreblock:disconnect.loginFailedInfo=Could not sign in to the server: %1$s

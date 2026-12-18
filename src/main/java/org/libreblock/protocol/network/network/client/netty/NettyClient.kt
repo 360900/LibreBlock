@@ -62,6 +62,7 @@ class NettyClient(
     override var pendingCompression: Int? = null
     override var loginKeyReceived: Boolean = false
     override var loginKeySent: Boolean = false
+    override var loginKeyPending: Boolean = false
     private var channel: Channel? = null
     private val writer = OrderedWriter()
     override var detached = false
@@ -93,6 +94,7 @@ class NettyClient(
     override fun applyInboundOptions(options: Byte) {
         val bits = options.toInt()
         if (bits and 0x01 != 0) {
+            check(loginKeySent) { "Encryption requested while the key exchange was still running" }
             val exchange = pendingLoginExchange ?: throw IllegalStateException("Encryption requested without key exchange")
             val (serverToClient) = exchange.ivs()
             requireChannel().pipeline().addBefore(
@@ -108,6 +110,7 @@ class NettyClient(
     override fun applyOutboundOptions(options: Byte) {
         val bits = options.toInt()
         if (bits and 0x01 != 0) {
+            check(loginKeySent) { "Encryption requested while the key exchange was still running" }
             val exchange = pendingLoginExchange ?: throw IllegalStateException("Encryption requested without key exchange")
             val (_, clientToServer) = exchange.ivs()
             requireChannel().pipeline().addBefore(
@@ -164,6 +167,7 @@ class NettyClient(
         compressionThreshold = 0
         pendingLoginExchange = null
         pendingCompression = null
+        loginKeyPending = false
         connection.state = null
     }
 
@@ -183,6 +187,14 @@ class NettyClient(
 
 
     override fun channelRead0(context: ChannelHandlerContext?, message: Any?) = Unit
+
+    override fun channelReadComplete(context: ChannelHandlerContext) {
+        if (loginKeyPending) {
+            loginKeyPending = false
+            loginKeySent = true
+        }
+        context.fireChannelReadComplete()
+    }
 
     override fun channelActive(context: ChannelHandlerContext) {
         catchAll { context.channel().config().setOption(ChannelOption.TCP_NODELAY, true) }

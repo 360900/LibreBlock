@@ -31,11 +31,16 @@ class StartC2SP(
     constructor(player: LocalPlayerEntity, sessionId: UUID) : this(player.session.account.username, sessionId, player.keyManagement.key?.playerKey, player.uuid)
 
     override fun write(buffer: PlayOutByteBuffer) {
+        require(username.length <= MAX_NAME_LENGTH) { "Player name too long: ${username.length}" }
         buffer.writeString(username)
         buffer.writeUUID(profileUUID!!)
     }
 
     override fun log(reducedLog: Boolean) {
         Log.log(LogMessageType.NETWORK_OUT, LogLevels.VERBOSE) { "Login start (username=$username, publicKey=$publicKey)" }
+    }
+
+    companion object {
+        const val MAX_NAME_LENGTH = 16
     }
 }

@@ -425,7 +425,7 @@ class SingleplayerManager(
         management.operators().any { it.player.id != hostId && (it.permissionLevel ?: defaultLevel) >= GAME_MASTER }
     } ?: false
 
-    private fun initialForcedGameMode(): Boolean = api(Setting.FORCE_GAME_MODE.getter) { it.get(Setting.FORCE_GAME_MODE).asBoolean() } ?: true
+    private fun initialForcedGameMode(): Boolean = api(Setting.FORCE_GAME_MODE.getter) { it.get(Setting.FORCE_GAME_MODE).asBoolean() } ?: false
 
     private fun <T : Any> api(method: String, call: (ServerManagement) -> T): T? {
         val management = server?.management?.takeIf { it.client.isOpen } ?: return null

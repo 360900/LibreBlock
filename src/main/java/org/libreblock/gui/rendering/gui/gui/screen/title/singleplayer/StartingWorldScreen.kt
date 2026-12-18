@@ -205,7 +205,7 @@ class StartingWorldScreen(
         }
     }
 
-    /** Statement 41: a failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed; a created world shows the error (ui/world-create 83). */
+    /** A failed upgrade aborts it, data packs that failed to load are the open flow's after the upgrade was confirmed; a created world shows the error. */
     private fun failed(failure: Throwable) {
         val flows = flows
         val upgrade = manager.upgrade

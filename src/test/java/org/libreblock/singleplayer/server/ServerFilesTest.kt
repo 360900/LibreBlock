@@ -200,6 +200,23 @@ class ServerFilesTest {
     }
 
     @Test
+    fun `replaces duplicate keys with the client value`() {
+        Files.writeString(
+            root.resolve(ServerFiles.PROPERTIES),
+            "server-port=25565\npvp=false\nserver-port=25566\nmotd=first\nmotd=second\n",
+        )
+
+        ServerFiles.properties(root, mapOf("server-port" to "25601"))
+        val text = Files.readString(root.resolve(ServerFiles.PROPERTIES))
+        val values = ServerFiles.read(root)
+
+        assertEquals("25601", values["server-port"])
+        assertEquals("false", values["pvp"])
+        assertEquals("second", values["motd"])
+        assertEquals(1, text.lines().count { it.startsWith("server-port=") })
+    }
+
+    @Test
     fun `escapes values like java properties`() {
         ServerFiles.properties(root, mapOf("motd" to " Ünïcode = world: #1\n", "level-seed" to "back\\slash"))
 

@@ -15,6 +15,7 @@ package org.libreblock.client
 
 import de.bixilon.kmath.vec.vec2.f.Vec2f
 import de.bixilon.kmath.vec.vec2.i.Vec2i
+import de.bixilon.kutil.observer.DataObserver
 import org.libreblock.LibreBlockSIT
 import org.libreblock.client.quickplay.QuickPlayJoin
 import org.libreblock.client.quickplay.QuickPlayLog
@@ -63,8 +64,10 @@ import org.libreblock.singleplayer.CrashKind
 import org.libreblock.singleplayer.CrashReport
 import org.libreblock.singleplayer.SingleplayerCrashException
 import org.libreblock.singleplayer.SingleplayerEndpoint
+import org.libreblock.singleplayer.SingleplayerManager
 import org.libreblock.singleplayer.SingleplayerProfileManager
 import org.libreblock.singleplayer.SingleplayerSessions
+import org.libreblock.singleplayer.SingleplayerState
 import org.libreblock.singleplayer.SingleplayerWorld
 import org.libreblock.singleplayer.WorldFiles
 import org.libreblock.singleplayer.WorldGenSettings
@@ -480,6 +483,30 @@ class WorldListScreenTest {
         failed = true
         await { outcomes.isNotEmpty() }
         assertEquals(outcomes, listOf(UpgradeWorldScreen.Outcome.ABORTED))
+    }
+
+    fun `a data pack failure after a finished upgrade still asks to join first`() = run { context, gui, store ->
+        val alpha = world(store, "Alpha", 100)
+        val list = open(context, gui, SelectWorldScreen(gui, store))
+        await { !list.model.loading }
+        val manager = SingleplayerManager(store)
+        setObserved(manager, "upgrade", WorldUpgrade(finished = true))
+        setObserved(manager, "state", SingleplayerState.CRASHED)
+        val crash = CrashReport(alpha.id, "Server", CrashKind.DATA_PACKS, 1, Duration.ZERO, Instant.fromEpochMilliseconds(0), store.saves / "crash.log", null, emptyList())
+        val starting = StartingWorldScreen(gui, alpha, store, manager = manager, flows = list.flows, open = true, account = OfflineAccount("Player", null), launch = { throw SingleplayerCrashException(crash) })
+        fire(context) { gui.gui.push(starting) }
+        await { screen<ConfirmScreen>(gui)?.title?.message == text(context, "upgradeWorld.done") }
+        val join = screen<ConfirmScreen>(gui)!!
+        assertEquals(join.message.chatComponent.message, text(context, "upgradeWorld.joinNow"))
+        assertNull(screen<DataPackFailureScreen>(gui))
+        fire(context) { join.yesButton.onSubmit() }
+        await { screen<DataPackFailureScreen>(gui) != null }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setObserved(owner: Any, name: String, value: Any?) {
+        val field = owner.javaClass.getDeclaredField("$name\$delegate").apply { isAccessible = true }
+        (field.get(owner) as DataObserver<Any?>).set(value)
     }
 
     fun `an upgrade asks to join now, and a stopped one reports it`() = run { context, gui, store ->

@@ -20,9 +20,11 @@ import org.libreblock.protocol.network.network.client.netty.NettyClient
 import org.libreblock.protocol.network.session.play.PlaySession
 import org.libreblock.protocol.network.session.play.settings.ClientSettingsManager
 import org.libreblock.protocol.network.session.play.SessionTestUtil.createSession
+import io.netty.channel.embedded.EmbeddedChannel
 import org.libreblock.protocol.packets.c2s.login.ChannelC2SP
 import org.libreblock.protocol.packets.c2s.login.EncryptionC2SP
 import org.libreblock.protocol.packets.c2s.login.OptionsAppliedC2SP
+import org.libreblock.protocol.packets.c2s.login.StartC2SP
 import org.libreblock.protocol.packets.registry.PacketMapping
 import org.libreblock.protocol.packets.s2c.common.CompressionS2CP
 import org.libreblock.protocol.packets.s2c.play.PlayPacketTestUtil.bytes
@@ -36,8 +38,11 @@ import org.libreblock.protocol.protocol.encryption.LoginKeyExchange
 import org.libreblock.protocol.versions.Version
 import org.libreblock.protocol.versions.VersionTypes
 import org.testng.Assert.assertEquals
+import org.testng.Assert.assertFalse
 import org.testng.Assert.assertNull
 import org.testng.Assert.assertThrows
+import org.testng.Assert.assertTrue
+import org.testng.Assert.expectThrows
 import org.testng.annotations.Test
 import java.util.UUID
 
@@ -70,6 +75,8 @@ class LoginPacketTest {
     fun `negative property count reads no properties`() {
         val properties = buffer { writeVarInt(-1) }.readPlayerProperties()
         assertEquals(properties, org.libreblock.data.entities.entities.player.properties.PlayerProperties())
+        val minimum = PlayInByteBuffer(bytes("80 80 80 80 08"), session()).readPlayerProperties()
+        assertEquals(minimum, org.libreblock.data.entities.entities.player.properties.PlayerProperties())
     }
 
     fun `more than sixteen properties is a decode error`() {
@@ -191,11 +198,73 @@ class LoginPacketTest {
     }
 
     fun `login finished with a negative property count`() {
-        val packet = SuccessS2CP(raw(ByteArray(16) + bytes("02 41 62 FF FF FF FF 0F") + ByteArray(16) + bytes("00")))
+        for (count in listOf("FF FF FF FF 0F", "80 80 80 80 08")) {
+            val packet = SuccessS2CP(raw(ByteArray(16) + bytes("02 41 62") + bytes(count) + ByteArray(16) + bytes("00")))
 
-        assertEquals(packet.name, "Ab")
-        assertEquals(packet.options, 0.toByte())
-        assertNull(packet.properties!!.textures)
+            assertEquals(packet.name, "Ab")
+            assertEquals(packet.options, 0.toByte())
+            assertNull(packet.properties!!.textures)
+        }
+    }
+
+    fun `hello refuses names longer than sixteen characters`() {
+        val accepted = StartC2SP("a".repeat(16), UUID(0, 0), null, UUID(0, 0))
+        assertEquals(session().bytes(accepted).size, 33)
+        val refused = StartC2SP("a".repeat(17), UUID(0, 0), null, UUID(0, 0))
+        assertThrows(IllegalArgumentException::class.java) { session().bytes(refused) }
+    }
+
+    private fun loginClient(): Triple<PlaySession, NetworkConnection, NettyClient> {
+        val session = session()
+        val connection = NetworkConnection(ServerAddress("test"), false)
+        CONNECTION.set(session, connection)
+        val client = NettyClient(connection, session)
+        NetworkConnection::class.java.getDeclaredField("client").apply { isAccessible = true }.set(connection, client)
+        connection.state = ProtocolStates.LOGIN
+        return Triple(session, connection, client)
+    }
+
+    private fun keyPacket(authenticate: Boolean = false): EncryptionS2CP {
+        val key = bytes("30 2A 30 05 06 03 2B 65 6E 03 21 00 DE 9E DB 7D 7B 7D C1 B4 D3 5B 61 C2 EC E4 35 37 3F 83 43 C8 5B 78 67 4D AD FC 7E 14 6F 88 2B 4F")
+        return EncryptionS2CP(buffer {
+            writeLong(42)
+            writeString("server")
+            writeVarInt(key.size)
+            writeBareByteArray(key)
+            writeBoolean(authenticate)
+        })
+    }
+
+    fun `login packets arriving before the key was sent fail`() {
+        val (session, _, client) = loginClient()
+        keyPacket().handle(session)
+        assertFalse(client.loginKeySent)
+
+        val success = SuccessS2CP(buffer {
+            writeUUID(UUID(0, 0))
+            writeString("Ab")
+            writeVarInt(0)
+            writeUUID(UUID(0, 0))
+            writeByte(0)
+        })
+        val loginError = expectThrows(IllegalStateException::class.java) { success.handle(session) }
+        assertTrue(loginError.message!!.contains("key exchange"))
+
+        val options = ApplyOptionsS2CP(buffer { writeByte(1) })
+        val optionsError = expectThrows(IllegalStateException::class.java) { options.handle(session) }
+        assertTrue(optionsError.message!!.contains("key exchange"))
+    }
+
+    fun `the login key counts as sent at the end of its read`() {
+        val (session, connection, client) = loginClient()
+        keyPacket().handle(session)
+        assertFalse(client.loginKeySent)
+
+        val channel = EmbeddedChannel(client)
+        connection.state = ProtocolStates.LOGIN
+        channel.pipeline().fireChannelReadComplete()
+        assertTrue(client.loginKeySent)
+        channel.finishAndReleaseAll()
     }
 
     fun `custom query answer`() {

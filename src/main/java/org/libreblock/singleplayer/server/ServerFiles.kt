@@ -40,9 +40,14 @@ object ServerFiles {
         val file = directory.resolve(PROPERTIES)
         val remaining = LinkedHashMap(values)
         val lines = if (Files.isRegularFile(file)) readText(file).reader().readLines() else emptyList()
-        val merged = lines.map { line ->
-            val key = key(line) ?: return@map line
-            remaining.remove(key)?.let { "$key=${escape(it)}" } ?: line
+        val merged = lines.mapNotNull { line ->
+            val key = key(line) ?: return@mapNotNull line
+            val value = remaining.remove(key)
+            when {
+                value != null -> "$key=${escape(value)}"
+                key !in values -> line
+                else -> null
+            }
         } + remaining.map { (key, value) -> "$key=${escape(value)}" }
         write(file, merged.joinToString("\n", postfix = "\n"))
     }

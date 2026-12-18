@@ -31,6 +31,7 @@ interface ClientNetwork {
     var pendingCompression: Int?
     var loginKeyReceived: Boolean
     var loginKeySent: Boolean
+    var loginKeyPending: Boolean
 
     val receiver: PacketReceiver
     val sender: PacketSender

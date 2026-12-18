@@ -360,6 +360,8 @@ class SingleplayerManagerTest {
         val manager = manager(store, runtime)
         try {
             manager.start(world, "Player")
+            assertFalse(manager.forcedGameMode)
+            manager.setForcedGameMode(true)
             assertTrue(manager.forcedGameMode)
             manager.difficulty("easy")
             manager.gameRule("random_tick_speed", 7)
@@ -368,6 +370,7 @@ class SingleplayerManagerTest {
             assertNull(manager.gameRules())
             assertTrue(await { runtime.server!!.logTail.any { it.contains("Console: save-all flush") } })
             val log = runtime.server!!.logTail
+            assertTrue(log.none { it.contains("Console: gamemode") })
             assertTrue(log.any { it.contains("Console: difficulty easy") })
             assertTrue(log.any { it.contains("Console: gamerule random_tick_speed 7") })
         } finally {

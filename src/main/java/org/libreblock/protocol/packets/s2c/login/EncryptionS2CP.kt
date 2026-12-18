@@ -84,7 +84,7 @@ class EncryptionS2CP(buffer: PlayInByteBuffer) : PlayS2CPacket {
             if (authenticate && !join(session) { session.account.join(exchange.authenticationDigest()) }) return
             session.connectStatus = "connect.encrypting"
             session.connection.send(EncryptionC2SP(exchange.clientKey.encoded, signature = exchange.integrityDigest()))
-            client.loginKeySent = true
+            client.loginKeyPending = true
             return
         }
 

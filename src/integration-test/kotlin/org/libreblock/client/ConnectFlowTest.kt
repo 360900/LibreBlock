@@ -84,6 +84,8 @@ import org.libreblock.protocol.packets.s2c.common.TransferS2CP
 import org.libreblock.protocol.protocol.ProtocolStates
 import org.libreblock.protocol.protocol.buffers.play.PlayInByteBuffer
 import org.libreblock.protocol.protocol.buffers.play.PlayOutByteBuffer
+import org.libreblock.protocol.versions.VersionLoader
+import org.libreblock.protocol.versions.Versions
 import org.libreblock.terminal.RunConfiguration
 import org.libreblock.terminal.cli.CLI
 import java.awt.image.BufferedImage
@@ -1538,6 +1540,18 @@ class ConnectFlowTest {
         assertNotNull(disconnected)
         assertEquals(disconnected!!.reasonText.message, "Connection refused")
         assertEquals(disconnected.titleText.message, "Couldn't connect to the server.")
+    }
+
+    fun `a long offline name shows a friendly error instead of failing the packet`() = withClient { client, guiRenderer ->
+        val account = OfflineAccount("a".repeat(17), null)
+        val session = PlaySession(NetworkConnection(ServerAddress("127.0.0.1"), native = true), account, Versions[VersionLoader.VANILLA]!!, client.profiles)
+        client.connect({ session }, starter = { it.connect() })
+        awaitScreen<DisconnectedScreen>(guiRenderer)
+        awaitFrames(client.context, 2)
+        val disconnected = screen<DisconnectedScreen>(guiRenderer)!!
+        assertEquals(disconnected.titleText.message, ScreenText.tr(client.context, "connect.failed").message)
+        assertEquals(disconnected.reasonText.message, "Player name is too long (maximum 16 characters)")
+        assertNull(disconnected.report)
     }
 
     fun `quick play titles connector failures but not login disconnects`() = withClient { client, guiRenderer ->
