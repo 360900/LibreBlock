@@ -275,21 +275,23 @@ class SoundEventsTest {
     }
 
     @Test
-    fun `an engine reload marks every entry without a definition and reports the missing entries in one summary on every reload`() {
+    fun `an engine reload reports one summary and logs every entry without a definition in id order and marks it warned until the next reload`() {
         val definitions = SoundManager().apply { add("minecraft", mapOf("ui.button.click" to mapOf("sounds" to listOf("click")))) { true } }
         val warnings = mutableListOf<String>()
         val details = mutableListOf<String>()
         val engine = SoundEngine(definitions, FakeSoundBackend(), { 1.0f }, events = { table.entries }, warn = { warnings += it }, detail = { details += it })
         val entries = table.entries.filter { it.path != "ui.button.click" }
         val summary = "${COUNT - 1} of $COUNT sound events have no sounds, such as ${entries.take(3).joinToString()}"
-        assertEquals(COUNT - 1, entries.size)
+        val detailsExpected = entries.map { "Missing sound for event $it" }
+        assertEquals(COUNT - 1, detailsExpected.size)
 
         engine.reload()
         assertEquals(listOf(summary), warnings)
-        assertTrue(details.isEmpty())
+        assertEquals(detailsExpected, details)
         assertEquals(SoundEngine.StartResult.NOT_STARTED, engine.play(SoundInstance.ui(minecraft("entity.pig.step"))))
         assertEquals(SoundEngine.StartResult.STARTED, engine.play(SoundInstance.ui(SoundInstance.CLICK)))
         assertEquals(listOf(summary), warnings)
+        assertEquals(detailsExpected, details)
         repeat(2) { engine.play(SoundInstance.ui(minecraft("custom.ping"))) }
         assertEquals(listOf(summary, "Unable to play sound minecraft:custom.ping"), warnings)
 
@@ -297,33 +299,35 @@ class SoundEventsTest {
         details.clear()
         engine.restart()
         assertEquals(listOf(summary), warnings)
-        assertTrue(details.isEmpty())
+        assertEquals(detailsExpected, details)
         repeat(2) { engine.play(SoundInstance.ui(minecraft("custom.ping"))) }
         assertEquals(SoundEngine.StartResult.NOT_STARTED, engine.play(SoundInstance.ui(minecraft("entity.pig.step"))))
         assertEquals(listOf(summary, "Unable to play sound minecraft:custom.ping"), warnings)
-        assertTrue(details.isEmpty())
+        assertEquals(detailsExpected, details)
     }
 
     @Test
-    fun `a reload without any definition reports one summary and later reloads report what is still missing`() {
+    fun `a reload without any definition reports one summary and every missing event in detail and later reloads report what is still missing`() {
         val definitions = SoundManager()
         val warnings = mutableListOf<String>()
         val details = mutableListOf<String>()
         val engine = SoundEngine(definitions, FakeSoundBackend(), { 1.0f }, events = { table.entries }, warn = { warnings += it }, detail = { details += it })
         val entries = table.entries
         val summary = "${COUNT} of $COUNT sound events have no sounds, such as ${entries.take(3).joinToString()}"
+        val detailsExpected = entries.map { "Missing sound for event $it" }
 
         engine.reload()
         assertEquals(listOf(summary), warnings)
-        assertTrue(details.isEmpty())
+        assertEquals(detailsExpected, details)
         assertEquals(SoundEngine.StartResult.NOT_STARTED, engine.play(SoundInstance.ui(SoundInstance.CLICK)))
         assertEquals(listOf(summary), warnings)
+        assertEquals(detailsExpected, details)
 
         warnings.clear()
         details.clear()
         engine.restart { definitions.add("minecraft", table.entries.filter { it.path != "entity.pig.step" }.associate { it.path to mapOf("sounds" to listOf("a")) }) { true } }
         assertEquals(listOf("1 of $COUNT sound events have no sounds, such as minecraft:entity.pig.step"), warnings)
-        assertTrue(details.isEmpty())
+        assertEquals(listOf("Missing sound for event minecraft:entity.pig.step"), details)
     }
 
     @Test

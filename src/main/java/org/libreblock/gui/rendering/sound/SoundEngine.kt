@@ -265,10 +265,7 @@ class SoundEngine(
         reload()
     }
 
-    /**
-     * Every engine reload walks all built-in sound events in numeric order and marks each without a definition as warned until the next reload.
-     * Missing events are reported on every reload as one warning summary.
-     */
+    /** On every engine reload, walks all built-in sound events in numeric order, marks each without a definition as warned until the next reload, warns with one summary and logs each missing event in detail. */
     @Synchronized
     fun reload() {
         warned.clear()
@@ -277,6 +274,7 @@ class SoundEngine(
         warned += missing
         if (missing.isEmpty()) return
         warn("${missing.size} of ${events.size} sound events have no sounds, such as ${missing.take(3).joinToString()}")
+        for (sound in missing) detail("Missing sound for event $sound")
     }
 
     /** Listener from the camera (sound/engine 4.6 and 5.6). */
