@@ -620,7 +620,7 @@ object BlockEmitters {
 
     private fun lightningRod(emit: AmbientEmit) = with(emit) {
         val world = session.world
-        if (!world.environment.input().weather || world.weather.thunderLevel <= 0.9f) return
+        if (!world.thundering) return
         val shared = shared
         if (shared.nextInt(200) > Math.floorMod(world.time.age, 200L)) return
         if (position.y != surfaceHeight(emit, position.x, position.z, WORLD_SURFACE) - 1) return

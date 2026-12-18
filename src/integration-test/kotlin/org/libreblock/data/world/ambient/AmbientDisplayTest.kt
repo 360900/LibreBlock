@@ -222,6 +222,26 @@ class AmbientDisplayTest {
         assertEquals(dry.draws, 0)
     }
 
+    fun `lightning rod thunder threshold boundary`() {
+        val (session, particles) = session(light = true)
+        val rod = util.customState("lightning_rod", BlockProperties.FACING to Directions.UP)
+        session.world[origin] = rod
+
+        session.world.weather = WorldWeather.SUNNY.withRain(1.0f).withThunder(0.9f)
+        val quiet = Scripted(0, 0, 0.5, 0.5, 0.5, 0.5)
+        util.setRandom(session, quiet)
+        BlockEmitters.emit(AmbientEmit(session, origin, rod, NoDraws))
+        assertTrue(particles.spawns.isEmpty())
+        assertEquals(quiet.draws, 0)
+
+        session.world.weather = WorldWeather.SUNNY.withRain(1.0f).withThunder(0.90000004f)
+        val active = Scripted(0, 0, 0.5, 0.5, 0.5, 0.5)
+        util.setRandom(session, active)
+        BlockEmitters.emit(AmbientEmit(session, origin, rod, NoDraws))
+        assertEquals(particles.spawns.single().type, minecraft("electric_spark"))
+        assertEquals(active.draws, 6)
+    }
+
     fun `sand idle requires exact air above`() {
         val (session, _) = session()
         val sand = util.customState("sand")
